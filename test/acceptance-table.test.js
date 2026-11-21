@@ -103,6 +103,15 @@ test('來源帳 helper：近名路徑仍回退未知 C', () => {
   }
 });
 
+test('Claude 沙盒複審入口與規則檔精確登記 E，近名維持未知 C', () => {
+  for (const path of ['scripts/claude-review.js', 'scripts/claude-sandbox.sb']) {
+    assert.deepEqual(tierOf(path), { path, tier: tierId('E'), known: true }, '核對 settings.json 的 acceptance 精確名稱並重產 PROJECT-SETTINGS.md，再跑 node --test test/acceptance-table.test.js');
+  }
+  for (const path of ['scripts/claude-review-future.js', 'scripts/claude-review.mjs', 'scripts/claude-review.js.bak', 'other/scripts/claude-review.js', 'scripts/claude-sandbox-v2.sb', 'scripts/claude-sandbox.sb.bak', 'other/scripts/claude-sandbox.sb']) {
+    assert.deepEqual(tierOf(path), { path, tier: tierId('C'), known: false }, '收窄 settings.json 的 acceptance 至精確檔名並重產 PROJECT-SETTINGS.md，再跑 node --test test/acceptance-table.test.js');
+  }
+});
+
 test('⭐ 級別順序照 William 裁示：F（工具安全設定）排第一（搬家第 3 題 a：錢的邊界不可以排在最後被略過）；沒列到的路徑當 C；B 的動作含 C 全文', () => {
   const ids = settings.acceptance.tiers.map((t) => t.id);
   assert.equal(ids[0], tierId('F'), `acceptance.tiers 第一級是 ${ids[0]}，裁示是 F 印在第一行`);

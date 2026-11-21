@@ -5,6 +5,7 @@ import settingsBuilder from '../tools/build-settings.js';
 import reviewLaunch from '../tools/review-launch.js';
 import collabFields from '../tools/gates/check-collab-fields.js';
 import reviewVerdicts from '../tools/gates/check-review-verdicts.js';
+import { buildAgySettings, CLAUDE_REVIEW_DENY, CLAUDE_SCAN_DENY } from '../scripts/claude-review.js';
 
 const settings = JSON.parse(readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
 
@@ -24,6 +25,7 @@ test('專案設定產出的分工為 Codex 實作與 Grok 複審，預設 Grok �
   assert.doesNotMatch(spec.command, /reviewTree|review-tree|mutationCopy|mutation-copy/u);
   assert.ok(!Object.hasOwn(settings.scanner, 'nativeSources'));
   assert.match(settings.scanner.assignedBy, /6878641993/u);
+  assert.match(settings.scanner.assignedBy, /G1 角色重疊/u);
   assert.match(settings.scanner.assignedBy, /額度用完/u);
 
   const geminiSpec = reviewLaunch.resolveScannerSpec(settings, 'Gemini', usable);
@@ -42,7 +44,7 @@ test('專案停用掃描設定讓掃描啟動入口在外部命令前拒絕', ()
 });
 
 
-test('Gemini 單輪登記與 Claude CLI 審查命令符合設定契約', () => {
+test('Gemini 單輪登記與 Claude CLI 沙盒審查命令符合設定契約', () => {
   const row = settings.reviewers.find(item => item.participant === 'Gemini');
   assert.ok(settings.participants.some(item => item.id === 'Gemini'));
   assert.ok(settings.sources.some(item => item.string === 'Gemini CLI'));
@@ -68,48 +70,78 @@ test('Gemini 單輪登記與 Claude CLI 審查命令符合設定契約', () => {
     mutationCopy: '/synthetic/mutation',
     promptFile: '/synthetic/prompt.md',
     outFile: '/synthetic/output.log',
+    change: '752',
+    project: 'teacherjung/personal-finance-webapp',
   }, 'Claude 合成命令');
-  assert.match(claudeCmd, /^cd \/synthetic\/review && agy -p "\$\(cat \/synthetic\/prompt\.md\)" --model claude-opus-5-5-high --effort high --disable-slash-commands --add-dir \/synthetic\/mutation --settings '([^']+)' --output-format json < \/dev\/null > \/synthetic\/output\.log$/u);
-  const settingsArg = claudeCmd.match(/--settings '([^']+)'/u)?.[1];
-  assert.ok(settingsArg, 'Claude 啟動命令必須帶單次會話 --settings JSON；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
-  const parsedAgySettings = JSON.parse(settingsArg);
-  assert.ok(!Object.hasOwn(parsedAgySettings, 'allowNonWorkspaceAccess'), 'Claude 複審 --settings 不得保留未生效的 allowNonWorkspaceAccess；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
-  assert.equal(parsedAgySettings.enableTerminalSandbox, false);
-  assert.deepEqual(parsedAgySettings.permissions.allow, ['write_file(/synthetic/mutation)']);
-  assert.ok(!parsedAgySettings.permissions.deny.includes('command(gh pr comment)'), 'Claude 複審命令須允許依送審提示執行 gh pr comment 自貼結論；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
-  for (const denied of [
-    'mcp(*)',
-    'read_url(*)',
-    'execute_url(*)',
-    'download_url(*)',
-    'write_file(/synthetic/review)',
-    'command(gh pr merge)',
-    'command(gh pr edit)',
-    'command(gh pr close)',
-    'command(gh api -X)',
-    'command(gh api graphql)',
-    'command(git push)',
-    'command(git commit)',
-    'command(git checkout)',
-    'command(npm install)',
-    'command(npm ci)',
-  ]) {
-    assert.ok(parsedAgySettings.permissions.deny.includes(denied), `Claude 權限拒絕清單缺少 ${denied}；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js`);
-  }
+  assert.equal(
+    claudeCmd,
+    'node /synthetic/review/scripts/claude-review.js --model claude-opus-5-5-high --effort high --review-tree /synthetic/review --mutation-copy /synthetic/mutation --prompt-file /synthetic/prompt.md --out-file /synthetic/output.log --change 752 --project teacherjung/personal-finance-webapp',
+    'Claude 複審命令須固定經 scripts/claude-review.js 啟動；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js',
+  );
   const { text: claudeScanCmd } = reviewLaunch.substitute(claude.scanCommand, {
     model: claude.strongest,
     effort: claude.maxEffort,
     scanTree: '/synthetic/scan',
     promptFile: '/synthetic/scan-prompt.md',
     outFile: '/synthetic/scan-output.log',
+    change: '752',
+    project: 'teacherjung/personal-finance-webapp',
   }, 'Claude 掃描合成命令');
-  const parsedScanSettings = JSON.parse(claudeScanCmd.match(/--settings '([^']+)'/u)?.[1] ?? '');
-  assert.ok(!Object.hasOwn(parsedScanSettings, 'allowNonWorkspaceAccess'), 'Claude 掃描 --settings 不得保留未生效的 allowNonWorkspaceAccess；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
-  assert.ok(parsedScanSettings.permissions.deny.includes('mcp(*)'), 'Claude 掃描命令缺少 mcp(*)；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
-  assert.ok(parsedScanSettings.permissions.deny.includes('write_file(/synthetic/scan)'), 'Claude 掃描命令缺少 write_file(/synthetic/scan)；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
-  assert.ok(parsedScanSettings.permissions.deny.includes('command(gh pr comment)'), 'Claude 掃描命令必須維持拒絕 command(gh pr comment)；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
+  assert.equal(
+    claudeScanCmd,
+    'node /synthetic/scan/scripts/claude-review.js --mode scan --model claude-opus-5-5-high --effort high --scan-tree /synthetic/scan --prompt-file /synthetic/scan-prompt.md --out-file /synthetic/scan-output.log --change 752 --project teacherjung/personal-finance-webapp',
+    'Claude 掃描命令須固定經 scripts/claude-review.js --mode scan 啟動；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js',
+  );
+
+  const expectedCommonHead = [
+    'mcp(*)',
+    'read_url(*)',
+    'execute_url(*)',
+    'download_url(*)',
+    'search_web(*)',
+    'open_browser_url(*)',
+    'read_browser_page(*)',
+  ];
+  const expectedCommonTail = [
+    'command(gh)',
+    'command(git push)',
+    'command(git commit)',
+    'command(git checkout)',
+    'command(git switch)',
+    'command(git stash)',
+    'command(git worktree)',
+    'command(git fetch)',
+    'command(git merge)',
+    'command(git rebase)',
+    'command(git reset)',
+    'command(git clean)',
+    'command(npm install)',
+    'command(npm ci)',
+    'command(npx)',
+    'command(curl)',
+    'command(wget)',
+  ];
+  assert.deepEqual(
+    CLAUDE_REVIEW_DENY,
+    [...expectedCommonHead, 'write_file({reviewTree})', ...expectedCommonTail],
+    'CLAUDE_REVIEW_DENY 必須逐項對齊拒絕清單（含 command(gh) 封鎖盒內直接貼文）；查 scripts/claude-review.js，重跑 node --test test/project-collaboration-settings.test.js',
+  );
+  assert.deepEqual(
+    CLAUDE_SCAN_DENY,
+    [...expectedCommonHead, 'write_file({scanTree})', ...expectedCommonTail],
+    'CLAUDE_SCAN_DENY 必須逐項對齊掃描拒絕清單；查 scripts/claude-review.js，重跑 node --test test/project-collaboration-settings.test.js',
+  );
+  const reviewAgySettings = buildAgySettings('review', { reviewTree: '/synthetic/review', mutationCopy: '/synthetic/mutation' });
+  assert.ok(!Object.hasOwn(reviewAgySettings, 'allowNonWorkspaceAccess'), 'Claude 複審 --settings 不得保留未生效的 allowNonWorkspaceAccess；查 scripts/claude-review.js，重跑 node --test test/project-collaboration-settings.test.js');
+  assert.equal(reviewAgySettings.enableTerminalSandbox, false);
+  assert.deepEqual(reviewAgySettings.permissions.allow, ['write_file(/synthetic/mutation)']);
+  assert.deepEqual(reviewAgySettings.permissions.deny, [...expectedCommonHead, 'write_file(/synthetic/review)', ...expectedCommonTail]);
+  const scanAgySettings = buildAgySettings('scan', { scanTree: '/synthetic/scan' });
+  assert.ok(!Object.hasOwn(scanAgySettings, 'allowNonWorkspaceAccess'));
+  assert.deepEqual(scanAgySettings.permissions.deny, [...expectedCommonHead, 'write_file(/synthetic/scan)', ...expectedCommonTail]);
   assert.match(claude.verified, /available: low, medium, high/u);
   assert.match(claude.verified, /guard_canary\/ping/u, 'Claude verified 欄須記錄測試鈕實測；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
+  assert.match(claude.verified, /claude-sandbox\.sb/u, 'Claude verified 欄須記錄 Seatbelt 沙盒實測；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
 
   const codex = settings.reviewers.find(item => item.participant === 'Codex');
   assert.equal(codex.second, 'gpt-6.1-sol');
