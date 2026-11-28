@@ -35,6 +35,7 @@ export const COMPOSITION = {
   ICHN: { type: 'equity', regions: { 中國: 1 } },
   KWEB: { type: 'equity', regions: { 中國: 1 } },
   CSKR: { type: 'equity', regions: { 韓國: 1 } },
+  SMSN: { type: 'equity', regions: { 韓國: 1 } },
   SJPA: { type: 'equity', regions: { 日本: 1 } },
   '0050': { type: 'equity', regions: { 台灣: 1 } },
   '006208': { type: 'equity', regions: { 台灣: 1 } },
@@ -67,7 +68,7 @@ const COMPANY_WEIGHTS = {
   CSKR: { 三星電子: 0.28, SK海力士: 0.13, 現代汽車: 0.04, 起亞: 0.03, Celltrion: 0.03, NAVER: 0.03, KB金融: 0.03, 新韓金融: 0.025, 三星生物: 0.025, LG新能源: 0.02 }
 };
 
-const DIRECT_COMPANY = { AAPL: '蘋果', GOOGL: 'Alphabet', TSLA: '特斯拉', SPCX: 'SpaceX' };
+const DIRECT_COMPANY = { AAPL: '蘋果', GOOGL: 'Alphabet', TSLA: '特斯拉', SPCX: 'SpaceX', SMSN: '三星電子' };
 const COMPANY_REGION = {
   台積電: '台灣', 鴻海: '台灣', 聯發科: '台灣', 台達電: '台灣', 廣達: '台灣', 富邦金: '台灣', 國泰金: '台灣', 中信金: '台灣', 日月光: '台灣', 聯電: '台灣',
   輝達: '美國', 微軟: '美國', 蘋果: '美國', Alphabet: '美國', 亞馬遜: '美國', Meta: '美國', 博通: '美國', 特斯拉: '美國', 波克夏: '美國', 禮來: '美國',
