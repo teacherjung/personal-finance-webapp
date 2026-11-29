@@ -388,10 +388,14 @@ test('prepareClaudeRun 核對複審與掃描模式之 F3 送審提示（不修�
   const outFile = join(container, 'output.log');
   for (const d of [join(root, '.git'), tree, mutation]) mkdirSync(d, { recursive: true });
 
-  const repoSettings = readFileSync(new URL('../settings.json', import.meta.url), 'utf8');
+  const parsedSettings = JSON.parse(readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
+  const claudeRow = parsedSettings.reviewers.find((/** @type {any} */ r) => r.participant === 'Claude');
+  claudeRow.strongest = 'claude-opus-5-5-high';
+  claudeRow.second = 'claude-sonnet-5-5-high';
+  claudeRow.maxEffort = 'high';
+  const repoSettings = JSON.stringify(parsedSettings);
   const templateText = readFileSync(new URL('../templates/review-request.md', import.meta.url), 'utf8');
   const scanTemplateText = readFileSync(new URL('../templates/scan-record.md', import.meta.url), 'utf8');
-  const parsedSettings = JSON.parse(repoSettings);
   const rl = parsedSettings.reviewLaunch;
   const project = parsedSettings.platform.project;
 
@@ -549,9 +553,13 @@ test('prepareClaudeRun 核對複審與掃描模式之 F3 送審提示（不修�
 });
 
 test('runClaudeReview 端對端核對金絲雀先於寫權杖、HOME 指向合成家目錄、finally 必清暫存權杖並攔截續期新權杖外流', async (t) => {
-  const repoSettings = readFileSync(new URL('../settings.json', import.meta.url), 'utf8');
+  const parsedSettings = JSON.parse(readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
+  const claudeRow = parsedSettings.reviewers.find((/** @type {any} */ r) => r.participant === 'Claude');
+  claudeRow.strongest = 'claude-opus-5-5-high';
+  claudeRow.second = 'claude-sonnet-5-5-high';
+  claudeRow.maxEffort = 'high';
+  const repoSettings = JSON.stringify(parsedSettings);
   const templateText = readFileSync(new URL('../templates/review-request.md', import.meta.url), 'utf8');
-  const parsedSettings = JSON.parse(repoSettings);
   const rl = parsedSettings.reviewLaunch;
   const project = parsedSettings.platform.project;
 

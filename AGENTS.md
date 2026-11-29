@@ -137,7 +137,8 @@
 
 ## William 的常設指示
 
-- **2026-11-16 UTC**：「全部裁示都交由Carbon High判斷。」並裁選「b」（複審座位外包作業系統沙盒並改由外層代貼）與「a」（複審用內建 Claude Opus 高推理、一般裁示交 Carbon High 判斷）（[留痕一](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-6919205441)、[留痕二](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-6919206199)；全文與操作見[協作附則](docs/project-collaboration.md#本次分工更新)）。
+- **2026-11-29 UTC**：「我現在Claude跟Codex都訂閱了，你能不能用Codex CLI複審、ClaudeCLI掃描。都用最高模型、最高推理」（[留痕](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-7257511571)；操作見[協作附則](docs/project-collaboration.md#本次分工更新)）。
+- **2026-11-16 UTC**：「全部裁示都交由Carbon High判斷。」並裁選「b」（外包沙盒、外層代貼）與「a」（內建 Opus 複審、Carbon High 代裁）（[留痕一](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-6919205441)、[留痕二](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-6919206199)；全文見[協作附則](docs/project-collaboration.md#本次分工更新)）。
 - **2026-11-14 UTC**：「能不能全部請你推進，審查請你用別的Session幫你，掃描還是交給Grok。」[留痕](https://github.com/teacherjung/ai-collab-kit/pull/136#issuecomment-6878641993)；操作見[協作附則](docs/project-collaboration.md#本次分工更新)。
 
 收到跨 PR 都適用的指示時，收到的那一方當下寫進這一節。以下日期為 UTC；原話照錄。

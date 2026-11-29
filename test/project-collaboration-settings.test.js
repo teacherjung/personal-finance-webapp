@@ -9,23 +9,23 @@ import { buildAgySettings, CLAUDE_REVIEW_DENY, CLAUDE_SCAN_DENY } from '../scrip
 
 const settings = JSON.parse(readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
 
-test('專案設定產出的分工為 Codex 實作與 Grok 複審，預設 Grok 隔離掃描登記且保留 Gemini 掃描樣板', () => {
+test('專案設定產出的分工為 Codex 實作與 Grok 複審，預設官方 Claude CLI 掃描並保留 Gemini 掃描樣板', () => {
   const rendered = settingsBuilder.build(settings);
   assert.equal(rendered, readFileSync(new URL('../PROJECT-SETTINGS.md', import.meta.url), 'utf8'));
   assert.ok(rendered.includes('實作者＝Codex；複審者＝Grok'));
-  assert.ok(rendered.includes('- 掃描者識別值：Grok；怎麼起：Grok CLI（經 tools\\/review\\-launch\\.js \\-\\-grok\\-exec'));
-  assert.equal(settings.scanner.participant, 'Grok');
-  assert.equal(settings.scanner.strongest, 'grok-4.7');
-  assert.equal(settings.scanner.maxEffort, 'xhigh');
-  assert.equal(settings.scanner.source, 'Grok CLI');
+  assert.ok(rendered.includes('- 掃描者識別值：Claude；怎麼起：Claude Code CLI（唯讀掃描'));
+  assert.equal(settings.scanner.participant, 'Claude');
+  assert.equal(settings.scanner.strongest, 'claude-opus-5-5');
+  assert.equal(settings.scanner.maxEffort, 'max');
+  assert.equal(settings.scanner.source, 'Claude CLI');
   const usable = settings.participants.map(row => row.id);
   const spec = reviewLaunch.resolveScannerSpec(settings, undefined, usable);
-  assert.equal(spec.scanner, 'Grok');
-  assert.match(spec.command, /^node tools\/review-launch\.js --grok-exec --mode scan --cwd \{scanTree\} --model \{model\} --reasoning-effort \{effort\} --prompt-file \{promptFile\} --out \{outFile\}$/u);
-  assert.doesNotMatch(spec.command, /reviewTree|review-tree|mutationCopy|mutation-copy/u);
+  assert.equal(spec.scanner, 'Claude');
+  assert.match(spec.command, /^cd \{scanTree\} && claude -p "\$\(cat \{promptFile\}\)" --model \{model\} --effort \{effort\} --permission-mode dontAsk --setting-sources user,project /u);
+  assert.doesNotMatch(spec.command, /reviewTree|review-tree|mutationCopy|mutation-copy|gh pr comment|--dangerously-skip-permissions/u);
   assert.ok(!Object.hasOwn(settings.scanner, 'nativeSources'));
-  assert.match(settings.scanner.assignedBy, /6878641993/u);
-  assert.match(settings.scanner.assignedBy, /G1 角色重疊/u);
+  assert.match(settings.scanner.assignedBy, /7257511571/u);
+  assert.match(settings.scanner.assignedBy, /G1/u);
   assert.match(settings.scanner.assignedBy, /額度用完/u);
 
   const geminiSpec = reviewLaunch.resolveScannerSpec(settings, 'Gemini', usable);
@@ -44,7 +44,7 @@ test('專案停用掃描設定讓掃描啟動入口在外部命令前拒絕', ()
 });
 
 
-test('Gemini 單輪登記與 Claude CLI 沙盒審查命令符合設定契約', () => {
+test('Gemini、官方 Claude／Codex CLI 與備用 agy 沙盒設定符合契約', () => {
   const row = settings.reviewers.find(item => item.participant === 'Gemini');
   assert.ok(settings.participants.some(item => item.id === 'Gemini'));
   assert.ok(settings.sources.some(item => item.string === 'Gemini CLI'));
@@ -55,13 +55,13 @@ test('Gemini 單輪登記與 Claude CLI 沙盒審查命令符合設定契約', (
   assert.match(row.scanCommand, /scripts\/gemini-scan-native\.js --model \{model\} --effort \{effort\} --scan-tree \{scanTree\}/u);
 
   const claude = settings.reviewers.find(item => item.participant === 'Claude');
-  assert.equal(claude.strongest, 'claude-opus-5-5-high');
-  assert.equal(claude.second, 'claude-sonnet-5-5-high');
-  assert.equal(claude.maxEffort, 'high');
-  assert.equal(claude.autoMode, 'auto');
+  assert.equal(claude.strongest, 'claude-opus-5-5');
+  assert.equal(claude.second, 'claude-fable-5-1');
+  assert.equal(claude.maxEffort, 'max');
+  assert.equal(claude.autoMode, 'Ultracode');
   assert.equal(claude.source, 'Claude CLI');
   assert.doesNotMatch(claude.command, /--dangerously-skip-permissions/u);
-  assert.doesNotMatch(claude.scanCommand, /--dangerously-skip-permissions|reviewTree|mutationCopy/u);
+  assert.doesNotMatch(claude.scanCommand, /--dangerously-skip-permissions|reviewTree|mutationCopy|gh pr comment/u);
   assert.deepEqual(reviewLaunch.templateProblems(settings), []);
   const { text: claudeCmd } = reviewLaunch.substitute(claude.command, {
     model: claude.strongest,
@@ -73,10 +73,10 @@ test('Gemini 單輪登記與 Claude CLI 沙盒審查命令符合設定契約', (
     change: '752',
     project: 'teacherjung/personal-finance-webapp',
   }, 'Claude 合成命令');
-  assert.equal(
+  assert.match(
     claudeCmd,
-    'node /synthetic/review/scripts/claude-review.js --model claude-opus-5-5-high --effort high --review-tree /synthetic/review --mutation-copy /synthetic/mutation --prompt-file /synthetic/prompt.md --out-file /synthetic/output.log --change 752 --project teacherjung/personal-finance-webapp',
-    'Claude 複審命令須固定經 scripts/claude-review.js 啟動；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js',
+    /^cd \/synthetic\/review && claude -p "\$\(cat \/synthetic\/prompt\.md\)" --model claude-opus-5-5 --effort max --permission-mode dontAsk --setting-sources user,project --add-dir \/synthetic\/mutation /u,
+    'Claude 複審命令須固定以官方 claude -p 與 claude-opus-5-5／max 啟動；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js',
   );
   const { text: claudeScanCmd } = reviewLaunch.substitute(claude.scanCommand, {
     model: claude.strongest,
@@ -87,10 +87,10 @@ test('Gemini 單輪登記與 Claude CLI 沙盒審查命令符合設定契約', (
     change: '752',
     project: 'teacherjung/personal-finance-webapp',
   }, 'Claude 掃描合成命令');
-  assert.equal(
+  assert.match(
     claudeScanCmd,
-    'node /synthetic/scan/scripts/claude-review.js --mode scan --model claude-opus-5-5-high --effort high --scan-tree /synthetic/scan --prompt-file /synthetic/scan-prompt.md --out-file /synthetic/scan-output.log --change 752 --project teacherjung/personal-finance-webapp',
-    'Claude 掃描命令須固定經 scripts/claude-review.js --mode scan 啟動；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js',
+    /^cd \/synthetic\/scan && claude -p "\$\(cat \/synthetic\/scan-prompt\.md\)" --model claude-opus-5-5 --effort max --permission-mode dontAsk --setting-sources user,project --allowedTools '/u,
+    'Claude 掃描命令須固定以官方 claude -p 唯讀模式啟動；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js',
   );
 
   const expectedCommonHead = [
@@ -139,12 +139,26 @@ test('Gemini 單輪登記與 Claude CLI 沙盒審查命令符合設定契約', (
   const scanAgySettings = buildAgySettings('scan', { scanTree: '/synthetic/scan' });
   assert.ok(!Object.hasOwn(scanAgySettings, 'allowNonWorkspaceAccess'));
   assert.deepEqual(scanAgySettings.permissions.deny, [...expectedCommonHead, 'write_file(/synthetic/scan)', ...expectedCommonTail]);
-  assert.match(claude.verified, /available: low, medium, high/u);
+  assert.match(claude.verified, /claude-opus-5-5/u);
   assert.match(claude.verified, /guard_canary\/ping/u, 'Claude verified 欄須記錄測試鈕實測；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
   assert.match(claude.verified, /claude-sandbox\.sb/u, 'Claude verified 欄須記錄 Seatbelt 沙盒實測；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
 
   const codex = settings.reviewers.find(item => item.participant === 'Codex');
+  assert.equal(codex.strongest, 'gpt-6-astra');
   assert.equal(codex.second, 'gpt-6.1-sol');
+  assert.equal(codex.maxEffort, 'max');
+  const { text: codexCmd } = reviewLaunch.substitute(codex.command, {
+    model: codex.strongest,
+    effort: codex.maxEffort,
+    reviewTree: '/synthetic/review',
+    outFile: '/synthetic/output.log',
+    promptFile: '/synthetic/prompt.md',
+  }, 'Codex 合成命令');
+  assert.equal(
+    codexCmd,
+    'codex exec -m gpt-6-astra -c model_reasoning_effort=\'"max"\' -c approval_policy=\'"never"\' -s workspace-write -c sandbox_workspace_write.network_access=true -C /synthetic/review -o /synthetic/output.log - < /synthetic/prompt.md',
+    'Codex 複審命令須固定帶 gpt-6-astra／max 與 -o {outFile}；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js',
+  );
 
   const grok = settings.reviewers.find(item => item.participant === 'Grok');
   assert.match(grok.scanCommand, /^node tools\/review-launch\.js --grok-exec --mode scan --cwd \{scanTree\}/u);
