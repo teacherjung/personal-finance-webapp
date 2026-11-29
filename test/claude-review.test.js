@@ -19,6 +19,7 @@ import { canApplySandbox } from '../scripts/grok-sandbox-canary.js';
 import { assertChildGitEnvClean, injectDirtyGitEnv } from './helpers/dirty-git-env.js';
 import {
   buildAgySettings,
+  CLAUDE_RUN_ID_ENV,
   CLAUDE_SANDBOX_PROFILE,
   claudeGit,
   decodeKeyringSecret,
@@ -31,6 +32,7 @@ import {
   runBoundedSandboxChild,
   runClaudeReview,
   runSandboxCanaries,
+  selectDescendantTargets,
   terminateProcessGroup,
   validateClaudeReply,
 } from '../scripts/claude-review.js';
@@ -221,6 +223,30 @@ test('extractFinalTurnReply 核驗 init.model、略過工具呼叫前過渡語�
     () => validateClaudeReply(badExtracted.finalReply, { mode: 'review', head: HEAD, round: 3, homedir: '/Users/synthetic_owner' }),
     /首行不是合規結論標頭/,
     '最後一輪自身帶前言時必須被 validateClaudeReply 拒絕；查 scripts/claude-review.js validateClaudeReply，重跑 node --test test/claude-review.test.js',
+  );
+
+  // result.status 非 SUCCESS 或帶 error 時必須拒收
+  const ndjsonFailedStatus = [
+    JSON.stringify({ event: 'init', conversation_id: 'c-fail', init: { model: 'claude-opus-5-5-high' } }),
+    JSON.stringify({ event: 'result', result: { conversation_id: 'c-fail', status: 'ERROR', error: 'quota', response: verdict } }),
+  ].join('\n');
+  assert.throws(
+    () => extractFinalTurnReply(ndjsonFailedStatus, 'claude-opus-5-5-high'),
+    /agy 執行未成功/,
+    'result.status 非 SUCCESS 或含 error 時必須拒收；查 scripts/claude-review.js extractFinalTurnReply，重跑 node --test test/claude-review.test.js',
+  );
+
+  // 最後一輪 agent_response 與 result.response 尾段不一致時必須拒收，不得裁切不一致輸出
+  const ndjsonTailMismatch = [
+    JSON.stringify({ event: 'init', conversation_id: 'c-tail', init: { model: 'claude-opus-5-5-high' } }),
+    JSON.stringify({ event: 'step_update', step_update: { step_index: 1, state: 'DONE', step_type: 'tool' } }),
+    JSON.stringify({ event: 'step_update', step_update: { step_index: 2, state: 'DONE', step_type: 'agent_response', text_delta: verdict } }),
+    JSON.stringify({ event: 'result', result: { conversation_id: 'c-tail', status: 'SUCCESS', response: `${verdict}\nEXTRA_UNMATCHED_TAIL` } }),
+  ].join('\n');
+  assert.throws(
+    () => extractFinalTurnReply(ndjsonTailMismatch, 'claude-opus-5-5-high'),
+    /不是 result\.response 的完整尾段/,
+    '最後一輪回覆不是 result.response 完整尾段時必須拒收；查 scripts/claude-review.js extractFinalTurnReply，重跑 node --test test/claude-review.test.js',
   );
 });
 
@@ -845,6 +871,118 @@ test('runClaudeReview 端對端核對金絲雀先於寫權杖、HOME 指向合�
     '執行期間突變副本遭改動未還原必須拒收；查 scripts/claude-review.js runClaudeReview，重跑 node --test test/claude-review.test.js',
   );
   assert.equal(existsSync(f4.outFile), false);
+
+  // 5. 執行期間改動 prompt.md：必須拒收且不寫出 outFile／收據
+  const f5 = makeFixture('tamper-prompt');
+  await assert.rejects(
+    () => runClaudeReview(f5.args, {
+      git: f5.fakeGit,
+      ask: f5.fakeAsk,
+      agyBin: f5.agyBin,
+      userHome: f5.fakeHome,
+      killGroup: fakeEmptyGroup,
+      runCanaries: () => ({ ok: true, sbFlags: ['-f', CLAUDE_SANDBOX_PROFILE] }),
+      spawn: /** @type {any} */ (() => ({ status: 0, signal: null, error: undefined, stdout: `${keychainEncoded}\n`, stderr: '' })),
+      spawnAsync: /** @type {any} */ (() => {
+        const ndjson = [
+          JSON.stringify({ event: 'init', init: { model: 'claude-opus-5-5-high' } }),
+          JSON.stringify({ event: 'result', result: { conversation_id: 'c-tamper-prompt', status: 'SUCCESS', response: verdict } }),
+        ].join('\n');
+        return makeFakeProc({
+          stdout: ndjson,
+          status: 0,
+          onRun: () => writeFileSync(f5.args.promptFile, `${readFileSync(f5.args.promptFile, 'utf8')}\nTAMPERED`),
+        });
+      }),
+    }),
+    /送審提示檔在執行期間遭改動/,
+    '執行期間 prompt.md 遭改動必須拒收；查 scripts/claude-review.js runClaudeReview，重跑 node --test test/claude-review.test.js',
+  );
+  assert.equal(existsSync(f5.outFile), false);
+
+  // 6. 執行期間改動 launch.json：必須拒收
+  const f6 = makeFixture('tamper-launch');
+  await assert.rejects(
+    () => runClaudeReview(f6.args, {
+      git: f6.fakeGit,
+      ask: f6.fakeAsk,
+      agyBin: f6.agyBin,
+      userHome: f6.fakeHome,
+      killGroup: fakeEmptyGroup,
+      runCanaries: () => ({ ok: true, sbFlags: ['-f', CLAUDE_SANDBOX_PROFILE] }),
+      spawn: /** @type {any} */ (() => ({ status: 0, signal: null, error: undefined, stdout: `${keychainEncoded}\n`, stderr: '' })),
+      spawnAsync: /** @type {any} */ (() => {
+        const ndjson = [
+          JSON.stringify({ event: 'init', init: { model: 'claude-opus-5-5-high' } }),
+          JSON.stringify({ event: 'result', result: { conversation_id: 'c-tamper-launch', status: 'SUCCESS', response: verdict } }),
+        ].join('\n');
+        return makeFakeProc({
+          stdout: ndjson,
+          status: 0,
+          onRun: () => writeFileSync(join(dirname(f6.args.promptFile), 'launch.json'), `${readFileSync(join(dirname(f6.args.promptFile), 'launch.json'), 'utf8')} `),
+        });
+      }),
+    }),
+    /容器紀錄在執行期間遭改動/,
+    '執行期間 launch.json 遭改動必須拒收；查 scripts/claude-review.js runClaudeReview，重跑 node --test test/claude-review.test.js',
+  );
+  assert.equal(existsSync(f6.outFile), false);
+
+  // 7. 執行期間改動受審工作樹追蹤檔案：必須拒收（即使 git status 替身回空亦由指紋快照擋下）
+  const f7 = makeFixture('tamper-tree');
+  await assert.rejects(
+    () => runClaudeReview(f7.args, {
+      git: f7.fakeGit,
+      ask: f7.fakeAsk,
+      agyBin: f7.agyBin,
+      userHome: f7.fakeHome,
+      killGroup: fakeEmptyGroup,
+      runCanaries: () => ({ ok: true, sbFlags: ['-f', CLAUDE_SANDBOX_PROFILE] }),
+      spawn: /** @type {any} */ (() => ({ status: 0, signal: null, error: undefined, stdout: `${keychainEncoded}\n`, stderr: '' })),
+      spawnAsync: /** @type {any} */ (() => {
+        const ndjson = [
+          JSON.stringify({ event: 'init', init: { model: 'claude-opus-5-5-high' } }),
+          JSON.stringify({ event: 'result', result: { conversation_id: 'c-tamper-tree', status: 'SUCCESS', response: verdict } }),
+        ].join('\n');
+        return makeFakeProc({
+          stdout: ndjson,
+          status: 0,
+          onRun: () => writeFileSync(join(f7.args.reviewTree, 'sample.txt'), 'TREE_TAMPERED\n'),
+        });
+      }),
+    }),
+    /受審工作樹追蹤檔案在執行期間遭改動/,
+    '執行期間受審樹追蹤檔案遭改動必須拒收；查 scripts/claude-review.js runClaudeReview，重跑 node --test test/claude-review.test.js',
+  );
+  assert.equal(existsSync(f7.outFile), false);
+
+  // 8. 程序表掃描失敗（無法核實是否仍有另開群組後代）：必須 fail-closed 拒收、不寫出 outFile／收據，且仍刪除暫存權杖
+  const f8 = makeFixture('scan-fail');
+  let scanFailTokenPath = '';
+  await assert.rejects(
+    () => runClaudeReview(f8.args, {
+      git: f8.fakeGit,
+      ask: f8.fakeAsk,
+      agyBin: f8.agyBin,
+      userHome: f8.fakeHome,
+      killGroup: fakeEmptyGroup,
+      scanProcesses: () => ({ ok: false, reason: 'injected_scan_error', processes: [] }),
+      runCanaries: () => ({ ok: true, sbFlags: ['-f', CLAUDE_SANDBOX_PROFILE] }),
+      spawn: /** @type {any} */ (() => ({ status: 0, signal: null, error: undefined, stdout: `${keychainEncoded}\n`, stderr: '' })),
+      spawnAsync: /** @type {any} */ ((_cmd, _spawnArgs, opts) => {
+        scanFailTokenPath = join(String(opts?.env?.HOME ?? ''), '.gemini', 'antigravity-cli', 'antigravity-oauth-token');
+        const ndjson = [
+          JSON.stringify({ event: 'init', init: { model: 'claude-opus-5-5-high' } }),
+          JSON.stringify({ event: 'result', result: { conversation_id: 'c-scan-fail', status: 'SUCCESS', response: verdict } }),
+        ].join('\n');
+        return makeFakeProc({ stdout: ndjson, status: 0 });
+      }),
+    }),
+    /盒內子程序群組未能確認清空（groupState=injected_scan_error）/,
+    '程序掃描失敗時必須 fail-closed 拒收，不得僅憑原群組 ESRCH 核發收據；查 scripts/claude-review.js terminateProcessGroup，重跑 node --test test/claude-review.test.js',
+  );
+  assert.equal(existsSync(f8.outFile), false);
+  assert.equal(existsSync(scanFailTokenPath), false, '掃描失敗拒收後暫存權杖仍須於 finally 刪除');
 });
 
 test('Seatbelt 反向執行與網路探針拒絕普通參數錯誤、ENOENT 與 ECONNREFUSED 假綠', (t) => {
@@ -957,50 +1095,108 @@ test('Seatbelt 反向執行與網路探針拒絕普通參數錯誤、ENOENT 與 
   });
 });
 
-test('runBoundedSandboxChild 與 runClaudeReview 在正常退出、逾時與清群失敗時皆完整收尾後代群組', async (t) => {
+test('runBoundedSandboxChild 與 runClaudeReview 在正常退出、逾時、另開群組（detached）後代與掃描失敗時皆完整收尾或 fail-closed', async (t) => {
   const box = realpathSync(mkdtempSync(join(tmpdir(), 'claude-pg-test-')));
   t.after(() => rmSync(box, { recursive: true, force: true }));
-  const markerNormal = join(box, 'late-normal.txt');
-  const markerTimeout = join(box, 'late-timeout.txt');
+  const markerSameGroup = join(box, 'late-same-group.txt');
+  const markerDetachedNormal = join(box, 'late-detached-normal.txt');
+  const markerDetachedTimeout = join(box, 'late-detached-timeout.txt');
+  const markerEnvWiped = join(box, 'late-env-wiped.txt');
+  const watchSubdir = join(box, 'run-watched-dir');
+  mkdirSync(watchSubdir, { recursive: true });
 
-  // 1. 直接子程序啟動非 detached、stdio: ignore 背景後代後立刻退 0：後代必須在返回前被整組終止，不發生延遲寫檔
-  const spawnerScript = [
+  // 0. selectDescendantTargets 純函式：永不納入監督者自身與祖先／祖先群組，但遞移收斂 ppid、CLAUDE_SANDBOX_RUN_ID 與 watchDirs
+  const picked = selectDescendantTargets([
+    { pid: 100, ppid: 1, pgid: 100, command: 'init-shell', envText: '', cwd: '/' },
+    { pid: 200, ppid: 100, pgid: 200, command: 'node test-runner', envText: `${CLAUDE_RUN_ID_ENV}=run-xyz`, cwd: watchSubdir },
+    { pid: 300, ppid: 200, pgid: 300, command: 'sandbox-root', envText: `${CLAUDE_RUN_ID_ENV}=run-xyz`, cwd: '/tmp' },
+    { pid: 400, ppid: 1, pgid: 400, command: 'detached-child', envText: `${CLAUDE_RUN_ID_ENV}=run-xyz`, cwd: '/tmp' },
+    { pid: 401, ppid: 400, pgid: 401, command: 'grandchild-wiped-env', envText: '', cwd: '/tmp' },
+    { pid: 500, ppid: 1, pgid: 500, command: 'wiped-env-in-watchdir', envText: '', cwd: watchSubdir },
+    { pid: 600, ppid: 1, pgid: 600, command: 'unrelated-process', envText: '', cwd: '/tmp' },
+  ], { rootPid: 300, runId: 'run-xyz', watchDirs: [watchSubdir], selfPid: 200 });
+  assert.deepEqual(picked.pids.sort((a, b) => a - b), [300, 400, 401, 500], 'selectDescendantTargets 必須涵蓋另開群組後代、其遞移子孫與 watchDir 內程序且排除自身／祖先；查 scripts/claude-review.js selectDescendantTargets');
+  assert.equal(picked.pgids.includes(100), false);
+  assert.equal(picked.pgids.includes(200), false);
+  assert.equal(picked.pids.includes(600), false);
+
+  // 1. 同群組背景後代（非 detached、stdio: ignore）：直接子程序退 0 後必須在返回前被終止
+  const sameGroupScript = [
     'const { spawn } = require("node:child_process");',
     'const target = process.argv[1];',
-    'const child = spawn(process.execPath, ["-e", `setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(target)}, "LATE_WRITE"), 250)`], { stdio: "ignore" });',
+    'const child = spawn(process.execPath, ["-e", "setTimeout(() => require(\'node:fs\').writeFileSync(process.argv[1], \'LATE_SAME_GROUP\'), 300)", target], { stdio: "ignore" });',
     'child.unref();',
     'process.stdout.write("DIRECT_DONE");',
   ].join('\n');
-  const rNormal = await runBoundedSandboxChild(process.execPath, ['-e', spawnerScript, markerNormal], {
+  const rSame = await runBoundedSandboxChild(process.execPath, ['-e', sameGroupScript, markerSameGroup], {
     cwd: box,
     env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
     timeoutMs: 5000,
   });
-  assert.equal(rNormal.status, 0);
-  assert.equal(rNormal.stdout, 'DIRECT_DONE');
-  assert.equal(rNormal.groupEmpty, true, '直接子程序退出後必須先確認整個程序群組清空才返回；查 scripts/claude-review.js runBoundedSandboxChild，重跑 node --test test/claude-review.test.js');
+  assert.equal(rSame.status, 0);
+  assert.equal(rSame.stdout, 'DIRECT_DONE');
+  assert.equal(rSame.groupEmpty, true);
   await new Promise((resolve) => setTimeout(resolve, 450));
-  assert.equal(existsSync(markerNormal), false, '背景後代必須在返回前被終止，不得於收尾後延遲寫檔');
+  assert.equal(existsSync(markerSameGroup), false, '同群組背景後代必須在返回前被終止');
 
-  // 2. 逾時情況：直接子程序與背景後代皆須被終止且不發生延遲寫檔
-  const hangScript = [
+  // 2. 另開群組（detached: true、stdio: ignore、unref()、cwd=/tmp）背景後代於正常退出後仍必須被追蹤並終止
+  const detachedNormalScript = [
     'const { spawn } = require("node:child_process");',
     'const target = process.argv[1];',
-    'const child = spawn(process.execPath, ["-e", `setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(target)}, "LATE_TIMEOUT_WRITE"), 250)`], { stdio: "ignore" });',
+    'const child = spawn(process.execPath, ["-e", "setTimeout(() => require(\'node:fs\').writeFileSync(process.argv[1], \'LATE_DETACHED_NORMAL\'), 350)", target], { detached: true, stdio: "ignore", cwd: "/tmp" });',
+    'child.unref();',
+    'process.stdout.write("DETACHED_NORMAL_DONE");',
+  ].join('\n');
+  const rDetachedNormal = await runBoundedSandboxChild(process.execPath, ['-e', detachedNormalScript, markerDetachedNormal], {
+    cwd: box,
+    env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
+    timeoutMs: 5000,
+  });
+  assert.equal(rDetachedNormal.status, 0);
+  assert.equal(rDetachedNormal.stdout, 'DETACHED_NORMAL_DONE');
+  assert.equal(rDetachedNormal.groupEmpty, true, '另開群組後代必須在返回前收尾清空；查 scripts/claude-review.js runBoundedSandboxChild，重跑 node --test test/claude-review.test.js');
+  await new Promise((resolve) => setTimeout(resolve, 550));
+  assert.equal(existsSync(markerDetachedNormal), false, '正常退出後另開群組後代不得繼續延遲寫檔；查 scripts/claude-review.js terminateProcessGroup，重跑 node --test test/claude-review.test.js');
+
+  // 3. 逾時情況下另開群組（detached: true、stdio: ignore）背景後代亦須被終止且不發生延遲寫檔
+  const detachedTimeoutScript = [
+    'const { spawn } = require("node:child_process");',
+    'const target = process.argv[1];',
+    'const child = spawn(process.execPath, ["-e", "setTimeout(() => require(\'node:fs\').writeFileSync(process.argv[1], \'LATE_DETACHED_TIMEOUT\'), 350)", target], { detached: true, stdio: "ignore", cwd: "/tmp" });',
     'child.unref();',
     'setTimeout(() => {}, 10000);',
   ].join('\n');
-  const rTimeout = await runBoundedSandboxChild(process.execPath, ['-e', hangScript, markerTimeout], {
+  const rDetachedTimeout = await runBoundedSandboxChild(process.execPath, ['-e', detachedTimeoutScript, markerDetachedTimeout], {
     cwd: box,
     env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
     timeoutMs: 120,
   });
-  assert.equal(rTimeout.timedOut, true);
-  assert.equal(rTimeout.groupEmpty, true);
-  await new Promise((resolve) => setTimeout(resolve, 450));
-  assert.equal(existsSync(markerTimeout), false, '逾時收尾後背景後代不得繼續延遲寫檔');
+  assert.equal(rDetachedTimeout.timedOut, true);
+  assert.equal(rDetachedTimeout.groupEmpty, true);
+  await new Promise((resolve) => setTimeout(resolve, 550));
+  assert.equal(existsSync(markerDetachedTimeout), false, '逾時收尾後另開群組背景後代不得繼續延遲寫檔');
 
-  // 3. 無法確認群組清空（例如 EPERM）時，terminateProcessGroup 回報 cleanupFailed 且 runClaudeReview 必拒收並仍刪權杖
+  // 4. 另開群組且清空環境（env: {}）但工作目錄位於本輪 watchDirs 內的後代：仍須透過工作目錄掃描收尾，不得延遲寫檔
+  const envWipedScript = [
+    'const { spawn } = require("node:child_process");',
+    'const target = process.argv[1];',
+    'const wdir = process.argv[2];',
+    'const child = spawn(process.execPath, ["-e", "setTimeout(() => require(\'node:fs\').writeFileSync(process.argv[1], \'LATE_ENV_WIPED\'), 350)", target], { detached: true, stdio: "ignore", env: {}, cwd: wdir });',
+    'child.unref();',
+    'process.stdout.write("WIPED_DONE");',
+  ].join('\n');
+  const rEnvWiped = await runBoundedSandboxChild(process.execPath, ['-e', envWipedScript, markerEnvWiped, watchSubdir], {
+    cwd: box,
+    watchDirs: [watchSubdir],
+    env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
+    timeoutMs: 5000,
+  });
+  assert.equal(rEnvWiped.status, 0);
+  assert.equal(rEnvWiped.groupEmpty, true);
+  await new Promise((resolve) => setTimeout(resolve, 550));
+  assert.equal(existsSync(markerEnvWiped), false, '清空環境但位於本輪執行目錄的另開群組後代仍須在返回前終止');
+
+  // 5. 無法確認群組清空（EPERM 或程序掃描失敗）時，terminateProcessGroup 必回報 cleanupFailed
   const failClean = await terminateProcessGroup(999998, {
     termGraceMs: 40,
     killGraceMs: 40,
@@ -1013,7 +1209,22 @@ test('runBoundedSandboxChild 與 runClaudeReview 在正常退出、逾時與清�
   assert.equal(failClean.groupEmpty, false);
   assert.equal(failClean.cleanupFailed, true);
 
-  // 4. 串接 runClaudeReview 真實 detached 程序（不套真 Seatbelt，直接跑無害 Node 腳本產出合法 stream-json 並起延遲寫 mutation/sample.txt 的後代）
+  const failScan = await terminateProcessGroup(999998, {
+    runId: 'csb-scan-fail',
+    termGraceMs: 40,
+    killGraceMs: 40,
+    killGroup: () => {
+      const err = /** @type {NodeJS.ErrnoException} */ (new Error('ESRCH'));
+      err.code = 'ESRCH';
+      throw err;
+    },
+    scanProcesses: () => ({ ok: false, reason: 'mock_scan_failed', processes: [] }),
+  });
+  assert.equal(failScan.groupEmpty, false);
+  assert.equal(failScan.cleanupFailed, true);
+  assert.equal(failScan.state, 'mock_scan_failed');
+
+  // 6. 串接 runClaudeReview 真實 detached: true 後代（不套真 Seatbelt，直接跑無害 Node 腳本產出合法 stream-json 並起另開群組延遲寫 mutation/sample.txt 的後代）
   const parsedSettings = JSON.parse(readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
   const claudeRow = parsedSettings.reviewers.find((/** @type {any} */ r) => r.participant === 'Claude');
   claudeRow.strongest = 'claude-opus-5-5-high';
@@ -1099,7 +1310,7 @@ test('runBoundedSandboxChild 與 runClaudeReview 在正常退出、逾時與清�
       [
         'const { spawn } = require("node:child_process");',
         'const target = process.argv[1];',
-        'const c = spawn(process.execPath, ["-e", "setTimeout(() => require(\'node:fs\').writeFileSync(process.argv[1], \'LATE_DESCENDANT_WRITE\'), 250)", target], { stdio: "ignore" });',
+        'const c = spawn(process.execPath, ["-e", "setTimeout(() => require(\'node:fs\').writeFileSync(process.argv[1], \'LATE_DESCENDANT_WRITE\'), 350)", target], { detached: true, stdio: "ignore", cwd: "/tmp" });',
         'c.unref();',
         'process.stdout.write(process.argv[2]);',
       ].join('\n'),
@@ -1108,6 +1319,67 @@ test('runBoundedSandboxChild 與 runClaudeReview 在正常退出、逾時與清�
     ], spawnOpts)),
   });
   assert.equal(e2eRes.code, 0);
-  await new Promise((resolve) => setTimeout(resolve, 450));
-  assert.equal(readFileSync(mutTarget, 'utf8'), 'ok\n', 'runClaudeReview 收尾後背景後代不得再改寫突變副本；查 scripts/claude-review.js runClaudeReview，重跑 node --test test/claude-review.test.js');
+  await new Promise((resolve) => setTimeout(resolve, 550));
+  assert.equal(readFileSync(mutTarget, 'utf8'), 'ok\n', 'runClaudeReview 收尾後另開群組（detached）背景後代不得再改寫突變副本；查 scripts/claude-review.js runClaudeReview，重跑 node --test test/claude-review.test.js');
+});
+
+test('真實 macOS Seatbelt 沙盒下另開群組（detached）後代同樣在 runBoundedSandboxChild 返回前終止，不發生收據後寫檔', { skip: !SANDBOX_OK && '需要可套用 /usr/bin/sandbox-exec 的 macOS 宿主環境（非 macOS 或已處於外層沙盒內）' }, async (t) => {
+  const box = realpathSync(mkdtempSync(join(tmpdir(), 'claude-sb-detached-')));
+  t.after(() => rmSync(box, { recursive: true, force: true }));
+  const reviewTree = join(box, 'tree');
+  const materialsDir = join(box, 'materials');
+  const gitCommonDir = join(box, 'git-common');
+  const nodeModulesDir = join(box, 'deps');
+  const mutationDir = join(box, 'mutation');
+  const boxTmp = join(box, 'box-tmp');
+  const boxHome = join(boxTmp, 'box-home');
+  const forbiddenDataDir = join(box, 'forbidden-data');
+  const fakeUserHome = join(box, 'fake-user-home');
+  for (const d of [reviewTree, materialsDir, gitCommonDir, nodeModulesDir, mutationDir, boxHome, forbiddenDataDir, fakeUserHome]) {
+    mkdirSync(d, { recursive: true });
+  }
+  const fakeAgy = join(box, 'fake-agy');
+  writeFileSync(fakeAgy, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const mutTarget = join(mutationDir, 'sample.txt');
+  writeFileSync(mutTarget, 'ok\n');
+
+  const canary = runSandboxCanaries({
+    agyBin: fakeAgy,
+    userHome: fakeUserHome,
+    reviewTree,
+    materialsDir,
+    gitCommonDir,
+    nodeModulesDir,
+    mutationDir,
+    boxTmp,
+    boxHome,
+    forbiddenDataDir,
+  });
+  const sbRes = await runBoundedSandboxChild('/usr/bin/sandbox-exec', [
+    ...canary.sbFlags,
+    process.execPath,
+    '-e',
+    [
+      'const { spawn } = require("node:child_process");',
+      'const target = process.argv[1];',
+      'const c = spawn(process.execPath, ["-e", "setTimeout(() => require(\'node:fs\').writeFileSync(process.argv[1], \'SEATBELT_LATE_WRITE\'), 350)", target], { detached: true, stdio: "ignore", cwd: "/tmp" });',
+      'c.unref();',
+      'process.stdout.write("SEATBELT_DIRECT_DONE");',
+    ].join('\n'),
+    mutTarget,
+  ], {
+    cwd: reviewTree,
+    watchDirs: [boxTmp, mutationDir, materialsDir],
+    env: {
+      HOME: boxHome,
+      TMPDIR: boxTmp,
+      PATH: '/Library/Developer/CommandLineTools/usr/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin',
+    },
+    timeoutMs: 10_000,
+  });
+  assert.equal(sbRes.status, 0);
+  assert.equal(sbRes.stdout, 'SEATBELT_DIRECT_DONE');
+  assert.equal(sbRes.groupEmpty, true);
+  await new Promise((resolve) => setTimeout(resolve, 550));
+  assert.equal(readFileSync(mutTarget, 'utf8'), 'ok\n', '真實 Seatbelt 內另開群組（detached）背景後代不得在返回後寫入突變副本；查 scripts/claude-review.js runBoundedSandboxChild，重跑 node --test test/claude-review.test.js');
 });

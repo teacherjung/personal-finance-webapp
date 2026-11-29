@@ -10,9 +10,12 @@
 // 1. 為供盒內 agy 自身完成 Google 帳號認證與 TLS 憑證鏈評估，外層將 agy 單一 OAuth 權杖暫放於盒內合成家目錄並放行 mach-lookup 與 *:443 出站連線；
 //    盒內程式仍可讀取該單一 agy 認證檔與受審程式碼並向 *:443 發起 HTTPS 連線，本入口不宣稱能攔截任意 *:443 端點傳輸。
 // 2. 退出碼 0 僅代表盒內回覆與收據已保存且通過結構核驗，不代表複審結論為「通過」，亦不代替發審者依 F7／G1 核收與對帳。
+// 3. 程序樹監督以獨立 detached 群組搭配每輪唯一環境記號（CLAUDE_SANDBOX_RUN_ID）、工作目錄／命令掃描（macOS ps／lsof／KERN_PROCARGS2，Linux /proc）
+//    與 ppid 遞移閉包追蹤並終止另開群組後代，無法核實清空時一律 fail-closed 拒收；惟非特權 macOS 缺乏 cgroups／PR_SET_CHILD_SUBREAPER／kqueue NOTE_TRACK，
+//    若惡意後代於 double-fork 脫離父程序時同時清空全部環境變數、切離執行目錄且不含執行路徑字樣，非特權作業系統層面無法再歸屬本輪。
 import { spawn as spawnChild, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -814,6 +817,8 @@ export function prepareClaudeRun(args, { git = claudeGit, ask = platform.ask } =
 /** @param {number} ms */
 const sleep = (ms) => new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
 
+export const CLAUDE_RUN_ID_ENV = 'CLAUDE_SANDBOX_RUN_ID';
+
 /**
  * 預設對整組 detached 子程序群組送訊號（POSIX 負 PID＝整個 process group）。
  * @param {number} pid
@@ -824,10 +829,358 @@ function defaultKillGroup(pid, signal) {
 }
 
 /**
- * 終止並確認 detached 子程序群組全部退出（只認 ESRCH 為已清空；其他錯誤或逾時存活一律回報未清空）。
+ * 預設對單一 PID 送訊號（涵蓋另開 session／process group 的後代）。
+ * @param {number} pid
+ * @param {NodeJS.Signals | 0} signal
+ */
+function defaultKillPid(pid, signal) {
+  process.kill(pid, signal);
+}
+
+/**
+ * @typedef {{
+ *   pid: number,
+ *   ppid: number,
+ *   pgid: number,
+ *   command: string,
+ *   envText: string,
+ *   cwd: string,
+ * }} ProcessRecord
+ */
+
+/**
+ * @typedef {{ ok: true, processes: ProcessRecord[] } | { ok: false, reason: string, processes: ProcessRecord[] }} ProcessScanResult
+ */
+
+/**
+ * 解析 lsof `-F pn` 或 `-F pRgn` 輸出。
+ * @param {string} stdout
+ */
+function parseLsofRecords(stdout) {
+  /** @type {Map<number, { pid: number, ppid: number, pgid: number, cwd: string }>} */
+  const map = new Map();
+  /** @type {{ pid: number, ppid: number, pgid: number, cwd: string } | null} */
+  let cur = null;
+  for (const line of String(stdout ?? '').split(/\r?\n/u)) {
+    if (!line) continue;
+    const tag = line[0];
+    const val = line.slice(1);
+    if (tag === 'p') {
+      const pid = Number.parseInt(val, 10);
+      if (Number.isInteger(pid) && pid > 0) {
+        cur = map.get(pid) ?? { pid, ppid: 0, pgid: 0, cwd: '' };
+        map.set(pid, cur);
+      } else {
+        cur = null;
+      }
+    } else if (cur) {
+      if (tag === 'R') {
+        const ppid = Number.parseInt(val, 10);
+        if (Number.isInteger(ppid) && ppid >= 0) cur.ppid = ppid;
+      } else if (tag === 'g') {
+        const pgid = Number.parseInt(val, 10);
+        if (Number.isInteger(pgid) && pgid >= 0) cur.pgid = pgid;
+      } else if (tag === 'n' && val.startsWith('/')) {
+        cur.cwd = val;
+      }
+    }
+  }
+  return map;
+}
+
+/**
+ * 以 macOS KERN_PROCARGS2（非 setuid，於巢狀 Seatbelt 內亦可執行）檢查指定 PID 是否含特定環境或路徑針。
+ * @param {number[]} pids
+ * @param {string[]} needles
+ * @param {typeof spawnSync} spawn
+ */
+function scanDarwinProcargs(pids, needles, spawn) {
+  if (pids.length === 0 || needles.length === 0) return { ok: true, matched: new Map() };
+  if (!existsSync('/usr/bin/python3')) return { ok: false, matched: new Map() };
+  const py = [
+    'import ctypes, json, sys',
+    'pids = json.loads(sys.argv[1])',
+    'needles = [n.encode("utf-8") for n in json.loads(sys.argv[2]) if n]',
+    'libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib")',
+    'hits = {}',
+    'for pid in pids:',
+    '  mib = (ctypes.c_int * 3)(1, 49, int(pid))',
+    '  size = ctypes.c_size_t(0)',
+    '  if libc.sysctl(mib, 3, None, ctypes.byref(size), None, 0) != 0 or size.value <= 0:',
+    '    continue',
+    '  buf = ctypes.create_string_buffer(size.value)',
+    '  if libc.sysctl(mib, 3, buf, ctypes.byref(size), None, 0) != 0:',
+    '    continue',
+    '  raw = buf.raw[:size.value]',
+    '  found = [n.decode("utf-8") for n in needles if n in raw]',
+    '  if found:',
+    '    hits[str(pid)] = "\\n".join(found)',
+    'sys.stdout.write(json.dumps(hits))',
+  ].join('\n');
+  const res = spawn('/usr/bin/python3', ['-c', py, JSON.stringify(pids), JSON.stringify(needles)], {
+    encoding: 'utf8',
+    timeout: 15_000,
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  if (res.error || res.status !== 0) return { ok: false, matched: new Map() };
+  try {
+    const parsed = /** @type {Record<string, string>} */ (JSON.parse(res.stdout || '{}'));
+    /** @type {Map<number, string>} */
+    const matched = new Map();
+    for (const [k, v] of Object.entries(parsed)) {
+      const pid = Number.parseInt(k, 10);
+      if (Number.isInteger(pid) && pid > 0 && typeof v === 'string') matched.set(pid, v);
+    }
+    return { ok: true, matched };
+  } catch {
+    return { ok: false, matched: new Map() };
+  }
+}
+
+/**
+ * 掃描本機目前執行中程序（macOS 優先 ps axeww＋lsof cwd，於 setuid ps 受阻時降級為非 setuid lsof＋KERN_PROCARGS2；Linux 讀 /proc）。
+ * 任何掃描工具失敗皆回傳 ok: false（fail-closed，不得假設無存活後代）。
+ * @param {{
+ *   runId?: string,
+ *   watchDirs?: string[],
+ *   spawn?: typeof spawnSync,
+ *   platformName?: string,
+ * }} [opts]
+ * @returns {ProcessScanResult}
+ */
+export function scanHostProcesses({
+  runId = '',
+  watchDirs = [],
+  spawn = spawnSync,
+  platformName = process.platform,
+} = {}) {
+  const normDirs = watchDirs.filter(Boolean).map((d) => resolveSandboxPath(d));
+  const needles = [
+    ...(runId ? [`${CLAUDE_RUN_ID_ENV}=${runId}`] : []),
+    ...normDirs,
+  ];
+  if (platformName === 'darwin') {
+    const uid = typeof process.getuid === 'function' ? String(process.getuid()) : '';
+    const ps = spawn('/bin/ps', ['axeww', '-o', 'pid=,ppid=,pgid=,command='], {
+      encoding: 'utf8',
+      timeout: 10_000,
+      maxBuffer: 32 * 1024 * 1024,
+    });
+    if (!ps.error && ps.status === 0) {
+      /** @type {Map<number, ProcessRecord>} */
+      const byPid = new Map();
+      for (const line of String(ps.stdout ?? '').split(/\r?\n/u)) {
+        const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/u.exec(line);
+        if (!m) continue;
+        const pid = Number.parseInt(m[1], 10);
+        const ppid = Number.parseInt(m[2], 10);
+        const pgid = Number.parseInt(m[3], 10);
+        const command = m[4] ?? '';
+        byPid.set(pid, { pid, ppid, pgid, command, envText: command, cwd: '' });
+      }
+      if (normDirs.length > 0 && uid && existsSync('/usr/sbin/lsof')) {
+        const lsof = spawn('/usr/sbin/lsof', ['-n', '-P', '-a', '-u', uid, '-d', 'cwd', '-F', 'pn'], {
+          encoding: 'utf8',
+          timeout: 10_000,
+          maxBuffer: 32 * 1024 * 1024,
+        });
+        if (lsof.error || lsof.status !== 0) {
+          return { ok: false, reason: 'darwin_lsof_cwd_failed', processes: [] };
+        }
+        for (const [pid, rec] of parseLsofRecords(lsof.stdout ?? '')) {
+          const existing = byPid.get(pid);
+          if (existing) existing.cwd = rec.cwd;
+        }
+      }
+      return { ok: true, processes: [...byPid.values()] };
+    }
+    // 巢狀 Seatbelt 內 setuid /bin/ps 會回 Operation not permitted，改走非 setuid lsof＋KERN_PROCARGS2
+    if (!uid || !existsSync('/usr/sbin/lsof')) {
+      return { ok: false, reason: 'darwin_ps_failed', processes: [] };
+    }
+    const lsof = spawn('/usr/sbin/lsof', ['-n', '-P', '-a', '-u', uid, '-d', 'cwd', '-F', 'pRgn'], {
+      encoding: 'utf8',
+      timeout: 10_000,
+      maxBuffer: 32 * 1024 * 1024,
+    });
+    if (lsof.error || lsof.status !== 0) {
+      return { ok: false, reason: 'darwin_lsof_failed', processes: [] };
+    }
+    const lsofMap = parseLsofRecords(lsof.stdout ?? '');
+    const pids = [...lsofMap.keys()].filter((p) => p !== process.pid && p > 1);
+    const procargs = scanDarwinProcargs(pids, needles, spawn);
+    if (!procargs.ok) {
+      return { ok: false, reason: 'darwin_procargs_failed', processes: [] };
+    }
+    /** @type {ProcessRecord[]} */
+    const processes = [];
+    for (const [pid, rec] of lsofMap) {
+      const hitText = procargs.matched.get(pid) ?? '';
+      processes.push({
+        pid,
+        ppid: rec.ppid,
+        pgid: rec.pgid,
+        command: hitText,
+        envText: hitText,
+        cwd: rec.cwd,
+      });
+    }
+    return { ok: true, processes };
+  }
+  if (platformName === 'linux') {
+    /** @type {string[]} */
+    let entries;
+    try {
+      entries = readdirSync('/proc');
+    } catch {
+      return { ok: false, reason: 'procfs_unavailable', processes: [] };
+    }
+    /** @type {ProcessRecord[]} */
+    const processes = [];
+    for (const name of entries) {
+      if (!/^\d+$/u.test(name)) continue;
+      const pid = Number.parseInt(name, 10);
+      /** @type {string} */
+      let statRaw;
+      try {
+        statRaw = readFileSync(`/proc/${name}/stat`, 'utf8');
+      } catch {
+        continue;
+      }
+      const closeIdx = statRaw.lastIndexOf(')');
+      if (closeIdx < 0) continue;
+      const rest = statRaw.slice(closeIdx + 2).trim().split(/\s+/u);
+      const ppid = Number.parseInt(rest[1] ?? '0', 10);
+      const pgid = Number.parseInt(rest[2] ?? '0', 10);
+      if (!Number.isInteger(ppid) || !Number.isInteger(pgid)) continue;
+      let envText = '';
+      let command = '';
+      let cwd = '';
+      try {
+        envText = readFileSync(`/proc/${name}/environ`, 'utf8').replace(/\0/gu, '\n');
+      } catch {
+        // 他人程序或瞬時退出程序略過環境讀取
+      }
+      try {
+        command = readFileSync(`/proc/${name}/cmdline`, 'utf8').replace(/\0/gu, ' ');
+      } catch {
+        // 同上
+      }
+      try {
+        cwd = readlinkSync(`/proc/${name}/cwd`);
+      } catch {
+        // 同上
+      }
+      processes.push({ pid, ppid, pgid, command, envText, cwd });
+    }
+    return { ok: true, processes };
+  }
+  return { ok: false, reason: 'unsupported_platform', processes: [] };
+}
+
+/**
+ * 判斷路徑 target 是否位於目錄 dir 之內（或等於 dir）。
+ * @param {string} target
+ * @param {string} dir
+ */
+function isPathInsideDir(target, dir) {
+  if (!target || !dir) return false;
+  if (target === dir || target.startsWith(`${dir}/`)) return true;
+  if (dir.startsWith('/private/')) {
+    const unprefixed = dir.slice('/private'.length);
+    if (target === unprefixed || target.startsWith(`${unprefixed}/`)) return true;
+  }
+  return false;
+}
+
+/**
+ * 從程序快照選出所有歸屬本輪執行的目標 PID 與安全可發訊的 PGID（涵蓋原群組、CLAUDE_SANDBOX_RUN_ID、執行目錄與 ppid／pgid 遞移閉包）。
+ * 永遠排除本程序（selfPid）與其全部祖先及所屬群組，絕不誤殺監督者自身。
+ * @param {ProcessRecord[]} processes
+ * @param {{
+ *   rootPid: number,
+ *   runId?: string,
+ *   watchDirs?: string[],
+ *   selfPid?: number,
+ * }} opts
+ */
+export function selectDescendantTargets(processes, {
+  rootPid,
+  runId = '',
+  watchDirs = [],
+  selfPid = process.pid,
+}) {
+  /** @type {Map<number, ProcessRecord>} */
+  const byPid = new Map();
+  for (const p of processes) byPid.set(p.pid, p);
+
+  /** @type {Set<number>} */
+  const protectedPids = new Set([selfPid]);
+  let curPid = selfPid;
+  for (let hop = 0; hop < 64; hop += 1) {
+    const rec = byPid.get(curPid);
+    if (!rec || rec.ppid <= 1 || protectedPids.has(rec.ppid)) break;
+    protectedPids.add(rec.ppid);
+    curPid = rec.ppid;
+  }
+  /** @type {Set<number>} */
+  const protectedPgids = new Set([0, 1]);
+  for (const pid of protectedPids) {
+    const rec = byPid.get(pid);
+    if (rec && rec.pgid > 1) protectedPgids.add(rec.pgid);
+  }
+
+  const normDirs = watchDirs.filter(Boolean).map((d) => resolveSandboxPath(d));
+  const runNeedle = runId ? `${CLAUDE_RUN_ID_ENV}=${runId}` : '';
+
+  /** @type {Set<number>} */
+  const matched = new Set();
+  for (const p of processes) {
+    if (p.pid <= 1 || protectedPids.has(p.pid)) continue;
+    const hitRoot = p.pid === rootPid || (p.pgid === rootPid && !protectedPgids.has(rootPid));
+    const hitRun = runNeedle !== '' && (p.envText.includes(runNeedle) || p.command.includes(runNeedle));
+    const hitDir = normDirs.some((dir) => isPathInsideDir(p.cwd, dir) || p.command.includes(dir));
+    if (hitRoot || hitRun || hitDir) matched.add(p.pid);
+  }
+
+  let changed = true;
+  while (changed) {
+    changed = false;
+    /** @type {Set<number>} */
+    const matchedPgids = new Set();
+    for (const pid of matched) {
+      const rec = byPid.get(pid);
+      if (rec && rec.pgid > 1 && !protectedPgids.has(rec.pgid)) matchedPgids.add(rec.pgid);
+    }
+    for (const p of processes) {
+      if (p.pid <= 1 || protectedPids.has(p.pid) || matched.has(p.pid)) continue;
+      if (p.ppid === rootPid || matched.has(p.ppid) || matchedPgids.has(p.pgid)) {
+        matched.add(p.pid);
+        changed = true;
+      }
+    }
+  }
+
+  const pids = [...matched];
+  /** @type {Set<number>} */
+  const pgidSet = new Set();
+  for (const pid of pids) {
+    const rec = byPid.get(pid);
+    if (rec && rec.pgid > 1 && !protectedPgids.has(rec.pgid)) pgidSet.add(rec.pgid);
+  }
+  return { pids, pgids: [...pgidSet] };
+}
+
+/**
+ * 終止並確認 detached 子程序群組及所有可追蹤後代（含另開 session／process group 者）全部退出；
+ * 僅在原群組回 ESRCH 且最新程序掃描零殘留時回傳清空，掃描失敗或仍有存活一律 fail-closed。
  * @param {number | undefined} pid
  * @param {{
  *   killGroup?: (pid: number, signal: NodeJS.Signals | 0) => void,
+ *   killPid?: (pid: number, signal: NodeJS.Signals | 0) => void,
+ *   runId?: string,
+ *   watchDirs?: string[],
+ *   scanProcesses?: ((opts: { rootPid: number, runId: string, watchDirs: string[] }) => ProcessScanResult) | null,
  *   termGraceMs?: number,
  *   killGraceMs?: number,
  *   pollMs?: number,
@@ -835,6 +1188,10 @@ function defaultKillGroup(pid, signal) {
  */
 export async function terminateProcessGroup(pid, {
   killGroup = defaultKillGroup,
+  killPid = defaultKillPid,
+  runId = '',
+  watchDirs = [],
+  scanProcesses = (runId !== '' || watchDirs.length > 0) ? scanHostProcesses : null,
   termGraceMs = 500,
   killGraceMs = 1500,
   pollMs = 20,
@@ -843,9 +1200,10 @@ export async function terminateProcessGroup(pid, {
     return { groupEmpty: false, cleanupFailed: true, state: 'invalid_pid' };
   }
   const pgid = /** @type {number} */ (pid);
-  const probe = () => {
+  /** @param {number} targetPgid */
+  const probeGroup = (targetPgid) => {
     try {
-      killGroup(pgid, 0);
+      killGroup(targetPgid, 0);
       return 'alive';
     } catch (e) {
       const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
@@ -854,10 +1212,10 @@ export async function terminateProcessGroup(pid, {
       return 'error';
     }
   };
-  /** @param {NodeJS.Signals} sig */
-  const send = (sig) => {
+  /** @param {number} targetPgid @param {NodeJS.Signals} sig */
+  const sendGroup = (targetPgid, sig) => {
     try {
-      killGroup(pgid, sig);
+      killGroup(targetPgid, sig);
       return 'sent';
     } catch (e) {
       const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
@@ -866,47 +1224,100 @@ export async function terminateProcessGroup(pid, {
       return 'error';
     }
   };
-  /** @param {number} budgetMs */
-  const waitEmpty = async (budgetMs) => {
+  /** @param {number} targetPid @param {NodeJS.Signals} sig */
+  const sendPid = (targetPid, sig) => {
+    try {
+      killPid(targetPid, sig);
+      return 'sent';
+    } catch (e) {
+      const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
+      if (code === 'ESRCH') return 'empty';
+      if (code === 'EPERM') return 'eperm';
+      return 'error';
+    }
+  };
+  const inspect = () => {
+    const grpState = probeGroup(pgid);
+    if (grpState === 'error') {
+      return { status: /** @type {'error'} */ ('error'), state: 'unknown', pids: /** @type {number[]} */ ([]), pgids: /** @type {number[]} */ ([]) };
+    }
+    if (!scanProcesses) {
+      if (grpState === 'empty') return { status: /** @type {'empty'} */ ('empty'), state: 'empty', pids: [], pgids: [] };
+      return { status: /** @type {'alive'} */ ('alive'), state: grpState, pids: [], pgids: [] };
+    }
+    const scan = scanProcesses({ rootPid: pgid, runId, watchDirs });
+    if (!scan || !scan.ok) {
+      return { status: /** @type {'error'} */ ('error'), state: scan?.reason || 'scan_failed', pids: [], pgids: [] };
+    }
+    const { pids, pgids } = selectDescendantTargets(scan.processes, { rootPid: pgid, runId, watchDirs });
+    if (grpState === 'empty' && pids.length === 0) {
+      return { status: /** @type {'empty'} */ ('empty'), state: 'empty', pids, pgids };
+    }
+    return { status: /** @type {'alive'} */ ('alive'), state: pids.length > 0 ? 'survivors_remaining' : grpState, pids, pgids };
+  };
+  /** @param {NodeJS.Signals} sig @param {{ pids: number[], pgids: number[] }} targets */
+  const signalTargets = (sig, targets) => {
+    const r0 = sendGroup(pgid, sig);
+    if (r0 === 'error') return 'error';
+    for (const g of targets.pgids) {
+      if (g === pgid) continue;
+      if (sendGroup(g, sig) === 'error') return 'error';
+    }
+    for (const p of targets.pids) {
+      if (sendPid(p, sig) === 'error') return 'error';
+    }
+    return 'sent';
+  };
+  /** @param {number} budgetMs @param {NodeJS.Signals} sig */
+  const waitEmpty = async (budgetMs, sig) => {
     const deadline = Date.now() + budgetMs;
     while (true) {
-      const current = probe();
-      if (current === 'empty' || current === 'error' || Date.now() >= deadline) return current;
+      const current = inspect();
+      if (current.status === 'empty' || current.status === 'error' || Date.now() >= deadline) return current;
+      // 輪詢期間若發現新分叉出的另開群組後代，立即補送訊號
+      if (current.pids.length > 0 && signalTargets(sig, current) === 'error') {
+        return { status: /** @type {'error'} */ ('error'), state: 'unknown', pids: current.pids, pgids: current.pgids };
+      }
       await sleep(Math.min(pollMs, Math.max(1, deadline - Date.now())));
     }
   };
 
-  let st = probe();
-  if (st === 'empty') return { groupEmpty: true, cleanupFailed: false, state: 'empty' };
-  if (st === 'error') return { groupEmpty: false, cleanupFailed: true, state: 'unknown' };
+  let cur = inspect();
+  if (cur.status === 'empty') return { groupEmpty: true, cleanupFailed: false, state: 'empty' };
+  if (cur.status === 'error') return { groupEmpty: false, cleanupFailed: true, state: cur.state };
 
-  const termRes = send('SIGTERM');
-  if (termRes === 'empty') return { groupEmpty: true, cleanupFailed: false, state: 'empty' };
-  if (termRes === 'error') return { groupEmpty: false, cleanupFailed: true, state: 'unknown' };
-  st = await waitEmpty(termGraceMs);
-  if (st === 'empty') return { groupEmpty: true, cleanupFailed: false, state: 'empty' };
-  if (st === 'error') return { groupEmpty: false, cleanupFailed: true, state: 'unknown' };
+  if (signalTargets('SIGTERM', cur) === 'error') return { groupEmpty: false, cleanupFailed: true, state: 'unknown' };
+  cur = await waitEmpty(termGraceMs, 'SIGTERM');
+  if (cur.status === 'empty') return { groupEmpty: true, cleanupFailed: false, state: 'empty' };
+  if (cur.status === 'error') return { groupEmpty: false, cleanupFailed: true, state: cur.state };
 
-  const killRes = send('SIGKILL');
-  if (killRes === 'empty') return { groupEmpty: true, cleanupFailed: false, state: 'empty' };
-  if (killRes === 'error') return { groupEmpty: false, cleanupFailed: true, state: 'unknown' };
-  st = await waitEmpty(killGraceMs);
-  return { groupEmpty: st === 'empty', cleanupFailed: st !== 'empty', state: st === 'empty' ? 'empty' : 'unknown' };
+  if (signalTargets('SIGKILL', cur) === 'error') return { groupEmpty: false, cleanupFailed: true, state: 'unknown' };
+  cur = await waitEmpty(killGraceMs, 'SIGKILL');
+  return {
+    groupEmpty: cur.status === 'empty',
+    cleanupFailed: cur.status !== 'empty',
+    state: cur.status === 'empty' ? 'empty' : cur.state,
+  };
 }
 
 /**
- * 以獨立 detached 程序群組啟動盒內命令，不論正常退出、失敗、緩衝超限或逾時皆先收淨整個後代群組並確認清空才返回。
+ * 以獨立 detached 程序群組與每輪唯一環境記號（CLAUDE_SANDBOX_RUN_ID）啟動盒內命令，
+ * 不論正常退出、失敗、緩衝超限或逾時皆先收淨原群組及另開群組後代並確認清空才返回。
  * @param {string} cmd
  * @param {string[]} argv
  * @param {{
  *   cwd: string,
  *   env: Record<string, string>,
+ *   runId?: string,
+ *   watchDirs?: string[],
  *   timeoutMs?: number,
  *   maxBuffer?: number,
  * }} opts
  * @param {{
  *   spawnAsync?: typeof spawnChild,
  *   killGroup?: (pid: number, signal: NodeJS.Signals | 0) => void,
+ *   killPid?: (pid: number, signal: NodeJS.Signals | 0) => void,
+ *   scanProcesses?: ((opts: { rootPid: number, runId: string, watchDirs: string[] }) => ProcessScanResult) | null,
  *   termGraceMs?: number,
  *   killGraceMs?: number,
  * }} [deps]
@@ -914,11 +1325,16 @@ export async function terminateProcessGroup(pid, {
 export async function runBoundedSandboxChild(cmd, argv, opts, {
   spawnAsync = spawnChild,
   killGroup = defaultKillGroup,
+  killPid = defaultKillPid,
+  scanProcesses = undefined,
   termGraceMs = 500,
   killGraceMs = 1500,
 } = {}) {
   const timeoutMs = opts.timeoutMs ?? 45 * 60_000;
   const maxBuffer = opts.maxBuffer ?? 64 * 1024 * 1024;
+  const runId = opts.runId || `csb-${randomBytes(12).toString('hex')}`;
+  const watchDirs = opts.watchDirs ?? [];
+  const childEnv = { ...opts.env, [CLAUDE_RUN_ID_ENV]: runId };
   return await new Promise((resolvePromise) => {
     /** @type {Buffer[]} */
     const outChunks = [];
@@ -940,7 +1356,7 @@ export async function runBoundedSandboxChild(cmd, argv, opts, {
 
     const proc = spawnAsync(cmd, argv, {
       cwd: opts.cwd,
-      env: opts.env,
+      env: childEnv,
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: true,
     });
@@ -948,7 +1364,15 @@ export async function runBoundedSandboxChild(cmd, argv, opts, {
     const startTeardown = () => {
       if (!teardownPromise) {
         teardownPromise = typeof proc.pid === 'number' && proc.pid > 0
-          ? terminateProcessGroup(proc.pid, { killGroup, termGraceMs, killGraceMs })
+          ? terminateProcessGroup(proc.pid, {
+              killGroup,
+              killPid,
+              runId,
+              watchDirs,
+              ...(scanProcesses !== undefined ? { scanProcesses } : {}),
+              termGraceMs,
+              killGraceMs,
+            })
           : Promise.resolve({ groupEmpty: true, cleanupFailed: false, state: 'empty' });
       }
       return teardownPromise;
@@ -971,6 +1395,7 @@ export async function runBoundedSandboxChild(cmd, argv, opts, {
         groupEmpty: grp.groupEmpty,
         cleanupFailed: grp.cleanupFailed,
         groupState: grp.state,
+        runId,
       });
     };
 
@@ -1009,7 +1434,7 @@ export async function runBoundedSandboxChild(cmd, argv, opts, {
     proc.on('exit', (code, signal) => {
       exitCode = code;
       exitSignal = signal;
-      // 直接子程序一退出即啟動整組後代收尾，避免背景後代在管線關閉或驗樹之後繼續寫入突變副本
+      // 直接子程序一退出即啟動整組與另開群組後代收尾，避免背景後代在管線關閉或驗樹之後繼續寫入突變副本
       startTeardown();
       pipeSafetyTimer = setTimeout(() => finish(), termGraceMs + killGraceMs + 500);
       pipeSafetyTimer.unref?.();
@@ -1027,7 +1452,7 @@ export async function runBoundedSandboxChild(cmd, argv, opts, {
  * 執行 Seatbelt 沙盒內 agy 複審或掃描：
  * 1. 先跑正反金絲雀預檢，確認隔離生效；
  * 2. 預檢通過後才匯出單一 agy OAuth 權杖至盒內合成家目錄；
- * 3. 以獨立程序群組執行沙盒並確認全部後代退出，始終在 finally 補收續期針並刪除暫存權杖檔；
+ * 3. 以獨立程序群組與每輪唯一執行記號啟動沙盒並確認原群組及可追蹤後代全數退出，始終在 finally 補收續期針並刪除暫存權杖檔；
  * 4. 核驗 init.model、輸出安全（含本次權杖 DLP 針與 box-home 路徑）、受審樹與突變副本乾淨後才寫出結果與收據。
  * @param {ReturnType<typeof parseClaudeArgs>} args
  * @param {{
@@ -1036,6 +1461,8 @@ export async function runBoundedSandboxChild(cmd, argv, opts, {
  *   spawn?: typeof spawnSync,
  *   spawnAsync?: typeof spawnChild,
  *   killGroup?: (pid: number, signal: NodeJS.Signals | 0) => void,
+ *   killPid?: (pid: number, signal: NodeJS.Signals | 0) => void,
+ *   scanProcesses?: ((opts: { rootPid: number, runId: string, watchDirs: string[] }) => ProcessScanResult) | null,
  *   timeoutMs?: number,
  *   agyBin?: string,
  *   agyCliDir?: string,
@@ -1050,6 +1477,8 @@ export async function runClaudeReview(args, {
   spawn = spawnSync,
   spawnAsync = spawnChild,
   killGroup = defaultKillGroup,
+  killPid = defaultKillPid,
+  scanProcesses = undefined,
   timeoutMs = 45 * 60_000,
   agyBin: customAgyBin = undefined,
   agyCliDir: customAgyCliDir = undefined,
@@ -1107,6 +1536,7 @@ export async function runClaudeReview(args, {
   try {
     child = await runBoundedSandboxChild('/usr/bin/sandbox-exec', agyArgs, {
       cwd: ready.tree,
+      watchDirs: [ready.boxTmp, ready.mutationDir, ready.materialsDir],
       env: {
         HOME: ready.boxHome,
         USER: user,
@@ -1127,7 +1557,7 @@ export async function runClaudeReview(args, {
       },
       maxBuffer: 64 * 1024 * 1024,
       timeoutMs,
-    }, { spawnAsync, killGroup });
+    }, { spawnAsync, killGroup, killPid, ...(scanProcesses !== undefined ? { scanProcesses } : {}) });
   } finally {
     // 盒內續期可能寫入新 access_token；刪除前先補收 DLP 針，並確保暫存權杖必刪
     for (const needle of collectNeedlesFromFile(auth.tokenFile)) authNeedles.add(needle);
