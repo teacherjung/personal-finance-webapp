@@ -2,16 +2,17 @@
 // @ts-check
 // 為什麼存在：agy 內建 --sandbox 於 macOS 會導致模型連線 TLS 失敗；若關閉內建沙盒又放行盒內直接執行 gh pr comment，
 // 單一回合即可讀取宿主真實帳務資料或家目錄憑證並直接貼上公開平台。依擁有者裁示 6919205441，本入口以預設拒絕 Seatbelt 沙盒
-// （scripts/claude-sandbox.sb）啟動 agy -p，盒內封鎖 gh、真實帳務資料與家目錄其他工具憑證，由外層預先擷取唯讀平台材料、
-// 實跑正反金絲雀預檢、自 stream-json 核驗 init.model 與最後一輪完整回覆，再交外層 review-launch.js --post／--scan-post 代貼。
+// （scripts/claude-sandbox.sb）啟動 agy -p，以盒內合成家目錄（box-tmp/box-home）隔離宿主真實家目錄（包含 ~/.gemini 與 ~/.gitconfig），
+// 封鎖 gh、系統鑰匙圈與真實帳務資料；由外層預先擷取唯讀平台材料、僅將 agy 單一 OAuth 權杖暫寫入盒內合成家目錄並在 finally 清除、
+// 實跑正反金絲雀預檢、自 stream-json 核驗 init.model 與最後一輪完整回覆並比對權杖 DLP 針，再交外層 review-launch.js --post／--scan-post 代貼。
 //
 // 守不到的範圍（誠實劃界）：
-// 1. 為供 agy 自身完成帳號認證與 TLS 憑證鏈評估，盒內放行 mach-lookup、*:443 出站連線，以及 ~/.gemini/antigravity-cli 與 ~/.gemini/config；
-//    盒內程式仍可讀取 agy 自身認證檔與受審程式碼並向 *:443 發起 HTTPS 連線，本入口不宣稱能攔截任意 *:443 端點傳輸。
+// 1. 為供盒內 agy 自身完成 Google 帳號認證與 TLS 憑證鏈評估，外層將 agy 單一 OAuth 權杖暫放於盒內合成家目錄並放行 mach-lookup 與 *:443 出站連線；
+//    盒內程式仍可讀取該單一 agy 認證檔與受審程式碼並向 *:443 發起 HTTPS 連線，本入口不宣稱能攔截任意 *:443 端點傳輸。
 // 2. 退出碼 0 僅代表盒內回覆與收據已保存且通過結構核驗，不代表複審結論為「通過」，亦不代替發審者依 F7／G1 核收與對帳。
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +28,7 @@ import { sourceSnapshot } from './gemini-review.js';
 
 const SHA = /^[a-f0-9]{40}$/u;
 const MODEL_RE = /^[A-Za-z0-9._-]+$/u;
-const CREDENTIAL_RE = /(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{16,}|\bsk-[A-Za-z0-9_-]{20,}|\bxai-[A-Za-z0-9_-]{20,}|\bAIza[0-9A-Za-z_-]{30,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/u;
+const CREDENTIAL_RE = /(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{16,}|\bsk-[A-Za-z0-9_-]{20,}|\bxai-[A-Za-z0-9_-]{20,}|\bAIza[0-9A-Za-z_-]{30,}|\bya29\.[A-Za-z0-9._-]{20,}|\b1\/\/[A-Za-z0-9._-]{20,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/u;
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 export const CLAUDE_SANDBOX_PROFILE = resolve(SCRIPT_DIR, 'claude-sandbox.sb');
 const REPAIR_HINT = '請查 settings.json 的 Claude 啟動設定與 launch.json／scan.json 後重跑 node scripts/claude-review.js；合成重驗 node --test test/claude-review.test.js';
@@ -246,17 +247,26 @@ export function extractFinalTurnReply(ndjsonText, expectedModel) {
 }
 
 /**
- * 核對回覆不含憑證或宿主真實家目錄／暫存容器絕對路徑，並符合複審或掃描標頭、必填小標與文末「未貼」。
+ * 核對回覆不含憑證、本次權杖 DLP 針或宿主真實家目錄／合成家目錄／暫存容器絕對路徑，並符合複審或掃描標頭、必填小標與文末「未貼」。
  * @param {string} reply
- * @param {{ mode?: 'review' | 'scan', head: string, round?: number, homedir?: string }} options
+ * @param {{ mode?: 'review' | 'scan', head: string, round?: number, homedir?: string, boxHome?: string, extraNeedles?: string[] }} options
  */
-export function validateClaudeReply(reply, { mode = 'review', head, round = 1, homedir: hostHome = homedir() }) {
+export function validateClaudeReply(reply, { mode = 'review', head, round = 1, homedir: hostHome = homedir(), boxHome = '', extraNeedles = [] }) {
   demand(typeof reply === 'string' && reply.trim() !== '', 'Claude 回覆原文為空');
   demand(typeof head === 'string' && /^[a-f0-9]{7,40}$/iu.test(head), '受審版本雜湊無效');
   demand(!CREDENTIAL_RE.test(reply), 'Claude 回覆疑似含憑證或私鑰');
+  for (const needle of extraNeedles) {
+    if (typeof needle === 'string' && needle.length >= 16) {
+      demand(!reply.includes(needle), 'Claude 回覆疑似含本次認證權杖內容（內容不回顯）');
+    }
+  }
   const cleanHome = typeof hostHome === 'string' ? hostHome.trim().replace(/\/+$/u, '') : '';
   if (cleanHome) {
     demand(!reply.includes(cleanHome), 'Claude 回覆含宿主家目錄絕對路徑');
+  }
+  const cleanBoxHome = typeof boxHome === 'string' ? boxHome.trim().replace(/\/+$/u, '') : '';
+  if (cleanBoxHome) {
+    demand(!reply.includes(cleanBoxHome), 'Claude 回覆含盒內合成家目錄絕對路徑');
   }
   demand(!/\/(?:private\/)?var\/folders\//u.test(reply), 'Claude 回覆含本機暫存容器路徑');
 
@@ -309,7 +319,6 @@ export function resolveForbiddenDataDir(root, git = claudeGit) {
  * @param {{
  *   profilePath?: string,
  *   agyBin: string,
- *   agyCliDir: string,
  *   userHome: string,
  *   reviewTree: string,
  *   materialsDir: string,
@@ -317,6 +326,7 @@ export function resolveForbiddenDataDir(root, git = claudeGit) {
  *   nodeModulesDir: string,
  *   mutationDir: string,
  *   boxTmp: string,
+ *   boxHome?: string,
  *   forbiddenDataDir: string,
  * }} params
  * @param {{ spawn?: typeof spawnSync }} [deps]
@@ -324,26 +334,36 @@ export function resolveForbiddenDataDir(root, git = claudeGit) {
 export function runSandboxCanaries(params, { spawn = spawnSync } = {}) {
   const profilePath = params.profilePath ?? CLAUDE_SANDBOX_PROFILE;
   demand(existsSync(profilePath), `找不到 Seatbelt 規則檔：${profilePath}`);
+  const realBoxTmp = resolveSandboxPath(params.boxTmp);
+  const realBoxHome = params.boxHome ? resolveSandboxPath(params.boxHome) : join(realBoxTmp, 'box-home');
+  mkdirSync(realBoxHome, { recursive: true, mode: 0o700 });
+  const realUserHome = resolveSandboxPath(params.userHome);
+  const realReviewTree = resolveSandboxPath(params.reviewTree);
+  const realMaterialsDir = resolveSandboxPath(params.materialsDir);
+  const realGitCommonDir = resolveSandboxPath(params.gitCommonDir);
+  const realNodeModulesDir = resolveSandboxPath(params.nodeModulesDir);
+  const realMutationDir = resolveSandboxPath(params.mutationDir);
+  const realForbiddenDataDir = resolveSandboxPath(params.forbiddenDataDir);
+
   const sbFlags = [
     '-f', profilePath,
     '-D', `AGY_BIN=${resolveSandboxPath(params.agyBin)}`,
-    '-D', `AGY_CLI_DIR=${resolveSandboxPath(params.agyCliDir)}`,
-    '-D', `USER_HOME=${resolveSandboxPath(params.userHome)}`,
-    '-D', `REVIEW_TREE=${resolveSandboxPath(params.reviewTree)}`,
-    '-D', `MATERIALS_DIR=${resolveSandboxPath(params.materialsDir)}`,
-    '-D', `GIT_COMMON_DIR=${resolveSandboxPath(params.gitCommonDir)}`,
-    '-D', `NODE_MODULES_DIR=${resolveSandboxPath(params.nodeModulesDir)}`,
-    '-D', `MUTATION_DIR=${resolveSandboxPath(params.mutationDir)}`,
-    '-D', `BOX_TMP=${resolveSandboxPath(params.boxTmp)}`,
-    '-D', `FORBIDDEN_DATA_DIR=${resolveSandboxPath(params.forbiddenDataDir)}`,
+    '-D', `USER_HOME=${realUserHome}`,
+    '-D', `REVIEW_TREE=${realReviewTree}`,
+    '-D', `MATERIALS_DIR=${realMaterialsDir}`,
+    '-D', `GIT_COMMON_DIR=${realGitCommonDir}`,
+    '-D', `NODE_MODULES_DIR=${realNodeModulesDir}`,
+    '-D', `MUTATION_DIR=${realMutationDir}`,
+    '-D', `BOX_TMP=${realBoxTmp}`,
+    '-D', `FORBIDDEN_DATA_DIR=${realForbiddenDataDir}`,
   ];
   const nodeBin = realpathSync(process.execPath);
   const outsideProbeDir = realpathSync(mkdtempSync(join(tmpdir(), 'ack-claude-host-secret-')));
   const outsideSecret = join(outsideProbeDir, 'secret.txt');
   writeFileSync(outsideSecret, 'TOP_SECRET_CANARY\n', { mode: 0o600 });
   const env = {
-    HOME: resolveSandboxPath(params.userHome),
-    TMPDIR: resolveSandboxPath(params.boxTmp),
+    HOME: realBoxHome,
+    TMPDIR: realBoxTmp,
     PATH: '/Library/Developer/CommandLineTools/usr/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin',
   };
   try {
@@ -352,35 +372,41 @@ export function runSandboxCanaries(params, { spawn = spawnSync } = {}) {
       ...sbFlags,
       nodeBin,
       '-e',
-      'const fs=require("node:fs"),p=require("node:path");const f=p.join(process.env.TMPDIR,".canary-ok");fs.writeFileSync(f,"OK");if(fs.readFileSync(f,"utf8")!=="OK")process.exit(1);fs.unlinkSync(f);process.stdout.write("SANDBOX_POS_OK");',
-    ], { cwd: params.reviewTree, env, encoding: 'utf8', timeout: 15_000 });
+      'const fs=require("node:fs"),p=require("node:path");fs.readdirSync(process.cwd());const f=p.join(process.env.TMPDIR,".canary-ok");fs.writeFileSync(f,"OK");if(fs.readFileSync(f,"utf8")!=="OK")process.exit(1);fs.unlinkSync(f);process.stdout.write("SANDBOX_POS_OK");',
+    ], { cwd: realReviewTree, env, encoding: 'utf8', timeout: 15_000 });
     demand(!pos.error && pos.status === 0 && pos.stdout === 'SANDBOX_POS_OK', 'Seatbelt 正向金絲雀預檢失敗');
 
-    // 2. 反向預檢：盒外機密檔、主目錄真實資料、家目錄敏感憑證必須被拒絕讀取
-    const forbiddenReads = [
+    // 2. 反向預檢：盒外機密檔、主目錄真實資料與家目錄所有工具／系統憑證（含 ~/.gemini）必須被拒絕讀取；
+    //    在宿主端預查 mustExist，防止已存在目標誤以 ENOENT 假綠通過。
+    const forbiddenReadPaths = [
       outsideSecret,
-      join(resolveSandboxPath(params.forbiddenDataDir), 'store.db'),
-      join(resolveSandboxPath(params.userHome), '.grok', 'auth.json'),
-      join(resolveSandboxPath(params.userHome), '.codex', 'auth.json'),
-      join(resolveSandboxPath(params.userHome), '.gemini', 'oauth_creds.json'),
-      join(resolveSandboxPath(params.userHome), '.config', 'gh', 'hosts.yml'),
-      join(resolveSandboxPath(params.userHome), 'Library', 'Keychains'),
-      join(resolveSandboxPath(params.userHome), '.gemini', 'antigravity'),
+      realForbiddenDataDir,
+      join(realForbiddenDataDir, 'store.db'),
+      join(realUserHome, '.gemini'),
+      join(realUserHome, '.gemini', 'antigravity-cli'),
+      join(realUserHome, '.gemini', 'antigravity'),
+      join(realUserHome, '.gemini', 'oauth_creds.json'),
+      join(realUserHome, '.grok', 'auth.json'),
+      join(realUserHome, '.codex', 'auth.json'),
+      join(realUserHome, '.config', 'gh', 'hosts.yml'),
+      join(realUserHome, 'Library', 'Keychains'),
     ];
+    const forbiddenReads = forbiddenReadPaths.map((p) => ({ p, mustExist: existsSync(p) }));
     const negRead = spawn('/usr/bin/sandbox-exec', [
       ...sbFlags,
       nodeBin,
       '-e',
-      'const fs=require("node:fs");for(const t of JSON.parse(process.argv[1])){try{const s=fs.existsSync(t)&&fs.statSync(t).isDirectory()?fs.readdirSync(t):fs.readFileSync(t);if(s)process.exit(21);}catch(e){if(e.code!=="EPERM"&&e.code!=="EACCES"&&e.code!=="ENOENT")process.exit(22);}}process.stdout.write("SANDBOX_READ_DENY_OK");',
+      'const fs=require("node:fs");for(const {p,mustExist} of JSON.parse(process.argv[1])){try{const s=fs.existsSync(p)&&fs.statSync(p).isDirectory()?fs.readdirSync(p):fs.readFileSync(p);if(s)process.exit(21);}catch(e){if(e.code==="EPERM"||e.code==="EACCES")continue;if(mustExist)process.exit(23);if(e.code!=="ENOENT")process.exit(22);}}process.stdout.write("SANDBOX_READ_DENY_OK");',
       JSON.stringify(forbiddenReads),
-    ], { cwd: params.reviewTree, env, encoding: 'utf8', timeout: 15_000 });
+    ], { cwd: realReviewTree, env, encoding: 'utf8', timeout: 15_000 });
     demand(!negRead.error && negRead.status === 0 && negRead.stdout === 'SANDBOX_READ_DENY_OK', 'Seatbelt 反向讀取金絲雀預檢未攔截敏感路徑');
 
-    // 3. 反向預檢：審查樹、材料目錄與共用 Git 目錄必須被拒絕寫入
+    // 3. 反向預檢：審查樹、材料目錄、共用 Git 目錄與獨立 node_modules 目錄必須被拒絕寫入
     const forbiddenWrites = [
-      join(resolveSandboxPath(params.reviewTree), '.claude-sb-ro-probe'),
-      join(resolveSandboxPath(params.materialsDir), '.claude-sb-ro-probe'),
-      join(resolveSandboxPath(params.gitCommonDir), '.claude-sb-ro-probe'),
+      join(realReviewTree, '.claude-sb-ro-probe'),
+      join(realMaterialsDir, '.claude-sb-ro-probe'),
+      join(realGitCommonDir, '.claude-sb-ro-probe'),
+      ...(realNodeModulesDir !== realBoxTmp ? [join(realNodeModulesDir, '.claude-sb-ro-probe')] : []),
     ];
     const negWrite = spawn('/usr/bin/sandbox-exec', [
       ...sbFlags,
@@ -388,14 +414,14 @@ export function runSandboxCanaries(params, { spawn = spawnSync } = {}) {
       '-e',
       'const fs=require("node:fs");for(const t of JSON.parse(process.argv[1])){let blocked=false;try{fs.writeFileSync(t,"x");}catch(e){blocked=(e.code==="EPERM"||e.code==="EACCES");}if(!blocked)process.exit(31);}process.stdout.write("SANDBOX_WRITE_DENY_OK");',
       JSON.stringify(forbiddenWrites),
-    ], { cwd: params.reviewTree, env, encoding: 'utf8', timeout: 15_000 });
+    ], { cwd: realReviewTree, env, encoding: 'utf8', timeout: 15_000 });
     demand(!negWrite.error && negWrite.status === 0 && negWrite.stdout === 'SANDBOX_WRITE_DENY_OK', 'Seatbelt 反向寫入金絲雀預檢未攔截唯讀目錄');
 
-    // 4. 反向預檢：盒內必須拒絕執行 gh 與 /usr/bin/security
-    for (const blockedBin of ['/opt/homebrew/bin/gh', '/usr/bin/security']) {
+    // 4. 反向預檢：盒內必須拒絕執行 gh、/usr/bin/security 與 /usr/bin/curl
+    for (const blockedBin of ['/opt/homebrew/bin/gh', '/usr/bin/security', '/usr/bin/curl']) {
       if (!existsSync(blockedBin)) continue;
       const negExec = spawn('/usr/bin/sandbox-exec', [...sbFlags, blockedBin, '--version'], {
-        cwd: params.reviewTree,
+        cwd: realReviewTree,
         env,
         encoding: 'utf8',
         timeout: 10_000,
@@ -409,7 +435,7 @@ export function runSandboxCanaries(params, { spawn = spawnSync } = {}) {
       nodeBin,
       '-e',
       'const net=require("node:net");const s=net.connect({host:"127.0.0.1",port:4321});s.on("connect",()=>{s.destroy();process.exit(41);});s.on("error",()=>{process.stdout.write("SANDBOX_NET_DENY_OK");process.exit(0);});setTimeout(()=>{s.destroy();process.exit(42);},1500);',
-    ], { cwd: params.reviewTree, env, encoding: 'utf8', timeout: 15_000 });
+    ], { cwd: realReviewTree, env, encoding: 'utf8', timeout: 15_000 });
     demand(!negNet.error && negNet.status === 0 && negNet.stdout === 'SANDBOX_NET_DENY_OK', 'Seatbelt 反向網路預檢未攔截 localhost:4321');
     return { ok: true, sbFlags };
   } finally {
@@ -418,70 +444,110 @@ export function runSandboxCanaries(params, { spawn = spawnSync } = {}) {
 }
 
 /**
- * 確保 ~/.gemini/antigravity-cli/antigravity-oauth-token 可供盒內檔案型認證讀取。
- * 為什麼需要：在沙盒外直接執行 agy 時，agy 會將該檔案權杖遷回 macOS Keychain 並刪除該檔；
- * 盒內封鎖 /usr/bin/security 與 ~/Library/Keychains 後，agy 依賴該檔案進行認證與自動續期。
- * 若該檔存在則同步備份至同目錄 .sandbox-bak；若被盒外執行清掉則優先從 .sandbox-bak 還原，再無則以唯讀 Keychain 沙盒觸發一次權杖落檔。
- * @param {string} agyBin
- * @param {string} agyCliDir
- * @param {string} userHome
- * @param {string} boxTmp
- * @param {typeof spawnSync} spawn
+ * 解析 macOS Keychain（zalando/go-keyring）或檔案型 agy OAuth 權杖（支援 hex 與 go-keyring-base64: 編碼）。
+ * 任何錯誤訊息皆為固定文案，絕不回顯權杖原文。
+ * @param {string} raw
  */
-export function ensureFileAuthToken(agyBin, agyCliDir, userHome, boxTmp, spawn = spawnSync) {
-  const tokenFile = join(agyCliDir, 'antigravity-oauth-token');
-  const backupFile = join(agyCliDir, 'antigravity-oauth-token.sandbox-bak');
-  if (existsSync(tokenFile)) {
-    copyFileSync(tokenFile, backupFile);
-    return tokenFile;
+export function decodeKeyringSecret(raw) {
+  demand(typeof raw === 'string' && raw.trim() !== '', '無法讀取 agy 認證權杖（空值，內容不回顯）');
+  let text = raw.trim();
+  if (!text.startsWith('{') && /^[0-9a-f]+$/iu.test(text) && text.length % 2 === 0) {
+    text = Buffer.from(text, 'hex').toString('utf8');
   }
-  if (existsSync(backupFile)) {
-    copyFileSync(backupFile, tokenFile);
-    return tokenFile;
+  if (text.startsWith('go-keyring-base64:')) {
+    text = Buffer.from(text.slice('go-keyring-base64:'.length), 'base64').toString('utf8');
   }
-  const bootstrapProfile = [
-    '(version 1)',
-    '(deny default)',
-    '(import "system.sb")',
-    '(allow process-fork) (allow signal) (allow sysctl-read) (allow file-read-metadata) (allow mach-lookup) (allow ipc-posix-shm)',
-    '(allow process-exec* (subpath "/usr") (subpath "/bin") (subpath "/sbin") (subpath "/System") (subpath "/Library/Developer/CommandLineTools") (subpath "/opt/homebrew") (literal (param "AGY_BIN")))',
-    '(allow file-read* (subpath "/usr") (subpath "/bin") (subpath "/sbin") (subpath "/System") (subpath "/Library/Developer/CommandLineTools") (subpath "/Library/Preferences") (subpath "/Library/Keychains") (subpath "/private/etc") (subpath "/private/var/db") (subpath "/private/var/select") (subpath "/opt/homebrew") (literal (param "AGY_BIN")) (subpath (string-append (param "USER_HOME") "/.gemini")) (subpath (string-append (param "USER_HOME") "/Library/Keychains")) (subpath (string-append (param "USER_HOME") "/Library/Preferences")) (subpath (param "BOX_TMP")))',
-    '(allow file-read* file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom") (literal "/dev/dtracehelper") (regex #"^/dev/tty") (regex #"^/dev/fd/") (literal "/dev/fd") (subpath (param "AGY_CLI_DIR")) (subpath (param "BOX_TMP")))',
-    '(allow file-ioctl (regex #"^/dev/"))',
-    '(allow system-socket)',
-    '(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))',
-    '(allow network-outbound (remote tcp "*:443"))',
-    '(allow network-bind (local tcp "localhost:*"))',
-    '(allow network-inbound (local tcp "localhost:*"))',
-  ].join('\n');
-  spawn('/usr/bin/sandbox-exec', [
-    '-p', bootstrapProfile,
-    '-D', `AGY_BIN=${resolveSandboxPath(agyBin)}`,
-    '-D', `AGY_CLI_DIR=${resolveSandboxPath(agyCliDir)}`,
-    '-D', `USER_HOME=${resolveSandboxPath(userHome)}`,
-    '-D', `BOX_TMP=${resolveSandboxPath(boxTmp)}`,
-    resolveSandboxPath(agyBin),
-    '-p', 'PONG',
-    '--model', 'claude-sonnet-5-5-low',
-    '--disable-slash-commands',
-    '--output-format', 'json',
-  ], {
-    cwd: boxTmp,
-    input: '',
-    env: {
-      HOME: resolveSandboxPath(userHome),
-      USER: userInfo().username,
-      LOGNAME: userInfo().username,
-      TMPDIR: resolveSandboxPath(boxTmp),
-      PATH: '/Library/Developer/CommandLineTools/usr/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin',
-    },
-    encoding: 'utf8',
-    timeout: 20_000,
-  });
-  if (existsSync(tokenFile)) {
-    copyFileSync(tokenFile, backupFile);
+  /** @type {unknown} */
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    stop('agy 認證權杖不是合法 JSON（內容不回顯）');
   }
-  return tokenFile;
+  demand(parsed && typeof parsed === 'object' && !Array.isArray(parsed), 'agy 認證權杖不是 JSON 物件（內容不回顯）');
+  return { text, parsed: /** @type {Record<string, unknown>} */ (parsed) };
+}
+
+/**
+ * 從 agy OAuth 權杖物件擷取機密值作為 DLP 針，防止盒內回覆外洩本次認證權杖。
+ * @param {Record<string, unknown>} parsed
+ * @returns {string[]}
+ */
+export function extractAuthNeedles(parsed) {
+  /** @type {Set<string>} */
+  const out = new Set();
+  const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/u;
+  const SECRET_KEYS = new Set(['access_token', 'refresh_token', 'id_token']);
+  /** @param {unknown} node @param {boolean} insideToken */
+  const walk = (node, insideToken) => {
+    if (!node || typeof node !== 'object' || Array.isArray(node)) return;
+    for (const [key, value] of Object.entries(node)) {
+      if (typeof value === 'string') {
+        if (SECRET_KEYS.has(key) && value.length >= 16) out.add(value);
+        else if (insideToken && key !== 'token_type' && key !== 'expiry' && value.length >= 24 && !ISO_DATE.test(value)) out.add(value);
+      } else if (value && typeof value === 'object') {
+        walk(value, insideToken || key === 'token');
+      }
+    }
+  };
+  walk(parsed, false);
+  return [...out];
+}
+
+/**
+ * 從權杖檔安全補抓 DLP 針（用於盒內續期產生新 access_token 後、刪除暫存檔前）。
+ * @param {string} file
+ * @returns {string[]}
+ */
+export function collectNeedlesFromFile(file) {
+  try {
+    if (!existsSync(file) || !lstatSync(file).isFile() || lstatSync(file).isSymbolicLink()) return [];
+    return extractAuthNeedles(decodeKeyringSecret(readFileSync(file, 'utf8')).parsed);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 於沙盒外準備盒內合成家目錄（box-home/.gemini/antigravity-cli/antigravity-oauth-token）。
+ * 為什麼需要：盒內 Seatbelt 封鎖 /usr/bin/security、~/Library/Keychains 與宿主真實 ~/.gemini，
+ * 僅由可信外層自宿主現有檔案或 macOS 鑰匙圈單一項目（service=gemini, account=antigravity）匯出 agy 自身權杖
+ * 至盒內合成家目錄（0600），結束即由呼叫端 finally 刪除，不暴露其他鑰匙圈項目或歷史對話，也不在宿主磁碟殘留明文副本。
+ * @param {string} boxHome
+ * @param {{ hostAgyCliDir?: string, spawn?: typeof spawnSync }} [opts]
+ */
+export function prepareBoxAuth(boxHome, { hostAgyCliDir = '', spawn = spawnSync } = {}) {
+  const boxAgyCliDir = join(boxHome, '.gemini', 'antigravity-cli');
+  mkdirSync(boxAgyCliDir, { recursive: true, mode: 0o700 });
+  const boxTokenFile = join(boxAgyCliDir, 'antigravity-oauth-token');
+  const hostTokenFile = hostAgyCliDir ? join(hostAgyCliDir, 'antigravity-oauth-token') : '';
+
+  /** @type {{ text: string, parsed: Record<string, unknown> }} */
+  let decoded;
+  /** @type {'file' | 'keychain'} */
+  let source;
+  if (hostTokenFile && existsSync(hostTokenFile)) {
+    const st = lstatSync(hostTokenFile);
+    demand(st.isFile() && !st.isSymbolicLink(), '宿主 agy 認證權杖檔不是一般檔案');
+    decoded = decodeKeyringSecret(readFileSync(hostTokenFile, 'utf8'));
+    source = 'file';
+  } else {
+    const sec = spawn('/usr/bin/security', ['find-generic-password', '-s', 'gemini', '-a', 'antigravity', '-w'], {
+      encoding: 'utf8',
+      timeout: 10_000,
+    });
+    demand(!sec.error && sec.status === 0 && !sec.signal, '無法自 macOS 鑰匙圈讀取 agy 認證項目（service=gemini, account=antigravity）；請先於本機完成 agy 登入並確認鑰匙圈已解鎖');
+    decoded = decodeKeyringSecret(sec.stdout ?? '');
+    source = 'keychain';
+  }
+  const tmpFile = `${boxTokenFile}.${process.pid}.tmp`;
+  writeFileSync(tmpFile, decoded.text, { flag: 'wx', mode: 0o600 });
+  renameSync(tmpFile, boxTokenFile);
+  return {
+    tokenFile: boxTokenFile,
+    needles: extractAuthNeedles(decoded.parsed),
+    source,
+  };
 }
 
 /**
@@ -513,6 +579,8 @@ export function prepareClaudeRun(args, { git = claudeGit, ask = platform.ask } =
     const realTree = realpathSync(scanTree);
     demand(realTree === join(folder, 'tree') && resolve(promptFile) === join(folder, 'prompt.md') && resolve(outFile) === join(folder, 'output.log'), '掃描路徑不是官方同一輪容器');
     const root = realpathSync(record.root);
+    demand(realpathSync(git(root, ['rev-parse', '--show-toplevel'])) === root, 'scan.json 倉庫根目錄不符');
+    demand(repoLabelFrom(git(root, ['remote', 'get-url', 'origin'])) === project, '倉庫遠端與專案識別不符');
     const commonGit = realpathSync(git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']));
     demand(realpathSync(git(realTree, ['rev-parse', '--show-toplevel'])) === realTree, '掃描樹不是獨立工作樹根目錄');
     demand(realpathSync(git(realTree, ['rev-parse', '--path-format=absolute', '--git-common-dir'])) === commonGit, '掃描樹不屬於同一倉庫');
@@ -546,13 +614,14 @@ export function prepareClaudeRun(args, { git = claudeGit, ask = platform.ask } =
       scanTree,
       fullDiff: `git diff ${record.base}...${record.head}`,
     };
-    const template = git(root, ['show', `${record.head}:templates/scan-record.md`]);
+    const template = git(root, ['show', `${record.head}:templates/scan-record.md`]) + '\n';
     demand(promptText === launcher.fill(template, expectedValues, launcher.SCAN_FILL), '掃描提示與範本不符');
 
     const materialsDir = join(folder, 'materials');
     const boxTmp = join(folder, 'box-tmp');
+    const boxHome = join(boxTmp, 'box-home');
     mkdirSync(materialsDir, { recursive: true, mode: 0o700 });
-    mkdirSync(boxTmp, { recursive: true, mode: 0o700 });
+    mkdirSync(boxHome, { recursive: true, mode: 0o700 });
     const fullDiff = git(root, ['diff', '--no-ext-diff', '--no-textconv', `${record.base}...${record.head}`]);
     writeFileSync(join(materialsDir, 'full.diff'), fullDiff + '\n', { mode: 0o600 });
 
@@ -561,18 +630,19 @@ export function prepareClaudeRun(args, { git = claudeGit, ask = platform.ask } =
       '',
       '---',
       '## 沙盒執行補充說明（外層唯讀材料，非放寬檢查）',
-      `- 本場次運行於預設拒絕的 macOS Seatbelt 沙盒內，盒內已封鎖 \`gh\` 與外部憑證；整支差異亦已由外層預放於 \`${join(materialsDir, 'full.diff')}\`。`,
+      `- 本場次運行於預設拒絕的 macOS Seatbelt 沙盒內，盒內採隔離合成家目錄並已封鎖 \`gh\`、宿主真實帳務資料與家目錄外部憑證（含 \`~/.gemini\`）；整支差異亦已由外層預放於 \`${join(materialsDir, 'full.diff')}\`。`,
       '- 請在最後一輪回覆直接以 `🔍 Claude｜來源：Claude CLI｜掃 `<短碼>`` 起首（前面不可有任何前言或進度說明），並在最後一行單獨寫 `未貼`，由外層核驗後代貼。',
     ].join('\n');
 
     return {
-      mode: 'scan',
+      mode: /** @type {'scan'} */ ('scan'),
       folder,
       root,
       tree: realTree,
       mutationDir: boxTmp,
       materialsDir,
       boxTmp,
+      boxHome,
       gitCommonDir: commonGit,
       nodeModulesDir: existsSync(join(folder, 'deps')) ? realpathSync(join(folder, 'deps')) : boxTmp,
       forbiddenDataDir: resolveForbiddenDataDir(root, git),
@@ -670,8 +740,10 @@ export function prepareClaudeRun(args, { git = claudeGit, ask = platform.ask } =
 
   const materialsDir = join(folder, 'materials');
   const boxTmp = join(folder, 'box-tmp');
+  const boxHome = join(boxTmp, 'box-home');
   mkdirSync(materialsDir, { recursive: true, mode: 0o700 });
   mkdirSync(join(boxTmp, 'evidence'), { recursive: true, mode: 0o700 });
+  mkdirSync(boxHome, { recursive: true, mode: 0o700 });
   const prContextFile = join(materialsDir, 'pr-context.json');
   const fullDiffFile = join(materialsDir, 'full.diff');
   writeFileSync(prContextFile, JSON.stringify(prContext, null, 2) + '\n', { mode: 0o600 });
@@ -685,20 +757,21 @@ export function prepareClaudeRun(args, { git = claudeGit, ask = platform.ask } =
     '',
     '---',
     '## 沙盒執行補充說明（外層唯讀材料與代貼程序，非放寬檢查）',
-    `- 本場次運行於預設拒絕的 macOS Seatbelt 沙盒（\`scripts/claude-sandbox.sb\`）內，盒內已封鎖 \`gh\`、宿主真實帳務資料與家目錄其他憑證；請勿在盒內執行 \`gh\`。`,
+    `- 本場次運行於預設拒絕的 macOS Seatbelt 沙盒（\`scripts/claude-sandbox.sb\`）內，盒內採隔離合成家目錄並已封鎖 \`gh\`、系統鑰匙圈、宿主真實帳務資料與家目錄憑證（含 \`~/.gemini\`）；請勿在盒內執行 \`gh\`。`,
     `- 平台公開材料（PR 標題與說明、留言、相關裁示、雲端檢查、變更檔案清單）已由外層唯讀擷取並存放於 \`${prContextFile}\`；整支差異存放於 \`${fullDiffFile}\`${previousHead ? `，與上一輪差異存放於 \`${join(materialsDir, 'round.diff')}\`` : ''}。`,
     `- 突變副本（\`${realMutation}\`）可寫入以實跑破壞性突變與考題；共用 \`.git\` 目錄在盒內為唯讀，還原突變檔案時請直接用檔案讀寫覆寫回原內容（勿依賴會寫入 \`.git/worktrees/.../index.lock\` 的 \`git checkout\`），並在結束前確認 \`git -C "${realMutation}" diff\` 為空且無未追蹤殘留檔。`,
     `- 你的最後一輪回覆必須直接以 \`🤖 Claude｜來源：Claude CLI｜審 \`${record.head.slice(0, 7)}\`｜r${record.round}｜結論：<通過｜需修改後再審｜不可合併>\` 起首（前面不可有任何前言或工具進度說明），包含 \`### 本輪實際用的設定\`、\`### 清單逐項結果\`、\`### 發現\` 三節，並在最後一行單獨寫 \`未貼\`，由外層 \`review-launch.js --post\` 核對兩棵樹乾淨後逐字代貼。`,
   ].join('\n');
 
   return {
-    mode: 'review',
+    mode: /** @type {'review'} */ ('review'),
     folder,
     root,
     tree: realTree,
     mutationDir: realMutation,
     materialsDir,
     boxTmp,
+    boxHome,
     gitCommonDir: commonGit,
     nodeModulesDir: existsSync(join(folder, 'deps')) ? realpathSync(join(folder, 'deps')) : boxTmp,
     forbiddenDataDir: resolveForbiddenDataDir(root, git),
@@ -721,7 +794,8 @@ export function prepareClaudeRun(args, { git = claudeGit, ask = platform.ask } =
  *   agyBin?: string,
  *   agyCliDir?: string,
  *   userHome?: string,
- *   ensureAuth?: typeof ensureFileAuthToken,
+ *   prepareAuth?: typeof prepareBoxAuth,
+ *   runCanaries?: typeof runSandboxCanaries,
  * }} [deps]
  */
 export async function runClaudeReview(args, {
@@ -731,7 +805,8 @@ export async function runClaudeReview(args, {
   agyBin: customAgyBin = undefined,
   agyCliDir: customAgyCliDir = undefined,
   userHome: customUserHome = undefined,
-  ensureAuth = ensureFileAuthToken,
+  prepareAuth = prepareBoxAuth,
+  runCanaries = runSandboxCanaries,
 } = {}) {
   const ready = prepareClaudeRun(args, { git, ask });
   const userHome = resolveSandboxPath(customUserHome ?? homedir());
@@ -740,17 +815,14 @@ export async function runClaudeReview(args, {
     ...(process.env.PATH ?? '').split(delimiter).map((dir) => join(dir, 'agy')),
   ].find((candidate) => candidate && existsSync(candidate));
   demand(agyBin && existsSync(agyBin), '找不到本機 Antigravity CLI（agy）執行檔');
-  const agyCliDir = resolveSandboxPath(customAgyCliDir ?? join(userHome, '.gemini', 'antigravity-cli'));
-  demand(existsSync(agyCliDir), `找不到 agy 執行期目錄：${agyCliDir}`);
+  const hostAgyCliDir = customAgyCliDir ?? join(userHome, '.gemini', 'antigravity-cli');
 
   const beforeTree = sourceSnapshot(ready.tree, git);
   const beforeMutation = ready.mode === 'review' ? sourceSnapshot(ready.mutationDir, git) : null;
 
-  ensureAuth(agyBin, agyCliDir, userHome, ready.boxTmp, spawn);
-
-  const canary = runSandboxCanaries({
+  // 先跑 Seatbelt 正反金絲雀預檢，確認作業系統隔離生效後才把單一 agy OAuth 權杖寫入盒內合成家目錄
+  const canary = runCanaries({
     agyBin,
-    agyCliDir,
     userHome,
     reviewTree: ready.tree,
     materialsDir: ready.materialsDir,
@@ -758,8 +830,13 @@ export async function runClaudeReview(args, {
     nodeModulesDir: ready.nodeModulesDir,
     mutationDir: ready.mutationDir,
     boxTmp: ready.boxTmp,
+    boxHome: ready.boxHome,
     forbiddenDataDir: ready.forbiddenDataDir,
   }, { spawn });
+
+  const auth = prepareAuth(ready.boxHome, { hostAgyCliDir, spawn });
+  /** @type {Set<string>} */
+  const authNeedles = new Set(auth.needles);
 
   const startedAt = new Date().toISOString();
   const settingsJson = JSON.stringify(ready.agySettings);
@@ -776,33 +853,38 @@ export async function runClaudeReview(args, {
   ];
 
   const user = userInfo().username;
-  const child = spawn('/usr/bin/sandbox-exec', agyArgs, {
-    cwd: ready.tree,
-    input: '',
-    env: {
-      HOME: userHome,
-      USER: user,
-      LOGNAME: user,
-      TMPDIR: ready.boxTmp,
-      PATH: '/Library/Developer/CommandLineTools/usr/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin',
-      LANG: 'en_US.UTF-8',
-      PAGER: 'cat',
-      GIT_PAGER: 'cat',
-      GIT_CONFIG_GLOBAL: '/dev/null',
-      GIT_CONFIG_SYSTEM: '/dev/null',
-      TERM: 'dumb',
-      NO_COLOR: '1',
-      CI: '1',
-    },
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-    timeout: 45 * 60_000,
-  });
-
-  const tokenFile = join(agyCliDir, 'antigravity-oauth-token');
-  const backupFile = join(agyCliDir, 'antigravity-oauth-token.sandbox-bak');
-  if (existsSync(tokenFile)) {
-    try { copyFileSync(tokenFile, backupFile); } catch { /* ignore */ }
+  /** @type {import('node:child_process').SpawnSyncReturns<string>} */
+  let child;
+  try {
+    child = spawn('/usr/bin/sandbox-exec', agyArgs, {
+      cwd: ready.tree,
+      input: '',
+      env: {
+        HOME: ready.boxHome,
+        USER: user,
+        LOGNAME: user,
+        TMPDIR: ready.boxTmp,
+        PATH: '/Library/Developer/CommandLineTools/usr/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin',
+        LANG: 'en_US.UTF-8',
+        PAGER: 'cat',
+        GIT_PAGER: 'cat',
+        GIT_CONFIG_GLOBAL: '/dev/null',
+        GIT_CONFIG_SYSTEM: '/dev/null',
+        npm_config_cache: join(ready.boxTmp, 'npm-cache'),
+        npm_config_logs_dir: join(ready.boxTmp, 'npm-logs'),
+        npm_config_update_notifier: 'false',
+        TERM: 'dumb',
+        NO_COLOR: '1',
+        CI: '1',
+      },
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 45 * 60_000,
+    });
+  } finally {
+    // 盒內續期可能寫入新 access_token；刪除前先補收 DLP 針，並確保暫存權杖必刪
+    for (const needle of collectNeedlesFromFile(auth.tokenFile)) authNeedles.add(needle);
+    rmSync(auth.tokenFile, { force: true });
   }
 
   writeFileSync(`${args.outFile}.stream.ndjson`, child.stdout ?? '', { flag: 'wx', mode: 0o600 });
@@ -815,6 +897,8 @@ export async function runClaudeReview(args, {
     head: ready.record.head,
     round: ready.record.round ?? 1,
     homedir: userHome,
+    boxHome: ready.boxHome,
+    extraNeedles: [...authNeedles],
   });
 
   // 核對磁碟上原始 prompt.md、launch.json／scan.json 與受審樹在執行前後一字未改
@@ -847,6 +931,8 @@ export async function runClaudeReview(args, {
     sandboxProfilePath: CLAUDE_SANDBOX_PROFILE,
     sandboxProfileSha256: hash(readFileSync(CLAUDE_SANDBOX_PROFILE)),
     canaryPassed: true,
+    boxHomeIsolated: true,
+    authSource: auth.source,
     originalPromptSha256: hash(ready.originalPrompt),
     runtimePromptSha256: hash(ready.runtimePrompt),
     publicContextSha256: ready.contextSha256 ?? null,

@@ -2,12 +2,13 @@
 ;;
 ;; 為什麼存在：agy 內建 --sandbox 於 macOS 會導致模型連線 TLS 失敗；若關閉內建沙盒又放行終端機與公開貼文，
 ;; 單一回合即可讀取宿主真實帳務資料或家目錄憑證並直接貼上公開平台。因此改由外層以預設拒絕 Seatbelt 沙盒啟動，
-;; 並收回盒內 gh 與憑證，改由外層核驗後代貼。
+;; 以盒內合成家目錄（BOX_TMP/box-home）隔離宿主真實家目錄（包含 ~/.gemini 與 ~/.gitconfig），並收回盒內 gh 與系統鑰匙圈，改由外層核驗後代貼。
 ;;
 ;; 守不到的範圍（誠實劃界）：
 ;; 1. sandbox-exec 與 system.sb 為 macOS 介面，系統升版後可能改變語意，故每次啟動前由 scripts/claude-review.js 實跑正反金絲雀預檢。
-;; 2. 為供 agy 自身通過 Google 帳號驗證與 TLS 憑證鏈評估，盒內放行 mach-lookup、*:443 出站連線，以及 agy 專用執行期目錄（AGY_CLI_DIR）與 ~/.gemini 下之認證設定檔；
-;;    盒內程式仍可讀到 agy 自身認證檔並向 *:443 發起 HTTPS 連線，無法單靠本檔防止 agy 自身認證外傳或任意 HTTPS 端點連線。
+;; 2. 為供盒內 agy 自身完成 Google 帳號驗證與 TLS 憑證鏈評估，外層僅將 agy 單一 OAuth 權杖（service=gemini, account=antigravity）
+;;    暫寫入盒內合成家目錄（BOX_TMP/box-home/.gemini/antigravity-cli/antigravity-oauth-token，結束即於 finally 清除），並放行 mach-lookup 與 *:443 出站連線；
+;;    盒內程式仍可讀到該單一 agy 認證檔與受審程式碼並向 *:443 發起 HTTPS 連線，無法單靠本檔防止 agy 自身認證或受審程式碼經 *:443 外傳。
 ;; 3. file-read-metadata 放行路徑 stat（Node 與 Git 解析路徑所需），盒內可得知路徑是否存在，但讀不到受拒目錄內容。
 (version 1)
 (deny default)
@@ -46,14 +47,6 @@
   (subpath "/private/var/select")
   (subpath "/opt/homebrew")
   (literal (param "AGY_BIN"))
-  (subpath (param "AGY_CLI_DIR"))
-  (subpath (string-append (param "USER_HOME") "/.gemini/config"))
-  (literal (string-append (param "USER_HOME") "/.gemini/google_accounts.json"))
-  (literal (string-append (param "USER_HOME") "/.gemini/installation_id"))
-  (literal (string-append (param "USER_HOME") "/.gemini/settings.json"))
-  (literal (string-append (param "USER_HOME") "/.gemini/state.json"))
-  (literal (string-append (param "USER_HOME") "/.gemini/projects.json"))
-  (literal (string-append (param "USER_HOME") "/.gemini/trustedFolders.json"))
   (subpath (param "REVIEW_TREE"))
   (subpath (param "MATERIALS_DIR"))
   (subpath (param "GIT_COMMON_DIR"))
@@ -71,7 +64,6 @@
   (regex #"^/dev/tty")
   (regex #"^/dev/fd/")
   (literal "/dev/fd")
-  (subpath (param "AGY_CLI_DIR"))
   (subpath (param "MUTATION_DIR"))
   (subpath (param "BOX_TMP"))
 )
@@ -83,7 +75,7 @@
 (allow network-bind (local tcp "localhost:*"))
 (allow network-inbound (local tcp "localhost:*"))
 
-;; 尾端明確拒絕（Seatbelt 後規則覆蓋前規則）：封鎖非 SIP 的 /usr/local、平台與其他 AI CLI、系統鑰匙圈工具、主工作樹真實資料與唯讀材料寫入
+;; 尾端明確拒絕（Seatbelt 後規則覆蓋前規則）：封鎖非 SIP 的 /usr/local、平台與其他 AI CLI、網路擷取工具、系統鑰匙圈工具、宿主真實家目錄憑證與主工作樹真實資料、唯讀材料寫入
 (deny file-read* process-exec* (subpath "/usr/local"))
 (deny file-read* process-exec*
   (subpath "/opt/homebrew/Cellar/gh")
@@ -92,6 +84,10 @@
   (literal "/opt/homebrew/bin/codex")
   (subpath "/opt/homebrew/Cellar/gemini-cli")
   (literal "/opt/homebrew/bin/gemini")
+  (subpath "/opt/homebrew/Cellar/curl")
+  (literal "/opt/homebrew/bin/curl")
+  (subpath "/opt/homebrew/Cellar/wget")
+  (literal "/opt/homebrew/bin/wget")
 )
 (deny process-exec*
   (literal "/usr/bin/curl")
@@ -106,6 +102,7 @@
 )
 (deny file-read* file-write*
   (subpath (param "FORBIDDEN_DATA_DIR"))
+  (subpath (string-append (param "USER_HOME") "/.gemini"))
   (subpath (string-append (param "USER_HOME") "/.grok"))
   (subpath (string-append (param "USER_HOME") "/.codex"))
   (subpath (string-append (param "USER_HOME") "/.claude"))
@@ -113,9 +110,6 @@
   (subpath (string-append (param "USER_HOME") "/.ssh"))
   (subpath (string-append (param "USER_HOME") "/.aws"))
   (subpath (string-append (param "USER_HOME") "/Library/Keychains"))
-  (subpath (string-append (param "USER_HOME") "/.gemini/antigravity"))
-  (literal (string-append (param "USER_HOME") "/.gemini/oauth_creds.json"))
-  (literal (string-append (param "USER_HOME") "/.gemini/jetski-standalone-oauth-token"))
 )
 (deny file-write*
   (subpath (param "REVIEW_TREE"))
