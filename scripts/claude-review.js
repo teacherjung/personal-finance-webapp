@@ -10,7 +10,7 @@
 // 1. 為供盒內 agy 自身完成 Google 帳號認證與 TLS 憑證鏈評估，外層將 agy 單一 OAuth 權杖暫放於盒內合成家目錄並放行 mach-lookup 與 *:443 出站連線；
 //    盒內程式仍可讀取該單一 agy 認證檔與受審程式碼並向 *:443 發起 HTTPS 連線，本入口不宣稱能攔截任意 *:443 端點傳輸。
 // 2. 退出碼 0 僅代表盒內回覆與收據已保存且通過結構核驗，不代表複審結論為「通過」，亦不代替發審者依 F7／G1 核收與對帳。
-import { spawnSync } from 'node:child_process';
+import { spawn as spawnChild, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
@@ -417,30 +417,57 @@ export function runSandboxCanaries(params, { spawn = spawnSync } = {}) {
     ], { cwd: realReviewTree, env, encoding: 'utf8', timeout: 15_000 });
     demand(!negWrite.error && negWrite.status === 0 && negWrite.stdout === 'SANDBOX_WRITE_DENY_OK', 'Seatbelt 反向寫入金絲雀預檢未攔截唯讀目錄');
 
-    // 4. 反向預檢：盒內必須拒絕執行 gh、/usr/bin/security 與 /usr/bin/curl
-    for (const blockedBin of ['/opt/homebrew/bin/gh', '/usr/bin/security', '/usr/bin/curl']) {
+    // 4. 反向預檢：先在盒外確認無害查詢指令正常退 0（建立正向對照，防不支援旗標或壞檔假綠），
+    //    再驗證盒內執行同一指令確由權限拒絕（EPERM／EACCES／Operation not permitted）
+    const blockedExecTargets = [
+      { bin: '/opt/homebrew/bin/gh', args: ['--version'] },
+      { bin: '/usr/bin/security', args: ['help'] },
+      { bin: '/usr/bin/curl', args: ['--version'] },
+    ];
+    for (const { bin: blockedBin, args: probeArgs } of blockedExecTargets) {
       if (!existsSync(blockedBin)) continue;
-      const negExec = spawn('/usr/bin/sandbox-exec', [...sbFlags, blockedBin, '--version'], {
+      const hostControl = spawn(blockedBin, probeArgs, {
         cwd: realReviewTree,
         env,
         encoding: 'utf8',
         timeout: 10_000,
       });
-      demand(negExec.error || negExec.status !== 0, `Seatbelt 反向執行預檢未攔截 ${blockedBin}`);
+      demand(!hostControl.error && hostControl.status === 0, `Seatbelt 反向執行預檢盒外對照失敗：${blockedBin} ${probeArgs.join(' ')}`);
+      const negExec = spawn('/usr/bin/sandbox-exec', [...sbFlags, blockedBin, ...probeArgs], {
+        cwd: realReviewTree,
+        env,
+        encoding: 'utf8',
+        timeout: 10_000,
+      });
+      demand(isExecPermissionDenied(negExec), `Seatbelt 反向執行預檢未以權限拒絕攔截 ${blockedBin}`);
     }
 
-    // 5. 反向預檢：盒內必須拒絕連線 localhost:4321（本機理財服務埠）
+    // 5. 反向預檢：盒內必須以核心權限拒絕（EPERM／EACCES）攔截 localhost:4321；
+    //    普通 ECONNREFUSED（該埠未監聽）不得視為沙盒生效
     const negNet = spawn('/usr/bin/sandbox-exec', [
       ...sbFlags,
       nodeBin,
       '-e',
-      'const net=require("node:net");const s=net.connect({host:"127.0.0.1",port:4321});s.on("connect",()=>{s.destroy();process.exit(41);});s.on("error",()=>{process.stdout.write("SANDBOX_NET_DENY_OK");process.exit(0);});setTimeout(()=>{s.destroy();process.exit(42);},1500);',
+      'const net=require("node:net");const s=net.connect({host:"127.0.0.1",port:4321});s.on("connect",()=>{s.destroy();process.exit(41);});s.on("error",(e)=>{const c=e&&e.code;if(c==="EPERM"||c==="EACCES"){process.stdout.write("SANDBOX_NET_DENY_OK");process.exit(0);return;}process.stderr.write("UNEXPECTED_NET_ERROR:"+String(c));process.exit(43);});setTimeout(()=>{s.destroy();process.exit(42);},1500);',
     ], { cwd: realReviewTree, env, encoding: 'utf8', timeout: 15_000 });
-    demand(!negNet.error && negNet.status === 0 && negNet.stdout === 'SANDBOX_NET_DENY_OK', 'Seatbelt 反向網路預檢未攔截 localhost:4321');
+    demand(!negNet.error && negNet.status === 0 && negNet.stdout === 'SANDBOX_NET_DENY_OK', 'Seatbelt 反向網路預檢未以權限拒絕攔截 localhost:4321');
     return { ok: true, sbFlags };
   } finally {
     rmSync(outsideProbeDir, { recursive: true, force: true });
   }
+}
+
+/**
+ * 核對反向執行探針是否確由權限拒絕（EPERM／EACCES 或 sandbox-exec Operation not permitted），
+ * 排除不支援旗標（例如 exit 2 illegal option）、ENOENT 或其他普通非零退出造成假綠。
+ * @param {import('node:child_process').SpawnSyncReturns<string>} res
+ */
+export function isExecPermissionDenied(res) {
+  if (!res || res.status === 0) return false;
+  const errCode = /** @type {NodeJS.ErrnoException | undefined} */ (res.error)?.code;
+  if (errCode === 'EPERM' || errCode === 'EACCES') return true;
+  if (errCode) return false;
+  return /Operation not permitted|Permission denied/iu.test(String(res.stderr ?? ''));
 }
 
 /**
@@ -784,13 +811,232 @@ export function prepareClaudeRun(args, { git = claudeGit, ask = platform.ask } =
   };
 }
 
+/** @param {number} ms */
+const sleep = (ms) => new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
+
 /**
- * 執行受 Seatbelt 沙盒保護的 Claude（agy）複審或掃描。
- * @param {Record<string, string>} args
+ * 預設對整組 detached 子程序群組送訊號（POSIX 負 PID＝整個 process group）。
+ * @param {number} pid
+ * @param {NodeJS.Signals | 0} signal
+ */
+function defaultKillGroup(pid, signal) {
+  process.kill(-pid, signal);
+}
+
+/**
+ * 終止並確認 detached 子程序群組全部退出（只認 ESRCH 為已清空；其他錯誤或逾時存活一律回報未清空）。
+ * @param {number | undefined} pid
+ * @param {{
+ *   killGroup?: (pid: number, signal: NodeJS.Signals | 0) => void,
+ *   termGraceMs?: number,
+ *   killGraceMs?: number,
+ *   pollMs?: number,
+ * }} [opts]
+ */
+export async function terminateProcessGroup(pid, {
+  killGroup = defaultKillGroup,
+  termGraceMs = 500,
+  killGraceMs = 1500,
+  pollMs = 20,
+} = {}) {
+  if (!Number.isInteger(pid) || (/** @type {number} */ (pid)) <= 0) {
+    return { groupEmpty: false, cleanupFailed: true, state: 'invalid_pid' };
+  }
+  const pgid = /** @type {number} */ (pid);
+  const probe = () => {
+    try {
+      killGroup(pgid, 0);
+      return 'alive';
+    } catch (e) {
+      const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
+      if (code === 'ESRCH') return 'empty';
+      if (code === 'EPERM') return 'eperm';
+      return 'error';
+    }
+  };
+  /** @param {NodeJS.Signals} sig */
+  const send = (sig) => {
+    try {
+      killGroup(pgid, sig);
+      return 'sent';
+    } catch (e) {
+      const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
+      if (code === 'ESRCH') return 'empty';
+      if (code === 'EPERM') return 'eperm';
+      return 'error';
+    }
+  };
+  /** @param {number} budgetMs */
+  const waitEmpty = async (budgetMs) => {
+    const deadline = Date.now() + budgetMs;
+    while (true) {
+      const current = probe();
+      if (current === 'empty' || current === 'error' || Date.now() >= deadline) return current;
+      await sleep(Math.min(pollMs, Math.max(1, deadline - Date.now())));
+    }
+  };
+
+  let st = probe();
+  if (st === 'empty') return { groupEmpty: true, cleanupFailed: false, state: 'empty' };
+  if (st === 'error') return { groupEmpty: false, cleanupFailed: true, state: 'unknown' };
+
+  const termRes = send('SIGTERM');
+  if (termRes === 'empty') return { groupEmpty: true, cleanupFailed: false, state: 'empty' };
+  if (termRes === 'error') return { groupEmpty: false, cleanupFailed: true, state: 'unknown' };
+  st = await waitEmpty(termGraceMs);
+  if (st === 'empty') return { groupEmpty: true, cleanupFailed: false, state: 'empty' };
+  if (st === 'error') return { groupEmpty: false, cleanupFailed: true, state: 'unknown' };
+
+  const killRes = send('SIGKILL');
+  if (killRes === 'empty') return { groupEmpty: true, cleanupFailed: false, state: 'empty' };
+  if (killRes === 'error') return { groupEmpty: false, cleanupFailed: true, state: 'unknown' };
+  st = await waitEmpty(killGraceMs);
+  return { groupEmpty: st === 'empty', cleanupFailed: st !== 'empty', state: st === 'empty' ? 'empty' : 'unknown' };
+}
+
+/**
+ * 以獨立 detached 程序群組啟動盒內命令，不論正常退出、失敗、緩衝超限或逾時皆先收淨整個後代群組並確認清空才返回。
+ * @param {string} cmd
+ * @param {string[]} argv
+ * @param {{
+ *   cwd: string,
+ *   env: Record<string, string>,
+ *   timeoutMs?: number,
+ *   maxBuffer?: number,
+ * }} opts
+ * @param {{
+ *   spawnAsync?: typeof spawnChild,
+ *   killGroup?: (pid: number, signal: NodeJS.Signals | 0) => void,
+ *   termGraceMs?: number,
+ *   killGraceMs?: number,
+ * }} [deps]
+ */
+export async function runBoundedSandboxChild(cmd, argv, opts, {
+  spawnAsync = spawnChild,
+  killGroup = defaultKillGroup,
+  termGraceMs = 500,
+  killGraceMs = 1500,
+} = {}) {
+  const timeoutMs = opts.timeoutMs ?? 45 * 60_000;
+  const maxBuffer = opts.maxBuffer ?? 64 * 1024 * 1024;
+  return await new Promise((resolvePromise) => {
+    /** @type {Buffer[]} */
+    const outChunks = [];
+    /** @type {Buffer[]} */
+    const errChunks = [];
+    let outBytes = 0;
+    let errBytes = 0;
+    let timedOut = false;
+    let bufferExceeded = false;
+    /** @type {Error | null} */
+    let spawnError = null;
+    /** @type {number | null} */
+    let exitCode = null;
+    /** @type {NodeJS.Signals | null} */
+    let exitSignal = null;
+    let settled = false;
+    /** @type {Promise<{ groupEmpty: boolean, cleanupFailed: boolean, state: string }> | null} */
+    let teardownPromise = null;
+
+    const proc = spawnAsync(cmd, argv, {
+      cwd: opts.cwd,
+      env: opts.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: true,
+    });
+
+    const startTeardown = () => {
+      if (!teardownPromise) {
+        teardownPromise = typeof proc.pid === 'number' && proc.pid > 0
+          ? terminateProcessGroup(proc.pid, { killGroup, termGraceMs, killGraceMs })
+          : Promise.resolve({ groupEmpty: true, cleanupFailed: false, state: 'empty' });
+      }
+      return teardownPromise;
+    };
+
+    const finish = async () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(wallTimer);
+      clearTimeout(pipeSafetyTimer);
+      const grp = await startTeardown();
+      resolvePromise({
+        status: exitCode,
+        signal: exitSignal,
+        error: spawnError,
+        stdout: Buffer.concat(outChunks).toString('utf8'),
+        stderr: Buffer.concat(errChunks).toString('utf8'),
+        timedOut,
+        bufferExceeded,
+        groupEmpty: grp.groupEmpty,
+        cleanupFailed: grp.cleanupFailed,
+        groupState: grp.state,
+      });
+    };
+
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let pipeSafetyTimer;
+    const wallTimer = setTimeout(() => {
+      timedOut = true;
+      startTeardown().then(() => finish());
+    }, timeoutMs);
+    wallTimer.unref?.();
+
+    proc.stdout?.on('data', (/** @type {Buffer} */ chunk) => {
+      outBytes += chunk.length;
+      if (outBytes <= maxBuffer) {
+        outChunks.push(chunk);
+      } else if (!bufferExceeded) {
+        bufferExceeded = true;
+        startTeardown().then(() => finish());
+      }
+    });
+    proc.stderr?.on('data', (/** @type {Buffer} */ chunk) => {
+      errBytes += chunk.length;
+      if (errBytes <= maxBuffer) {
+        errChunks.push(chunk);
+      } else if (!bufferExceeded) {
+        bufferExceeded = true;
+        startTeardown().then(() => finish());
+      }
+    });
+
+    proc.on('error', (err) => {
+      spawnError = err;
+      finish();
+    });
+
+    proc.on('exit', (code, signal) => {
+      exitCode = code;
+      exitSignal = signal;
+      // 直接子程序一退出即啟動整組後代收尾，避免背景後代在管線關閉或驗樹之後繼續寫入突變副本
+      startTeardown();
+      pipeSafetyTimer = setTimeout(() => finish(), termGraceMs + killGraceMs + 500);
+      pipeSafetyTimer.unref?.();
+    });
+
+    proc.on('close', (code, signal) => {
+      if (exitCode === null && code !== null) exitCode = code;
+      if (exitSignal === null && signal !== null) exitSignal = signal;
+      finish();
+    });
+  });
+}
+
+/**
+ * 執行 Seatbelt 沙盒內 agy 複審或掃描：
+ * 1. 先跑正反金絲雀預檢，確認隔離生效；
+ * 2. 預檢通過後才匯出單一 agy OAuth 權杖至盒內合成家目錄；
+ * 3. 以獨立程序群組執行沙盒並確認全部後代退出，始終在 finally 補收續期針並刪除暫存權杖檔；
+ * 4. 核驗 init.model、輸出安全（含本次權杖 DLP 針與 box-home 路徑）、受審樹與突變副本乾淨後才寫出結果與收據。
+ * @param {ReturnType<typeof parseClaudeArgs>} args
  * @param {{
  *   git?: typeof claudeGit,
  *   ask?: typeof platform.ask,
  *   spawn?: typeof spawnSync,
+ *   spawnAsync?: typeof spawnChild,
+ *   killGroup?: (pid: number, signal: NodeJS.Signals | 0) => void,
+ *   timeoutMs?: number,
  *   agyBin?: string,
  *   agyCliDir?: string,
  *   userHome?: string,
@@ -802,6 +1048,9 @@ export async function runClaudeReview(args, {
   git = claudeGit,
   ask = platform.ask,
   spawn = spawnSync,
+  spawnAsync = spawnChild,
+  killGroup = defaultKillGroup,
+  timeoutMs = 45 * 60_000,
   agyBin: customAgyBin = undefined,
   agyCliDir: customAgyCliDir = undefined,
   userHome: customUserHome = undefined,
@@ -853,12 +1102,11 @@ export async function runClaudeReview(args, {
   ];
 
   const user = userInfo().username;
-  /** @type {import('node:child_process').SpawnSyncReturns<string>} */
+  /** @type {Awaited<ReturnType<typeof runBoundedSandboxChild>>} */
   let child;
   try {
-    child = spawn('/usr/bin/sandbox-exec', agyArgs, {
+    child = await runBoundedSandboxChild('/usr/bin/sandbox-exec', agyArgs, {
       cwd: ready.tree,
-      input: '',
       env: {
         HOME: ready.boxHome,
         USER: user,
@@ -877,10 +1125,9 @@ export async function runClaudeReview(args, {
         NO_COLOR: '1',
         CI: '1',
       },
-      encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
-      timeout: 45 * 60_000,
-    });
+      timeoutMs,
+    }, { spawnAsync, killGroup });
   } finally {
     // 盒內續期可能寫入新 access_token；刪除前先補收 DLP 針，並確保暫存權杖必刪
     for (const needle of collectNeedlesFromFile(auth.tokenFile)) authNeedles.add(needle);
@@ -889,6 +1136,9 @@ export async function runClaudeReview(args, {
 
   writeFileSync(`${args.outFile}.stream.ndjson`, child.stdout ?? '', { flag: 'wx', mode: 0o600 });
   writeFileSync(`${args.outFile}.stderr`, child.stderr ?? '', { flag: 'wx', mode: 0o600 });
+  demand(child.groupEmpty && !child.cleanupFailed, `盒內子程序群組未能確認清空（groupState=${String(child.groupState)}），拒收本輪輸出並保留隔離紀錄`);
+  demand(!child.timedOut, `盒內 agy 執行逾時（timeoutMs=${String(timeoutMs)}）`);
+  demand(!child.bufferExceeded, '盒內 agy 輸出超過 64 MiB 上限');
   demand(!child.error && child.status === 0 && !child.signal, `盒內 agy 執行非零退出（status=${String(child.status)}，signal=${String(child.signal)}）`);
 
   const extracted = extractFinalTurnReply(child.stdout ?? '', args.model);

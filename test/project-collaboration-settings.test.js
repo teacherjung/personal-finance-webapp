@@ -5,6 +5,7 @@ import settingsBuilder from '../tools/build-settings.js';
 import reviewLaunch from '../tools/review-launch.js';
 import collabFields from '../tools/gates/check-collab-fields.js';
 import reviewVerdicts from '../tools/gates/check-review-verdicts.js';
+import pendingRulings from '../tools/pending-rulings.js';
 import { buildAgySettings, CLAUDE_REVIEW_DENY, CLAUDE_SCAN_DENY } from '../scripts/claude-review.js';
 
 const settings = JSON.parse(readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
@@ -201,4 +202,55 @@ test('Sol 個案登記沿官方命令與收件防線，預設分工仍由 Grok �
   const blocked = { id: 'grok-block', createdAt: '2026-10-31T00:01:00Z', body: text.replace('🤖 Sol', '🤖 Grok').replace('codex CLI', 'Grok CLI').replace('結論：通過', '結論：需修改後再審') };
   assert.deepEqual(reviewVerdicts.evaluate([pass], head, 'Sol', usable).problems, []);
   assert.ok(reviewVerdicts.evaluate([blocked, pass], head, 'Sol', usable).problems.length, 'Sol 通過不可替 Grok 清除阻擋；查 tools/gates/check-review-verdicts.js 的套件正本，重跑 node --test test/project-collaboration-settings.test.js');
+});
+
+test('Carbon 一般代裁自 2026-11-16T14:27:09Z 接管預設路由，保留舊期且不回溯改配', () => {
+  const carbon = settings.participants.find(row => row.id === 'Carbon');
+  assert.ok(carbon && carbon.account === 'teacherjung', 'participants 必須登記 Carbon 與貼文帳號；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
+  assert.ok(!carbon.role.startsWith('裁示者'), 'Carbon 角色描述不得以「裁示者」起頭以免干擾舊預設回退；查 settings.json');
+
+  const assignments = settings.rulingAssignments;
+  const oldDefault = assignments.find(row => row.id === 'default' && row.decider === 'William');
+  const newDefault = assignments.find(row => row.id === 'default' && row.decider === 'Carbon');
+  const sol1 = assignments.find(row => row.id === 'session25-technical');
+  const sol2 = assignments.find(row => row.id === 'finance-backlog-20261019');
+  assert.ok(oldDefault && oldDefault.from === null && oldDefault.until === '2026-11-16T14:27:09Z');
+  assert.ok(newDefault && newDefault.from === '2026-11-16T14:27:09Z' && newDefault.until === null && newDefault.source.endsWith('#issuecomment-6919206199'));
+  assert.equal(sol1.until, '2026-11-16T14:27:09Z');
+  assert.equal(sol2.until, '2026-11-16T14:27:09Z');
+
+  const decider = pendingRulings.deciderOf(settings);
+  const evalWith = (comments) => pendingRulings.evaluate(comments, decider, settings);
+  const qUrl = 'https://github.com/teacherjung/personal-finance-webapp/pull/999#issuecomment-1001';
+
+  // 新期一般待裁：Carbon 裁示採認、William 本人直接裁示亦採認
+  const newQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-11-30T00:00:00Z', body: '## ❓ 待裁（2026-11-30）：合成一般技術問題\n\n- a（建議預設）\n' };
+  const carbonAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-11-30T00:05:00Z', body: `## ⚖️ Carbon 裁示（2026-11-30）：採選項 a\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const williamAns = { id: '1003', change: '999', author: 'teacherjung', createdAt: '2026-11-30T00:05:00Z', body: `## ⚖️ William 裁示（2026-11-30）：採選項 a\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const rNewCarbon = evalWith([newQ, carbonAns]);
+  assert.equal(rNewCarbon.open.length, 0, '2026-11-16 起一般待裁應由 Carbon 採認；查 settings.json rulingAssignments，重跑 node --test test/project-collaboration-settings.test.js');
+  assert.equal(rNewCarbon.ruled.length, 1);
+  const rNewOwner = evalWith([newQ, williamAns]);
+  assert.equal(rNewOwner.open.length, 0, '擁有者 William 直接裁示於新期仍須維持採認');
+  assert.equal(rNewOwner.ruled.length, 1);
+
+  // 舊期（2026-11-01）待裁：Carbon 尚未生效不可回溯採認；舊期 Sol 範圍維持採認
+  const oldQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-11-01T00:00:00Z', body: '## ❓ 待裁（2026-11-01）：舊期合成一般問題\n\n- a（建議預設）\n' };
+  const oldCarbonAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-11-01T01:00:00Z', body: `## ⚖️ Carbon 裁示（2026-11-01）：不可回溯\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const rOldCarbon = evalWith([oldQ, oldCarbonAns]);
+  assert.equal(rOldCarbon.open.length, 1, 'Carbon 不可回溯採認 2026-11-16 以前的舊期待裁；查 settings.json rulingAssignments，重跑 node --test test/project-collaboration-settings.test.js');
+  assert.equal(rOldCarbon.ruled.length, 0);
+
+  const oldSolQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-11-01T00:00:00Z', body: '## ❓ 待裁（2026-11-01）：舊期 Sol 範圍問題\n裁示指派：finance-backlog-20261019\n\n- a（建議預設）\n' };
+  const oldSolAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-11-01T01:00:00Z', body: `## ⚖️ Sol 裁示（2026-11-01）：舊期有效\n裁示指派：finance-backlog-20261019\n\n原話（對話中，Codex 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const rOldSol = evalWith([oldSolQ, oldSolAns]);
+  assert.equal(rOldSol.open.length, 0, '結止舊期 Sol 範圍後仍須保留 2026-11-16 以前的歷史配對');
+  assert.equal(rOldSol.ruled.length, 1);
+
+  // 新期（2026-11-30）呼叫已結止之 Sol 範圍：不得再採認
+  const expiredSolQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-11-30T00:00:00Z', body: '## ❓ 待裁（2026-11-30）：已結止 Sol 範圍問題\n裁示指派：finance-backlog-20261019\n\n- a（建議預設）\n' };
+  const expiredSolAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-11-30T01:00:00Z', body: `## ⚖️ Sol 裁示（2026-11-30）：應失效\n裁示指派：finance-backlog-20261019\n\n原話（對話中，Codex 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const rExpiredSol = evalWith([expiredSolQ, expiredSolAns]);
+  assert.equal(rExpiredSol.open.length, 1, '已結止之 Sol 舊範圍於 2026-11-16 後不得再採認');
+  assert.equal(rExpiredSol.ruled.length, 0);
 });

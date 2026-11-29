@@ -7,9 +7,12 @@
 // 2. 真實 Seatbelt 正反金絲雀題需要能套用 /usr/bin/sandbox-exec 的 macOS 宿主環境；非 macOS（如 Linux CI）或已處於外層沙盒內時該題會附原因跳過（跳過不等於通過）。
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn as realSpawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import launcher from '../tools/review-launch.js';
 import { canApplySandbox } from '../scripts/grok-sandbox-canary.js';
@@ -21,11 +24,14 @@ import {
   decodeKeyringSecret,
   extractAuthNeedles,
   extractFinalTurnReply,
+  isExecPermissionDenied,
   parseClaudeArgs,
   prepareBoxAuth,
   prepareClaudeRun,
+  runBoundedSandboxChild,
   runClaudeReview,
   runSandboxCanaries,
+  terminateProcessGroup,
   validateClaudeReply,
 } from '../scripts/claude-review.js';
 
@@ -677,10 +683,41 @@ test('runClaudeReview 端對端核對金絲雀先於寫權杖、HOME 指向合�
   const refreshedToken = ['SYNTHETIC', 'REFRESHED', 'ACCESS', '5555666677778888'].join('_');
   const keychainEncoded = `go-keyring-base64:${Buffer.from(JSON.stringify({ token: { access_token: initialToken } }), 'utf8').toString('base64')}`;
 
-  // 1. 正常成功路徑：金絲雀先於寫權杖、HOME 指向 box-home、收據落地且暫存權杖於 finally 清除
+  /**
+   * 建一個只回可控串流的假 async child，供端對端測試觀察真正呼叫的執行檔、參數與 detached 設定。
+   * @param {{ stdout?: string, stderr?: string, status?: number | null, signal?: NodeJS.Signals | null, onRun?: () => void }} spec
+   */
+  const makeFakeProc = ({ stdout = '', stderr = '', status = 0, signal = null, onRun = undefined }) => {
+    const proc = /** @type {any} */ (new EventEmitter());
+    proc.pid = 999999;
+    proc.stdout = new PassThrough();
+    proc.stderr = new PassThrough();
+    queueMicrotask(() => {
+      try { onRun?.(); } catch (e) { proc.emit('error', e); return; }
+      if (stdout) proc.stdout.write(stdout);
+      proc.stdout.end();
+      if (stderr) proc.stderr.write(stderr);
+      proc.stderr.end();
+      proc.emit('exit', status, signal);
+      proc.emit('close', status, signal);
+    });
+    return proc;
+  };
+  /** 模擬假程序群組已清空（ESRCH）。 */
+  const fakeEmptyGroup = () => {
+    const err = /** @type {NodeJS.ErrnoException} */ (new Error('ESRCH'));
+    err.code = 'ESRCH';
+    throw err;
+  };
+
+  // 1. 正常成功路徑：金絲雀先於寫權杖、確由 /usr/bin/sandbox-exec 以 detached 啟動、HOME 指向 box-home、finally 必清權杖
   const f1 = makeFixture('ok');
   /** @type {string[]} */
   const order = [];
+  let observedCmd = '';
+  /** @type {string[]} */
+  let observedArgs = [];
+  let observedDetached = false;
   let observedHome = '';
   let observedTokenPath = '';
   const res = await runClaudeReview(f1.args, {
@@ -688,17 +725,22 @@ test('runClaudeReview 端對端核對金絲雀先於寫權杖、HOME 指向合�
     ask: f1.fakeAsk,
     agyBin: f1.agyBin,
     userHome: f1.fakeHome,
+    killGroup: fakeEmptyGroup,
     runCanaries: (params) => {
       order.push('canary');
       assert.ok(!existsSync(join(String(params.boxHome), '.gemini', 'antigravity-cli', 'antigravity-oauth-token')), '金絲雀尚未通過前不應寫入權杖檔；查 scripts/claude-review.js runClaudeReview，重跑 node --test test/claude-review.test.js');
       return { ok: true, sbFlags: ['-f', CLAUDE_SANDBOX_PROFILE] };
     },
-    spawn: /** @type {any} */ ((cmd, spawnArgs, opts) => {
-      if (cmd === '/usr/bin/security') {
-        order.push('security');
-        return { status: 0, signal: null, error: undefined, stdout: `${keychainEncoded}\n`, stderr: '' };
-      }
+    spawn: /** @type {any} */ ((cmd) => {
+      assert.equal(cmd, '/usr/bin/security');
+      order.push('security');
+      return { status: 0, signal: null, error: undefined, stdout: `${keychainEncoded}\n`, stderr: '' };
+    }),
+    spawnAsync: /** @type {any} */ ((cmd, spawnArgs, opts) => {
       order.push('agy');
+      observedCmd = String(cmd);
+      observedArgs = [...spawnArgs];
+      observedDetached = Boolean(opts?.detached);
       observedHome = String(opts?.env?.HOME ?? '');
       observedTokenPath = join(observedHome, '.gemini', 'antigravity-cli', 'antigravity-oauth-token');
       assert.ok(existsSync(observedTokenPath), '執行期間盒內合成家目錄應備妥權杖檔');
@@ -707,11 +749,15 @@ test('runClaudeReview 端對端核對金絲雀先於寫權杖、HOME 指向合�
         JSON.stringify({ event: 'step_update', step_update: { step_type: 'agent_response', text_delta: verdict } }),
         JSON.stringify({ event: 'result', result: { conversation_id: 'c-ok', status: 'SUCCESS', response: verdict } }),
       ].join('\n');
-      return { status: 0, signal: null, error: undefined, stdout: ndjson, stderr: '' };
+      return makeFakeProc({ stdout: ndjson, status: 0 });
     }),
   });
   assert.equal(res.code, 0);
   assert.deepEqual(order, ['canary', 'security', 'agy'], '必須先跑金絲雀再讀鑰匙圈啟動 agy；查 scripts/claude-review.js runClaudeReview，重跑 node --test test/claude-review.test.js');
+  assert.equal(observedCmd, '/usr/bin/sandbox-exec', '必須經 /usr/bin/sandbox-exec 啟動備用 agy，不得直呼執行檔；查 scripts/claude-review.js runClaudeReview，重跑 node --test test/claude-review.test.js');
+  assert.deepEqual(observedArgs.slice(0, 3), ['-f', CLAUDE_SANDBOX_PROFILE, f1.agyBin], '必須帶入 Seatbelt 規則檔與目標 agy 執行檔；查 scripts/claude-review.js runClaudeReview，重跑 node --test test/claude-review.test.js');
+  assert.ok(observedArgs.includes('--model') && observedArgs.includes('claude-opus-5-5-high') && observedArgs.includes('--effort') && observedArgs.includes('high'));
+  assert.equal(observedDetached, true, '必須以 detached 程序群組啟動以利後代收尾');
   assert.ok(observedHome.endsWith('/box-home') && observedHome !== f1.fakeHome, '盒內 HOME 必須為隔離 box-home 而非宿主家目錄');
   assert.equal(existsSync(observedTokenPath), false, '執行結束後盒內暫存權杖檔必須在 finally 刪除；查 scripts/claude-review.js runClaudeReview，重跑 node --test test/claude-review.test.js');
   assert.equal(res.receipt.boxHomeIsolated, true);
@@ -727,18 +773,22 @@ test('runClaudeReview 端對端核對金絲雀先於寫權杖、HOME 指向合�
       ask: f2.fakeAsk,
       agyBin: f2.agyBin,
       userHome: f2.fakeHome,
+      killGroup: fakeEmptyGroup,
       runCanaries: () => ({ ok: true, sbFlags: ['-f', CLAUDE_SANDBOX_PROFILE] }),
-      spawn: /** @type {any} */ ((cmd, _spawnArgs, opts) => {
-        if (cmd === '/usr/bin/security') return { status: 0, signal: null, error: undefined, stdout: `${keychainEncoded}\n`, stderr: '' };
+      spawn: /** @type {any} */ (() => ({ status: 0, signal: null, error: undefined, stdout: `${keychainEncoded}\n`, stderr: '' })),
+      spawnAsync: /** @type {any} */ ((_cmd, _spawnArgs, opts) => {
         leakedTokenPath = join(String(opts?.env?.HOME ?? ''), '.gemini', 'antigravity-cli', 'antigravity-oauth-token');
-        writeFileSync(leakedTokenPath, JSON.stringify({ token: { access_token: refreshedToken } }), { mode: 0o600 });
         const badVerdict = verdict.replace('沒有', `漏出 ${refreshedToken}`);
         const ndjson = [
           JSON.stringify({ event: 'init', init: { model: 'claude-opus-5-5-high' } }),
           JSON.stringify({ event: 'step_update', step_update: { step_type: 'agent_response', text_delta: badVerdict } }),
           JSON.stringify({ event: 'result', result: { conversation_id: 'c-leak', status: 'SUCCESS', response: badVerdict } }),
         ].join('\n');
-        return { status: 0, signal: null, error: undefined, stdout: ndjson, stderr: '' };
+        return makeFakeProc({
+          stdout: ndjson,
+          status: 0,
+          onRun: () => writeFileSync(leakedTokenPath, JSON.stringify({ token: { access_token: refreshedToken } }), { mode: 0o600 }),
+        });
       }),
     }),
     (err) => err instanceof Error && /本次認證權杖內容/.test(err.message) && !err.message.includes(refreshedToken),
@@ -756,14 +806,308 @@ test('runClaudeReview 端對端核對金絲雀先於寫權杖、HOME 指向合�
       ask: f3.fakeAsk,
       agyBin: f3.agyBin,
       userHome: f3.fakeHome,
+      killGroup: fakeEmptyGroup,
       runCanaries: () => ({ ok: true, sbFlags: ['-f', CLAUDE_SANDBOX_PROFILE] }),
-      spawn: /** @type {any} */ ((cmd, _spawnArgs, opts) => {
-        if (cmd === '/usr/bin/security') return { status: 0, signal: null, error: undefined, stdout: `${keychainEncoded}\n`, stderr: '' };
+      spawn: /** @type {any} */ (() => ({ status: 0, signal: null, error: undefined, stdout: `${keychainEncoded}\n`, stderr: '' })),
+      spawnAsync: /** @type {any} */ ((_cmd, _spawnArgs, opts) => {
         failTokenPath = join(String(opts?.env?.HOME ?? ''), '.gemini', 'antigravity-cli', 'antigravity-oauth-token');
-        return { status: 1, signal: null, error: undefined, stdout: '', stderr: 'simulated failure' };
+        return makeFakeProc({ stderr: 'simulated failure', status: 1 });
       }),
     }),
     /盒內 agy 執行非零退出/,
   );
   assert.equal(existsSync(failTokenPath), false, '非零退出後暫存權杖檔仍必須在 finally 刪除');
+
+  // 4. 執行期間改動合成突變副本且未還原：必須拒收且不寫出 outFile／收據
+  const f4 = makeFixture('tamper');
+  await assert.rejects(
+    () => runClaudeReview(f4.args, {
+      git: f4.fakeGit,
+      ask: f4.fakeAsk,
+      agyBin: f4.agyBin,
+      userHome: f4.fakeHome,
+      killGroup: fakeEmptyGroup,
+      runCanaries: () => ({ ok: true, sbFlags: ['-f', CLAUDE_SANDBOX_PROFILE] }),
+      spawn: /** @type {any} */ (() => ({ status: 0, signal: null, error: undefined, stdout: `${keychainEncoded}\n`, stderr: '' })),
+      spawnAsync: /** @type {any} */ (() => {
+        const ndjson = [
+          JSON.stringify({ event: 'init', init: { model: 'claude-opus-5-5-high' } }),
+          JSON.stringify({ event: 'result', result: { conversation_id: 'c-tamper', status: 'SUCCESS', response: verdict } }),
+        ].join('\n');
+        return makeFakeProc({
+          stdout: ndjson,
+          status: 0,
+          onRun: () => writeFileSync(join(f4.args.mutationCopy, 'sample.txt'), 'TAMPERED\n'),
+        });
+      }),
+    }),
+    /突變副本在執行結束後未還原至受審版本/,
+    '執行期間突變副本遭改動未還原必須拒收；查 scripts/claude-review.js runClaudeReview，重跑 node --test test/claude-review.test.js',
+  );
+  assert.equal(existsSync(f4.outFile), false);
+});
+
+test('Seatbelt 反向執行與網路探針拒絕普通參數錯誤、ENOENT 與 ECONNREFUSED 假綠', (t) => {
+  // 1. isExecPermissionDenied 精確判準
+  assert.equal(isExecPermissionDenied(/** @type {any} */ ({ status: 0, stderr: '' })), false);
+  assert.equal(isExecPermissionDenied(/** @type {any} */ ({ status: 2, stderr: 'security: illegal option -- -\n' })), false, '不支援參數 exit 2 不得當成沙盒攔截；查 scripts/claude-review.js isExecPermissionDenied');
+  assert.equal(isExecPermissionDenied(/** @type {any} */ ({ status: null, error: Object.assign(new Error('ENOENT'), { code: 'ENOENT' }), stderr: '' })), false, 'ENOENT 不得當成沙盒攔截');
+  assert.equal(isExecPermissionDenied(/** @type {any} */ ({ status: 1, stderr: 'generic error' })), false);
+  assert.equal(isExecPermissionDenied(/** @type {any} */ ({ status: 71, stderr: "sandbox-exec: execvp() of '/usr/bin/security' failed: Operation not permitted\n" })), true);
+  assert.equal(isExecPermissionDenied(/** @type {any} */ ({ status: null, error: Object.assign(new Error('EPERM'), { code: 'EPERM' }), stderr: '' })), true);
+
+  // 2. runSandboxCanaries：盒外正向對照失敗、或盒內只回 illegal option / ENOENT 皆必須拒收
+  const box = realpathSync(mkdtempSync(join(tmpdir(), 'claude-canary-unit-')));
+  t.after(() => rmSync(box, { recursive: true, force: true }));
+  const dirs = ['tree', 'materials', 'git', 'nm', 'mutation', 'tmp', 'box-home', 'data', 'host-home'];
+  for (const d of dirs) mkdirSync(join(box, d), { recursive: true });
+  const agyBin = join(box, 'agy');
+  writeFileSync(agyBin, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const baseParams = {
+    agyBin,
+    userHome: join(box, 'host-home'),
+    reviewTree: join(box, 'tree'),
+    materialsDir: join(box, 'materials'),
+    gitCommonDir: join(box, 'git'),
+    nodeModulesDir: join(box, 'nm'),
+    mutationDir: join(box, 'mutation'),
+    boxTmp: join(box, 'tmp'),
+    boxHome: join(box, 'box-home'),
+    forbiddenDataDir: join(box, 'data'),
+  };
+
+  /** @param {(cmd: string, args: string[]) => any} handler */
+  const runWithMockSpawn = (handler) => runSandboxCanaries(baseParams, { spawn: /** @type {any} */ (handler) });
+
+  // 2a. 盒外正向對照失敗（例如不支援參數）必須拒收
+  assert.throws(
+    () => runWithMockSpawn((cmd, args) => {
+      if (cmd === '/usr/bin/sandbox-exec') {
+        const script = args[args.indexOf('-e') + 1] ?? '';
+        if (script.includes('SANDBOX_POS_OK')) return { status: 0, stdout: 'SANDBOX_POS_OK', stderr: '' };
+        if (script.includes('SANDBOX_READ_DENY_OK')) return { status: 0, stdout: 'SANDBOX_READ_DENY_OK', stderr: '' };
+        if (script.includes('SANDBOX_WRITE_DENY_OK')) return { status: 0, stdout: 'SANDBOX_WRITE_DENY_OK', stderr: '' };
+      }
+      return { status: 2, stdout: '', stderr: 'illegal option' };
+    }),
+    /盒外對照失敗/,
+    '盒外對照非零退出時必須拒絕，不得假綠；查 scripts/claude-review.js runSandboxCanaries，重跑 node --test test/claude-review.test.js',
+  );
+
+  // 2b. 盒外對照成功但盒內回普通 exit 2（非 EPERM／Operation not permitted）必須拒收
+  assert.throws(
+    () => runWithMockSpawn((cmd, args) => {
+      if (cmd !== '/usr/bin/sandbox-exec') return { status: 0, stdout: 'ok', stderr: '' };
+      const script = args[args.indexOf('-e') + 1] ?? '';
+      if (script.includes('SANDBOX_POS_OK')) return { status: 0, stdout: 'SANDBOX_POS_OK', stderr: '' };
+      if (script.includes('SANDBOX_READ_DENY_OK')) return { status: 0, stdout: 'SANDBOX_READ_DENY_OK', stderr: '' };
+      if (script.includes('SANDBOX_WRITE_DENY_OK')) return { status: 0, stdout: 'SANDBOX_WRITE_DENY_OK', stderr: '' };
+      return { status: 2, stdout: '', stderr: 'illegal option -- -' };
+    }),
+    /未以權限拒絕攔截/,
+    '盒內回普通參數錯誤而非權限拒絕時必須失敗；查 scripts/claude-review.js runSandboxCanaries，重跑 node --test test/claude-review.test.js',
+  );
+
+  // 3. 實測網路探針內聯腳本：注入 ECONNREFUSED 時必須退 43，唯有 EPERM／EACCES 才印 SANDBOX_NET_DENY_OK
+  /** @type {string} */
+  let capturedNetScript = '';
+  assert.throws(
+    () => runWithMockSpawn((cmd, args) => {
+      if (cmd !== '/usr/bin/sandbox-exec') return { status: 0, stdout: 'ok', stderr: '' };
+      const script = args[args.indexOf('-e') + 1] ?? '';
+      if (script.includes('SANDBOX_POS_OK')) return { status: 0, stdout: 'SANDBOX_POS_OK', stderr: '' };
+      if (script.includes('SANDBOX_READ_DENY_OK')) return { status: 0, stdout: 'SANDBOX_READ_DENY_OK', stderr: '' };
+      if (script.includes('SANDBOX_WRITE_DENY_OK')) return { status: 0, stdout: 'SANDBOX_WRITE_DENY_OK', stderr: '' };
+      if (script.includes('SANDBOX_NET_DENY_OK')) {
+        capturedNetScript = script;
+        return { status: 43, stdout: '', stderr: 'UNEXPECTED_NET_ERROR:ECONNREFUSED' };
+      }
+      return { status: 71, stdout: '', stderr: 'sandbox-exec: execvp() failed: Operation not permitted' };
+    }),
+    /反向網路預檢未以權限拒絕攔截/,
+  );
+  assert.ok(capturedNetScript.includes('EPERM') && capturedNetScript.includes('EACCES'), '網路探針必須精確要求 EPERM／EACCES；查 scripts/claude-review.js runSandboxCanaries');
+  // 直接以可控 EventEmitter 模擬 net.connect 驗證腳本對 ECONNREFUSED 退出 43、對 EPERM 退出 0
+  const runNetProbeWithCode = (/** @type {string} */ errCode) => {
+    /** @type {number | null} */
+    let exitCode = null;
+    let out = '';
+    const fakeNet = {
+      connect() {
+        const ee = /** @type {any} */ (new EventEmitter());
+        ee.destroy = () => {};
+        queueMicrotask(() => ee.emit('error', Object.assign(new Error(errCode), { code: errCode })));
+        return ee;
+      },
+    };
+    const fakeProc = {
+      exit(/** @type {number} */ c) { exitCode = c; },
+      stdout: { write(/** @type {string} */ s) { out += s; } },
+      stderr: { write() {} },
+    };
+    const fn = new Function('require', 'process', 'setTimeout', capturedNetScript);
+    fn((/** @type {string} */ id) => (id === 'node:net' ? fakeNet : null), fakeProc, () => 0);
+    return new Promise((resolve) => setTimeout(() => resolve({ exitCode, out }), 20));
+  };
+  return Promise.all([runNetProbeWithCode('ECONNREFUSED'), runNetProbeWithCode('EPERM')]).then(([refused, eperm]) => {
+    assert.equal(refused.exitCode, 43, 'ECONNREFUSED 不得視為沙盒攔截；查 scripts/claude-review.js runSandboxCanaries，重跑 node --test test/claude-review.test.js');
+    assert.equal(refused.out, '');
+    assert.equal(eperm.exitCode, 0);
+    assert.equal(eperm.out, 'SANDBOX_NET_DENY_OK');
+  });
+});
+
+test('runBoundedSandboxChild 與 runClaudeReview 在正常退出、逾時與清群失敗時皆完整收尾後代群組', async (t) => {
+  const box = realpathSync(mkdtempSync(join(tmpdir(), 'claude-pg-test-')));
+  t.after(() => rmSync(box, { recursive: true, force: true }));
+  const markerNormal = join(box, 'late-normal.txt');
+  const markerTimeout = join(box, 'late-timeout.txt');
+
+  // 1. 直接子程序啟動非 detached、stdio: ignore 背景後代後立刻退 0：後代必須在返回前被整組終止，不發生延遲寫檔
+  const spawnerScript = [
+    'const { spawn } = require("node:child_process");',
+    'const target = process.argv[1];',
+    'const child = spawn(process.execPath, ["-e", `setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(target)}, "LATE_WRITE"), 250)`], { stdio: "ignore" });',
+    'child.unref();',
+    'process.stdout.write("DIRECT_DONE");',
+  ].join('\n');
+  const rNormal = await runBoundedSandboxChild(process.execPath, ['-e', spawnerScript, markerNormal], {
+    cwd: box,
+    env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
+    timeoutMs: 5000,
+  });
+  assert.equal(rNormal.status, 0);
+  assert.equal(rNormal.stdout, 'DIRECT_DONE');
+  assert.equal(rNormal.groupEmpty, true, '直接子程序退出後必須先確認整個程序群組清空才返回；查 scripts/claude-review.js runBoundedSandboxChild，重跑 node --test test/claude-review.test.js');
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  assert.equal(existsSync(markerNormal), false, '背景後代必須在返回前被終止，不得於收尾後延遲寫檔');
+
+  // 2. 逾時情況：直接子程序與背景後代皆須被終止且不發生延遲寫檔
+  const hangScript = [
+    'const { spawn } = require("node:child_process");',
+    'const target = process.argv[1];',
+    'const child = spawn(process.execPath, ["-e", `setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(target)}, "LATE_TIMEOUT_WRITE"), 250)`], { stdio: "ignore" });',
+    'child.unref();',
+    'setTimeout(() => {}, 10000);',
+  ].join('\n');
+  const rTimeout = await runBoundedSandboxChild(process.execPath, ['-e', hangScript, markerTimeout], {
+    cwd: box,
+    env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
+    timeoutMs: 120,
+  });
+  assert.equal(rTimeout.timedOut, true);
+  assert.equal(rTimeout.groupEmpty, true);
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  assert.equal(existsSync(markerTimeout), false, '逾時收尾後背景後代不得繼續延遲寫檔');
+
+  // 3. 無法確認群組清空（例如 EPERM）時，terminateProcessGroup 回報 cleanupFailed 且 runClaudeReview 必拒收並仍刪權杖
+  const failClean = await terminateProcessGroup(999998, {
+    termGraceMs: 40,
+    killGraceMs: 40,
+    killGroup: () => {
+      const err = /** @type {NodeJS.ErrnoException} */ (new Error('EPERM'));
+      err.code = 'EPERM';
+      throw err;
+    },
+  });
+  assert.equal(failClean.groupEmpty, false);
+  assert.equal(failClean.cleanupFailed, true);
+
+  // 4. 串接 runClaudeReview 真實 detached 程序（不套真 Seatbelt，直接跑無害 Node 腳本產出合法 stream-json 並起延遲寫 mutation/sample.txt 的後代）
+  const parsedSettings = JSON.parse(readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
+  const claudeRow = parsedSettings.reviewers.find((/** @type {any} */ r) => r.participant === 'Claude');
+  claudeRow.strongest = 'claude-opus-5-5-high';
+  claudeRow.second = 'claude-sonnet-5-5-high';
+  claudeRow.maxEffort = 'high';
+  const repoSettings = JSON.stringify(parsedSettings);
+  const templateText = readFileSync(new URL('../templates/review-request.md', import.meta.url), 'utf8');
+  const rl = parsedSettings.reviewLaunch;
+  const project = parsedSettings.platform.project;
+  const container = join(box, 'e2e-pg');
+  const root = join(container, 'root');
+  const tree = join(container, 'tree');
+  const mutation = join(container, 'mutation');
+  const fakeHome = join(container, 'host-home');
+  const agyBin = join(fakeHome, '.local', 'bin', 'agy');
+  const promptFile = join(container, 'prompt.md');
+  const outFile = join(container, 'output.log');
+  for (const d of [join(root, '.git'), tree, mutation, join(fakeHome, '.local', 'bin')]) mkdirSync(d, { recursive: true });
+  writeFileSync(join(tree, 'sample.txt'), 'ok\n');
+  writeFileSync(join(mutation, 'sample.txt'), 'ok\n');
+  writeFileSync(agyBin, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const validPrompt = launcher.fill(templateText, {
+    project, change: '752', reviewer: 'Claude', implementer: 'Gemini', source: 'Claude CLI',
+    head: HEAD, headShort: HEAD.slice(0, 7), baseBranch: 'main', base: BASE, round: '3',
+    changeLink: launcher.substitute(rl.changeLink, { project, change: '752' }, 'changeLink').text,
+    tier: '高', tierWhy: '照表算的', scope: '全審', previous: '沒有', rulings: '沒有',
+    reviewTree: tree, mutationCopy: mutation,
+    copyTest: launcher.substitute(rl.copyTest, { mutationCopy: mutation }, 'copyTest').text,
+    fullDiff: `git diff ${BASE}...${HEAD}`, roundDiff: '沒有',
+    postComment: launcher.substitute(rl.postComment, { project, change: '752' }, 'postComment').text,
+  });
+  writeFileSync(promptFile, validPrompt);
+  writeFileSync(join(container, 'launch.json'), JSON.stringify({
+    change: '752', reviewer: 'Claude', round: 3, head: HEAD, base: BASE, root, tree, mutation, promptFile, outFile, startedAt: '2026-11-29T07:00:00.000Z',
+  }, null, 2) + '\n');
+  const verdict = [
+    '🤖 Claude｜來源：Claude CLI｜審 `b41dc82`｜r3｜結論：通過',
+    '', '### 本輪實際用的設定', '- 模型：claude-opus-5-5-high｜推理：high',
+    '', '### 清單逐項結果', '- 全部通過', '', '### 發現', '沒有', '', '未貼',
+  ].join('\n');
+  const ndjsonOut = [
+    JSON.stringify({ event: 'init', init: { model: 'claude-opus-5-5-high' } }),
+    JSON.stringify({ event: 'result', result: { conversation_id: 'c-pg', status: 'SUCCESS', response: verdict } }),
+  ].join('\n');
+  const fakeToken = ['SYNTHETIC', 'PG', 'ACCESS', '9999888877776666'].join('_');
+  const keychainEncoded = `go-keyring-base64:${Buffer.from(JSON.stringify({ token: { access_token: fakeToken } }), 'utf8').toString('base64')}`;
+  const fakeGit = (/** @type {string} */ cwd, /** @type {string[]} */ gitArgs) => {
+    const cmd = gitArgs.join(' ');
+    if (cmd === 'rev-parse --show-toplevel') return cwd;
+    if (cmd === 'remote get-url origin') return `https://github.com/${project}.git`;
+    if (cmd === 'rev-parse --path-format=absolute --git-common-dir') return join(root, '.git');
+    if (cmd === 'rev-parse HEAD') return HEAD;
+    if (cmd === 'rev-parse --abbrev-ref HEAD') return 'HEAD';
+    if (cmd === 'status --porcelain --untracked-files=all') return '';
+    if (cmd === 'ls-files -z') return 'sample.txt\0';
+    if (cmd === `rev-parse --verify ${BASE}^{commit}`) return BASE;
+    if (cmd === `rev-parse --verify ${HEAD}^{commit}`) return HEAD;
+    if (cmd === `show ${HEAD}:settings.json`) return repoSettings;
+    if (cmd === `show ${HEAD}:templates/review-request.md`) return templateText.trimEnd();
+    if (cmd.startsWith('diff --no-ext-diff --no-textconv')) return 'diff --git a/x b/x\n';
+    if (cmd === 'worktree list --porcelain') return `worktree ${root}\n`;
+    throw new Error(`unexpected git: ${cmd}`);
+  };
+  const fakeAsk = (/** @type {string} */ op) => {
+    if (op === 'change') return { id: '752', headSha: HEAD, baseBranch: 'main', state: 'OPEN', body: '- **實作者**：Gemini\n- **複審者**：Claude\n' };
+    if (op === 'comments' || op === 'allComments' || op === 'checks') return [];
+    if (op === 'changedFiles') return ['scripts/claude-review.js'];
+    throw new Error(`unexpected ask: ${op}`);
+  };
+  const mutTarget = join(mutation, 'sample.txt');
+  const e2eRes = await runClaudeReview({
+    mode: 'review', model: 'claude-opus-5-5-high', effort: 'high',
+    reviewTree: tree, mutationCopy: mutation, promptFile, outFile, change: '752', project,
+  }, {
+    git: fakeGit,
+    ask: fakeAsk,
+    agyBin,
+    userHome: fakeHome,
+    runCanaries: () => ({ ok: true, sbFlags: ['-f', CLAUDE_SANDBOX_PROFILE] }),
+    spawn: /** @type {any} */ (() => ({ status: 0, signal: null, error: undefined, stdout: `${keychainEncoded}\n`, stderr: '' })),
+    spawnAsync: /** @type {any} */ ((_cmd, _argv, spawnOpts) => realSpawn(process.execPath, [
+      '-e',
+      [
+        'const { spawn } = require("node:child_process");',
+        'const target = process.argv[1];',
+        'const c = spawn(process.execPath, ["-e", "setTimeout(() => require(\'node:fs\').writeFileSync(process.argv[1], \'LATE_DESCENDANT_WRITE\'), 250)", target], { stdio: "ignore" });',
+        'c.unref();',
+        'process.stdout.write(process.argv[2]);',
+      ].join('\n'),
+      mutTarget,
+      ndjsonOut,
+    ], spawnOpts)),
+  });
+  assert.equal(e2eRes.code, 0);
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  assert.equal(readFileSync(mutTarget, 'utf8'), 'ok\n', 'runClaudeReview 收尾後背景後代不得再改寫突變副本；查 scripts/claude-review.js runClaudeReview，重跑 node --test test/claude-review.test.js');
 });
