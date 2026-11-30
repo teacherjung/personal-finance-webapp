@@ -6,7 +6,6 @@ import reviewLaunch from '../tools/review-launch.js';
 import collabFields from '../tools/gates/check-collab-fields.js';
 import reviewVerdicts from '../tools/gates/check-review-verdicts.js';
 import pendingRulings from '../tools/pending-rulings.js';
-import { buildAgySettings, CLAUDE_REVIEW_DENY, CLAUDE_SCAN_DENY } from '../scripts/claude-review.js';
 
 const settings = JSON.parse(readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
 
@@ -45,7 +44,7 @@ test('專案停用掃描設定讓掃描啟動入口在外部命令前拒絕', ()
 });
 
 
-test('Gemini、官方 Claude／Codex CLI 與備用 agy 沙盒設定符合契約', () => {
+test('Gemini 與官方 Claude／Codex CLI 設定符合契約', () => {
   const row = settings.reviewers.find(item => item.participant === 'Gemini');
   assert.ok(settings.participants.some(item => item.id === 'Gemini'));
   assert.ok(settings.sources.some(item => item.string === 'Gemini CLI'));
@@ -93,56 +92,9 @@ test('Gemini、官方 Claude／Codex CLI 與備用 agy 沙盒設定符合契約'
     /^cd \/synthetic\/scan && claude -p "\$\(cat \/synthetic\/scan-prompt\.md\)" --model claude-opus-5-5 --effort max --permission-mode dontAsk --setting-sources user,project --allowedTools '/u,
     'Claude 掃描命令須固定以官方 claude -p 唯讀模式啟動；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js',
   );
-
-  const expectedCommonHead = [
-    'mcp(*)',
-    'read_url(*)',
-    'execute_url(*)',
-    'download_url(*)',
-    'search_web(*)',
-    'open_browser_url(*)',
-    'read_browser_page(*)',
-  ];
-  const expectedCommonTail = [
-    'command(gh)',
-    'command(git push)',
-    'command(git commit)',
-    'command(git checkout)',
-    'command(git switch)',
-    'command(git stash)',
-    'command(git worktree)',
-    'command(git fetch)',
-    'command(git merge)',
-    'command(git rebase)',
-    'command(git reset)',
-    'command(git clean)',
-    'command(npm install)',
-    'command(npm ci)',
-    'command(npx)',
-    'command(curl)',
-    'command(wget)',
-  ];
-  assert.deepEqual(
-    CLAUDE_REVIEW_DENY,
-    [...expectedCommonHead, 'write_file({reviewTree})', ...expectedCommonTail],
-    'CLAUDE_REVIEW_DENY 必須逐項對齊拒絕清單（含 command(gh) 封鎖盒內直接貼文）；查 scripts/claude-review.js，重跑 node --test test/project-collaboration-settings.test.js',
-  );
-  assert.deepEqual(
-    CLAUDE_SCAN_DENY,
-    [...expectedCommonHead, 'write_file({scanTree})', ...expectedCommonTail],
-    'CLAUDE_SCAN_DENY 必須逐項對齊掃描拒絕清單；查 scripts/claude-review.js，重跑 node --test test/project-collaboration-settings.test.js',
-  );
-  const reviewAgySettings = buildAgySettings('review', { reviewTree: '/synthetic/review', mutationCopy: '/synthetic/mutation' });
-  assert.ok(!Object.hasOwn(reviewAgySettings, 'allowNonWorkspaceAccess'), 'Claude 複審 --settings 不得保留未生效的 allowNonWorkspaceAccess；查 scripts/claude-review.js，重跑 node --test test/project-collaboration-settings.test.js');
-  assert.equal(reviewAgySettings.enableTerminalSandbox, false);
-  assert.deepEqual(reviewAgySettings.permissions.allow, ['write_file(/synthetic/mutation)']);
-  assert.deepEqual(reviewAgySettings.permissions.deny, [...expectedCommonHead, 'write_file(/synthetic/review)', ...expectedCommonTail]);
-  const scanAgySettings = buildAgySettings('scan', { scanTree: '/synthetic/scan' });
-  assert.ok(!Object.hasOwn(scanAgySettings, 'allowNonWorkspaceAccess'));
-  assert.deepEqual(scanAgySettings.permissions.deny, [...expectedCommonHead, 'write_file(/synthetic/scan)', ...expectedCommonTail]);
   assert.match(claude.verified, /claude-opus-5-5/u);
-  assert.match(claude.verified, /guard_canary\/ping/u, 'Claude verified 欄須記錄測試鈕實測；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
-  assert.match(claude.verified, /claude-sandbox\.sb/u, 'Claude verified 欄須記錄 Seatbelt 沙盒實測；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
+  assert.doesNotMatch(claude.launch, /claude-review\.js|claude-sandbox\.sb/u);
+  assert.doesNotMatch(claude.verified, /claude-review\.js|claude-sandbox\.sb/u);
 
   const codex = settings.reviewers.find(item => item.participant === 'Codex');
   assert.equal(codex.strongest, 'gpt-6-astra');

@@ -916,11 +916,11 @@
     "tier": "E（不需驗收）"
    },
    {
-    "pattern": "^scripts/(audit-grok-scan|grok-scan|grok-review|grok-final-reply|grok-disk-snapshots|grok-bump|grok-relay|grok-auth-refresh|grok-sandbox-canary|gemini-auth|gemini-client|gemini-relay|gemini-scan|gemini-review|gemini-runtime-observer|gemini-review-evidence|gemini-scan-native|claude-review|c6-adversarial)\\.js$",
+    "pattern": "^scripts/(audit-grok-scan|grok-scan|grok-review|grok-final-reply|grok-disk-snapshots|grok-bump|grok-relay|grok-auth-refresh|grok-sandbox-canary|gemini-auth|gemini-client|gemini-relay|gemini-scan|gemini-review|gemini-runtime-observer|gemini-review-evidence|gemini-scan-native|c6-adversarial)\\.js$",
     "tier": "E（不需驗收）"
    },
    {
-    "pattern": "^scripts/(grok|claude)-sandbox\\.sb$",
+    "pattern": "^scripts/grok-sandbox\\.sb$",
     "tier": "E（不需驗收）"
    },
    {
@@ -1050,12 +1050,12 @@
    "maxEffort": "max",
    "autoMode": "Ultracode",
    "source": "Claude CLI",
-   "launch": "送審產生器 node tools/review-launch.js <編號> --reviewer <識別值> 照下一格的樣板印出填好的那一行（產生器備樹時自動掛好獨立 node_modules 捷徑、收樹時自動卸載）；詳見 docs/project-collaboration.md「工作目錄與樹」及「審查」節（若未來官方 Claude Code 訂閱中斷，備用 Antigravity agy Seatbelt 沙盒入口保留於 scripts/claude-review.js＋scripts/claude-sandbox.sb）",
+   "launch": "送審產生器 node tools/review-launch.js <編號> --reviewer <識別值> 照下一格的樣板印出填好的那一行（產生器備樹時自動掛好獨立 node_modules 捷徑、收樹時自動卸載）；詳見 docs/project-collaboration.md「工作目錄與樹」及「審查」節",
    "command": "cd {reviewTree} && claude -p \"$(cat {promptFile})\" --model {model} --effort {effort} --permission-mode dontAsk --setting-sources user,project --add-dir {mutationCopy} --verbose --output-format json --allowedTools 'Read,Grep,Glob,Bash(node --test *),Bash(npm --prefix {mutationCopy} test *),Bash(git diff *),Bash(git log *),Bash(git show *),Bash(git rev-parse HEAD),Bash(git -C {mutationCopy} rev-parse HEAD),Bash(git -C {mutationCopy} status --porcelain),Bash(git -C {mutationCopy} diff),Bash(gh pr view *),Bash(gh pr diff *),Bash(gh pr checks *),Bash(gh run view *),Bash(gh run list *),Bash(gh pr comment {change} *),Edit(/{mutationCopy}/**),Workflow' --disallowedTools 'Write,NotebookEdit,WebFetch,WebSearch,Edit(/{reviewTree}/**),Bash(gh pr merge *),Bash(gh pr edit *),Bash(gh pr close *),Bash(gh pr review *),Bash(gh pr ready *),Bash(git push *),Bash(git commit *),Bash(git checkout *),Bash(git switch *),Bash(git stash *),Bash(git worktree *),Bash(git fetch *),Bash(npm install *),Bash(npm ci *),Bash(npx *),Bash(node -e *)' < /dev/null > {outFile}",
    "scanCommand": "cd {scanTree} && claude -p \"$(cat {promptFile})\" --model {model} --effort {effort} --permission-mode dontAsk --setting-sources user,project --allowedTools 'Read,Grep,Glob,Bash(node --test *),Bash(git diff *),Bash(git log *),Bash(git show *),Bash(git rev-parse HEAD),Bash(gh pr view *),Bash(gh pr diff *),Bash(gh pr checks *),Bash(gh run view *),Bash(gh run list *),Workflow' --disallowedTools 'Write,NotebookEdit,WebFetch,WebSearch,Edit(/{scanTree}/**),Bash(gh pr merge *),Bash(gh pr edit *),Bash(gh pr close *),Bash(gh pr review *),Bash(gh pr ready *),Bash(git push *),Bash(git commit *),Bash(git checkout *),Bash(git switch *),Bash(git stash *),Bash(git worktree *),Bash(git fetch *),Bash(npm install *),Bash(npm ci *),Bash(npx *),Bash(node -e *)' < /dev/null > {outFile}",
    "machine": "放行清單以外的指令一律被拒（不跳出詢問）；Edit 工具改不了審查樹、只准改突變副本；--setting-sources user,project 載入專案 .claude/settings.json 釘指紋錢攔截器鉤子與拒絕清單，不讀主目錄的本機設定檔；掃描模式另移除突變副本與 gh pr comment，由外層 --scan-post 核樹後代貼",
    "promptOnly": "放行的指令仍可能寫檔（例如 git diff 的 --output），副本裡改了程式再跑考題＝能跑任意程式，所以審查樹唯讀靠提示與審後驗樹；讀檔的禁令管不到考題程式自己讀檔；助手被拒時最後的輸出看不到，要逐筆搜「has been denied」",
-   "verified": "2026-11-29 本機官方 Claude Code CLI 實測：claude --version 回 2.1.300 (Claude Code)，已登入 claude.ai；以空目錄 --tools \"\" 實測 claude -p --model opus --effort max --output-format json 正常回 OK（modelUsage: claude-opus-5-5，exit 0）。另於 2026-11-15〜29 完成備用 agy Seatbelt 沙盒（scripts/claude-sandbox.sb＋scripts/claude-review.js，含 guard_canary/ping 拒絕實測與 available: low, medium, high 推理核對）保留備用。"
+   "verified": "2026-11-29 本機官方 Claude Code CLI 實測：claude --version 回 2.1.300 (Claude Code)，已登入 claude.ai；以空目錄 --tools \"\" 實測 claude -p --model opus --effort max --output-format json 正常回 OK（modelUsage: claude-opus-5-5，exit 0）。"
   },
   {
    "participant": "Codex",
