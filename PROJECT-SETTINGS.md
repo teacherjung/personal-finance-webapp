@@ -18,7 +18,8 @@ PR說明的「實作者」「複審者」兩欄、結論標頭與自評的角色
 | AI 丙 | Grok | teacherjung |
 | 本工作線技術裁示者（GPT‑6\.1 Sol）；\#748 正式複審另由未參與實作及本支技術裁示的獨立場次擔任 | Sol | teacherjung |
 | AI 丁（本人指定的實作或單輪複審） | Gemini | teacherjung |
-| 一般裁示代理（Carbon High，2026\-11\-16 留痕 6919206199 授權；錢與禁區及本人保留決定除外） | Carbon | teacherjung |
+| 一般裁示代理（Carbon High，2026\-11\-16 留痕 6919206199 授權、2026\-11\-30 UTC 留痕 7284845598 結止；錢與禁區及本人保留決定除外） | Carbon | teacherjung |
+| 一般裁示代理（Fable 5\.2 最高推理，2026\-11\-30 UTC 留痕 7284845598 授權；錢與禁區及本人保留決定除外） | Fable | teacherjung |
 
 貼文帳號資格：只採計登記在參與者表裡的貼文帳號貼的 ❓／⚖️／🚫；沒登記的帳號貼的不採計為有效留痕——它貼的 ❓ 不入待裁，它貼的 ⚖️／🚫 不能替已採計的問題收口（原題繼續待裁），形狀合規的會另列成疑似。⚖️ 另外要由裁示者那一位的帳號貼。結論閘只認識別值、不認帳號。多方共用同一個帳號時，機器分不出是誰親自貼的——那是這套機制的邊界，不是保證。
 
@@ -37,7 +38,8 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 | 路由 | 裁示者 | 範圍 | 開始（含） | 結束（不含） | 指派來源 |
 |---|---|---|---|---|---|
 | default | William | 舊制預設裁示期間（擁有者本人直接裁示；2026\-11\-16 啟用一般代裁前之歷史段） | 舊制起點未載明 | 2026\-11\-16T14\:27\:09Z | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/752\#issuecomment\-6919206199 |
-| default | Carbon | 一般裁示代理（Carbon High；錢與禁區、A5 本人點頭、產品／畫面驗收、個資公開與 G2 疑似破口等本人保留決定除外） | 2026\-11\-16T14\:27\:09Z | 未結束 | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/752\#issuecomment\-6919206199 |
+| default | Carbon | 一般裁示代理（Carbon High；錢與禁區、A5 本人點頭、產品／畫面驗收、個資公開與 G2 疑似破口等本人保留決定除外） | 2026\-11\-16T14\:27\:09Z | 2026\-11\-30T16\:32\:54Z | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/752\#issuecomment\-6919206199 |
+| default | Fable | 一般裁示代理（Fable 5\.2 最高推理 claude\-fable\-5\-2／max；錢與禁區、A5 本人點頭、產品／畫面驗收、個資公開與 G2 疑似破口等本人保留決定除外） | 2026\-11\-30T16\:32\:54Z | 未結束 | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/752\#issuecomment\-7284845598 |
 | session25\-technical | Sol | 既有 25 項工程及必要前置的技術裁示；A5 本人點頭、產品／畫面驗收、個資公開與錢邊界保留事項除外 | 2026\-10\-14T05\:54\:25Z | 2026\-11\-16T14\:27\:09Z | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/689\#issuecomment\-6161914097 |
 | finance\-backlog\-20261019 | Sol | 本輪理財待辦逐項核實、施工及必要前置的技術裁示；A5 本人點頭、本人實際驗收、個資公開及錢邊界保留事項除外，不恢復手機、雲端或理財 Gemini／掃描線 | 2026\-10\-18T18\:20\:30Z | 2026\-11\-16T14\:27\:09Z | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/708\#issuecomment\-6253454472 |
 

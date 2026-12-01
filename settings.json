@@ -31,8 +31,13 @@
    "account": "teacherjung"
   },
   {
-   "role": "一般裁示代理（Carbon High，2026-11-16 留痕 6919206199 授權；錢與禁區及本人保留決定除外）",
+   "role": "一般裁示代理（Carbon High，2026-11-16 留痕 6919206199 授權、2026-11-30 UTC 留痕 7284845598 結止；錢與禁區及本人保留決定除外）",
    "id": "Carbon",
+   "account": "teacherjung"
+  },
+  {
+   "role": "一般裁示代理（Fable 5.2 最高推理，2026-11-30 UTC 留痕 7284845598 授權；錢與禁區及本人保留決定除外）",
+   "id": "Fable",
    "account": "teacherjung"
   }
  ],
@@ -1490,6 +1495,14 @@
    "scope": "一般裁示代理（Carbon High；錢與禁區、A5 本人點頭、產品／畫面驗收、個資公開與 G2 疑似破口等本人保留決定除外）",
    "source": "https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-6919206199",
    "from": "2026-11-16T14:27:09Z",
+   "until": "2026-11-30T16:32:54Z"
+  },
+  {
+   "id": "default",
+   "decider": "Fable",
+   "scope": "一般裁示代理（Fable 5.2 最高推理 claude-fable-5-2／max；錢與禁區、A5 本人點頭、產品／畫面驗收、個資公開與 G2 疑似破口等本人保留決定除外）",
+   "source": "https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-7284845598",
+   "from": "2026-11-30T16:32:54Z",
    "until": null
   },
   {

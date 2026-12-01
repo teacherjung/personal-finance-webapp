@@ -156,18 +156,23 @@ test('Sol 個案登記沿官方命令與收件防線，預設分工仍由 Grok �
   assert.ok(reviewVerdicts.evaluate([blocked, pass], head, 'Sol', usable).problems.length, 'Sol 通過不可替 Grok 清除阻擋；查 tools/gates/check-review-verdicts.js 的套件正本，重跑 node --test test/project-collaboration-settings.test.js');
 });
 
-test('Carbon 一般代裁自 2026-11-16T14:27:09Z 接管預設路由，保留舊期且不回溯改配', () => {
+test('一般代裁預設路由三段銜接（William → Carbon → Fable），保留歷史段且不回溯改配', () => {
   const carbon = settings.participants.find(row => row.id === 'Carbon');
   assert.ok(carbon && carbon.account === 'teacherjung', 'participants 必須登記 Carbon 與貼文帳號；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
   assert.ok(!carbon.role.startsWith('裁示者'), 'Carbon 角色描述不得以「裁示者」起頭以免干擾舊預設回退；查 settings.json');
+  const fable = settings.participants.find(row => row.id === 'Fable');
+  assert.ok(fable && fable.account === 'teacherjung', 'participants 必須登記 Fable 與貼文帳號；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
+  assert.ok(!fable.role.startsWith('裁示者'), 'Fable 角色描述不得以「裁示者」起頭以免干擾舊預設回退；查 settings.json');
 
   const assignments = settings.rulingAssignments;
   const oldDefault = assignments.find(row => row.id === 'default' && row.decider === 'William');
-  const newDefault = assignments.find(row => row.id === 'default' && row.decider === 'Carbon');
+  const carbonDefault = assignments.find(row => row.id === 'default' && row.decider === 'Carbon');
+  const fableDefault = assignments.find(row => row.id === 'default' && row.decider === 'Fable');
   const sol1 = assignments.find(row => row.id === 'session25-technical');
   const sol2 = assignments.find(row => row.id === 'finance-backlog-20261019');
   assert.ok(oldDefault && oldDefault.from === null && oldDefault.until === '2026-11-16T14:27:09Z');
-  assert.ok(newDefault && newDefault.from === '2026-11-16T14:27:09Z' && newDefault.until === null && newDefault.source.endsWith('#issuecomment-6919206199'));
+  assert.ok(carbonDefault && carbonDefault.from === '2026-11-16T14:27:09Z' && carbonDefault.until === '2026-11-30T16:32:54Z' && carbonDefault.source.endsWith('#issuecomment-6919206199'));
+  assert.ok(fableDefault && fableDefault.from === '2026-11-30T16:32:54Z' && fableDefault.until === null && fableDefault.source.endsWith('#issuecomment-7284845598'));
   assert.equal(sol1.until, '2026-11-16T14:27:09Z');
   assert.equal(sol2.until, '2026-11-16T14:27:09Z');
 
@@ -175,23 +180,42 @@ test('Carbon 一般代裁自 2026-11-16T14:27:09Z 接管預設路由，保留舊
   const evalWith = (comments) => pendingRulings.evaluate(comments, decider, settings);
   const qUrl = 'https://github.com/teacherjung/personal-finance-webapp/pull/999#issuecomment-1001';
 
-  // 新期一般待裁：Carbon 裁示採認、William 本人直接裁示亦採認
-  const newQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-11-30T00:00:00Z', body: '## ❓ 待裁（2026-11-30）：合成一般技術問題\n\n- a（建議預設）\n' };
-  const carbonAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-11-30T00:05:00Z', body: `## ⚖️ Carbon 裁示（2026-11-30）：採選項 a\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
-  const williamAns = { id: '1003', change: '999', author: 'teacherjung', createdAt: '2026-11-30T00:05:00Z', body: `## ⚖️ William 裁示（2026-11-30）：採選項 a\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
-  const rNewCarbon = evalWith([newQ, carbonAns]);
-  assert.equal(rNewCarbon.open.length, 0, '2026-11-16 起一般待裁應由 Carbon 採認；查 settings.json rulingAssignments，重跑 node --test test/project-collaboration-settings.test.js');
-  assert.equal(rNewCarbon.ruled.length, 1);
-  const rNewOwner = evalWith([newQ, williamAns]);
-  assert.equal(rNewOwner.open.length, 0, '擁有者 William 直接裁示於新期仍須維持採認');
-  assert.equal(rNewOwner.ruled.length, 1);
+  // Fable 生效段（2026-12-01）：Fable 與擁有者 William 皆採認，已結止之 Carbon 不得再採認
+  const fableQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-12-01T00:00:00Z', body: '## ❓ 待裁（2026-12-01）：合成一般技術問題\n\n- a（建議預設）\n' };
+  const fableAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-12-01T00:05:00Z', body: `## ⚖️ Fable 裁示（2026-12-01）：採選項 a\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const williamAns = { id: '1003', change: '999', author: 'teacherjung', createdAt: '2026-12-01T00:05:00Z', body: `## ⚖️ William 裁示（2026-12-01）：採選項 a\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const expiredCarbonAns = { id: '1004', change: '999', author: 'teacherjung', createdAt: '2026-12-01T00:05:00Z', body: `## ⚖️ Carbon 裁示（2026-12-01）：已結止\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const rFable = evalWith([fableQ, fableAns]);
+  assert.equal(rFable.open.length, 0, '2026-11-30T16:32:54Z 起一般待裁應由 Fable 採認；查 settings.json rulingAssignments，重跑 node --test test/project-collaboration-settings.test.js');
+  assert.equal(rFable.ruled.length, 1);
+  const rOwner = evalWith([fableQ, williamAns]);
+  assert.equal(rOwner.open.length, 0, '擁有者 William 直接裁示於 Fable 生效段仍須維持採認');
+  assert.equal(rOwner.ruled.length, 1);
+  const rExpiredCarbon = evalWith([fableQ, expiredCarbonAns]);
+  assert.equal(rExpiredCarbon.open.length, 1, '已結止之 Carbon 歷史段於 2026-11-30T16:32:54Z 後不得再採認');
+  assert.equal(rExpiredCarbon.ruled.length, 0);
 
-  // 舊期（2026-11-01）待裁：Carbon 尚未生效不可回溯採認；舊期 Sol 範圍維持採認
+  // Carbon 歷史段（2026-11-20）：Carbon 維持採認，Fable 尚未生效不可回溯採認
+  const carbonQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-11-20T00:00:00Z', body: '## ❓ 待裁（2026-11-20）：Carbon 歷史段一般問題\n\n- a（建議預設）\n' };
+  const carbonAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-11-20T00:05:00Z', body: `## ⚖️ Carbon 裁示（2026-11-20）：歷史段有效\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const earlyFableAns = { id: '1003', change: '999', author: 'teacherjung', createdAt: '2026-11-20T00:05:00Z', body: `## ⚖️ Fable 裁示（2026-11-20）：不可回溯\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const rCarbon = evalWith([carbonQ, carbonAns]);
+  assert.equal(rCarbon.open.length, 0, '2026-11-16 至 2026-11-30T16:32:54Z 之 Carbon 歷史段須維持採認');
+  assert.equal(rCarbon.ruled.length, 1);
+  const rEarlyFable = evalWith([carbonQ, earlyFableAns]);
+  assert.equal(rEarlyFable.open.length, 1, 'Fable 不可回溯採認 2026-11-30T16:32:54Z 以前的 Carbon 歷史段待裁');
+  assert.equal(rEarlyFable.ruled.length, 0);
+
+  // 更早舊期（2026-11-01）：Carbon 與 Fable 皆不可回溯採認；舊期 Sol 範圍維持採認
   const oldQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-11-01T00:00:00Z', body: '## ❓ 待裁（2026-11-01）：舊期合成一般問題\n\n- a（建議預設）\n' };
   const oldCarbonAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-11-01T01:00:00Z', body: `## ⚖️ Carbon 裁示（2026-11-01）：不可回溯\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const oldFableAns = { id: '1003', change: '999', author: 'teacherjung', createdAt: '2026-11-01T01:00:00Z', body: `## ⚖️ Fable 裁示（2026-11-01）：不可回溯\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
   const rOldCarbon = evalWith([oldQ, oldCarbonAns]);
   assert.equal(rOldCarbon.open.length, 1, 'Carbon 不可回溯採認 2026-11-16 以前的舊期待裁；查 settings.json rulingAssignments，重跑 node --test test/project-collaboration-settings.test.js');
   assert.equal(rOldCarbon.ruled.length, 0);
+  const rOldFable = evalWith([oldQ, oldFableAns]);
+  assert.equal(rOldFable.open.length, 1, 'Fable 不可回溯採認 2026-11-16 以前的舊期待裁');
+  assert.equal(rOldFable.ruled.length, 0);
 
   const oldSolQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-11-01T00:00:00Z', body: '## ❓ 待裁（2026-11-01）：舊期 Sol 範圍問題\n裁示指派：finance-backlog-20261019\n\n- a（建議預設）\n' };
   const oldSolAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-11-01T01:00:00Z', body: `## ⚖️ Sol 裁示（2026-11-01）：舊期有效\n裁示指派：finance-backlog-20261019\n\n原話（對話中，Codex 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
@@ -199,9 +223,9 @@ test('Carbon 一般代裁自 2026-11-16T14:27:09Z 接管預設路由，保留舊
   assert.equal(rOldSol.open.length, 0, '結止舊期 Sol 範圍後仍須保留 2026-11-16 以前的歷史配對');
   assert.equal(rOldSol.ruled.length, 1);
 
-  // 新期（2026-11-30）呼叫已結止之 Sol 範圍：不得再採認
-  const expiredSolQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-11-30T00:00:00Z', body: '## ❓ 待裁（2026-11-30）：已結止 Sol 範圍問題\n裁示指派：finance-backlog-20261019\n\n- a（建議預設）\n' };
-  const expiredSolAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-11-30T01:00:00Z', body: `## ⚖️ Sol 裁示（2026-11-30）：應失效\n裁示指派：finance-backlog-20261019\n\n原話（對話中，Codex 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  // 新期（2026-12-01）呼叫已結止之 Sol 範圍：不得再採認
+  const expiredSolQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-12-01T00:00:00Z', body: '## ❓ 待裁（2026-12-01）：已結止 Sol 範圍問題\n裁示指派：finance-backlog-20261019\n\n- a（建議預設）\n' };
+  const expiredSolAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-12-01T01:00:00Z', body: `## ⚖️ Sol 裁示（2026-12-01）：應失效\n裁示指派：finance-backlog-20261019\n\n原話（對話中，Codex 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
   const rExpiredSol = evalWith([expiredSolQ, expiredSolAns]);
   assert.equal(rExpiredSol.open.length, 1, '已結止之 Sol 舊範圍於 2026-11-16 後不得再採認');
   assert.equal(rExpiredSol.ruled.length, 0);

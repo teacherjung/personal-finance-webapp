@@ -178,6 +178,68 @@ function extractCommandSpec(command) {
   return { bin: null, usesGrokExec: false };
 }
 
+const MISSING_NODE_MODULE_RE = /Cannot find module '([^'\r\n]+)'/gu;
+
+/**
+ * 依點火子行程的執行結果判斷是否因空白點火樹缺少專案內 Node 模組／腳本而無法點火。
+ * 僅讀取退出狀態、stderr 與呼叫端於 spawn 前封存的點火樹根（字面與 realpath），不讀取命令字串，亦不在執行後重算樹根 realpath。
+ * 須在暫存樹清除之前呼叫，以便核對目標路徑在磁碟上確實不存在。
+ */
+function detectMissingScratchTreeModule(runRes, scratchRoots = [], { fsImpl = fs } = {}) {
+  const none = { unsupported: false, relPath: null, reason: null };
+  if (!runRes || runRes.error || runRes.cancelled || runRes.signal || runRes.timedOut || runRes.cleanupFailed) {
+    return none;
+  }
+  // POSIX 外殼（/bin/sh -c）會把內部子行程遭訊號終止轉成 128＋訊號編號（如 SIGTERM=143、SIGKILL=137、SIGTRAP/SIGABRT=133/134），
+  // 此時 runRes.signal 為 null；退出碼 >= 128 不得歸類為普通缺檔白燈，保守維持紅燈與原退出碼。
+  if (!Number.isInteger(runRes.status) || runRes.status <= 0 || runRes.status >= 128) {
+    return none;
+  }
+  const stderr = typeof runRes.stderr === 'string' ? runRes.stderr : '';
+  if (!stderr) return none;
+
+  const candidateRoots = [];
+  for (const root of Array.isArray(scratchRoots) ? scratchRoots : []) {
+    if (!root || typeof root !== 'string') continue;
+    const norm = path.resolve(root);
+    if (!candidateRoots.includes(norm)) candidateRoots.push(norm);
+  }
+  if (!candidateRoots.length) return none;
+
+  for (const match of stderr.matchAll(MISSING_NODE_MODULE_RE)) {
+    const rawTarget = match[1];
+    if (!rawTarget || !path.isAbsolute(rawTarget)) continue;
+    const normTarget = path.resolve(rawTarget);
+    let matchedRel = null;
+    for (const rootPath of candidateRoots) {
+      const rootPrefix = rootPath.endsWith(path.sep) ? rootPath : `${rootPath}${path.sep}`;
+      if (!normTarget.startsWith(rootPrefix)) continue;
+      const rel = normTarget.slice(rootPrefix.length);
+      if (rel) {
+        matchedRel = rel;
+        break;
+      }
+    }
+    if (!matchedRel) continue;
+    let missingOnDisk = false;
+    try {
+      fsImpl.lstatSync(normTarget);
+    } catch (err) {
+      if (err && (err.code === 'ENOENT' || err.code === 'ENOTDIR')) {
+        missingOnDisk = true;
+      }
+    }
+    if (!missingOnDisk) continue;
+    const displayRel = matchedRel.split(path.sep).join('/');
+    return {
+      unsupported: true,
+      relPath: displayRel,
+      reason: `此入口依賴專案樹內包裝腳本（${displayRel}），空白點火樹無法進行點火檢查；請改由該座位正式入口與專案考題驗證`,
+    };
+  }
+  return none;
+}
+
 /** 收集設定裡登記的 reviewers 與 scanner 座位清單。 */
 function collectSeats(settings = {}) {
   const seats = new Map();
@@ -359,6 +421,9 @@ function summarizeProbeFailure(runRes, rawOut, verdictErr) {
   }
   if (/內容安全檢查未通過|dlp_[a-z_]+/iu.test(combined)) {
     return 'Grok 內容安全檢查未通過';
+  }
+  if (/ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|Cannot find module/iu.test(combined)) {
+    return '找不到啟動腳本或模組（MODULE_NOT_FOUND，請檢查命令路徑與相依套件）';
   }
   if (verdictErr && typeof verdictErr.message === 'string') {
     const msg = verdictErr.message;
@@ -853,7 +918,8 @@ async function probeSeats(settings = {}, {
             model: seat.model,
             effort: seat.effort,
           }];
-      const probeRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `ack-probe-${seat.participant.toLowerCase()}-`)));
+      const probeRootRaw = fs.mkdtempSync(path.join(os.tmpdir(), `ack-probe-${seat.participant.toLowerCase()}-`));
+      const probeRoot = fs.realpathSync(probeRootRaw);
       const reviewTree = path.join(probeRoot, 'tree');
       const mutationCopy = path.join(probeRoot, 'mutation');
       const promptFile = path.join(probeRoot, 'prompt.md');
@@ -932,20 +998,30 @@ async function probeSeats(settings = {}, {
           continue;
         }
         const headShort = headSha.slice(0, 7);
+        const scratchRoots = [];
+        for (const dir of [reviewTree, mutationCopy, path.join(probeRootRaw, 'tree'), path.join(probeRootRaw, 'mutation')]) {
+          const norm = path.resolve(dir);
+          if (!scratchRoots.includes(norm)) scratchRoots.push(norm);
+          try {
+            const real = path.resolve(fs.realpathSync(norm));
+            if (real && !scratchRoots.includes(real)) scratchRoots.push(real);
+          } catch { /* ignore */ }
+        }
 
         const metaPayload = JSON.stringify({ base: headSha, head: headSha, root: reviewTree });
         fs.writeFileSync(path.join(probeRoot, 'launch.json'), metaPayload);
         fs.writeFileSync(path.join(probeRoot, 'scan.json'), metaPayload);
 
         const verifiedNames = [];
+        const unsupportedSpecs = [];
         let seatFailed = null;
         for (const spec of specsToRun) {
           const rawTemplate = String(spec.command || '');
           const isScanProbe = spec.mode === 'scan' || /--mode\s+scan\b/u.test(rawTemplate);
+          const modeLabel = specsToRun.length > 1 ? `［${isScanProbe ? '掃描' : '複審'}］` : '';
           const specSource = filled(spec.source) ? spec.source : seat.source;
           const specModel = filled(spec.model) ? spec.model : seat.model;
           const specEffort = filled(spec.effort) ? spec.effort : seat.effort;
-          const modeLabel = specsToRun.length > 1 ? `［${isScanProbe ? '掃描' : '複審'}］` : '';
 
           try { fs.rmSync(outFile, { force: true }); } catch { /* ignore */ }
           try { fs.rmSync(path.join(probeRoot, 'execution.json'), { force: true }); } catch { /* ignore */ }
@@ -1042,6 +1118,12 @@ async function probeSeats(settings = {}, {
           }
 
           if (!verdictOk) {
+            const missingScratch = detectMissingScratchTreeModule(effectiveRunRes, scratchRoots);
+            if (missingScratch.unsupported) {
+              unsupportedSpecs.push({ modeLabel, relPath: missingScratch.relPath, reason: missingScratch.reason });
+              if (shouldBreak) break;
+              continue;
+            }
             const baseReason = summarizeProbeFailure(effectiveRunRes, rawOut, verdictErr);
             seatFailed = {
               status: effectiveRunRes ? effectiveRunRes.status : null,
@@ -1056,10 +1138,7 @@ async function probeSeats(settings = {}, {
         }
 
         const elapsedSec = ((Date.now() - t0) / 1000).toFixed(1);
-        if (!seatFailed) {
-          lines.push(`  ・${seat.participant}（${seat.source}｜${seat.model}／${seat.effort}）：🟢 點火通過（${elapsedSec}s｜輸出通過 ${verifiedNames.join('＋')} 收件核驗）`);
-          probes.push({ participant: seat.participant, ok: true, status: 0, reason: null });
-        } else {
+        if (seatFailed) {
           const codeLabel = typeof seatFailed.status === 'number' ? `退 ${seatFailed.status}` : '未完成';
           lines.push(`  ・${seat.participant}（${seat.source}｜${seat.model}／${seat.effort}）：🔴 點火失敗（${elapsedSec}s｜${codeLabel}｜${seatFailed.reason}）`);
           probes.push({
@@ -1068,6 +1147,31 @@ async function probeSeats(settings = {}, {
             status: seatFailed.status,
             reason: seatFailed.reason,
             ...(seatFailed.cleanupFailed ? { cleanupFailed: true, probeRoot } : {}),
+          });
+        } else if (unsupportedSpecs.length === 0) {
+          lines.push(`  ・${seat.participant}（${seat.source}｜${seat.model}／${seat.effort}）：🟢 點火通過（${elapsedSec}s｜輸出通過 ${verifiedNames.join('＋')} 收件核驗）`);
+          probes.push({ participant: seat.participant, ok: true, status: 0, reason: null });
+        } else if (verifiedNames.length === 0) {
+          const reason = unsupportedSpecs.map((u) => `${u.modeLabel}${u.reason}`).join('；');
+          lines.push(`  ・${seat.participant}（${seat.source}｜${seat.model}／${seat.effort}）：⚪ 此入口無法點火檢查（${elapsedSec}s｜${reason}）`);
+          probes.push({
+            participant: seat.participant,
+            ok: false,
+            unsupported: true,
+            status: null,
+            reason,
+          });
+        } else {
+          const unsupportedText = unsupportedSpecs.map((u) => `${u.modeLabel}${u.reason}`).join('；');
+          const reason = `已通過 ${verifiedNames.join('＋')} 收件核驗；另${unsupportedText}`;
+          lines.push(`  ・${seat.participant}（${seat.source}｜${seat.model}／${seat.effort}）：⚪ 部分入口無法點火檢查（${elapsedSec}s｜${reason}）`);
+          probes.push({
+            participant: seat.participant,
+            ok: false,
+            unsupported: true,
+            partialOk: true,
+            status: 0,
+            reason,
           });
         }
       } catch (e) {
@@ -1267,4 +1371,4 @@ if (require.main === module) {
   void main();
 }
 
-module.exports = { run, parseArgs, checkOpenChanges, checkSeats, probeSeats, runProbeCommand, summarizeProbeFailure, extractCommandSpec, defaultWhich, USAGE };
+module.exports = { run, parseArgs, checkOpenChanges, checkSeats, probeSeats, runProbeCommand, summarizeProbeFailure, extractCommandSpec, detectMissingScratchTreeModule, defaultWhich, USAGE };
