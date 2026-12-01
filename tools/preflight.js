@@ -194,28 +194,37 @@ const UNSUPPORTED_SCRATCH_SCRIPT_REASON =
   '此入口依賴專案樹內腳本，空白點火樹無法進行點火檢查；請改由該座位正式入口與專案考題驗證';
 
 const NODE_BUILTIN_FRAME = '[ \\t]+at (?:node:[a-z0-9_/-]+:\\d+:\\d+|[^\\n()]+ \\(node:[a-z0-9_/-]+:\\d+:\\d+\\))';
+const NODE_TRACE_HINT_LINE = '\\(Use `node --trace-(?:warnings|deprecation) \\.\\.\\.` to show where the warning was created\\)';
+const NODE_TRACE_HINT_RE = new RegExp(`^${NODE_TRACE_HINT_LINE}$`, 'u');
 const NODE_FATAL_ENTRY_MODULE_NOT_FOUND_RE = new RegExp(
   '^'
-  + '((?:\\(node:\\d+\\) (?:\\[[A-Z0-9_-]+\\] )?(?:Deprecation|Experimental)Warning: [^\\n]+\\n(?:\\(Use `node --trace-[a-z-]+[^\\n]*\\n)?)*)'
+  + `((?:\\(node:\\d+\\) (?:\\[[A-Z0-9_-]+\\] )?(?:Deprecation|Experimental)Warning: [^\\n]+\\n(?:${NODE_TRACE_HINT_LINE}\\n)?)*)`
   + 'node:internal\\/modules\\/cjs\\/loader:\\d+\\n'
   + '[ \\t]*throw err;\\n'
   + '[ \\t]*\\^\\n\\n'
   + "Error: Cannot find module '([^'\\r\\n]+)'\\n"
-  + `(?:${NODE_BUILTIN_FRAME}\\n)*`
-  + `${NODE_BUILTIN_FRAME} \\{\\n`
+  + `((?:${NODE_BUILTIN_FRAME}\\n)*${NODE_BUILTIN_FRAME}) \\{\\n`
   + "  code: 'MODULE_NOT_FOUND',\\n"
   + '  requireStack: \\[\\]\\n'
   + '\\}'
-  + '(?:\\n\\nNode\\.js v\\d+\\.\\d+\\.\\d+[^\\n]*)?'
+  + '(?:\\n\\nNode\\.js v\\d+\\.\\d+\\.\\d+((?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?))?'
   + '$',
   'u',
 );
 
 /**
  * 依點火子行程的執行結果判斷是否因空白點火樹缺少專案內 Node 入口腳本而無法點火。
- * 僅在退出碼為 1、stdout 與輸出檔皆空、整段 stderr 吻合 Node 啟動入口未捕獲之 MODULE_NOT_FOUND
- * （僅允許不含已辨識真失敗字樣的 DeprecationWarning／ExperimentalWarning 前綴、requireStack: []、僅含 node: 內建堆疊框架），
- * 且目標位於 spawn 前封存的點火樹根內並於磁碟上確認不存在（ENOENT／ENOTDIR）時回傳固定靜態白燈診斷；絕不回顯 stderr 擷取的任何路徑或文字。
+ * 僅在退出碼為 1、stdout 與輸出檔皆空、正規化（去除頭尾純空白）後的整段 stderr 吻合封閉文法
+ * NODE_FATAL_ENTRY_MODULE_NOT_FOUND_RE（僅允許 DeprecationWarning／ExperimentalWarning 與固定 trace 提示行、
+ * requireStack: []、僅含 node: 內建堆疊框架、嚴格 SemVer 版本行尾端），且非純數字自由欄位
+ * （剝除 PID 後之警告代碼與內文、剝除 :行號:欄號 後之堆疊框架名稱與 node: 模組名、版本預發行／建置尾段）
+ * 皆未命中 RECOGNIZED_PROBE_FAILURE_RULES，且缺檔目標位於 spawn 前封存的點火樹根內並於磁碟確認不存在
+ * （ENOENT／ENOTDIR）時回傳固定靜態白燈診斷；絕不回顯 stderr 擷取的任何路徑或文字。
+ *
+ * 誠實劃界（本分類器擋不住的範圍）：
+ * 1. 退 1、stdout 與輸出檔皆空、且 stderr 與真 Node 入口缺檔簽章逐字相同的程序（偽造或逐字轉送），無法區分。
+ * 2. 被掃描的非純數字自由欄位只擋已列入 RECOGNIZED_PROBE_FAILURE_RULES 的字樣，未列入者不在保證範圍內。
+ * 3. 缺檔目標路徑文字本身不參與真失敗規則比對（避免 macOS /var/folders/ 配檔名誤中規則），只驗位置與磁碟不存在。
  */
 function detectMissingScratchTreeModule(runRes, scratchRoots = [], { fsImpl = fs, rawOut = '' } = {}) {
   const none = { unsupported: false, reason: null };
@@ -236,7 +245,28 @@ function detectMissingScratchTreeModule(runRes, scratchRoots = [], { fsImpl = fs
   if (!match) return none;
 
   const warningPrefix = match[1] || '';
-  if (warningPrefix && RECOGNIZED_PROBE_FAILURE_RULES.some(([re]) => re.test(warningPrefix))) {
+  const rawTarget = match[2];
+  const framesBlock = match[3] || '';
+  const versionTail = match[4] || '';
+
+  const scannableSegments = [];
+  if (warningPrefix) {
+    // 剝除行首 (node:<PID>) 標頭與固定 trace 提示行，避免 PID 為 402／429 誤中 \b402\b／\b429\b，只掃警告代碼與內文。
+    for (const line of warningPrefix.split('\n')) {
+      if (!line || NODE_TRACE_HINT_RE.test(line)) continue;
+      scannableSegments.push(line.replace(/^\(node:\d+\)\s+/u, ''));
+    }
+  }
+  if (framesBlock) {
+    // 剝除每個堆疊框架的 :行號:欄號，避免 Node 內部行號或欄號為 402／429 誤中規則，只掃框架函式名與 node: 模組名。
+    for (const line of framesBlock.split('\n')) {
+      scannableSegments.push(line.replace(/(node:[a-z0-9_/-]+):\d+:\d+/gu, '$1'));
+    }
+  }
+  if (versionTail) {
+    scannableSegments.push(versionTail);
+  }
+  if (scannableSegments.some((seg) => RECOGNIZED_PROBE_FAILURE_RULES.some(([re]) => re.test(seg)))) {
     return none;
   }
 
@@ -248,7 +278,6 @@ function detectMissingScratchTreeModule(runRes, scratchRoots = [], { fsImpl = fs
   }
   if (!candidateRoots.length) return none;
 
-  const rawTarget = match[2];
   if (!rawTarget || !path.isAbsolute(rawTarget)) return none;
   const normTarget = path.resolve(rawTarget);
   let insideScratchRoot = false;

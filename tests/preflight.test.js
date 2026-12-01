@@ -5,7 +5,13 @@
 //   ③AI 座位體檢（checkSeats）：從 reviewers 與 scanner 收集座位、辨識一般指令與 --grok-exec 沙盒指令；
 //     只驗執行檔與 Grok 盒外 auth.json 一般檔案存在（連結檔不算），絕不讀取或輸出 auth.json 裡的私密內容；
 //   ④真的跑一遍指令（空白設定的複本）：設定未填時退 2；
-//   ⑤真 CLI 長輸出經管線與普通檔案 fd 逐位元組一致（避免超過 64 KiB 管線緩衝未排空即截斷尾段），且 EPIPE 退 2。
+//   ⑤真 CLI 長輸出經管線與普通檔案 fd 逐位元組一致（避免超過 64 KiB 管線緩衝未排空即截斷尾段），且 EPIPE 退 2；
+//   ⑥C1 開啟支數提醒與 AI 座位十秒點火試跑（probeSeats / --probe）；
+//   ⑦執行期歸類空白點火樹內缺失 Node 入口腳本（封閉文法＋固定白燈無回顯＋非純數字自由欄位已辨識失敗掃描）。
+//     誠實劃界（本分類器與本檔考題擋不住的範圍）：
+//     (1) 退 1、stdout 與輸出檔皆空、且 stderr 與真 Node 入口缺檔簽章逐字相同的程序（偽造或逐字轉送）分不出來；
+//     (2) 被掃描的非純數字自由欄位只擋已列入 RECOGNIZED_PROBE_FAILURE_RULES 的字樣；
+//     (3) 目標路徑文字不參與真失敗規則掃描，只驗位置位於封存樹根內與磁碟不存在。
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -1576,22 +1582,73 @@ test('⑦ probeSeats 與 detectMissingScratchTreeModule：執行期歸類空白�
     assert.equal(normInsideOk.unsupported, true);
     assert.equal(normInsideOk.reason, FIXED_WHITE_REASON);
 
-    // 敏感檔名單元確認：完全不回顯 token、email 或控制字元
+    // 敏感檔名單元確認：完全不回顯 token、email 或控制字元；目標檔名含 429／rate-limit／trust（含 macOS folders 路徑）仍維持 ⚪
     const esc = String.fromCharCode(0x1b);
-    for (const sensitiveName of ['refresh_token=private123.js', 'privateperson@example.invalid.js', `${esc}[31mred.js`]) {
+    for (const sensitiveName of ['refresh_token=private123.js', 'privateperson@example.invalid.js', `${esc}[31mred.js`, '429.js', 'rate-limit.js', 'trust.js']) {
       const got = detectMissingScratchTreeModule(
         { status: 1, stdout: '', stderr: mkNodeEntryMissingStderr(`${realRootResolved}/scripts/${sensitiveName}`) },
         frozenRoots,
         { fsImpl: noPostSpawnRealpathFs },
       );
-      assert.equal(got.unsupported, true);
+      assert.equal(got.unsupported, true, `目標檔名 ${sensitiveName} 應維持 ⚪；查 tools/preflight.js detectMissingScratchTreeModule，重跑 node --test tests/preflight.test.js`);
       assert.equal(got.reason, FIXED_WHITE_REASON);
       assert.equal(got.reason.includes(sensitiveName), false);
       assert.equal(got.reason.includes(esc), false);
     }
+    const macFoldersRoot = path.join(tmp, 'folders', 'tree');
+    fs.mkdirSync(macFoldersRoot, { recursive: true });
+    const macFoldersRootReal = fs.realpathSync(macFoldersRoot);
+    assert.equal(
+      detectMissingScratchTreeModule(
+        { status: 1, stdout: '', stderr: mkNodeEntryMissingStderr(`${macFoldersRootReal}/scripts/trust.js`) },
+        [macFoldersRoot, macFoldersRootReal],
+        { fsImpl: noPostSpawnRealpathFs },
+      ).unsupported,
+      true,
+      '含 folders 路徑＋trust 檔名不應誤中 folder.*trust 規則；查 tools/preflight.js detectMissingScratchTreeModule，重跑 node --test tests/preflight.test.js',
+    );
 
-    // 反例：缺任一條件（非 1 退出碼、訊號、非空 stdout／rawOut、非空 requireStack、使用者堆疊、混合錯誤、前置非警告錯誤、樹外路徑、磁碟存在、EACCES 等）皆須回 unsupported: false
+    // 數字位置不參與真失敗規則比對（PID 402／429、loader／框架行號欄號 402／429、預發行版 Node rc／nightly／+build 均維持 ⚪）
+    for (const pid of [402, 429]) {
+      const pidRes = detectMissingScratchTreeModule(
+        {
+          status: 1,
+          stdout: '',
+          stderr: mkNodeEntryMissingStderr(`${realRootResolved}/scripts/pid-check.js`, {
+            warningPrefix: `(node:${pid}) DeprecationWarning: benign deprecation\n`,
+          }),
+        },
+        frozenRoots,
+        { fsImpl: noPostSpawnRealpathFs },
+      );
+      assert.equal(pidRes.unsupported, true, `PID ${pid} 之一般警告不可誤中 \\b${pid}\\b；查 tools/preflight.js detectMissingScratchTreeModule，重跑 node --test tests/preflight.test.js`);
+    }
+    for (const numLabel of ['402', '429']) {
+      const lineColStderr = mkNodeEntryMissingStderr(`${realRootResolved}/scripts/line-check.js`)
+        .replace('loader:1478', `loader:${numLabel}`)
+        .replace('loader:1475:15', `loader:${numLabel}:15`)
+        .replace('loader:1261:25', `loader:1261:${numLabel}`);
+      assert.equal(
+        detectMissingScratchTreeModule({ status: 1, stdout: '', stderr: lineColStderr }, frozenRoots, { fsImpl: noPostSpawnRealpathFs }).unsupported,
+        true,
+        `行號／欄號為 ${numLabel} 不可誤中 \\b${numLabel}\\b；查 tools/preflight.js detectMissingScratchTreeModule，重跑 node --test tests/preflight.test.js`,
+      );
+    }
+    for (const prereleaseVer of ['24.0.0-rc.1', '24.0.0-nightly20261201abc', '22.23.1+build.1', '26.429.402']) {
+      assert.equal(
+        detectMissingScratchTreeModule(
+          { status: 1, stdout: '', stderr: mkNodeEntryMissingStderr(`${realRootResolved}/scripts/ver-check.js`, { nodeVersion: prereleaseVer }) },
+          frozenRoots,
+          { fsImpl: noPostSpawnRealpathFs },
+        ).unsupported,
+        true,
+        `合法 Node 版本 ${prereleaseVer} 應維持 ⚪；查 tools/preflight.js detectMissingScratchTreeModule，重跑 node --test tests/preflight.test.js`,
+      );
+    }
+
+    // 反例：缺任一條件（非 1 退出碼、訊號、非空 stdout／rawOut、非空 requireStack、使用者堆疊、混合錯誤、非 SemVer 尾字、自由欄位內含已辨識真失敗、樹外路徑、磁碟存在、EACCES 等）皆須回 unsupported: false
     const validStderr = mkNodeEntryMissingStderr(`${realRootResolved}/scripts/x.js`);
+    const validNoVersionStderr = validStderr.replace(/\n\nNode\.js v26\.0\.0\n?$/u, '\n');
     const nonEmptyRequireStackStderr = [
       'node:internal/modules/cjs/loader:1478',
       '  throw err;',
@@ -1633,6 +1690,19 @@ test('⑦ probeSeats 與 detectMissingScratchTreeModule：執行期歸類空白�
       ['非白名單警告前綴（CustomWarning 一般訊息）', { status: 1, stderr: `(node:12345) CustomWarning: upstream probe failure\n${validStderr}` }],
       ['白名單 DeprecationWarning 內含已辨識認證失敗', { status: 1, stderr: `(node:12345) DeprecationWarning: authentication_error: invalid_grant\n${validStderr}` }],
       ['白名單 ExperimentalWarning 內含已辨識配額上限', { status: 1, stderr: `(node:12345) ExperimentalWarning: RESOURCE_EXHAUSTED 429\n${validStderr}` }],
+      ['非固定字面之 trace 提示行', { status: 1, stderr: `(node:12345) DeprecationWarning: benign\n(Use \`node --trace-warnings ...\` extra text)\n${validStderr}` }],
+      ['版本行同行串接認證錯誤（r6 #1）', { status: 1, stderr: `${validStderr.trimEnd()} authentication_error: invalid_grant\n` }],
+      ['版本行後接非 SemVer 字元（驚嘆號）', { status: 1, stderr: `${validStderr.trimEnd()}!\n` }],
+      ['版本行後接非 SemVer 字元（空白與雜字）', { status: 1, stderr: `${validStderr.trimEnd()} extra\n` }],
+      ['版本行後接底線非 SemVer 字元', { status: 1, stderr: `${validStderr.trimEnd()}_dirty\n` }],
+      ['無版本行時結尾大括號同行串接認證錯誤', { status: 1, stderr: `${validNoVersionStderr.trimEnd()} authentication_error: invalid_grant\n` }],
+      ['無版本行時結尾大括號同行串接雜字', { status: 1, stderr: `${validNoVersionStderr.trimEnd()} extra\n` }],
+      ['堆疊框架函式名稱含已辨識失敗字樣', { status: 1, stderr: validStderr.replace('at Module._load (', 'at authentication_error (') }],
+      ['堆疊框架 node: 模組名含已辨識失敗字樣', { status: 1, stderr: validStderr.replace('node:internal/modules/cjs/loader:1261:25', 'node:internal/authentication_error:1261:25') }],
+      ['版本預發行尾段含 -429', { status: 1, stderr: mkNodeEntryMissingStderr(`${realRootResolved}/scripts/x.js`, { nodeVersion: '26.0.0-429' }) }],
+      ['版本預發行尾段含 -UNAUTHENTICATED', { status: 1, stderr: mkNodeEntryMissingStderr(`${realRootResolved}/scripts/x.js`, { nodeVersion: '26.0.0-UNAUTHENTICATED' }) }],
+      ['版本預發行尾段含 --skip-trust', { status: 1, stderr: mkNodeEntryMissingStderr(`${realRootResolved}/scripts/x.js`, { nodeVersion: '26.0.0--skip-trust' }) }],
+      ['版本建置尾段含 +invalid_grant', { status: 1, stderr: mkNodeEntryMissingStderr(`${realRootResolved}/scripts/x.js`, { nodeVersion: '26.0.0+invalid_grant' }) }],
       ['缺檔後接認證錯誤', { status: 1, stderr: `${validStderr}\nauthentication_error: invalid_grant\n` }],
       ['多筆缺檔（裸模組＋樹內）', { status: 1, stderr: `Error: Cannot find module 'bare-pkg'\n${validStderr}` }],
       ['已捕獲樹內缺檔＋未捕獲樹外缺檔', { status: 1, stderr: `${nonEmptyRequireStackStderr}\n${mkNodeEntryMissingStderr(`${tmp}/outside.js`)}` }],
@@ -1842,6 +1912,20 @@ test('⑦ probeSeats 與 detectMissingScratchTreeModule：執行期歸類空白�
         "require(path.join(treeDir, 'scripts', String.fromCharCode(0x1b) + '[31mred.js'));",
       ].join('\n') + '\n',
     );
+    const versionTailAuthCli = path.join(auditCliDir, 'version-tail-auth.cjs');
+    fs.writeFileSync(
+      versionTailAuthCli,
+      [
+        "const { spawnSync } = require('node:child_process');",
+        "const path = require('node:path');",
+        'const treeDir = process.argv[2];',
+        'const sep = process.argv[3] === "newline" ? "\\n" : " ";',
+        "const r = spawnSync(process.execPath, [path.join(treeDir, 'optional-wrapper.js')], { encoding: 'utf8' });",
+        'process.stderr.write(r.stderr.trimEnd());',
+        "process.stderr.write(sep + 'authentication_error: invalid_grant\\n');",
+        'process.exit(1);',
+      ].join('\n') + '\n',
+    );
     const customEnv = {
       ...process.env,
       PATH: `${binDir}${path.delimiter}${process.env.PATH || '/usr/bin:/bin'}`,
@@ -1849,6 +1933,8 @@ test('⑦ probeSeats 與 detectMissingScratchTreeModule：執行期歸類空白�
       PYTHONDONTWRITEBYTECODE: '1',
       AUDIT_CLI_DIR: auditCliDir,
     };
+    delete customEnv.NODE_NO_WARNINGS;
+    delete customEnv.NODE_OPTIONS;
 
     const mkReviewer = (participant, command, source = 'Node CLI') => ({
       participant,
@@ -1884,6 +1970,9 @@ test('⑦ probeSeats 與 detectMissingScratchTreeModule：執行期歸類空白�
       mkReviewer('EsmEntryWrapper', 'cd {reviewTree} && node scripts/esm-entry.mjs --out-file {outFile}'),
       mkReviewer('FallbackPrimaryFail', 'cd {reviewTree} && node -e "process.exit(1)" || node {reviewTree}/scripts/fallback-missing.js'),
       mkReviewer('BenignDeprecationWarningEntry', 'cd {reviewTree} && node -e "process.emitWarning(\'benign deprecation\',\'DeprecationWarning\')" && node {reviewTree}/scripts/missing-after-depwarn.js'),
+      mkReviewer('Target429Entry', 'cd {reviewTree} && node scripts/429.js'),
+      mkReviewer('TargetRateLimitEntry', 'cd {reviewTree} && node scripts/rate-limit.js'),
+      mkReviewer('TargetTrustEntry', 'cd {reviewTree} && node scripts/trust.js'),
       mkReviewer('MixedOk', 'node {reviewTree}/scripts/mixed-review.js --out-file {outFile}', 'Mixed CLI'),
       mkReviewer('MixedFail', 'node {reviewTree}/scripts/mixed-review.js --out-file {outFile}', 'Mixed CLI'),
       mkReviewer('PreSpawnAliasMissing', `node ${JSON.stringify(aliasTmpMissingCli)} {reviewTree} ${JSON.stringify(realTmpBaseResolved)} ${JSON.stringify(aliasTmpBase)}`),
@@ -1903,6 +1992,8 @@ test('⑦ probeSeats 與 detectMissingScratchTreeModule：執行期歸類空白�
       mkReviewer('FallbackPrimaryAuthFail', 'cd {reviewTree} && node -e "console.error(\'authentication_error: invalid_grant\'); process.exit(1)" || node {reviewTree}/scripts/fallback-missing.js'),
       mkReviewer('AuthWarningThenFallback', 'cd {reviewTree} && node -e "process.emitWarning(\'authentication_error: invalid_grant\',\'AuthenticationWarning\');process.exitCode=7" || node {reviewTree}/scripts/missing-entry.cjs'),
       mkReviewer('DeprecationAuthWarningThenFallback', 'cd {reviewTree} && node -e "process.emitWarning(\'authentication_error: invalid_grant\',\'DeprecationWarning\');process.exitCode=7" || node {reviewTree}/scripts/missing-entry.cjs'),
+      mkReviewer('VersionTailSameLineAuth', `node ${JSON.stringify(versionTailAuthCli)} {reviewTree} inline`),
+      mkReviewer('VersionTailNewlineAuth', `node ${JSON.stringify(versionTailAuthCli)} {reviewTree} newline`),
       mkReviewer('StdoutBeforeMissing', 'cd {reviewTree} && printf "started\\n" && node scripts/missing-after-stdout.js'),
       mkReviewer('OutFileBeforeMissing', 'cd {reviewTree} && node -e "require(\'node:fs\').writeFileSync(process.argv[1], \'partial\')" {outFile} && node scripts/missing-after-out.js'),
       // 🔴 既有反例
@@ -2013,6 +2104,9 @@ test('⑦ probeSeats 與 detectMissingScratchTreeModule：執行期歸類空白�
       ['EsmEntryWrapper', 'esm-entry.mjs'],
       ['FallbackPrimaryFail', 'fallback-missing.js'],
       ['BenignDeprecationWarningEntry', 'missing-after-depwarn.js'],
+      ['Target429Entry', '429.js'],
+      ['TargetRateLimitEntry', 'rate-limit.js'],
+      ['TargetTrustEntry', 'trust.js'],
     ]) {
       spawnCalls = 0;
       const res = await probeSeats(settings, { seatFilter: seatName, env: customEnv, homedir: tmp, spawnImpl: trackingSpawn });
@@ -2108,6 +2202,8 @@ test('⑦ probeSeats 與 detectMissingScratchTreeModule：執行期歸類空白�
       ['FallbackPrimaryAuthFail', 1, /認證失敗/u],
       ['AuthWarningThenFallback', 1, /認證失敗/u],
       ['DeprecationAuthWarningThenFallback', 1, /認證失敗/u],
+      ['VersionTailSameLineAuth', 1, /認證失敗/u],
+      ['VersionTailNewlineAuth', 1, /認證失敗/u],
       ['StdoutBeforeMissing', 1, /MODULE_NOT_FOUND/u],
       ['OutFileBeforeMissing', 1, /MODULE_NOT_FOUND/u],
     ]) {
@@ -2120,7 +2216,7 @@ test('⑦ probeSeats 與 detectMissingScratchTreeModule：執行期歸類空白�
       assert.match(res.probes[0].reason, expectedReasonRe, `${seatName} 應保留真實失敗診斷：${res.probes[0].reason}`);
       const text = res.lines.join('\n');
       assert.match(text, new RegExp(`🔴 點火失敗.*退 ${expectedStatus}`, 'u'));
-      assert.doesNotMatch(text, /optional-fallback\.cjs|outside-missing-cli|ack-probe-/u);
+      assert.doesNotMatch(text, /optional-fallback\.cjs|optional-wrapper\.js|outside-missing-cli|ack-probe-/u);
     }
 
     // (d) 🔴 既有反例：樹外缺檔、裸模組名、樹內檔案存在、兄弟前綴、.. 逃出樹根、執行期換向樹外根、逾時、真實外殼訊號終止與雙角色中止
