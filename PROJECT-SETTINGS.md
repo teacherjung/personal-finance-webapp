@@ -40,6 +40,7 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 | default | William | 舊制預設裁示期間（擁有者本人直接裁示；2026\-11\-16 啟用一般代裁前之歷史段） | 舊制起點未載明 | 2026\-11\-16T14\:27\:09Z | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/752\#issuecomment\-6919206199 |
 | default | Carbon | 一般裁示代理（Carbon High；錢與禁區、A5 本人點頭、產品／畫面驗收、個資公開與 G2 疑似破口等本人保留決定除外） | 2026\-11\-16T14\:27\:09Z | 2026\-11\-30T16\:32\:54Z | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/752\#issuecomment\-6919206199 |
 | default | Fable | 一般裁示代理（Fable 5\.2 最高推理 claude\-fable\-5\-2／max；錢與禁區、A5 本人點頭、產品／畫面驗收、個資公開與 G2 疑似破口等本人保留決定除外） | 2026\-11\-30T16\:32\:54Z | 未結束 | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/752\#issuecomment\-7284845598 |
+| owner\-reserved | William | 本人保留事項專用路由（錢與禁區 B1〜B3、A5 本人點頭、產品／畫面驗收、個資公開、放寬檢查與 G2 疑似破口；一律只認擁有者 William 本人裁示，任何一般代裁不可收口） | 2026\-11\-16T14\:27\:09Z | 未結束 | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/752\#issuecomment\-7284845598 |
 | session25\-technical | Sol | 既有 25 項工程及必要前置的技術裁示；A5 本人點頭、產品／畫面驗收、個資公開與錢邊界保留事項除外 | 2026\-10\-14T05\:54\:25Z | 2026\-11\-16T14\:27\:09Z | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/689\#issuecomment\-6161914097 |
 | finance\-backlog\-20261019 | Sol | 本輪理財待辦逐項核實、施工及必要前置的技術裁示；A5 本人點頭、本人實際驗收、個資公開及錢邊界保留事項除外，不恢復手機、雲端或理財 Gemini／掃描線 | 2026\-10\-18T18\:20\:30Z | 2026\-11\-16T14\:27\:09Z | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/708\#issuecomment\-6253454472 |
 
@@ -80,7 +81,7 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 ## 四、掃描發射者（規矩 A1、G1、G4）
 
 - 掃描者識別值：Claude；怎麼起：Claude Code CLI（唯讀掃描，經 \-\-permission\-mode dontAsk、\-\-setting\-sources user\,project 與唯讀白名單／禁寫黑名單限制）（沒有掃描者＝照風險級別要掃的那幾支，掃描紀錄寫「未執行：本專案無掃描者」，由下面指定的那一方記錄並轉正式；表定不掃的照規矩 G1）
-- 誰指派、登記在哪：實作者或發審者（能起 CLI）：依 William 2026\-11\-29 指示（理財 \#752 留言 7257511571），訂閱恢復後以官方 Codex CLI（gpt\-6\-astra／max）複審、官方 Claude CLI（claude\-opus\-5\-5／max）掃描；掃描者不得同時是該支實作者或複審者（G1）。若 Grok／Claude 額度用完需依 2026\-10\-20 條件式授權改用 Gemini 原生掃描，須先將 scanner 切回 Gemini（scripts\/gemini\-scan\-native\.js 會核對 scanner\.participant \=\=\= \'Gemini\'，見 docs\/project\-collaboration\.md）。
+- 誰指派、登記在哪：實作者或發審者（能起 CLI）：依 William 2026\-11\-29 指示（理財 \#752 留言 7257511571），訂閱恢復後以官方 Codex CLI（gpt\-6\-astra／max）複審、官方 Claude CLI（claude\-opus\-5\-5／max）掃描；掃描者不得同時是該支實作者或複審者（G1）。2026\-10\-20 原話條件式授權範圍為 Grok 掃描用量用完時改用 Gemini 原生掃描（Claude 掃描額度用完是否比照切換尚未經本人授權，屆時依 G3 如實記錄未執行或先問本人；若依 2026\-10\-20 條件切換 Gemini 原生掃描須先將 scanner 切回 Gemini，因 scripts\/gemini\-scan\-native\.js 會核對 scanner\.participant \=\=\= \'Gemini\'，見 docs\/project\-collaboration\.md）。
 - 兩方都起得了時：兩方都起得了時由實作者發射；掃描者不得同時是該支實作者或複審者（G1）。
 - 沒有合格者時，誰記錄未執行、誰轉正式：實作者依 RULES G3、G4 留真實未執行原因；普通 CLI 失敗不盲重送、不自行換正式複審者，疑似破口依 G2。
 - 掃描用的最強模型（規矩 G1；換新模型只改這裡）：claude\-opus\-5\-5；最高推理：max

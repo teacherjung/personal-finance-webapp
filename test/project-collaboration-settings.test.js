@@ -229,4 +229,18 @@ test('一般代裁預設路由三段銜接（William → Carbon → Fable），�
   const rExpiredSol = evalWith([expiredSolQ, expiredSolAns]);
   assert.equal(rExpiredSol.open.length, 1, '已結止之 Sol 舊範圍於 2026-11-16 後不得再採認');
   assert.equal(rExpiredSol.ruled.length, 0);
+
+  // 本人保留事項專用路由（owner-reserved）：標記該指派行的題 Fable 收不掉、只有 William 本人裁示收得掉
+  const ownerReserved = assignments.find(row => row.id === 'owner-reserved');
+  assert.ok(ownerReserved && ownerReserved.decider === 'William' && ownerReserved.from === '2026-11-16T14:27:09Z' && ownerReserved.until === null, '必須登記 owner-reserved 路由且固定由 William 本人裁示；查 settings.json rulingAssignments，重跑 node --test test/project-collaboration-settings.test.js');
+  const moneyQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-12-02T00:00:00Z', body: '## ❓ 待裁（2026-12-02）：錢與禁區本人保留問題\n裁示指派：owner-reserved\n\n- a（建議預設）\n' };
+  const moneyFableAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-12-02T00:05:00Z', body: `## ⚖️ Fable 裁示（2026-12-02）：代裁不可收口本人保留題\n裁示指派：owner-reserved\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const moneyFableUnscopedAns = { id: '1003', change: '999', author: 'teacherjung', createdAt: '2026-12-02T00:05:00Z', body: `## ⚖️ Fable 裁示（2026-12-02）：未標指派之代裁亦不可收口本人保留題\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const moneyWilliamAns = { id: '1004', change: '999', author: 'teacherjung', createdAt: '2026-12-02T00:05:00Z', body: `## ⚖️ William 裁示（2026-12-02）：本人裁示收口\n裁示指派：owner-reserved\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  assert.equal(evalWith([moneyQ, moneyFableAns]).open.length, 1, '帶 owner-reserved 指派行的本人保留題不得被 Fable 裁示收口');
+  assert.equal(evalWith([moneyQ, moneyFableUnscopedAns]).open.length, 1, '帶 owner-reserved 指派行的本人保留題不得被無指派行 Fable 裁示收口');
+  const rMoneyOwner = evalWith([moneyQ, moneyWilliamAns]);
+  assert.equal(rMoneyOwner.open.length, 0, '帶 owner-reserved 指派行的本人保留題須由 William 本人裁示收口');
+  assert.equal(rMoneyOwner.ruled.length, 1);
 });
+
