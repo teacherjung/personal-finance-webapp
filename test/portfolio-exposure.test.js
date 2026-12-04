@@ -119,3 +119,28 @@ test('丙｜fxExposure：表上有的幣別（含預設值）照算；表上沒�
   assert.equal(ex.EUR?.cashTwd ?? 0, 0, '表上沒有的 EUR 不可算進去（以前 `|| 1` 會當台幣）');
   assert.equal(ex.TWD.cashTwd, 7);
 });
+
+test('投資曝險｜SMSN（含非正規形）歸韓國區域並計入區域穿透', () => {
+  for (const symbol of ['SMSN', ' smsn ']) {
+    assert.deepEqual(compOf({ symbol, layer: 'stock' }), { type: 'equity', regions: { 韓國: 1 } },
+      `compOf(${JSON.stringify(symbol)}) 未歸入韓國：請核對 public/modules/portfolio-exposure.js 的 COMPOSITION 並重跑 node --test test/portfolio-exposure.test.js`);
+  }
+  assert.deepEqual(regionExposure([
+    { symbol: ' smsn ', layer: 'stock', valueTwd: 200 },
+    { symbol: 'CSKR', layer: 'satellite', valueTwd: 100 }
+  ]), { 韓國: 300 },
+  'regionExposure 未將 SMSN 計入韓國：請核對 public/modules/portfolio-exposure.js 的 COMPOSITION 並重跑 node --test test/portfolio-exposure.test.js');
+});
+
+test('投資曝險｜SMSN（含非正規形）在公司穿透與 CSKR 合併進三星電子', () => {
+  const { top, coveredValue } = companyExposure([
+    { symbol: ' smsn ', layer: 'stock', valueTwd: 200 },
+    { symbol: 'CSKR', layer: 'satellite', valueTwd: 1_000 }
+  ], 2);
+  assert.deepEqual(top, [
+    ['三星電子', { v: 480, src: { SMSN: 200, CSKR: 280 } }],
+    ['SK海力士', { v: 130, src: { CSKR: 130 } }]
+  ], 'companyExposure 未將 SMSN 與 CSKR 合併進三星電子：請核對 public/modules/portfolio-exposure.js 的 DIRECT_COMPANY 並重跑 node --test test/portfolio-exposure.test.js');
+  assert.equal(coveredValue, 610);
+  assert.equal(companyRegionOf('三星電子'), '韓國');
+});

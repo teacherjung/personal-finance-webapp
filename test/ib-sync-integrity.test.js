@@ -421,3 +421,28 @@ test('收入來源｜多帳戶、不同期、同期間 bundle 與末份無收入
     assert.deepEqual(store.load(),before);
   }
 });
+
+test('IB 同步｜新同步 SMSN 預設歸個股層，既有持股重同步時保留原層', async () => {
+  store.save(store.emptyDb());
+  const r1 = await syncIb(/** @type {any} */ (fakeParsed({
+    positions: [{ symbol: 'SMSN', description: 'SAMSUNG ELECTRONICS-GDR', currency: 'USD', quantity: 2, marketPrice: 1300, avgCost: 1200 }],
+  })));
+  assert.equal(r1.created, 1);
+  const created = (store.load().holdings ?? []).find(x => x.symbol === 'SMSN');
+  assert.equal(created?.layer, 'stock',
+    '新同步 SMSN 應依 DEFAULT_LAYER 歸入 stock：請核對 lib/services/ib-sync.js 的 DEFAULT_LAYER 並重跑 node --test test/ib-sync-integrity.test.js');
+
+  const dbCustom = store.load();
+  const target = (dbCustom.holdings ?? []).find(x => x.symbol === 'SMSN');
+  assert.ok(target);
+  target.layer = 'satellite';
+  store.save(dbCustom);
+  const r2 = await syncIb(/** @type {any} */ (fakeParsed({
+    positions: [{ symbol: 'SMSN', description: 'SAMSUNG ELECTRONICS-GDR', currency: 'USD', quantity: 3, marketPrice: 1350, avgCost: 1200 }],
+  })));
+  assert.equal(r2.updated, 1);
+  const updated = (store.load().holdings ?? []).find(x => x.symbol === 'SMSN');
+  assert.equal(updated?.quantity, 3);
+  assert.equal(updated?.layer, 'satellite',
+    '既有 SMSN 重同步不應覆寫原層：請核對 lib/services/ib-sync.js 的既有持股更新分支並重跑 node --test test/ib-sync-integrity.test.js');
+});

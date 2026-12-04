@@ -645,3 +645,26 @@ test('國家上限｜「其他」是殘差桶不是國家：不可冒出假的�
       + '（這也順便釘住後端 KWEB 的區域是中國，以及代號要先正規化）');
   }
 });
+
+test('國家上限｜SMSN（含非正規形）在後端計入韓國曝險並觸發韓國上限提醒', () => {
+  for (const symbol of ['SMSN', ' smsn ']) {
+    const db = {
+      settings: { usdTwd: 1, countryCapPct: 15, chinaCapPct: 15 },
+      accounts: [{ id: 'a1', name: '現金', type: 'cash', class: '現金', currency: 'TWD', balance: 800000 }],
+      transactions: [], subscriptions: [],
+      // SMSN 10 萬＋CSKR 10 萬＝韓國 20 萬／淨資產 100 萬＝20% > 15%（單靠 CSKR 僅 10% 不會超標）
+      holdings: [
+        { id: 'h1', symbol, layer: 'stock', currency: 'TWD', quantity: 1, price: 100000, source: 'ib' },
+        { id: 'h2', symbol: 'CSKR', layer: 'satellite', currency: 'TWD', quantity: 1, price: 100000, source: 'ib' },
+      ],
+    };
+    const reminders = buildSummary(db).reminders;
+    const hit = reminders.find((/** @type {any} */ r) => r.key === 'conc-country-韓國');
+    assert.ok(hit,
+      `${JSON.stringify(symbol)} 與 CSKR 合計韓國 20% 應觸發 conc-country-韓國：請核對 lib/derive.js 的 COMPOSITION 並重跑 node --test test/exposure-sync-integrity.test.js`);
+    assert.match(hit.title, /20\.0%/,
+      'conc-country-韓國 百分比應包含 SMSN 與 CSKR 合計（20.0%）：請核對 lib/derive.js 的 COMPOSITION 並重跑 node --test test/exposure-sync-integrity.test.js');
+    assert.ok(!reminders.some((/** @type {any} */ r) => r.key === 'conc-country-其他'),
+      '「其他」不應冒出國家上限提醒');
+  }
+});
