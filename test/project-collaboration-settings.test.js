@@ -5,22 +5,33 @@ import settingsBuilder from '../tools/build-settings.js';
 import reviewLaunch from '../tools/review-launch.js';
 import collabFields from '../tools/gates/check-collab-fields.js';
 import reviewVerdicts from '../tools/gates/check-review-verdicts.js';
+import pendingRulings from '../tools/pending-rulings.js';
 
 const settings = JSON.parse(readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
 
-test('專案設定產出的分工為 Codex 實作與 Grok 複審，條件式 Gemini 掃描登記', () => {
+test('專案設定產出的分工為 Codex 實作與 Grok 複審，預設官方 Claude CLI 掃描並保留 Gemini 掃描樣板', () => {
   const rendered = settingsBuilder.build(settings);
   assert.equal(rendered, readFileSync(new URL('../PROJECT-SETTINGS.md', import.meta.url), 'utf8'));
   assert.ok(rendered.includes('實作者＝Codex；複審者＝Grok'));
-  assert.ok(rendered.includes('- 掃描者識別值：Gemini；怎麼起：Gemini 原生 CLI 唯讀掃描（'));
-  assert.equal(settings.scanner.strongest, 'gemini-3.1-pro-preview');
-  assert.equal(settings.scanner.maxEffort, 'HIGH');
-  const spec = reviewLaunch.resolveScannerSpec(settings, undefined, settings.participants.map(row => row.id));
-  assert.equal(spec.scanner, 'Gemini');
-  assert.match(spec.command, /scripts\/gemini-scan-native\.js --model \{model\} --effort \{effort\} --scan-tree \{scanTree\}/u);
-  assert.doesNotMatch(spec.command, /review-tree|mutation-copy/u);
+  assert.ok(rendered.includes('- 掃描者識別值：Claude；怎麼起：Claude Code CLI（唯讀掃描'));
+  assert.equal(settings.scanner.participant, 'Claude');
+  assert.equal(settings.scanner.strongest, 'claude-opus-5-5');
+  assert.equal(settings.scanner.maxEffort, 'max');
+  assert.equal(settings.scanner.source, 'Claude CLI');
+  const usable = settings.participants.map(row => row.id);
+  const spec = reviewLaunch.resolveScannerSpec(settings, undefined, usable);
+  assert.equal(spec.scanner, 'Claude');
+  assert.match(spec.command, /^cd \{scanTree\} && claude -p "\$\(cat \{promptFile\}\)" --model \{model\} --effort \{effort\} --permission-mode dontAsk --setting-sources user,project /u);
+  assert.doesNotMatch(spec.command, /reviewTree|review-tree|mutationCopy|mutation-copy|gh pr comment|--dangerously-skip-permissions/u);
   assert.ok(!Object.hasOwn(settings.scanner, 'nativeSources'));
+  assert.match(settings.scanner.assignedBy, /7257511571/u);
+  assert.match(settings.scanner.assignedBy, /G1/u);
   assert.match(settings.scanner.assignedBy, /額度用完/u);
+
+  const geminiSpec = reviewLaunch.resolveScannerSpec(settings, 'Gemini', usable);
+  assert.equal(geminiSpec.scanner, 'Gemini');
+  assert.match(geminiSpec.command, /scripts\/gemini-scan-native\.js --model \{model\} --effort \{effort\} --scan-tree \{scanTree\}/u);
+  assert.doesNotMatch(geminiSpec.command, /reviewTree|review-tree|mutationCopy|mutation-copy/u);
 });
 
 test('專案停用掃描設定讓掃描啟動入口在外部命令前拒絕', () => {
@@ -33,7 +44,7 @@ test('專案停用掃描設定讓掃描啟動入口在外部命令前拒絕', ()
 });
 
 
-test('Gemini 單輪登記使用原生有效模型與推理命令', () => {
+test('Gemini 與官方 Claude／Codex CLI 設定符合契約', () => {
   const row = settings.reviewers.find(item => item.participant === 'Gemini');
   assert.ok(settings.participants.some(item => item.id === 'Gemini'));
   assert.ok(settings.sources.some(item => item.string === 'Gemini CLI'));
@@ -41,6 +52,70 @@ test('Gemini 單輪登記使用原生有效模型與推理命令', () => {
   assert.equal(row.maxEffort, 'HIGH');
   assert.equal(row.source, 'Gemini CLI');
   assert.match(row.command, /scripts\/gemini-review\.js --model \{model\} --effort \{effort\}/u);
+  assert.match(row.scanCommand, /scripts\/gemini-scan-native\.js --model \{model\} --effort \{effort\} --scan-tree \{scanTree\}/u);
+
+  const claude = settings.reviewers.find(item => item.participant === 'Claude');
+  assert.equal(claude.strongest, 'claude-opus-5-5');
+  assert.equal(claude.second, 'claude-fable-5-1');
+  assert.equal(claude.maxEffort, 'max');
+  assert.equal(claude.autoMode, 'Ultracode');
+  assert.equal(claude.source, 'Claude CLI');
+  assert.doesNotMatch(claude.command, /--dangerously-skip-permissions/u);
+  assert.doesNotMatch(claude.scanCommand, /--dangerously-skip-permissions|reviewTree|mutationCopy|gh pr comment/u);
+  assert.deepEqual(reviewLaunch.templateProblems(settings), []);
+  const { text: claudeCmd } = reviewLaunch.substitute(claude.command, {
+    model: claude.strongest,
+    effort: claude.maxEffort,
+    reviewTree: '/synthetic/review',
+    mutationCopy: '/synthetic/mutation',
+    promptFile: '/synthetic/prompt.md',
+    outFile: '/synthetic/output.log',
+    change: '752',
+    project: 'teacherjung/personal-finance-webapp',
+  }, 'Claude 合成命令');
+  assert.match(
+    claudeCmd,
+    /^cd \/synthetic\/review && claude -p "\$\(cat \/synthetic\/prompt\.md\)" --model claude-opus-5-5 --effort max --permission-mode dontAsk --setting-sources user,project --add-dir \/synthetic\/mutation /u,
+    'Claude 複審命令須固定以官方 claude -p 與 claude-opus-5-5／max 啟動；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js',
+  );
+  const { text: claudeScanCmd } = reviewLaunch.substitute(claude.scanCommand, {
+    model: claude.strongest,
+    effort: claude.maxEffort,
+    scanTree: '/synthetic/scan',
+    promptFile: '/synthetic/scan-prompt.md',
+    outFile: '/synthetic/scan-output.log',
+    change: '752',
+    project: 'teacherjung/personal-finance-webapp',
+  }, 'Claude 掃描合成命令');
+  assert.match(
+    claudeScanCmd,
+    /^cd \/synthetic\/scan && claude -p "\$\(cat \/synthetic\/scan-prompt\.md\)" --model claude-opus-5-5 --effort max --permission-mode dontAsk --setting-sources user,project --allowedTools '/u,
+    'Claude 掃描命令須固定以官方 claude -p 唯讀模式啟動；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js',
+  );
+  assert.match(claude.verified, /claude-opus-5-5/u);
+  assert.doesNotMatch(claude.launch, /claude-review\.js|claude-sandbox\.sb/u);
+  assert.doesNotMatch(claude.verified, /claude-review\.js|claude-sandbox\.sb/u);
+
+  const codex = settings.reviewers.find(item => item.participant === 'Codex');
+  assert.equal(codex.strongest, 'gpt-6-astra');
+  assert.equal(codex.second, 'gpt-6.1-sol');
+  assert.equal(codex.maxEffort, 'max');
+  const { text: codexCmd } = reviewLaunch.substitute(codex.command, {
+    model: codex.strongest,
+    effort: codex.maxEffort,
+    reviewTree: '/synthetic/review',
+    outFile: '/synthetic/output.log',
+    promptFile: '/synthetic/prompt.md',
+  }, 'Codex 合成命令');
+  assert.equal(
+    codexCmd,
+    'codex exec -m gpt-6-astra -c model_reasoning_effort=\'"max"\' -c approval_policy=\'"never"\' -s workspace-write -c sandbox_workspace_write.network_access=true -C /synthetic/review -o /synthetic/output.log - < /synthetic/prompt.md',
+    'Codex 複審命令須固定帶 gpt-6-astra／max 與 -o {outFile}；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js',
+  );
+
+  const grok = settings.reviewers.find(item => item.participant === 'Grok');
+  assert.match(grok.scanCommand, /^node tools\/review-launch\.js --grok-exec --mode scan --cwd \{scanTree\}/u);
+
   assert.equal(settings.defaultDivision.reviewer, 'Grok');
 });
 
@@ -80,3 +155,92 @@ test('Sol 個案登記沿官方命令與收件防線，預設分工仍由 Grok �
   assert.deepEqual(reviewVerdicts.evaluate([pass], head, 'Sol', usable).problems, []);
   assert.ok(reviewVerdicts.evaluate([blocked, pass], head, 'Sol', usable).problems.length, 'Sol 通過不可替 Grok 清除阻擋；查 tools/gates/check-review-verdicts.js 的套件正本，重跑 node --test test/project-collaboration-settings.test.js');
 });
+
+test('一般代裁預設路由三段銜接（William → Carbon → Fable），保留歷史段且不回溯改配', () => {
+  const carbon = settings.participants.find(row => row.id === 'Carbon');
+  assert.ok(carbon && carbon.account === 'teacherjung', 'participants 必須登記 Carbon 與貼文帳號；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
+  assert.ok(!carbon.role.startsWith('裁示者'), 'Carbon 角色描述不得以「裁示者」起頭以免干擾舊預設回退；查 settings.json');
+  const fable = settings.participants.find(row => row.id === 'Fable');
+  assert.ok(fable && fable.account === 'teacherjung', 'participants 必須登記 Fable 與貼文帳號；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
+  assert.ok(!fable.role.startsWith('裁示者'), 'Fable 角色描述不得以「裁示者」起頭以免干擾舊預設回退；查 settings.json');
+
+  const assignments = settings.rulingAssignments;
+  const oldDefault = assignments.find(row => row.id === 'default' && row.decider === 'William');
+  const carbonDefault = assignments.find(row => row.id === 'default' && row.decider === 'Carbon');
+  const fableDefault = assignments.find(row => row.id === 'default' && row.decider === 'Fable');
+  const sol1 = assignments.find(row => row.id === 'session25-technical');
+  const sol2 = assignments.find(row => row.id === 'finance-backlog-20261019');
+  assert.ok(oldDefault && oldDefault.from === null && oldDefault.until === '2026-11-16T14:27:09Z');
+  assert.ok(carbonDefault && carbonDefault.from === '2026-11-16T14:27:09Z' && carbonDefault.until === '2026-11-30T16:32:54Z' && carbonDefault.source.endsWith('#issuecomment-6919206199'));
+  assert.ok(fableDefault && fableDefault.from === '2026-11-30T16:32:54Z' && fableDefault.until === null && fableDefault.source.endsWith('#issuecomment-7284845598'));
+  assert.equal(sol1.until, '2026-11-16T14:27:09Z');
+  assert.equal(sol2.until, '2026-11-16T14:27:09Z');
+
+  const decider = pendingRulings.deciderOf(settings);
+  const evalWith = (comments) => pendingRulings.evaluate(comments, decider, settings);
+  const qUrl = 'https://github.com/teacherjung/personal-finance-webapp/pull/999#issuecomment-1001';
+
+  // Fable 生效段（2026-12-01）：Fable 與擁有者 William 皆採認，已結止之 Carbon 不得再採認
+  const fableQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-12-01T00:00:00Z', body: '## ❓ 待裁（2026-12-01）：合成一般技術問題\n\n- a（建議預設）\n' };
+  const fableAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-12-01T00:05:00Z', body: `## ⚖️ Fable 裁示（2026-12-01）：採選項 a\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const williamAns = { id: '1003', change: '999', author: 'teacherjung', createdAt: '2026-12-01T00:05:00Z', body: `## ⚖️ William 裁示（2026-12-01）：採選項 a\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const expiredCarbonAns = { id: '1004', change: '999', author: 'teacherjung', createdAt: '2026-12-01T00:05:00Z', body: `## ⚖️ Carbon 裁示（2026-12-01）：已結止\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const rFable = evalWith([fableQ, fableAns]);
+  assert.equal(rFable.open.length, 0, '2026-11-30T16:32:54Z 起一般待裁應由 Fable 採認；查 settings.json rulingAssignments，重跑 node --test test/project-collaboration-settings.test.js');
+  assert.equal(rFable.ruled.length, 1);
+  const rOwner = evalWith([fableQ, williamAns]);
+  assert.equal(rOwner.open.length, 0, '擁有者 William 直接裁示於 Fable 生效段仍須維持採認');
+  assert.equal(rOwner.ruled.length, 1);
+  const rExpiredCarbon = evalWith([fableQ, expiredCarbonAns]);
+  assert.equal(rExpiredCarbon.open.length, 1, '已結止之 Carbon 歷史段於 2026-11-30T16:32:54Z 後不得再採認');
+  assert.equal(rExpiredCarbon.ruled.length, 0);
+
+  // Carbon 歷史段（2026-11-20）：Carbon 維持採認，Fable 尚未生效不可回溯採認
+  const carbonQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-11-20T00:00:00Z', body: '## ❓ 待裁（2026-11-20）：Carbon 歷史段一般問題\n\n- a（建議預設）\n' };
+  const carbonAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-11-20T00:05:00Z', body: `## ⚖️ Carbon 裁示（2026-11-20）：歷史段有效\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const earlyFableAns = { id: '1003', change: '999', author: 'teacherjung', createdAt: '2026-11-20T00:05:00Z', body: `## ⚖️ Fable 裁示（2026-11-20）：不可回溯\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const rCarbon = evalWith([carbonQ, carbonAns]);
+  assert.equal(rCarbon.open.length, 0, '2026-11-16 至 2026-11-30T16:32:54Z 之 Carbon 歷史段須維持採認');
+  assert.equal(rCarbon.ruled.length, 1);
+  const rEarlyFable = evalWith([carbonQ, earlyFableAns]);
+  assert.equal(rEarlyFable.open.length, 1, 'Fable 不可回溯採認 2026-11-30T16:32:54Z 以前的 Carbon 歷史段待裁');
+  assert.equal(rEarlyFable.ruled.length, 0);
+
+  // 更早舊期（2026-11-01）：Carbon 與 Fable 皆不可回溯採認；舊期 Sol 範圍維持採認
+  const oldQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-11-01T00:00:00Z', body: '## ❓ 待裁（2026-11-01）：舊期合成一般問題\n\n- a（建議預設）\n' };
+  const oldCarbonAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-11-01T01:00:00Z', body: `## ⚖️ Carbon 裁示（2026-11-01）：不可回溯\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const oldFableAns = { id: '1003', change: '999', author: 'teacherjung', createdAt: '2026-11-01T01:00:00Z', body: `## ⚖️ Fable 裁示（2026-11-01）：不可回溯\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const rOldCarbon = evalWith([oldQ, oldCarbonAns]);
+  assert.equal(rOldCarbon.open.length, 1, 'Carbon 不可回溯採認 2026-11-16 以前的舊期待裁；查 settings.json rulingAssignments，重跑 node --test test/project-collaboration-settings.test.js');
+  assert.equal(rOldCarbon.ruled.length, 0);
+  const rOldFable = evalWith([oldQ, oldFableAns]);
+  assert.equal(rOldFable.open.length, 1, 'Fable 不可回溯採認 2026-11-16 以前的舊期待裁');
+  assert.equal(rOldFable.ruled.length, 0);
+
+  const oldSolQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-11-01T00:00:00Z', body: '## ❓ 待裁（2026-11-01）：舊期 Sol 範圍問題\n裁示指派：finance-backlog-20261019\n\n- a（建議預設）\n' };
+  const oldSolAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-11-01T01:00:00Z', body: `## ⚖️ Sol 裁示（2026-11-01）：舊期有效\n裁示指派：finance-backlog-20261019\n\n原話（對話中，Codex 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const rOldSol = evalWith([oldSolQ, oldSolAns]);
+  assert.equal(rOldSol.open.length, 0, '結止舊期 Sol 範圍後仍須保留 2026-11-16 以前的歷史配對');
+  assert.equal(rOldSol.ruled.length, 1);
+
+  // 新期（2026-12-01）呼叫已結止之 Sol 範圍：不得再採認
+  const expiredSolQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-12-01T00:00:00Z', body: '## ❓ 待裁（2026-12-01）：已結止 Sol 範圍問題\n裁示指派：finance-backlog-20261019\n\n- a（建議預設）\n' };
+  const expiredSolAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-12-01T01:00:00Z', body: `## ⚖️ Sol 裁示（2026-12-01）：應失效\n裁示指派：finance-backlog-20261019\n\n原話（對話中，Codex 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const rExpiredSol = evalWith([expiredSolQ, expiredSolAns]);
+  assert.equal(rExpiredSol.open.length, 1, '已結止之 Sol 舊範圍於 2026-11-16 後不得再採認');
+  assert.equal(rExpiredSol.ruled.length, 0);
+
+  // 本人保留事項專用路由（owner-reserved）：標記該指派行的題 Fable 收不掉、只有 William 本人裁示收得掉
+  const ownerReserved = assignments.find(row => row.id === 'owner-reserved');
+  assert.ok(ownerReserved && ownerReserved.decider === 'William' && ownerReserved.from === '2026-11-16T14:27:09Z' && ownerReserved.until === null, '必須登記 owner-reserved 路由且固定由 William 本人裁示；查 settings.json rulingAssignments，重跑 node --test test/project-collaboration-settings.test.js');
+  const moneyQ = { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-12-02T00:00:00Z', body: '## ❓ 待裁（2026-12-02）：錢與禁區本人保留問題\n裁示指派：owner-reserved\n\n- a（建議預設）\n' };
+  const moneyFableAns = { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-12-02T00:05:00Z', body: `## ⚖️ Fable 裁示（2026-12-02）：代裁不可收口本人保留題\n裁示指派：owner-reserved\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const moneyFableUnscopedAns = { id: '1003', change: '999', author: 'teacherjung', createdAt: '2026-12-02T00:05:00Z', body: `## ⚖️ Fable 裁示（2026-12-02）：未標指派之代裁亦不可收口本人保留題\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  const moneyWilliamAns = { id: '1004', change: '999', author: 'teacherjung', createdAt: '2026-12-02T00:05:00Z', body: `## ⚖️ William 裁示（2026-12-02）：本人裁示收口\n裁示指派：owner-reserved\n\n原話（對話中，Gemini 轉述）：**「a」**\n\n原待裁：${qUrl}\n` };
+  assert.equal(evalWith([moneyQ, moneyFableAns]).open.length, 1, '帶 owner-reserved 指派行的本人保留題不得被 Fable 裁示收口');
+  assert.equal(evalWith([moneyQ, moneyFableUnscopedAns]).open.length, 1, '帶 owner-reserved 指派行的本人保留題不得被無指派行 Fable 裁示收口');
+  const rMoneyOwner = evalWith([moneyQ, moneyWilliamAns]);
+  assert.equal(rMoneyOwner.open.length, 0, '帶 owner-reserved 指派行的本人保留題須由 William 本人裁示收口');
+  assert.equal(rMoneyOwner.ruled.length, 1);
+});
+

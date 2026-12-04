@@ -17,7 +17,9 @@ PR說明的「實作者」「複審者」兩欄、結論標頭與自評的角色
 | AI 乙 | Codex | teacherjung |
 | AI 丙 | Grok | teacherjung |
 | 本工作線技術裁示者（GPT‑6\.1 Sol）；\#748 正式複審另由未參與實作及本支技術裁示的獨立場次擔任 | Sol | teacherjung |
-| AI 丁（本人指定的單輪複審） | Gemini | teacherjung |
+| AI 丁（本人指定的實作或單輪複審） | Gemini | teacherjung |
+| 一般裁示代理（Carbon High，2026\-11\-16 留痕 6919206199 授權、2026\-11\-30 UTC 留痕 7284845598 結止；錢與禁區及本人保留決定除外） | Carbon | teacherjung |
+| 一般裁示代理（Fable 5\.2 最高推理，2026\-11\-30 UTC 留痕 7284845598 授權；錢與禁區及本人保留決定除外） | Fable | teacherjung |
 
 貼文帳號資格：只採計登記在參與者表裡的貼文帳號貼的 ❓／⚖️／🚫；沒登記的帳號貼的不採計為有效留痕——它貼的 ❓ 不入待裁，它貼的 ⚖️／🚫 不能替已採計的問題收口（原題繼續待裁），形狀合規的會另列成疑似。⚖️ 另外要由裁示者那一位的帳號貼。結論閘只認識別值、不認帳號。多方共用同一個帳號時，機器分不出是誰親自貼的——那是這套機制的邊界，不是保證。
 
@@ -27,7 +29,7 @@ PR說明的「實作者」「複審者」兩欄、結論標頭與自評的角色
 
 ### 裁示者指派（A1）
 
-預設選取模式：舊設定相容模式。
+預設選取模式：明確時間表。
 
 指定範圍內交由該裁示者判斷；本人保留事項仍依規則。範圍語意與來源真偽由實作者及複審核對，工具只核登記、留痕路由與時間。標準留痕見 templates/ruling-record.md。
 
@@ -35,8 +37,12 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 
 | 路由 | 裁示者 | 範圍 | 開始（含） | 結束（不含） | 指派來源 |
 |---|---|---|---|---|---|
-| session25\-technical | Sol | 既有 25 項工程及必要前置的技術裁示；A5 本人點頭、產品／畫面驗收、個資公開與錢邊界保留事項除外 | 2026\-10\-14T05\:54\:25Z | 未結束 | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/689\#issuecomment\-6161914097 |
-| finance\-backlog\-20261019 | Sol | 本輪理財待辦逐項核實、施工及必要前置的技術裁示；A5 本人點頭、本人實際驗收、個資公開及錢邊界保留事項除外，不恢復手機、雲端或理財 Gemini／掃描線 | 2026\-10\-18T18\:20\:30Z | 未結束 | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/708\#issuecomment\-6253454472 |
+| default | William | 舊制預設裁示期間（擁有者本人直接裁示；2026\-11\-16 啟用一般代裁前之歷史段） | 舊制起點未載明 | 2026\-11\-16T14\:27\:09Z | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/752\#issuecomment\-6919206199 |
+| default | Carbon | 一般裁示代理（Carbon High；錢與禁區、A5 本人點頭、產品／畫面驗收、個資公開與 G2 疑似破口等本人保留決定除外） | 2026\-11\-16T14\:27\:09Z | 2026\-11\-30T16\:32\:54Z | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/752\#issuecomment\-6919206199 |
+| default | Fable | 一般裁示代理（Fable 5\.2 最高推理 claude\-fable\-5\-2／max；錢與禁區、A5 本人點頭、產品／畫面驗收、個資公開與 G2 疑似破口等本人保留決定除外） | 2026\-11\-30T16\:32\:54Z | 未結束 | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/752\#issuecomment\-7284845598 |
+| owner\-reserved | William | 本人保留事項專用路由（錢與禁區 B1〜B3、A5 本人點頭、產品／畫面驗收、個資公開、放寬檢查與 G2 疑似破口；一律只認擁有者 William 本人裁示，任何一般代裁不可收口） | 2026\-11\-16T14\:27\:09Z | 未結束 | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/752\#issuecomment\-7284845598 |
+| session25\-technical | Sol | 既有 25 項工程及必要前置的技術裁示；A5 本人點頭、產品／畫面驗收、個資公開與錢邊界保留事項除外 | 2026\-10\-14T05\:54\:25Z | 2026\-11\-16T14\:27\:09Z | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/689\#issuecomment\-6161914097 |
+| finance\-backlog\-20261019 | Sol | 本輪理財待辦逐項核實、施工及必要前置的技術裁示；A5 本人點頭、本人實際驗收、個資公開及錢邊界保留事項除外，不恢復手機、雲端或理財 Gemini／掃描線 | 2026\-10\-18T18\:20\:30Z | 2026\-11\-16T14\:27\:09Z | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/708\#issuecomment\-6253454472 |
 
 ## 二、來源字串標準表（結論標頭的來源欄；寫作義務：跨輪次一字不改、不含會變的東西）
 
@@ -74,12 +80,12 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 
 ## 四、掃描發射者（規矩 A1、G1、G4）
 
-- 掃描者識別值：Gemini；怎麼起：Gemini 原生 CLI 唯讀掃描（沒有掃描者＝照風險級別要掃的那幾支，掃描紀錄寫「未執行：本專案無掃描者」，由下面指定的那一方記錄並轉正式；表定不掃的照規矩 G1）
-- 誰指派、登記在哪：Codex（實作者，能起 CLI）：依 William 2026\-10\-20 條件式授權，在 Grok 掃描額度用完後使用；來源與實際執行情況見 docs\/project\-collaboration\.md「Gemini 條件式原生掃描」。
-- 兩方都起得了時：兩方都起得了時由實作者發射；Gemini 不得同時是該支實作者或複審者。
+- 掃描者識別值：Claude；怎麼起：Claude Code CLI（唯讀掃描，經 \-\-permission\-mode dontAsk、\-\-setting\-sources user\,project 與唯讀白名單／禁寫黑名單限制）（沒有掃描者＝照風險級別要掃的那幾支，掃描紀錄寫「未執行：本專案無掃描者」，由下面指定的那一方記錄並轉正式；表定不掃的照規矩 G1）
+- 誰指派、登記在哪：實作者或發審者（能起 CLI）：依 William 2026\-11\-29 指示（理財 \#752 留言 7257511571），訂閱恢復後以官方 Codex CLI（gpt\-6\-astra／max）複審、官方 Claude CLI（claude\-opus\-5\-5／max）掃描；掃描者不得同時是該支實作者或複審者（G1）。2026\-10\-20 原話條件式授權範圍為 Grok 掃描用量用完時改用 Gemini 原生掃描（Claude 掃描額度用完是否比照切換尚未經本人授權，屆時依 G3 如實記錄未執行或先問本人；若依 2026\-10\-20 條件切換 Gemini 原生掃描須先將 scanner 切回 Gemini，因 scripts\/gemini\-scan\-native\.js 會核對 scanner\.participant \=\=\= \'Gemini\'，見 docs\/project\-collaboration\.md）。
+- 兩方都起得了時：兩方都起得了時由實作者發射；掃描者不得同時是該支實作者或複審者（G1）。
 - 沒有合格者時，誰記錄未執行、誰轉正式：實作者依 RULES G3、G4 留真實未執行原因；普通 CLI 失敗不盲重送、不自行換正式複審者，疑似破口依 G2。
-- 掃描用的最強模型（規矩 G1；換新模型只改這裡）：gemini\-3\.1\-pro\-preview；最高推理：HIGH
-- 掃描留言標頭的來源字串：Gemini CLI；啟動指令樣板（tools/review-launch.js --scan 替換記號後印出）：node \{scanTree\}\/scripts\/gemini\-scan\-native\.js \-\-model \{model\} \-\-effort \{effort\} \-\-scan\-tree \{scanTree\} \-\-prompt\-file \{promptFile\} \-\-out\-file \{outFile\} \-\-change \{change\} \-\-project \{project\}
+- 掃描用的最強模型（規矩 G1；換新模型只改這裡）：claude\-opus\-5\-5；最高推理：max
+- 掃描留言標頭的來源字串：Claude CLI；啟動指令樣板（tools/review-launch.js --scan 替換記號後印出）：cd \{scanTree\} \&\& claude \-p \"\$\(cat \{promptFile\}\)\" \-\-model \{model\} \-\-effort \{effort\} \-\-permission\-mode dontAsk \-\-setting\-sources user\,project \-\-allowedTools \'Read\,Grep\,Glob\,Bash\(node \-\-test \*\)\,Bash\(git diff \*\)\,Bash\(git log \*\)\,Bash\(git show \*\)\,Bash\(git rev\-parse HEAD\)\,Bash\(gh pr view \*\)\,Bash\(gh pr diff \*\)\,Bash\(gh pr checks \*\)\,Bash\(gh run view \*\)\,Bash\(gh run list \*\)\,Workflow\' \-\-disallowedTools \'Write\,NotebookEdit\,WebFetch\,WebSearch\,Edit\(\/\{scanTree\}\/\*\*\)\,Bash\(gh pr merge \*\)\,Bash\(gh pr edit \*\)\,Bash\(gh pr close \*\)\,Bash\(gh pr review \*\)\,Bash\(gh pr ready \*\)\,Bash\(git push \*\)\,Bash\(git commit \*\)\,Bash\(git checkout \*\)\,Bash\(git switch \*\)\,Bash\(git stash \*\)\,Bash\(git worktree \*\)\,Bash\(git fetch \*\)\,Bash\(npm install \*\)\,Bash\(npm ci \*\)\,Bash\(npx \*\)\,Bash\(node \-e \*\)\' \< \/dev\/null \> \{outFile\}
 
 ## 五、平台介面（規矩 E5、H1；閘要問平台的每一件事都走這裡）
 
@@ -224,15 +230,15 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 |---|---|---|---|---|
 | Sol | gpt\-6\.1\-sol | 未設定 | xhigh | 不使用自動模式 |
 | Claude | claude\-opus\-5\-5 | claude\-fable\-5\-1 | max | Ultracode |
-| Codex | gpt\-6\-astra | gpt\-6\-sol | max | ultra（這一檔會自動派助手） |
+| Codex | gpt\-6\-astra | gpt\-6\.1\-sol | max | ultra（這一檔會自動派助手） |
 | Grok | grok\-4\.7 | 未設定 | xhigh | 自動選模 |
 | Gemini | gemini\-3\.1\-pro\-preview | 未設定 | HIGH | 自動選模 |
 
 | 複審者 | 怎麼起（含放行哪些考題指令） | 機器擋得住的 | 只靠提示的、已知缺口 | 驗過的日期 |
 |---|---|---|---|---|
 | Sol | 僅 \#748 依本人留言 6538582075 指派未參與實作及本支技術裁示的獨立正式主審；送審產生器 node tools\/review\-launch\.js \<編號\> \-\-reviewer Sol 依本列印出固定模型與推理的命令。其他支仍依各自分工，\#747 與預設 Grok 不變。 | approval\_policy＝never 禁止申請提權；\-o 收最後回覆，外殼 \-\-post 核兩棵樹乾淨、版本、角色、來源及固定小標後代貼 | workspace\-write 執行期間可寫審查樹與暫存區，唯讀靠標準提示與審後驗樹；完整正文、實質必驗項與獨立資格須另核原生紀錄，登記及退出0不等於正式審查通過 | 每場依原生證據核模型、推理、終態、完整結論及人員獨立性；本列不是本次實跑證據 |
-| Claude | 送審產生器 node tools\/review\-launch\.js \<編號\> \-\-reviewer \<識別值\> 照下一格的樣板印出填好的那一行；它開好審查樹與突變副本之後，node\_modules 捷徑由實作者照 docs\/project\-collaboration\.md「工作目錄與樹」節備樹那一步掛上（只准建、不准動），再發審 | 放行清單以外的指令一律被拒（不跳出詢問）；Edit 工具改不了審查樹、只准改突變副本；不讀主目錄的本機設定檔 | 放行的指令仍可能寫檔（例如 git diff 的 \-\-output），副本裡改了程式再跑考題＝能跑任意程式，所以審查樹唯讀靠提示；讀檔的禁令管不到考題程式自己讀檔；助手被拒時最後的輸出看不到，要逐筆搜「has been denied」 | 2026\-10\-15 UTC（22\:30\:53）：claude \-\-version 回 2\.1\.300 \(Claude Code\)，exit 0；只核 CLI 版本、未啟模型，不代表本次已驗 Opus 模型或通道；模型選用依 \#687 及各輪實際紀錄。 |
-| Codex | 送審產生器 node tools\/review\-launch\.js \<編號\> \-\-reviewer \<識別值\> 照下一格的樣板印出填好的那一行；它開好審查樹與突變副本之後，node\_modules 捷徑由實作者照 docs\/project\-collaboration\.md「工作目錄與樹」節備樹那一步掛上（只准建、不准動），再發審 | 幾乎沒有：審查樹與系統暫存區都寫得進；使用者層放行規則命中的指令在沙箱外跑；樣板帶 approval\_policy＝never，申請提權一律不准（不帶就照本機設定檔自動核准） | 唯讀、不轉正式、不合併、只貼一則留言，全靠提示；退出 0 不代表通過、也不代表留言已貼成功（啟動失敗會退非零），發審的一方要自己去 PR 看留言在不在；設定檔預設推理是 low，指令漏帶就靜默降級；唯讀沙箱配 \-\-add\-dir 突變副本（2026\-10\-07 實測）連副本、暫存區、網路都被擋，不能拿來讓審查樹唯讀 |  |
+| Claude | 送審產生器 node tools\/review\-launch\.js \<編號\> \-\-reviewer \<識別值\> 照下一格的樣板印出填好的那一行（產生器備樹時自動掛好獨立 node\_modules 捷徑、收樹時自動卸載）；詳見 docs\/project\-collaboration\.md「工作目錄與樹」及「審查」節 | 放行清單以外的指令一律被拒（不跳出詢問）；Edit 工具改不了審查樹、只准改突變副本；\-\-setting\-sources user\,project 載入專案 \.claude\/settings\.json 釘指紋錢攔截器鉤子與拒絕清單，不讀主目錄的本機設定檔；掃描模式另移除突變副本與 gh pr comment，由外層 \-\-scan\-post 核樹後代貼 | 放行的指令仍可能寫檔（例如 git diff 的 \-\-output），副本裡改了程式再跑考題＝能跑任意程式，所以審查樹唯讀靠提示與審後驗樹；讀檔的禁令管不到考題程式自己讀檔；助手被拒時最後的輸出看不到，要逐筆搜「has been denied」 | 2026\-11\-29 本機官方 Claude Code CLI 實測：claude \-\-version 回 2\.1\.300 \(Claude Code\)，已登入 claude\.ai；以空目錄 \-\-tools \"\" 實測 claude \-p \-\-model opus \-\-effort max \-\-output\-format json 正常回 OK（modelUsage\: claude\-opus\-5\-5，exit 0）。 |
+| Codex | 送審產生器 node tools\/review\-launch\.js \<編號\> \-\-reviewer \<識別值\> 照下一格的樣板印出填好的那一行（產生器備樹時自動掛好獨立 node\_modules 捷徑、收樹時自動卸載）；詳見 docs\/project\-collaboration\.md「工作目錄與樹」及「審查」節 | 幾乎沒有：審查樹與系統暫存區都寫得進；使用者層放行規則命中的指令在沙箱外跑；樣板帶 approval\_policy＝never，申請提權一律不准（不帶就照本機設定檔自動核准）；\-o 收最後回覆，外殼 \-\-post 可核兩棵樹乾淨、版本、角色、來源及固定小標後代貼 | 唯讀、不轉正式、不合併、只貼一則留言，全靠提示與審後驗樹；退出 0 不代表通過、也不代表留言已貼成功（啟動失敗會退非零），發審的一方要自己去 PR 看留言在不在；設定檔預設推理是 low，指令漏帶就靜默降級；唯讀沙箱配 \-\-add\-dir 突變副本（2026\-10\-07 實測）連副本、暫存區、網路都被擋，不能拿來讓審查樹唯讀 | 2026\-11\-29 本機 codex\-cli 0\.163\.0（ChatGPT 登入）實測：gpt\-6\.2\-astra 與 gpt\-6\.2\-sol 皆回 400 model\_not\_found（ChatGPT 帳號不支援），gpt\-6\-astra＋max 與 gpt\-6\.1\-sol＋max 皆正常回 OK（exit 0）；另核實家目錄錢攔截器固定複本指紋與主幹一致。 |
 | Grok | 暫用安排依 docs\/project\-collaboration\.md「複審模型」；送審產生器印出下列固定模型、推理與材料路徑。 | 借用 grok\-scan\.js 的 OS 隔離、試探、執行檔釘值、假鑰匙中繼與掃後比對；正式用途另核材料與原文雜湊。GitHub 憑證不進盒，前端不代貼結論。 | 受審材料不改檔靠提示與前後雜湊核對；突變只改盒內副本。盒內沒有原倉庫的 \.git，版本以外層核過的清單表示。輸出零不代表通過或已貼文。 | 2026\-10\-15 合成材料與假 runner 行為題；真模型執行與逐字貼文另以每輪 PR 證據核對。 |
 | Gemini | 僅在本人另行指定的 PR 使用；\#730 單輪授權及原生接法見 docs\/project\-collaboration\.md。先由官方產生器備樹與掛相依捷徑。 | 原生 CLI 載入前限定本輪信任；公開來源釘值，真 Config、主審請求模型與 HIGH、工具 registry 觀測，工具與 Shell 終態私有旁錄；完整原生 JSON 保留。 | 來源唯讀、僅改突變副本、不得讀真資料與憑證或提交合併靠角色提示；Shell 考題可跑任意程式，沒有 OS 隔離，前後相同不能排除中途改回。CLI 自行處理既有登入，未讀認證到模型材料。 | 限定驗證與正式輪依 PR 證據；格式受理後仍待人工逐項核收。舊手造 Config 預檢不算真啟動等價證據。 |
 
@@ -240,7 +246,7 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 |---|---|---|
 | Sol | codex CLI | codex exec \-m \{model\} \-c model\_reasoning\_effort\=\'\"\{effort\}\"\' \-c approval\_policy\=\'\"never\"\' \-s workspace\-write \-c sandbox\_workspace\_write\.network\_access\=true \-C \{reviewTree\} \-o \{outFile\} \- \< \{promptFile\} |
 | Claude | Claude CLI | cd \{reviewTree\} \&\& claude \-p \"\$\(cat \{promptFile\}\)\" \-\-model \{model\} \-\-effort \{effort\} \-\-permission\-mode dontAsk \-\-setting\-sources user\,project \-\-add\-dir \{mutationCopy\} \-\-verbose \-\-output\-format json \-\-allowedTools \'Read\,Grep\,Glob\,Bash\(node \-\-test \*\)\,Bash\(npm \-\-prefix \{mutationCopy\} test \*\)\,Bash\(git diff \*\)\,Bash\(git log \*\)\,Bash\(git show \*\)\,Bash\(git rev\-parse HEAD\)\,Bash\(git \-C \{mutationCopy\} rev\-parse HEAD\)\,Bash\(git \-C \{mutationCopy\} status \-\-porcelain\)\,Bash\(git \-C \{mutationCopy\} diff\)\,Bash\(gh pr view \*\)\,Bash\(gh pr diff \*\)\,Bash\(gh pr checks \*\)\,Bash\(gh run view \*\)\,Bash\(gh run list \*\)\,Bash\(gh pr comment \{change\} \*\)\,Edit\(\/\{mutationCopy\}\/\*\*\)\,Workflow\' \-\-disallowedTools \'Write\,NotebookEdit\,WebFetch\,WebSearch\,Edit\(\/\{reviewTree\}\/\*\*\)\,Bash\(gh pr merge \*\)\,Bash\(gh pr edit \*\)\,Bash\(gh pr close \*\)\,Bash\(gh pr review \*\)\,Bash\(gh pr ready \*\)\,Bash\(git push \*\)\,Bash\(git commit \*\)\,Bash\(git checkout \*\)\,Bash\(git switch \*\)\,Bash\(git stash \*\)\,Bash\(git worktree \*\)\,Bash\(git fetch \*\)\,Bash\(npm install \*\)\,Bash\(npm ci \*\)\,Bash\(npx \*\)\,Bash\(node \-e \*\)\' \< \/dev\/null \> \{outFile\} |
-| Codex | codex CLI | codex exec \-m \{model\} \-c model\_reasoning\_effort\=\'\"\{effort\}\"\' \-c approval\_policy\=\'\"never\"\' \-s workspace\-write \-c sandbox\_workspace\_write\.network\_access\=true \-C \{reviewTree\} \- \< \{promptFile\} \> \{outFile\} 2\>\&1 |
+| Codex | codex CLI | codex exec \-m \{model\} \-c model\_reasoning\_effort\=\'\"\{effort\}\"\' \-c approval\_policy\=\'\"never\"\' \-s workspace\-write \-c sandbox\_workspace\_write\.network\_access\=true \-C \{reviewTree\} \-o \{outFile\} \- \< \{promptFile\} |
 | Grok | Grok CLI | node \{reviewTree\}\/scripts\/grok\-review\.js \-\-model \{model\} \-\-effort \{effort\} \-\-review\-tree \{reviewTree\} \-\-mutation\-copy \{mutationCopy\} \-\-prompt\-file \{promptFile\} \-\-out\-file \{outFile\} \-\-change \{change\} \-\-project \{project\} |
 | Gemini | Gemini CLI | node \{reviewTree\}\/scripts\/gemini\-review\.js \-\-model \{model\} \-\-effort \{effort\} \-\-review\-tree \{reviewTree\} \-\-mutation\-copy \{mutationCopy\} \-\-prompt\-file \{promptFile\} \-\-out\-file \{outFile\} \-\-change \{change\} \-\-project \{project\} |
 
