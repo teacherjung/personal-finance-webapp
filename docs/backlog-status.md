@@ -82,7 +82,25 @@
 
 - **FIN-033｜UI7 與整體原生驗收未驗部分**。位置：docs/ui-acceptance-matrix.md。保留原生選單、跨瀏覽器、列印及手機未驗；#694 個案與有限樣本不能推為全 UI7 完成。手機仍停，其他原生操作需有效授權與可核證據。 來源：[交接原7][p]；[#695][pr695]；[既有階段證據][stage]。
 
-- **FIN-052｜本機加密備份／異地保存的架構與同意前提**。位置：PROJECT.md 的後端前提清單、docs/system-optimization-plan.md 的本機滾動備份段。靜態加密／異地保存屬未定架構；iCloud／外接碟自動備份維持暫緩，須先有「加密備份格式＋明確使用者同意」。待具體架構經技術裁示及本人明確同意後，才評估對應實作與驗證。本項補回既有前提，不新增施工授權；現有 LOCAL 明文取捨不列為缺陷，不承諾改資料庫加密，也不新增服務。 來源：[共同保存前提][backup-project]；[加密格式與同意前提][backup-plan]。
+- **FIN-052｜本機加密備份／異地保存的架構與同意前提**。位置：PROJECT.md 的後端前提清單、docs/system-optimization-plan.md 的本機滾動備份段。靜態加密／異地保存屬未定架構；iCloud／外接碟自動備份維持暫緩，須先有「加密備份格式＋明確使用者同意」。待具體架構經技術裁示及本人明確同意後，才評估對應實作與驗證。本項補回既有前提，不新增施工授權；現有 LOCAL 明文取捨不列為缺陷，不承諾改資料庫加密，也不新增服務。 來源：[共同保存前提][backup-project]；[加密格式與同意前提][backup-plan]。**12/06 補記**：本人選把真實資料搬出會同步到雲端的資料夾，並在搬家當下手動複製一份到外接硬碟；備份方式他選「用一般資料夾」（不加密、不開時光機）。這是那一次手動複本的選擇，不是 App 的自動備份功能，本項的前提與暫緩不變；那份複本不會自己更新。
+
+## 12/03 盤查新增（7；排序待技術代裁）
+
+本人 12/03 看完 Claude 的唯讀盤查，選「交給你指定的技術代裁排優先順序、記進待辦。等第 752、753 兩支合併後再開工」，12/06 說「好，開始 ③」。下列各項的數字是 12/06 在本機量到的；標「本人保留」的兩項依共同入口只由本人裁，不交一般代裁。
+
+- **FIN-053｜真實資料搬出主目錄後，文件與啟動檔對齊**。位置：docs/project-collaboration.md 的工作樹表與「順帶補強鐵則 1」段、start.command。12/06 本人選搬家後，真實資料改放倉庫外、不同步到雲端的資料夾，由桌面「同步＋重啟」捷徑以 `STORE_FILE` 指過去；這兩處仍寫真實資料在主目錄 `data/`，start.command 也沒有設 `STORE_FILE`，在主目錄雙擊它會開到示範帳本。完成條件：兩處文字改成現況，start.command 與桌面捷徑讀同一個位置。 來源：本支。
+
+- **FIN-054｜資料檔不在時不要自動開示範帳本**。位置：lib/store.js 的 open／migrateIfNeeded。資料檔不存在時，程式會建一個空資料庫並灌入 `seed.json`（同路徑有舊 `store.json` 則改匯入它），程式不報錯，使用者可能把示範數字當成自己的帳。12/06 只在桌面捷徑加了「找不到就不啟動」，程式本身沒改。改成報錯會改變程式怎麼跑，屬界線表的「架構」，要先裁做法（例如只在有設 `STORE_FILE` 時報錯，或一律報錯另給建立新帳本的明確入口）。 來源：本支。
+
+- **FIN-055｜fast-xml-parser 兩則中度安全通報**。位置：package.json、package-lock.json、lib/ib.js。12/06 `npm audit --omit=dev` 列 [GHSA-474x-hrwr-fgx4][fxp-a] 與 [GHSA-7cfw-w2rf-f3jc][fxp-b]（皆中度）；現裝 5.10.1，npm 上最新 5.12.1。本專案只有 lib/ib.js 用 `XMLParser` 的 `parse`，沒找到 `XMLValidator` 與 `stopNodes` 設定；兩則通報是否觸及這個用法沒量。CI 的 audit 只擋 high 以上，所以雲端不會因此紅。完成條件：升版、鎖檔只動這個套件與它自己的相依、IB Flex 解析相關考題全過。 來源：本支。
+
+- **FIN-056｜待裁清單工具一次抓全部留言，網路不穩就整支失敗（套件檔）**。位置：tools/pending-rulings.js（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。這支是開工必跑的檢查，每次重抓整個專案的留言（12/06 跑完一次：415 支變更、4,217 則留言）；12/03 網路丟包時連兩次退 2。完成條件：套件端改成可增量或可重試並同步回來，丟包時能跑完或清楚說哪一段沒抓到。 來源：本支。
+
+- **FIN-057｜開工必讀份量與待辦入口精簡**。位置：AGENTS.md「開工前」、RULES.md（套件產物）、docs/contracts/shared-foundation.md、docs/project-collaboration.md；待辦入口＝PROJECT.md「待辦」與本檔。開工規定不分任務全文讀三份文件，12/06 量到 RULES.md 約 2.4 萬字、shared-foundation.md 約 1.1 萬字、project-collaboration.md 約 6.5 萬字，加上 AGENTS.md 約 2.8 萬字；待辦則有 PROJECT.md 的沿革段與本檔兩個入口。完成條件：先裁精簡方向（哪些維持全文、哪些改依路由），涉及 RULES.md 的部分走套件。 來源：本支。
+
+- **FIN-058｜整理用完的分支、工作樹與暫存審查樹（本人保留：刪除要本人點頭）**。位置：本機環境；盤點入口 `node tools/tidy-list.js`。12/06 列出：已合併或上游已刪的分支 5、沒人用的工作樹 5、暫存資料夾超過 1 天沒改的舊審查樹 253、stash 0。這支工具只列不刪，規定「要刪任何一樣，先列給擁有者看、他點頭再另外動手」。不碰主目錄與它的 node_modules。 來源：本支。
+
+- **FIN-059｜App 內建工具的連接器要不要登記成不碰錢（本人保留：改禁區清單）**。位置：settings.json 的 forbidden 清單與固定複本重裝手續。12/05 Claude 側固定複本補裝後，沒登記的連接器照預設拒絕（裁示者 2026-09-26）一律被擋，例如 App 的工作清單 `mcp__ccd_turn__update_plan`。登記會放寬清單，屬本人保留與 A5；不登記則維持被擋，錢的邊界不受影響。 來源：本支。
 
 ## 停線、封存或其他擁有線（17）
 
@@ -108,7 +126,7 @@
 
 - **FIN-044｜HOSTED 過期 storeRulesHash 覆寫**。位置：HOSTED 匯入／CAS 路徑。HOSTED 停線；原樣反例限 HOSTED，LOCAL 有限探針未重現。若有新的原樣 LOCAL 反例再窄裁，不藉同檔其他工作恢復 CAS 修補。 來源：[交接原8][p]；[#649][pr649]。
 
-- **FIN-045｜Claude 固定複本安裝與實機驗收**。位置：錢的機械層兩側安裝手續。由原擁有線依本人指示補安裝／實機驗收；Codex 那側通過不結清 Claude 未驗。不自行改全域設定、信任或安全接線。 來源：[交接原10][p]；[#692][pr692]。
+- **FIN-045｜Claude 固定複本安裝與實機驗收**。位置：錢的機械層兩側安裝手續。由原擁有線依本人指示補安裝／實機驗收；Codex 那側通過不結清 Claude 未驗。不自行改全域設定、信任或安全接線。 來源：[交接原10][p]；[#692][pr692]。**12/05 已做**：本人說「好，先補裝 ②」，Claude 在這台機器用 `node tools/guard-copy.js --claude` 從主幹 `d1744474` 補裝（自我試跑過），同一場叫無害測試鈕，拒絕理由含「在拒絕清單上」、沒有 pong。只量到這一台；連接器登記的後續見 FIN-059。
 
 - **FIN-046｜HOSTED 寫入版本衝突的使用者提示**。位置：前端寫入錯誤處理。HOSTED 復工時盤點實際寫入點再修；不提前改雲端。 來源：[交接原11][p]。
 
@@ -177,3 +195,5 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [config-array-package]: https://raw.githubusercontent.com/eslint/rewrite/main/packages/config-array/package.json
 [backup-project]: ../PROJECT.md
 [backup-plan]: system-optimization-plan.md
+[fxp-a]: https://github.com/advisories/GHSA-474x-hrwr-fgx4
+[fxp-b]: https://github.com/advisories/GHSA-7cfw-w2rf-f3jc
