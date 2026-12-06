@@ -16,6 +16,21 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
 const UNSET = '<沒帶>';
 
+/**
+ * 列出資料夾底下所有路徑（相對、排序）。自己逐層走、只進真的資料夾：
+ * readdirSync 的 recursive 會跟著連結走進去，那樣接到倉庫 scripts 的連結會把倉庫的檔列進來，
+ * 別的考題同時在 scripts 底下寫暫存檔就會被誤算成「多出來的檔」。
+ */
+function listTree(root, rel = '') {
+  const out = [];
+  for (const ent of readdirSync(join(root, rel), { withFileTypes: true })) {
+    const p = rel ? join(rel, ent.name) : ent.name;
+    out.push(p);
+    if (ent.isDirectory()) out.push(...listTree(root, p));
+  }
+  return out.sort();
+}
+
 /** 備一個可以雙擊的假專案資料夾；回傳路徑與「跑一次 start.command」的函式。 */
 function makeEntry(t) {
   const dir = mkdtempSync(join(tmpdir(), 'finance-store-file-'));
@@ -33,10 +48,12 @@ function makeEntry(t) {
   const run = (extraEnv = {}) => {
     const env = { ...gitEnv(), PATH: bin + ':' + process.env.PATH, ...extraEnv };
     if (!('STORE_FILE' in extraEnv)) delete env.STORE_FILE;
+    const before = listTree(dir);
     const r = spawnSync('/bin/bash', [join(project, 'start.command')], { cwd: project, env, encoding: 'utf8' });
+    const added = listTree(dir).filter((p) => !before.includes(p));
     const called = existsSync(marker);
     const [args, storeFile] = called ? readFileSync(marker, 'utf8').split('|') : [null, null];
-    return { status: r.status, out: r.stdout + r.stderr, called, args, storeFile };
+    return { status: r.status, out: r.stdout + r.stderr, called, args, storeFile, added };
   };
   return { dir, project, run };
 }
@@ -94,12 +111,17 @@ test('檔用 Windows 換行（CRLF）存：去掉行尾的 CR 再用', skipWin, 
   assert.equal(r.storeFile, data);
 });
 
-/** 拒絕的共同斷言：非零、npm 沒被叫到、說明要點名不啟動的理由，而且沒有在任何地方長出資料檔。 */
+/**
+ * 拒絕的共同斷言：非零、npm 沒被叫到、說明要點名不啟動的理由，而且本題的暫存資料夾
+ * （專案複本、假資料檔所在的資料夾都在裡面）跑完沒有多出任何檔或資料夾。
+ * 暫存資料夾以外的地方不在本題射程。
+ */
 function assertRefused(r, project, extra) {
   assert.equal(r.status, 1, r.out);
   assert.equal(r.called, false, '寫壞或找不到時要在 npm 之前停下');
   assert.match(r.out, /這次不啟動/);
   assert.equal(existsSync(join(project, 'data')), false, '不可在專案裡長出 data 資料夾');
+  assert.deepEqual(r.added, [], '拒絕時暫存資料夾裡不可多出任何檔或資料夾');
   if (extra) extra();
 }
 
@@ -162,12 +184,4 @@ test('.store-file.local 讀不到：算有、拒絕啟動', { skip: process.plat
   chmodSync(f, 0o000);
   // 收尾的整夾刪除不需要讀權限，所以不必先改回權限。
   assertRefused(run(), project);
-});
-
-test('拒絕時專案資料夾裡沒有多出任何檔', skipWin, (t) => {
-  const { dir, project, run } = makeEntry(t);
-  writeFileSync(join(project, '.store-file.local'), join(dir, 'missing.db') + '\n');
-  const before = readdirSync(project).sort();
-  assertRefused(run(), project);
-  assert.deepEqual(readdirSync(project).sort(), before);
 });
