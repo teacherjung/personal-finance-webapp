@@ -792,7 +792,7 @@
    },
    {
     "id": "B（相依套件）",
-    "action": "先裝再重啟：桌面捷徑「重啟理財網頁.command」（住桌面、不在 repo）pull 到動 package*.json 的版本時會自動 npm install；走 repo 裡的 start.command（不 pull、只在沒有 node_modules 時裝）或主目錄已是最新版（沒有 pull 可做）就要在主目錄手動 npm install；裝完不可以停在這裡，接著照做：擁有者 重啟 App、以實際操作走完最核心的一條流程（PR 說明「怎麼驗收」那三句）；HOSTED 等 Render 重新部署後在線上走同一條。"
+    "action": "先裝再重啟：桌面的同步重啟捷徑（住桌面、不在 repo）pull 到動 package*.json 的版本時會自動 npm install；走 repo 裡的 start.command（不 pull、只在沒有 node_modules 時裝）或主目錄已是最新版（沒有 pull 可做）就要在主目錄手動 npm install；裝完不可以停在這裡，接著照做：擁有者 重啟 App、以實際操作走完最核心的一條流程（PR 說明「怎麼驗收」那三句）；HOSTED 等 Render 重新部署後在線上走同一條。"
    },
    {
     "id": "C（要重啟＋走核心流程）",
@@ -1146,6 +1146,7 @@
     "data/store.manual-backup-*.json",
     "data/*backup*",
     "*.bak",
+    "/.store-file.local",
     ".claude/settings.local.json",
     "node_modules",
     "/.codex-reviews/",
