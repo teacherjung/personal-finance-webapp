@@ -6,7 +6,7 @@
 
 一束以可追溯的目的與完成條件計算，重複記載只算一次；GS-F04 依未交付入口拆分。52 包含候選與未驗責任，不能稱為 52 個已證缺陷或 52 支已准開工的 PR。**功能候選清單的 124 列是不同集合，不與此處相加。**
 
-#747 繼續封存，#737 保持關閉與原稿保全；手機、HOSTED、Gemini／Argon、掃描及他線停止安排保持，不因本表恢復。真帳本／憑證、交易與資金工具、受限私有原件及原圖／完整 Console 的用途授權，依共同入口與既有個案界線辦理。技術裁示交實際 GPT-6.1 Sol／xhigh；未完成的正式審查、本人保留事項與合併／驗收條件不因整理清單解除。
+#747 繼續封存，#737 保持關閉與原稿保全；手機、HOSTED、Gemini／Argon、掃描及他線停止安排保持，不因本表恢復。真帳本／憑證、交易與資金工具、受限私有原件及原圖／完整 Console 的用途授權，依共同入口與既有個案界線辦理。技術裁示交實際 GPT-6.1 Sol／xhigh（11/04 快照；之後的一般裁示人選依 `settings.json` 的 rulingAssignments）；未完成的正式審查、本人保留事項與合併／驗收條件不因整理清單解除。
 
 ## 優先工作（2；含待交付）
 
@@ -82,7 +82,25 @@
 
 - **FIN-033｜UI7 與整體原生驗收未驗部分**。位置：docs/ui-acceptance-matrix.md。保留原生選單、跨瀏覽器、列印及手機未驗；#694 個案與有限樣本不能推為全 UI7 完成。手機仍停，其他原生操作需有效授權與可核證據。 來源：[交接原7][p]；[#695][pr695]；[既有階段證據][stage]。
 
-- **FIN-052｜本機加密備份／異地保存的架構與同意前提**。位置：PROJECT.md 的後端前提清單、docs/system-optimization-plan.md 的本機滾動備份段。靜態加密／異地保存屬未定架構；iCloud／外接碟自動備份維持暫緩，須先有「加密備份格式＋明確使用者同意」。待具體架構經技術裁示及本人明確同意後，才評估對應實作與驗證。本項補回既有前提，不新增施工授權；現有 LOCAL 明文取捨不列為缺陷，不承諾改資料庫加密，也不新增服務。 來源：[共同保存前提][backup-project]；[加密格式與同意前提][backup-plan]。
+- **FIN-052｜本機加密備份／異地保存的架構與同意前提**。位置：PROJECT.md 的後端前提清單、docs/system-optimization-plan.md 的本機滾動備份段。靜態加密／異地保存屬未定架構；iCloud／外接碟自動備份維持暫緩，須先有「加密備份格式＋明確使用者同意」。待具體架構經技術裁示及本人明確同意後，才評估對應實作與驗證。本項補回既有前提，不新增施工授權；現有 LOCAL 明文取捨不列為缺陷，不承諾改資料庫加密，也不新增服務。 來源：[共同保存前提][backup-project]；[加密格式與同意前提][backup-plan]。**12/06 補記**：一次性的手動複本不屬 App 的自動備份功能，不改變本項的架構與同意前提，也不解除暫緩。
+
+## 12/03 盤查新增（7；FIN-053〜057 依 Fable 裁示排序）
+
+本人 12/03 看完 Claude 的唯讀盤查，選「交給你指定的技術代裁排優先順序、記進待辦。等第 752、753 兩支合併後再開工」，12/06 說「好，開始 ③」。FIN-053〜057 依下列順序施工（[Fable 裁示][r754-order]）；標「本人保留」的依共同入口只由本人裁，不交一般代裁。下列數字是 12/06 在本機量到的。
+
+- **FIN-053｜真實資料搬出主目錄後，文件、啟動檔與「不准讀」的範圍對齊**。位置：docs/project-collaboration.md 的工作樹表、「順帶補強鐵則 1」段、「審查」節的複審者不讀真實資料那一點、「主目錄禁區（隱私線）」那一點；AGENTS.md 鐵則 1；start.command。啟動器可以用 `STORE_FILE` 把真實資料指到倉庫外；上述文字仍只點名主目錄 `data/` 底下的檔，start.command 也沒有設 `STORE_FILE`，在主目錄雙擊它會開到示範帳本，還會在主目錄 `data/` 長出新的資料庫與備份檔。完成條件：文字改成現況；「不准讀」改成跟著 `STORE_FILE` 指到的資料夾走、主目錄禁區照舊（只收緊、不放寬；Fable 認為這可能屬本人保留的疑似破口，已另向本人通報）；依 [FIN-054 做法裁示][r754-054] 引進主目錄樹根的本機檔 `.store-file.local`（一行絕對路徑、不進版控：`.gitignore` 明列只比對樹根，連同 settings.json 的 ignoreLists、不准藏考題的允許清單與重產的 PROJECT-SETTINGS.md 同一支登記），start.command 讀它用 `STORE_FILE` 帶入、這個檔不存在時照現行行為；倉庫裡不寫真實資料的絕對路徑（公開倉庫）。settings.json 驗收動作寫的桌面捷徑名「重啟理財網頁.command」若與實際捷徑名不符，施工時跟本人核對後一併對齊。在本人機器建這個檔、改桌面捷徑讀它，交付時另問本人。 來源：[#754][pr754]。
+
+- **FIN-055｜fast-xml-parser 兩則安全通報（一則低度、一則中度）**。位置：package.json、package-lock.json、lib/ib.js。12/06 `npm audit --omit=dev` 列 [GHSA-474x-hrwr-fgx4][fxp-a] 與 [GHSA-7cfw-w2rf-f3jc][fxp-b]（前者低度、後者中度；npm 把這個套件整體標為中度）；現裝 5.10.1，npm 上最新 5.12.1。正式程式只有 lib/ib.js 用 `XMLParser` 的 `parse`，正式程式裡沒找到 `XMLValidator` 與 `stopNodes` 設定，取報表那條在解析前另有大小、列數、元素數上限；既有解析考題 test/ib-parser-money.test.js 也用到 `XMLParser` 與 `XMLValidator`；兩則通報是否觸及這個用法沒量。CI 的 audit 只擋 high 以上，所以雲端不會因此紅。完成條件：升版、鎖檔只動這個套件與它自己的相依、IB Flex 解析相關考題全過；合併後本機生效另行核收（比照 FIN-001）。 來源：[#754][pr754]。
+
+- **FIN-054｜資料檔不在時不要自動開示範帳本**。位置：lib/store.js 的 open、migrateIfNeeded 與「兩邊都改過」的衝突指引。資料檔不存在時，程式會自動建資料夾與空資料庫並灌入 `seed.json`（同路徑有舊 `store.json` 則改匯入它），不報錯；在主目錄沒設 `STORE_FILE` 就啟動，會在主目錄 `data/` 長出新的資料庫。衝突指引把路徑寫成 `data/` 底下（含刪檔指示），資料在倉庫外時會指錯地方。限制：預覽與送審重現的既有手續靠「`STORE_FILE` 指到新的空資料夾、從 seed 長出資料庫」，改法不能打壞它。做法已裁（[FIN-054 做法裁示][r754-054]）：樹根有 `.store-file.local`（FIN-053 引進）時，沒帶 `STORE_FILE` 就拒絕啟動、資料檔不在也拒絕、永不建新帳本；沒有這個檔的樹行為不變。落點：開始監聽前先檢查並退非零、`open()` 在這種樹不建資料夾不預留空檔、`migrateIfNeeded` 沒有設定列的兩條路（搬入 store.json、灌 seed）在這種樹改成拒絕；不開能關掉這道檢查的環境變數。對外訊息不帶絕對路徑（只印在本機終端）；衝突指引的路徑、②的重搬手續與「刪除」改成先成組另存。完成條件含本人實機驗收。 來源：[#754][pr754]。
+
+- **FIN-056｜待裁清單工具一次抓全部留言，網路不穩就整支失敗（套件檔）**。位置：tools/pending-rulings.js（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。這支是開工必跑的檢查，每次重抓整個專案的留言（12/06 跑完一次：415 支變更、4,217 則留言）；12/03 網路丟包時連兩次退 2。完成條件：套件端改成可增量或可重試並同步回來，丟包時能跑完；沒抓全仍要回非零並說明哪一段沒抓到（不能變成放寬開工檢查）。 來源：[#754][pr754]。
+
+- **FIN-057｜開工必讀份量與待辦入口精簡（方向屬本人保留）**。位置：AGENTS.md「開工前」、RULES.md（套件產物）、docs/contracts/shared-foundation.md、docs/project-collaboration.md；待辦入口＝PROJECT.md「待辦」與本檔。開工規定不分任務全文讀三份文件，12/06 版本以 Unicode 字元數（含空白與標點）量到 RULES.md 約 9,500、shared-foundation.md 約 5,800、project-collaboration.md 約 33,700，加上 AGENTS.md 約 14,400；待辦則有 PROJECT.md 的沿革段與本檔兩個入口。把「不分任務全文讀」改成依路由等於放寬開工必讀，方向先問本人；涉及 RULES.md 的部分走套件。 來源：[#754][pr754]。
+
+- **FIN-058｜整理用完的分支、工作樹與暫存審查樹（本人保留：刪除要本人點頭）**。位置：本機環境；盤點入口 `node tools/tidy-list.js`。12/06 列出：已合併或上游已刪的分支 5、沒人用的工作樹 5、暫存資料夾超過 1 天沒改的舊審查樹 253、stash 0。這支工具只列不刪，規定「要刪任何一樣，先列給擁有者看、他點頭再另外動手」。不碰主目錄與它的 node_modules。本人 12/07 選排進這一輪（[本人裁示][r754-owner]）：輪到時先列清單給本人看，點頭才動手。 來源：[#754][pr754]。
+
+- **FIN-059｜App 內建工具的連接器要不要登記成不碰錢（本人保留：改禁區清單）**。位置：settings.json 的 forbidden 清單與固定複本重裝手續。12/05 Claude 側固定複本補裝後，沒登記的連接器照預設拒絕（裁示者 2026-09-26）一律被擋，例如 App 的工作清單 `mcp__ccd_turn__update_plan`。登記會放寬清單，屬本人保留與 A5；不登記則維持被擋，錢的邊界不受影響。本人 12/07 選排進這一輪（[本人裁示][r754-owner]）：輪到時先列出要登記的工具名與用途給本人看，點頭才改清單（走 PR）。 來源：[#754][pr754]。
 
 ## 停線、封存或其他擁有線（17）
 
@@ -108,7 +126,7 @@
 
 - **FIN-044｜HOSTED 過期 storeRulesHash 覆寫**。位置：HOSTED 匯入／CAS 路徑。HOSTED 停線；原樣反例限 HOSTED，LOCAL 有限探針未重現。若有新的原樣 LOCAL 反例再窄裁，不藉同檔其他工作恢復 CAS 修補。 來源：[交接原8][p]；[#649][pr649]。
 
-- **FIN-045｜Claude 固定複本安裝與實機驗收**。位置：錢的機械層兩側安裝手續。由原擁有線依本人指示補安裝／實機驗收；Codex 那側通過不結清 Claude 未驗。不自行改全域設定、信任或安全接線。 來源：[交接原10][p]；[#692][pr692]。
+- **FIN-045｜Claude 固定複本安裝與實機驗收**。位置：錢的機械層兩側安裝手續。由原擁有線依本人指示補安裝／實機驗收；Codex 那側通過不結清 Claude 未驗。不自行改全域設定、信任或安全接線。 來源：[交接原10][p]；[#692][pr692]。**12/05 已做**：本人說「好，先補裝 ②」，Claude 在這台機器用 `node tools/guard-copy.js --claude` 從主幹 `d1744474` 補裝（自我試跑過），同一場叫無害測試鈕，拒絕理由含「在拒絕清單上」、沒有 pong。只量到這一台；連接器登記的後續見 FIN-059。
 
 - **FIN-046｜HOSTED 寫入版本衝突的使用者提示**。位置：前端寫入錯誤處理。HOSTED 復工時盤點實際寫入點再修；不提前改雲端。 來源：[交接原11][p]。
 
@@ -177,3 +195,9 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [config-array-package]: https://raw.githubusercontent.com/eslint/rewrite/main/packages/config-array/package.json
 [backup-project]: ../PROJECT.md
 [backup-plan]: system-optimization-plan.md
+[fxp-a]: https://github.com/advisories/GHSA-474x-hrwr-fgx4
+[fxp-b]: https://github.com/advisories/GHSA-7cfw-w2rf-f3jc
+[pr754]: https://github.com/teacherjung/personal-finance-webapp/pull/754
+[r754-order]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7460504967
+[r754-054]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7460737185
+[r754-owner]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7461130084
