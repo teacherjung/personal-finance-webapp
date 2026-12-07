@@ -6,7 +6,7 @@
 // docs/project-collaboration.md「Antigravity 掃描（本專案）」，不是考題。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -24,8 +24,10 @@ const EXPECTED_FLAGS = ['-p', '--model', '--effort', '--disable-slash-commands',
  * 為什麼不從字串裡用正規式抓 --settings：agy 碰到兩份 --settings 時採用最後一份（Codex #757 r1 實測），
  * 字串比對只看得到第一份；從殼展開後的 argv 核才是 agy 真正讀到的那一份。
  * 環境從零組（只給 PATH／HOME），假 agy 不呼叫任何 AI、不連網。
+ * prompt：提示檔內容；null＝不建提示檔。回傳殼的退出碼、假 agy 有沒有被叫起來，叫起來了才有 argv／cwd。
  */
-function runWithFakeAgy(command) {
+const DEFAULT_PROMPT = '假的掃描提示：第一行\n第二行含 \'單引號\' 與 "雙引號" 與 $HOME';
+function runWithFakeAgy(command, { prompt = DEFAULT_PROMPT } = {}) {
   const root = mkdtempSync(path.join(tmpdir(), 'agy-argv-'));
   try {
     const bin = path.join(root, 'bin');
@@ -35,19 +37,19 @@ function runWithFakeAgy(command) {
     const dump = path.join(root, 'dump.cjs');
     writeFileSync(dump, 'process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd() }));\n');
     const fake = path.join(bin, 'agy');
-    writeFileSync(fake, `#!/bin/sh\nexec '${process.execPath}' '${dump}' "$@"\n`);
+    const ranMarker = path.join(root, 'agy-ran');
+    writeFileSync(fake, `#!/bin/sh\necho ran >> '${ranMarker}'\nexec '${process.execPath}' '${dump}' "$@"\n`);
     chmodSync(fake, 0o755);
     const promptFile = path.join(root, 'prompt.md');
-    const prompt = '假的掃描提示：第一行\n第二行含 \'單引號\' 與 "雙引號" 與 $HOME';
-    writeFileSync(promptFile, prompt);
+    if (prompt !== null) writeFileSync(promptFile, prompt);
     const outFile = path.join(root, 'output.log');
     const tokens = { model: 'gemini-4-neon-xhigh', effort: 'xhigh', scanTree, promptFile, outFile, change: '1', project: 'owner/repo' };
     const filled = reviewLaunch.substitute(command, tokens, '考題用的掃描指令').text;
     const r = spawnSync('/bin/sh', ['-c', filled], { cwd: root, env: { PATH: `${bin}:/usr/bin:/bin`, HOME: root }, encoding: 'utf8' });
-    assert.equal(r.status, 0, `掃描指令在殼裡沒跑完：${r.stderr}`);
-    const seen = JSON.parse(readFileSync(outFile, 'utf8'));
+    const agyRan = existsSync(ranMarker);
+    const seen = agyRan ? JSON.parse(readFileSync(outFile, 'utf8')) : {};
     // scanTree＝填進樣板的原值（讀檔允許規則裡應該出現的就是它）；realTree＝解開符號連結後的實際位置，用來核工作目錄
-    return { ...seen, prompt, scanTree, realTree: realpathSync(scanTree) };
+    return { ...seen, status: r.status, stderr: r.stderr, agyRan, prompt, scanTree, realTree: realpathSync(scanTree) };
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -71,7 +73,12 @@ function parseAgyArgv(argv) {
 let cached;
 /** scanCommand 經殼展開後 agy 收到的 argv（整檔共用一次）。 */
 function agyCall() {
-  cached ||= runWithFakeAgy(row.scanCommand);
+  if (!cached) {
+    const r = runWithFakeAgy(row.scanCommand);
+    assert.equal(r.status, 0, `掃描指令在殼裡沒跑完：${r.stderr}`);
+    assert.ok(r.agyRan, '假 agy 要被叫起來');
+    cached = r;
+  }
   return cached;
 }
 
@@ -105,7 +112,7 @@ test('Antigravity 掃描座位：登記、來源字串與產生器解析', () =>
 
 test('Antigravity 掃描指令：只在掃描樹起、不帶自動核准、輸出整份寫進結果檔', () => {
   const cmd = row.scanCommand;
-  assert.ok(cmd.startsWith('cd {scanTree} && agy -p "$(cat {promptFile}; printf '), cmd);
+  assert.ok(cmd.startsWith('cd {scanTree} && prompt="$(cat {promptFile})" && [ -n "$prompt" ] && agy -p "$prompt$(printf '), cmd);
   assert.ok(cmd.includes('" --model {model} --effort {effort} '), cmd);
   assert.ok(cmd.endsWith(' --output-format text < /dev/null > {outFile}'), '結果檔只收最終回覆的純文字，--scan-post 才讀得到第一行標頭');
   assert.match(cmd, / --disable-slash-commands /u);
@@ -126,6 +133,16 @@ test('Antigravity 掃描指令經殼展開後：agy 在掃描樹起、旗標序�
   assert.deepEqual(values['--effort'], ['xhigh']);
   assert.deepEqual(values['--output-format'], ['text']);
   assert.match(values['--print-timeout'][0], /^\d+s$/u);
+});
+
+// 為什麼要先讀進變數再判空：座位說明接在提示後面，要是照舊寫成「$(cat 提示檔; printf 說明)」，提示檔讀不到時
+// cat 失敗、printf 照跑，agy 會只帶著座位說明開跑一整輪，到 --scan-post 才因沒有標頭被拒收（#761 掃描）。
+test('Antigravity 掃描指令：提示檔讀不到或是空的，殼在叫 agy 之前就停、退非零', () => {
+  for (const [label, prompt] of [['提示檔不存在', null], ['提示檔是空的', '']]) {
+    const r = runWithFakeAgy(row.scanCommand, { prompt });
+    assert.notEqual(r.status, 0, `${label}：掃描指令要退非零`);
+    assert.equal(r.agyRan, false, `${label}：假 agy 不該被叫起來`);
+  }
 });
 
 test('Antigravity 單次權限設定：預設模式、允許清單逐字釘住、關鍵拒絕都在', () => {
@@ -184,7 +201,7 @@ function seatNote() {
 // 為什麼要接說明：agy 沒有「沒列就回錯誤」的設定，print 模式碰到兩張清單都沒列的指令會整輪結束、回覆為空
 // （#760 兩次：模型用「指令 < 相對路徑」讀檔）；拒絕清單加 command(*) 會連允許的指令一起拒（2026-12-07 實測），
 // 只能靠說明讓模型不去碰清單外的指令。本題只守說明的內容跟允許清單一致，不證明模型照做。
-test('Antigravity 座位說明：列出的終端指令＝允許清單的指令（多列、漏列都轉紅），並要求讀檔用 cat 管線', () => {
+test('Antigravity 座位說明：列出的終端指令＝允許清單的指令（多列、漏列都轉紅），並要求讀檔用 cat 管線、只讀掃描樹、git 不加選項', () => {
   const note = seatNote();
   assert.match(note, /^（本座位的終端限制）/u);
   const m = note.match(/終端只准用這些指令：(.+?)；可以用管線串接/u);
@@ -197,6 +214,9 @@ test('Antigravity 座位說明：列出的終端指令＝允許清單的指令�
   assert.deepEqual([...listed].sort(), [...allowed].sort(), '說明列的指令要和允許清單的 command(…) 逐一相同：允許清單改了，說明要跟著改');
   assert.match(note, /「cat 檔案 \| 指令」/u);
   assert.match(note, /不要寫「指令 < 檔案」/u);
+  // 另兩種同樣會讓整輪結束的寫法（#761 掃描）：讀掃描樹外的檔（例如截斷訊息指的暫存檔）、git 子指令前面加選項
+  assert.match(note, /讀檔工具只能讀掃描樹裡的檔案/u);
+  assert.match(note, /git 子指令前面不要加任何選項/u);
 });
 
 test('Antigravity 正式複審樣板只印拒絕訊息、不啟動任何 AI', () => {
