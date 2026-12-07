@@ -139,10 +139,11 @@
 
 跨 PR 指示當下寫入（UTC；見[協作附則](docs/project-collaboration.md#本次分工更新)）。
 
+- **2026-12-07 UTC**：「掃描能不能改用antigravity 的gemini Neon Extra來掃描。」「B 現在改用 Antigravity」（Claude 轉述對話；留痕見協作附則）。
 - **2026-12-01 UTC**：「if you run out of codex usage could you switch to opus 5.5 with highest reasoning model.」（Gemini 轉述對話，無公開留言）。
 - **2026-11-30 UTC**：「照 Fable 5.2 做（選 a）」「常設代裁也從 Carbon 改回 Fable 5.2（最高推理）」（[7284845598](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-7284845598)）。
 - **2026-11-29 UTC**：「我現在Claude跟Codex都訂閱了，你能不能用Codex CLI複審、ClaudeCLI掃描。都用最高模型、最高推理」（[7257511571](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-7257511571)）。
-- **2026-11-16 UTC**：「全部裁示都交由Carbon High判斷。」（Gemini 轉述對話）；留痕選 b、a（一般裁示交 Carbon High，錢與禁區及本人保留除外，[6919205441](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-6919205441)、[6919206199](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-6919206199)）。
+- **2026-11-16 UTC**：「全部裁示都交由Carbon High判斷。」（Gemini 轉述對話）；留痕選 b、a（錢與禁區及本人保留除外；11-30 改回 Fable；兩則留痕連結見協作附則）。
 - **2026-11-14 UTC**：「能不能全部請你推進，審查請你用別的Session幫你，掃描還是交給Grok。」（[6878641993](https://github.com/teacherjung/ai-collab-kit/pull/136#issuecomment-6878641993)）。
 - **理財優化續作｜2026-10-24 UTC**（Codex 轉錄）：「接下來的優化你就一個接着一個做，不用解釋給我聽了。有問題直接請Sol 6.1 極高代替我裁示。所有任務都由你實做，然後 Grok 複審。暫時不要掃描。」
 - **2026-10-21 UTC**：「本輪正式複審改用 Gemini（建議）」（[6308077455](https://github.com/teacherjung/personal-finance-webapp/pull/730#issuecomment-6308077455)）。
