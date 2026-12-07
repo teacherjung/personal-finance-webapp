@@ -90,7 +90,7 @@
 
 - **FIN-053｜真實資料搬出主目錄後，文件、啟動檔與「不准讀」的範圍對齊**。位置：docs/project-collaboration.md 的工作樹表、「順帶補強鐵則 1」段、「審查」節的複審者不讀真實資料那一點、「主目錄禁區（隱私線）」那一點；AGENTS.md 鐵則 1；start.command。啟動器可以用 `STORE_FILE` 把真實資料指到倉庫外；上述文字仍只點名主目錄 `data/` 底下的檔，start.command 也沒有設 `STORE_FILE`，在主目錄雙擊它會開到示範帳本，還會在主目錄 `data/` 長出新的資料庫與備份檔。完成條件：文字改成現況；「不准讀」改成跟著 `STORE_FILE` 指到的資料夾走、主目錄禁區照舊（只收緊、不放寬；Fable 認為這可能屬本人保留的疑似破口，已另向本人通報）；依 [FIN-054 做法裁示][r754-054] 引進主目錄樹根的本機檔 `.store-file.local`（一行絕對路徑、不進版控：`.gitignore` 明列只比對樹根，連同 settings.json 的 ignoreLists、不准藏考題的允許清單與重產的 PROJECT-SETTINGS.md 同一支登記），start.command 讀它用 `STORE_FILE` 帶入、這個檔不存在時照現行行為；倉庫裡不寫真實資料的絕對路徑（公開倉庫）。settings.json 驗收動作寫的桌面捷徑名「重啟理財網頁.command」若與實際捷徑名不符，施工時跟本人核對後一併對齊。在本人機器建這個檔、改桌面捷徑讀它，交付時另問本人。**12/07 施工**：[#755][pr755] 做文件、忽略登記、start.command 與考題；剩在本人機器主目錄建 `.store-file.local`、把桌面捷徑改成讀它（交付時問本人）。 來源：[#754][pr754]。
 
-- **FIN-055｜fast-xml-parser 兩則安全通報（一則低度、一則中度）**。位置：package.json、package-lock.json、lib/ib.js。12/06 `npm audit --omit=dev` 列 [GHSA-474x-hrwr-fgx4][fxp-a] 與 [GHSA-7cfw-w2rf-f3jc][fxp-b]（前者低度、後者中度；npm 把這個套件整體標為中度）；現裝 5.10.1，npm 上最新 5.12.1。正式程式只有 lib/ib.js 用 `XMLParser` 的 `parse`，正式程式裡沒找到 `XMLValidator` 與 `stopNodes` 設定，取報表那條在解析前另有大小、列數、元素數上限；既有解析考題 test/ib-parser-money.test.js 也用到 `XMLParser` 與 `XMLValidator`；兩則通報是否觸及這個用法沒量。CI 的 audit 只擋 high 以上，所以雲端不會因此紅。完成條件：升版、鎖檔只動這個套件與它自己的相依、IB Flex 解析相關考題全過；合併後本機生效另行核收（比照 FIN-001）。 來源：[#754][pr754]。
+- **FIN-055｜fast-xml-parser 兩則安全通報（一則低度、一則中度）**。位置：package.json、package-lock.json、lib/ib.js。12/06 `npm audit --omit=dev` 列 [GHSA-474x-hrwr-fgx4][fxp-a] 與 [GHSA-7cfw-w2rf-f3jc][fxp-b]（前者低度、後者中度；npm 把這個套件整體標為中度）；現裝 5.10.1，npm 上最新 5.12.1。正式程式只有 lib/ib.js 用 `XMLParser` 的 `parse`，正式程式裡沒找到 `XMLValidator` 與 `stopNodes` 設定，取報表那條在解析前另有大小、列數、元素數上限；既有解析考題 test/ib-parser-money.test.js 也用到 `XMLParser` 與 `XMLValidator`；兩則通報是否觸及這個用法沒量。CI 的 audit 只擋 high 以上，所以雲端不會因此紅。完成條件：升版、鎖檔只動這個套件與它自己的相依、IB Flex 解析相關考題全過；合併後本機生效另行核收（比照 FIN-001）。**12/07 施工**：[#756][pr756] 升到 5.12.1、鎖檔只動它與五個相依，補一題餵真 XML 走解析器的考題（test/ib-parser-money.test.js 題名含「真 XML 經解析器」）；剩合併後的本機生效（桌面捷徑 pull 到動 package*.json 的版本時重裝，比照 FIN-001 核收）。 來源：[#754][pr754]。
 
 - **FIN-054｜資料檔不在時不要自動開示範帳本**。位置：lib/store.js 的 open、migrateIfNeeded 與「兩邊都改過」的衝突指引。資料檔不存在時，程式會自動建資料夾與空資料庫並灌入 `seed.json`（同路徑有舊 `store.json` 則改匯入它），不報錯；在主目錄沒設 `STORE_FILE` 就啟動，會在主目錄 `data/` 長出新的資料庫。衝突指引把路徑寫成 `data/` 底下（含刪檔指示），資料在倉庫外時會指錯地方。限制：預覽與送審重現的既有手續靠「`STORE_FILE` 指到新的空資料夾、從 seed 長出資料庫」，改法不能打壞它。做法已裁（[FIN-054 做法裁示][r754-054]）：樹根有 `.store-file.local`（FIN-053 引進）時，沒帶 `STORE_FILE` 就拒絕啟動、資料檔不在也拒絕、永不建新帳本；沒有這個檔的樹行為不變。落點：開始監聽前先檢查並退非零、`open()` 在這種樹不建資料夾不預留空檔、`migrateIfNeeded` 沒有設定列的兩條路（搬入 store.json、灌 seed）在這種樹改成拒絕；不開能關掉這道檢查的環境變數。對外訊息不帶絕對路徑（只印在本機終端）；衝突指引的路徑、②的重搬手續與「刪除」改成先成組另存。完成條件含本人實機驗收。 來源：[#754][pr754]。
 
@@ -219,6 +219,7 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [fxp-b]: https://github.com/advisories/GHSA-7cfw-w2rf-f3jc
 [pr754]: https://github.com/teacherjung/personal-finance-webapp/pull/754
 [pr755]: https://github.com/teacherjung/personal-finance-webapp/pull/755
+[pr756]: https://github.com/teacherjung/personal-finance-webapp/pull/756
 [r755-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7477189789
 [r755-g3]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7477493318
 [r757-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/757#issuecomment-7475501379
