@@ -140,12 +140,12 @@ test('Antigravity 單次權限設定：預設模式、允許清單逐字釘住�
 
   // 允許清單逐字釘住：加寬一條就要改這裡，審查才看得到。
   // 不放 sed／awk／find／sort／uniq／rg：它們能在程式內部寫檔或執行別的程式，不經殼的導向檢查。
+  // 也不放 node（含 node --test：--import 能直接跑一段程式）與 git grep（-O 會起外部程式）：#757 掃描指出、改成拒絕。
   // 讀檔只准本場的掃描樹：樣板寫 {scanTree}，正式產生器填進來的是本場那棵樹的路徑。
   assert.deepEqual(s.permissions.allow, [
     `read_file(${agyCall().scanTree})`,
     'command(git diff)', 'command(git log)', 'command(git show)', 'command(git status)',
-    'command(git ls-files)', 'command(git grep)', 'command(git blame)', 'command(git rev-parse)',
-    'command(node --test)',
+    'command(git ls-files)', 'command(git blame)', 'command(git rev-parse)',
     'command(cat)', 'command(head)', 'command(tail)', 'command(wc)', 'command(ls)', 'command(grep)',
     'command(cut)', 'command(tr)', 'command(diff)', 'command(stat)', 'command(file)',
     'command(echo)', 'command(pwd)', 'command(cd)',
@@ -158,6 +158,8 @@ test('Antigravity 單次權限設定：預設模式、允許清單逐字釘住�
     // 本機 agy 存有整機共用的允許規則（git worktree、/usr/bin/git switch、git -C …），單次設定只能用拒絕蓋掉
     'command(git worktree)', 'command(git switch)', 'command(/usr/bin/git switch)', 'command(git -C)',
     'command(git checkout)', 'command(git commit)', 'command(git push)',
+    // node 整族與 git grep 不放行（理由見上方允許清單的註解）；列進拒絕，模型收到錯誤後才會繼續掃
+    'command(node)', 'command(git grep)',
     // 2026-12-07 試跑時模型自己用過 node -e；列進拒絕是讓它收到錯誤後繼續掃，
     // 不列的話 print 模式碰到沒登記的動作會整輪結束、回覆為空
     'command(node -e)', 'command(node --eval)', 'command(python3)', 'command(sed)', 'command(find)',
