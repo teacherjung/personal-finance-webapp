@@ -182,11 +182,11 @@
 - **守不到的**：
   1. 網路搜尋（`search_web`）在 12-07 實測的版本不經權限檢查，實測拒絕規則擋不住；送出的對象和模型同屬 Google。不搜尋只靠掃描提示（提示要求不抓外部網址）。
   2. 允許的指令（`cat`、`grep` 等）可以讀掃描樹以外的路徑；`git diff`／`log`／`show` 的 `--output` 選項可以寫檔。兩者都和 Claude 掃描的 Read 與 git 指令同一級；不讀真實資料、不改檔靠提示與 `--scan-post` 的樹乾淨檢查。
-  3. 本機 agy 存著先前場次留下的整機允許規則（例如讀寫倉庫外的進度摘要）。單次設定只用拒絕蓋掉會改樹的幾條，其餘仍生效；要不要清掉由本人決定（那是本人帳號的設定）。
+  3. 本機 agy 存著先前場次留下的整機允許規則（例如讀寫倉庫外的進度摘要）。單次設定只用拒絕蓋掉會改樹的幾條，其餘仍生效；本人 2026-12-07 決定留著（[⚖️ 留痕](https://github.com/teacherjung/personal-finance-webapp/pull/757#issuecomment-7476552316)）。
   4. `--output-format text` 不回報實跑模型；試跑時用 stream-json 核到 `init.model` 是 `gemini-4-neon-xhigh`，正式各場不另核。
   5. 沒採用 agy 的終端沙盒（`enableTerminalSandbox`）：實測它擋網路，但預設允許讀、也允許寫工作區以外，要逐一列路徑才擋得住，而那些路徑不能寫進公開倉庫。
   6. 座位體檢（套件的 `tools/preflight.js`）只看 reviewers 各列的 `command`、不看 `scanCommand`：Antigravity 列會顯示「執行檔 node 就緒」、試點火必紅，量不到 agy 有沒有裝好。Antigravity 起不起得來，以實際掃描為準。
-- **錢的邊界**：agy 不經本專案的錢攔截器（攔截器掛在 Claude／Codex 自己的設定上；agy 不讀那些設定是推論，沒實測），本座位靠單次設定的 `mcp(*)` 拒絕所有連接器。2026-12-07 `agy mcp list` 沒有連接器，所以這條拒絕在本座位的模式下擋不擋得住連接器沒有實測（沒有連接器可以試）。重核條件：agy 新增任何連接器或外掛、或要把 agy 用在掃描以外的座位，先依 AGENTS.md 錢的邊界第 4 條停手通報 William。要把本段補進錢的機械層手續（docs/money-guard-operations.md），須本人點頭（A5）。
+- **錢的邊界**：agy 不經本專案的錢攔截器（攔截器掛在 Claude／Codex 自己的設定上；agy 不讀那些設定是推論，沒實測），本座位靠單次設定的 `mcp(*)` 拒絕所有連接器。2026-12-07 `agy mcp list` 沒有連接器，所以這條拒絕在本座位的模式下擋不擋得住連接器沒有實測（沒有連接器可以試）。重核條件：agy 新增任何連接器或外掛、或要把 agy 用在掃描以外的座位，先依 AGENTS.md 錢的邊界第 4 條停手通報 William。錢的機械層手續（docs/money-guard-operations.md）的「Antigravity 補註」摘要本段與錢有關的部分，並指回本段。
 
 ### Grok（本專案）
 
