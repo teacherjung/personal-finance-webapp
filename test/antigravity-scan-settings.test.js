@@ -105,7 +105,8 @@ test('Antigravity 掃描座位：登記、來源字串與產生器解析', () =>
 
 test('Antigravity 掃描指令：只在掃描樹起、不帶自動核准、輸出整份寫進結果檔', () => {
   const cmd = row.scanCommand;
-  assert.ok(cmd.startsWith('cd {scanTree} && agy -p "$(cat {promptFile})" --model {model} --effort {effort} '), cmd);
+  assert.ok(cmd.startsWith('cd {scanTree} && agy -p "$(cat {promptFile}; printf '), cmd);
+  assert.ok(cmd.includes('" --model {model} --effort {effort} '), cmd);
   assert.ok(cmd.endsWith(' --output-format text < /dev/null > {outFile}'), '結果檔只收最終回覆的純文字，--scan-post 才讀得到第一行標頭');
   assert.match(cmd, / --disable-slash-commands /u);
   assert.match(cmd, / --print-timeout \d+s /u);
@@ -119,7 +120,8 @@ test('Antigravity 掃描指令經殼展開後：agy 在掃描樹起、旗標序�
   assert.deepEqual(flags, EXPECTED_FLAGS);
   // 假 agy 回報的工作目錄已是解開連結後的路徑；暫存資料夾此時已刪，不能再 realpath
   assert.equal(call.cwd, call.realTree, 'agy 要在掃描樹裡起');
-  assert.deepEqual(values['-p'], [call.prompt], '提示要整份原樣送進 -p，不被殼拆開或展開');
+  assert.equal(values['-p'].length, 1);
+  assert.ok(values['-p'][0].startsWith(call.prompt + '\n\n'), '提示要整份原樣送進 -p，不被殼拆開或展開；座位說明只能接在提示後面');
   assert.deepEqual(values['--model'], ['gemini-4-neon-xhigh']);
   assert.deepEqual(values['--effort'], ['xhigh']);
   assert.deepEqual(values['--output-format'], ['text']);
@@ -171,6 +173,30 @@ test('Antigravity 單次權限設定：預設模式、允許清單逐字釘住�
   ]) assert.ok(deny.has(must), `拒絕清單缺 ${must}`);
   // 拒絕勝過允許：兩張清單重疊的那一條等於沒允許，代表清單寫錯了
   for (const a of s.permissions.allow) assert.ok(!deny.has(a), `${a} 同時在允許與拒絕清單`);
+});
+
+/** 接在提示後面的座位說明（提示原文與它之間隔一個空行）。 */
+function seatNote() {
+  const call = agyCall();
+  return parseAgyArgv(call.argv).values['-p'][0].slice(call.prompt.length + 2);
+}
+
+// 為什麼要接說明：agy 沒有「沒列就回錯誤」的設定，print 模式碰到兩張清單都沒列的指令會整輪結束、回覆為空
+// （#760 兩次：模型用「指令 < 相對路徑」讀檔）；拒絕清單加 command(*) 會連允許的指令一起拒（2026-12-07 實測），
+// 只能靠說明讓模型不去碰清單外的指令。本題只守說明的內容跟允許清單一致，不證明模型照做。
+test('Antigravity 座位說明：列出的終端指令＝允許清單的指令（多列、漏列都轉紅），並要求讀檔用 cat 管線', () => {
+  const note = seatNote();
+  assert.match(note, /^（本座位的終端限制）/u);
+  const m = note.match(/終端只准用這些指令：(.+?)；可以用管線串接/u);
+  assert.ok(m, '座位說明要有「終端只准用這些指令：…；可以用管線串接」這一句');
+  const listed = m[1].split(/、|，以及 /u);
+  const allowed = agySettings().permissions.allow.flatMap((a) => {
+    const c = a.match(/^command\((.+)\)$/u);
+    return c ? [c[1]] : [];
+  });
+  assert.deepEqual([...listed].sort(), [...allowed].sort(), '說明列的指令要和允許清單的 command(…) 逐一相同：允許清單改了，說明要跟著改');
+  assert.match(note, /「cat 檔案 \| 指令」/u);
+  assert.match(note, /不要寫「指令 < 檔案」/u);
 });
 
 test('Antigravity 正式複審樣板只印拒絕訊息、不啟動任何 AI', () => {
