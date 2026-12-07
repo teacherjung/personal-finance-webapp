@@ -102,9 +102,9 @@
 
 - **FIN-059｜App 內建工具的連接器要不要登記成不碰錢（本人保留：改禁區清單）**。位置：settings.json 的 forbidden 清單與固定複本重裝手續。12/05 Claude 側固定複本補裝後，沒登記的連接器照預設拒絕（裁示者 2026-09-26）一律被擋，例如 App 的工作清單 `mcp__ccd_turn__update_plan`。登記會放寬清單，屬本人保留與 A5；不登記則維持被擋，錢的邊界不受影響。本人 12/07 選排進這一輪（[本人裁示][r754-owner]）：輪到時先列出要登記的工具名與用途給本人看，點頭才改清單（走 PR）。 來源：[#754][pr754]。
 
-## 12/07 掃描與施工新增（8）
+## 12/07 掃描與施工新增（9）
 
-#755、#756、#757 的複審後掃與 #755 掃描人選的查核留下的。都不急、各自另開一支做；FIN-063、FIN-067 是套件檔。
+#755〜#757、#759 的複審後掃與 #755 掃描人選的查核留下的。都不急、各自另開一支做；FIN-063、FIN-067 是套件檔。
 
 - **FIN-060｜start.command 把 STORE_FILE 只帶給 npm start**。位置：start.command 讀 `.store-file.local` 那一段之後的 `export STORE_FILE`。現在驗完就匯出，缺 `node_modules` 時觸發的 `npm install`（含相依套件的安裝腳本）與開瀏覽器的子行程都會收到指向倉庫外真實資料的路徑。不影響開到哪一本帳本。完成條件：驗證仍在安裝之前、拒絕時仍不跑安裝；路徑只在 `npm start` 那一行帶進去；考題斷言安裝那次收不到 `STORE_FILE`。 來源：[#755 掃描第 2 條][r755-scan]、[對帳][r755-g3]。
 
@@ -121,6 +121,8 @@
 - **FIN-066｜IB 回應的查詢碼被讀成數字**。位置：lib/ib.js 的 `XMLParser` 設定、`sendRequest` 取 `ReferenceCode` 那一行。`<FlexStatementResponse>` 裡的標籤文字會被解析器轉成數字：12/07 在 5.10.1 與 5.12.1 都量到 `<ReferenceCode>0123</ReferenceCode>` 讀成 `123`，而這個值直接拿去組取報表的網址（同檔的 `ErrorCode` 已因同一原因先轉字串再比對）。IBKR 實際會不會發帶前導零的查詢碼沒查。完成條件：這幾個欄位保持原字串，考題用帶前導零的查詢碼經 `fetchFlex` 斷言送出的網址。 來源：[#756 掃描第 3 條][r756-scan]、[對帳][r756-g3]。
 
 - **FIN-067｜升級相依的變更，複審樹與掃描樹用的是舊版相依（套件檔）**。位置：tools/review-launch.js 備樹時複製 `node_modules` 那一段（套件檔：依 RULES D5 先在協作套件改）。備樹複製的是發射端現有的 `node_modules`，不是照受審版本的鎖檔安裝；動到 package.json、package-lock.json 的變更，複審者跑的考題與掃描者讀的原始碼都是舊版（#756 的掃描回報它讀到 5.10.1）。新版的實跑證據只剩實作者的樹外安裝與雲端工作。完成條件：鎖檔和發射端不同時，照受審版本的鎖檔另裝一份（不跑安裝腳本），或至少在提示與結論標明相依是舊版。 來源：[#756 對帳][r756-g3]。
+
+- **FIN-068｜有本機檔時，帳本探測用讀寫連線開外來的 SQLite 檔**。位置：lib/store.js 的 `open()` 帳本探測。有 `.store-file.local` 時，資料檔先以 `mode=rw` 開、再核是不是這個網頁的帳本；`STORE_FILE` 若指到別的 SQLite 檔、而它帶著沒收尾的 `-journal` 或 `-wal`，開檔與關閉時 SQLite 的復原或 checkpoint 會改到那個檔的位元組。考題裡不是帳本的夾具都是乾淨關閉的，沒測到這個邊界。完成條件：探測改用唯讀連線（唯讀遇到熱日誌時的錯誤要分清楚），考題用帶熱日誌的夾具斷言位元組不變。 來源：[#759 掃描第 2 條][r759-scan]。
 
 ## 停線、封存或其他擁有線（17）
 
@@ -228,6 +230,7 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [r755-scanner]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7462229479
 [r756-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/756#issuecomment-7481576352
 [r756-g3]: https://github.com/teacherjung/personal-finance-webapp/pull/756#issuecomment-7482042650
+[r759-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/759#issuecomment-7484137052
 [r754-order]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7460504967
 [r754-054]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7460737185
 [r754-owner]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7461130084
