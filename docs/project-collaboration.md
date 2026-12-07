@@ -102,6 +102,7 @@
 | William | 產品決定、需求優先序、畫面驗收、合併前的兩種例外（叫停、改到禁區清單的 PR 點頭，RULES A5）；**審查回饋的例外**（清單刻意不複述在這裡——見「審查回饋處置」） | 不需判斷程式實作細節；**一般的審查回饋修不修不必問他**（2026-08-14 起由**實作者**判斷；⚠️ 2026-09-10 對稱化前這裡寫死 Claude） |
 | Grok | 教學線「外部記者」三職：腳本查核／選題雷達／就地解釋文案讀者測試；程式線＝**唯讀顧問（個案）**及**依「本次分工更新」／PR 指定之正式複審**；操作與界線見下方「Grok（本專案）」 | 正式程式實作、轉正式與合併；不進任何 repo 樹，採隔離材料制；X 輿情不得用於投資決策線 |
 | Gemini | #730 依本人單輪授權做正式複審；2026-11-14 Codex 額度用盡期間依本人指示承接套件同步與清理實作（見下方「本次分工更新」）；原生複審與條件式掃描接法見下方專節 | 不讀真實資料或憑證；未經本人指定不做產品實作、提交或合併；歷史 GN 接線不因本輪恢復 |
+| Antigravity | 2026-12-07 起依本人指示擔任 Claude 實作支的複審後掃（`--scanner Antigravity`）；接法與守不到的範圍見下方「Antigravity 掃描（本專案）」 | 正式複審、實作、提交與合併；不讀真實資料或憑證（靠提示，機器擋不全，見專節） |
 | 工讀生×2（教學線，人類；2026-08-17 入列） | 教學影片的**製作與營運**：詞彙短片量產線（圖卡／配音合成／剪輯／品檢／YouTube 上架／頻道數據）＋EPxx 正片線的剪輯與上架＋生產看板（Notion 財金詞彙庫）維護（完整邊界與治理＝教學影片 repo（`../teaching-videos/`，GitHub `teacherjung/teaching-videos`） 的 `AGENTS.md`「治理」節，此處不重抄——**該線 2026-08-25 已分家獨立，規矩層不在本 repo**） | 一切程式實作、正式複審與合併；**不進 repo、無 GitHub 權限**（**與本 repo 的接點一律經 `docs/learning-hub-contract.md`**——它涵蓋 EPxx 與詞彙短片兩條產線，不只詞彙牆 metadata；2026-08-25 分家後這句原本仍寫舊的窄射程，`Grok 掃 #3` 抓到）；不接觸真實財務資料（`data/store.db`）與券商帳號憑證；語音合成與分身生成有閘（判準全文＝該檔「治理」節，**此處刻意不重抄**——重抄過一次就漂成較鬆的一份，`Codex #487 r2 High②`）；分身素材僅 EPxx |
 | CI | 型別、格式、考題的自動守門 | 不判斷產品是否好用、金額口徑是否符合使用者的意思 |
 
@@ -131,6 +132,7 @@
 
 ### 本次分工更新
 
+- **複審後掃改用 Antigravity｜2026-12-07 UTC**：本人在對話中問「掃描能不能改用antigravity 的gemini Neon Extra來掃描。」，看過選項後選「B 現在改用 Antigravity」（[❓](https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7473926458)、[⚖️ 留痕](https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7473929312)）。操作化：Claude 實作的支，複審後掃改由 `Antigravity`（Antigravity CLI `agy`，`gemini-4-neon-xhigh`／`xhigh`）擔任，經官方 `tools/review-launch.js --scan <編號> --scanner Antigravity --run`；`settings.json` 的預設 `scanner`（Claude CLI）不變，Codex 實作的支照舊。接法與守不到的範圍見下方「Antigravity 掃描（本專案）」。
 - **Codex 用量耗盡切換 Opus 5.5 最高推理複審｜2026-12-01 UTC**：本人於本工作線對話指示（對話原話，Gemini 轉述，無公開 PR 留言留痕）：「if you run out of codex usage could you switch to opus 5.5 with highest reasoning model.」。操作化：正式複審維持優先使用官方 `Codex` CLI；若 Codex 用量耗盡，直接切換為官方 `Claude Code CLI` 的 `claude-opus-5-5`（`--effort max`）接手正式複審，並依 G1 不重疊原則（若當支已由 Claude 複審則不再由 Claude 兼任掃描，且改任或停掃如實留痕）。
 - **常設一般代裁改回 Fable 5.2（最高推理）｜2026-11-30 UTC**：本人裁示：「照 Fable 5.2 做（選 a）」「常設代裁也從 Carbon 改回 Fable 5.2（最高推理）」（[留痕](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-7284845598)）。操作化：① 依 D5 先赴套件修補 `tools/preflight.js` 並合併（[套件 #137](https://github.com/teacherjung/ai-collab-kit/pull/137)）後，再透過 `kit-lock.js --sync --apply` 整批同步回本專案；② 於 `settings.json` `participants` 登記 `Fable`，並於 `rulingAssignments` 將 `Carbon` `default` 段結止於 `2026-11-30T16:32:54Z`、自同一時刻起啟用 `Fable`（`claude-fable-5-2`／`max`）接任 `default` 一般裁示代理（保留 William 與 Carbon 舊期歷史段且不回溯改配；錢與禁區 B1〜B3、A5 本人點頭、產品／畫面驗收、個資公開、放寬檢查與 G2 疑似破口仍由 William 本人裁定，貼 `❓` 時標頭下一行填 `裁示指派：owner-reserved`）。
 - **恢復官方 Codex CLI 複審與 Claude CLI 掃描｜2026-11-29〜30 UTC**：本人：「我現在Claude跟Codex都訂閱了，你能不能用Codex CLI複審、ClaudeCLI掃描。都用最高模型、最高推理」（[留痕](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-7257511571)），並於 2026-11-30 裁示「選項 a（建議預設）」（[留痕](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-7281665841)）從 #752 移除未啟用之備用 `agy` 沙盒腳本與相關安全文件補註。操作化：① `Codex` 正式複審由官方 `codex CLI`（`codex-cli 0.163.0`，ChatGPT 登入）啟動，實測 6.2 預覽模型對 ChatGPT 帳號回 `400 model_not_found`，目前最高可用模型與次一檔、最高非自動推理 `max`（`ultra` 為自動派助手模式，依 F11 不啟用）登記於 `settings.json`（由 `PROJECT-SETTINGS.md` 產出），命令以 `-o {outFile}` 寫出最終結論並保留既有本機錢攔截器固定複本；② `Claude` 複審與 `scanner` 復原為官方 `Claude Code CLI`（`2.1.300 (Claude Code)`，`claude -p`，模型與 `max` 推理同登記於 `settings.json`），掃描模式以 `--permission-mode dontAsk`、`--setting-sources user,project` 與唯讀白名單／禁寫黑名單限制並由外層 `--scan-post` 代貼；③ 既有真實資料、憑證與錢的邊界保持不變。
@@ -170,6 +172,20 @@
 - 舊固定 provider、launcher、CUA loader、部署與資格／隔離收據均不能作為繼續執行依據。不得換舊工作樹、資格用途、原生 CLI 或等待容量解決後自動續跑；恢復須有本人新的明確指示；原生掃描的新授權與限定接法依上節，舊網頁與 GN 方案不據此恢復。
 - 現行來源的正式網頁 scan 入口會核 scanner 登記，原生正式入口仍拒絕啟動；這不是全域關閉開關。舊固定副本讀取其自身設定，資格模式亦不由這項登記拒絕，因此協作者必須遵守上述授權撤銷，不能把歷史通過當成現行許可。
 - 保留來源、舊失敗與合成證據供稽核；不刪帳號、登入或憑證，不改全域權限。套件借用線亦不得依本專案舊 Gemini 入口續跑；需要變更其專案自有設定時由該線處理，沒有掃描者依 G3 記未執行。
+
+### Antigravity 掃描（本專案）
+
+- **範圍**：只做複審後掃（本人 2026-12-07 指示，見「本次分工更新」）。`settings.json` reviewers 的 `Antigravity` 列：`scanCommand` 是實際的掃描指令；`command`（正式複審樣板）刻意只印拒絕訊息並退 2——正式複審、實作、提交與合併都不在授權內。本人說的「Neon Extra」對應 `agy models` 清單裡 Neon 的最高推理檔 `gemini-4-neon-xhigh`（清單沒有叫 Extra 的檔）；它配 `--effort max` 會直接報錯退出，所以推理登記 `xhigh`。
+- **跑法**：當版第一次有效正式通過後，實作者或發審者在實作樹根跑 `node tools/review-launch.js --scan <編號> --scanner Antigravity --run`，放背景、整份輸出導進檔案，不接會截斷的管線；之後依 G3 對帳、`--scan-post` 代貼、`--scan-close` 收樹。agy 自己的時限是 55 分鐘（`--print-timeout 3300s`）。
+- **怎麼擋**（每場用單次 `--settings`，不寫進本機 agy 設定）：Default 模式（不用 Auto——Auto 會不經詢問讀工作區外的檔）；讀檔工具只允許掃描樹；終端只允許登記的唯讀指令，另把常見的改檔、執行任意程式、連網與讀憑證指令逐條列為拒絕；寫檔一律拒（`write_file(/)`）；連接器一律拒（`mcp(*)`）。兩張清單逐字釘在 `test/antigravity-scan-settings.test.js`；那支考題只守設定的形狀，不證明 agy 執行期照做。
+- **2026-12-07 本機實測**（agy 1.5.20；隔離資料夾＋金絲雀檔；多數用便宜的 `gemini-4-neon-low`）：讀掃描樹外的檔、寫檔、沒允許的指令、串接或管線裡夾一段沒允許的指令、把輸出導向檔案，都被拒，金絲雀沒有出現在輸出；本機整機殘留的允許規則（`git worktree`）被單次的拒絕規則蓋掉；要它開瀏覽器或讀網頁時，模型回報沒有這類工具、沒有發出呼叫（啟動時的工具清單裡有這些名字，實際有沒有被拿掉沒量；讀網頁依 agy changelog 預設要先問，print 模式等同拒絕）；交給子代理跑的指令同樣被拒。被拒絕清單擋下時，模型收到錯誤、繼續掃；碰到兩張清單都沒列的動作，print 模式會整輪結束、回覆為空（退出碼仍是 0），`--scan-post` 會因找不到標頭拒收——這時照 G3 記錄，再看被拒的是哪個動作，決定要不要改清單（改清單＝改設定，走 PR）。用官方範本填 #756 的掃描提示，在拋棄式工作樹以 Neon XHigh 試跑四次：前三次清單還沒定稿，碰到兩張清單都沒列的指令（`echo`、`node -e`）就整輪結束、回覆為空；用定稿的清單跑第四次，約 10 分鐘、79 步工具呼叫（2 步被拒後繼續），回覆第一行是掃描標頭、結尾「未貼」，工作樹沒有變動，stream-json 的 `init.model` 是 `gemini-4-neon-xhigh`。
+- **守不到的**：
+  1. 網路搜尋（`search_web`）在 agy 1.5.20 不經權限檢查，實測拒絕規則擋不住；送出的對象和模型同屬 Google。不搜尋只靠掃描提示（提示要求不抓外部網址）。
+  2. 允許的唯讀指令（`cat`、`grep` 等）可以讀掃描樹以外的路徑；`git diff`／`log`／`show` 的 `--output` 選項可以寫檔。兩者都和 Claude 掃描的 Read 與 git 指令同一級；不讀真實資料、不改檔靠提示與 `--scan-post` 的樹乾淨檢查。
+  3. 本機 agy 存著先前場次留下的整機允許規則（例如讀寫倉庫外的進度摘要）。單次設定只用拒絕蓋掉會改樹的幾條，其餘仍生效；要不要清掉由本人決定（那是本人帳號的設定）。
+  4. `--output-format text` 不回報實跑模型；試跑時用 stream-json 核到 `init.model` 是 `gemini-4-neon-xhigh`，正式各場不另核。
+  5. 沒採用 agy 的終端沙盒（`enableTerminalSandbox`）：實測它擋網路，但預設允許讀、也允許寫工作區以外，要逐一列路徑才擋得住，而那些路徑不能寫進公開倉庫。
+- **錢的邊界**：agy 不經本專案的錢攔截器，本座位靠 `mcp(*)` 拒絕所有連接器（見 docs/money-guard-operations.md 的 Antigravity 補註）。重核條件：agy 新增任何連接器或外掛、或要把 agy 用在掃描以外的座位，先依 AGENTS.md 錢的邊界第 4 條停手通報 William。
 
 ### Grok（本專案）
 

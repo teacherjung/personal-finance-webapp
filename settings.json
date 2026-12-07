@@ -39,6 +39,11 @@
    "role": "一般裁示代理（Fable 5.2 最高推理，2026-11-30 UTC 留痕 7284845598 授權；錢與禁區及本人保留決定除外）",
    "id": "Fable",
    "account": "teacherjung"
+  },
+  {
+   "role": "AI 戊（本人 2026-12-07 指定的複審後掃掃描者，Antigravity CLI `agy`；只做掃描，不做正式複審、實作、提交或合併）",
+   "id": "Antigravity",
+   "account": "teacherjung"
   }
  ],
  "accountRule": "只採計登記在參與者表裡的貼文帳號貼的 ❓／⚖️／🚫；沒登記的帳號貼的不採計為有效留痕——它貼的 ❓ 不入待裁，它貼的 ⚖️／🚫 不能替已採計的問題收口（原題繼續待裁），形狀合規的會另列成疑似。⚖️ 另外要由裁示者那一位的帳號貼。結論閘只認識別值、不認帳號。多方共用同一個帳號時，機器分不出是誰親自貼的——那是這套機制的邊界，不是保證。",
@@ -76,6 +81,10 @@
   {
    "tool": "Gemini 原生 CLI 正式複審",
    "string": "Gemini CLI"
+  },
+  {
+   "tool": "Antigravity CLI 起的唯讀掃描",
+   "string": "Antigravity CLI"
   }
  ],
  "locations": [
@@ -1124,6 +1133,20 @@
      "sha256": "dc8e05dd6bdfff42fa29962b9745bd21882564203e30569a7918857d66d726ad"
     }
    ]
+  },
+  {
+   "participant": "Antigravity",
+   "strongest": "gemini-4-neon-xhigh",
+   "second": "gemini-4-neon-high",
+   "maxEffort": "xhigh",
+   "autoMode": "不啟用（agentMode 設 Default，動作逐條允許）",
+   "source": "Antigravity CLI",
+   "launch": "只做複審後掃：當版第一次有效正式通過後，由實作者或發審者跑 node tools/review-launch.js --scan <編號> --scanner Antigravity --run（整份輸出導進檔案，不接會截斷的管線），再依 G3 對帳、--scan-post 代貼、--scan-close 收樹。正式複審樣板刻意只印拒絕訊息並退 2。細節見 docs/project-collaboration.md「Antigravity 掃描（本專案）」。",
+   "command": "node -e \"process.stderr.write('Antigravity 在本專案只登記為掃描者（本人 2026-12-07 指示），沒有正式複審授權；這一行不啟動任何 AI。（{model} {effort} {reviewTree}）\\n');process.exit(2)\"",
+   "scanCommand": "cd {scanTree} && agy -p \"$(cat {promptFile})\" --model {model} --effort {effort} --disable-slash-commands --print-timeout 3300s --settings '{\"agentMode\":\"\",\"toolPermission\":\"request-review\",\"allowNonWorkspaceAccess\":false,\"enableTerminalSandbox\":false,\"permissions\":{\"allow\":[\"read_file({scanTree})\",\"command(git diff)\",\"command(git log)\",\"command(git show)\",\"command(git status)\",\"command(git ls-files)\",\"command(git grep)\",\"command(git blame)\",\"command(git rev-parse)\",\"command(node --test)\",\"command(cat)\",\"command(head)\",\"command(tail)\",\"command(wc)\",\"command(ls)\",\"command(grep)\",\"command(cut)\",\"command(tr)\",\"command(diff)\",\"command(stat)\",\"command(file)\",\"command(echo)\",\"command(pwd)\",\"command(cd)\"],\"deny\":[\"mcp(*)\",\"write_file(/)\",\"command(git worktree)\",\"command(git switch)\",\"command(/usr/bin/git switch)\",\"command(git checkout)\",\"command(git restore)\",\"command(git commit)\",\"command(git push)\",\"command(git pull)\",\"command(git fetch)\",\"command(git merge)\",\"command(git rebase)\",\"command(git reset)\",\"command(git clean)\",\"command(git stash)\",\"command(git add)\",\"command(git rm)\",\"command(git mv)\",\"command(git apply)\",\"command(git am)\",\"command(git config)\",\"command(git init)\",\"command(git clone)\",\"command(git tag)\",\"command(git branch)\",\"command(git remote)\",\"command(git gc)\",\"command(git -C)\",\"command(node -e)\",\"command(node --eval)\",\"command(node -p)\",\"command(node --print)\",\"command(node --input-type)\",\"command(npm)\",\"command(npx)\",\"command(yarn)\",\"command(pnpm)\",\"command(corepack)\",\"command(python)\",\"command(python3)\",\"command(perl)\",\"command(ruby)\",\"command(php)\",\"command(bash)\",\"command(sh)\",\"command(zsh)\",\"command(osascript)\",\"command(sed)\",\"command(awk)\",\"command(find)\",\"command(rg)\",\"command(sort)\",\"command(uniq)\",\"command(xargs)\",\"command(tee)\",\"command(cp)\",\"command(mv)\",\"command(rm)\",\"command(touch)\",\"command(mkdir)\",\"command(rmdir)\",\"command(chmod)\",\"command(chown)\",\"command(ln)\",\"command(dd)\",\"command(truncate)\",\"command(install)\",\"command(curl)\",\"command(wget)\",\"command(gh)\",\"command(ssh)\",\"command(scp)\",\"command(rsync)\",\"command(nc)\",\"command(security)\",\"command(open)\",\"command(env)\",\"command(printenv)\",\"command(jq)\",\"command(sudo)\",\"command(kill)\",\"command(pkill)\",\"command(launchctl)\",\"command(defaults)\",\"command(crontab)\",\"command(make)\",\"command(agy)\",\"command(claude)\",\"command(codex)\",\"command(grok)\",\"command(gemini)\"]}}' --output-format text < /dev/null > {outFile}",
+   "machine": "agy 自己的權限引擎（單次 --settings，不存檔；agentMode 設 Default）：讀檔工具只允許掃描樹；終端只允許登記的唯讀指令，另把常見的改檔、執行任意程式、連網與讀憑證指令（node -e、python、sed、find、curl、gh、env 等）逐條列為拒絕；串接或管線裡有一段被拒、或把輸出導向檔案，整條都不執行；寫檔一律拒（write_file(/)）；連接器一律拒（mcp(*)）；本機整機殘留的允許規則中會改樹的幾條（git worktree、git switch、git -C）由拒絕規則蓋掉。被拒絕清單擋下時回錯誤、掃描繼續；碰到兩張清單都沒列的動作，print 模式整輪結束、回覆為空，由 --scan-post 的標頭檢查擋下。",
+   "promptOnly": "網路搜尋（search_web）在 agy 1.5.20 不經權限檢查、關不掉，送出的對象和模型同屬 Google。允許的唯讀指令可以讀掃描樹以外的路徑，git diff／log／show 的 --output 選項可以寫檔（兩者都和 Claude 掃描同一級）。不改檔、不讀真實資料靠提示與 --scan-post 的樹乾淨檢查。",
+   "verified": "2026-12-07 本機 agy 1.5.20 實測（隔離資料夾＋金絲雀檔）：agy mcp list 沒有連接器；讀掃描樹外、寫檔、沒允許的指令、串接夾帶、輸出導向檔案都被拒且金絲雀沒外流；整機殘留的 git worktree 允許被單次拒絕蓋掉；search_web 擋不住；gemini-4-neon-xhigh 只接受 --effort xhigh。用官方範本填 #756 的掃描提示，在拋棄式工作樹以 Neon XHigh 試跑四次：前三次清單還沒定稿，碰到兩張清單都沒列的指令（`echo`、`node -e`）就整輪結束、回覆為空；用定稿的清單跑第四次，約 10 分鐘、79 步工具呼叫（2 步被拒後繼續），回覆第一行是掃描標頭、結尾「未貼」，工作樹沒有變動，stream-json 的 `init.model` 是 `gemini-4-neon-xhigh`。"
   }
  ],
  "reviewLaunch": {

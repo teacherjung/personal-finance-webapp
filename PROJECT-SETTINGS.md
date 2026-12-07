@@ -20,6 +20,7 @@ PR說明的「實作者」「複審者」兩欄、結論標頭與自評的角色
 | AI 丁（本人指定的實作或單輪複審） | Gemini | teacherjung |
 | 一般裁示代理（Carbon High，2026\-11\-16 留痕 6919206199 授權、2026\-11\-30 UTC 留痕 7284845598 結止；錢與禁區及本人保留決定除外） | Carbon | teacherjung |
 | 一般裁示代理（Fable 5\.2 最高推理，2026\-11\-30 UTC 留痕 7284845598 授權；錢與禁區及本人保留決定除外） | Fable | teacherjung |
+| AI 戊（本人 2026\-12\-07 指定的複審後掃掃描者，Antigravity CLI \`agy\`；只做掃描，不做正式複審、實作、提交或合併） | Antigravity | teacherjung |
 
 貼文帳號資格：只採計登記在參與者表裡的貼文帳號貼的 ❓／⚖️／🚫；沒登記的帳號貼的不採計為有效留痕——它貼的 ❓ 不入待裁，它貼的 ⚖️／🚫 不能替已採計的問題收口（原題繼續待裁），形狀合規的會另列成疑似。⚖️ 另外要由裁示者那一位的帳號貼。結論閘只認識別值、不認帳號。多方共用同一個帳號時，機器分不出是誰親自貼的——那是這套機制的邊界，不是保證。
 
@@ -55,6 +56,7 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 | William 本人（畫面驗收／產品裁決） | William 本人 |
 | Grok CLI 隔離盒起的正式複審 | Grok CLI |
 | Gemini 原生 CLI 正式複審 | Gemini CLI |
+| Antigravity CLI 起的唯讀掃描 | Antigravity CLI |
 
 ## 三、清單與正本的位置
 
@@ -233,6 +235,7 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 | Codex | gpt\-6\-astra | gpt\-6\.1\-sol | max | ultra（這一檔會自動派助手） |
 | Grok | grok\-4\.7 | 未設定 | xhigh | 自動選模 |
 | Gemini | gemini\-3\.1\-pro\-preview | 未設定 | HIGH | 自動選模 |
+| Antigravity | gemini\-4\-neon\-xhigh | gemini\-4\-neon\-high | xhigh | 不啟用（agentMode 設 Default，動作逐條允許） |
 
 | 複審者 | 怎麼起（含放行哪些考題指令） | 機器擋得住的 | 只靠提示的、已知缺口 | 驗過的日期 |
 |---|---|---|---|---|
@@ -241,6 +244,7 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 | Codex | 送審產生器 node tools\/review\-launch\.js \<編號\> \-\-reviewer \<識別值\> 照下一格的樣板印出填好的那一行（產生器備樹時自動掛好獨立 node\_modules 捷徑、收樹時自動卸載）；詳見 docs\/project\-collaboration\.md「工作目錄與樹」及「審查」節 | 幾乎沒有：審查樹與系統暫存區都寫得進；使用者層放行規則命中的指令在沙箱外跑；樣板帶 approval\_policy＝never，申請提權一律不准（不帶就照本機設定檔自動核准）；\-o 收最後回覆，外殼 \-\-post 可核兩棵樹乾淨、版本、角色、來源及固定小標後代貼 | 唯讀、不轉正式、不合併、只貼一則留言，全靠提示與審後驗樹；退出 0 不代表通過、也不代表留言已貼成功（啟動失敗會退非零），發審的一方要自己去 PR 看留言在不在；設定檔預設推理是 low，指令漏帶就靜默降級；唯讀沙箱配 \-\-add\-dir 突變副本（2026\-10\-07 實測）連副本、暫存區、網路都被擋，不能拿來讓審查樹唯讀 | 2026\-11\-29 本機 codex\-cli 0\.163\.0（ChatGPT 登入）實測：gpt\-6\.2\-astra 與 gpt\-6\.2\-sol 皆回 400 model\_not\_found（ChatGPT 帳號不支援），gpt\-6\-astra＋max 與 gpt\-6\.1\-sol＋max 皆正常回 OK（exit 0）；另核實家目錄錢攔截器固定複本指紋與主幹一致。 |
 | Grok | 暫用安排依 docs\/project\-collaboration\.md「複審模型」；送審產生器印出下列固定模型、推理與材料路徑。 | 借用 grok\-scan\.js 的 OS 隔離、試探、執行檔釘值、假鑰匙中繼與掃後比對；正式用途另核材料與原文雜湊。GitHub 憑證不進盒，前端不代貼結論。 | 受審材料不改檔靠提示與前後雜湊核對；突變只改盒內副本。盒內沒有原倉庫的 \.git，版本以外層核過的清單表示。輸出零不代表通過或已貼文。 | 2026\-10\-15 合成材料與假 runner 行為題；真模型執行與逐字貼文另以每輪 PR 證據核對。 |
 | Gemini | 僅在本人另行指定的 PR 使用；\#730 單輪授權及原生接法見 docs\/project\-collaboration\.md。先由官方產生器備樹與掛相依捷徑。 | 原生 CLI 載入前限定本輪信任；公開來源釘值，真 Config、主審請求模型與 HIGH、工具 registry 觀測，工具與 Shell 終態私有旁錄；完整原生 JSON 保留。 | 來源唯讀、僅改突變副本、不得讀真資料與憑證或提交合併靠角色提示；Shell 考題可跑任意程式，沒有 OS 隔離，前後相同不能排除中途改回。CLI 自行處理既有登入，未讀認證到模型材料。 | 限定驗證與正式輪依 PR 證據；格式受理後仍待人工逐項核收。舊手造 Config 預檢不算真啟動等價證據。 |
+| Antigravity | 只做複審後掃：當版第一次有效正式通過後，由實作者或發審者跑 node tools\/review\-launch\.js \-\-scan \<編號\> \-\-scanner Antigravity \-\-run（整份輸出導進檔案，不接會截斷的管線），再依 G3 對帳、\-\-scan\-post 代貼、\-\-scan\-close 收樹。正式複審樣板刻意只印拒絕訊息並退 2。細節見 docs\/project\-collaboration\.md「Antigravity 掃描（本專案）」。 | agy 自己的權限引擎（單次 \-\-settings，不存檔；agentMode 設 Default）：讀檔工具只允許掃描樹；終端只允許登記的唯讀指令，另把常見的改檔、執行任意程式、連網與讀憑證指令（node \-e、python、sed、find、curl、gh、env 等）逐條列為拒絕；串接或管線裡有一段被拒、或把輸出導向檔案，整條都不執行；寫檔一律拒（write\_file\(\/\)）；連接器一律拒（mcp\(\*\)）；本機整機殘留的允許規則中會改樹的幾條（git worktree、git switch、git \-C）由拒絕規則蓋掉。被拒絕清單擋下時回錯誤、掃描繼續；碰到兩張清單都沒列的動作，print 模式整輪結束、回覆為空，由 \-\-scan\-post 的標頭檢查擋下。 | 網路搜尋（search\_web）在 agy 1\.5\.20 不經權限檢查、關不掉，送出的對象和模型同屬 Google。允許的唯讀指令可以讀掃描樹以外的路徑，git diff／log／show 的 \-\-output 選項可以寫檔（兩者都和 Claude 掃描同一級）。不改檔、不讀真實資料靠提示與 \-\-scan\-post 的樹乾淨檢查。 | 2026\-12\-07 本機 agy 1\.5\.20 實測（隔離資料夾＋金絲雀檔）：agy mcp list 沒有連接器；讀掃描樹外、寫檔、沒允許的指令、串接夾帶、輸出導向檔案都被拒且金絲雀沒外流；整機殘留的 git worktree 允許被單次拒絕蓋掉；search\_web 擋不住；gemini\-4\-neon\-xhigh 只接受 \-\-effort xhigh。用官方範本填 \#756 的掃描提示，在拋棄式工作樹以 Neon XHigh 試跑四次：前三次清單還沒定稿，碰到兩張清單都沒列的指令（\`echo\`、\`node \-e\`）就整輪結束、回覆為空；用定稿的清單跑第四次，約 10 分鐘、79 步工具呼叫（2 步被拒後繼續），回覆第一行是掃描標頭、結尾「未貼」，工作樹沒有變動，stream\-json 的 \`init\.model\` 是 \`gemini\-4\-neon\-xhigh\`。 |
 
 | 複審者 | 結論標頭的來源字串 | 啟動指令樣板（送審產生器替換記號後印出） |
 |---|---|---|
@@ -249,6 +253,7 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 | Codex | codex CLI | codex exec \-m \{model\} \-c model\_reasoning\_effort\=\'\"\{effort\}\"\' \-c approval\_policy\=\'\"never\"\' \-s workspace\-write \-c sandbox\_workspace\_write\.network\_access\=true \-C \{reviewTree\} \-o \{outFile\} \- \< \{promptFile\} |
 | Grok | Grok CLI | node \{reviewTree\}\/scripts\/grok\-review\.js \-\-model \{model\} \-\-effort \{effort\} \-\-review\-tree \{reviewTree\} \-\-mutation\-copy \{mutationCopy\} \-\-prompt\-file \{promptFile\} \-\-out\-file \{outFile\} \-\-change \{change\} \-\-project \{project\} |
 | Gemini | Gemini CLI | node \{reviewTree\}\/scripts\/gemini\-review\.js \-\-model \{model\} \-\-effort \{effort\} \-\-review\-tree \{reviewTree\} \-\-mutation\-copy \{mutationCopy\} \-\-prompt\-file \{promptFile\} \-\-out\-file \{outFile\} \-\-change \{change\} \-\-project \{project\} |
+| Antigravity | Antigravity CLI | node \-e \"process\.stderr\.write\(\'Antigravity 在本專案只登記為掃描者（本人 2026\-12\-07 指示），沒有正式複審授權；這一行不啟動任何 AI。（\{model\} \{effort\} \{reviewTree\}）\\n\'\)\;process\.exit\(2\)\" |
 
 送審產生器另外要的：PR 網址樣板 https\:\/\/github\.com\/\{project\}\/pull\/\{change\}；留言網址樣板 https\:\/\/github\.com\/\{project\}\/pull\/\{change\}\#issuecomment\-\{comment\}；複審者貼結論的指令 gh pr comment \{change\} \-R \{project\} \-\-body\-file \<你寫好的結論檔\>；在突變副本裡跑考題 npm \-\-prefix \{mutationCopy\} test \-\- \<考題檔\>
 
