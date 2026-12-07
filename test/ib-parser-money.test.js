@@ -232,6 +232,76 @@ test('整條路｜正常份量的報表照常解析得出來（上限不可以�
   } finally { globalThis.fetch = real; }
 });
 
+test('整條路｜真 XML 經解析器讀出的金額、名稱與識別碼逐欄正確（解析器升版或改選項的回歸守門）', async () => {
+  // 為什麼走 fetchFlex、餵 XML 字串：直接把 JS 物件餵給 parseStatement 的題，測不到 fast-xml-parser 這一層；
+  // 升版（FIN-055、#756）或改 lib/ib.js 的解析選項時會靜靜變的正是這一層。
+  // 本題釘的是 lib/ib.js 現行選項下的讀法：五個標準實體要解碼（公司名常見 S&P、AT&T）；
+  // 屬性值一律保持字串——純數字的代號（港股 700）與識別碼不可被轉成數字、空白屬性不可變成 0（parseStatement 靠「空白＝沒有金額」）。
+  // 數字字元參照（&#x2014; 這類）刻意不放：2026-12-07 在 5.10.1 與 5.12.1 量到都不解碼，釘住它會把不理想的行為寫成正確答案。
+  // 本題不守：<FlexStatementResponse> 的標籤文字（ReferenceCode／ErrorCode）會被轉成數字那一層；假伺服器回的 ReferenceCode 是 1，測不出前導零。
+  const { fetchFlex } = await import('../lib/ib.js');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<FlexQueryResponse queryName="q" type="AF">
+<FlexStatements count="1">
+<FlexStatement accountId="U1234567" fromDate="20260101" toDate="20261231" period="LastYear">
+<AccountInformation accountId="U1234567" currency="USD"/>
+<OpenPositions>
+<OpenPosition accountId="U1234567" currency="USD" symbol="CSPX" description="ISHARES CORE S&amp;P 500" position="12.5" costBasisPrice="480.25" costBasisMoney="6003.125" markPrice="600.10"/>
+<OpenPosition accountId="U1234567" currency="GBP" symbol="M&amp;G" description="M&amp;G &apos;PLC&apos; &quot;ORD&quot; &lt;X&gt;" position="-100" costBasisPrice="2.5" markPrice="2.75"/>
+<OpenPosition accountId="U1234567" currency="HKD" symbol="700" description="TENCENT HOLDINGS LTD" position="100" costBasisPrice="300" markPrice="350"/>
+</OpenPositions>
+<CashReport>
+<CashReportCurrency accountId="U1234567" currency="BASE_SUMMARY" endingCash="-1234.56"/>
+<CashReportCurrency accountId="U1234567" currency="USD" endingCash="-2000.5" endingSettledCash="-1999"/>
+<CashReportCurrency accountId="U1234567" currency="GBP" endingCash="" endingSettledCash="300.25"/>
+</CashReport>
+<EquitySummaryInBase>
+<EquitySummaryByReportDateInBase reportDate="20261230" cash="-1500" stock="9000"/>
+<EquitySummaryByReportDateInBase reportDate="20261231" cash="-1234.56" stock="9876.54"/>
+</EquitySummaryInBase>
+<CashTransactions>
+<CashTransaction currency="USD" fxRateToBase="1" type="Dividends" amount="12.34"/>
+<CashTransaction currency="GBP" fxRateToBase="1.27" type="Withholding Tax" amount="-1.5"/>
+</CashTransactions>
+<Trades>
+<Trade accountId="U1234567" currency="USD" symbol="CSPX" tradeDate="20260315" buySell="BUY" quantity="2" tradePrice="500.5" netCash="-1001.35" fifoPnlRealized="0" fxRateToBase="1" transactionID="28712345678" taxes=""/>
+</Trades>
+</FlexStatement>
+</FlexStatements>
+</FlexQueryResponse>`;
+  const { XMLValidator } = await import('fast-xml-parser');
+  assert.equal(XMLValidator.validate(xml), true, '考題餵的必須是合法 XML，否則量到的是解析器對壞輸入的容錯、不是正常讀法');
+  const real = globalThis.fetch;
+  globalThis.fetch = /** @type {any} */ (fakeIbFetch(xml));
+  try {
+    const parsed = await fetchFlex('tok', 'qid', () => null);
+    assert.equal(parsed.account, 'U1234567');
+    assert.equal(parsed.baseCurrency, 'USD');
+    assert.deepEqual(parsed.period, { from: '20260101', to: '20261231' });
+    assert.deepEqual(parsed.positions, [
+      { symbol: 'CSPX', description: 'ISHARES CORE S&P 500', currency: 'USD', quantity: 12.5, avgCost: 480.25, marketPrice: 600.1 },
+      { symbol: 'M&G', description: 'M&G \'PLC\' "ORD" <X>', currency: 'GBP', quantity: -100, avgCost: 2.5, marketPrice: 2.75 },
+      { symbol: '700', description: 'TENCENT HOLDINGS LTD', currency: 'HKD', quantity: 100, avgCost: 300, marketPrice: 350 },
+    ], '持倉的名稱要解碼標準實體、純數字代號要保持字串、數量與價格要讀對（負數＝放空）');
+    assert.deepEqual(parsed.cashByCurrency, { USD: -2000.5, GBP: 300.25 },
+      'GBP 的期末現金是空白屬性：要退到已交割現金 300.25；變成 0 代表空白屬性被轉成數字了');
+    assert.equal(parsed.baseSummaryCash, -1234.56);
+    assert.equal(parsed.hasCashReport, true);
+    assert.equal(parsed.hasCashDetail, true);
+    assert.equal(parsed.cashDetailIncomplete, false);
+    assert.deepEqual(parsed.equity, { cash: -1234.56, stock: 9876.54, date: '20261231' }, '官方淨值取最後一列，負現金＝融資');
+    assert.equal(parsed.income.count, 2);
+    assert.equal(parsed.income.dividends, 12.34);
+    assert.ok(Math.abs(parsed.income.withholdingTax - (-1.5 * 1.27)) < 1e-9, `預扣稅要乘報表匯率：${parsed.income.withholdingTax}`);
+    assert.deepEqual(parsed.trades, [
+      { symbol: 'CSPX', date: '20260315', buySell: 'BUY', quantity: 2, price: 500.5, netCash: -1001.35, pnl: 0, currency: 'USD', fxRateToBase: 1, pnlBase: 0 },
+    ], '只有一筆成交時解析器給的是物件不是陣列，也要讀成一筆');
+    assert.equal(parsed.rawTrades[0].transactionID, '28712345678',
+      '成交識別碼要保持報表原字串：一旦被轉成數字，帶前導零或超過安全整數位數的識別碼就會走樣，去重鍵（lib/services/security-trades.js）跟著變');
+    assert.equal(parsed.rawTrades[0].taxes, '', '空白屬性要保持空字串（下游靠它分辨「沒有值」與 0）');
+  } finally { globalThis.fetch = real; }
+});
+
 // ============================================================================
 // 元素總數上限（Codex 收官審查 #1，2026-07-28）
 // ============================================================================
