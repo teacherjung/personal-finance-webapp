@@ -141,9 +141,10 @@ test('Antigravity 單次權限設定：預設模式、允許清單逐字釘住�
   // 允許清單逐字釘住：加寬一條就要改這裡，審查才看得到。
   // 不放 sed／awk／find／sort／uniq／rg：它們能在程式內部寫檔或執行別的程式，不經殼的導向檢查。
   // 也不放 node（含 node --test：--import 能直接跑一段程式）與 git grep（-O 會起外部程式）：#757 掃描指出、改成拒絕。
-  // 讀檔只准本場的掃描樹：樣板寫 {scanTree}，正式產生器填進來的是本場那棵樹的路徑。
+  // 讀檔只准本場的掃描資料夾：樣板寫 {scanTree}/..，正式產生器填進來的是本場那棵樹的路徑。
+  // 不能只准掃描樹：樹裡的 node_modules 連到掃描樹外的 deps，升級套件的支一讀套件檔就被拒、整輪回覆為空（#756 兩次）。
   assert.deepEqual(s.permissions.allow, [
-    `read_file(${agyCall().scanTree})`,
+    `read_file(${agyCall().scanTree}/..)`,
     'command(git diff)', 'command(git log)', 'command(git show)', 'command(git status)',
     'command(git ls-files)', 'command(git blame)', 'command(git rev-parse)',
     'command(cat)', 'command(head)', 'command(tail)', 'command(wc)', 'command(ls)', 'command(grep)',
