@@ -48,6 +48,7 @@ const ALLOWED_GITIGNORE = [
   'data/store.manual-backup-*.json',    // 同上
   'data/*backup*',                      // 同上
   '*.bak',                              // 備份檔
+  '/.store-file.local',                 // 主目錄的本機設定：真實資料檔的位置（含本機路徑），start.command 讀它
   '.claude/settings.local.json',        // 工具產生的本機設定
   'node_modules',                       // 相依套件（別人的程式碼）
   '/.codex-reviews/',                   // 本層審查工具的殘留輸出

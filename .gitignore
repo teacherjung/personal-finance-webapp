@@ -9,6 +9,9 @@ data/*.db-shm
 data/store.manual-backup-*.json
 data/*backup*
 *.bak
+# 主目錄樹根的本機檔：一行絕對路徑，記真實資料檔在倉庫外的位置（start.command 讀它帶 STORE_FILE）。
+# 各機不同、含本機路徑，不進版控；開頭斜線＝只比對樹根
+/.store-file.local
 
 # Claude Code 本機設定（各機不同）
 .claude/settings.local.json

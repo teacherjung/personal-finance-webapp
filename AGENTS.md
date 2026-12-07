@@ -46,7 +46,7 @@
 
 ## 鐵則（違反會壞事）
 
-1. **敏感資料絕不進版控**：`data/store.json`、`*.bak`、`data/*backup*`（真實餘額、持倉、IBKR flexToken、**卡片的帳單 PDF 密碼 `pdfPassword`＝身分證字號**）。.gitignore 已擋，不要繞過。測試一律用 `data/seed.json`（維持「夠像真的」：多幣別、負現金融資、各層持股；**seed 的卡片不可放真實 pdfPassword**）。**非必要也不要「讀取」`data/store.json` 的內容**——它含真實個人財務資料與 token，讀進 AI 上下文等於外傳；要看資料形狀用 `seed.json`。帳單 PDF 只在記憶體解析、不落地保存。機密投影與匯出模式的完整規則＝同步點清單「機密投影與匯出的兩種模式」列→雲端與安全契約。
+1. **敏感資料絕不進版控**：`data/store.json`、`*.bak`、`data/*backup*`（真實餘額、持倉、IBKR flexToken、**卡片的帳單 PDF 密碼 `pdfPassword`＝身分證字號**）。.gitignore 已擋，不要繞過。測試一律用 `data/seed.json`（維持「夠像真的」：多幣別、負現金融資、各層持股；**seed 的卡片不可放真實 pdfPassword**）。**非必要也不要「讀取」真實資料**（`data/store.*` 或 `.store-file.local` 所指）——含財務資料與 token，讀進 AI 上下文等於外傳；要看資料形狀用 `seed.json`。帳單 PDF 只在記憶體解析、不落地保存。機密投影與匯出模式的完整規則＝同步點清單「機密投影與匯出的兩種模式」列→雲端與安全契約。
 2. **循環 import TDZ**：`app.js` 與各 module 互相 import。任何「模組檔案頂層就會取用」的共用常數，必須放在**零依賴的 `modules/theme.js`**（或同型新檔）直接 import，**不可**經 app.js 轉手。曾因此全站白屏卡「載入中」。
 3. **XSS**：所有使用者資料插入 innerHTML 前必過 `esc()`（app.js 提供）。
 3.5. **原型污染**（Codex r4#1）：凡是**以使用者文字為 key 的 map**（學習表、分類別名、將來任何同型的表），寫入前一律過 `lib/safe-map.js`——`setOwn`（原型名拒收）、`getOwn`（只讀自有屬性）、`emptyMap`（null prototype）、`safeMap`（重建時丟掉原型名 key）；學習表進出資料庫的必經之路＝`schema.sanitizeLearned`。理由：`map['__proto__']={…}` 會污染全域 `Object.prototype`，**實測連 pdfjs 都當場崩潰**，不只是資料錯。⚠️ 光靠 `Object.create(null)` 不夠——`JSON.parse('{"__proto__":…}')` 造得出「自有的 __proto__ 鍵」，JSON 來回一趟就退化，所以讀寫兩端都要用 safe-map。**產品規則（Codex r5#1/#4 拍板統一）：寫入一律拒絕整個保留字家族（`isProtoKey`＝`__proto__`/`toString`/`constructor`…，服務入口明確 400、不靜默吞掉——靜默的後果＝「改名成保留字」變成刪除，儲存卻回報成功）；讀取容忍舊資料（只丟 `__proto__` 這個唯一的賦值陷阱鍵）。** **凡「使用者文字當 key」：聚合一律 null-proto、查表一律 hasOwn/getOwn，沒有例外。** ⚠️ 三個最陰的變體（r6#3 實測）：①`m[k] ||= {…}`——k=`__proto__` 時讀到原型本尊（truthy 所以不重新賦值）→ **直接在全域原型上累加**；②使用者鍵組進普通物件再 `JSON.stringify` 送後端——`__proto__` 在序列化前就消失，後端 400 防線根本收不到、畫面還回報成功；③查表 `({...})[name]`——name=toString 撈到原型函式（用 `Object.hasOwn` 守）。⚠️ 寫「保留字自有鍵」的考題要用 `JSON.parse`——物件**字面量**裡的 `'__proto__'` 是設原型的特殊語法、不會成為自有鍵，字面量寫的考題永遠測不到真實路徑。（r5–r7 三輪掃出的十三處逐檔落點與四條寫入路清點＝歷史紀錄，防線與保留字考題都已上線：`test/proto-pollution.test.js`；細節見 git 紀錄。）
@@ -139,10 +139,11 @@
 
 跨 PR 指示當下寫入（UTC；見[協作附則](docs/project-collaboration.md#本次分工更新)）。
 
+- **2026-12-07 UTC**：「掃描能不能改用antigravity 的gemini Neon Extra來掃描。」「B 現在改用 Antigravity」（Claude 轉述對話；留痕見協作附則）。
 - **2026-12-01 UTC**：「if you run out of codex usage could you switch to opus 5.5 with highest reasoning model.」（Gemini 轉述對話，無公開留言）。
 - **2026-11-30 UTC**：「照 Fable 5.2 做（選 a）」「常設代裁也從 Carbon 改回 Fable 5.2（最高推理）」（[7284845598](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-7284845598)）。
 - **2026-11-29 UTC**：「我現在Claude跟Codex都訂閱了，你能不能用Codex CLI複審、ClaudeCLI掃描。都用最高模型、最高推理」（[7257511571](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-7257511571)）。
-- **2026-11-16 UTC**：「全部裁示都交由Carbon High判斷。」（Gemini 轉述對話）；留痕選 b、a（一般裁示交 Carbon High，錢與禁區及本人保留除外，[6919205441](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-6919205441)、[6919206199](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-6919206199)）。
+- **2026-11-16 UTC**：「全部裁示都交由Carbon High判斷。」（Gemini 轉述對話）；留痕選 b、a（錢與禁區及本人保留除外；11-30 改回 Fable；兩則留痕連結見協作附則）。
 - **2026-11-14 UTC**：「能不能全部請你推進，審查請你用別的Session幫你，掃描還是交給Grok。」（[6878641993](https://github.com/teacherjung/ai-collab-kit/pull/136#issuecomment-6878641993)）。
 - **理財優化續作｜2026-10-24 UTC**（Codex 轉錄）：「接下來的優化你就一個接着一個做，不用解釋給我聽了。有問題直接請Sol 6.1 極高代替我裁示。所有任務都由你實做，然後 Grok 複審。暫時不要掃描。」
 - **2026-10-21 UTC**：「本輪正式複審改用 Gemini（建議）」（[6308077455](https://github.com/teacherjung/personal-finance-webapp/pull/730#issuecomment-6308077455)）。
