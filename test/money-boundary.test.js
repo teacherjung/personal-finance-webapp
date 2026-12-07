@@ -473,11 +473,11 @@ test('個別工具登記：全名集合等於核准快照，逐項交正式判�
   assert.ok(Array.isArray(forbidden.allowedTools), 'forbidden.allowedTools 必須是陣列' + EXACT_REGISTRATION_HINT);
   const names = forbidden.allowedTools;
   assert.ok(names.every((name) => typeof name === 'string'), '核准全名應為字串' + EXACT_REGISTRATION_HINT);
-  assert.equal(names.length, 350, '個別工具登記數量與核准快照不符' + EXACT_REGISTRATION_HINT);
+  assert.equal(names.length, 351, '個別工具登記數量與核准快照不符' + EXACT_REGISTRATION_HINT);
   assert.equal(new Set(names).size, names.length, '個別工具登記有重複全名' + EXACT_REGISTRATION_HINT);
   // 期望值固定取自核准快照，避免待驗清單自己產生期望值；不驗工具的實際能力或連線。
   const digest = createHash('sha256').update(`${[...names].sort().join('\n')}\n`).digest('hex');
-  assert.equal(digest, '6e9afe261e49392f67aef73f832e414000c5e7803922d92cea93fb22716227d5',
+  assert.equal(digest, '8fa00f61ee1cf1951c5255ca8337c14c74e326743734f8e201ac2a9fe3513372',
     '個別工具登記與核准全名集合不符；更換集合須連授權與取樣證據核對' + EXACT_REGISTRATION_HINT);
   for (const name of names) assert.equal(decide(name, forbidden).deny, false, `核准登記未放行：${name}` + EXACT_REGISTRATION_HINT);
 });
@@ -499,5 +499,39 @@ test('個別工具登記：代表名依完整登記通過，缺字、大小寫�
     const result = decide(name, forbidden);
     assert.equal(result.deny, true, `未登記近似名被放行：${name}` + EXACT_REGISTRATION_HINT);
     assert.equal(reasonClass(result.why), 'registry', `近似名應由登記制拒絕：${name}` + EXACT_REGISTRATION_HINT);
+  }
+});
+
+// FIN-059（本人 2026-12-07 選 c：https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7486671948）：
+// 只逐支登記 App 的工作清單那一支。另三個連接器與 ccd_turn 底下別的名字也要斷言照擋：只看「這一支放行」，
+// 清單改成整個連接器放行（原題的 a、b）也一樣綠，分不出來。
+test('FIN-059：工作清單 mcp__ccd_turn__update_plan 依個別登記通過；ccd_turn 不整個放行，同連接器近似名、未知名與另三個沒登記的連接器仍由登記制拒絕', () => {
+  const forbidden = projectForbidden();
+  const name = 'mcp__ccd_turn__update_plan';
+  assert.ok(forbidden.allowedTools.includes(name), `前提：${name} 須在個別登記上` + EXACT_REGISTRATION_HINT);
+  assert.ok(!forbidden.safeServers.includes('ccd_turn'), 'ccd_turn 不可整個連接器放行（裁示只逐支登記這一支）' + EXACT_REGISTRATION_HINT);
+  assert.equal(decide(name, forbidden).deny, false, `工作清單那一支未放行：${name}` + EXACT_REGISTRATION_HINT);
+  const withoutExact = decide(name, { ...forbidden, allowedTools: forbidden.allowedTools.filter((n) => n !== name) });
+  assert.equal(withoutExact.deny, true, `前提：拿掉個別登記後要擋（不可由別的欄位代放）：${name}` + EXACT_REGISTRATION_HINT);
+  assert.equal(reasonClass(withoutExact.why), 'registry', `前提：拿掉個別登記後應走登記制：${name}` + EXACT_REGISTRATION_HINT);
+  const stillDenied = [
+    'mcp__ccd_turn__update_plans', 'mcp__ccd_turn__Update_plan', 'mcp__ccd_turn__registration_probe_unknown',
+    'mcp__claude-artifacts__publish_version', 'mcp__claude-artifacts__list_artifacts', 'mcp__easel__chart',
+    'mcp__b0e41278-dee5-4680-91aa-7ef77c88d170__create_event', 'mcp__b0e41278-dee5-4680-91aa-7ef77c88d170__list_events',
+  ];
+  for (const other of stillDenied) {
+    assert.ok(!forbidden.allowedTools.includes(other), `前提：${other} 不在個別登記上` + EXACT_REGISTRATION_HINT);
+    const result = decide(other, forbidden);
+    assert.equal(result.deny, true, `沒登記的名字被放行：${other}` + EXACT_REGISTRATION_HINT);
+    assert.equal(reasonClass(result.why), 'registry', `沒登記的名字應由登記制拒絕：${other}` + EXACT_REGISTRATION_HINT);
+  }
+  // 接線層：本樹的釘指紋那一行（用本樹造的暫存複本）實跑——放行這一支、同連接器未知名照擋
+  const pinnedHooks = (loadSettings()?.hooks?.PreToolUse ?? []).flatMap((e) => e.hooks ?? [])
+    .filter((h) => h?.type === 'command' && typeof h.command === 'string' && h.command.includes(PINNED_MARK));
+  assert.ok(pinnedHooks.length >= 1, '找不到釘指紋那一行（指令提到固定複本位置的那一組）');
+  for (const hook of pinnedHooks) {
+    assert.equal(probe(hook, JSON.stringify({ tool_name: name, tool_input: {} })), 'allow', `釘指紋那一行沒放行 ${name}`);
+    assert.equal(probe(hook, JSON.stringify({ tool_name: 'mcp__ccd_turn__registration_probe_unknown', tool_input: {} })), 'deny',
+      '釘指紋那一行放行了 ccd_turn 底下沒登記的名字');
   }
 });
