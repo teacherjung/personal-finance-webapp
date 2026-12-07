@@ -93,12 +93,18 @@ async function startServer(c, storeFile) {
   return { code, started, stdout, stderr, api };
 }
 
-/** 子行程直接經櫃檯開庫（不經 server.js 的監聽前檢查），回報成功或公開錯誤訊息。 @param {{source:string, env:Record<string,any>}} c @param {string} storeFile @param {string=} extra */
-async function openViaRepo(c, storeFile, extra = '') {
+/** 子行程直接經櫃檯開庫（不經 server.js 的監聽前檢查），回報成功或公開錯誤訊息；回傳最後一次，每一次的結果在 all。
+ * attempts > 1＝同一個行程連開幾次：開庫失敗時若沒把連線清掉，第二次會直接拿到上一次的連線、繞過檢查。
+ * @param {{source:string, env:Record<string,any>}} c @param {string} storeFile @param {string=} extra @param {number=} attempts */
+async function openViaRepo(c, storeFile, extra = '', attempts = 1) {
   const repo = JSON.stringify(pathToFileURL(join(c.source, 'lib/repo.js')).href);
   const code = `import * as repo from ${repo};
-    try { const db = await repo.getDb(); ${extra} console.log(JSON.stringify({ ok: true, history: db.history.map((h) => h.id) })); }
-    catch (e) { console.log(JSON.stringify({ ok: false, message: e.message })); }`;
+    const all = [];
+    for (let i = 0; i < ${attempts}; i++) {
+      try { const db = await repo.getDb(); ${extra} all.push({ ok: true, history: db.history.map((h) => h.id) }); }
+      catch (e) { all.push({ ok: false, message: e.message }); }
+    }
+    console.log(JSON.stringify({ ...all[all.length - 1], all }));`;
   const child = spawn(process.execPath, ['--input-type=module', '-e', code], { cwd: c.source, env: { ...c.env, STORE_FILE: storeFile }, stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '', stderr = '';
   child.stdout.on('data', (b) => { stdout += b; });
@@ -182,7 +188,7 @@ test('本機檔在、STORE_FILE 指到空檔或資料夾：拒絕，原檔原封
   assert.deepEqual(listing(c.root), before);
 });
 
-test('本機檔在、STORE_FILE 指到不是這個網頁帳本的 SQLite 檔：開庫時拒絕，檔案位元組不變、不長 -wal、不灌示範資料', async (t) => {
+test('本機檔在、STORE_FILE 指到不是這個網頁帳本的 SQLite 檔：開庫時拒絕（同一個行程第二次開也拒絕），檔案位元組不變、不長 -wal、不灌示範資料', async (t) => {
   const c = fixture(t, 'file');
   const other = join(c.root, 'other.db');
   const d1 = new DatabaseSync(other);
@@ -190,17 +196,25 @@ test('本機檔在、STORE_FILE 指到不是這個網頁帳本的 SQLite 檔：�
   const kvOnly = join(c.root, 'kv-only.db');
   const d2 = new DatabaseSync(kvOnly);
   d2.exec("CREATE TABLE kv (key TEXT PRIMARY KEY, data TEXT NOT NULL); INSERT INTO kv VALUES ('transactions', '[]')"); d2.close();
+  // 同名表、有 key 欄也有 settings 列，但缺 data 欄（#759 掃描第 2 條）：只核表名與 settings 列會放行它、接著切 WAL 寫檔。
+  const noData = join(c.root, 'kv-no-data.db');
+  const d3 = new DatabaseSync(noData);
+  d3.exec("CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT); INSERT INTO kv VALUES ('settings', '{}')"); d3.close();
+  // 同名表但沒有 key 欄：查 settings 列那一步會丟 SQLite 錯誤，要歸到「不是帳本」而不是「無法開啟」。
+  const noKey = join(c.root, 'kv-no-key.db');
+  const d4 = new DatabaseSync(noKey);
+  d4.exec("CREATE TABLE kv (k TEXT, data TEXT); INSERT INTO kv VALUES ('settings', '{}')"); d4.close();
   const before = listing(c.root);
-  for (const file of [other, kvOnly]) {
+  for (const file of [other, kvOnly, noData, noKey]) {
     const hash = sha(file);
     const r = await startServer(c, file);
     assert.equal(r.started, true, r.stderr);
     assert.equal(r.api?.status, 500, r.api?.body);
     assert.match(r.api?.body || '', /不是這個網頁的帳本/);
     assert.ok(!(r.api?.body || '').includes(c.root), '公開訊息不可帶本機位置');
-    const o = await openViaRepo(c, file);
-    assert.equal(o.ok, false, o.stdout);
-    assert.match(o.message, /不是這個網頁的帳本/);
+    const o = await openViaRepo(c, file, '', 2);
+    assert.deepEqual(o.all.map((/** @type {any} */ x) => x.ok), [false, false], o.stdout);
+    for (const x of o.all) assert.match(x.message, /不是這個網頁的帳本/, '同一個行程第二次開也要照樣拒絕');
     assert.equal(sha(file), hash, file);
   }
   assert.deepEqual(listing(c.root), before);
@@ -218,7 +232,7 @@ test('本機檔在、STORE_FILE 指到真的帳本：照常啟動、讀到本題
   assert.doesNotMatch(r.stdout, /這是新的資料庫/);
 });
 
-test('搬家衝突的二選一指引：公開訊息不帶位置、不叫人刪檔，位置只印在本機終端', async (t) => {
+test('搬家衝突的二選一指引：公開訊息不帶位置、不叫人刪檔，位置只印在本機終端；照②移走那組就會重新搬入', async (t) => {
   const c = fixture(t, null);
   const file = join(c.root, 'conflict', 'store.db');
   fs.mkdirSync(join(c.root, 'conflict'));
@@ -235,6 +249,19 @@ test('搬家衝突的二選一指引：公開訊息不帶位置、不叫人刪�
   assert.match(o.message, /二選一/);
   assert.ok(!o.message.includes(c.root), '公開訊息不可帶本機位置');
   assert.doesNotMatch(o.message, /data\/store|刪除，/);
-  assert.match(o.message, /成組另存/);
+  assert.match(o.message, /成組移到別的資料夾保存（不要刪除/);
   assert.ok(o.stderr.includes(file) && o.stderr.includes(json), '兩個檔的位置要印在本機終端');
+  // 照指引②真的做一次，證明那句話做得到：只複製不移走＝再撞同一則；移走之後＝從 store.json 搬入（C），原庫那組完整留在保存處。
+  const group = [file, file + '-wal', file + '-shm'].filter((f) => fs.existsSync(f));
+  const copied = join(c.root, 'copied'); fs.mkdirSync(copied);
+  for (const f of group) fs.copyFileSync(f, join(copied, relative(join(c.root, 'conflict'), f)));
+  const again = await openViaRepo(c, file);
+  assert.equal(again.ok, false, again.stdout);
+  assert.match(again.message, /二選一/, '只複製、原位置還留著，重啟會再撞到同一則');
+  const kept = join(c.root, 'kept'); fs.mkdirSync(kept);
+  const moved = group.map((f) => { const to = join(kept, relative(join(c.root, 'conflict'), f)); fs.renameSync(f, to); return to; });
+  const after = await openViaRepo(c, file);
+  assert.ok(after.ok, after.stdout + after.stderr);
+  assert.deepEqual(after.history, ['C'], '移走之後要從 store.json 重新搬入');
+  for (const f of moved) assert.ok(fs.existsSync(f), '保存處那組要完整留著');
 });

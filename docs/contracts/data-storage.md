@@ -18,6 +18,8 @@
 
 `getLocalStoreDiagnostic` 是 async 純文字定位：沿 store 的模組載入時 FILE 與呼叫時 cwd，列有效主檔及原樣 -wal／-shm／.bak 後綴；不讀帳本，故不走 readDb，也不探查備份。僅供 LOCAL 終端啟動與開庫診斷，HOSTED 拒絕；不新增路徑 API。
 
+`checkLocalStoreBinding` 是 async 的開埠前檢查（FIN-054）：只看樹根本機檔與資料檔的檔案系統狀態，不開 SQLite、不讀帳本，故不走 readDb；不通過時把理由印在本機終端並回傳 false。僅供 server.js 直接執行時的 LOCAL 啟動，HOSTED 拒絕。
+
 ## 驗證入櫃檯 B3
 
 **改這裡**：**驗證入櫃檯（B3）**

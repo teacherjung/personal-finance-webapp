@@ -135,6 +135,7 @@ test('HOSTED 靜態：/ 是公開站、/login extensionless、/health JSON、/we
   assert.deepEqual(localIndexCreated, [], 'HOSTED 不建立 LOCAL 派生 index');
   const repo = await import('../lib/repo.js');
   await assert.rejects(repo.getLocalStoreDiagnostic(), /HOSTED 模式不提供本機資料定位/);
+  await assert.rejects(repo.checkLocalStoreBinding(), /HOSTED 模式不提供本機資料定位/);
   assert.equal(fs.existsSync(TEST_STORE), false);
 });
 
