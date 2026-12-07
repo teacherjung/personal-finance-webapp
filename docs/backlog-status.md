@@ -92,7 +92,7 @@
 
 - **FIN-055｜fast-xml-parser 兩則安全通報（一則低度、一則中度）**。位置：package.json、package-lock.json、lib/ib.js。12/06 `npm audit --omit=dev` 列 [GHSA-474x-hrwr-fgx4][fxp-a] 與 [GHSA-7cfw-w2rf-f3jc][fxp-b]（前者低度、後者中度；npm 把這個套件整體標為中度）；現裝 5.10.1，npm 上最新 5.12.1。正式程式只有 lib/ib.js 用 `XMLParser` 的 `parse`，正式程式裡沒找到 `XMLValidator` 與 `stopNodes` 設定，取報表那條在解析前另有大小、列數、元素數上限；既有解析考題 test/ib-parser-money.test.js 也用到 `XMLParser` 與 `XMLValidator`；兩則通報是否觸及這個用法沒量。CI 的 audit 只擋 high 以上，所以雲端不會因此紅。完成條件：升版、鎖檔只動這個套件與它自己的相依、IB Flex 解析相關考題全過；合併後本機生效另行核收（比照 FIN-001）。**12/07 施工**：[#756][pr756] 升到 5.12.1、鎖檔只動它與五個相依，補一題餵真 XML 走解析器的考題（test/ib-parser-money.test.js 題名含「真 XML 經解析器」）；剩合併後的本機生效（桌面捷徑 pull 到動 package*.json 的版本時重裝，比照 FIN-001 核收）。 來源：[#754][pr754]。
 
-- **FIN-054｜資料檔不在時不要自動開示範帳本**。位置：lib/store.js 的 open、migrateIfNeeded 與「兩邊都改過」的衝突指引。資料檔不存在時，程式會自動建資料夾與空資料庫並灌入 `seed.json`（同路徑有舊 `store.json` 則改匯入它），不報錯；在主目錄沒設 `STORE_FILE` 就啟動，會在主目錄 `data/` 長出新的資料庫。衝突指引把路徑寫成 `data/` 底下（含刪檔指示），資料在倉庫外時會指錯地方。限制：預覽與送審重現的既有手續靠「`STORE_FILE` 指到新的空資料夾、從 seed 長出資料庫」，改法不能打壞它。做法已裁（[FIN-054 做法裁示][r754-054]）：樹根有 `.store-file.local`（FIN-053 引進）時，沒帶 `STORE_FILE` 就拒絕啟動、資料檔不在也拒絕、永不建新帳本；沒有這個檔的樹行為不變。落點：開始監聽前先檢查並退非零、`open()` 在這種樹不建資料夾不預留空檔、`migrateIfNeeded` 沒有設定列的兩條路（搬入 store.json、灌 seed）在這種樹改成拒絕；不開能關掉這道檢查的環境變數。對外訊息不帶絕對路徑（只印在本機終端）；衝突指引的路徑、②的重搬手續與「刪除」改成先成組另存。完成條件含本人實機驗收。 來源：[#754][pr754]。
+- **FIN-054｜資料檔不在時不要自動開示範帳本**。位置：lib/store.js 的 open、migrateIfNeeded 與「兩邊都改過」的衝突指引。資料檔不存在時，程式會自動建資料夾與空資料庫並灌入 `seed.json`（同路徑有舊 `store.json` 則改匯入它），不報錯；在主目錄沒設 `STORE_FILE` 就啟動，會在主目錄 `data/` 長出新的資料庫。衝突指引把路徑寫成 `data/` 底下（含刪檔指示），資料在倉庫外時會指錯地方。限制：預覽與送審重現的既有手續靠「`STORE_FILE` 指到新的空資料夾、從 seed 長出資料庫」，改法不能打壞它。做法已裁（[FIN-054 做法裁示][r754-054]）：樹根有 `.store-file.local`（FIN-053 引進）時，沒帶 `STORE_FILE` 就拒絕啟動、資料檔不在也拒絕、永不建新帳本；沒有這個檔的樹行為不變。落點：開始監聽前先檢查並退非零、`open()` 在這種樹不建資料夾不預留空檔、`migrateIfNeeded` 沒有設定列的兩條路（搬入 store.json、灌 seed）在這種樹改成拒絕；不開能關掉這道檢查的環境變數。對外訊息不帶絕對路徑（只印在本機終端）；衝突指引的路徑、②的重搬手續與「刪除」改成先成組另存。完成條件含本人實機驗收。**12/07 施工**：[#759][pr759] 做程式、考題與文件；剩本人實機驗收（要先在主目錄建 `.store-file.local`，和 FIN-053 一起做）。 來源：[#754][pr754]。
 
 - **FIN-056｜待裁清單工具一次抓全部留言，網路不穩就整支失敗（套件檔）**。位置：tools/pending-rulings.js（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。這支是開工必跑的檢查，每次重抓整個專案的留言（12/06 跑完一次：415 支變更、4,217 則留言）；12/03 網路丟包時連兩次退 2。完成條件：套件端改成可增量或可重試並同步回來，丟包時能跑完；沒抓全仍要回非零並說明哪一段沒抓到（不能變成放寬開工檢查）。 來源：[#754][pr754]。
 
@@ -220,6 +220,7 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [pr754]: https://github.com/teacherjung/personal-finance-webapp/pull/754
 [pr755]: https://github.com/teacherjung/personal-finance-webapp/pull/755
 [pr756]: https://github.com/teacherjung/personal-finance-webapp/pull/756
+[pr759]: https://github.com/teacherjung/personal-finance-webapp/pull/759
 [r755-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7477189789
 [r755-g3]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7477493318
 [r757-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/757#issuecomment-7475501379
