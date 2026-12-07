@@ -632,6 +632,7 @@ const MANIFEST = {
       'test/server.test.js',
       'test/settings-roundtrip.test.js',
       'test/settings-value-kinds.test.js',
+      'test/store-binding.test.js',
       'test/store-file-permissions.test.js',
       'test/store-guidance.test.js',
       'test/vault-and-backup-integrity.test.js',

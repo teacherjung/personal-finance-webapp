@@ -20,7 +20,7 @@ import { currentTenant } from './lib/tenant.js';
 import { isHosted, hostedConfig } from './lib/hosted.js';
 import { authRoutes, csrfOriginGuard, authGate } from './lib/routes/auth.js';
 import { isMainModule } from './lib/is-main.js';
-import { getLocalStoreDiagnostic } from './lib/repo.js';
+import { getLocalStoreDiagnostic, checkLocalStoreBinding } from './lib/repo.js';
 import { createLocalIndex } from './lib/local-index.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -295,7 +295,11 @@ app.use((err, req, res, next) => {
 const PORT = Number(process.env.PORT) || 4321;   // 轉成數字（env 是字串；app.listen 要 number）
 // 只有「直接執行」（npm start / node server.js）才啟動監聽；被測試 import 時不開埠（B0）
 const isMain = isMainModule(import.meta.url);
-if (isMain) {
+// 樹根有 .store-file.local（真實資料放在別處）而這次沒帶到資料檔＝不開埠、退非零（FIN-054）。
+// 要在監聽前擋：資料庫到第一次請求才開，只靠 open() 拒絕會變成瀏覽器已經打開才報錯。
+const bindingReady = !isMain || isHosted() || await checkLocalStoreBinding();
+if (!bindingReady) process.exitCode = 1;
+if (isMain && bindingReady) {
   const localDiagnostic = isHosted() ? null : await getLocalStoreDiagnostic();
   // P1-6（C0 契約）：HOSTED 聽 0.0.0.0（Render 的健康檢查與流量才進得來）；LOCAL 維持 127.0.0.1 不對外。
   const server = app.listen(PORT, isHosted() ? '0.0.0.0' : '127.0.0.1', () => {
