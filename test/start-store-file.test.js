@@ -3,6 +3,8 @@
 // 所以這個檔寫壞或資料檔不在時，啟動檔必須在 npm 之前停下——不然壞掉的樣子跟正常啟動一模一樣。
 // 每題都在新的暫存資料夾裡放一份 start.command 複本，用假的 npm／open 接住啟動；
 // 不碰任何真實資料，也不建 Git 倉庫。資料檔一律是本題自己寫的假內容。
+// 複本旁邊刻意不放 node_modules：拒絕若被挪到「第一次安裝」之後，假 npm 會被叫到（install），拒絕題就紅。
+// 從專案資料夾外面起（跟 Finder 雙擊時工作目錄不在專案裡同型）：start.command 開頭的 cd 不見了，讀檔題就紅。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, symlinkSync, rmSync, existsSync, chmodSync, readdirSync } from 'node:fs';
@@ -38,22 +40,23 @@ function makeEntry(t) {
   const bin = join(dir, 'bin'); mkdirSync(bin);
   const marker = join(dir, 'npm-called');
   writeFileSync(join(bin, 'node'), `#!/bin/sh\nexec ${quote(process.execPath)} "$@"\n`, { mode: 0o700 });
-  // 假 npm 記下參數與它看到的 STORE_FILE（沒帶就記 UNSET），證明位置有沒有真的傳到啟動那一步。
-  writeFileSync(join(bin, 'npm'), `#!/bin/sh\nprintf '%s|%s' "$*" "\${STORE_FILE-${UNSET}}" > ${quote(marker)}\n`, { mode: 0o700 });
+  // 假 npm 每被叫一次記一行：參數與它看到的 STORE_FILE（沒帶就記 UNSET），證明位置有沒有真的傳到啟動那一步。
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh\nprintf '%s|%s\\n' "$*" "\${STORE_FILE-${UNSET}}" >> ${quote(marker)}\n`, { mode: 0o700 });
   writeFileSync(join(bin, 'open'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
   const project = join(dir, 'project'); mkdirSync(project);
   writeFileSync(join(project, 'start.command'), readFileSync(join(ROOT, 'start.command')));
   symlinkSync(join(ROOT, 'scripts'), join(project, 'scripts'));
-  mkdirSync(join(project, 'node_modules'));
   const run = (extraEnv = {}) => {
     const env = { ...gitEnv(), PATH: bin + ':' + process.env.PATH, ...extraEnv };
     if (!('STORE_FILE' in extraEnv)) delete env.STORE_FILE;
     const before = listTree(dir);
-    const r = spawnSync('/bin/bash', [join(project, 'start.command')], { cwd: project, env, encoding: 'utf8' });
+    const r = spawnSync('/bin/bash', [join(project, 'start.command')], { cwd: dir, env, encoding: 'utf8' });
     const added = listTree(dir).filter((p) => !before.includes(p));
     const called = existsSync(marker);
-    const [args, storeFile] = called ? readFileSync(marker, 'utf8').split('|') : [null, null];
-    return { status: r.status, out: r.stdout + r.stderr, called, args, storeFile, added };
+    // 照被叫的順序列出每一次（第一次啟動會先 install 再 start）；args／storeFile 取最後那一次。
+    const calls = called ? readFileSync(marker, 'utf8').split('\n').filter(Boolean).map((l) => l.split('|')) : [];
+    const [args, storeFile] = calls.length ? calls[calls.length - 1] : [null, null];
+    return { status: r.status, out: r.stdout + r.stderr, called, calls: calls.map(([a]) => a), args, storeFile, added };
   };
   return { dir, project, run };
 }
@@ -111,15 +114,25 @@ test('檔用 Windows 換行（CRLF）存：去掉行尾的 CR 再用', skipWin, 
   assert.equal(r.storeFile, data);
 });
 
+// 四種拒絕各自的理由。每題要對到自己那一句：只認共同結尾「這次不啟動」的話，
+// 拿掉前面某一道檢查、讓它掉進後面那一道，題目照樣綠（Antigravity 掃 #755 指出）。
+const REASON = {
+  notFile: /不是可以讀的一般檔案/,
+  multiLine: /只能寫一行資料檔的絕對路徑/,
+  notAbsolute: /第一行要是資料檔的絕對路徑/,
+  noData: /找不到 \.store-file\.local 指的資料檔，或它是空的/,
+};
+
 /**
- * 拒絕的共同斷言：非零、npm 沒被叫到、說明要點名不啟動的理由，而且本題的暫存資料夾
+ * 拒絕的共同斷言：非零、npm（連第一次安裝）沒被叫到、說明是本題那一種理由，而且本題的暫存資料夾
  * （專案複本、假資料檔所在的資料夾都在裡面）跑完沒有多出任何檔或資料夾。
  * 暫存資料夾以外的地方不在本題射程。
  */
-function assertRefused(r, project, extra) {
+function assertRefused(r, project, reason, extra) {
   assert.equal(r.status, 1, r.out);
-  assert.equal(r.called, false, '寫壞或找不到時要在 npm 之前停下');
+  assert.equal(r.called, false, `寫壞或找不到時要在 npm 之前停下（被叫了：${r.calls.join('、')}）`);
   assert.match(r.out, /這次不啟動/);
+  assert.match(r.out, reason, r.out);
   assert.equal(existsSync(join(project, 'data')), false, '不可在專案裡長出 data 資料夾');
   assert.deepEqual(r.added, [], '拒絕時暫存資料夾裡不可多出任何檔或資料夾');
   if (extra) extra();
@@ -130,7 +143,7 @@ test('檔指到的資料檔不在：拒絕啟動，也不在那個位置建新�
   const missing = join(dir, 'App Support', 'ledger', 'store.db');
   writeFileSync(join(project, '.store-file.local'), missing + '\n');
   const r = run();
-  assertRefused(r, project, () => {
+  assertRefused(r, project, REASON.noData, () => {
     assert.equal(existsSync(missing), false);
     assert.equal(existsSync(join(dir, 'App Support')), false, '不可替它建資料夾');
   });
@@ -140,20 +153,20 @@ test('檔指到的資料檔是空的：拒絕啟動', skipWin, (t) => {
   const { dir, project, run } = makeEntry(t);
   const data = makeDataFile(dir, '');
   writeFileSync(join(project, '.store-file.local'), data + '\n');
-  assertRefused(run(), project);
+  assertRefused(run(), project, REASON.noData);
 });
 
 test('檔指到的是資料夾：拒絕啟動', skipWin, (t) => {
   const { dir, project, run } = makeEntry(t);
   const folder = join(dir, 'App Support'); mkdirSync(folder);
   writeFileSync(join(project, '.store-file.local'), folder + '\n');
-  assertRefused(run(), project);
+  assertRefused(run(), project, REASON.noData);
 });
 
 test('檔是空的：拒絕啟動', skipWin, (t) => {
   const { project, run } = makeEntry(t);
   writeFileSync(join(project, '.store-file.local'), '');
-  assertRefused(run(), project);
+  assertRefused(run(), project, REASON.notAbsolute);
 });
 
 test('檔寫的是相對路徑：拒絕啟動', skipWin, (t) => {
@@ -161,19 +174,19 @@ test('檔寫的是相對路徑：拒絕啟動', skipWin, (t) => {
   makeDataFile(dir);
   // 從專案資料夾看，這個相對路徑真的指得到一個存在的資料檔——拒絕要靠「不是絕對路徑」，不是靠找不到。
   writeFileSync(join(project, '.store-file.local'), '../App Support/ledger/store.db\n');
-  assertRefused(run(), project);
+  assertRefused(run(), project, REASON.notAbsolute);
 });
 
 test('.store-file.local 本身是資料夾：算有、拒絕啟動', skipWin, (t) => {
   const { project, run } = makeEntry(t);
   mkdirSync(join(project, '.store-file.local'));
-  assertRefused(run(), project);
+  assertRefused(run(), project, REASON.notFile);
 });
 
 test('.store-file.local 是斷掉的連結：算有、拒絕啟動', skipWin, (t) => {
   const { dir, project, run } = makeEntry(t);
   symlinkSync(join(dir, 'no-such-file'), join(project, '.store-file.local'));
-  assertRefused(run(), project);
+  assertRefused(run(), project, REASON.notFile);
 });
 
 test('.store-file.local 讀不到：算有、拒絕啟動', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
@@ -183,5 +196,32 @@ test('.store-file.local 讀不到：算有、拒絕啟動', { skip: process.plat
   writeFileSync(f, data + '\n');
   chmodSync(f, 0o000);
   // 收尾的整夾刪除不需要讀權限，所以不必先改回權限。
-  assertRefused(run(), project);
+  assertRefused(run(), project, REASON.notFile);
+});
+
+test('檔寫了兩行位置（例如用 >> 追加了新位置）：拒絕啟動，不靜靜用第一行', skipWin, (t) => {
+  const { dir, project, run } = makeEntry(t);
+  const data = makeDataFile(dir);
+  // 第一行指的舊資料檔還在、也不是空的：只讀第一行的話會照常啟動，所以這題靠的是「第二行有字」那一道。
+  writeFileSync(join(project, '.store-file.local'), data + '\n' + join(dir, 'new-place', 'store.db') + '\n');
+  assertRefused(run(), project, REASON.multiLine);
+});
+
+test('檔結尾多了空行：照常用第一行啟動', skipWin, (t) => {
+  const { dir, project, run } = makeEntry(t);
+  const data = makeDataFile(dir);
+  writeFileSync(join(project, '.store-file.local'), data + '\n\n  \n');
+  const r = run();
+  assert.equal(r.status, 0, r.out);
+  assert.equal(r.storeFile, data);
+});
+
+test('第一次啟動（沒有 node_modules）：先安裝再啟動，位置照樣帶到啟動那一步', skipWin, (t) => {
+  const { dir, project, run } = makeEntry(t);
+  const data = makeDataFile(dir);
+  writeFileSync(join(project, '.store-file.local'), data + '\n');
+  const r = run();
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(r.calls, ['install', 'start'], '複本旁沒有 node_modules：拒絕題靠這一點證明「在安裝之前停下」');
+  assert.equal(r.storeFile, data);
 });
