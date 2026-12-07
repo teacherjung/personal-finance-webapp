@@ -415,6 +415,7 @@
 - `test/server.test.js`
 - `test/settings-roundtrip.test.js`
 - `test/settings-value-kinds.test.js`
+- `test/store-binding.test.js`
 - `test/store-file-permissions.test.js`
 - `test/store-guidance.test.js`
 - `test/vault-and-backup-integrity.test.js`（寫入櫃檯 fail-loud／備份的原子替換與殘骸清理／**「不得再長出操作前自動備份」的裁決題**／損毀 fail-closed）

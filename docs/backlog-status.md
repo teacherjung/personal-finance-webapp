@@ -92,7 +92,7 @@
 
 - **FIN-055｜fast-xml-parser 兩則安全通報（一則低度、一則中度）**。位置：package.json、package-lock.json、lib/ib.js。12/06 `npm audit --omit=dev` 列 [GHSA-474x-hrwr-fgx4][fxp-a] 與 [GHSA-7cfw-w2rf-f3jc][fxp-b]（前者低度、後者中度；npm 把這個套件整體標為中度）；現裝 5.10.1，npm 上最新 5.12.1。正式程式只有 lib/ib.js 用 `XMLParser` 的 `parse`，正式程式裡沒找到 `XMLValidator` 與 `stopNodes` 設定，取報表那條在解析前另有大小、列數、元素數上限；既有解析考題 test/ib-parser-money.test.js 也用到 `XMLParser` 與 `XMLValidator`；兩則通報是否觸及這個用法沒量。CI 的 audit 只擋 high 以上，所以雲端不會因此紅。完成條件：升版、鎖檔只動這個套件與它自己的相依、IB Flex 解析相關考題全過；合併後本機生效另行核收（比照 FIN-001）。**12/07 施工**：[#756][pr756] 升到 5.12.1、鎖檔只動它與五個相依，補一題餵真 XML 走解析器的考題（test/ib-parser-money.test.js 題名含「真 XML 經解析器」）；剩合併後的本機生效（桌面捷徑 pull 到動 package*.json 的版本時重裝，比照 FIN-001 核收）。 來源：[#754][pr754]。
 
-- **FIN-054｜資料檔不在時不要自動開示範帳本**。位置：lib/store.js 的 open、migrateIfNeeded 與「兩邊都改過」的衝突指引。資料檔不存在時，程式會自動建資料夾與空資料庫並灌入 `seed.json`（同路徑有舊 `store.json` 則改匯入它），不報錯；在主目錄沒設 `STORE_FILE` 就啟動，會在主目錄 `data/` 長出新的資料庫。衝突指引把路徑寫成 `data/` 底下（含刪檔指示），資料在倉庫外時會指錯地方。限制：預覽與送審重現的既有手續靠「`STORE_FILE` 指到新的空資料夾、從 seed 長出資料庫」，改法不能打壞它。做法已裁（[FIN-054 做法裁示][r754-054]）：樹根有 `.store-file.local`（FIN-053 引進）時，沒帶 `STORE_FILE` 就拒絕啟動、資料檔不在也拒絕、永不建新帳本；沒有這個檔的樹行為不變。落點：開始監聽前先檢查並退非零、`open()` 在這種樹不建資料夾不預留空檔、`migrateIfNeeded` 沒有設定列的兩條路（搬入 store.json、灌 seed）在這種樹改成拒絕；不開能關掉這道檢查的環境變數。對外訊息不帶絕對路徑（只印在本機終端）；衝突指引的路徑、②的重搬手續與「刪除」改成先成組另存。完成條件含本人實機驗收。 來源：[#754][pr754]。
+- **FIN-054｜資料檔不在時不要自動開示範帳本**。位置：lib/store.js 的 open、migrateIfNeeded 與「兩邊都改過」的衝突指引。資料檔不存在時，程式會自動建資料夾與空資料庫並灌入 `seed.json`（同路徑有舊 `store.json` 則改匯入它），不報錯；在主目錄沒設 `STORE_FILE` 就啟動，會在主目錄 `data/` 長出新的資料庫。衝突指引把路徑寫成 `data/` 底下（含刪檔指示），資料在倉庫外時會指錯地方。限制：預覽與送審重現的既有手續靠「`STORE_FILE` 指到新的空資料夾、從 seed 長出資料庫」，改法不能打壞它。做法已裁（[FIN-054 做法裁示][r754-054]）：樹根有 `.store-file.local`（FIN-053 引進）時，沒帶 `STORE_FILE` 就拒絕啟動、資料檔不在也拒絕、永不建新帳本；沒有這個檔的樹行為不變。落點：開始監聽前先檢查並退非零、`open()` 在這種樹不建資料夾不預留空檔、`migrateIfNeeded` 沒有設定列的兩條路（搬入 store.json、灌 seed）在這種樹改成拒絕；不開能關掉這道檢查的環境變數。對外訊息不帶絕對路徑（只印在本機終端）；衝突指引的路徑、②的重搬手續與「刪除」改成先成組另存。完成條件含本人實機驗收。**12/07 施工**：[#759][pr759] 做程式、考題與文件；剩本人實機驗收（要先在主目錄建 `.store-file.local`，和 FIN-053 一起做）。 來源：[#754][pr754]。
 
 - **FIN-056｜待裁清單工具一次抓全部留言，網路不穩就整支失敗（套件檔）**。位置：tools/pending-rulings.js（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。這支是開工必跑的檢查，每次重抓整個專案的留言（12/06 跑完一次：415 支變更、4,217 則留言）；12/03 網路丟包時連兩次退 2。完成條件：套件端改成可增量或可重試並同步回來，丟包時能跑完；沒抓全仍要回非零並說明哪一段沒抓到（不能變成放寬開工檢查）。 來源：[#754][pr754]。
 
@@ -101,6 +101,28 @@
 - **FIN-058｜整理用完的分支、工作樹與暫存審查樹（本人保留：刪除要本人點頭）**。位置：本機環境；盤點入口 `node tools/tidy-list.js`。12/06 列出：已合併或上游已刪的分支 5、沒人用的工作樹 5、暫存資料夾超過 1 天沒改的舊審查樹 253、stash 0。這支工具只列不刪，規定「要刪任何一樣，先列給擁有者看、他點頭再另外動手」。不碰主目錄與它的 node_modules。本人 12/07 選排進這一輪（[本人裁示][r754-owner]）：輪到時先列清單給本人看，點頭才動手。 來源：[#754][pr754]。
 
 - **FIN-059｜App 內建工具的連接器要不要登記成不碰錢（本人保留：改禁區清單）**。位置：settings.json 的 forbidden 清單與固定複本重裝手續。12/05 Claude 側固定複本補裝後，沒登記的連接器照預設拒絕（裁示者 2026-09-26）一律被擋，例如 App 的工作清單 `mcp__ccd_turn__update_plan`。登記會放寬清單，屬本人保留與 A5；不登記則維持被擋，錢的邊界不受影響。本人 12/07 選排進這一輪（[本人裁示][r754-owner]）：輪到時先列出要登記的工具名與用途給本人看，點頭才改清單（走 PR）。 來源：[#754][pr754]。
+
+## 12/07 掃描與施工新增（9）
+
+#755〜#757、#759 的複審後掃與 #755 掃描人選的查核留下的。都不急、各自另開一支做；FIN-063、FIN-067 是套件檔。
+
+- **FIN-060｜start.command 把 STORE_FILE 只帶給 npm start**。位置：start.command 讀 `.store-file.local` 那一段之後的 `export STORE_FILE`。現在驗完就匯出，缺 `node_modules` 時觸發的 `npm install`（含相依套件的安裝腳本）與開瀏覽器的子行程都會收到指向倉庫外真實資料的路徑。不影響開到哪一本帳本。完成條件：驗證仍在安裝之前、拒絕時仍不跑安裝；路徑只在 `npm start` 那一行帶進去；考題斷言安裝那次收不到 `STORE_FILE`。 來源：[#755 掃描第 2 條][r755-scan]、[對帳][r755-g3]。
+
+- **FIN-061｜資料檔讀寫權限不對時，啟動前不擋**。位置：start.command 的資料檔檢查、lib/store.js 的 `open()`。資料檔權限被設成不可讀或唯讀時，啟動器照常啟動，到第一次開資料庫才回 500（不會開成示範帳本）。完成條件：啟動前就拒絕並說明（位置只印在本機終端）；不放寬既有檢查。 來源：[#755 掃描第 3 條][r755-scan]、[對帳][r755-g3]。
+
+- **FIN-062｜Grok 入盒禁帶清單與 B4 說明補 `.store-file.local`**。位置：scripts/grok-scan.js 的兩份入盒禁帶清單（正式複審快照、掃描建盒後檢查）、settings.json 的 B4 那一列（重產 PROJECT-SETTINGS.md）。這個檔已被 `.gitignore` 擋住、也有不准藏檔的考題，只有強制提交才會進盒。完成條件：兩份清單與 B4 都列入、考題釘住；Grok 恢復使用前做。 來源：[#755 掃描第 4 條][r755-scan]、[對帳][r755-g3]。
+
+- **FIN-063｜座位體檢認得只掃不審的座位（套件檔）**。位置：tools/preflight.js、tools/review-launch.js（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。座位體檢只看 reviewers 各列的 `command`、不看 `scanCommand`：Antigravity 列會顯示「執行檔 node 就緒」、試點火必紅，量不到 agy 有沒有裝好；誤用 `--reviewer Antigravity` 會先開審查樹才退 2。完成條件：體檢認得 `scanCommand`；只掃不審的座位不開審查樹。 來源：[#757 掃描第 3 條][r757-scan]、[對帳][r757-g3]。
+
+- **FIN-064｜Gemini 後備掃描起不來（CLI 版本和釘的不同）**。位置：settings.json Gemini 列的 `nativeSources`、scripts/gemini-review-evidence.js、scripts/gemini-auth.js（釘 `@google/gemini-cli` 0.64.0 與五個來源檔的雜湊）。12/07 本機 gemini 是 0.65.0，五個釘住的檔名四個已不存在、剩下那個雜湊不同（靜態比對，沒實跑）；在這之前 Gemini 不能當後備掃描者。完成條件：重釘到現版並重核來源檔，或改成不綁特定版本的做法；另實跑一次掃描。 來源：[#755 掃描人選裁示][r755-scanner]。
+
+- **FIN-065｜IB 送出請求那一步，解析前沒有元素數上限**。位置：lib/ib.js 的 `sendRequest`。取報表那一步在 `parser.parse` 前有大小、列數、元素數三道上限；送出請求那一步只有兩步共用的位元組上限。回應來自 IBKR 的網址。完成條件：這一步也在解析前檢查元素數（或給更窄的大小上限），考題經 `fetchFlex` 釘住。 來源：[#756 掃描第 2 條][r756-scan]、[對帳][r756-g3]。
+
+- **FIN-066｜IB 回應的查詢碼被讀成數字**。位置：lib/ib.js 的 `XMLParser` 設定、`sendRequest` 取 `ReferenceCode` 那一行。`<FlexStatementResponse>` 裡的標籤文字會被解析器轉成數字：12/07 在 5.10.1 與 5.12.1 都量到 `<ReferenceCode>0123</ReferenceCode>` 讀成 `123`，而這個值直接拿去組取報表的網址（同檔的 `ErrorCode` 已因同一原因先轉字串再比對）。IBKR 實際會不會發帶前導零的查詢碼沒查。完成條件：這幾個欄位保持原字串，考題用帶前導零的查詢碼經 `fetchFlex` 斷言送出的網址。 來源：[#756 掃描第 3 條][r756-scan]、[對帳][r756-g3]。
+
+- **FIN-067｜升級相依的變更，複審樹與掃描樹用的是舊版相依（套件檔）**。位置：tools/review-launch.js 備樹時複製 `node_modules` 那一段（套件檔：依 RULES D5 先在協作套件改）。備樹複製的是發射端現有的 `node_modules`，不是照受審版本的鎖檔安裝；動到 package.json、package-lock.json 的變更，複審者跑的考題與掃描者讀的原始碼都是舊版（#756 的掃描回報它讀到 5.10.1）。新版的實跑證據只剩實作者的樹外安裝與雲端工作。完成條件：鎖檔和發射端不同時，照受審版本的鎖檔另裝一份（不跑安裝腳本），或至少在提示與結論標明相依是舊版。 來源：[#756 對帳][r756-g3]。
+
+- **FIN-068｜有本機檔時，帳本探測用讀寫連線開外來的 SQLite 檔**。位置：lib/store.js 的 `open()` 帳本探測。有 `.store-file.local` 時，資料檔先以 `mode=rw` 開、再核是不是這個網頁的帳本；`STORE_FILE` 若指到別的 SQLite 檔、而它帶著沒收尾的 `-journal` 或 `-wal`，開檔與關閉時 SQLite 的復原或 checkpoint 會改到那個檔的位元組。考題裡不是帳本的夾具都是乾淨關閉的，沒測到這個邊界。完成條件：探測改用唯讀連線（唯讀遇到熱日誌時的錯誤要分清楚），考題用帶熱日誌的夾具斷言位元組不變。 來源：[#759 掃描第 2 條][r759-scan]。
 
 ## 停線、封存或其他擁有線（17）
 
@@ -200,6 +222,15 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [pr754]: https://github.com/teacherjung/personal-finance-webapp/pull/754
 [pr755]: https://github.com/teacherjung/personal-finance-webapp/pull/755
 [pr756]: https://github.com/teacherjung/personal-finance-webapp/pull/756
+[pr759]: https://github.com/teacherjung/personal-finance-webapp/pull/759
+[r755-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7477189789
+[r755-g3]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7477493318
+[r757-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/757#issuecomment-7475501379
+[r757-g3]: https://github.com/teacherjung/personal-finance-webapp/pull/757#issuecomment-7475957999
+[r755-scanner]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7462229479
+[r756-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/756#issuecomment-7481576352
+[r756-g3]: https://github.com/teacherjung/personal-finance-webapp/pull/756#issuecomment-7482042650
+[r759-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/759#issuecomment-7484137052
 [r754-order]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7460504967
 [r754-054]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7460737185
 [r754-owner]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7461130084
