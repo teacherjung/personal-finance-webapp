@@ -139,14 +139,15 @@
 
 跨 PR 指示當下寫入（UTC；見[協作附則](docs/project-collaboration.md#本次分工更新)）。
 
+- **2026-12-08 UTC**：「c 要，而且不等你回：直接照 Fable 的做，做完告訴你。錢與禁區、合併前點頭、要你親眼看的驗收，照舊只問你。」（Claude 轉述對話，回「本人保留題要不要先問 Fable」選 c；留痕見協作附則）。
 - **2026-12-07 UTC**：「掃描能不能改用antigravity 的gemini Neon Extra來掃描。」「B 現在改用 Antigravity」（Claude 轉述對話；留痕見協作附則）。
 - **2026-12-01 UTC**：「if you run out of codex usage could you switch to opus 5.5 with highest reasoning model.」（Gemini 轉述對話，無公開留言）。
-- **2026-11-30 UTC**：「照 Fable 5.2 做（選 a）」「常設代裁也從 Carbon 改回 Fable 5.2（最高推理）」（[7284845598](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-7284845598)）。
-- **2026-11-29 UTC**：「我現在Claude跟Codex都訂閱了，你能不能用Codex CLI複審、ClaudeCLI掃描。都用最高模型、最高推理」（[7257511571](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-7257511571)）。
+- **2026-11-30 UTC**：「照 Fable 5.2 做（選 a）」「常設代裁也從 Carbon 改回 Fable 5.2（最高推理）」（留痕見協作附則）。
+- **2026-11-29 UTC**：「我現在Claude跟Codex都訂閱了，你能不能用Codex CLI複審、ClaudeCLI掃描。都用最高模型、最高推理」（留痕見協作附則）。
 - **2026-11-16 UTC**：「全部裁示都交由Carbon High判斷。」（Gemini 轉述對話）；留痕選 b、a（錢與禁區及本人保留除外；11-30 改回 Fable；兩則留痕連結見協作附則）。
-- **2026-11-14 UTC**：「能不能全部請你推進，審查請你用別的Session幫你，掃描還是交給Grok。」（[6878641993](https://github.com/teacherjung/ai-collab-kit/pull/136#issuecomment-6878641993)）。
+- **2026-11-14 UTC**：「能不能全部請你推進，審查請你用別的Session幫你，掃描還是交給Grok。」（留痕見協作附則）。
 - **理財優化續作｜2026-10-24 UTC**（Codex 轉錄）：「接下來的優化你就一個接着一個做，不用解釋給我聽了。有問題直接請Sol 6.1 極高代替我裁示。所有任務都由你實做，然後 Grok 複審。暫時不要掃描。」
-- **2026-10-21 UTC**：「本輪正式複審改用 Gemini（建議）」（[6308077455](https://github.com/teacherjung/personal-finance-webapp/pull/730#issuecomment-6308077455)）。
+- **2026-10-21 UTC**：「本輪正式複審改用 Gemini（建議）」（留痕見協作附則）。
 - **後端總目標與掃描｜2026-10-20 UTC**：「把所有後端的待辦都處理完。有問題需要裁示請問GPT 6.1 sol 極高。如果需要我驗收的都直接幫我選推薦的選項。如果在處理中遇到失敗情況，也請務必馬上開始檢討並由GPT 6.1 sol 極高決定是否立刻開新的PR處理問題，還是放進待辦之後處理。Grok掃描用量快用完了，用完之後請嘗試用Gemini掃描。」「請用最簡單的方式啟動CLI掃描，就像啟用Claude一樣，不要用太嚴格的限制導致沒有辦法掃描。」見 [PROJECT.md](PROJECT.md)。
 - **驗收代選｜2026-10-18 UTC**：「需要我驗收的：全部都幫我選推薦的選項，並繼續工作不要停下來問我。」代選不冒稱本人實看。
 - **套件檔無例外｜2026-10-15**（見[協作附則](docs/project-collaboration.md#套件檔常設指示)）：
