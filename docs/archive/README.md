@@ -10,3 +10,4 @@
 |---|---|---|
 | [securities-trading-blueprint.md](securities-trading-blueprint.md) | #236（S0）／#242（藍圖修訂）／#244・#246・#247・#248・#250（S1–S3＋r1–r5） | 證券交易頁實際程式＋[同步點索引](../sync-index.md)路由的契約 |
 | [project-completion-log.md](project-completion-log.md) | PROJECT.md D3 瘦身搬出的完工表與戰史（凍結於 2026-07-31；之後的完工紀錄＝GitHub merged PR 清單） | [../../PROJECT.md](../../PROJECT.md)（現在進行式） |
+| [backlog-history.md](backlog-history.md) | FIN-057 後半從 PROJECT.md「待辦」節搬出的收件與交付沿革（凍結於 2026-12-09；搬家的兩種改動寫在檔頭；各條的交付證據見檔頭對照表） | [../backlog-status.md](../backlog-status.md)（未結事項現況） |

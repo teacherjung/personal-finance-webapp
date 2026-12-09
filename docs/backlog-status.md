@@ -1,6 +1,6 @@
 # 理財未結事項現況（2026-11-04）
 
-**#750 初盤未結 52 項**（[初盤PR](https://github.com/teacherjung/personal-finance-webapp/pull/750)）。初始盤點基準為 [#748][pr748] 合併後主幹 `484e92b1dd83b8e943562433e609d0997cfda78a`，對照 [PROJECT.md][p] 及近期 PR 的明確交付與待辦。**初盤 50＋新 minimatch 1＋獨立覆核補回原保存前提 1＝52**：優先工作（含待交付）**2**、條件候選／技術未驗 **18**、欠來源／產品決定／功能前提 **15**、停線／封存／其他擁有線 **17**。
+**#750 初盤未結 52 項**（[初盤PR](https://github.com/teacherjung/personal-finance-webapp/pull/750)）。初始盤點基準為 [#748][pr748] 合併後主幹 `484e92b1dd83b8e943562433e609d0997cfda78a`，對照 [PROJECT.md][p750] 及近期 PR 的明確交付與待辦。**初盤 50＋新 minimatch 1＋獨立覆核補回原保存前提 1＝52**：優先工作（含待交付）**2**、條件候選／技術未驗 **18**、欠來源／產品決定／功能前提 **15**、停線／封存／其他擁有線 **17**。
 
 下列分類及數目為 #750 初盤快照；後續完成須核對各項承接支的正式合併及適用核收紀錄，不把初盤數當作即時未結數。
 
@@ -26,7 +26,7 @@
 
 - **FIN-007｜本機分支、工作樹、暫存與 stash 整理**。位置：tools/tidy-list.js 的使用端、本機環境。先唯讀列清單，核持有人、未提交成果、保留證據及其他整理線；舊數量不作刪除依據，受限證據目錄不可遞迴掃描。 來源：[GS-D03][p]。
 
-- **FIN-008｜完整執行身分與來源記帳的未驗界線**。位置：scripts/grok-scan.js、scripts/grok-relay.js、provider。有限磁碟來源帳已交付；若載入身分成為安全判定、載入架構／範圍改變或有漏替換反例，再裁受控載入架構。不能把有限帳說成完整映像保證。 來源：[掃描來源帳原條][p]；[#720][pr720]。
+- **FIN-008｜完整執行身分與來源記帳的未驗界線**。位置：scripts/grok-scan.js、scripts/grok-relay.js、lib/git-env.js、provider。有限磁碟來源帳已交付；若載入身分成為安全判定、載入架構／範圍改變或有漏替換反例，再裁受控載入架構。不能把有限帳說成完整映像保證。 來源：[掃描來源帳原條][p]；[#720][pr720]。
 
 - **FIN-009｜型別射程註解的過時 PDF 例子**。位置：test/ts-check-coverage.test.js 的 trackedJs 註解。下次修改該註解／題目或實際誤導診斷時移除例子或標歷史；保留正確追蹤檔判準。既有裁示不另開純註解 PR。 來源：[型別射程註解待辦][p]；[#719][pr719]。
 
@@ -50,7 +50,7 @@
 
 - **FIN-019｜證券重畫中舊匯入紀錄按鈕的可按狀態**。位置：public/modules/securities.js 的 showLoading:false 重畫。實際重畫 GET 久候或下次處理入口狀態時修；已證是看似可按但入口拒收的體驗落差，不是已證重複刪除或資料遺失。 來源：[#742 r1#2／r2採納待辦][pr742]。
 
-- **FIN-051｜minimatch 既有相依安全通報**。位置：package-lock.json 的開發相依 minimatch 10.2.5；ESLint／config-array 消費者。公告列受影響版本 <11.0.1、修補版 11.0.1，GitHub Advisory Database 於 2026-10-30 收錄／複核。原鎖 ESLint 10.7 與 config-array 0.23.5 皆宣告 ^10.2.4；本輪核官方 ESLint 10.14 仍宣告 ^10.2.6，config-array 仍為 ^10.2.4，未找到可採的相容窄修補，不強制跨主版 override。已查消費者呼叫所見選項為 dot:true／flipNegate，未指定 optimizationLevel（預設 1）；未證產品 HTTP 可利用，不能推為全部安全。上游提供適用修補、消費者正式支援已修補版、取得本案不可信 glob 且啟用 optimizationLevel >= 2 的可達反例，或必要檢查受阻時立即重裁。基線 audit 的 minimatch 五項相依列屬同一通報；qs 候選移除 qs 通報後，本通報仍在，未結清。 來源：[GitHub 公告][minimatch-ghsa]；[ESLint v10.14.0][eslint-package]；[config-array][config-array-package]；[#749 查核紀錄][pr749]。
+- **FIN-051｜minimatch 既有相依安全通報**。位置：package-lock.json 的開發相依 minimatch 10.2.5；ESLint／config-array 消費者。公告列受影響版本 <11.0.1、修補版 11.0.1，GitHub Advisory Database 於 2026-10-30 收錄／複核。原鎖 ESLint 10.7 與 config-array 0.23.5 皆宣告 ^10.2.4；本輪核官方 ESLint 10.14 仍宣告 ^10.2.6，config-array 仍為 ^10.2.4，未找到可採的相容窄修補，不強制跨主版 override。已查消費者呼叫所見選項為 dot:true／flipNegate，未指定 optimizationLevel（預設 1）；未證產品 HTTP 可利用，不能推為全部安全。上游提供適用修補、消費者正式支援已修補版、取得本案不可信 glob 且啟用 optimizationLevel >= 2 的可達反例，或必要檢查受阻時立即重裁。基線 audit 的 minimatch 五項相依列屬同一通報；qs 候選移除 qs 通報後，本通報仍在，未結清。**12/09 補記**：`npm audit` 另列同一個套件的 [GHSA-c859-jr93-m5j4][minimatch-ghsa-2]（`minimatch.escape()` 的輸出跟原本的字面對不上，中度）；npm 印的受影響範圍是 >=7.4.0 <=11.0.7，上面寫的修補版 11.0.1 也在這個範圍裡。用 grep 在 eslint 的 lib 與 @eslint/config-array 的 dist 找不到 `minimatch.escape` 的呼叫（只查這兩處、只查這種寫法）。重裁的條件跟上面相同。 來源：[GitHub 公告][minimatch-ghsa]；[ESLint v10.14.0][eslint-package]；[config-array][config-array-package]；[#749 查核紀錄][pr749]。
 
 ## 欠來源、產品決定或功能前提（15）
 
@@ -64,25 +64,25 @@
 
 - **FIN-024｜D5 月別／逐檔股息與投組對大盤目標**。位置：配息參考功能、對應來源與期間。先補可靠對應來源與比較口徑再裁；#721 單報表有限換算已交付，原生驗收未完成；不以有限換算結清原 D5。 來源：[PROJECT 編號4][p]；[#721][pr721]。
 
-- **FIN-025｜電子發票 API 即時預算**。位置：未定遠期服務與申請。先有 API 申請及產品規格；不因整頓待辦自行新增第三方服務、訂閱或付費設定。 來源：[PROJECT 編號5／重要決定][p]。
+- **FIN-025｜電子發票 API 即時預算**。位置：未定遠期服務與申請。先有 API 申請及產品規格；不因整頓待辦自行新增第三方服務、訂閱或付費設定。 來源：[PROJECT 編號5][p]；[重要決定][project]。
 
-- **FIN-026｜合庫實際多頁版型**。位置：lib/bank-statement.js、TCB 計畫。首次實際多頁帳單被拒時先核版型，再裁校準範圍；合成版型反例不當作銀行真版面已證。 來源：[#678 r1#2][pr678]；[共同待辦][p]。
+- **FIN-026｜合庫實際多頁版型**。位置：lib/bank-statement.js、docs/tcb-transfer-statement-plan.md。首次實際多頁帳單被拒時先核版型，再裁校準範圍；合成版型反例不當作銀行真版面已證。 來源：[#678 r1#2][pr678]；[共同待辦][p]。
 
 - **FIN-027｜合庫本人內轉身分判定**。位置：lib/services/bank-import.js 的末碼與分類。實際反覆手改時先提出具體比對方案，交本人保留事項裁示；不可自行放寬本人帳戶判準。 來源：[#678 r1#6][pr678]；[共同待辦][p]。
 
-- **FIN-028｜合庫其他存款種類**。位置：lib/bank-statement.js、TCB 計畫。首次需匯入該類帳單時，由本人選擇跳過該種類或分開列管，再施工。 來源：[#678 r2#3][pr678]；[共同待辦][p]。
+- **FIN-028｜合庫其他存款種類**。位置：lib/bank-statement.js、docs/tcb-transfer-statement-plan.md。首次需匯入該類帳單時，由本人選擇跳過該種類或分開列管，再施工。 來源：[#678 r2#3][pr678]；[共同待辦][p]。
 
 - **FIN-029｜合庫密排／多行備註歸屬**。位置：lib/bank-statement.js、test/tcb-transfer-statement.test.js。取得實際版型佐證後，以可公開合成案例核對行距及歸位限制；不讀或保存真實帳單作任意掃描。 來源：[#678 掃描#5][pr678]；[共同待辦][p]。
 
-- **FIN-030｜合庫名稱別名與分類接縫**。位置：lib/bank-alias.js、bank-import.js、相關考題。首次出現實際機構戳時核法人同一性，再請本人決定是否增列；同時核短末碼分類，不逕擴名稱。 來源：[#678 r3#4／r4#1][pr678]；[共同待辦][p]。
+- **FIN-030｜合庫名稱別名與分類接縫**。位置：lib/bank-alias.js、lib/services/bank-import.js、test/bank-alias.test.js、test/tcb-transfer-statement.test.js（後兩檔照原條「合庫名稱範圍」補全）。首次出現實際機構戳時核法人同一性，再請本人決定是否增列；同時核短末碼分類，不逕擴名稱。 來源：[#678 r3#4／r4#1][pr678]；[共同待辦][p]。
 
-- **FIN-031｜AI 解析舊文案本人審改是否結清**。位置：ai-consent.js、ai-key-settings.js、parser-generalization-plan.md。下次調整告知／設定說明或本人提出意見時，比對 #449/#450/#474 及本人後續留痕，只承接仍未結句子，不整份套回舊稿。 來源：[#729 收件][issue729]；[#732][pr732]；[共同待辦][p]。
+- **FIN-031｜AI 解析舊文案本人審改是否結清**。位置：public/modules/ai-consent.js、public/modules/ai-key-settings.js、docs/parser-generalization-plan.md。下次調整告知／設定說明或本人提出意見時，比對 #449/#450/#474 及本人後續留痕，只承接仍未結句子，不整份套回舊稿。 來源：[#729 收件][issue729]；[#732][pr732]；[共同待辦][p]。
 
 - **FIN-032｜彈窗焦點外框僅鍵盤操作顯示**。位置：彈窗樣式、前端契約、相關考題。先有本人外觀範圍定案與可完成跨瀏覽器驗證，再獨立處理；不混入後端修補。 來源：[交接原3／#648 待辦][p]。
 
 - **FIN-033｜UI7 與整體原生驗收未驗部分**。位置：docs/ui-acceptance-matrix.md。保留原生選單、跨瀏覽器、列印及手機未驗；#694 個案與有限樣本不能推為全 UI7 完成。手機仍停，其他原生操作需有效授權與可核證據。 來源：[交接原7][p]；[#695][pr695]；[既有階段證據][stage]。
 
-- **FIN-052｜本機加密備份／異地保存的架構與同意前提**。位置：PROJECT.md 的後端前提清單、docs/system-optimization-plan.md 的本機滾動備份段。靜態加密／異地保存屬未定架構；iCloud／外接碟自動備份維持暫緩，須先有「加密備份格式＋明確使用者同意」。待具體架構經技術裁示及本人明確同意後，才評估對應實作與驗證。本項補回既有前提，不新增施工授權；現有 LOCAL 明文取捨不列為缺陷，不承諾改資料庫加密，也不新增服務。 來源：[共同保存前提][backup-project]；[加密格式與同意前提][backup-plan]。**12/06 補記**：一次性的手動複本不屬 App 的自動備份功能，不改變本項的架構與同意前提，也不解除暫緩。
+- **FIN-052｜本機加密備份／異地保存的架構與同意前提**。位置：docs/archive/backlog-history.md「本輪範圍」那一點的後端前提清單（原在 PROJECT.md「待辦」節）、docs/system-optimization-plan.md 的本機滾動備份段。靜態加密／異地保存屬未定架構；iCloud／外接碟自動備份維持暫緩，須先有「加密備份格式＋明確使用者同意」。待具體架構經技術裁示及本人明確同意後，才評估對應實作與驗證。本項補回既有前提，不新增施工授權；現有 LOCAL 明文取捨不列為缺陷，不承諾改資料庫加密，也不新增服務。 來源：[共同保存前提][backup-project]；[加密格式與同意前提][backup-plan]。**12/06 補記**：一次性的手動複本不屬 App 的自動備份功能，不改變本項的架構與同意前提，也不解除暫緩。
 
 ## 12/03 盤查新增（7；FIN-053〜057 依 Fable 裁示排序）
 
@@ -96,7 +96,7 @@
 
 - **FIN-056｜待裁清單工具一次抓全部留言，網路不穩就整支失敗（套件檔）**。位置：tools/pending-rulings.js（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。這支是開工必跑的檢查，每次重抓整個專案的留言（12/06 跑完一次：415 支變更、4,217 則留言）；12/03 網路丟包時連兩次退 2。完成條件：套件端改成可增量或可重試並同步回來，丟包時能跑完；沒抓全仍要回非零並說明哪一段沒抓到（不能變成放寬開工檢查）。 來源：[#754][pr754]。
 
-- **FIN-057｜開工必讀份量與待辦入口精簡（方向屬本人保留）**。位置：AGENTS.md「開工前」、RULES.md（套件產物）、docs/contracts/shared-foundation.md、docs/project-collaboration.md；待辦入口＝PROJECT.md「待辦」與本檔。開工規定不分任務全文讀三份文件，12/06 版本以 Unicode 字元數（含空白與標點）量到 RULES.md 約 9,500、shared-foundation.md 約 5,800、project-collaboration.md 約 33,700，加上 AGENTS.md 約 14,400；待辦則有 PROJECT.md 的沿革段與本檔兩個入口。把「不分任務全文讀」改成依路由等於放寬開工必讀，方向先問本人；涉及 RULES.md 的部分走套件。 來源：[#754][pr754]。
+- **FIN-057｜開工必讀份量與待辦入口精簡（方向屬本人保留）**。位置：AGENTS.md「開工前」、RULES.md（套件產物）、docs/contracts/shared-foundation.md、docs/project-collaboration.md；待辦入口＝PROJECT.md「待辦」與本檔。開工規定不分任務全文讀三份文件，12/06 版本以 Unicode 字元數（含空白與標點）量到 RULES.md 約 9,500、shared-foundation.md 約 5,800、project-collaboration.md 約 33,700，加上 AGENTS.md 約 14,400；待辦則有 PROJECT.md 的沿革段與本檔兩個入口。把「不分任務全文讀」改成依路由等於放寬開工必讀，方向先問本人；涉及 RULES.md 的部分走套件。 來源：[#754][pr754]。**12/09**：前半＝[#764][pr764] 已合併（協作附則依任務讀）；後半＝[#765][pr765]（待辦只留本檔一個入口，PROJECT.md 舊段搬到[待辦沿革歸檔][p]）。
 
 - **FIN-058｜整理用完的分支、工作樹與暫存審查樹（本人保留：刪除要本人點頭）**。位置：本機環境；盤點入口 `node tools/tidy-list.js`。12/06 列出：已合併或上游已刪的分支 5、沒人用的工作樹 5、暫存資料夾超過 1 天沒改的舊審查樹 253、stash 0。這支工具只列不刪，規定「要刪任何一樣，先列給擁有者看、他點頭再另外動手」。不碰主目錄與它的 node_modules。本人 12/07 選排進這一輪（[本人裁示][r754-owner]）：輪到時先列清單給本人看，點頭才動手。 來源：[#754][pr754]。
 
@@ -130,9 +130,17 @@
 - **FIN-070｜裁示路由結止後，還開著或誤標舊路由名的 ❓ 撤回不了（套件檔）**。位置：tools/pending-rulings.js 的撤回配對、tools/ruling-assignments.js 的路由有效期（套件檔：依 RULES D5 先在協作套件改）。路由結止後，切點前提出還沒收口、或切點後誤標舊路由名的 ❓：12/09 用合成留言量到，帶舊指派行、改填新路由、不填指派行的 `🚫 撤回` 都收不掉（對照：路由有效期內同路由撤回收得掉），只剩本人裁示收得掉。12/09 待裁清單還沒回 0 則，沒有題卡住。完成條件：已結止路由的題有一條明確的撤回通道，考題用合成留言斷言。值得做的時候：出現一則收不掉的舊路由題時。 來源：[#763 掃描第 4 條][r763-scan]。
 - **FIN-071｜`AGENTS.md` 只剩 1 位元組**。位置：`AGENTS.md`（上限 28,000 位元組，`test/agents-entry.test.js`、`tests/agents-entry.test.js` 守著）。#764 之後是 27,999 位元組，下一支要在 `AGENTS.md` 加字（例如掃描預設改 Antigravity、新的常設指示）會被上限考題當場擋下，不會靜靜超過。做法候選：把常設指示裡較長的連結或沿革搬到協作附則，`AGENTS.md` 只留路標。值得做的時候：下一支要在 `AGENTS.md` 加字之前。 來源：[#764 掃描第 6 條][r764-scan]。
 
+## 12/09 待辦沿革歸檔補登（3）
+
+FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐條對 FIN 編號。下列三條是已交付、但當時寫著「什麼情況下還要再做」的部分，原本只寫在那一節，補登在這裡。
+
+- **FIN-072｜正式產名或探針位置改變時，同步核忽略清單考題與登記**。位置：test/ignore-positions.test.js；三份登記與生成檔見 docs/ignore-positions-plan.md。忽略清單位置的限定整理已隨 [#684][pr684] 合併。正式產名或探針位置改變時，同步核 test/ignore-positions.test.js 與登記。 來源：[交接原12][p]。
+- **FIN-073｜錢邊界考題探針的原因或量測射程改變時同步核註解**。位置：test/helpers/money-family-probes.js、test/money-boundary.test.js 的指定探針註解與 helper 完整性雜湊。通用機制的重述已改指共同正本（[#692][pr692]）。探針原因或量測射程改變時，同步核對註解與完整性題。 來源：[交接原14][p]。
+- **FIN-074｜掃描配方公開欄位的跨次有限資訊通道**。位置：scripts/grok-scan.js 的配方模型欄投影、docs/grok-model-projection-plan.md。單次配方模型欄的值域收窄已隨 [#696][pr696] 合併；跨次的有限資訊通道仍在，那一支也不是外洩量測或整份輸出零風險的證明。掃描外送範圍擴大或配方改版時，再做專項。 來源：[交接原18][p]。
+
 ## 停線、封存或其他擁有線（17）
 
-- **FIN-034｜店名規則預覽與保存保護**。位置：原 #747 分支、程式、測試與既有證據。繼續封存、不補驗、不重開、不另 PR 繞過正式阻擋。全部成果保留；只有本人新的明確指示才能重議，且仍須原生核收及正式放行。 來源：[#747 結案][close747]。
+- **FIN-034｜店名規則預覽與保存保護**。位置：原 #747 分支、程式、測試與既有證據；主幹對應入口＝public/modules/settings-store-rules.js 保存回呼（GS-F04 原落點）。繼續封存、不補驗、不重開、不另 PR 繞過正式阻擋。全部成果保留；只有本人新的明確指示才能重議，且仍須原生核收及正式放行。 來源：[#747 結案][close747]。
 
 - **FIN-035｜Argon High 正式複審接線**。位置：原 #737 分支的 docs/gemini-argon-review-plan.md（主幹未收錄此檔）。維持關閉、停工、停掃；目前只有授權與施工計畫，正式入口未實作。原定等 #747 合併才重開的條件未成；由本人另定時點。本束不含信用卡 openBatchManager。 來源：[#737][pr737]；[#747 結案交代][close747]。
 
@@ -146,7 +154,7 @@
 
 - **FIN-040｜舊 scan archive 建盒改造**。位置：scripts/grok-scan.js 舊 scan 路徑。掃描停止；下次採用舊建盒工作前須先處理各層 attributes、漏檔／改字及盒外 filter 風險。formal blob 路徑已有限處理，不混稱整條完成。 來源：[#675 r1／共同待辦][p]。
 
-- **FIN-041｜舊 scan 的 Git 子行程實收環境覆蓋**。位置：test/grok-scan-flow-repo.test.js、helpers/grok-scan-flow-fixtures.js。掃描停止；與舊 archive 改造同次補直接環境觀察與有效退化反控。formal／previousHead／標籤的有限交付不重做。 來源：[#675 r2／共同待辦][p]。
+- **FIN-041｜舊 scan 的 Git 子行程實收環境覆蓋**。位置：test/grok-scan-flow-repo.test.js、test/helpers/grok-scan-flow-fixtures.js。掃描停止；與舊 archive 改造同次補直接環境觀察與有效退化反控。formal／previousHead／標籤的有限交付不重做。 來源：[#675 r2／共同待辦][p]。
 
 - **FIN-042｜外部 attributes 遮蔽 diff 的證據與材料修正**。位置：scripts/grok-scan.js 組材料段。掃描停止；若實際當版材料被屬性遮蔽，須先修材料再正式複審。缺完整外部證據不判安全，不逕加 --text 或新增全域診斷。 來源：[#675 掃描反駁／共同待辦][p]。
 
@@ -172,9 +180,11 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 
 桌機欄寬、年月切換、本機保存指引與 TCB 指定拒收題由 [#710][pr710]／[#711][pr711]／[#712][pr712]／[#714][pr714] 交付；F 級文件、favicon、暫存指定覆蓋、記憶體 lint、有限來源帳與輸出超限由 [#716][pr716]／[#717][pr717]／[#718][pr718]／[#719][pr719]／[#720][pr720] 交付。訂閱確認／記帳保存與銀行舊表單未改欄位保存由 [#724][pr724]／[#725][pr725]／[#726][pr726] 交付。這些有限交付不結清來源、原生、並行、平台、歷史根因或其他明列未驗責任；[#721][pr721]／[#722][pr722] 的有限首版不結清 FIN-023／FIN-024 全目標。
 
-以上以實際 merged 狀態及各支限定範圍對帳；PROJECT 的舊「承接／尚待程序」文字作收件與交付沿革閱讀。既有未驗邊界不得推成已證故障，也不得升為已完成。#749 尚未交付的現況列於 FIN-001。
+以上以實際 merged 狀態及各支限定範圍對帳；PROJECT.md 舊「待辦」節的「承接／尚待程序」文字（2026-12-09 起在[待辦沿革歸檔][p]）作收件與交付沿革閱讀。既有未驗邊界不得推成已證故障，也不得升為已完成。#749 尚未交付的現況列於 FIN-001。
 
-[p]: ../PROJECT.md
+[p]: archive/backlog-history.md
+[p750]: https://github.com/teacherjung/personal-finance-webapp/blob/484e92b1dd83b8e943562433e609d0997cfda78a/PROJECT.md
+[project]: ../PROJECT.md
 [qs-sol]: https://github.com/teacherjung/personal-finance-webapp/pull/748#issuecomment-6514104671
 [platform-sol]: https://github.com/teacherjung/personal-finance-webapp/pull/689#issuecomment-6171974004
 [close747]: https://github.com/teacherjung/personal-finance-webapp/pull/747#issuecomment-6620889615
@@ -218,10 +228,15 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [pr746]: https://github.com/teacherjung/personal-finance-webapp/pull/746
 [pr748]: https://github.com/teacherjung/personal-finance-webapp/pull/748
 [minimatch-ghsa]: https://github.com/advisories/GHSA-g3hv-75wg-m249
+[pr684]: https://github.com/teacherjung/personal-finance-webapp/pull/684
+[pr696]: https://github.com/teacherjung/personal-finance-webapp/pull/696
+[pr764]: https://github.com/teacherjung/personal-finance-webapp/pull/764
+[pr765]: https://github.com/teacherjung/personal-finance-webapp/pull/765
+[minimatch-ghsa-2]: https://github.com/advisories/GHSA-c859-jr93-m5j4
 [pr749]: https://github.com/teacherjung/personal-finance-webapp/pull/749
 [eslint-package]: https://raw.githubusercontent.com/eslint/eslint/v10.14.0/package.json
 [config-array-package]: https://raw.githubusercontent.com/eslint/rewrite/main/packages/config-array/package.json
-[backup-project]: ../PROJECT.md
+[backup-project]: archive/backlog-history.md
 [backup-plan]: system-optimization-plan.md
 [fxp-a]: https://github.com/advisories/GHSA-474x-hrwr-fgx4
 [fxp-b]: https://github.com/advisories/GHSA-7cfw-w2rf-f3jc

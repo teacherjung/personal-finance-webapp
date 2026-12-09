@@ -145,8 +145,8 @@
   }
  ],
  "backlog": {
-  "file": "PROJECT.md",
-  "section": "## 待辦（依優先序；已完結主線的結案紀錄在[完工紀錄](docs/archive/project-completion-log.md)）"
+  "file": "docs/backlog-status.md",
+  "section": "# 理財未結事項現況（2026-11-04）"
  },
  "downstream": {
   "projects": []
