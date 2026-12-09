@@ -244,10 +244,11 @@ test('一般代裁預設路由三段銜接（William → Carbon → Fable），�
   assert.equal(rMoneyOwner.ruled.length, 1);
 });
 
-// 本人 2026-12-08 選 c（⚖️ 7521342689）：本人保留題裡的三類改先問 Fable、照做、做完告訴本人；其餘照舊只認本人。
+// 本人 2026-12-08 選 c（⚖️ 7521342689）：本人保留題裡的三類改先問代裁（Fable）、照做、做完告訴本人；其餘照舊只認本人。
+// 路由名照 templates/ruling-record.md「路由不綁人名」取 owner-delegated：換代裁時沿用同一個 id。
 // 照 templates/ruling-record.md「同一路由的範圍若實質改變，另立 id」：owner-reserved 結止，另立兩條新路由。
 // 切點取那一則建立時間（15:12:35Z）的下一秒：那一則本身在舊路由下裁、帶 owner-reserved 指派行，取同一秒會讓它落在舊路由結束之後、被待裁清單列成指派行不符。
-test('本人保留題分兩條：fable-first 由 Fable 收口、owner-only 只認本人，owner-reserved 結止後不得再被代裁收口', () => {
+test('本人保留題分兩條：owner-delegated 由 Fable 收口、owner-only 只認本人，owner-reserved 結止後不得再被代裁收口', () => {
   const CUT = '2026-12-08T15:12:36Z';
   const SRC = 'https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7521342689';
   const assignments = settings.rulingAssignments;
@@ -258,8 +259,9 @@ test('本人保留題分兩條：fable-first 由 Fable 收口、owner-only 只�
   };
   const ownerOnly = only('owner-only');
   assert.ok(ownerOnly.decider === 'William' && ownerOnly.from === CUT && ownerOnly.until === null && ownerOnly.source === SRC, 'owner-only 由 William 本人、自本人選 c 那一則的建立時間起、不設結束；查 settings.json rulingAssignments');
-  const fableFirst = only('fable-first');
-  assert.ok(fableFirst.decider === 'Fable' && fableFirst.from === CUT && fableFirst.until === null && fableFirst.source === SRC, 'fable-first 由 Fable、自本人選 c 那一則的建立時間起、不設結束；查 settings.json rulingAssignments');
+  const delegated = only('owner-delegated');
+  assert.ok(delegated.decider === 'Fable' && delegated.from === CUT && delegated.until === null && delegated.source === SRC, 'owner-delegated 由 Fable、自本人選 c 那一則的建立時間起、不設結束；查 settings.json rulingAssignments');
+  assert.equal(assignments.filter(row => /fable/iu.test(row.id)).length, 0, '路由 id 不綁人名（templates/ruling-record.md）：換代裁時沿用同一個 id');
   assert.equal(only('owner-reserved').until, CUT, 'owner-reserved 在新路由生效那一刻結止，兩段相接不重疊');
 
   const decider = pendingRulings.deciderOf(settings);
@@ -267,17 +269,31 @@ test('本人保留題分兩條：fable-first 由 Fable 收口、owner-only 只�
   const qUrl = 'https://github.com/teacherjung/personal-finance-webapp/pull/999#issuecomment-1001';
   const ask = (route, at) => ({ id: '1001', change: '999', author: 'teacherjung', createdAt: at, body: `## ❓ 待裁（${at.slice(0, 10)}）：合成本人保留題\n裁示指派：${route}\n\n- a（建議預設）\n` });
   const answer = (who, route, at) => ({ id: '1002', change: '999', author: 'teacherjung', createdAt: at, body: `## ⚖️ ${who} 裁示（${at.slice(0, 10)}）：合成答覆\n${route ? `裁示指派：${route}\n` : ''}\n原話（對話中，Claude 轉述）：**「a」**\n\n原待裁：${qUrl}\n` });
-  const openCount = (route, who, answerRoute, at = '2026-12-10T00:00:00Z', answerAt = '2026-12-10T00:05:00Z') => evalWith([ask(route, at), answer(who, answerRoute, answerAt)]).open.length;
+  const run = (route, who, answerRoute, at = '2026-12-10T00:00:00Z', answerAt = '2026-12-10T00:05:00Z') => evalWith([ask(route, at), answer(who, answerRoute, answerAt)]);
+  const openCount = (...args) => run(...args).open.length;
 
-  assert.equal(openCount('fable-first', 'Fable', 'fable-first'), 0, 'fable-first 的題要能由 Fable 收口');
-  assert.equal(openCount('fable-first', 'Carbon', 'fable-first'), 1, 'fable-first 只認 Fable：已結止的 Carbon 不可收口');
-  assert.equal(openCount('fable-first', 'William', null), 0, '本人直接裁示照樣收得掉 fable-first 的題');
-  assert.equal(openCount('fable-first', 'Fable', 'fable-first', '2026-12-02T00:00:00Z', '2026-12-02T00:05:00Z'), 1, 'fable-first 生效前的題，Fable 不可回溯收口');
+  const byDelegate = run('owner-delegated', 'Fable', 'owner-delegated');
+  assert.equal(byDelegate.open.length, 0, 'owner-delegated 的題要能由 Fable 收口');
+  assert.equal(byDelegate.near.length, 0, 'owner-delegated 生效期間內，Fable 帶同路由指派行的裁示不列疑似');
+  assert.equal(openCount('owner-delegated', 'Fable', null), 1, 'owner-delegated 的題不得被無指派行的 Fable 裁示收口（那會落到 default）');
+  assert.equal(openCount('owner-delegated', 'Carbon', 'owner-delegated'), 1, 'owner-delegated 只認 Fable：已結止的 Carbon 不可收口');
+  assert.equal(openCount('owner-delegated', 'William', null), 0, '本人直接裁示照樣收得掉 owner-delegated 的題');
+  assert.equal(openCount('owner-delegated', 'Fable', 'owner-delegated', '2026-12-02T00:00:00Z', '2026-12-02T00:05:00Z'), 1, 'owner-delegated 生效前才貼的 Fable 裁示不算數（看的是裁示的時間）');
 
   assert.equal(openCount('owner-only', 'Fable', 'owner-only'), 1, 'owner-only 的題不得被 Fable 收口');
   assert.equal(openCount('owner-only', 'Fable', null), 1, 'owner-only 的題不得被無指派行的 Fable 裁示收口');
-  assert.equal(openCount('owner-only', 'William', 'owner-only'), 0, 'owner-only 的題由 William 本人收口');
+  const byOwner = run('owner-only', 'William', 'owner-only');
+  assert.equal(byOwner.open.length, 0, 'owner-only 的題由 William 本人收口');
+  assert.equal(byOwner.near.length, 0, 'owner-only 生效期間內，本人帶同路由指派行的裁示不列疑似（本人裁示不管路由有沒有效都收口，只有這一格看得出路由有效）');
 
   assert.equal(openCount('owner-reserved', 'Fable', 'owner-reserved'), 1, 'owner-reserved 結止後才貼、仍標舊名的題，不可因此變成 Fable 收得掉');
   assert.equal(openCount('owner-reserved', 'Fable', null), 1, 'owner-reserved 結止後才貼、仍標舊名的題，無指派行的 Fable 也收不掉');
+
+  // 切點那一秒：上方「切點取那一則建立時間」那段的理由，用本人裁示的疑似欄釘住。
+  const atCutMinus1 = run('owner-reserved', 'William', 'owner-reserved', '2026-12-08T15:00:00Z', '2026-12-08T15:12:35Z');
+  assert.equal(atCutMinus1.open.length, 0, '本人裁示收得掉 owner-reserved 的題');
+  assert.equal(atCutMinus1.near.length, 0, '15:12:35Z（選 c 那一則的建立時間）還在 owner-reserved 期間內：帶舊指派行的本人裁示不列疑似');
+  const atCut = run('owner-reserved', 'William', 'owner-reserved', '2026-12-08T15:00:00Z', CUT);
+  assert.equal(atCut.open.length, 0, '本人裁示照樣收得掉');
+  assert.equal(atCut.near.length, 1, '切點起 owner-reserved 已結止：再帶舊指派行的本人裁示要列成指派行不符');
 });

@@ -19,7 +19,7 @@ PR說明的「實作者」「複審者」兩欄、結論標頭與自評的角色
 | 本工作線技術裁示者（GPT‑6\.1 Sol）；\#748 正式複審另由未參與實作及本支技術裁示的獨立場次擔任 | Sol | teacherjung |
 | AI 丁（本人指定的實作或單輪複審） | Gemini | teacherjung |
 | 一般裁示代理（Carbon High，2026\-11\-16 留痕 6919206199 授權、2026\-11\-30 UTC 留痕 7284845598 結止；錢與禁區及本人保留決定除外） | Carbon | teacherjung |
-| 一般裁示代理（Fable 5\.2 最高推理，2026\-11\-30 UTC 留痕 7284845598 授權）；2026\-12\-08 UTC 起另管個資公開、刪除、讓檢查變鬆三類（留痕 7521342689）；錢與禁區、A5 本人點頭、產品／畫面驗收與 G2 疑似破口除外 | Fable | teacherjung |
+| 一般裁示代理（Fable 5\.2 最高推理，2026\-11\-30 UTC 留痕 7284845598 授權）；2026\-12\-08 UTC 起另管 owner\-delegated 路由的三類：個資公開（B5 本人個人狀況除外）、刪除、讓檢查變鬆（留痕 7521342689）；錢與禁區、A5 本人點頭、產品／畫面驗收與 G2 疑似破口除外 | Fable | teacherjung |
 | AI 戊（本人 2026\-12\-07 指定的複審後掃掃描者，Antigravity CLI \`agy\`；只做掃描，不做正式複審、實作、提交或合併） | Antigravity | teacherjung |
 
 貼文帳號資格：只採計登記在參與者表裡的貼文帳號貼的 ❓／⚖️／🚫；沒登記的帳號貼的不採計為有效留痕——它貼的 ❓ 不入待裁，它貼的 ⚖️／🚫 不能替已採計的問題收口（原題繼續待裁），形狀合規的會另列成疑似。⚖️ 另外要由裁示者那一位的帳號貼。結論閘只認識別值、不認帳號。多方共用同一個帳號時，機器分不出是誰親自貼的——那是這套機制的邊界，不是保證。
@@ -40,10 +40,10 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 |---|---|---|---|---|---|
 | default | William | 舊制預設裁示期間（擁有者本人直接裁示；2026\-11\-16 啟用一般代裁前之歷史段） | 舊制起點未載明 | 2026\-11\-16T14\:27\:09Z | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/752\#issuecomment\-6919206199 |
 | default | Carbon | 一般裁示代理（Carbon High；錢與禁區、A5 本人點頭、產品／畫面驗收、個資公開與 G2 疑似破口等本人保留決定除外） | 2026\-11\-16T14\:27\:09Z | 2026\-11\-30T16\:32\:54Z | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/752\#issuecomment\-6919206199 |
-| default | Fable | 一般裁示代理（Fable 5\.2 最高推理 claude\-fable\-5\-2／max；錢與禁區、A5 本人點頭、產品／畫面驗收、個資公開與 G2 疑似破口等本人保留決定除外） | 2026\-11\-30T16\:32\:54Z | 未結束 | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/752\#issuecomment\-7284845598 |
+| default | Fable | 一般裁示代理（Fable 5\.2 最高推理 claude\-fable\-5\-2／max；錢與禁區、A5 本人點頭、產品／畫面驗收、個資公開與 G2 疑似破口等原屬本人保留的事項除外：2026\-12\-08 起分走 owner\-only 與 owner\-delegated，貼 ❓ 要標指派行） | 2026\-11\-30T16\:32\:54Z | 未結束 | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/752\#issuecomment\-7284845598 |
 | owner\-reserved | William | 本人保留事項專用路由（錢與禁區 B1〜B3、A5 本人點頭、產品／畫面驗收、個資公開、放寬檢查與 G2 疑似破口；一律只認擁有者 William 本人裁示，任何一般代裁不可收口） | 2026\-11\-16T14\:27\:09Z | 2026\-12\-08T15\:12\:36Z | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/752\#issuecomment\-7284845598 |
-| owner\-only | William | 本人保留事項專用路由（錢與禁區 B1〜B3、A5 本人點頭、產品／畫面驗收、G2 疑似破口；一律只認擁有者 William 本人裁示，任何代裁不可收口） | 2026\-12\-08T15\:12\:36Z | 未結束 | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/754\#issuecomment\-7521342689 |
-| fable\-first | Fable | 原屬本人保留的三類：個人資料要不要公開、刪除、讓檢查變鬆（放寬、關掉或豁免閘、弱化考題通過條件、關掉重開 PR 以脫離閘的阻擋）；照 Fable 5\.2 最高推理（claude\-fable\-5\-2／max）的建議做，做完在回報告訴本人；錢與禁區、A5 本人點頭、產品／畫面驗收與 G2 疑似破口不在此路由 | 2026\-12\-08T15\:12\:36Z | 未結束 | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/754\#issuecomment\-7521342689 |
+| owner\-only | William | 本人保留事項專用路由（錢與禁區 B1〜B3、B5 本人個人狀況要不要公開（判不出算不算＝算）、A5 本人點頭、產品／畫面驗收、G2 疑似破口；一律只認擁有者 William 本人裁示，任何代裁不可收口） | 2026\-12\-08T15\:12\:36Z | 未結束 | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/754\#issuecomment\-7521342689 |
+| owner\-delegated | Fable | 原屬本人保留、本人 2026\-12\-08 選 c 交給代裁的三類：個人資料要不要公開（B5 本人個人狀況除外）、刪除、讓檢查變鬆（放寬、關掉或豁免閘、弱化考題通過條件、關掉重開 PR 以脫離閘的阻擋；不及於 B 節絕對邊界與 A2 唯一不變量本身）；照 Fable 5\.2 最高推理（claude\-fable\-5\-2／max）的建議做，做完在回報告訴本人；會永久刪掉、救不回來的，Claude 動手前另依自身安全規定先跟本人確認；錢與禁區、A5 本人點頭、產品／畫面驗收與 G2 疑似破口不在此路由 | 2026\-12\-08T15\:12\:36Z | 未結束 | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/754\#issuecomment\-7521342689 |
 | session25\-technical | Sol | 既有 25 項工程及必要前置的技術裁示；A5 本人點頭、產品／畫面驗收、個資公開與錢邊界保留事項除外 | 2026\-10\-14T05\:54\:25Z | 2026\-11\-16T14\:27\:09Z | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/689\#issuecomment\-6161914097 |
 | finance\-backlog\-20261019 | Sol | 本輪理財待辦逐項核實、施工及必要前置的技術裁示；A5 本人點頭、本人實際驗收、個資公開及錢邊界保留事項除外，不恢復手機、雲端或理財 Gemini／掃描線 | 2026\-10\-18T18\:20\:30Z | 2026\-11\-16T14\:27\:09Z | https\:\/\/github\.com\/teacherjung\/personal\-finance\-webapp\/pull\/708\#issuecomment\-6253454472 |
 
