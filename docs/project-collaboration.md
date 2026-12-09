@@ -6,6 +6,26 @@
 
 > 2026-09-17（搬家第 5 步）起，本專案的協作規矩正本＝`RULES.md`（套件本文，由 `rules.json` 產生、不手改），機器登記與專案值＝`settings.json`（人讀的產物＝`PROJECT-SETTINGS.md`），範本＝`templates/`（套件產物、本專案不改也不加檔），每條規矩有哪台機器守＝`MACHINES.md`。本節只放**只有本專案才有的值**：路徑、指令列、人名與現況。技術規則依共同入口 AGENTS.md 的路由表查各份正本。
 
+### 怎麼讀本檔（FIN-057）
+
+RULES.md 與共用底層契約不分任務全文讀（AGENTS.md「開工前」第 1 條）；AGENTS.md 的錢的絕對邊界與鐵則不經路由。本檔：每次開工讀下表「每次開工」那一列，其餘各節**做到那一步之前讀**——不是開工判斷一次就算，每次要做那件事之前再對一次。**判不出命中哪一節＝讀全文。** 坐複審座位的一方全文讀；抓到「沒讀某節才犯的錯」，就把那一節加進每次開工那一列。
+
+| 什麼時候讀 | 讀哪幾節 |
+|---|---|
+| 每次開工 | 「怎麼讀本檔」「共用檔清單」「套件檔常設指示」「工作目錄與樹」「PR、堆疊、合併」「本次分工更新」 |
+| 送審、發射複審、處理審查回饋、起掃描、轉正式之前 | 「審查」「複審模型」 |
+| 寫回報、更新進度摘要之前 | 「回報」 |
+| 動到閘、攔截器、推送前檢查或雲端檢查設定之前 | 「自動守門的現況」 |
+| 不論什麼用途，啟動 Gemini 之前；改它的設定、腳本或考題之前 | 「Gemini 條件式原生掃描」「Gemini 原生單輪複審」「Gemini 接線沿革」 |
+| 不論什麼用途，啟動 Antigravity（`agy`）之前；改它的設定、腳本或考題之前 | 「Antigravity 掃描」 |
+| 不論什麼用途，啟動 Grok 之前；改它的設定、腳本或考題之前 | 「Grok」 |
+
+每次開工另讀「審查」節裡三塊：開頭「修不修＝RULES F6」那一點（含讓檢查變鬆那一句）、**審查回饋處置**、**界線表**。它們管的是「當下不會覺得自己需要查」的事：哪些題只能問 William、發問要標哪一行指派；什麼算判準、金額口徑、架構；讓檢查變鬆要先停下來。
+
+表裡「」夾的是本檔 `###` 小節標題「（」之前的字，這個名字不可重複；每個小節都要出現在表裡、表裡的名字都要是現有的小節；第一個 `###` 之後不再開 `#`、`##` 標題（那一段會不屬於任何小節）；本檔指路寫「哪一節、哪一點」，不寫「上方第幾行」（插一行就指錯）（考題：`test/project-collaboration-routing.test.js`）。新加一節時，先決定它屬哪一列。
+
+來源：本人 2026-12-07 裁只把本檔改成依任務讀（[⚖️](https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7486674836)）；2026-12-08 照 Fable 5.2 的建議定每次開工那一列與三塊（[⚖️](https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7510932988)）。依任務讀之後 AI 會不會漏掉該照做的規矩，沒有人量過：這是試行。
+
 ### 共用檔清單（RULES D5）
 
 本專案的操作指路（實作者操作化；範圍、流向與分工以 RULES D5 為正本）：
@@ -65,7 +85,7 @@
 
 **審查回饋處置（本專案的值；規矩正本＝RULES F6、F8、I1〜I3，留痕形狀的正本＝`templates/ruling-record.md`，讀它的機器＝`tools/pending-rulings.js`——開工前跑、只列不擋）**：
 
-- **現行裁示路由（`settings.json` `rulingAssignments`，人讀產物＝`PROJECT-SETTINGS.md`）**：① **一般技術與程序裁示（`default`）**：`2026-11-16T14:27:09Z`〜`2026-11-30T16:32:54Z` 為 `Carbon`（來源 [`6919206199`](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-6919206199)），`2026-11-30T16:32:54Z` 起為 `Fable`（`Fable 5.2` 最高推理，來源 [`7284845598`](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-7284845598)）；② **本人保留事項專用路由（`owner-only`，`2026-12-08T15:12:36Z` 起）**：凡涉錢與禁區（B1〜B3）、B5 本人個人狀況要不要公開（RULES B5 明定由擁有者決定；判不出算不算＝算）、A5 第三種本人點頭、產品／畫面驗收或 G2 疑似破口，一律只問 `William` 本人，且貼 `❓` 時**標頭下一行必須填 `裁示指派：owner-only`**——如此 `tools/pending-rulings.js` 機械上只採認 `William` 本人的 `⚖️`，`Fable` 回覆無法將其收口；③ **交給代裁先裁的三類（`owner-delegated`，同一刻起；路由名照範本不綁人名，換代裁時沿用）**：個人資料要不要公開（B5 本人個人狀況除外）、刪除、放寬檢查（上方第 64 行），貼 `❓` 時標 `裁示指派：owner-delegated`、問 `Fable`，照它的建議做、做完在回報告訴本人（本人 [選 c](https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7521342689)）；會永久刪掉、救不回來的，Claude 動手前另依自身安全規定先跟本人確認。`2026-11-16T14:27:09Z`〜`2026-12-08T15:12:36Z` 這兩類合在 `owner-reserved`、一律只問本人，該名只供那段期間的留言配對，新題不再填（⚠️ 誠實射程：仍靠發問者記得標上指派行；錢與禁區那幾類漏標 `owner-only` 落入無指派行的 `default` 路由時，清單在機械上會把形狀合規的 `⚖️ Fable 裁示` 列入已裁，閱讀清單時仍須核對「指定裁示者」欄；另 A5 待裁閘在本專案 `settings.json` 維持「已安裝未啟用」，合併前靠人查 `node tools/pending-rulings.js` 守門）。
+- **現行裁示路由（`settings.json` `rulingAssignments`，人讀產物＝`PROJECT-SETTINGS.md`）**：① **一般技術與程序裁示（`default`）**：`2026-11-16T14:27:09Z`〜`2026-11-30T16:32:54Z` 為 `Carbon`（來源 [`6919206199`](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-6919206199)），`2026-11-30T16:32:54Z` 起為 `Fable`（`Fable 5.2` 最高推理，來源 [`7284845598`](https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-7284845598)）；② **本人保留事項專用路由（`owner-only`，`2026-12-08T15:12:36Z` 起）**：凡涉錢與禁區（B1〜B3）、B5 本人個人狀況要不要公開（RULES B5 明定由擁有者決定；判不出算不算＝算）、A5 第三種本人點頭、產品／畫面驗收或 G2 疑似破口，一律只問 `William` 本人，且貼 `❓` 時**標頭下一行必須填 `裁示指派：owner-only`**——如此 `tools/pending-rulings.js` 機械上只採認 `William` 本人的 `⚖️`，`Fable` 回覆無法將其收口；③ **交給代裁先裁的三類（`owner-delegated`，同一刻起；路由名照範本不綁人名，換代裁時沿用）**：個人資料要不要公開（B5 本人個人狀況除外）、刪除、放寬檢查（上方「修不修＝RULES F6」那一點），貼 `❓` 時標 `裁示指派：owner-delegated`、問 `Fable`，照它的建議做、做完在回報告訴本人（本人 [選 c](https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7521342689)）；會永久刪掉、救不回來的，Claude 動手前另依自身安全規定先跟本人確認。`2026-11-16T14:27:09Z`〜`2026-12-08T15:12:36Z` 這兩類合在 `owner-reserved`、一律只問本人，該名只供那段期間的留言配對，新題不再填（⚠️ 誠實射程：仍靠發問者記得標上指派行；錢與禁區那幾類漏標 `owner-only` 落入無指派行的 `default` 路由時，清單在機械上會把形狀合規的 `⚖️ Fable 裁示` 列入已裁，閱讀清單時仍須核對「指定裁示者」欄；另 A5 待裁閘在本專案 `settings.json` 維持「已安裝未啟用」，合併前靠人查 `node tools/pending-rulings.js` 守門）。
 - **歷史技術委任（已於 `2026-11-16T14:27:09Z` 結止）**：① `session25-technical`（`finance-handoff-20261018` 承接的 25 項工程及必要前置，依[本人原話指派](https://github.com/teacherjung/personal-finance-webapp/pull/689#issuecomment-6161914097)曾交實際 GPT‑6.1 Sol／xhigh）；② `finance-backlog-20261019`（依[本人原話](https://github.com/teacherjung/personal-finance-webapp/pull/708#issuecomment-6253454472)曾交實際 GPT‑6.1 Sol／xhigh；較早暫停同步的[原文](https://github.com/teacherjung/ai-collab-kit/pull/111#issuecomment-6252361888)與[技術解讀](https://github.com/teacherjung/personal-finance-webapp/pull/708#issuecomment-6253484711)保留沿革，手機、雲端與舊理財 Gemini 線照原停止指示）。⚠️ 這兩條路由皆已於 `2026-11-16T14:27:09Z` 結止，僅供歷史留言回放配對，**新題不得再填這兩個指派名**（否則 `pending-rulings.js` 會列為疑似並維持還沒回）。
 - **屬 `owner-only` 的題（標 `裁示指派：owner-only`）或未設一般代裁時，直接問 William**（桌面 session 雖有直接對話管道——2026-09-10 他講的——但留痕仍必須照下面貼到該 PR：開工時印「問了還沒回」的工具掃的是 PR 留言、看不到桌面上的對話；`owner-delegated` 與一般技術、程序待裁則依上方路由問當時有效代裁者並貼留痕）。
 - 問法＝RULES I1；沒有時限＝RULES I2（本專案的落點：William 2026-09-10 裁，原話逐字「a＝拿掉時限，問了就等我」，落點＝https://github.com/teacherjung/personal-finance-webapp/pull/595#issuecomment-5617637892）。
