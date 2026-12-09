@@ -125,9 +125,10 @@
 - **FIN-068｜有本機檔時，帳本探測用讀寫連線開外來的 SQLite 檔**。位置：lib/store.js 的 `open()` 帳本探測。有 `.store-file.local` 時，資料檔先以 `mode=rw` 開、再核是不是這個網頁的帳本；`STORE_FILE` 若指到別的 SQLite 檔、而它帶著沒收尾的 `-journal` 或 `-wal`，開檔與關閉時 SQLite 的復原或 checkpoint 會改到那個檔的位元組。考題裡不是帳本的夾具都是乾淨關閉的，沒測到這個邊界。完成條件：探測改用唯讀連線（唯讀遇到熱日誌時的錯誤要分清楚），考題用帶熱日誌的夾具斷言位元組不變。 來源：[#759 掃描第 2 條][r759-scan]。
 - **FIN-069｜Antigravity 單次設定的拒絕清單只列 `write_file` 一種寫檔工具**。位置：settings.json reviewers 的 `Antigravity` 列 `scanCommand`。拒絕清單用 `write_file(/)` 擋寫檔工具，沒列 `edit_file` 這類其他寫檔工具；agy 這一版有沒有這類工具、本機整機允許規則放不放行，沒量。完成條件：先量 agy 這一版的寫檔類工具，有就補進拒絕清單，考題核拒絕清單涵蓋量到的每一種。 來源：[#760 掃描第 2 條][r760-scan]。
 
-## 12/09 掃描新增（1）
+## 12/09 掃描新增（2）
 
 - **FIN-070｜裁示路由結止後，還開著或誤標舊路由名的 ❓ 撤回不了（套件檔）**。位置：tools/pending-rulings.js 的撤回配對、tools/ruling-assignments.js 的路由有效期（套件檔：依 RULES D5 先在協作套件改）。路由結止後，切點前提出還沒收口、或切點後誤標舊路由名的 ❓：12/09 用合成留言量到，帶舊指派行、改填新路由、不填指派行的 `🚫 撤回` 都收不掉（對照：路由有效期內同路由撤回收得掉），只剩本人裁示收得掉。12/09 待裁清單還沒回 0 則，沒有題卡住。完成條件：已結止路由的題有一條明確的撤回通道，考題用合成留言斷言。值得做的時候：出現一則收不掉的舊路由題時。 來源：[#763 掃描第 4 條][r763-scan]。
+- **FIN-071｜`AGENTS.md` 只剩 1 位元組**。位置：`AGENTS.md`（上限 28,000 位元組，`test/agents-entry.test.js`、`tests/agents-entry.test.js` 守著）。#764 之後是 27,999 位元組，下一支要在 `AGENTS.md` 加字（例如掃描預設改 Antigravity、新的常設指示）會被上限考題當場擋下，不會靜靜超過。做法候選：把常設指示裡較長的連結或沿革搬到協作附則，`AGENTS.md` 只留路標。值得做的時候：下一支要在 `AGENTS.md` 加字之前。 來源：[#764 掃描第 6 條][r764-scan]。
 
 ## 停線、封存或其他擁有線（17）
 
@@ -238,6 +239,7 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [r759-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/759#issuecomment-7484137052
 [r760-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/760#issuecomment-7490128031
 [r763-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/763#issuecomment-7545022262
+[r764-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/764#issuecomment-7548098919
 [r754-order]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7460504967
 [r754-054]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7460737185
 [r754-owner]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7461130084
