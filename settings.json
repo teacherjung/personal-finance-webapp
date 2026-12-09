@@ -437,6 +437,7 @@
    "(^|_)(transfer|withdraw(al)?|deposit|remit(tance)?|payout|disburse(ment)?|payment|wire)s?(_|$)"
   ],
   "allowedTools": [
+   "mcp__ccd_turn__update_plan",
    "mcp__code_review__pull_requests_checks",
    "mcp__codex_app__archive_worktree",
    "mcp__codex_app__attach_artifact",
