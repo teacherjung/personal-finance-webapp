@@ -36,7 +36,7 @@
    "account": "teacherjung"
   },
   {
-   "role": "一般裁示代理（Fable 5.2 最高推理，2026-11-30 UTC 留痕 7284845598 授權；錢與禁區及本人保留決定除外）",
+   "role": "一般裁示代理（Fable 5.2 最高推理，2026-11-30 UTC 留痕 7284845598 授權）；2026-12-08 UTC 起另管個資公開、刪除、讓檢查變鬆三類（留痕 7521342689）；錢與禁區、A5 本人點頭、產品／畫面驗收與 G2 疑似破口除外",
    "id": "Fable",
    "account": "teacherjung"
   },
@@ -1536,6 +1536,22 @@
    "scope": "本人保留事項專用路由（錢與禁區 B1〜B3、A5 本人點頭、產品／畫面驗收、個資公開、放寬檢查與 G2 疑似破口；一律只認擁有者 William 本人裁示，任何一般代裁不可收口）",
    "source": "https://github.com/teacherjung/personal-finance-webapp/pull/752#issuecomment-7284845598",
    "from": "2026-11-16T14:27:09Z",
+   "until": "2026-12-08T15:12:36Z"
+  },
+  {
+   "id": "owner-only",
+   "decider": "William",
+   "scope": "本人保留事項專用路由（錢與禁區 B1〜B3、A5 本人點頭、產品／畫面驗收、G2 疑似破口；一律只認擁有者 William 本人裁示，任何代裁不可收口）",
+   "source": "https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7521342689",
+   "from": "2026-12-08T15:12:36Z",
+   "until": null
+  },
+  {
+   "id": "fable-first",
+   "decider": "Fable",
+   "scope": "原屬本人保留的三類：個人資料要不要公開、刪除、讓檢查變鬆（放寬、關掉或豁免閘、弱化考題通過條件、關掉重開 PR 以脫離閘的阻擋）；照 Fable 5.2 最高推理（claude-fable-5-2／max）的建議做，做完在回報告訴本人；錢與禁區、A5 本人點頭、產品／畫面驗收與 G2 疑似破口不在此路由",
+   "source": "https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7521342689",
+   "from": "2026-12-08T15:12:36Z",
    "until": null
   },
   {
