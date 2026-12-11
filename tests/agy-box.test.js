@@ -9,8 +9,8 @@
 //   ④登入檔比對值、⑤輸出比對、⑥失敗分類、⑦指出樹外的符號連結、⑧參數解析。
 //   ⑨正式啟動端（假的 agy）：工作目錄是隔離樹、單次設定只准讀隔離樹與提示檔且明列拒絕箱內 home、提示附上 diff 與檔案清單、
 //     登入複本最後才放進箱、跑完箱子刪掉、提示裡的宿主掃描樹路徑換成隔離樹（拿掉 /private 的寫法也換）、輸出的箱內路徑改成
-//     相對路徑（標點前多出的反斜線也認得）；版本不符、預檢不過、登入檔不在、樹裡有指出樹外的符號連結、暫存區或掃描樹的路徑本身含反斜線＝不啟動；登入真值或憑證形狀出現在輸出、樹被改、agy 自動拒絕而整輪結束、
-//     改寫之後還原跳脫仍看得到箱子或宿主掃描樹的路徑＝不寫結果。
+//     相對路徑（標點前多出的反斜線也認得）；版本不符、預檢不過、登入檔不在、登入檔或它所在的哪一層資料夾是符號連結、樹裡有指出樹外的符號連結、暫存區或掃描樹的路徑本身含反斜線＝不啟動；登入真值或憑證形狀出現在輸出、樹被改、agy 自動拒絕而整輪結束、
+//     改寫之後還原跳脫仍看得到箱子或宿主掃描樹的路徑、掃描後箱內登入或它所在的哪一層資料夾被換成符號連結＝不寫結果。
 // ⚠️ 守不到的：agy 自己的權限引擎在執行期是否照單次設定擋、模型會不會照提示只讀樹、網路搜尋（關不掉）——
 //    這些是實測與已登記的限制，記在 settings.json reviewers 的 Antigravity 列 verified／promptOnly，不是考題。
 //    假憑證一律在執行期拼出來：原始碼裡不放憑證形狀的字面字串。
@@ -385,7 +385,7 @@ test('⑧參數解析：只收掃描模式、七個參數都要、版本要三�
 });
 
 /** 正式啟動端的一場：假的 agy、假的預檢與版本；登入檔是假憑證。回傳結果與觀察到的東西。 */
-async function runBox({ repoInfo = repo(), version = '1.5.29', probe = { ok: true }, agy = null, tokenFile = FAKE.file, promptText = null, boxesName = 'boxes' } = {}) {
+async function runBox({ repoInfo = repo(), version = '1.5.29', probe = { ok: true }, agy = null, tokenFile = FAKE.file, promptText = null, boxesName = 'boxes', loginLayout = null } = {}) {
   const work = tmp('agy-box-run-');
   const loginHome = path.join(work, 'login');
   const tmpRoot = path.join(work, boxesName);
@@ -394,6 +394,7 @@ async function runBox({ repoInfo = repo(), version = '1.5.29', probe = { ok: tru
     fs.mkdirSync(path.join(loginHome, '.gemini', 'antigravity-cli'), { recursive: true });
     fs.writeFileSync(path.join(loginHome, rl.AGY_TOKEN_REL), tokenFile, { mode: 0o600 });
   }
+  if (loginLayout) loginLayout(loginHome, work);
   const scanDir = path.join(work, 'scan');
   fs.mkdirSync(scanDir);
   fs.writeFileSync(path.join(scanDir, 'scan.json'), JSON.stringify({ root: repoInfo.dir, base: repoInfo.base, head: repoInfo.head }));
@@ -499,9 +500,26 @@ test('⑨不啟動的幾種情況：版本不符、預檢不過、登入檔不�
   assert.deepEqual(missing.seen.removed, [], '登入檔不在就不建箱');
   const empty = await runBox({ tokenFile: 'short' });
   assert.match(empty.result.lines[0], /找不到可以比對的值/u, '比對值是空的就不啟動（輸出比對會失效）');
+  // 宿主那一份登入也從登入資料夾起逐層查（套件 #144 掃描第 1 條）：連過去那邊放的都是一般的登入檔，只查最後一段的話會照樣讀進來、放進箱
+  const moveAway = (from, to) => { fs.renameSync(from, to); fs.symlinkSync(to, from); };
+  const linked = {
+    '登入資料夾本身是連結': [(home, work) => moveAway(home, path.join(work, 'elsewhere-home')), /登入檔所在的資料夾不是一般資料夾/u],
+    '.gemini 是連結': [(home, work) => moveAway(path.join(home, '.gemini'), path.join(work, 'elsewhere-gemini')), /登入檔所在的資料夾不是一般資料夾/u],
+    'antigravity-cli 是連結': [(home, work) => moveAway(path.join(home, '.gemini', 'antigravity-cli'), path.join(work, 'elsewhere-cli')), /登入檔所在的資料夾不是一般資料夾/u],
+    '登入檔本身是連到一般檔案的連結': [(home, work) => moveAway(path.join(home, rl.AGY_TOKEN_REL), path.join(work, 'elsewhere-token')), /登入檔不是一般檔案/u],
+  };
+  for (const [label, [loginLayout, message]] of Object.entries(linked)) {
+    const { result, seen } = await runBox({ loginLayout });
+    assert.equal(result.code, 2, label);
+    assert.match(result.lines[0], message, label);
+    assert.match(result.lines[0], /拒絕啟動/u, label);
+    assert.equal(seen.spawned, false, `${label}：不可啟動 agy`);
+    assert.deepEqual(seen.removed, [], `${label}：不讀登入就不建箱`);
+  }
 });
 
 test('⑨跑完不寫結果的幾種情況：登入真值或憑證形狀出現在輸出、樹被改、agy 自動拒絕而整輪結束、退非零、沒有輸出', async () => {
+  let outsideLogin = null;
   const otherShape = ['GOCSPX', '-', 'Qq1Ww2Ee3Rr4Tt5Yy6Uu7'].join('');
   const cases = {
     '真值': [() => ({ status: 0, stdout: `🔍 掃描結果\n${FAKE.access}\n`, stderr: '' }), /DLP 攔截/u, '拒收階段：dlp_raw'],
@@ -527,6 +545,34 @@ test('⑨跑完不寫結果的幾種情況：登入真值或憑證形狀出現�
       fs.symlinkSync('/dev/null', ctx.boxTokenPath);
       return { status: 0, stdout: '🔍 掃描結果\n', stderr: '' };
     }, /箱內登入不是一般檔案/u, null],
+    // 上一格連到的不是一般檔案，分不出最後一段有沒有跟隨連結；這一格連到箱外的一般檔案
+    '箱內登入被換成指向箱外一般檔案的符號連結': [(ctx) => {
+      const outside = path.join(tmp('agy-box-outside-'), 'login');
+      fs.writeFileSync(outside, JSON.stringify({ access_token: REFRESHED }));
+      fs.rmSync(ctx.boxTokenPath);
+      fs.symlinkSync(outside, ctx.boxTokenPath);
+      return { status: 0, stdout: '🔍 掃描結果\n', stderr: '' };
+    }, /箱內登入不是一般檔案/u, null],
+    // 理財 #766 掃描第 1 條：只查最後一段的話，中間哪一層被換成指向箱外的連結，箱外有同名檔就讀到箱外的檔、沒有就當成登入已刪
+    '箱內登入所在的資料夾被換成指向箱外的連結（箱外有同名檔）': [(ctx) => {
+      const cliDir = path.dirname(ctx.boxTokenPath);
+      outsideLogin = path.join(tmp('agy-box-outside-'), path.basename(ctx.boxTokenPath));
+      fs.writeFileSync(outsideLogin, JSON.stringify({ access_token: REFRESHED }));
+      fs.rmSync(cliDir, { recursive: true });
+      fs.symlinkSync(path.dirname(outsideLogin), cliDir);
+      return { status: 0, stdout: '🔍 掃描結果\n', stderr: '' };
+    }, /箱內登入所在的資料夾不是一般資料夾/u, null],
+    '箱內登入上兩層的資料夾被換成指向箱外的連結（箱外沒有那個檔）': [(ctx) => {
+      const geminiDir = path.dirname(path.dirname(ctx.boxTokenPath));
+      fs.rmSync(geminiDir, { recursive: true });
+      fs.symlinkSync(tmp('agy-box-outside-'), geminiDir);
+      return { status: 0, stdout: '🔍 掃描結果\n', stderr: '' };
+    }, /箱內登入所在的資料夾不是一般資料夾/u, null],
+    '箱內 home 本身被換成指向箱外的連結': [(ctx) => {
+      fs.rmSync(ctx.options.env.HOME, { recursive: true });
+      fs.symlinkSync(tmp('agy-box-outside-'), ctx.options.env.HOME);
+      return { status: 0, stdout: '🔍 掃描結果\n', stderr: '' };
+    }, /箱內登入所在的資料夾不是一般資料夾/u, null],
   };
   for (const [label, [agy, message, stage]] of Object.entries(cases)) {
     const { result, seen } = await runBox({ agy });
@@ -540,6 +586,8 @@ test('⑨跑完不寫結果的幾種情況：登入真值或憑證形狀出現�
     // 拒收訊息不轉印輸出內容
     assert.ok(result.lines.every((line) => !line.includes(FAKE.access) && !line.includes('box-owner@')), `${label}：訊息不可帶出輸出內容`);
   }
+  // 收箱不跟著連結刪到箱外：上面那個箱子已刪（每一格都核過），箱外那個同名檔還在
+  assert.equal(fs.readFileSync(outsideLogin, 'utf8'), JSON.stringify({ access_token: REFRESHED }));
   // 原提示裡本來就有的真值放過（例如掃的正是登入檔格式的說明）
   const allowed = await runBox({ promptText: `說明裡提到 ${FAKE.access}\n`, agy: () => ({ status: 0, stdout: `🔍 掃描結果\n${FAKE.access}\n`, stderr: '' }) });
   assert.equal(allowed.result.code, 0);

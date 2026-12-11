@@ -2318,6 +2318,18 @@ test('走 --agy-exec 的座位：認得隔離箱、查箱子專用登入（只�
     fs.symlinkSync(path.join(home, 'elsewhere'), loginFile);
     assert.equal(seat(checkSeats(settings, opts), 'Delta').ok, false, '符號連結不算登入就緒');
     fs.rmSync(loginFile);
+    // 登入資料夾本身是連結也不算（跟隔離執行器同一支逐層查法；套件 #144 掃描第 1 條）：連過去那邊放的是一般的登入檔，只查最後一段會當成就緒
+    const loginHome = path.join(home, AGY_LOGIN_HOME_REL);
+    const elsewhereHome = path.join(home, 'elsewhere-login');
+    fs.mkdirSync(path.dirname(path.join(elsewhereHome, AGY_TOKEN_REL)), { recursive: true });
+    fs.writeFileSync(path.join(elsewhereHome, AGY_TOKEN_REL), 'synthetic');
+    fs.renameSync(loginHome, `${loginHome}.real`);
+    fs.symlinkSync(elsewhereHome, loginHome);
+    const viaLink = checkSeats(settings, opts);
+    assert.equal(seat(viaLink, 'Delta').ok, false, '登入資料夾是連結不算就緒');
+    assert.match(viaLink.lines.join('\n'), /Delta[^\n]*箱子專用登入所在的資料夾不是一般資料夾/u);
+    fs.unlinkSync(loginHome);
+    fs.renameSync(`${loginHome}.real`, loginHome);
     // 「不讀內容」要有考題撐著（理財 #766 r1 R3，比照同檔題名關鍵字「盒外憑證只 lstatSync」那題）：種本題專屬的假值，盯住讀檔 API 與標準輸出、標準錯誤。
     // 本題盯的讀檔 API＝readFileSync、readFile、openSync、open、createReadStream、copyFileSync，而且只盯經 fsImpl 的呼叫；
     // 誠實劃界：不經 fsImpl、直接用模組 fs 讀了又不印出也不放進回傳文字的寫法，本題抓不到。
@@ -2368,8 +2380,9 @@ test('走 --agy-exec 的座位：認得隔離箱、查箱子專用登入（只�
     for (const [text, want] of [
       ['送審產生器（Antigravity 隔離執行）：沙盒隔離預檢未通過（合成）——拒絕啟動。', /^Antigravity 隔離箱預檢未通過$/u],
       ['送審產生器（Antigravity 隔離執行）：輸出疑似含專用登入的值或憑證形狀（DLP 攔截）——未寫出結果。\n拒收階段：dlp_raw', /^Antigravity 輸出比對攔下/u],
-      ['送審產生器（Antigravity 隔離執行）：agy 版本 9.9.9 跟設定登記、量過的 1.2.3 不同（先照 README 重量箱子，再改設定的 --agy-version）——拒絕啟動。', /^agy 版本跟設定登記的不同/u],
-      ['送審產生器（Antigravity 隔離執行）：找不到箱子專用的登入（擁有者要先照 README 那一行指令登入一次）——拒絕啟動。', /^Antigravity 箱子專用登入不在/u],
+      ['送審產生器（Antigravity 隔離執行）：agy 版本 9.9.9 跟設定登記、量過的 1.2.3 不同（先照協作套件 README 掃描那一項重量箱子，再改設定的 --agy-version）——拒絕啟動。', /^agy 版本跟設定登記的不同/u],
+      ['送審產生器（Antigravity 隔離執行）：找不到箱子專用的登入（擁有者要先照協作套件 README 掃描那一項的一行指令登入一次）——拒絕啟動。', /^Antigravity 箱子專用登入不在/u],
+      ['送審產生器（Antigravity 隔離執行）：箱子專用的登入檔所在的資料夾不是一般資料夾（不跟隨符號連結）——拒絕啟動。', /^Antigravity 箱子專用登入不在/u],
     ]) {
       assert.match(summarizeProbeFailure({ status: 2, stdout: '', stderr: text }, '', null), want, text);
     }

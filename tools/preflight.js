@@ -24,7 +24,7 @@ const { run: runBacklog } = require('./backlog-touch.js');
 const { run: runDownstream } = require('./downstream-lag.js');
 const { run: runStale } = require('./stale-text.js');
 const { run: runRisk, gitIn } = require('./risk-tier.js');
-const { substitute, prepareVerdict, prepareScan, isScanOnlyReviewer, AGY_BIN_REL, AGY_LOGIN_HOME_REL, AGY_TOKEN_REL } = require('./review-launch.js');
+const { substitute, prepareVerdict, prepareScan, isScanOnlyReviewer, lstatChain, AGY_BIN_REL, AGY_LOGIN_HOME_REL, AGY_TOKEN_REL } = require('./review-launch.js');
 const { rolesOf } = require('./gates/check-collab-fields.js');
 
 const UNSET = '未設定';
@@ -189,8 +189,8 @@ const RECOGNIZED_PROBE_FAILURE_RULES = [
   [/not trusted|folder.*trust|--skip-trust/iu, '工作資料夾未獲 CLI 信任（請確認 --skip-trust 或信任設定）'],
   [/掃描模式缺少合法的 scan\.json/u, '掃描模式缺少合法的 scan.json'],
   // Antigravity 隔離箱（--agy-exec）的拒絕與拒收：排在 Grok 的同名規則之前，否則會被標成 Grok
-  [/找不到箱子專用的登入|箱子專用的登入檔|箱子專用的登入失效/u, 'Antigravity 箱子專用登入不在、不可用或失效（照 README 掃描那一項的一行指令登入）'],
-  [/跟設定登記、量過的 \d+\.\d+\.\d+ 不同/u, 'agy 版本跟設定登記的不同（先照 README 重量箱子，再改 --agy-version）'],
+  [/找不到箱子專用的登入|箱子專用的登入檔|箱子專用的登入失效/u, 'Antigravity 箱子專用登入不在、不可用或失效（照協作套件 README 掃描那一項的一行指令登入）'],
+  [/跟設定登記、量過的 \d+\.\d+\.\d+ 不同/u, 'agy 版本跟設定登記的不同（先照協作套件 README 掃描那一項重量箱子，再改 --agy-version）'],
   [/（Antigravity 隔離執行）：[^\n]*沙盒隔離預檢未通過/u, 'Antigravity 隔離箱預檢未通過'],
   [/（Antigravity 隔離執行）：[^\n]*DLP 攔截/u, 'Antigravity 輸出比對攔下（含專用登入的值或憑證形狀）'],
   [/（Antigravity 隔離執行）：[^\n]*沒放行的動作/u, 'agy 碰到沒放行的動作、整輪結束'],
@@ -387,7 +387,7 @@ function checkSeats(settings = {}, {
     ? path.join(path.dirname(authFile), 'bin', 'grok')
     : path.join(homedir || os.homedir(), '.grok', 'bin', 'grok'),
   agyBin = path.join(homedir || os.homedir(), AGY_BIN_REL),
-  agyLoginFile = path.join(homedir || os.homedir(), AGY_LOGIN_HOME_REL, AGY_TOKEN_REL),
+  agyLoginHome = path.join(homedir || os.homedir(), AGY_LOGIN_HOME_REL),
   fsImpl = fs,
 } = {}) {
   const resolveBin = typeof which === 'function' ? which : (b) => defaultWhich(b, { env, homedir, fsImpl });
@@ -449,17 +449,20 @@ function checkSeats(settings = {}, {
         : `；⚠️ 找不到 Grok 盒外憑證一般檔案（${authFile}）`;
     }
     if (usesAgyExec) {
-      let agyLoginReady = false;
+      // 跟隔離執行器同一支查法（lstatChain）：從登入資料夾起逐層查，哪一層是連結都不算就緒
+      let agyLogin = 'missing';
       try {
-        const st = fsImpl.lstatSync(agyLoginFile);
-        agyLoginReady = st.isFile() && !st.isSymbolicLink();
+        agyLogin = lstatChain(agyLoginHome, AGY_TOKEN_REL, fsImpl);
       } catch {
-        // 找不到或讀不到＝沒登入：維持上面的 false
+        // 讀不到＝沒登入：維持「不在」
       }
+      const agyLoginReady = agyLogin === 'file';
       authReady = authReady !== false && agyLoginReady;
       authNote += agyLoginReady
         ? '；Antigravity 箱子專用登入就緒（僅驗一般檔案存在，不讀內容）'
-        : '；⚠️ 找不到 Antigravity 箱子專用登入的一般檔案（擁有者照 README 掃描那一項的一行指令登入一次）';
+        : agyLogin === 'dir-not-real'
+          ? '；⚠️ Antigravity 箱子專用登入所在的資料夾不是一般資料夾（不跟隨符號連結）'
+          : '；⚠️ 找不到 Antigravity 箱子專用登入的一般檔案（擁有者照協作套件 README 掃描那一項的一行指令登入一次）';
     }
     const ok = Boolean(binPath) && (authReady === null || authReady === true);
     const binNote = binPath
@@ -920,13 +923,13 @@ async function probeSeats(settings = {}, {
   authFile = path.join(homedir || os.homedir(), '.grok', 'auth.json'),
   grokBin,
   agyBin,
-  agyLoginFile,
+  agyLoginHome,
   fsImpl = fs,
   spawnImpl = spawn,
   spawnSyncImpl = spawnSync,
   kill = process.kill.bind(process),
 } = {}) {
-  const staticCheck = checkSeats(settings, { which, env, homedir, authFile, grokBin, agyBin, agyLoginFile, fsImpl });
+  const staticCheck = checkSeats(settings, { which, env, homedir, authFile, grokBin, agyBin, agyLoginHome, fsImpl });
   const seatMap = collectSeats(settings);
   const allEntries = [...seatMap.values()];
   if (!allEntries.length) {

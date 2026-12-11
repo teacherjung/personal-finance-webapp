@@ -4044,6 +4044,27 @@ const AGY_BIN_REL = path.join('.local', 'bin', 'agy');
 const AGY_LOGIN_HOME_DEFAULT = path.join(os.homedir(), AGY_LOGIN_HOME_REL);
 const AGY_TOKEN_REL = path.join('.gemini', 'antigravity-cli', 'antigravity-oauth-token');
 const AGY_VERSION_RE = /^\d+\.\d+\.\d+$/u;
+
+/**
+ * 從 root 起逐段用 lstat 查 rel：root 本身與中間每一層都要是一般資料夾、最後一段要是一般檔案，哪一段都不跟隨符號連結。
+ * lstat 只不跟隨最後一段，中間哪一層是連結照樣跟過去，所以要一層一層查（理財 #766 掃描第 1 條、套件 #144 掃描第 1 條）。
+ * 宿主那一份登入（啟動前讀、開工體檢查）與箱內那一份（掃完重讀）共用這一支。
+ * 回傳 'file'（都對）、'missing'（哪一層不在）、'dir-not-real'（哪一層資料夾是連結或別的東西）、'not-file'（最後一段不是一般檔案）；
+ * 其他錯照樣丟出。
+ */
+function lstatChain(root, rel, fsImpl = fs) {
+  const dirs = [root];
+  for (const part of path.dirname(rel).split(path.sep)) {
+    if (part && part !== '.') dirs.push(path.join(dirs[dirs.length - 1], part));
+  }
+  try {
+    if (!dirs.every((dir) => fsImpl.lstatSync(dir).isDirectory())) return 'dir-not-real';
+    return fsImpl.lstatSync(path.join(root, rel)).isFile() ? 'file' : 'not-file';
+  } catch (e) {
+    if (e && e.code === 'ENOENT') return 'missing';
+    throw e;
+  }
+}
 // 讀檔拒絕的根目錄：讓模型誤開這些路徑時拿到錯誤、掃描繼續（沒有規則的路徑會被 print 模式自動拒絕、整輪結束）。
 // 拒絕蓋過允許，所以箱子本身不可落在這些底下（啟動時檢查）。
 const AGY_READ_DENY_ROOTS = Object.freeze(['/Users', '/Volumes', '/Applications', '/Library', '/System', '/opt', '/usr', '/etc', '/private/etc', '/bin', '/sbin', '/cores']);
@@ -4506,13 +4527,17 @@ async function runAgyExec(argv, deps = {}) {
   const spawnSyncImpl = deps.spawnSyncImpl || spawnSync;
 
   // 登入檔只在記憶體裡用：建比對值、原樣寫進箱內（不經過第二次讀檔）；不印、不寫到別處。
+  // 從登入資料夾起逐層查（lstatChain）：只查最後一段的話，中間哪一層連到別處（例如擁有者日常用的登入），就會把那一份讀進來、放進箱。
   const tokenPath = path.join(loginHome, AGY_TOKEN_REL);
   let tokenBuf;
   try {
-    if (!fs.lstatSync(tokenPath).isFile()) return refuse('箱子專用的登入檔不是一般檔案（不跟隨符號連結）');
+    const chain = lstatChain(loginHome, AGY_TOKEN_REL);
+    if (chain === 'missing') return refuse('找不到箱子專用的登入（擁有者要先照協作套件 README 掃描那一項的一行指令登入一次）');
+    if (chain === 'dir-not-real') return refuse('箱子專用的登入檔所在的資料夾不是一般資料夾（不跟隨符號連結）');
+    if (chain !== 'file') return refuse('箱子專用的登入檔不是一般檔案（不跟隨符號連結）');
     tokenBuf = fs.readFileSync(tokenPath);
   } catch (e) {
-    if (e && e.code === 'ENOENT') return refuse('找不到箱子專用的登入（擁有者要先照 README 那一行指令登入一次）');
+    if (e && e.code === 'ENOENT') return refuse('找不到箱子專用的登入（擁有者要先照協作套件 README 掃描那一項的一行指令登入一次）');
     return refuse('讀不到箱子專用的登入檔');
   }
   const needles = agyLoginNeedles(tokenBuf);
@@ -4585,7 +4610,7 @@ async function runAgyExec(argv, deps = {}) {
     // agy 會自己更新；箱子的放行範圍是對著量過的那一版定的，版本不同就不啟動。
     const seenVersion = versionFn({ sandboxExec, profile, boxDir, boxAgyBin, env: childEnv, spawnSyncImpl });
     if (seenVersion !== parsed.agyVersion) {
-      return refuse(`agy 版本 ${seenVersion || '讀不到'} 跟設定登記、量過的 ${parsed.agyVersion} 不同（先照 README 重量箱子，再改設定的 --agy-version）`);
+      return refuse(`agy 版本 ${seenVersion || '讀不到'} 跟設定登記、量過的 ${parsed.agyVersion} 不同（先照協作套件 README 掃描那一項重量箱子，再改設定的 --agy-version）`);
     }
 
     const metaDir = path.dirname(outPath);
@@ -4688,11 +4713,15 @@ async function runAgyExec(argv, deps = {}) {
     const output = String(runResult.stdout || '');
     if (output.trim() === '') return noResult('agy 沒有輸出');
     // agy 可能在掃描中換新存取權杖、寫回箱內那一份（箱內 home 可寫、連得到 Google）：比對值也要涵蓋寫回後的內容（#141 掃描第 4 條）。
-    // 不跟隨符號連結；不在了就只用原本的比對值。
+    // 從箱內 home 起逐層查（lstatChain）：home 底下箱內都寫得動，只查最後一段的話，中間哪一層被換成
+    // 指向箱外的連結，這裡（箱外）就會跟著讀到箱外的檔，或讀不到而當成登入已刪（理財 #766 掃描第 1 條）。
+    // 哪一層不在了＝跟登入被刪一樣，只用原本的比對值。查完到讀之間，箱內若還有程序在跑、換掉了某一層，這裡接不住。
     let runNeedles = needles;
     try {
-      if (!fs.lstatSync(boxTokenPath).isFile()) return noResult('掃描後箱內登入不是一般檔案，無法比對輸出');
-      runNeedles = [...new Set([...needles, ...agyLoginNeedles(fs.readFileSync(boxTokenPath))])];
+      const chain = lstatChain(boxHome, AGY_TOKEN_REL);
+      if (chain === 'dir-not-real') return noResult('掃描後箱內登入所在的資料夾不是一般資料夾（不跟隨符號連結），無法比對輸出');
+      if (chain === 'not-file') return noResult('掃描後箱內登入不是一般檔案，無法比對輸出');
+      if (chain === 'file') runNeedles = [...new Set([...needles, ...agyLoginNeedles(fs.readFileSync(boxTokenPath))])];
     } catch (e) {
       if (!(e && e.code === 'ENOENT')) return noResult('掃描後讀不到箱內登入，無法比對輸出');
     }
@@ -5058,4 +5087,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { isScanOnlyReviewer, decodeTextEscapes, backslashTolerantPattern, runAgyExec, parseAgyExecArgs, verifyAgySeatbeltProfile, splitSeatbeltForms, AGY_PROFILE_FORMS, runAgySeatbeltProbe, agyLoginNeedles, agyOutputLeak, agyFailureKind, findEscapingSymlink, agyVersionInBox, AGY_SEATBELT_PROFILE, AGY_CREDENTIAL_SHAPES, AGY_READ_DENY_ROOTS, AGY_LOGIN_HOME_DEFAULT, AGY_LOGIN_HOME_REL, AGY_BIN_REL, AGY_TOKEN_REL, main, launch, close, post, scanLaunch, scanPost, scanClose, deriveScanCommand, resolveScannerSpec, stripGrokPreamble, prepareVerdict, prepareScan, unwrapScanOutput, splitCommandArgs, defaultRunPost, defaultRunExec, fill, promptPart, substitute, scopeOf, roundsOf, twoMissesInARow, parseArgs, templateProblems, freshEntries, lockedTrees, runGrokExec, runGrokChild, GROK_WALL_MS, GROK_CLEANUP_MS, parseGrokExecArgs, materializeIsolatedGitRepo, snapshotTreeState, prepareGrokBoxAuth, grokAuthNeedles, startGrokRelay, grokRelayRejectReason, isGrokToleratedRefusal, runGrokSeatbeltProbe, verifyGrokSeatbeltProfile, canApplySeatbelt, GROK_SEATBELT_PROFILE, GROK_ALLOWED_REQUESTS, GROK_TOLERATED_REFUSALS, GROK_BOX_FIELDS, GROK_ENUM_FIELDS, GROK_PINNED_ISSUER, GROK_PINNED_CLIENT_ID, GROK_DUMMY_BEARER_PREFIX, FILL, SCAN_FILL, SCAN_TEMPLATE, SCAN_HEADER, FILE_SLOT, SAFE, COMMAND_TOKENS, SCAN_COMMAND_TOKENS, LaunchError };
+module.exports = { isScanOnlyReviewer, decodeTextEscapes, backslashTolerantPattern, lstatChain, runAgyExec, parseAgyExecArgs, verifyAgySeatbeltProfile, splitSeatbeltForms, AGY_PROFILE_FORMS, runAgySeatbeltProbe, agyLoginNeedles, agyOutputLeak, agyFailureKind, findEscapingSymlink, agyVersionInBox, AGY_SEATBELT_PROFILE, AGY_CREDENTIAL_SHAPES, AGY_READ_DENY_ROOTS, AGY_LOGIN_HOME_DEFAULT, AGY_LOGIN_HOME_REL, AGY_BIN_REL, AGY_TOKEN_REL, main, launch, close, post, scanLaunch, scanPost, scanClose, deriveScanCommand, resolveScannerSpec, stripGrokPreamble, prepareVerdict, prepareScan, unwrapScanOutput, splitCommandArgs, defaultRunPost, defaultRunExec, fill, promptPart, substitute, scopeOf, roundsOf, twoMissesInARow, parseArgs, templateProblems, freshEntries, lockedTrees, runGrokExec, runGrokChild, GROK_WALL_MS, GROK_CLEANUP_MS, parseGrokExecArgs, materializeIsolatedGitRepo, snapshotTreeState, prepareGrokBoxAuth, grokAuthNeedles, startGrokRelay, grokRelayRejectReason, isGrokToleratedRefusal, runGrokSeatbeltProbe, verifyGrokSeatbeltProfile, canApplySeatbelt, GROK_SEATBELT_PROFILE, GROK_ALLOWED_REQUESTS, GROK_TOLERATED_REFUSALS, GROK_BOX_FIELDS, GROK_ENUM_FIELDS, GROK_PINNED_ISSUER, GROK_PINNED_CLIENT_ID, GROK_DUMMY_BEARER_PREFIX, FILL, SCAN_FILL, SCAN_TEMPLATE, SCAN_HEADER, FILE_SLOT, SAFE, COMMAND_TOKENS, SCAN_COMMAND_TOKENS, LaunchError };
