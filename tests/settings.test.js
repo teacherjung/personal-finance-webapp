@@ -36,6 +36,8 @@ const path = require('node:path');
 const { build, read, outFile, STATES, customBinaryExtensions } = require('../tools/build-settings.js');
 const { read: readRules } = require('../tools/build-rules.js');
 const { unfilled, UNFILLED_FILE } = require('./helpers/kit-copy.js');
+const { OPERATIONS } = require('../tools/platform.js');
+const OPTIONAL_OPERATIONS = Object.keys(OPERATIONS).filter((name) => OPERATIONS[name].optional);
 const { spawnSync } = require('node:child_process');
 const { gitEnv } = require('../tools/git-env.js');
 
@@ -246,6 +248,17 @@ test('⑨考題用的空白設定跟 settings.json 形狀一致，而且對外�
     const required = { ...data };
     delete required.rulingAssignments;
     delete required.binaryExtensions;
+    // 選填的平台動作（tools/platform.js 的 OPERATIONS 標 optional）：既有專案同步之後設定裡沒有這一格是合法的
+    //（Codex #140 r1 R1：只比形狀會讓同步後的三關紅），所以兩邊都拿掉再比；有填的就要是陣列，填成別的型別照樣紅。
+    const operations = data.platform && data.platform.operations;
+    if (operations && typeof operations === 'object' && !Array.isArray(operations)) {
+      const kept = { ...operations };
+      for (const name of OPTIONAL_OPERATIONS) {
+        if (Object.hasOwn(kept, name)) assert.ok(Array.isArray(kept[name]), `選填的平台動作 ${name} 有填就要是陣列`);
+        delete kept[name];
+      }
+      required.platform = { ...data.platform, operations: kept };
+    }
     return required;
   };
   assert.deepEqual(shape(withoutAssignments(unfilled())), shape(withoutAssignments(read())), `${path.basename(UNFILLED_FILE)} 的形狀跟 settings.json 不一樣：設定多了或少了一欄，空白設定要一起改`);
@@ -256,6 +269,24 @@ test('⑨考題用的空白設定跟 settings.json 形狀一致，而且對外�
   );
   assert.throws(() => withoutAssignments({ ...read(), binaryExtensions: '.bmp' }), /二進位副檔名設定（binaryExtensions）/u);
   assert.throws(() => withoutAssignments({ ...read(), binaryExtensions: ['bmp'] }), /二進位副檔名設定（binaryExtensions\[0\]）/u);
+  // 既有專案同步之後：設定裡沒有選填的平台動作也要過；必填的少一格照樣看得出來；選填的填成別的型別照樣紅
+  assert.ok(OPTIONAL_OPERATIONS.length >= 1, '前提：至少有一個選填的平台動作（沒有＝下面的相容對照不成立）');
+  // 不要求那一格本來就在：使用專案同步了這支考題、自己的設定還沒有選填動作時，這裡要照樣過（拿掉＝什麼都不做）
+  const withoutOps = (data, names) => {
+    const operations = { ...data.platform.operations };
+    for (const name of names) delete operations[name];
+    return { ...data, platform: { ...data.platform, operations } };
+  };
+  assert.deepEqual(shape(withoutAssignments(unfilled())), shape(withoutAssignments(withoutOps(read(), OPTIONAL_OPERATIONS))),
+    '設定裡沒有選填的平台動作（既有專案同步後的樣子）不應破壞設定形狀檢查');
+  assert.ok(Object.hasOwn(read().platform.operations, 'allComments'), '前提：設定裡有必填的 allComments（沒有＝下面的對照組不成立）');
+  assert.notDeepEqual(shape(withoutAssignments(unfilled())), shape(withoutAssignments(withoutOps(read(), ['allComments']))),
+    '對照組：少了必填的平台動作要看得出來');
+  for (const name of OPTIONAL_OPERATIONS) {
+    const bad = { ...read() };
+    bad.platform = { ...bad.platform, operations: { ...bad.platform.operations, [name]: 'gh api' } };
+    assert.throws(() => withoutAssignments(bad), new RegExp(`選填的平台動作 ${name} 有填就要是陣列`, 'u'));
+  }
   assert.notDeepEqual(shape({ a: { b: 1 } }), shape({ a: { b: '1' } }), '對照組：型別變了要看得出來');
   assert.notDeepEqual(shape({ a: {} }), shape({ a: { b: [] } }), '對照組：多一欄要看得出來');
 
@@ -332,7 +363,7 @@ test('照 GitHub 範本填完平台動作與合併指令，設定說明書照樣
   // 說明書把 ASCII 標點一律跳脫（字面編碼），所以比對跳脫後的樣子
   assert.ok(line.includes('Reviewed\\-By'), `說明書那一行要看得到 Reviewed-By：${line}`);
   assert.ok(line.includes('\\\\n'), '換行在說明書裡寫成看得見的 \\n（跳脫後是兩個反斜線加 n）');
-  assert.ok(md.includes('allComments') && md.includes('repoFile'), '十二個動作都排得出來');
+  assert.ok(md.includes('allComments') && md.includes('repoFile') && md.includes('allCommentsPage'), '每個動作都排得出來（含選填的 allCommentsPage）');
 });
 
 test('選填裁示者指派列入設定說明；缺省維持原產物、壞形狀不能產生', () => {

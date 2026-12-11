@@ -7,7 +7,7 @@
 //
 // 誠實劃界（規矩 K3）：
 //   ①這支只是唯讀總表，不是合併閘；個別項目（待裁、待辦、下游落後、舊文字、風險分級）的守不到範圍見各支工具檔頭；
-//   ②AI 座位體檢預設只看設定裡登記的啟動指令執行檔在不在（以及走 --grok-exec 時盒外 ~/.grok/auth.json 是否為一般檔案），
+//   ②AI 座位體檢預設只看設定裡登記的啟動指令執行檔在不在（以及走 --grok-exec 時盒外 ~/.grok/auth.json、走 --agy-exec 時箱子專用登入檔是否為一般檔案），
 //     絕不讀取或印出憑證內容，也不發網路請求驗權杖有沒有過期；加上 --probe [<座位識別值>] 時才會在暫存區開極小審查樹實跑點火並驗 prepareVerdict／prepareScan 收件。
 //
 // 退出碼：0＝所有執行的項目都順利算完（含「0 筆命中」、C1 黃燈提醒、座位缺執行檔或點火未過的提醒）／2＝參數不對，或任一子工具算不出來（如設定未填、平台問不到、基準版本找不到、--probe 指定了不存在的座位）／130、143＝--probe 點火期間收到 SIGINT、SIGTERM 取消。⚠️ 不是閘。
@@ -24,7 +24,7 @@ const { run: runBacklog } = require('./backlog-touch.js');
 const { run: runDownstream } = require('./downstream-lag.js');
 const { run: runStale } = require('./stale-text.js');
 const { run: runRisk, gitIn } = require('./risk-tier.js');
-const { substitute, prepareVerdict, prepareScan } = require('./review-launch.js');
+const { substitute, prepareVerdict, prepareScan, isScanOnlyReviewer, AGY_BIN_REL, AGY_LOGIN_HOME_REL, AGY_TOKEN_REL } = require('./review-launch.js');
 const { rolesOf } = require('./gates/check-collab-fields.js');
 
 const UNSET = '未設定';
@@ -161,6 +161,9 @@ function extractCommandSpec(command) {
   if (/(?:^|[\s/\\])review-launch\.js(?:\s+[^\n]*?)?\s+--grok-exec(?=\s|$)/u.test(text)) {
     return { bin: 'grok', usesGrokExec: true };
   }
+  if (/(?:^|[\s/\\])review-launch\.js(?:\s+[^\n]*?)?\s+--agy-exec(?=\s|$)/u.test(text)) {
+    return { bin: 'agy', usesGrokExec: false, usesAgyExec: true };
+  }
   const segments = text.split(/\s*(?:&&|;)\s*/u).map((s) => s.trim()).filter(Boolean);
   for (const seg of segments) {
     const tokens = seg.split(/\s+/u).filter(Boolean);
@@ -185,6 +188,12 @@ const RECOGNIZED_PROBE_FAILURE_RULES = [
   [/ModelNotFoundError|model.*not found|does not exist/iu, '找不到指定模型（ModelNotFoundError）'],
   [/not trusted|folder.*trust|--skip-trust/iu, '工作資料夾未獲 CLI 信任（請確認 --skip-trust 或信任設定）'],
   [/掃描模式缺少合法的 scan\.json/u, '掃描模式缺少合法的 scan.json'],
+  // Antigravity 隔離箱（--agy-exec）的拒絕與拒收：排在 Grok 的同名規則之前，否則會被標成 Grok
+  [/找不到箱子專用的登入|箱子專用的登入檔|箱子專用的登入失效/u, 'Antigravity 箱子專用登入不在、不可用或失效（照 README 掃描那一項的一行指令登入）'],
+  [/跟設定登記、量過的 \d+\.\d+\.\d+ 不同/u, 'agy 版本跟設定登記的不同（先照 README 重量箱子，再改 --agy-version）'],
+  [/（Antigravity 隔離執行）：[^\n]*沙盒隔離預檢未通過/u, 'Antigravity 隔離箱預檢未通過'],
+  [/（Antigravity 隔離執行）：[^\n]*DLP 攔截/u, 'Antigravity 輸出比對攔下（含專用登入的值或憑證形狀）'],
+  [/（Antigravity 隔離執行）：[^\n]*沒放行的動作/u, 'agy 碰到沒放行的動作、整輪結束'],
   [/沙盒隔離預檢未通過/u, 'Grok 沙盒隔離預檢未通過'],
   [/憑證準備失敗/u, 'Grok 盒外憑證準備失敗'],
   [/內容安全檢查未通過|dlp_[a-z_]+/iu, 'Grok 內容安全檢查未通過'],
@@ -312,6 +321,9 @@ function collectSeats(settings = {}) {
   const seats = new Map();
   for (const r of Array.isArray(settings.reviewers) ? settings.reviewers : []) {
     if (!r || !filled(r.participant)) continue;
+    // 只做掃描的那一列（判準在 review-launch.js 的 isScanOnlyReviewer）：座位只收掃描那一份，
+    // 點火不必先過一個不存在的複審。不是掃描者的列沒填指令照舊列為「未填」。
+    if (isScanOnlyReviewer(settings, r)) continue;
     const revSpec = {
       mode: 'review',
       command: r.command,
@@ -374,6 +386,8 @@ function checkSeats(settings = {}, {
   grokBin = path.basename(path.dirname(authFile)) === '.grok'
     ? path.join(path.dirname(authFile), 'bin', 'grok')
     : path.join(homedir || os.homedir(), '.grok', 'bin', 'grok'),
+  agyBin = path.join(homedir || os.homedir(), AGY_BIN_REL),
+  agyLoginFile = path.join(homedir || os.homedir(), AGY_LOGIN_HOME_REL, AGY_TOKEN_REL),
   fsImpl = fs,
 } = {}) {
   const resolveBin = typeof which === 'function' ? which : (b) => defaultWhich(b, { env, homedir, fsImpl });
@@ -397,6 +411,7 @@ function checkSeats(settings = {}, {
   for (const seat of seats.values()) {
     const specs = seat.commands.map((c) => extractCommandSpec(c));
     const usesGrokExec = specs.some((s) => s.usesGrokExec);
+    const usesAgyExec = specs.some((s) => s.usesAgyExec);
     if (!specs.length || specs.some((s) => !s.bin)) {
       lines.push(`  ・${seat.participant}（${seat.source}｜${seat.model}／${seat.effort}）：⚠️ 啟動指令未填或無法解析執行檔`);
       results.push({ participant: seat.participant, bin: null, binPath: null, usesGrokExec, authReady: null, ok: false });
@@ -405,13 +420,15 @@ function checkSeats(settings = {}, {
     const checkTargets = [];
     const seenTargetKeys = new Set();
     for (const s of specs) {
-      const key = s.usesGrokExec ? `grokExec:${grokBin}` : `std:${s.bin}`;
+      // 隔離執行器起的是固定位置的執行檔（Grok：~/.grok/bin/grok；agy：~/.local/bin/agy），不照 PATH 找
+      const fixedBin = s.usesGrokExec ? grokBin : (s.usesAgyExec ? agyBin : null);
+      const key = fixedBin ? `fixed:${fixedBin}` : `std:${s.bin}`;
       if (seenTargetKeys.has(key)) continue;
       seenTargetKeys.add(key);
       checkTargets.push({
-        label: s.usesGrokExec ? grokBin : s.bin,
+        label: fixedBin || s.bin,
         displayBin: s.bin,
-        path: s.usesGrokExec ? defaultWhich(grokBin, { env, homedir, fsImpl }) : resolveBin(s.bin),
+        path: fixedBin ? defaultWhich(fixedBin, { env, homedir, fsImpl }) : resolveBin(s.bin),
       });
     }
     const missingBins = checkTargets.filter((r) => !r.path).map((r) => r.label);
@@ -430,6 +447,19 @@ function checkSeats(settings = {}, {
       authNote = authReady
         ? '；Grok 盒外憑證檔就緒（僅驗一般檔案存在，不讀內容）'
         : `；⚠️ 找不到 Grok 盒外憑證一般檔案（${authFile}）`;
+    }
+    if (usesAgyExec) {
+      let agyLoginReady = false;
+      try {
+        const st = fsImpl.lstatSync(agyLoginFile);
+        agyLoginReady = st.isFile() && !st.isSymbolicLink();
+      } catch {
+        agyLoginReady = false;
+      }
+      authReady = authReady !== false && agyLoginReady;
+      authNote += agyLoginReady
+        ? '；Antigravity 箱子專用登入就緒（僅驗一般檔案存在，不讀內容）'
+        : '；⚠️ 找不到 Antigravity 箱子專用登入的一般檔案（擁有者照 README 掃描那一項的一行指令登入一次）';
     }
     const ok = Boolean(binPath) && (authReady === null || authReady === true);
     const binNote = binPath
@@ -889,12 +919,14 @@ async function probeSeats(settings = {}, {
   homedir = os.homedir(),
   authFile = path.join(homedir || os.homedir(), '.grok', 'auth.json'),
   grokBin,
+  agyBin,
+  agyLoginFile,
   fsImpl = fs,
   spawnImpl = spawn,
   spawnSyncImpl = spawnSync,
   kill = process.kill.bind(process),
 } = {}) {
-  const staticCheck = checkSeats(settings, { which, env, homedir, authFile, grokBin, fsImpl });
+  const staticCheck = checkSeats(settings, { which, env, homedir, authFile, grokBin, agyBin, agyLoginFile, fsImpl });
   const seatMap = collectSeats(settings);
   const allEntries = [...seatMap.values()];
   if (!allEntries.length) {

@@ -2284,3 +2284,55 @@ test('⑦ probeSeats 與 detectMissingScratchTreeModule：執行期歸類空白�
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('走 --agy-exec 的座位：認得隔離箱、查箱子專用登入（只驗一般檔案、不讀內容）；只做掃描的那一列不收複審', () => {
+  const { AGY_BIN_REL, AGY_LOGIN_HOME_REL, AGY_TOKEN_REL } = require('../tools/review-launch.js');
+  assert.deepEqual(
+    extractCommandSpec('node tools/review-launch.js --agy-exec --mode scan --cwd {scanTree} --out {outFile}'),
+    { bin: 'agy', usesGrokExec: false, usesAgyExec: true },
+  );
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ack-preflight-agy-')));
+  try {
+    const agyBin = path.join(home, AGY_BIN_REL);
+    const loginFile = path.join(home, AGY_LOGIN_HOME_REL, AGY_TOKEN_REL);
+    fs.mkdirSync(path.dirname(agyBin), { recursive: true });
+    fs.writeFileSync(agyBin, '#!/bin/sh\nexit 9\n', { mode: 0o755 });
+    const row = (participant) => ({ participant, strongest: 'm-strong', second: '未設定', maxEffort: 'high', autoMode: '不開', source: `${participant} CLI`, command: '未設定' });
+    const settings = {
+      participants: [{ role: '裁示者（人）', id: 'Boss', account: 'boss' }, { role: 'AI 甲', id: 'Delta', account: 'ai' }, { role: 'AI 乙', id: 'Echo', account: 'ai' }],
+      defaultDivision: { implementer: 'Boss', reviewer: 'Boss' },
+      platform: { project: 'fake/repo' },
+      reviewers: [row('Delta'), row('Echo')],
+      scanner: { participant: 'Delta', tool: 'Delta CLI', source: 'Delta CLI', strongest: 'm-strong', maxEffort: 'high', command: 'node tools/review-launch.js --agy-exec --mode scan --cwd {scanTree} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} --out {outFile} --agy-version 1.2.3' },
+    };
+    const opts = { env: { PATH: '/usr/bin:/bin' }, homedir: home };
+    const seat = (res, who) => res.seats.find((x) => x.participant === who);
+    const missing = checkSeats(settings, opts);
+    assert.equal(seat(missing, 'Delta').ok, false, '專用登入不在＝不就緒');
+    assert.match(missing.lines.join('\n'), /Delta[^\n]*找不到 Antigravity 箱子專用登入/u);
+    // 不是掃描者、又沒填複審指令的那一列：照舊是漏填
+    assert.match(missing.lines.join('\n'), /Echo[^\n]*啟動指令未填或無法解析執行檔/u);
+    // 登入檔是符號連結：不算（隔離執行器也不跟隨）
+    fs.mkdirSync(path.dirname(loginFile), { recursive: true });
+    fs.writeFileSync(path.join(home, 'elsewhere'), 'synthetic');
+    fs.symlinkSync(path.join(home, 'elsewhere'), loginFile);
+    assert.equal(seat(checkSeats(settings, opts), 'Delta').ok, false, '符號連結不算登入就緒');
+    fs.rmSync(loginFile);
+    fs.writeFileSync(loginFile, 'synthetic', { mode: 0o600 });
+    const ready = checkSeats(settings, opts);
+    assert.equal(seat(ready, 'Delta').ok, true, ready.lines.join('\n'));
+    assert.equal(seat(ready, 'Delta').binPath, agyBin, '查的是隔離執行器會起的那一支，不照 PATH 找');
+    assert.match(ready.lines.join('\n'), /Delta[^\n]*箱子專用登入就緒（僅驗一般檔案存在，不讀內容）/u);
+    // 失敗摘要：隔離箱的拒絕不可被標成 Grok
+    for (const [text, want] of [
+      ['送審產生器（Antigravity 隔離執行）：沙盒隔離預檢未通過（合成）——拒絕啟動。', /^Antigravity 隔離箱預檢未通過$/u],
+      ['送審產生器（Antigravity 隔離執行）：輸出疑似含專用登入的值或憑證形狀（DLP 攔截）——未寫出結果。\n拒收階段：dlp_raw', /^Antigravity 輸出比對攔下/u],
+      ['送審產生器（Antigravity 隔離執行）：agy 版本 9.9.9 跟設定登記、量過的 1.2.3 不同（先照 README 重量箱子，再改設定的 --agy-version）——拒絕啟動。', /^agy 版本跟設定登記的不同/u],
+      ['送審產生器（Antigravity 隔離執行）：找不到箱子專用的登入（擁有者要先照 README 那一行指令登入一次）——拒絕啟動。', /^Antigravity 箱子專用登入不在/u],
+    ]) {
+      assert.match(summarizeProbeFailure({ status: 2, stdout: '', stderr: text }, '', null), want, text);
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
