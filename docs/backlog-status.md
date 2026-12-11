@@ -94,7 +94,7 @@
 
 - **FIN-054｜資料檔不在時不要自動開示範帳本**。位置：lib/store.js 的 open、migrateIfNeeded 與「兩邊都改過」的衝突指引。資料檔不存在時，程式會自動建資料夾與空資料庫並灌入 `seed.json`（同路徑有舊 `store.json` 則改匯入它），不報錯；在主目錄沒設 `STORE_FILE` 就啟動，會在主目錄 `data/` 長出新的資料庫。衝突指引把路徑寫成 `data/` 底下（含刪檔指示），資料在倉庫外時會指錯地方。限制：預覽與送審重現的既有手續靠「`STORE_FILE` 指到新的空資料夾、從 seed 長出資料庫」，改法不能打壞它。做法已裁（[FIN-054 做法裁示][r754-054]）：樹根有 `.store-file.local`（FIN-053 引進）時，沒帶 `STORE_FILE` 就拒絕啟動、資料檔不在也拒絕、永不建新帳本；沒有這個檔的樹行為不變。落點：開始監聽前先檢查並退非零、`open()` 在這種樹不建資料夾不預留空檔、`migrateIfNeeded` 沒有設定列的兩條路（搬入 store.json、灌 seed）在這種樹改成拒絕；不開能關掉這道檢查的環境變數。對外訊息不帶絕對路徑（只印在本機終端）；衝突指引的路徑、②的重搬手續與「刪除」改成先成組另存。完成條件含本人實機驗收。**12/07 施工**：[#759][pr759] 做程式、考題與文件；剩本人實機驗收（要先在主目錄建 `.store-file.local`，和 FIN-053 一起做）。 來源：[#754][pr754]。
 
-- **FIN-056｜待裁清單工具一次抓全部留言，網路不穩就整支失敗（套件檔）**。位置：tools/pending-rulings.js（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。這支是開工必跑的檢查，每次重抓整個專案的留言（12/06 跑完一次：415 支變更、4,217 則留言）；12/03 網路丟包時連兩次退 2。完成條件：套件端改成可增量或可重試並同步回來，丟包時能跑完；沒抓全仍要回非零並說明哪一段沒抓到（不能變成放寬開工檢查）。**12/11 施工**：套件 #140 合併後由 [#766][pr766] 整批同步回來，並在 `settings.json` 登記 `platform.allCommentsPage`；同日實跑 `node tools/pending-rulings.js` 一頁一頁抓完 427 支變更、4,306 則留言，約 45 秒、退 0。丟包時只重問那一頁、試滿還失敗退非零並說是第幾頁，由套件考題（tests/pending-rulings.test.js、tests/platform.test.js）以合成的失敗頁守，沒有實際斷線重量。 來源：[#754][pr754]。
+- **FIN-056｜待裁清單工具一次抓全部留言，網路不穩就整支失敗（套件檔）**。位置：tools/pending-rulings.js（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。這支是開工必跑的檢查，每次重抓整個專案的留言（12/06 跑完一次：415 支變更、4,217 則留言）；12/03 網路丟包時連兩次退 2。完成條件：套件端改成可增量或可重試並同步回來，丟包時能跑完；沒抓全仍要回非零並說明哪一段沒抓到（不能變成放寬開工檢查）。**12/11 施工**：套件 #140 合併後由 [#766][pr766] 整批同步回來，並在 `settings.json` 登記 `platform.operations.allCommentsPage`；同日實跑 `node tools/pending-rulings.js` 一頁一頁抓完 427 支變更、4,306 則留言，約 45 秒、退 0。丟包時只重問那一頁、試滿還失敗退非零並說是第幾頁，由套件考題（tests/pending-rulings.test.js、tests/platform.test.js）以合成的失敗頁守，沒有實際斷線重量。 來源：[#754][pr754]。
 
 - **FIN-057｜開工必讀份量與待辦入口精簡（方向屬本人保留）**。位置：AGENTS.md「開工前」、RULES.md（套件產物）、docs/contracts/shared-foundation.md、docs/project-collaboration.md；待辦入口＝PROJECT.md「待辦」與本檔。開工規定不分任務全文讀三份文件，12/06 版本以 Unicode 字元數（含空白與標點）量到 RULES.md 約 9,500、shared-foundation.md 約 5,800、project-collaboration.md 約 33,700，加上 AGENTS.md 約 14,400；待辦則有 PROJECT.md 的沿革段與本檔兩個入口。把「不分任務全文讀」改成依路由等於放寬開工必讀，方向先問本人；涉及 RULES.md 的部分走套件。 來源：[#754][pr754]。**12/09**：前半＝[#764][pr764] 已合併（協作附則依任務讀）；後半＝[#765][pr765]（待辦只留本檔一個入口，PROJECT.md 舊段搬到[待辦沿革歸檔][p]）。
 
@@ -112,7 +112,7 @@
 
 - **FIN-062｜Grok 入盒禁帶清單與 B4 說明補 `.store-file.local`**。位置：scripts/grok-scan.js 的兩份入盒禁帶清單（正式複審快照、掃描建盒後檢查）、settings.json 的 B4 那一列（重產 PROJECT-SETTINGS.md）。這個檔已被 `.gitignore` 擋住、也有不准藏檔的考題，只有強制提交才會進盒。完成條件：兩份清單與 B4 都列入、考題釘住；Grok 恢復使用前做。 來源：[#755 掃描第 4 條][r755-scan]、[對帳][r755-g3]。
 
-- **FIN-063｜座位體檢認得只掃不審的座位（套件檔）**。位置：tools/preflight.js、tools/review-launch.js（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。座位體檢只看 reviewers 各列的 `command`、不看 `scanCommand`：Antigravity 列會顯示「執行檔 node 就緒」、試點火必紅，量不到 agy 有沒有裝好；誤用 `--reviewer Antigravity` 會先開審查樹才退 2。完成條件：體檢認得 `scanCommand`；只掃不審的座位不開審查樹。**12/11 施工**：套件 #141 合併後由 [#766][pr766] 同步回來，Antigravity 列的複審指令改「未設定」＝只做掃描的座位：開工體檢認得隔離箱並查箱子專用登入、點火只跑掃描那一份；`--reviewer Antigravity` 在開樹、問平台之前就退 2（test/antigravity-scan-settings.test.js 用本專案的真設定核）。 來源：[#757 掃描第 3 條][r757-scan]、[對帳][r757-g3]。
+- **FIN-063｜座位體檢認得只掃不審的座位（套件檔）**。位置：tools/preflight.js、tools/review-launch.js（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。座位體檢只看 reviewers 各列的 `command`、不看 `scanCommand`：Antigravity 列會顯示「執行檔 node 就緒」、試點火必紅，量不到 agy 有沒有裝好；誤用 `--reviewer Antigravity` 會先開審查樹才退 2。完成條件：體檢認得 `scanCommand`；只掃不審的座位不開審查樹。**12/11 施工**：套件 #141 合併後由 [#766][pr766] 同步回來，Antigravity 列的複審指令改「未設定」＝只做掃描的座位：開工體檢認得隔離箱並查箱子專用登入、點火只跑掃描那一份；`--reviewer Antigravity` 在開樹、問平台之前就退 2（test/antigravity-scan-settings.test.js 用本專案的真設定核）。完成條件前半「體檢認得 `scanCommand`」沒做到：體檢認得的是預設掃描者的 `scanner.command`，`tools/preflight.js` 不讀任何一列的 `scanCommand`，Claude、Gemini、Grok 的掃描入口都不在體檢與點火裡；所以本項還開著，只剩這一半（[#766 掃描第 3 條][r766-scan]）。 來源：[#757 掃描第 3 條][r757-scan]、[對帳][r757-g3]。
 
 - **FIN-064｜Gemini 後備掃描起不來（CLI 版本和釘的不同）**。位置：settings.json Gemini 列的 `nativeSources`、scripts/gemini-review-evidence.js、scripts/gemini-auth.js（釘 `@google/gemini-cli` 0.64.0 與五個來源檔的雜湊）。12/07 本機 gemini 是 0.65.0，五個釘住的檔名四個已不存在、剩下那個雜湊不同（靜態比對，沒實跑）；在這之前 Gemini 不能當後備掃描者。完成條件：重釘到現版並重核來源檔，或改成不綁特定版本的做法；另實跑一次掃描。 來源：[#755 掃描人選裁示][r755-scanner]。
 
@@ -137,6 +137,11 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 - **FIN-072｜正式產名或探針位置改變時，同步核忽略清單考題與登記**。位置：test/ignore-positions.test.js；三份登記與生成檔見 docs/ignore-positions-plan.md。忽略清單位置的限定整理已隨 [#684][pr684] 合併。正式產名或探針位置改變時，同步核 test/ignore-positions.test.js 與登記。 來源：[交接原12][p]。
 - **FIN-073｜錢邊界考題探針的原因或量測射程改變時同步核註解**。位置：test/helpers/money-family-probes.js、test/money-boundary.test.js 的指定探針註解與 helper 完整性雜湊。通用機制的重述已改指共同正本（[#692][pr692]）。探針原因或量測射程改變時，同步核對註解與完整性題。 來源：[交接原14][p]。
 - **FIN-074｜掃描配方公開欄位的跨次有限資訊通道**。位置：scripts/grok-scan.js 的配方模型欄投影、docs/grok-model-projection-plan.md。單次配方模型欄的值域收窄已隨 [#696][pr696] 合併；跨次的有限資訊通道仍在，那一支也不是外洩量測或整份輸出零風險的證明。掃描外送範圍擴大或配方改版時，再做專項。 來源：[交接原18][p]。
+
+## 12/11 掃描新增（2）
+
+- **FIN-075｜送審產生器與待裁閘抓全專案留言仍是一次抓完（套件檔）**。位置：tools/review-launch.js 每次正式備審算相關裁示那一段、tools/gates/check-pending-rulings.js（`settings.json` 登記已安裝未啟用）（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。FIN-056 只把開工必跑的 tools/pending-rulings.js 換成登記了就一頁一頁抓；這兩處仍呼叫一次抓完的 `allComments`，網路丟包時整條指令失敗。完成條件：兩處也改成登記了 `platform.operations.allCommentsPage` 就一頁一頁抓、丟包只重問那一頁；沒抓全仍退非零並說是第幾頁。值得做的時候：備審因為抓留言失敗而退出時。 來源：[#766 掃描第 4 條][r766-scan]。
+- **FIN-076｜只掃不審的座位要靠「現在是預設掃描者」才認得（套件檔）**。位置：tools/review-launch.js 的 `isScanOnlyReviewer`，以及用它的設定樣板檢查、開工體檢、`--scanner`（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。`Antigravity` 列的複審指令是「未設定」、也沒有 `scanCommand`，只有它是預設掃描者時才算只掃不審。把 `scanner.participant` 改成別人或把 `scanner.tool` 設成「無」，設定樣板檢查就報「`Antigravity` 的 command 還沒填」（12/11 用本專案設定在記憶體裡改這兩種寫法量過），守本專案設定的那一題（`tests/review-launch.test.js` 斷言訊息「本倉庫 settings.json 的樣板」）會紅；掃描報告另指出開工體檢與 `--scanner Antigravity` 也會受影響，這兩項沒量。會擋下來、不會靜靜放過。完成條件：只掃不審的座位不靠「現在是不是預設掃描者」認，換掃描者或停掃之後設定檢查與體檢照常過；要改設定格式的話，開工前先問裁示。值得做的時候：要換掃描者或停掃之前。 來源：[#766 掃描第 2 條][r766-scan]。
 
 ## 停線、封存或其他擁有線（17）
 
@@ -256,6 +261,7 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [r760-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/760#issuecomment-7490128031
 [r763-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/763#issuecomment-7545022262
 [r764-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/764#issuecomment-7548098919
+[r766-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/766#issuecomment-7624969461
 [r754-order]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7460504967
 [r754-054]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7460737185
 [r754-owner]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7461130084
