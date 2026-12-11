@@ -94,11 +94,11 @@
 
 - **FIN-054｜資料檔不在時不要自動開示範帳本**。位置：lib/store.js 的 open、migrateIfNeeded 與「兩邊都改過」的衝突指引。資料檔不存在時，程式會自動建資料夾與空資料庫並灌入 `seed.json`（同路徑有舊 `store.json` 則改匯入它），不報錯；在主目錄沒設 `STORE_FILE` 就啟動，會在主目錄 `data/` 長出新的資料庫。衝突指引把路徑寫成 `data/` 底下（含刪檔指示），資料在倉庫外時會指錯地方。限制：預覽與送審重現的既有手續靠「`STORE_FILE` 指到新的空資料夾、從 seed 長出資料庫」，改法不能打壞它。做法已裁（[FIN-054 做法裁示][r754-054]）：樹根有 `.store-file.local`（FIN-053 引進）時，沒帶 `STORE_FILE` 就拒絕啟動、資料檔不在也拒絕、永不建新帳本；沒有這個檔的樹行為不變。落點：開始監聽前先檢查並退非零、`open()` 在這種樹不建資料夾不預留空檔、`migrateIfNeeded` 沒有設定列的兩條路（搬入 store.json、灌 seed）在這種樹改成拒絕；不開能關掉這道檢查的環境變數。對外訊息不帶絕對路徑（只印在本機終端）；衝突指引的路徑、②的重搬手續與「刪除」改成先成組另存。完成條件含本人實機驗收。**12/07 施工**：[#759][pr759] 做程式、考題與文件；剩本人實機驗收（要先在主目錄建 `.store-file.local`，和 FIN-053 一起做）。 來源：[#754][pr754]。
 
-- **FIN-056｜待裁清單工具一次抓全部留言，網路不穩就整支失敗（套件檔）**。位置：tools/pending-rulings.js（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。這支是開工必跑的檢查，每次重抓整個專案的留言（12/06 跑完一次：415 支變更、4,217 則留言）；12/03 網路丟包時連兩次退 2。完成條件：套件端改成可增量或可重試並同步回來，丟包時能跑完；沒抓全仍要回非零並說明哪一段沒抓到（不能變成放寬開工檢查）。 來源：[#754][pr754]。
+- **FIN-056｜待裁清單工具一次抓全部留言，網路不穩就整支失敗（套件檔）**。位置：tools/pending-rulings.js（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。這支是開工必跑的檢查，每次重抓整個專案的留言（12/06 跑完一次：415 支變更、4,217 則留言）；12/03 網路丟包時連兩次退 2。完成條件：套件端改成可增量或可重試並同步回來，丟包時能跑完；沒抓全仍要回非零並說明哪一段沒抓到（不能變成放寬開工檢查）。**12/11 施工**：套件 #140 合併後由 [#766][pr766] 整批同步回來，並在 `settings.json` 登記 `platform.allCommentsPage`；同日實跑 `node tools/pending-rulings.js` 一頁一頁抓完 427 支變更、4,306 則留言，約 45 秒、退 0。丟包時只重問那一頁、試滿還失敗退非零並說是第幾頁，由套件考題（tests/pending-rulings.test.js、tests/platform.test.js）以合成的失敗頁守，沒有實際斷線重量。 來源：[#754][pr754]。
 
 - **FIN-057｜開工必讀份量與待辦入口精簡（方向屬本人保留）**。位置：AGENTS.md「開工前」、RULES.md（套件產物）、docs/contracts/shared-foundation.md、docs/project-collaboration.md；待辦入口＝PROJECT.md「待辦」與本檔。開工規定不分任務全文讀三份文件，12/06 版本以 Unicode 字元數（含空白與標點）量到 RULES.md 約 9,500、shared-foundation.md 約 5,800、project-collaboration.md 約 33,700，加上 AGENTS.md 約 14,400；待辦則有 PROJECT.md 的沿革段與本檔兩個入口。把「不分任務全文讀」改成依路由等於放寬開工必讀，方向先問本人；涉及 RULES.md 的部分走套件。 來源：[#754][pr754]。**12/09**：前半＝[#764][pr764] 已合併（協作附則依任務讀）；後半＝[#765][pr765]（待辦只留本檔一個入口，PROJECT.md 舊段搬到[待辦沿革歸檔][p]）。
 
-- **FIN-058｜整理用完的分支、工作樹與暫存審查樹（本人保留：刪除要本人點頭）**。位置：本機環境；盤點入口 `node tools/tidy-list.js`。12/06 列出：已合併或上游已刪的分支 5、沒人用的工作樹 5、暫存資料夾超過 1 天沒改的舊審查樹 253、stash 0。這支工具只列不刪，規定「要刪任何一樣，先列給擁有者看、他點頭再另外動手」。不碰主目錄與它的 node_modules。本人 12/07 選排進這一輪（[本人裁示][r754-owner]）：輪到時先列清單給本人看，點頭才動手。 來源：[#754][pr754]。
+- **FIN-058｜整理用完的分支、工作樹與暫存審查樹（本人保留：刪除要本人點頭）**。位置：本機環境；盤點入口 `node tools/tidy-list.js`。12/06 列出：已合併或上游已刪的分支 5、沒人用的工作樹 5、暫存資料夾超過 1 天沒改的舊審查樹 253、stash 0。這支工具只列不刪，規定「要刪任何一樣，先列給擁有者看、他點頭再另外動手」。不碰主目錄與它的 node_modules。本人 12/07 選排進這一輪（[本人裁示][r754-owner]）：輪到時先列清單給本人看，點頭才動手。**12/08 施工**：照本人 12/07 裁示（[⚖️][r754-058]）刪完「建議刪」那組（1 個分支、2 筆工作樹登記、242 個暫存資料夾），其餘不動；本機環境，沒有 PR。之後 `node tools/tidy-list.js` 再列出新的，照同一規矩先列給本人看、點頭才動手。 來源：[#754][pr754]。
 
 - **FIN-059｜App 內建工具的連接器要不要登記成不碰錢（本人保留：改禁區清單）**。位置：settings.json 的 forbidden 清單與固定複本重裝手續。12/05 Claude 側固定複本補裝後，沒登記的連接器照預設拒絕（裁示者 2026-09-26）一律被擋，例如 App 的工作清單 `mcp__ccd_turn__update_plan`。登記會放寬清單，屬本人保留與 A5；不登記則維持被擋，錢的邊界不受影響。本人 12/07 選排進這一輪（[本人裁示][r754-owner]）：輪到時先列出要登記的工具名與用途給本人看，點頭才改清單（走 PR）。 來源：[#754][pr754]。**12/07 本人選 c**（[❓ 原題](https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7486441347) → [⚖️ 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7486671948)）：只逐支登記 `mcp__ccd_turn__update_plan`，`claude-artifacts`、`easel`、日曆連接器維持擋住。施工那一支改 `forbidden.allowedTools` 並重印 `.claude/settings.json` 釘指紋那一行；合併前要本人點頭，合併後換兩側固定複本、按測試鈕（Codex 側要本人貼上並按信任），核完「通用安裝驗收完成條件」才算裝好。紀錄見[錢的機械層手續](money-guard-operations.md)「2026-12-07 工作清單工具的個別登記」段。
 
@@ -112,7 +112,7 @@
 
 - **FIN-062｜Grok 入盒禁帶清單與 B4 說明補 `.store-file.local`**。位置：scripts/grok-scan.js 的兩份入盒禁帶清單（正式複審快照、掃描建盒後檢查）、settings.json 的 B4 那一列（重產 PROJECT-SETTINGS.md）。這個檔已被 `.gitignore` 擋住、也有不准藏檔的考題，只有強制提交才會進盒。完成條件：兩份清單與 B4 都列入、考題釘住；Grok 恢復使用前做。 來源：[#755 掃描第 4 條][r755-scan]、[對帳][r755-g3]。
 
-- **FIN-063｜座位體檢認得只掃不審的座位（套件檔）**。位置：tools/preflight.js、tools/review-launch.js（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。座位體檢只看 reviewers 各列的 `command`、不看 `scanCommand`：Antigravity 列會顯示「執行檔 node 就緒」、試點火必紅，量不到 agy 有沒有裝好；誤用 `--reviewer Antigravity` 會先開審查樹才退 2。完成條件：體檢認得 `scanCommand`；只掃不審的座位不開審查樹。 來源：[#757 掃描第 3 條][r757-scan]、[對帳][r757-g3]。
+- **FIN-063｜座位體檢認得只掃不審的座位（套件檔）**。位置：tools/preflight.js、tools/review-launch.js（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。座位體檢只看 reviewers 各列的 `command`、不看 `scanCommand`：Antigravity 列會顯示「執行檔 node 就緒」、試點火必紅，量不到 agy 有沒有裝好；誤用 `--reviewer Antigravity` 會先開審查樹才退 2。完成條件：體檢認得 `scanCommand`；只掃不審的座位不開審查樹。**12/11 施工**：套件 #141 合併後由 [#766][pr766] 同步回來，Antigravity 列的複審指令改「未設定」＝只做掃描的座位：開工體檢認得隔離箱並查箱子專用登入、點火只跑掃描那一份；`--reviewer Antigravity` 在開樹、問平台之前就退 2（test/antigravity-scan-settings.test.js 用本專案的真設定核）。 來源：[#757 掃描第 3 條][r757-scan]、[對帳][r757-g3]。
 
 - **FIN-064｜Gemini 後備掃描起不來（CLI 版本和釘的不同）**。位置：settings.json Gemini 列的 `nativeSources`、scripts/gemini-review-evidence.js、scripts/gemini-auth.js（釘 `@google/gemini-cli` 0.64.0 與五個來源檔的雜湊）。12/07 本機 gemini 是 0.65.0，五個釘住的檔名四個已不存在、剩下那個雜湊不同（靜態比對，沒實跑）；在這之前 Gemini 不能當後備掃描者。完成條件：重釘到現版並重核來源檔，或改成不綁特定版本的做法；另實跑一次掃描。 來源：[#755 掃描人選裁示][r755-scanner]。
 
@@ -123,12 +123,12 @@
 - **FIN-067｜升級相依的變更，複審樹與掃描樹用的是舊版相依（套件檔）**。位置：tools/review-launch.js 備樹時複製 `node_modules` 那一段（套件檔：依 RULES D5 先在協作套件改）。備樹複製的是發射端現有的 `node_modules`，不是照受審版本的鎖檔安裝；動到 package.json、package-lock.json 的變更，複審者跑的考題與掃描者讀的原始碼都是舊版（#756 的掃描回報它讀到 5.10.1）。新版的實跑證據只剩實作者的樹外安裝與雲端工作。完成條件：鎖檔和發射端不同時，照受審版本的鎖檔另裝一份（不跑安裝腳本），或至少在提示與結論標明相依是舊版。 來源：[#756 對帳][r756-g3]。
 
 - **FIN-068｜有本機檔時，帳本探測用讀寫連線開外來的 SQLite 檔**。位置：lib/store.js 的 `open()` 帳本探測。有 `.store-file.local` 時，資料檔先以 `mode=rw` 開、再核是不是這個網頁的帳本；`STORE_FILE` 若指到別的 SQLite 檔、而它帶著沒收尾的 `-journal` 或 `-wal`，開檔與關閉時 SQLite 的復原或 checkpoint 會改到那個檔的位元組。考題裡不是帳本的夾具都是乾淨關閉的，沒測到這個邊界。完成條件：探測改用唯讀連線（唯讀遇到熱日誌時的錯誤要分清楚），考題用帶熱日誌的夾具斷言位元組不變。 來源：[#759 掃描第 2 條][r759-scan]。
-- **FIN-069｜Antigravity 單次設定的拒絕清單只列 `write_file` 一種寫檔工具**。位置：settings.json reviewers 的 `Antigravity` 列 `scanCommand`。拒絕清單用 `write_file(/)` 擋寫檔工具，沒列 `edit_file` 這類其他寫檔工具；agy 這一版有沒有這類工具、本機整機允許規則放不放行，沒量。完成條件：先量 agy 這一版的寫檔類工具，有就補進拒絕清單，考題核拒絕清單涵蓋量到的每一種。 來源：[#760 掃描第 2 條][r760-scan]。
+- **FIN-069｜Antigravity 單次設定的拒絕清單只列 `write_file` 一種寫檔工具**。位置：settings.json reviewers 的 `Antigravity` 列 `scanCommand`。拒絕清單用 `write_file(/)` 擋寫檔工具，沒列 `edit_file` 這類其他寫檔工具；agy 這一版有沒有這類工具、本機整機允許規則放不放行，沒量。完成條件：先量 agy 這一版的寫檔類工具，有就補進拒絕清單，考題核拒絕清單涵蓋量到的每一種。**12/11 施工**：[#766][pr766] 改用隔離箱後，主機上的單次設定（含這張拒絕清單）連同 `scanCommand` 一起拿掉。箱裡的 agy 只放行讀隔離樹與提示檔，`write_file`、`edit_file` 12/11 實測被 agy 擋（記在 `settings.json` Antigravity 列的 `verified`）。 來源：[#760 掃描第 2 條][r760-scan]。
 
 ## 12/09 掃描新增（2）
 
 - **FIN-070｜裁示路由結止後，還開著或誤標舊路由名的 ❓ 撤回不了（套件檔）**。位置：tools/pending-rulings.js 的撤回配對、tools/ruling-assignments.js 的路由有效期（套件檔：依 RULES D5 先在協作套件改）。路由結止後，切點前提出還沒收口、或切點後誤標舊路由名的 ❓：12/09 用合成留言量到，帶舊指派行、改填新路由、不填指派行的 `🚫 撤回` 都收不掉（對照：路由有效期內同路由撤回收得掉），只剩本人裁示收得掉。12/09 待裁清單還沒回 0 則，沒有題卡住。完成條件：已結止路由的題有一條明確的撤回通道，考題用合成留言斷言。值得做的時候：出現一則收不掉的舊路由題時。 來源：[#763 掃描第 4 條][r763-scan]。
-- **FIN-071｜`AGENTS.md` 只剩 1 位元組**。位置：`AGENTS.md`（上限 28,000 位元組，`test/agents-entry.test.js`、`tests/agents-entry.test.js` 守著）。#764 之後是 27,999 位元組，下一支要在 `AGENTS.md` 加字（例如掃描預設改 Antigravity、新的常設指示）會被上限考題當場擋下，不會靜靜超過。做法候選：把常設指示裡較長的連結或沿革搬到協作附則，`AGENTS.md` 只留路標。值得做的時候：下一支要在 `AGENTS.md` 加字之前。 來源：[#764 掃描第 6 條][r764-scan]。
+- **FIN-071｜`AGENTS.md` 只剩 1 位元組**。位置：`AGENTS.md`（上限 28,000 位元組，`test/agents-entry.test.js`、`tests/agents-entry.test.js` 守著）。#764 之後是 27,999 位元組，下一支要在 `AGENTS.md` 加字（例如掃描預設改 Antigravity、新的常設指示）會被上限考題當場擋下，不會靜靜超過。做法候選：把常設指示裡較長的連結或沿革搬到協作附則，`AGENTS.md` 只留路標。值得做的時候：下一支要在 `AGENTS.md` 加字之前。**12/11 施工**：[#766][pr766] 把四個留痕連結、C28 取代的 8/10 舊句、兩則已結止的常設指示（2026-11-16 Carbon、2026-10-21 限 #730）搬到協作附則（原話逐字留在那裡），再加 12/09 那一行：27,999 → 27,509 位元組。下一次再不夠時照同一做法。 來源：[#764 掃描第 6 條][r764-scan]。
 
 ## 12/09 待辦沿革歸檔補登（3）
 
@@ -244,6 +244,7 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [pr755]: https://github.com/teacherjung/personal-finance-webapp/pull/755
 [pr756]: https://github.com/teacherjung/personal-finance-webapp/pull/756
 [pr759]: https://github.com/teacherjung/personal-finance-webapp/pull/759
+[pr766]: https://github.com/teacherjung/personal-finance-webapp/pull/766
 [r755-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7477189789
 [r755-g3]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7477493318
 [r757-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/757#issuecomment-7475501379
@@ -258,3 +259,4 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [r754-order]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7460504967
 [r754-054]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7460737185
 [r754-owner]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7461130084
+[r754-058]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7486671101
