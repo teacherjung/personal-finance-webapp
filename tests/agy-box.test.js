@@ -260,7 +260,8 @@ test('③預檢的判定：箱外對照做不到、該擋的沒擋、該通的�
   assert.deepEqual(rl.runAgySeatbeltProbe({ ...base, platform: 'linux', spawnSyncImpl: honest }), { ok: false, reason: 'Seatbelt 預檢無法套用（sandbox-exec 退非零）' });
   // 正式路徑不帶平台：預設要讀執行當下的 process.platform（暫時改掉它、同步呼叫完立刻還原）
   const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
-  const { platform: _omit, ...formal } = base;
+  const formal = { ...base };
+  delete formal.platform;
   const underPlatform = (name) => {
     Object.defineProperty(process, 'platform', { ...realPlatform, value: name });
     try { return rl.runAgySeatbeltProbe({ ...formal, spawnSyncImpl: honest }); } finally { Object.defineProperty(process, 'platform', realPlatform); }

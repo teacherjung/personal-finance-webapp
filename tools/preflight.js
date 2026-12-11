@@ -454,7 +454,7 @@ function checkSeats(settings = {}, {
         const st = fsImpl.lstatSync(agyLoginFile);
         agyLoginReady = st.isFile() && !st.isSymbolicLink();
       } catch {
-        agyLoginReady = false;
+        // 找不到或讀不到＝沒登入：維持上面的 false
       }
       authReady = authReady !== false && agyLoginReady;
       authNote += agyLoginReady
