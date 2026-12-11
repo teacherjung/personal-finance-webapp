@@ -2318,8 +2318,49 @@ test('走 --agy-exec 的座位：認得隔離箱、查箱子專用登入（只�
     fs.symlinkSync(path.join(home, 'elsewhere'), loginFile);
     assert.equal(seat(checkSeats(settings, opts), 'Delta').ok, false, '符號連結不算登入就緒');
     fs.rmSync(loginFile);
-    fs.writeFileSync(loginFile, 'synthetic', { mode: 0o600 });
-    const ready = checkSeats(settings, opts);
+    // 「不讀內容」要有考題撐著（理財 #766 r1 R3，比照同檔題名關鍵字「盒外憑證只 lstatSync」那題）：種本題專屬的假值，盯住讀檔 API 與標準輸出、標準錯誤。
+    // 本題盯的讀檔 API＝readFileSync、readFile、openSync、open、createReadStream、copyFileSync，而且只盯經 fsImpl 的呼叫；
+    // 誠實劃界：不經 fsImpl、直接用模組 fs 讀了又不印出也不放進回傳文字的寫法，本題抓不到。
+    const loginMarker = 'AGY-PREFLIGHT-LOGIN-MARKER-DO-NOT-READ';
+    fs.writeFileSync(loginFile, JSON.stringify({ access_token: loginMarker }), { mode: 0o600 });
+    let loginLstats = 0;
+    let loginReads = 0;
+    const denyLoginRead = (real) => (target, ...rest) => {
+      if (String(target) === loginFile) {
+        loginReads += 1;
+        throw new Error('禁止讀取箱子專用登入的內容');
+      }
+      return real(target, ...rest);
+    };
+    const spyFs = {
+      ...fs,
+      lstatSync: (p, ...rest) => {
+        if (String(p) === loginFile) loginLstats += 1;
+        return fs.lstatSync(p, ...rest);
+      },
+      readFileSync: denyLoginRead(fs.readFileSync),
+      readFile: denyLoginRead(fs.readFile),
+      openSync: denyLoginRead(fs.openSync),
+      open: denyLoginRead(fs.open),
+      createReadStream: denyLoginRead(fs.createReadStream),
+      copyFileSync: denyLoginRead(fs.copyFileSync),
+    };
+    const printed = [];
+    const realStdoutWrite = process.stdout.write;
+    const realStderrWrite = process.stderr.write;
+    let ready;
+    try {
+      process.stdout.write = (chunk) => { printed.push(String(chunk)); return true; };
+      process.stderr.write = (chunk) => { printed.push(String(chunk)); return true; };
+      ready = checkSeats(settings, { ...opts, fsImpl: spyFs });
+    } finally {
+      process.stdout.write = realStdoutWrite;
+      process.stderr.write = realStderrWrite;
+    }
+    assert.ok(loginLstats > 0, '受測操作確實執行：有查登入檔的狀態');
+    assert.equal(loginReads, 0, '不可經 fsImpl 呼叫任何讀檔 API 讀登入檔');
+    assert.ok(!printed.join('').includes(loginMarker), '不可印出登入內容');
+    assert.ok(!ready.lines.join('\n').includes(loginMarker), '回傳文字不可帶登入內容');
     assert.equal(seat(ready, 'Delta').ok, true, ready.lines.join('\n'));
     assert.equal(seat(ready, 'Delta').binPath, agyBin, '查的是隔離執行器會起的那一支，不照 PATH 找');
     assert.match(ready.lines.join('\n'), /Delta[^\n]*箱子專用登入就緒（僅驗一般檔案存在，不讀內容）/u);

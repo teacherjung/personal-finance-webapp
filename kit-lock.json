@@ -1,6 +1,6 @@
 {
   "repo": "teacherjung/ai-collab-kit",
-  "version": "16c89172f0daf7a7b65465d1139be8a17216cec0",
+  "version": "16d6ad75c926ee090ab6ffa53cacbf76fc29d9cc",
   "syncedAt": "2026-12-11",
   "entries": [
     {
@@ -10,7 +10,7 @@
     },
     {
       "mode": "100644",
-      "blob": "578bce435c3879d07d6852da855270515c4ea205",
+      "blob": "83cfa8ad0e281da7265b1486f0948d5c1cdb7bea",
       "path": "MACHINES.md"
     },
     {
@@ -150,7 +150,7 @@
     },
     {
       "mode": "100644",
-      "blob": "e3a1a520f7c27e204ce1049c8147e3fc3d3260f8",
+      "blob": "6c10a1b1fdf3647c267fe44044bdcef14a437792",
       "path": "tests/agy-box.test.js"
     },
     {
@@ -330,7 +330,7 @@
     },
     {
       "mode": "100644",
-      "blob": "5a01467adea1e54a2cb7218004497cd893382632",
+      "blob": "8fb74b110abcc87acba02df32caa51c00d5e8da5",
       "path": "tests/preflight.test.js"
     },
     {
@@ -515,7 +515,7 @@
     },
     {
       "mode": "100644",
-      "blob": "108d47d49266c1ddabdcd1ac7c2b719be7c1c202",
+      "blob": "c27c0eecbfddf77f190660cc5ada5a765c4f3a79",
       "path": "tools/review-launch.js"
     },
     {

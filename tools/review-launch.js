@@ -4346,6 +4346,23 @@ function decodeTextEscapes(text) {
   return cur;
 }
 
+/**
+ * 把一段固定文字做成「ASCII 標點前面可以多任意個反斜線」的全域比對式，給箱內路徑改寫用。
+ * 為什麼：模型照抄路徑時可能照 Markdown（\_ \- \.）或 JSON（\/）的習慣在標點前加反斜線，原字串比對認不得（理財 #766 r1 R1）。
+ * 標點的範圍跟 decodeTextEscapes 的 Markdown 那一類相同，但反斜線本身除外：路徑裡連著的反斜線若各帶一個「前面可多反斜線」，
+ * 比對式就有相鄰的無界量詞，碰到一長串反斜線會大量回溯（#143 掃描第 3 條）。所以路徑本身的反斜線被跳脫成兩個時改寫不到；
+ * 最後一關的還原也會連路徑裡的反斜線一起改掉、接不住，所以路徑本身含反斜線的由 runAgyExec 拒絕啟動，不靠這裡（#143 r2 R1）。
+ * \uXXXX 這種把整個字換掉的寫法也不在這裡，同樣由還原後再比的那一關擋。
+ */
+function backslashTolerantPattern(text) {
+  let source = '';
+  for (const ch of String(text)) {
+    const literal = /[.*+?^${}()|[\]\\]/u.test(ch) ? `\\${ch}` : ch;
+    source += ch !== '\\' && /[\x21-\x2F\x3A-\x40\x5B-\x60\x7B-\x7E]/u.test(ch) ? `\\\\*${literal}` : literal;
+  }
+  return new RegExp(source, 'gu');
+}
+
 // 真值只排除「本次讀入的原提示」裡本來就有的（附加的差異不得擴張例外，同 Grok 箱）；
 // 憑證形狀則排除整份提示材料裡本來就有的（從材料照抄的不是新外洩，真值另由上一關比）。
 function agyOutputLeak(output, { needles = [], originalPrompt = '', promptMaterial = '' } = {}) {
@@ -4475,6 +4492,10 @@ async function runAgyExec(argv, deps = {}) {
   const outPath = path.resolve(parsed.outFile);
   if (!fs.existsSync(cwdPath) || !fs.lstatSync(cwdPath).isDirectory()) return refuse('--cwd 掃描樹不存在或不是資料夾');
   if (!fs.existsSync(promptPath) || !fs.lstatSync(promptPath).isFile()) return refuse('--prompt-file 提示檔不存在或不是一般檔案');
+  // 路徑本身含反斜線的不啟動：輸出把它再跳脫一次時改寫認不得，公開前最後一關的還原又會連路徑裡的反斜線一起改掉，
+  // 兩關都接不住，完整路徑會原樣公開（#143 r2 R1）。暫存區那一份在建箱之後查。
+  const hostTreeBases = [realDir(cwdPath), cwdPath];
+  if (hostTreeBases.some((p) => p.includes('\\'))) return refuse('掃描樹的路徑本身含反斜線（箱內路徑改寫與公開前的最後一關都接不住這種路徑）');
 
   const agyBin = deps.agyBin || path.join(os.homedir(), AGY_BIN_REL);
   const loginHome = deps.loginHome || AGY_LOGIN_HOME_DEFAULT;
@@ -4515,6 +4536,8 @@ async function runAgyExec(argv, deps = {}) {
     fs.chmodSync(boxDir, 0o700);
     const overlap = AGY_READ_DENY_ROOTS.find((root) => isInsideDir(boxDir, root));
     if (overlap) return refuse(`暫存區落在 ${overlap} 底下，跟讀檔拒絕規則重疊（改用系統暫存區）`);
+    // 理由同上面掃描樹那一查（#143 r2 R1）；這時登入複本還沒放進箱，收尾照常刪箱
+    if (boxDir.includes('\\')) return refuse('暫存區的路徑本身含反斜線（箱內路徑改寫與公開前的最後一關都接不住這種路徑；改用系統暫存區）');
 
     const probeGuardServer = net.createServer();
     const probeSockets = new Set();
@@ -4595,9 +4618,12 @@ async function runAgyExec(argv, deps = {}) {
 
     const originalPrompt = fs.readFileSync(promptPath, 'utf8');
     let promptText = originalPrompt;
-    for (const fromPath of [realDir(cwdPath), cwdPath]) {
-      if (fromPath) promptText = promptText.split(fromPath).join(boxWorktree);
-    }
+    // macOS 的暫存區有 /private 開頭與不開頭兩種寫法：提示改寫與公開前的最後一關用同一組（#143 掃描第 1 條）
+    const privateForms = (p) => (p.startsWith('/private/') ? [p, p.slice('/private'.length)] : [p]);
+    // 宿主上的掃描樹路徑：提示裡換成隔離樹，公開前的最後一關也用這一組（理財 #766 r1 R1）。
+    // 順序：privateForms 先列 /private 開頭的長寫法，所以長的先換，拿掉 /private 的短寫法不會先吃掉長寫法裡的那一段。
+    const hostTreeForms = [...new Set(hostTreeBases.filter(Boolean).flatMap(privateForms))];
+    for (const fromPath of hostTreeForms) promptText = promptText.split(fromPath).join(boxWorktree);
     fs.writeFileSync(boxPromptFile, promptText);
     try {
       fs.appendFileSync(boxPromptFile, `\n\n=== 掃描材料 (git diff ${recMeta.base}...${recMeta.head}) ===\n`);
@@ -4674,17 +4700,23 @@ async function runAgyExec(argv, deps = {}) {
     if (leak) return noResult('輸出疑似含專用登入的值或憑證形狀（DLP 攔截）', [`拒收階段：${leak}`]);
     // 掃描留言是公開的：箱內絕對路徑（含本機暫存區的名稱）改寫成樹內相對路徑。
     // 改寫前後都比：改寫前比，改寫藏不掉東西；改寫後再比，值被拆開插進箱內路徑、改寫時又拼回來也攔得到（#141 掃描第 2 條）。
+    // 照抄路徑時在標點前順手加的反斜線（Markdown 的 \_ \- \.、JSON 的 \/）也要改寫得到：原字串比對認不得，完整路徑會原樣公開（理財 #766 r1 R1）。
     let publicOutput = output;
-    const boxForms = boxDir.startsWith('/private/') ? [boxDir, boxDir.slice('/private'.length)] : [boxDir];
+    // 箱子也是 /private 開頭與不開頭兩種寫法都要換（privateForms 在改寫提示那裡定義）
+    const boxForms = privateForms(boxDir);
     for (const form of boxForms) {
-      publicOutput = publicOutput
-        .split(`${form}/worktree/`).join('')
-        .split(`${form}/worktree`).join('.')
-        .split(`${form}/prompt.md`).join('（提示檔）')
-        .split(form).join('（箱子）');
+      for (const [suffix, to] of [['/worktree/', ''], ['/worktree', '.'], ['/prompt.md', '（提示檔）'], ['', '（箱子）']]) {
+        publicOutput = publicOutput.replace(backslashTolerantPattern(form + suffix), () => to);
+      }
     }
     const leakAfter = agyOutputLeak(publicOutput, { needles: runNeedles, originalPrompt, promptMaterial });
     if (leakAfter) return noResult('輸出疑似含專用登入的值或憑證形狀（DLP 攔截）', [`拒收階段：改寫後 ${leakAfter}`]);
+    // 公開前最後一關（理財 #766 r1 R1）：還原跳脫後仍看得到箱子或宿主掃描樹的絕對路徑，就不公開。
+    // 擋的是改寫不到的寫法（例如 JSON 的 Unicode 四碼跳脫把斜線整個字換掉），以及宿主上的掃描樹路徑（agy 看到的提示裡已換成隔離樹，照理不會出現）。
+    // 誠實劃界：還原只到 decodeTextEscapes 那一層，它不還原的寫法（網址編碼、HTML 字元參照、拆開插字）不在這一關；箱子與掃描樹以外的本機路徑（例如只寫到暫存區那一層）也不在；
+    // 路徑本身含反斜線的，這一關的還原會連路徑裡的反斜線一起改掉、接不住，所以在啟動前就拒絕（#143 r2 R1）。
+    const residual = decodeTextEscapes(publicOutput);
+    if ([...boxForms, ...hostTreeForms].some((form) => residual.includes(form))) return noResult('改寫之後、還原跳脫仍看得到箱子或掃描樹的本機絕對路徑');
     try {
       removeBox(boxDir, { recursive: true, force: true });
       boxDir = null;
@@ -5026,4 +5058,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { isScanOnlyReviewer, decodeTextEscapes, runAgyExec, parseAgyExecArgs, verifyAgySeatbeltProfile, splitSeatbeltForms, AGY_PROFILE_FORMS, runAgySeatbeltProbe, agyLoginNeedles, agyOutputLeak, agyFailureKind, findEscapingSymlink, agyVersionInBox, AGY_SEATBELT_PROFILE, AGY_CREDENTIAL_SHAPES, AGY_READ_DENY_ROOTS, AGY_LOGIN_HOME_DEFAULT, AGY_LOGIN_HOME_REL, AGY_BIN_REL, AGY_TOKEN_REL, main, launch, close, post, scanLaunch, scanPost, scanClose, deriveScanCommand, resolveScannerSpec, stripGrokPreamble, prepareVerdict, prepareScan, unwrapScanOutput, splitCommandArgs, defaultRunPost, defaultRunExec, fill, promptPart, substitute, scopeOf, roundsOf, twoMissesInARow, parseArgs, templateProblems, freshEntries, lockedTrees, runGrokExec, runGrokChild, GROK_WALL_MS, GROK_CLEANUP_MS, parseGrokExecArgs, materializeIsolatedGitRepo, snapshotTreeState, prepareGrokBoxAuth, grokAuthNeedles, startGrokRelay, grokRelayRejectReason, isGrokToleratedRefusal, runGrokSeatbeltProbe, verifyGrokSeatbeltProfile, canApplySeatbelt, GROK_SEATBELT_PROFILE, GROK_ALLOWED_REQUESTS, GROK_TOLERATED_REFUSALS, GROK_BOX_FIELDS, GROK_ENUM_FIELDS, GROK_PINNED_ISSUER, GROK_PINNED_CLIENT_ID, GROK_DUMMY_BEARER_PREFIX, FILL, SCAN_FILL, SCAN_TEMPLATE, SCAN_HEADER, FILE_SLOT, SAFE, COMMAND_TOKENS, SCAN_COMMAND_TOKENS, LaunchError };
+module.exports = { isScanOnlyReviewer, decodeTextEscapes, backslashTolerantPattern, runAgyExec, parseAgyExecArgs, verifyAgySeatbeltProfile, splitSeatbeltForms, AGY_PROFILE_FORMS, runAgySeatbeltProbe, agyLoginNeedles, agyOutputLeak, agyFailureKind, findEscapingSymlink, agyVersionInBox, AGY_SEATBELT_PROFILE, AGY_CREDENTIAL_SHAPES, AGY_READ_DENY_ROOTS, AGY_LOGIN_HOME_DEFAULT, AGY_LOGIN_HOME_REL, AGY_BIN_REL, AGY_TOKEN_REL, main, launch, close, post, scanLaunch, scanPost, scanClose, deriveScanCommand, resolveScannerSpec, stripGrokPreamble, prepareVerdict, prepareScan, unwrapScanOutput, splitCommandArgs, defaultRunPost, defaultRunExec, fill, promptPart, substitute, scopeOf, roundsOf, twoMissesInARow, parseArgs, templateProblems, freshEntries, lockedTrees, runGrokExec, runGrokChild, GROK_WALL_MS, GROK_CLEANUP_MS, parseGrokExecArgs, materializeIsolatedGitRepo, snapshotTreeState, prepareGrokBoxAuth, grokAuthNeedles, startGrokRelay, grokRelayRejectReason, isGrokToleratedRefusal, runGrokSeatbeltProbe, verifyGrokSeatbeltProfile, canApplySeatbelt, GROK_SEATBELT_PROFILE, GROK_ALLOWED_REQUESTS, GROK_TOLERATED_REFUSALS, GROK_BOX_FIELDS, GROK_ENUM_FIELDS, GROK_PINNED_ISSUER, GROK_PINNED_CLIENT_ID, GROK_DUMMY_BEARER_PREFIX, FILL, SCAN_FILL, SCAN_TEMPLATE, SCAN_HEADER, FILE_SLOT, SAFE, COMMAND_TOKENS, SCAN_COMMAND_TOKENS, LaunchError };
