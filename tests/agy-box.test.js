@@ -111,6 +111,12 @@ test('①Seatbelt 規則靜態檢查：正式規則通過；拿掉或放寬任�
     ['多一種沒列的操作', insert('(allow iokit-open)'), /沒登記的條目/u],
     ['萬用的網路操作', insert('(allow network* (remote ip "*:*"))'), /沒登記的條目/u],
     ['讀取塊與 /dev 塊的最後一行對調', swapTails(), /沒登記的條目/u],
+    // 下面幾種每一式都登記過，要靠「條數與先後跟登記一樣」擋下（理財 #766 r3 R1）
+    ['已登記的再寫一次（檔尾之前再 import 一次系統規則）', insert('(import "system.sb")'), /次數或順序/u],
+    ['檔尾的拒絕 /usr/local 再寫一次', `${P}\n${LAST}`, /次數或順序/u],
+    ['少一條（拿掉 file-read-metadata）', swap('(allow file-read-metadata)\n', ''), /次數或順序/u],
+    ['換先後（開埠與接受連入對調）', swap('(allow network-bind (local tcp "localhost:*"))\n(allow network-inbound (local tcp "localhost:*"))', '(allow network-inbound (local tcp "localhost:*"))\n(allow network-bind (local tcp "localhost:*"))'), /次數或順序/u],
+    ['換先後（同一行的三條）', swap('(allow process-fork) (allow signal) (allow sysctl-read)', '(allow signal) (allow process-fork) (allow sysctl-read)'), /次數或順序/u],
     ['註解', insert('; 註解'), /寫法不合格/u],
     ['括號裡的註解', swap('(allow file-read-metadata)', '(allow file-read-metadata ; 註解\n)'), /寫法不合格/u],
     ['括號不平', insert('(allow file-read-metadata'), /寫法不合格/u],
@@ -122,8 +128,9 @@ test('①Seatbelt 規則靜態檢查：正式規則通過；拿掉或放寬任�
     assert.equal(r.ok, false, label);
     assert.match(r.reason, reason, `${label}：要被對應的那一條檢查擋下（實際：${r.reason}）`);
   }
-  // 登記清單與正式規則要是同一組：多登記的（規則裡已經拿掉的那條）日後被加回來時就不會被擋
-  assert.deepEqual([...new Set(rl.splitSeatbeltForms(P))].sort(), [...rl.AGY_PROFILE_FORMS].sort());
+  // 登記清單與正式規則要逐條相同，不先去重、不排序（條數與先後都算）：多登記的（規則裡已經拿掉的那條）日後被加回來時就不會被擋；
+  // 正式規則多寫一次登記過的那條、或換了先後，這一行與本題開頭驗正式規則的那一行都會紅（理財 #766 r3 R1）
+  assert.deepEqual(rl.splitSeatbeltForms(P), [...rl.AGY_PROFILE_FORMS]);
 });
 
 const SEATBELT_USABLE = process.platform === 'darwin'

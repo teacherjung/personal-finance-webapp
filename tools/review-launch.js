@@ -4109,7 +4109,10 @@ const AGY_WRITE_BLOCK = '(allow file-write*\n  (subpath (string-append (param "B
 const AGY_MACH_DENY = '(deny mach-lookup (global-name-prefix ""))';
 const AGY_MACH_ALLOW = '(allow mach-lookup (global-name "com.apple.trustd") (global-name "com.apple.trustd.agent"))';
 const AGY_USR_LOCAL_DENY = '(deny file-read* process-exec* (subpath "/usr/local"))';
-// 規則裡每一個頂層括號式都要是下面其中一條（連續空白當一個比）：多一條、改一個字、把兩塊的行對調都不通過。
+// 規則拆成頂層括號式之後，要跟下面這份登記逐條相同（連續空白當一個比）：每一式都要登記過，條數與先後也要一樣。
+// 多一條（含把登記過的那條再寫一次）、少一條、改一個字、換先後、把兩塊的行對調都不通過。
+// 先後要比：Seatbelt 後寫的規則蓋過先寫的（見上面拒絕連本機那一行），只比「有沒有登記」的話，
+// 同一條換到別的位置、或再寫一次都看不出來（理財 #766 r3 R1）。
 // 下面那支檢查前段只認得特定寫法：沒列到的操作（例如 iokit-open、network*）、在某一塊裡多塞一個範圍都會放過（#141 掃描第 3 條），
 // 啟動前實打也只量得到讀寫與連本機，所以最後一關改成整份登記。這份清單刻意跟規則本身各寫一次：改規則要兩處一起改，審查看得到。
 const AGY_PROFILE_FORMS = Object.freeze([
@@ -4207,6 +4210,13 @@ function verifyAgySeatbeltProfile(profile = AGY_SEATBELT_PROFILE) {
   if (!forms) return { ok: false, reason: 'Seatbelt 規則的寫法不合格（括號不平、有註解或括號外有字）' };
   const unknown = forms.find((form) => !AGY_PROFILE_FORMS.includes(form));
   if (unknown) return { ok: false, reason: `Seatbelt 規則有沒登記的條目：${unknown.slice(0, 80)}` };
+  // 每一式都登記過，還要條數、先後都跟登記一樣：比到兩邊較長的那一份為止，任一邊多出來的都算不同
+  for (let i = 0; i < Math.max(forms.length, AGY_PROFILE_FORMS.length); i += 1) {
+    if (forms[i] !== AGY_PROFILE_FORMS[i]) {
+      const got = forms[i] === undefined ? '（沒有）' : forms[i].slice(0, 80);
+      return { ok: false, reason: `Seatbelt 規則的條目次數或順序跟登記不同：第 ${i + 1} 條是 ${got}` };
+    }
+  }
   return { ok: true };
 }
 
