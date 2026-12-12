@@ -162,6 +162,15 @@ test('檔指到的資料檔只有 1 個位元組：跟空檔一樣拒絕啟動',
   const { dir, project, run } = makeEntry(t);
   const data = makeDataFile(dir, 'x');
   writeFileSync(join(project, '.store-file.local'), data + '\n');
+  const r = run();
+  assertRefused(r, project, REASON.oneByte, () => assert.ok(r.out.includes(data), '位置要印在終端'));
+});
+
+test('檔指到的資料檔只有 1 個位元組而且讀不到：理由說 1 位元組，不說成權限', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
+  const { dir, project, run } = makeEntry(t);
+  const data = makeDataFile(dir, 'x');
+  writeFileSync(join(project, '.store-file.local'), data + '\n');
+  chmodSync(data, 0o000);
   assertRefused(run(), project, REASON.oneByte);
 });
 
@@ -172,7 +181,8 @@ test('檔指到的資料檔唯讀、只能寫或讀不到：拒絕啟動，理�
     writeFileSync(join(project, '.store-file.local'), data + '\n');
     chmodSync(data, mode);
     // 收尾的整夾刪除不需要檔案本身的權限，所以不必先改回。
-    assertRefused(run(), project, REASON.perm);
+    const r = run();
+    assertRefused(r, project, REASON.perm, () => assert.ok(r.out.includes(data), `${mode.toString(8)}：位置要印在終端`));
   }
 });
 

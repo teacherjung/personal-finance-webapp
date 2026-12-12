@@ -40,12 +40,13 @@ if [ -e .store-file.local ] || [ -L .store-file.local ]; then
   esac
   { [ -f "$STORE_PATH" ] && [ -s "$STORE_PATH" ]; } || fail_start "找不到 .store-file.local 指的資料檔，或它是空的：$STORE_PATH
 為了不讓網頁開成示範帳本，這次不啟動。"
+  # 只有 1 位元組的資料檔跟空檔一樣不能開（SQLite 把它當成空檔，FIN-068 r1 量過）。
+  # 用 find 只看檔案資訊、不開檔：先前用 wc 讀檔量大小，讀不到或讀檔出錯都會落到「1 位元組」那句（#770 掃描第 1 條）。不讀檔，才能跟網頁（lib/store.js 的 bindingProblem）一樣排在權限那一道之前。
+  [ -z "$(find -L "$STORE_PATH" -prune -size 1c 2>/dev/null)" ] || fail_start "資料檔只有 1 個位元組，跟空檔一樣不能開：$STORE_PATH
+為了不讓網頁開成示範帳本，這次不啟動。"
   # 讀寫權限只核資料檔本身，資料夾能不能寫不在這一道（FIN-061）。
   { [ -r "$STORE_PATH" ] && [ -w "$STORE_PATH" ]; } || fail_start "資料檔要能讀也要能寫，現在的權限不行：$STORE_PATH
 網頁會開到一半才失敗，所以這次不啟動。請查看這個檔的權限，交給協作者檢查。"
-  # 只有 1 位元組的資料檔跟空檔一樣不能開（SQLite 把它當成空檔，FIN-068 r1 量過）；量大小要讀得到檔，所以放在權限那一道之後。
-  [ "$(wc -c < "$STORE_PATH" | tr -d '[:space:]')" -gt 1 ] 2>/dev/null || fail_start "資料檔只有 1 個位元組，跟空檔一樣不能開：$STORE_PATH
-為了不讓網頁開成示範帳本，這次不啟動。"
   export STORE_FILE="$STORE_PATH"
 fi
 

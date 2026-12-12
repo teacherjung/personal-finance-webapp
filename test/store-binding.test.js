@@ -229,15 +229,28 @@ test('本機檔在、STORE_FILE 指到讀寫權限不對的真帳本（唯讀、
     assert.equal(r.code, 1, r.stderr);
     assert.match(r.stderr, /讀寫權限不對/);
     assert.doesNotMatch(r.stderr, /桌面捷徑/, '開始監聽前的檢查也不叫人換個方式啟動');
+    assert.ok(r.stderr.includes(file), '訊息叫人查看本機終端印出的位置：開始監聽前的拒絕要印出來');
     const o = await openViaRepo(c, file);
     assert.equal(o.ok, false, o.stdout);
     assert.match(o.message, /讀寫權限不對/);
     assert.doesNotMatch(o.message, /桌面捷徑/, '換個方式啟動解決不了權限');
     assert.ok(!o.message.includes(c.root), '公開訊息不可帶本機位置');
+    assert.ok(o.stderr.includes(file), '訊息叫人查看本機終端印出的位置：經櫃檯開的拒絕也要印出來');
     assert.deepEqual(listing(c.root), before, mode.toString(8));
   }
   fs.chmodSync(file, 0o600);
   assert.equal(sha(file), hash);
+});
+
+test('本機檔在、STORE_FILE 指到只有 1 位元組而且讀不到的檔：理由說 1 位元組，不說成權限', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {
+  const c = fixture(t, 'file');
+  const file = join(c.root, 'one-byte.db');
+  fs.writeFileSync(file, 'x');
+  fs.chmodSync(file, 0o000);
+  const r = await startServer(c, file);
+  assert.equal(r.code, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /資料檔只有 1 個位元組/);
+  assert.doesNotMatch(r.stderr, /讀寫權限不對/);
 });
 
 test('本機檔在、STORE_FILE 指到不是這個網頁帳本的 SQLite 檔：開庫時拒絕（同一個行程第二次開也拒絕），檔案位元組不變、不長 -wal、不灌示範資料', async (t) => {
