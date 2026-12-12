@@ -106,6 +106,8 @@
 
 #755〜#757、#759、#760 的複審後掃與 #755 掃描人選的查核留下的。都不急、各自另開一支做；FIN-063、FIN-067 是套件檔。
 
+**施工順序**（本人 12/12 選「① a」交給代裁排；[Fable 裁示][r766-order]，涵蓋本節到「12/11 掃描新增」還開著的各條）：FIN-066 與 FIN-065 合成一支 → FIN-068 → FIN-061 → FIN-060 → 套件 FIN-076 連同 FIN-063 後半一支 → 套件 FIN-075 一支 → 套件 FIN-067 一支 → 整批同步回理財一支；FIN-064、FIN-062、FIN-070 等條件成立再做，FIN-064 排在 FIN-076 同步回來之後；擁有者決定換掃描者或停掃時，FIN-076 那一支提前到最前面並先單獨同步。
+
 - **FIN-060｜start.command 把 STORE_FILE 只帶給 npm start**。位置：start.command 讀 `.store-file.local` 那一段之後的 `export STORE_FILE`。現在驗完就匯出，缺 `node_modules` 時觸發的 `npm install`（含相依套件的安裝腳本）與開瀏覽器的子行程都會收到指向倉庫外真實資料的路徑。不影響開到哪一本帳本。完成條件：驗證仍在安裝之前、拒絕時仍不跑安裝；路徑只在 `npm start` 那一行帶進去；考題斷言安裝那次收不到 `STORE_FILE`。 來源：[#755 掃描第 2 條][r755-scan]、[對帳][r755-g3]。
 
 - **FIN-061｜資料檔讀寫權限不對時，啟動前不擋**。位置：start.command 的資料檔檢查、lib/store.js 的 `open()`。資料檔權限被設成不可讀或唯讀時，啟動器照常啟動，到第一次開資料庫才回 500（不會開成示範帳本）。完成條件：啟動前就拒絕並說明（位置只印在本機終端）；不放寬既有檢查。 來源：[#755 掃描第 3 條][r755-scan]、[對帳][r755-g3]。
@@ -114,7 +116,7 @@
 
 - **FIN-063｜座位體檢認得只掃不審的座位（套件檔）**。位置：tools/preflight.js、tools/review-launch.js（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。座位體檢只看 reviewers 各列的 `command`、不看 `scanCommand`：Antigravity 列會顯示「執行檔 node 就緒」、試點火必紅，量不到 agy 有沒有裝好；誤用 `--reviewer Antigravity` 會先開審查樹才退 2。完成條件：體檢認得 `scanCommand`；只掃不審的座位不開審查樹。**12/11 施工**：套件 #141 合併後由 [#766][pr766] 同步回來，Antigravity 列的複審指令改「未設定」＝只做掃描的座位：開工體檢認得隔離箱並查箱子專用登入、點火只跑掃描那一份；`--reviewer Antigravity` 在開樹、問平台之前就退 2（test/antigravity-scan-settings.test.js 用本專案的真設定核）。完成條件前半「體檢認得 `scanCommand`」沒做到：體檢認得的是預設掃描者的 `scanner.command`，`tools/preflight.js` 不讀任何一列的 `scanCommand`，Claude、Gemini、Grok 的掃描入口都不在體檢與點火裡；所以本項還開著，只剩這一半（[#766 掃描第 3 條][r766-scan]）。 來源：[#757 掃描第 3 條][r757-scan]、[對帳][r757-g3]。
 
-- **FIN-064｜Gemini 後備掃描起不來（CLI 版本和釘的不同）**。位置：settings.json Gemini 列的 `nativeSources`、scripts/gemini-review-evidence.js、scripts/gemini-auth.js（釘 `@google/gemini-cli` 0.64.0 與五個來源檔的雜湊）。12/07 本機 gemini 是 0.65.0，五個釘住的檔名四個已不存在、剩下那個雜湊不同（靜態比對，沒實跑）；在這之前 Gemini 不能當後備掃描者。完成條件：重釘到現版並重核來源檔，或改成不綁特定版本的做法；另實跑一次掃描。 來源：[#755 掃描人選裁示][r755-scanner]。
+- **FIN-064｜Gemini 後備掃描起不來（CLI 版本和釘的不同）**。位置：settings.json Gemini 列的 `nativeSources`、scripts/gemini-review-evidence.js、scripts/gemini-auth.js（釘 `@google/gemini-cli` 0.64.0 與五個來源檔的雜湊）。12/07 本機 gemini 是 0.65.0，五個釘住的檔名四個已不存在、剩下那個雜湊不同（靜態比對，沒實跑）；在這之前 Gemini 不能當後備掃描者。完成條件：重釘到現版並重核來源檔，或改成不綁特定版本的做法；另實跑一次掃描。 12/12 [Fable 裁示][r766-order]：排在 FIN-076 同步回來之後——完成條件要實跑一次掃描，得先把 `scanner` 改登記成 Gemini；`settings.json` 的 `scanner` 寫著 Antigravity 以外要不要改用別的掃描者「尚未經本人授權」，改之前先問本人。 來源：[#755 掃描人選裁示][r755-scanner]。
 
 - **FIN-065｜IB 送出請求那一步，解析前沒有元素數上限**。位置：lib/ib.js 的 `sendRequest`。取報表那一步在 `parser.parse` 前有大小、列數、元素數三道上限；送出請求那一步只有兩步共用的位元組上限。回應來自 IBKR 的網址。完成條件：這一步也在解析前檢查元素數（或給更窄的大小上限），考題經 `fetchFlex` 釘住。 來源：[#756 掃描第 2 條][r756-scan]、[對帳][r756-g3]。
 
@@ -122,7 +124,7 @@
 
 - **FIN-067｜升級相依的變更，複審樹與掃描樹用的是舊版相依（套件檔）**。位置：tools/review-launch.js 備樹時複製 `node_modules` 那一段（套件檔：依 RULES D5 先在協作套件改）。備樹複製的是發射端現有的 `node_modules`，不是照受審版本的鎖檔安裝；動到 package.json、package-lock.json 的變更，複審者跑的考題與掃描者讀的原始碼都是舊版（#756 的掃描回報它讀到 5.10.1）。新版的實跑證據只剩實作者的樹外安裝與雲端工作。完成條件：鎖檔和發射端不同時，照受審版本的鎖檔另裝一份（不跑安裝腳本），或至少在提示與結論標明相依是舊版。 來源：[#756 對帳][r756-g3]。
 
-- **FIN-068｜有本機檔時，帳本探測用讀寫連線開外來的 SQLite 檔**。位置：lib/store.js 的 `open()` 帳本探測。有 `.store-file.local` 時，資料檔先以 `mode=rw` 開、再核是不是這個網頁的帳本；`STORE_FILE` 若指到別的 SQLite 檔、而它帶著沒收尾的 `-journal` 或 `-wal`，開檔與關閉時 SQLite 的復原或 checkpoint 會改到那個檔的位元組。考題裡不是帳本的夾具都是乾淨關閉的，沒測到這個邊界。完成條件：探測改用唯讀連線（唯讀遇到熱日誌時的錯誤要分清楚），考題用帶熱日誌的夾具斷言位元組不變。 來源：[#759 掃描第 2 條][r759-scan]。
+- **FIN-068｜有本機檔時，帳本探測用讀寫連線開外來的 SQLite 檔**。位置：lib/store.js 的 `open()` 帳本探測。有 `.store-file.local` 時，資料檔先以 `mode=rw` 開、再核是不是這個網頁的帳本；`STORE_FILE` 若指到別的 SQLite 檔、而它帶著沒收尾的 `-journal` 或 `-wal`，開檔與關閉時 SQLite 的復原或 checkpoint 會改到那個檔的位元組。考題裡不是帳本的夾具都是乾淨關閉的，沒測到這個邊界。完成條件：探測改用唯讀連線（唯讀遇到熱日誌時的錯誤要分清楚），考題用帶熱日誌的夾具斷言位元組不變。 12/12 [Fable 裁示][r766-order] 的提醒：考題另要一題「自己的帳本帶著沒收尾的 WAL，照常啟動、讀到最後存的那一筆」（答覆量到 `server.js` 與 `lib/` 找不到結束時關庫的處理）；唯讀連線讀 WAL 模式的檔仍可能在旁邊新建 `-shm`、`-wal`（答覆依 SQLite 文件，沒實測），「位元組不變」算不算這兩個檔屬判準，輪到時先問。 來源：[#759 掃描第 2 條][r759-scan]。
 - **FIN-069｜Antigravity 單次設定的拒絕清單只列 `write_file` 一種寫檔工具**。位置：settings.json reviewers 的 `Antigravity` 列 `scanCommand`。拒絕清單用 `write_file(/)` 擋寫檔工具，沒列 `edit_file` 這類其他寫檔工具；agy 這一版有沒有這類工具、本機整機允許規則放不放行，沒量。完成條件：先量 agy 這一版的寫檔類工具，有就補進拒絕清單，考題核拒絕清單涵蓋量到的每一種。**12/11 施工**：[#766][pr766] 改用隔離箱後，主機上的單次設定（含這張拒絕清單）連同 `scanCommand` 一起拿掉。箱裡的 agy 只放行讀隔離樹與提示檔，`write_file`、`edit_file` 12/11 實測被 agy 擋（記在 `settings.json` Antigravity 列的 `verified`）。 來源：[#760 掃描第 2 條][r760-scan]。
 
 ## 12/09 掃描新增（2）
@@ -142,6 +144,10 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-075｜送審產生器與待裁閘抓全專案留言仍是一次抓完（套件檔）**。位置：tools/review-launch.js 每次正式備審算相關裁示那一段、tools/gates/check-pending-rulings.js（`settings.json` 登記已安裝未啟用）（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。FIN-056 只把開工必跑的 tools/pending-rulings.js 換成登記了就一頁一頁抓；這兩處仍呼叫一次抓完的 `allComments`，網路丟包時整條指令失敗。完成條件：兩處也改成登記了 `platform.operations.allCommentsPage` 就一頁一頁抓、丟包只重問那一頁；沒抓全仍退非零並說是第幾頁。值得做的時候：備審因為抓留言失敗而退出時。 來源：[#766 掃描第 4 條][r766-scan]。
 - **FIN-076｜只掃不審的座位要靠「現在是預設掃描者」才認得（套件檔）**。位置：tools/review-launch.js 的 `isScanOnlyReviewer`，以及用它的設定樣板檢查、開工體檢、`--scanner`（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。`Antigravity` 列的複審指令是「未設定」、也沒有 `scanCommand`，只有它是預設掃描者時才算只掃不審。把 `scanner.participant` 改成別人或把 `scanner.tool` 設成「無」，設定樣板檢查就報「`Antigravity` 的 command 還沒填」（12/11 用本專案設定在記憶體裡改這兩種寫法量過），守本專案設定的那一題（`tests/review-launch.test.js` 斷言訊息「本倉庫 settings.json 的樣板」）會紅；掃描報告另指出開工體檢與 `--scanner Antigravity` 也會受影響，這兩項沒量。會擋下來、不會靜靜放過。完成條件：只掃不審的座位不靠「現在是不是預設掃描者」認，換掃描者或停掃之後設定檢查與體檢照常過；要改設定格式的話，開工前先問裁示。值得做的時候：要換掃描者或停掃之前。 來源：[#766 掃描第 2 條][r766-scan]。
+
+## 12/12 裁示新增（1）
+
+- **FIN-077｜IB 取報表那一步照第一步回應給的網址送出 token，沒核主機或協定**。位置：lib/ib.js 的 `sendRequest`（回傳第一步回應裡的 `Url`，沒有才用預設網址）與 `getStatement`（把 token 接在那個網址後面送出）。第一步回應來自 IBKR 的加密連線，答覆推論風險低；現有考題的假回應給的是別的主機（例如 `https://x/GetStatement`），加主機檢查時那些考題要跟著改。完成條件：先確認 IBKR 實際會回哪些主機與協定（查官方文件，或由本人在自己的機器上看；AI 不讀真實憑證與真實回應），再定判準，考題經 `fetchFlex` 用帶別的主機的假回應，斷言 token 不會送出。不併進 FIN-066 那一支。 來源：[Fable 裁示第 8 點][r766-order]。
 
 ## 停線、封存或其他擁有線（17）
 
@@ -262,6 +268,7 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [r763-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/763#issuecomment-7545022262
 [r764-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/764#issuecomment-7548098919
 [r766-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/766#issuecomment-7624969461
+[r766-order]: https://github.com/teacherjung/personal-finance-webapp/pull/766#issuecomment-7649404067
 [r754-order]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7460504967
 [r754-054]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7460737185
 [r754-owner]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7461130084
