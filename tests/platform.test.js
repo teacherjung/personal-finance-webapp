@@ -4,6 +4,7 @@
 // 它們只用到平台的九個動作。所以套件定九個問題與答案形狀，各專案自己填一條指令去問。
 // （2026-09-14 加第十個 allComments：待裁清單要掃整個專案的留言。）
 // （2026-10-08 加第十一、十二個 repoTree、repoFile：下游落後在套件這邊讀使用專案的倉庫。）
+// （2026-12-07 加第十三個 allCommentsPage，選填：待裁清單一頁一頁問、失敗只重問那一頁。）
 //
 // 守得到的：
 //   ①沒登記的動作被問到＝丟錯，**絕不回空答案**——空陣列會讓「沒有未撤銷的阻擋」「沒有別支疊在上面」
@@ -15,13 +16,19 @@
 //   ⑥清單型動作收兩種寫法：一整個陣列、或一行一個陣列（分頁時很常見）——但每一行都要是合格的陣列，
 //     有一行不是就整個當查不到。這一格是 2026-09-13 拿真平台試出來的：常見平台工具分頁時每頁各印一個陣列，
 //     而它的「取值」與「併頁」兩個選項互斥，於是單靠它印不出單一 JSON。
+//   ⑦一頁一頁問（askEveryPage）：問到空頁為止；退非零（transient）只重問那一頁、等待照 RETRY_WAITS_MS；
+//     試滿還失敗、或重問也一樣的錯（形狀、JSON、參數）＝丟錯並說第幾頁、前面抓到幾則，**不回半份**；
+//     重複的同一則只留一次，整頁重複或翻不到空頁＝丟錯；選填動作沒登記不算缺。
 //
 // ⚠️ 守不到的：**答案是不是真的**。這一層只驗形狀；翻譯寫錯、平台騙人，都擋不住——
 //    原專案那些閘同樣只能相信平台回的東西。也不驗那條指令有沒有副作用。
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ask, missingOperations, runCommand, parseList, OPERATIONS, PlatformError, LINE_BREAK, UNSET } = require('../tools/platform.js');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { ask, askEveryPage, isRegistered, missingOperations, runCommand, parseList, OPERATIONS, PlatformError, LINE_BREAK, UNSET, RETRY_WAITS_MS } = require('../tools/platform.js');
 const { read: readSettings } = require('../tools/settings-data.js');
 const { build: buildSettings } = require('../tools/build-settings.js');
 const { unfilled } = require('./helpers/kit-copy.js');
@@ -34,6 +41,7 @@ const GOOD = {
   openChanges: [{ id: '7', baseBranch: 'main', headBranch: 'topic', headSha: 'abc123', isDraft: false, author: 'someone' }],
   comments: [{ id: 'c1', author: 'someone', body: '通過', createdAt: '2026-09-13T00:00:00Z' }],
   allComments: [{ id: 'c1', author: 'someone', body: '通過', createdAt: '2026-09-13T00:00:00Z', change: '7' }],
+  allCommentsPage: [{ id: 'c1', author: 'someone', body: '通過', createdAt: '2026-09-13T00:00:00Z', change: '7' }],
   changedFiles: [{ path: 'a.js', status: 'modified', previousPath: null }],
   checks: [{ name: '三關', status: 'completed', conclusion: 'success', completedAt: '2026-09-13T01:00:00Z', producer: 'ci' }],
   requiredChecks: [{ name: '三關', producer: 'ci' }],
@@ -56,7 +64,7 @@ function allRegistered(overrides = {}) {
   }
   return settingsWith({ ...ops, ...overrides });
 }
-const ARGS = { change: '7', sha: 'abc123', branch: 'main', repo: 'acme/app', ref: 'main', path: 'kit-lock.json' };
+const ARGS = { change: '7', sha: 'abc123', branch: 'main', repo: 'acme/app', ref: 'main', path: 'kit-lock.json', page: '1' };
 const argsFor = (name) => Object.fromEntries(OPERATIONS[name].params.map((p) => [p, ARGS[p]]));
 
 test('每個動作都問得到，而且答案就是登記的指令印出來的東西', () => {
@@ -80,8 +88,8 @@ test('沒登記的動作＝丟錯，絕不回一個空答案', () => {
   assert.equal(returned, 'no-return', '沒登記的時候絕對不可以有回傳值');
 });
 
-test('空白設定一個動作都沒登記，missingOperations 要照實列出每一個（不讀本倉庫那份：專案填了就不是空的）', () => {
-  assert.deepEqual(missingOperations(unfilled()), Object.keys(OPERATIONS));
+test('空白設定一個動作都沒登記，missingOperations 要照實列出每一個必填的（不讀本倉庫那份：專案填了就不是空的）', () => {
+  assert.deepEqual(missingOperations(unfilled()), Object.keys(OPERATIONS).filter((name) => !OPERATIONS[name].optional));
   assert.equal(missingOperations(allRegistered()).length, 0);
 });
 
@@ -210,14 +218,14 @@ test('GitHub 範本：每一條讀寫指令都用 {project} 釘倉庫（讀別�
   // 該動作的參數記號要剛好一次；展開後的 argv 沒有殘留記號
   for (const [name, argv] of Object.entries(doc.operations)) {
     const joined = argv.join(' ');
-    for (const token of ['{change}', '{sha}', '{branch}', '{project}', '{repo}', '{ref}', '{path}']) {
+    for (const token of ['{change}', '{sha}', '{branch}', '{project}', '{repo}', '{ref}', '{path}', '{page}']) {
       assert.ok(joined.split(token).length - 1 <= 1, `${name} 的 ${token} 出現超過一次`);
     }
     for (const p of OPERATIONS[name].params) assert.equal(joined.split(`{${p}}`).length - 1, 1, `${name} 少了或多了參數記號 {${p}}`);
     const settings = { platform: { project: 'o/r', operations: { [name]: argv } } };
     const seen = [];
     try { ask(name, Object.fromEntries(OPERATIONS[name].params.map((p) => [p, 'x'])), { settings, run: (cmd, args) => { seen.push([cmd, ...args]); return { status: 0, stdout: OPERATIONS[name].kind === 'list' ? '[]' : '{}', stderr: '' }; } }); } catch { /* 物件型答案會因形狀不合丟錯，這裡只看展開 */ }
-    assert.ok(seen.length === 1 && !seen[0].some((a) => /\{(change|sha|branch|project|repo|ref|path)\}/u.test(a)), `${name} 展開後還有記號：${JSON.stringify(seen[0])}`);
+    assert.ok(seen.length === 1 && !seen[0].some((a) => /\{(change|sha|branch|project|repo|ref|path|page)\}/u.test(a)), `${name} 展開後還有記號：${JSON.stringify(seen[0])}`);
   }
 });
 
@@ -273,4 +281,119 @@ test('分頁的答案照樣逐筆驗形狀（收得寬不等於驗得鬆）', ()
     () => ask('requiredChecks', { branch: 'main' }, { settings: allRegistered({ requiredChecks: cmd(`${page1}\n${page2}`) }) }),
     /少了「producer」/u,
   );
+});
+
+// ── 一頁一頁問（2026-12-07，選填動作 allCommentsPage）──
+// 為什麼：allComments 一條指令翻完整個專案的留言，翻頁途中斷一次線就整條退非零；askEveryPage 讓失敗只重問那一頁，
+// 試滿還失敗照樣丟錯（不回半份答案）。下面多數題用假的 ask 控制每一頁的答案與失敗，sleep 換成只記錄、不真的等。
+const row = (id) => ({ id, author: 'someone', body: '內文', createdAt: '2026-09-13T00:00:00Z', change: '7' });
+/** 假的 ask：pages[n-1] 是第 n 頁的答案；放函式＝每問一次呼叫一次（可以丟錯）；超出的頁是空的。 */
+function pagedAsk(pages, asked = []) {
+  return (op, args) => {
+    asked.push([op, args.page]);
+    const p = pages[Number(args.page) - 1];
+    if (typeof p === 'function') return p();
+    return p === undefined ? [] : p;
+  };
+}
+/** 前 times 次丟「退非零」那種錯，之後回 value。 */
+function flaky(times, value) {
+  let left = times;
+  return () => {
+    if (left > 0) { left -= 1; throw new PlatformError('動作「allCommentsPage」的指令退了 1：連線中斷', { transient: true }); }
+    return value;
+  };
+}
+
+test('一頁一頁問：照頁數問到空頁為止、接成一個陣列，順序照平台給的', () => {
+  const asked = [];
+  const slept = [];
+  const got = askEveryPage('allCommentsPage', { settings: {}, ask: pagedAsk([[row('a'), row('b')], [row('c')], []], asked), sleep: (ms) => slept.push(ms) });
+  assert.deepEqual(got.map((x) => x.id), ['a', 'b', 'c']);
+  assert.deepEqual(asked, [['allCommentsPage', '1'], ['allCommentsPage', '2'], ['allCommentsPage', '3']]);
+  assert.deepEqual(slept, [], '沒失敗就不等');
+  assert.deepEqual(askEveryPage('allCommentsPage', { settings: {}, ask: pagedAsk([[]]), sleep: () => {} }), [], '第 1 頁就是空的＝一則都沒有');
+});
+
+test('一頁一頁問：某一頁退非零只重問那一頁；試滿還失敗就丟錯、說第幾頁與前面抓到幾則，不回半份', () => {
+  const asked = [];
+  const slept = [];
+  const got = askEveryPage('allCommentsPage', { settings: {}, ask: pagedAsk([[row('a'), row('b')], flaky(RETRY_WAITS_MS.length, [row('c')]), []], asked), sleep: (ms) => slept.push(ms) });
+  assert.deepEqual(got.map((x) => x.id), ['a', 'b', 'c'], '重問成功之後照常接下去');
+  assert.deepEqual(asked.map((x) => x[1]), ['1', ...Array(RETRY_WAITS_MS.length + 1).fill('2'), '3'], '只重問失敗的那一頁，第 1 頁不重問');
+  assert.deepEqual(slept, RETRY_WAITS_MS, '每次重問前照順序等');
+
+  const slept2 = [];
+  let returned = 'no-return';
+  assert.throws(() => {
+    returned = askEveryPage('allCommentsPage', { settings: {}, ask: pagedAsk([[row('a'), row('b')], flaky(99, [row('c')]), []]), sleep: (ms) => slept2.push(ms) });
+  }, (e) => e instanceof PlatformError && e.message.includes(`第 2 頁試了 ${RETRY_WAITS_MS.length + 1} 次都抓不到（前 1 頁已抓到 2 則）`) && e.message.includes('連線中斷'));
+  assert.equal(returned, 'no-return', '抓不全不可以回半份答案');
+  assert.deepEqual(slept2, RETRY_WAITS_MS);
+});
+
+test('一頁一頁問：重問也一樣的錯（形狀、JSON、參數）不重問，直接丟錯並說第幾頁；不是平台錯的照原樣往外丟', () => {
+  const slept = [];
+  const shapeErr = () => { throw new PlatformError('「allCommentsPage」第 1 筆 少了「change」這一格'); };
+  assert.throws(() => askEveryPage('allCommentsPage', { settings: {}, ask: pagedAsk([[row('a')], shapeErr]), sleep: (ms) => slept.push(ms) }),
+    (e) => e instanceof PlatformError && /^第 2 頁抓不到（前 1 頁已抓到 1 則）：/u.test(e.message));
+  assert.deepEqual(slept, [], '翻譯錯了重問也一樣，不等不重問');
+  assert.throws(() => askEveryPage('allCommentsPage', { settings: {}, ask: pagedAsk([() => { throw new TypeError('程式寫錯'); }]), sleep: () => {} }), TypeError);
+});
+
+test('一頁一頁問：後面的頁重複出現的同一則只留一次；整頁都重複、翻不到空頁、動作不對都丟錯', () => {
+  const got = askEveryPage('allCommentsPage', { settings: {}, ask: pagedAsk([[row('a'), row('b')], [row('b'), row('c')], []]), sleep: () => {} });
+  assert.deepEqual(got.map((x) => x.id), ['a', 'b', 'c'], '翻頁途中前面插進一則、後面的頁往後挪：重複的那一則只留第一次');
+  assert.throws(() => askEveryPage('allCommentsPage', { settings: {}, ask: pagedAsk([[row('a')], [row('a')], []]), sleep: () => {} }),
+    /第 2 頁的 1 則全都在前面的頁出現過/u, '指令沒照 {page} 翻時每一頁都一樣，不可以一直問下去');
+  let k = 0;
+  const endless = () => { k += 1; return [row(`r${k}`)]; };
+  assert.throws(() => askEveryPage('allCommentsPage', { settings: {}, ask: () => endless(), sleep: () => {}, maxPages: 3 }), /翻到第 3 頁還沒遇到空頁/u);
+  assert.equal(k, 3, '翻到上限就停，不多問');
+  assert.throws(() => askEveryPage('allComments', { settings: {}, ask: () => [], sleep: () => {} }), /不是一頁一頁問的清單型動作/u);
+});
+
+test('退非零＝可以重問（transient）；起不來、被訊號殺掉、印的不是 JSON 都不算', () => {
+  const cases = [
+    ['退非零', ['node', '-e', 'process.stdout.write("[]"); process.exit(3)'], true],
+    ['起不來', ['/no/such/platform-binary'], false],
+    ['被訊號殺掉', ['node', '-e', 'process.kill(process.pid,"SIGKILL")'], false],
+    ['印的不是 JSON', ['node', '-e', 'process.stdout.write("not json")'], false],
+  ];
+  for (const [name, cmd, transient] of cases) {
+    const settings = allRegistered({ comments: [...cmd, '{change}'] });
+    assert.throws(() => ask('comments', { change: '7' }, { settings }), (e) => e instanceof PlatformError && e.transient === transient, name);
+  }
+});
+
+test('一頁一頁問接真的執行器：{page} 換成頁碼，第 2 頁第一次退非零、重問一次後接完', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-paged-'));
+  try {
+    const marker = path.join(dir, 'failed-once');
+    // 第 2 頁第一次退 1（模擬斷線），之後照常；第 3 頁起是空的
+    const script = [
+      'const fs = require("fs"); const [page, marker] = process.argv.slice(1);',
+      'if (page === "2" && !fs.existsSync(marker)) { fs.writeFileSync(marker, "x"); process.stderr.write("connection reset"); process.exit(1); }',
+      'const ids = { "1": ["a", "b"], "2": ["c"] }[page] || [];',
+      'process.stdout.write(JSON.stringify(ids.map((id) => ({ id, author: "someone", body: "內文", createdAt: "2026-09-13T00:00:00Z", change: "7" }))));',
+    ].join('\n');
+    const settings = allRegistered({ allCommentsPage: [process.execPath, '-e', script, '{page}', marker] });
+    const slept = [];
+    const got = askEveryPage('allCommentsPage', { settings, sleep: (ms) => slept.push(ms) });
+    assert.deepEqual(got.map((x) => x.id), ['a', 'b', 'c']);
+    assert.ok(fs.existsSync(marker), '前提：第 2 頁真的失敗過一次');
+    assert.deepEqual(slept, [RETRY_WAITS_MS[0]], '只等了一次（第 2 頁重問一次就好）');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('選填的動作沒登記不算缺：missingOperations 不列它、isRegistered 照實回', () => {
+  const optional = Object.keys(OPERATIONS).filter((name) => OPERATIONS[name].optional);
+  assert.ok(optional.includes('allCommentsPage'), '前提：allCommentsPage 是選填');
+  const s = allRegistered();
+  for (const name of optional) delete s.platform.operations[name];
+  assert.deepEqual(missingOperations(s), []);
+  assert.equal(isRegistered('allCommentsPage', s), false);
+  assert.equal(isRegistered('allCommentsPage', allRegistered()), true);
+  assert.equal(isRegistered('allCommentsPage', allRegistered({ allCommentsPage: [UNSET] })), false);
+  assert.equal(isRegistered('allComments', allRegistered({ allComments: [] })), false);
 });

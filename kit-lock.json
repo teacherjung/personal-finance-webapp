@@ -1,7 +1,7 @@
 {
   "repo": "teacherjung/ai-collab-kit",
-  "version": "c384bd74959b031f9e35c2e0b819d42f72aeb504",
-  "syncedAt": "2026-12-01",
+  "version": "2264d32bf6e1bb2e5631c757b6c330523e0d5805",
+  "syncedAt": "2026-12-12",
   "entries": [
     {
       "mode": "100644",
@@ -10,7 +10,7 @@
     },
     {
       "mode": "100644",
-      "blob": "58f27a8a58512af0915a7a54098cd83fcf8f3a19",
+      "blob": "b99df30f062b0b79a299434ff7fdc58268857db7",
       "path": "MACHINES.md"
     },
     {
@@ -80,7 +80,7 @@
     },
     {
       "mode": "100644",
-      "blob": "0fb04cc578d3c697fde9d859464f94d76481991c",
+      "blob": "79ef6d7bfdf671b2ce427ad7cd990bb36e6e5485",
       "path": "templates/platform-github.json"
     },
     {
@@ -120,7 +120,7 @@
     },
     {
       "mode": "100644",
-      "blob": "7ee438b5a4b0e7a34364ddc50e6f5a7f8403eaa7",
+      "blob": "77af8e68b434a60324a03565fd04d61d2573300e",
       "path": "templates/scan-record.md"
     },
     {
@@ -147,6 +147,11 @@
       "mode": "100644",
       "blob": "6800088010bd01b34101a3497efa09e00bde9b6d",
       "path": "tests/agents-entry.test.js"
+    },
+    {
+      "mode": "100644",
+      "blob": "9981d1ae8cfd648e4f943225455e6df073e9a020",
+      "path": "tests/agy-box.test.js"
     },
     {
       "mode": "100644",
@@ -220,7 +225,7 @@
     },
     {
       "mode": "100644",
-      "blob": "56692b0a607125423dd9a8ad1dce2f77879ed1fc",
+      "blob": "8c499bd584835b06e28e1213b3d96358cfce1a48",
       "path": "tests/filled-settings.test.js"
     },
     {
@@ -270,7 +275,7 @@
     },
     {
       "mode": "100644",
-      "blob": "41e3ed5af82832f5d9298708c1731b5eccc95ea3",
+      "blob": "fac82de555e46d9fb693200f3f3ab8f2ed969c6a",
       "path": "tests/helpers/unfilled-settings.json"
     },
     {
@@ -285,7 +290,7 @@
     },
     {
       "mode": "100644",
-      "blob": "907115a1e208c9950f5f2a79e376af72095c8863",
+      "blob": "31d46341d91e43d7cc7313fecb01ddd2c1205381",
       "path": "tests/manifest.json"
     },
     {
@@ -310,7 +315,7 @@
     },
     {
       "mode": "100644",
-      "blob": "23900eb2a5b318dbf333c3b0250872357beb2d4d",
+      "blob": "73e9d4236610438b00509578753c1b0189fbc088",
       "path": "tests/pending-rulings.test.js"
     },
     {
@@ -320,17 +325,17 @@
     },
     {
       "mode": "100644",
-      "blob": "5c176c495f0f2475a5cb15ba6e179b9b7d75b510",
+      "blob": "540c124ef7b19dcb9f6211d5087c8cbd1cd46af3",
       "path": "tests/platform.test.js"
     },
     {
       "mode": "100644",
-      "blob": "c16cff6a529293bbf35dcae33a2b6b75d2adb9c6",
+      "blob": "94a487c152b5e35dc90b17553c6028dcb3e2975b",
       "path": "tests/preflight.test.js"
     },
     {
       "mode": "100644",
-      "blob": "3a06a50468fbb20b593750c5b4dabc3621659854",
+      "blob": "00dae1070dd4af63025c319d12f6c615b3e018d1",
       "path": "tests/review-launch.test.js"
     },
     {
@@ -355,7 +360,7 @@
     },
     {
       "mode": "100644",
-      "blob": "15df4fd2288b379a275d7e1d17a0f8134813dec5",
+      "blob": "65b0f7b1a88916ba1031e0ab96f0bdc1c29d0ca3",
       "path": "tests/settings.test.js"
     },
     {
@@ -495,22 +500,22 @@
     },
     {
       "mode": "100644",
-      "blob": "ffc248cce2dc5e145be56486dd146ed48c5206a1",
+      "blob": "ce36621b92ddb692962e7bd073a39cafc77b4884",
       "path": "tools/pending-rulings.js"
     },
     {
       "mode": "100644",
-      "blob": "6c48889e2d0f906dd0a76a3b0b4d6c59b13a8706",
+      "blob": "69b9222f8a9d1f4b816d7dcf7943a8e10fec872c",
       "path": "tools/platform.js"
     },
     {
       "mode": "100644",
-      "blob": "1cdc9a32cacd49cc879aee8856d13dfa467ee44b",
+      "blob": "4ea960286fc049ef846cefc0f06524dfd79c4db5",
       "path": "tools/preflight.js"
     },
     {
       "mode": "100644",
-      "blob": "825a4492eb031a7a3fb5a5f15c4f17e52f542b03",
+      "blob": "d30ef08a7664d60597502b16b1fa0f414d2a3095",
       "path": "tools/review-launch.js"
     },
     {

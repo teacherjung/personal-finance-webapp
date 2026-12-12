@@ -9,17 +9,18 @@ import pendingRulings from '../tools/pending-rulings.js';
 
 const settings = JSON.parse(readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
 
-test('專案設定產出的分工為 Codex 實作與 Grok 複審，預設官方 Claude CLI 掃描並保留 Gemini 掃描樣板', () => {
+test('專案設定產出的分工為 Codex 實作與 Grok 複審，預設 Antigravity 隔離箱掃描並保留 Claude CLI 與 Gemini 掃描樣板', () => {
   const rendered = settingsBuilder.build(settings);
   assert.equal(rendered, readFileSync(new URL('../PROJECT-SETTINGS.md', import.meta.url), 'utf8'));
   assert.ok(rendered.includes('實作者＝Codex；複審者＝Grok'));
-  assert.ok(rendered.includes('- 掃描者識別值：Claude；怎麼起：Claude Code CLI（唯讀掃描'));
-  assert.equal(settings.scanner.participant, 'Claude');
-  assert.equal(settings.scanner.strongest, 'claude-opus-5-5');
-  assert.equal(settings.scanner.maxEffort, 'max');
-  assert.equal(settings.scanner.source, 'Claude CLI');
+  assert.ok(rendered.includes('- 掃描者識別值：Antigravity；怎麼起：Antigravity CLI（agy'));
+  // 本人 2026-12-09 指示掃描全部改用 Antigravity；預設那一份的細節由 test/antigravity-scan-settings.test.js 守
+  assert.equal(settings.scanner.participant, 'Antigravity');
+  assert.equal(settings.scanner.source, 'Antigravity CLI');
   const usable = settings.participants.map(row => row.id);
-  const spec = reviewLaunch.resolveScannerSpec(settings, undefined, usable);
+  assert.equal(reviewLaunch.resolveScannerSpec(settings, undefined, usable).scanner, 'Antigravity');
+  // --scanner Claude 起的是 Claude 列的 scanCommand（Claude CLI 唯讀掃描；William 2026-11-29 指示登記的那一份）
+  const spec = reviewLaunch.resolveScannerSpec(settings, 'Claude', usable);
   assert.equal(spec.scanner, 'Claude');
   assert.match(spec.command, /^cd \{scanTree\} && claude -p "\$\(cat \{promptFile\}\)" --model \{model\} --effort \{effort\} --permission-mode dontAsk --setting-sources user,project /u);
   assert.doesNotMatch(spec.command, /reviewTree|review-tree|mutationCopy|mutation-copy|gh pr comment|--dangerously-skip-permissions/u);

@@ -7,6 +7,8 @@
 // 是定九個問題。（2026-09-14 加第十個 allComments：待裁清單要掃整個專案的留言，題目所屬的PR關了，題目還在——
 // 搬家驗屋抓到只掃開著的PR，真語料 12 題裡 4 題會從清單消失。）
 // （2026-10-08 加第十一、十二個 repoTree、repoFile：下游落後要在套件這邊讀使用專案的倉庫。）
+// （2026-12-07 加第十三個 allCommentsPage，**選填**：allComments 一條指令抓完整個專案的留言，翻頁途中任何一次連線失敗，
+//  整條指令就退非零、整支待裁清單退 2——使用專案 12/03 網路丟包時連兩次這樣。登記了它，就改成一頁一頁問、失敗只重試那一頁。）
 //
 // ## 分工：套件定問題，專案定怎麼問
 //
@@ -72,6 +74,14 @@ const OPERATIONS = {
     // change：這則留言掛在哪一支PR底下。待裁清單靠它把「問」與「裁」配起來，不管那一支還開不開著。
     shape: { id: LINE, author: LINE, body: TEXT, createdAt: LINE, change: LINE },
   },
+  // 選填（optional）：沒登記不算缺，missingOperations 不列它；用它的工具要自己退回 allComments。
+  allCommentsPage: {
+    kind: 'list',
+    params: ['page'],
+    optional: true,
+    what: '選填：讀整個專案一般留言的第 {page} 頁（從 1 起算，順序同 allComments；過了最後一頁要印空陣列）。登記了，待裁清單改成一頁一頁問、失敗只重試那一頁',
+    shape: { id: LINE, author: LINE, body: TEXT, createdAt: LINE, change: LINE },
+  },
   changedFiles: {
     kind: 'list',
     params: ['change'],
@@ -135,9 +145,14 @@ function runCommand(command, args, { clearEnv = [] } = {}) {
 }
 
 class PlatformError extends Error {
-  constructor(message) {
+  /**
+   * transient：指令跑起來了、但退了非零——連線失敗就長這樣，重問一次可能就好了。
+   * 起不來或被訊號殺掉不算（重問也一樣；被殺掉的常常是使用者自己按了中斷）；形狀、JSON、參數錯也不算（翻譯錯了，重問還是錯）。
+   */
+  constructor(message, { transient = false } = {}) {
     super(message);
     this.name = 'PlatformError';
+    this.transient = transient;
   }
 }
 
@@ -218,7 +233,7 @@ function ask(opName, args = {}, { settings = readSettings(), run = runCommand } 
   const clearEnv = Array.isArray(platform.clearEnv) ? platform.clearEnv.filter((k) => typeof k === 'string' && k) : [];
   const { status, stdout, stderr } = run(argv[0], argv.slice(1), { clearEnv });
   if (status === null) throw new PlatformError(`動作「${opName}」的指令起不來或被殺掉：${String(stderr).trim().slice(0, 120)}`);
-  if (status !== 0) throw new PlatformError(`動作「${opName}」的指令退了 ${status}：${String(stderr).trim().slice(0, 120)}`);
+  if (status !== 0) throw new PlatformError(`動作「${opName}」的指令退了 ${status}：${String(stderr).trim().slice(0, 120)}`, { transient: true });
   if (op.kind === 'action') return null;
 
   if (op.kind === 'list') {
@@ -265,25 +280,83 @@ function parseList(stdout, opName) {
   return out;
 }
 
-/** 這個專案把每個動作都填齊了沒。閘開跑前先問這個，缺哪個一次講完。 */
+/** 這個專案有沒有替這個動作填指令（填了不代表填對；對不對要問了才知道）。 */
+function isRegistered(name, settings = readSettings()) {
+  const v = ((settings.platform || {}).operations || {})[name];
+  return Array.isArray(v) && v.length > 0 && v[0] !== UNSET;
+}
+
+/** 這個專案把每個動作都填齊了沒。閘開跑前先問這個，缺哪個一次講完。選填的動作沒填不算缺。 */
 function missingOperations(settings = readSettings()) {
-  const registered = (settings.platform || {}).operations || {};
-  return Object.keys(OPERATIONS).filter((name) => {
-    const v = registered[name];
-    return !Array.isArray(v) || v.length === 0 || v[0] === UNSET;
-  });
+  return Object.keys(OPERATIONS).filter((name) => !OPERATIONS[name].optional && !isRegistered(name, settings));
+}
+
+// 重問前各等多久（毫秒）；一頁最多問「這個長度＋1」次。等待刻意短：連線失敗的那一次通常已經卡了一陣子才退。
+const RETRY_WAITS_MS = [1000, 3000];
+// 翻頁上限：照頁數翻、卻一直翻不到空頁，多半是那條指令沒有照 {page} 翻；停下來不放行，不無限問下去。
+const MAX_PAGES = 1000;
+
+/** 同步睡一下（工具都是同步跑的，問平台也是 spawnSync）。 */
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * 一頁一頁問一個分頁動作（參數只有 {page}），問到空頁為止，接成一個陣列。
+ * 某一頁的指令退了非零（transient）就只重問那一頁；試滿還失敗，或錯的是形狀、JSON 這類重問也一樣的錯，
+ * 就丟 PlatformError，訊息寫明是第幾頁、前面已經抓到幾則——**不回半份答案**（規矩 E5：抓不全不可以變成放行）。
+ * 同一則（id 相同）在後面的頁又出現就只留第一次：翻頁途中前面插進新的一則，後面的頁會往後挪、重複一則，沒有漏。
+ * 一頁裡全部都是前面出現過的＝那條指令多半沒照頁數翻，丟錯。
+ * ⚠️ 守不到的（照實說）：①翻頁途中有人**刪掉**前面的留言，後面的頁往前挪、會漏掉一則，這裡看不出來——
+ *    allComments 用 --paginate 一次翻完也一樣，重試的等待只是讓這個窗口長一點；②平台在中間某一頁回了空陣列、
+ *    退出碼卻是 0，這裡會當成「翻完了」；③頁數對不對、順序對不對是那條登記指令的責任（跟 allComments 一樣）。
+ * @param {string} opName 只收參數恰好是 ['page'] 的清單型動作
+ * @param {{settings?: object, ask?: Function, sleep?: (ms: number) => void, waits?: number[], maxPages?: number}} [opts]
+ */
+function askEveryPage(opName, { settings = readSettings(), ask: askFn = ask, sleep = sleepSync, waits = RETRY_WAITS_MS, maxPages = MAX_PAGES } = {}) {
+  const op = OPERATIONS[opName];
+  if (!op || op.kind !== 'list' || op.params.length !== 1 || op.params[0] !== 'page') throw new PlatformError(`「${opName}」不是一頁一頁問的清單型動作`);
+  const out = [];
+  const seen = new Set();
+  for (let page = 1; page <= maxPages; page += 1) {
+    let items;
+    for (let attempt = 1; items === undefined; attempt += 1) {
+      try {
+        items = askFn(opName, { page: String(page) }, { settings });
+      } catch (e) {
+        if (!(e instanceof PlatformError || (e && e.name === 'PlatformError'))) throw e;
+        const sofar = `前 ${page - 1} 頁已抓到 ${out.length} 則`;
+        if (!e.transient) throw new PlatformError(`第 ${page} 頁抓不到（${sofar}）：${e.message}`);
+        if (attempt > waits.length) throw new PlatformError(`第 ${page} 頁試了 ${attempt} 次都抓不到（${sofar}）：${e.message}`);
+        sleep(waits[attempt - 1]);
+      }
+    }
+    if (!Array.isArray(items)) throw new PlatformError(`第 ${page} 頁的答案不是一個陣列`);
+    if (items.length === 0) return out;
+    let fresh = 0;
+    for (const item of items) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      out.push(item);
+      fresh += 1;
+    }
+    if (fresh === 0) throw new PlatformError(`第 ${page} 頁的 ${items.length} 則全都在前面的頁出現過：那條指令可能沒有照頁數翻頁，不放行`);
+  }
+  throw new PlatformError(`翻到第 ${maxPages} 頁還沒遇到空頁：停下來不放行（那條指令可能沒有照頁數翻頁）`);
 }
 
 if (require.main === module) {
   const missing = missingOperations();
   const total = Object.keys(OPERATIONS).length;
-  const lines = [`平台介面共 ${total} 個動作，這個專案還沒登記 ${missing.length} 個。`];
+  const optional = Object.values(OPERATIONS).filter((op) => op.optional).length;
+  const lines = [`平台介面共 ${total} 個動作（其中 ${optional} 個選填），這個專案還沒登記的必填動作 ${missing.length} 個。`];
   for (const [name, op] of Object.entries(OPERATIONS)) {
-    lines.push(`${missing.includes(name) ? '✗ 未登記' : '✓ 已登記'}｜${name}｜${op.what}`);
+    const mark = isRegistered(name) ? '✓ 已登記' : (op.optional ? '－ 選填未登記' : '✗ 未登記');
+    lines.push(`${mark}｜${name}｜${op.what}`);
   }
   if (missing.length) lines.push('沒登記的動作被問到時一律丟錯、不放行——不會回一個空答案假裝問過了。');
   process.stdout.write(`${lines.join('\n')}\n`);
   process.exit(missing.length ? 2 : 0);
 }
 
-module.exports = { ask, missingOperations, runCommand, checkShape, parseList, OPERATIONS, PlatformError, LINE_BREAK, UNSET };
+module.exports = { ask, askEveryPage, isRegistered, missingOperations, runCommand, checkShape, parseList, sleepSync, OPERATIONS, PlatformError, LINE_BREAK, UNSET, RETRY_WAITS_MS, MAX_PAGES };

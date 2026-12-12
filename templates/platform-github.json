@@ -5,6 +5,7 @@
     "這套架構的記號有四個：{change}、{sha}、{branch} 是各動作的參數，{project}（設定的 platform.project＝帳號/倉庫名）是全域記號；都會被換成真值。不要用 gh 自己的 {owner}/{repo} 佔位——那個會被 GH_REPO 改寫成別的倉庫（r2 High①）。",
     "clearEnv 那兩個變數（GH_REPO、GH_HOST）要抄進 settings.json 的 platform.clearEnv，執行器問平台前會清掉它們；GH_TOKEN 是認證用的，不在清單上、會留著。",
     "會分頁的動作（openChanges、comments、allComments、changedFiles、checks）用 --paginate，每頁各印一個陣列；這套架構收這種寫法。但『頁數有沒有收齊』是這條指令自己的責任，架構驗不到。openChanges 用會分頁的端點而不是 pr list --limit：--limit 是筆數上限，超過就靜靜截斷（r1 Medium⑥）。",
+    "allCommentsPage 是選填：同一個端點不帶 --paginate、用 page={page} 一次只問一頁（GitHub 過了最後一頁回空陣列）。登記了，待裁清單就一頁一頁問、某一頁連線失敗只重問那一頁；不登記就照舊用 allComments 一次抓完。頁數上限：GitHub 這個端點的頁碼大到一定程度會回「分頁受限」的錯誤（2026-12-07 在只有 10 頁的倉庫量到 per_page=100 時第 300 頁還回空陣列、第 400 頁起回錯誤）；留言多到那個量級，這條指令會在那一頁失敗、待裁清單退 2。",
     "markReady 與 merge 會真的動到平台，填之前先確認那是你要的行為（例如合併方式、要不要刪分支）。",
     "2026-09-13 對真倉庫實跑過七個唯讀動作（r3 之後含 change 那一條的修正）。",
     "合併指令另外抄進 settings.json 的 mergeCommand（tools/merge.js 全綠之後按的是這一條，不是 operations.merge）。它多認兩個記號：{reviewer}＝PR說明「複審者」欄那一位、{merger}＝跑 node tools/merge.js <編號> --merger <識別值> 時自報的那一位；帶 --body 才留得下誰複審、誰按合併鍵（規矩 H5；平台上的合併者永遠是共用的那個帳號，這兩行是事後唯一查得到的痕跡）。{sha}＝按鍵前核過的版本，帶 --match-head-commit 平台才會替你擋最後一刻被推上來的新版本。",
@@ -44,6 +45,13 @@
       "api",
       "--paginate",
       "repos/{project}/issues/comments?per_page=100",
+      "--jq",
+      "[.[]|{id:(.id|tostring),author:.user.login,body:.body,createdAt:.created_at,change:(.issue_url|split(\"/\")|last)}]"
+    ],
+    "allCommentsPage": [
+      "gh",
+      "api",
+      "repos/{project}/issues/comments?per_page=100&page={page}",
       "--jq",
       "[.[]|{id:(.id|tostring),author:.user.login,body:.body,createdAt:.created_at,change:(.issue_url|split(\"/\")|last)}]"
     ],

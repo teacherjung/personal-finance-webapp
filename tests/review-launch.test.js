@@ -35,7 +35,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { gitEnv } = require('../tools/git-env.js');
-const { main, launch, close, post, prepareVerdict, scanPost, scanClose, prepareScan, unwrapScanOutput, resolveScannerSpec, deriveScanCommand, stripGrokPreamble, splitCommandArgs, defaultRunPost, defaultRunExec, substitute, fill, promptPart, scopeOf, roundsOf, twoMissesInARow, parseArgs, templateProblems, freshEntries, materializeIsolatedGitRepo, runGrokExec, GROK_PINNED_ISSUER, GROK_PINNED_CLIENT_ID, FILL, SCAN_FILL, SCAN_TEMPLATE, SAFE, LaunchError } = require('../tools/review-launch.js');
+const { main, launch, isScanOnlyReviewer, close, post, prepareVerdict, scanPost, scanClose, prepareScan, unwrapScanOutput, resolveScannerSpec, deriveScanCommand, stripGrokPreamble, splitCommandArgs, defaultRunPost, defaultRunExec, substitute, fill, promptPart, scopeOf, roundsOf, twoMissesInARow, parseArgs, templateProblems, freshEntries, materializeIsolatedGitRepo, runGrokExec, GROK_PINNED_ISSUER, GROK_PINNED_CLIENT_ID, FILL, SCAN_FILL, SCAN_TEMPLATE, SAFE, LaunchError } = require('../tools/review-launch.js');
 const { evaluate: evaluateVerdicts, VERDICTS } = require('../tools/gates/check-review-verdicts.js');
 const { read: readSettings } = require('../tools/build-settings.js');
 const { PlatformError } = require('../tools/platform.js');
@@ -1678,7 +1678,7 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
     assert.equal(ok.code, 0, ok.lines.join('\n'));
     assert.match(ok.prompt, /這一支的實作者：`Alpha`；複審者：`Beta`/u, '掃描提示的實作者與複審者填對角色');
     const capabilityHint = '檢查 templates/scan-record.md 的能力分支，重跑 node --test tests/review-launch.test.js';
-    assert.match(ok.prompt, /Grok 隔離掃描無法使用終端/u, capabilityHint);
+    assert.match(ok.prompt, /隔離掃描（Grok、Antigravity）無法使用終端\*\*：只用該座位放行的工具（Grok：讀檔、搜尋及列目錄；Antigravity：只有讀檔/u, capabilityHint);
     assert.match(ok.prompt, /考題未執行/u, capabilityHint);
     assert.match(ok.prompt, /僅在明確允許終端的環境執行/u, capabilityHint);
     assert.doesNotMatch(ok.prompt, /整支變更怎麼看：在掃描樹裡跑/u, capabilityHint);
@@ -6404,4 +6404,26 @@ test('unwrapScanOutput / prepareVerdict / prepareScan：支援 agy --output-form
       /JSON 標示執行失敗（status 非 SUCCESS 或 response 為空），不代貼/u,
     );
   }
+});
+
+test('只做掃描的那一列：複審指令留「未設定」＝設定檢查不算漏填、送審產生器開樹與問平台之前就拒絕；不是掃描者的列照舊算漏填', () => {
+  const scanOnly = { participant: 'Beta', strongest: 'm-strong', second: 'm-second', maxEffort: 'max', autoMode: 'ultra', source: 'beta CLI', launch: '只掃描', command: '未設定', machine: 'x', promptOnly: 'x', verified: '' };
+  const s = settingsFor({
+    reviewers: [scanOnly],
+    scanner: { participant: 'Beta', tool: 'beta', source: 'beta CLI', strongest: 'm-strong', maxEffort: 'max', command: 'beta scan --model {model} --effort {effort} -C {scanTree} < {promptFile} > {outFile}' },
+  });
+  assert.equal(isScanOnlyReviewer(s, scanOnly), true);
+  assert.deepEqual(templateProblems(s), []);
+  const dir = tmp('review-launch-scan-only-');
+  const asked = [];
+  assert.throws(
+    () => launch('1', 'Beta', { settings: s, dir, platform: { ask: (op) => { asked.push(op); throw new Error('不該問平台'); } } }),
+    /「Beta」在本專案只登記為掃描者/u,
+  );
+  assert.deepEqual(asked, []);
+  assert.deepEqual(fs.readdirSync(dir), []);
+  // 同一列換成不是掃描者：未設定＝漏填
+  const notScanner = settingsFor({ reviewers: [scanOnly], scanner: { tool: '無' } });
+  assert.equal(isScanOnlyReviewer(notScanner, scanOnly), false);
+  assert.match(templateProblems(notScanner).join('\n'), /「Beta」的 command 還沒填/u);
 });

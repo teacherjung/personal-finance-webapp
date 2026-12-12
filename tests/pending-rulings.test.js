@@ -8,6 +8,8 @@
 //   ⑤已裁與已撤回一定印出來、附配對；長得像但形狀不合＝疑似；
 //   ⑥裁示者沒填、平台問不到＝退 2；不擋任何事（沒有退 1）；掃**整個專案**的留言（allComments），題目所屬的PR關了照樣列、
 //     裁示貼在別支PR上照樣配得起來（搬家驗屋 09-13：原本只掃開著的PR，真語料 12 題裡 4 題會從清單消失）；
+//   ⑥b 專案登記了選填的 allCommentsPage 就一頁一頁問、不問 allComments；某一頁試滿還抓不到＝退 2、說是第幾頁，不印半份清單
+//     （重問的細節在 tests/platform.test.js 守）；
 //   ⑦三種留痕都只採計登記的貼文帳號（r1 Medium⑧：外人不可以撤掉待裁、外人的問也不入；驗收留痕同樣，見⑭）；
 //   ⑧轉述者要是登記的識別值、不帶記號；藏在 HTML 註解裡的原話行與網址不算；引用區塊的懶續行也算引用（r1 Medium⑨）；
 //     原話、撤回理由、自報句、配對只讀開頭那一段（r5 之後）：碰到引用、圍欄、註解等特殊行就停，疑似的原因附停在第幾行；
@@ -194,6 +196,37 @@ test('⑥裁示者沒填＝退 2；平台問不到＝退 2；算出來＝退 0�
   assert.match(answered.lines.join('\n'), /已裁：1 則/u);
   assert.throws(() => run({ settings, platform: { ask() { throw new TypeError('程式寫錯'); } } }), TypeError);
   assert.equal(runInCopy('tools/pending-rulings.js').status, 2, '空白設定的複本：設定未填');
+});
+
+test('⑥b 登記了 allCommentsPage：一頁一頁問到空頁、不問 allComments；某一頁試滿還抓不到＝退 2、說是第幾頁', () => {
+  const participants = [{ role: '裁示者（人）', id: 'Boss', account: 'boss-acct' }, { role: 'AI 甲', id: 'Alpha', account: 'ai-acct' }];
+  const settings = { participants, platform: { operations: { allCommentsPage: ['假的指令', '{page}'] } } };
+  const q = { ...ask(), change: '5' };
+  const answer = { ...ruling(q.id), change: '6' };   // 問在第 1 頁、裁在第 2 頁：跨頁也配得起來
+  const pages = [[q], [answer], []];
+  const asked = [];
+  const platform = { ask(op, args) { asked.push([op, args.page]); if (op !== 'allCommentsPage') throw new Error(`不該問 ${op}`); return pages[Number(args.page) - 1] || []; } };
+  const r = run({ settings, platform, sleep: () => {} });
+  assert.equal(r.code, 0);
+  assert.deepEqual(asked, [['allCommentsPage', '1'], ['allCommentsPage', '2'], ['allCommentsPage', '3']], '問到第一個空頁為止');
+  const text = r.lines.join('\n');
+  assert.match(text, /還沒回：0 則/u);
+  assert.match(text, /已裁：1 則/u);
+  assert.match(text, /掃了整個專案 2 支變更、2 則留言/u);
+
+  const slept = [];
+  const failing = {
+    ask(op, args) {
+      if (args.page === '2') throw new PlatformError('動作「allCommentsPage」的指令退了 1：連線中斷', { transient: true });
+      return args.page === '1' ? [q] : [];
+    },
+  };
+  const bad = run({ settings, platform: failing, sleep: (ms) => slept.push(ms) });
+  assert.equal(bad.code, 2);
+  const badText = bad.lines.join('\n');
+  assert.match(badText, /^待裁清單：問不到平台（第 2 頁試了 \d+ 次都抓不到（前 1 頁已抓到 1 則）/u);
+  assert.ok(slept.length > 0, '第 2 頁有重問');
+  assert.doesNotMatch(badText, /還沒回/u, '抓不全就不印清單（不可以把只看到的那一半當成全部）');
 });
 
 test('⑦外人的撤回關不了題、外人的問不入待裁；都列成疑似', () => {
