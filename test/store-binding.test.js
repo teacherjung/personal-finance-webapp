@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { join, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
@@ -58,6 +58,32 @@ function listing(dir) {
 }
 
 const sha = (/** @type {string} */ p) => createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+
+/** 主檔與旁邊三種日誌檔各自的雜湊（不存在記 null）。 @param {string} file */
+const sideHashes = (file) => Object.fromEntries(['', '-wal', '-shm', '-journal'].map((s) => [s || 'main', fs.existsSync(file + s) ? sha(file + s) : null]));
+
+/** 子行程跑完 code 就以 process.exit 結束：不跑收尾、不關庫，旁邊的日誌照當下的樣子留著。 @param {string} code @param {Record<string,any>=} opts */
+function exitWithoutClose(code, opts = {}) {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code + '\nprocess.exit(0);'], { encoding: 'utf8', ...opts });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+}
+
+/** 對照：把這組檔複製到別處、用讀寫連線開一次再關，回傳開之前與之後的雜湊——證明夾具真的會被讀寫開法改到。
+ * @param {string} root @param {string} file @param {string[]} sides */
+function readWriteControl(root, file, sides) {
+  const dir = fs.mkdtempSync(join(root, 'control-'));
+  const copy = join(dir, 'copy.db');
+  for (const s of ['', ...sides]) if (fs.existsSync(file + s)) fs.copyFileSync(file + s, copy + s);
+  const before = sideHashes(copy);
+  const u = pathToFileURL(copy);
+  u.searchParams.set('mode', 'rw');
+  const d = new DatabaseSync(u.href);
+  d.prepare("SELECT name FROM pragma_table_info('kv')").all();
+  d.close();
+  const after = sideHashes(copy);
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { before, after };
+}
 
 async function freePort() {
   const s = createServer();
@@ -218,6 +244,80 @@ test('本機檔在、STORE_FILE 指到不是這個網頁帳本的 SQLite 檔：�
     assert.equal(sha(file), hash, file);
   }
   assert.deepEqual(listing(c.root), before);
+});
+
+test('本機檔在、STORE_FILE 指到旁邊帶沒收尾 -journal 的外來 SQLite 檔：唯讀確認時就拒絕、理由說是日誌，主檔與 -journal 位元組不變、沒多出檔', async (t) => {
+  const c = fixture(t, 'file');
+  const file = join(c.root, 'hot.db');
+  const d = new DatabaseSync(file);
+  d.exec('CREATE TABLE t (x)'); d.exec('INSERT INTO t VALUES (1)'); d.close();
+  // 交易做到一半就結束行程：cache_size 1 逼 SQLite 提交前就把改過的頁寫回主檔、原頁存進 -journal，留下要回滾的熱日誌。
+  exitWithoutClose(`import { DatabaseSync } from 'node:sqlite';
+    const d = new DatabaseSync(${JSON.stringify(file)});
+    d.exec('PRAGMA cache_size = 1'); d.exec('BEGIN');
+    for (let i = 0; i < 500; i++) d.exec('INSERT INTO t VALUES (randomblob(1000))');`);
+  assert.ok(fs.statSync(file + '-journal').size > 0, '夾具要真的留下沒收尾的 -journal');
+  const control = readWriteControl(c.root, file, ['-journal']);
+  assert.notEqual(control.after.main, control.before.main, '對照：讀寫連線會回滾日誌、改到主檔');
+  assert.equal(control.after['-journal'], null, '對照：讀寫連線會把 -journal 收掉');
+  const before = listing(c.root);
+  const hashes = sideHashes(file);
+  const r = await startServer(c, file);
+  assert.equal(r.started, true, r.stderr);
+  assert.equal(r.api?.status, 500, r.api?.body);
+  assert.match(r.api?.body || '', /沒收尾的日誌/);
+  assert.ok(!(r.api?.body || '').includes(c.root), '公開訊息不可帶本機位置');
+  const o = await openViaRepo(c, file, '', 2);
+  assert.deepEqual(o.all.map((/** @type {any} */ x) => x.ok), [false, false], o.stdout);
+  for (const x of o.all) assert.match(x.message, /沒收尾的日誌/, '同一個行程第二次開也要照樣拒絕');
+  assert.deepEqual(sideHashes(file), hashes);
+  assert.deepEqual(listing(c.root), before);
+});
+
+test('本機檔在、STORE_FILE 指到 WAL 沒收尾的外來 SQLite 檔：拒絕，主檔與 -wal 位元組不變、沒多出檔', async (t) => {
+  const c = fixture(t, 'file');
+  const file = join(c.root, 'wal.db');
+  exitWithoutClose(`import { DatabaseSync } from 'node:sqlite';
+    const d = new DatabaseSync(${JSON.stringify(file)});
+    d.exec('PRAGMA journal_mode = WAL'); d.exec('PRAGMA wal_autocheckpoint = 0');
+    d.exec('CREATE TABLE notes (x TEXT)'); d.exec("INSERT INTO notes VALUES ('only-in-wal')");`);
+  assert.ok(fs.statSync(file + '-wal').size > 0, '夾具要真的留下沒收尾的 -wal');
+  const control = readWriteControl(c.root, file, ['-wal', '-shm']);
+  assert.notEqual(control.after.main, control.before.main, '對照：讀寫連線關檔時會把 -wal 併回主檔');
+  assert.equal(control.after['-wal'], null, '對照：讀寫連線關檔時會收掉 -wal');
+  const before = listing(c.root);
+  const hashes = sideHashes(file);
+  const r = await startServer(c, file);
+  assert.equal(r.started, true, r.stderr);
+  assert.equal(r.api?.status, 500, r.api?.body);
+  assert.match(r.api?.body || '', /不是這個網頁的帳本/);
+  const o = await openViaRepo(c, file, '', 2);
+  assert.deepEqual(o.all.map((/** @type {any} */ x) => x.ok), [false, false], o.stdout);
+  for (const x of o.all) assert.match(x.message, /不是這個網頁的帳本/);
+  const after = sideHashes(file);
+  assert.equal(after.main, hashes.main, '主檔位元組不變');
+  assert.equal(after['-wal'], hashes['-wal'], '-wal 位元組不變');
+  assert.deepEqual(listing(c.root), before);
+});
+
+test('本機檔在、STORE_FILE 指到帶著沒收尾 WAL 的真帳本：照常啟動、讀到只在 -wal 裡的最後一筆', async (t) => {
+  const c = fixture(t, 'file');
+  const file = join(c.root, 'ledger', 'store.db');
+  await makeLedger(t, file, 'binding-base-' + process.pid + '-' + Date.now());
+  // 再存一筆、不關庫就結束：這一筆只在 -wal 裡、還沒併回主檔（行程沒關庫就結束時留下的樣子）。
+  const mark = 'binding-wal-' + process.pid + '-' + Date.now();
+  const plain = fixture(t, null);
+  const repo = JSON.stringify(pathToFileURL(join(plain.source, 'lib/repo.js')).href);
+  exitWithoutClose(`import * as repo from ${repo};
+    const db = await repo.getDb();
+    db.history.push({ id: ${JSON.stringify(mark)}, month: '2026-02', amount: 2 });
+    await repo.saveDb(db);`, { cwd: plain.source, env: { ...plain.env, STORE_FILE: file } });
+  assert.ok(fs.readFileSync(file + '-wal').includes(mark), '前提：最後那一筆在 -wal 裡');
+  assert.ok(!fs.readFileSync(file).includes(mark), '前提：最後那一筆還沒併回主檔');
+  const r = await startServer(c, file);
+  assert.equal(r.started, true, r.stderr);
+  assert.equal(r.api?.status, 200, r.api?.body);
+  assert.ok(JSON.parse(r.api?.body || '{}').history.some((/** @type {any} */ h) => h.id === mark), r.api?.body);
 });
 
 test('本機檔在、STORE_FILE 指到真的帳本：照常啟動、讀到本題剛存的那一筆', async (t) => {

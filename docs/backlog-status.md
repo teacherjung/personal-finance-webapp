@@ -106,7 +106,7 @@
 
 #755〜#757、#759、#760 的複審後掃與 #755 掃描人選的查核留下的。都不急、各自另開一支做；FIN-063、FIN-067 是套件檔。
 
-**施工順序**（本人 12/12 選「① a」交給代裁排；[Fable 裁示][r766-order]，涵蓋本節到「12/11 掃描新增」還開著的各條）：FIN-066 與 FIN-065 合成一支 → FIN-068 → FIN-061 → FIN-060 → 套件 FIN-076 連同 FIN-063 後半一支 → 套件 FIN-075 一支 → 套件 FIN-067 一支 → 整批同步回理財一支；FIN-064、FIN-062、FIN-070 等條件成立再做，FIN-064 排在 FIN-076 同步回來之後；擁有者決定換掃描者或停掃時，FIN-076 那一支提前到最前面並先單獨同步。
+**施工順序**（本人 12/12 選「① a」交給代裁排；[Fable 裁示][r766-order]，涵蓋本節到「12/11 掃描新增」還開著的各條）：FIN-066 與 FIN-065 合成一支 → FIN-068 → FIN-061 → FIN-060 → 套件 FIN-076 連同 FIN-063 後半一支 → 套件 FIN-075 一支 → 套件 FIN-067 一支 → 整批同步回理財一支；FIN-064、FIN-062、FIN-070 等條件成立再做，FIN-064 排在 FIN-076 同步回來之後；擁有者決定換掃描者或停掃時，FIN-076 那一支提前到最前面並先單獨同步。12/12 另一則 [Fable 代裁][r147-timing] 在套件段最前面（FIN-076 那一支之前）加一支：開工體檢與「Grok 有界子程序」兩類計時考題只動時間窗的修正，跟其他套件改動一起整批同步；改「狀態不明就拒收」判讀的那一支量完另問（兩條都記在套件的 `BACKLOG.md`）。
 
 - **FIN-060｜start.command 把 STORE_FILE 只帶給 npm start**。位置：start.command 讀 `.store-file.local` 那一段之後的 `export STORE_FILE`。現在驗完就匯出，缺 `node_modules` 時觸發的 `npm install`（含相依套件的安裝腳本）與開瀏覽器的子行程都會收到指向倉庫外真實資料的路徑。不影響開到哪一本帳本。完成條件：驗證仍在安裝之前、拒絕時仍不跑安裝；路徑只在 `npm start` 那一行帶進去；考題斷言安裝那次收不到 `STORE_FILE`。 來源：[#755 掃描第 2 條][r755-scan]、[對帳][r755-g3]。
 
@@ -148,6 +148,11 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 ## 12/12 裁示新增（1）
 
 - **FIN-077｜IB 取報表那一步照第一步回應給的網址送出 token，沒核主機或協定**。位置：lib/ib.js 的 `sendRequest`（回傳第一步回應裡的 `Url`，沒有才用預設網址）與 `getStatement`（把 token 接在那個網址後面送出）。第一步回應來自 IBKR 的加密連線，答覆推論風險低；現有考題的假回應給的是別的主機（例如 `https://x/GetStatement`），加主機檢查時那些考題要跟著改。完成條件：先確認 IBKR 實際會回哪些主機與協定（查官方文件，或由本人在自己的機器上看；AI 不讀真實憑證與真實回應），再定判準，考題經 `fetchFlex` 用帶別的主機的假回應，斷言 token 不會送出。不併進 FIN-066 那一支。 來源：[Fable 裁示第 8 點][r766-order]。
+
+## 12/12 掃描新增（2）
+
+- **FIN-078｜IB 兩步的 `<FlexStatementResponse>` 讀法還有縫：取報表那一步的錯誤碼被轉成數字、第一步子標籤帶屬性會變物件**。位置：lib/ib.js 的 `getStatement`（讀 `r.ErrorCode` 那一段）、`responseParser` 與 `sendRequest`；考題在 test/ib-sync-integrity.test.js、test/ib-parser-money.test.js。取報表那一步收到的 `<FlexStatementResponse>` 仍經共用解析器：`<ErrorCode>0</ErrorCode>` 讀成數字 0，走重試、約 45 秒後才報逾時；`01019`、`0x3FB`、`1019.0` 都讀成 1019，落進「還在產生中」的重試白名單。第一步的 `responseParser` 沿用 `ignoreAttributes: false`，`<ReferenceCode type="x">0123</ReferenceCode>` 讀成物件，之後會組成 `q=[object Object]`（兩者 12/12 用 5.12.1 實測）。都是主幹原本就有的行為；IBKR 實際會不會回這幾種形狀沒查。同支一併整理考題：test/ib-parser-money.test.js「本題不守」那句還用「標籤文字會被轉成數字」講第一步；「整條路｜第一步（送出請求）的回應也在解析前數元素」的對照斷言用預設選項的解析器，不是 `responseParser` 那組；第一步的考題沒核 `ErrorCode` 與帶屬性的子標籤。完成條件：取報表那一步的錯誤碼保持原字串，考題餵 `0`、`01019` 經 `fetchFlex` 斷言立刻失敗、不重試；第一步不讀屬性或核對取到的是字串，考題餵帶屬性的子標籤；那句註解與對照斷言照上面改。換掉取報表那一步的解析器設定會碰到整份報表共用的設定，照 [Fable 12/12 第 3 點][r766-order] 另開一支。值得做的時機：下次動 IB 解析或錯誤處理時，或真的看到 IB 回非四位數的錯誤碼時。 來源：[#768 掃描第 1、2、4 條][r768-scan]、[對帳][r768-g3]、[#768 Codex 第 1 輪][r768-r1]。
+- **FIN-079｜元素數上限只數英文字母或底線開頭的標籤**。位置：lib/parse-limits.js 的 `countXmlElements`；講這道牆的文字在 lib/parse-limits.js 檔頭與函式註解、lib/ib.js 取報表那一步的註解、docs/contracts/cloud-security.md 的 `MAX_IB_XML_ELEMENTS` 那條。`countXmlElements` 只數 `<` 後面接英文字母或底線的位置，`<é/>`、`<:/>` 解析器照樣當成元素（12/12 用 5.12.1 實測：11 個元素只數到 3 個），兩步的元素數上限都能這樣繞過（12 MiB 約可塞 250 萬個 `<é/>`）；那幾處「數元素總數、與標籤名無關」的文字因此說多了。第一步沿用「把期間縮短」那句錯誤訊息（#768 刻意沿用位元組上限的同一句），對第一步不適用。回應只來自 IBKR 的網址（取報表那一步是第一步回的網址，見 FIN-077）。完成條件：`countXmlElements` 認標籤開頭的方式跟解析器一致，考題餵非英文字母開頭的標籤經 `fetchFlex` 斷言被擋；同支改那幾處文字，並給第一步一句自己的錯誤訊息。值得做的時機：下次動 lib/parse-limits.js 或 IB 解析時。 來源：[#768 掃描第 3 條][r768-scan]、[對帳][r768-g3]。
 
 ## 停線、封存或其他擁有線（17）
 
@@ -274,3 +279,7 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [r754-054]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7460737185
 [r754-owner]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7461130084
 [r754-058]: https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7486671101
+[r147-timing]: https://github.com/teacherjung/ai-collab-kit/pull/147#issuecomment-7650631236
+[r768-r1]: https://github.com/teacherjung/personal-finance-webapp/pull/768#issuecomment-7650493517
+[r768-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/768#issuecomment-7650624399
+[r768-g3]: https://github.com/teacherjung/personal-finance-webapp/pull/768#issuecomment-7650672653
