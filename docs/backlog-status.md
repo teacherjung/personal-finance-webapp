@@ -106,7 +106,7 @@
 
 #755〜#757、#759、#760 的複審後掃與 #755 掃描人選的查核留下的。都不急、各自另開一支做；FIN-063、FIN-067 是套件檔。
 
-**施工順序**（本人 12/12 選「① a」交給代裁排；[Fable 裁示][r766-order]，涵蓋本節到「12/11 掃描新增」還開著的各條）：FIN-066 與 FIN-065 合成一支 → FIN-068 → FIN-061 → FIN-060 → 套件 FIN-076 連同 FIN-063 後半一支 → 套件 FIN-075 一支 → 套件 FIN-067 一支 → 整批同步回理財一支；FIN-064、FIN-062、FIN-070 等條件成立再做，FIN-064 排在 FIN-076 同步回來之後；擁有者決定換掃描者或停掃時，FIN-076 那一支提前到最前面並先單獨同步。12/12 另一則 [Fable 代裁][r147-timing] 在套件段最前面（FIN-076 那一支之前）加一支：開工體檢與「Grok 有界子程序」兩類計時考題只動時間窗的修正，跟其他套件改動一起整批同步；改「狀態不明就拒收」判讀的那一支量完另問（兩條都記在套件的 `BACKLOG.md`）。
+**施工順序**（本人 12/12 選「① a」交給代裁排；[Fable 裁示][r766-order]，涵蓋本節到「12/11 掃描新增」還開著的各條）：FIN-066 與 FIN-065 合成一支 → FIN-068 → FIN-061 → FIN-060 → 套件 FIN-076 連同 FIN-063 後半一支 → 套件 FIN-075 一支 → 套件 FIN-067 一支 → 整批同步回理財一支；FIN-064、FIN-062、FIN-070 等條件成立再做，FIN-064 排在 FIN-076 同步回來之後；擁有者決定換掃描者或停掃時，FIN-076 那一支提前到最前面並先單獨同步。12/12 另一則 [Fable 代裁][r147-timing] 在套件段最前面（FIN-076 那一支之前）加一支：開工體檢與「Grok 有界子程序」兩類計時考題只動時間窗的修正，跟其他套件改動一起整批同步；改「狀態不明就拒收」判讀的那一支量完另問（兩條都記在套件的 `BACKLOG.md`）。12/12 [#769][pr769] 推送被「Grok 有界子程序」第一題擋一次：只紅在巢狀那一輪，包整份考卷的兩題只印內層題名，內層訊息沒核到，照 [Fable 代裁][r769-flake] 重推；計時考題修正那一支要一併讓這兩題印出內層失敗訊息，並把這次的紀錄與更正補進套件那一條。
 
 - **FIN-060｜start.command 把 STORE_FILE 只帶給 npm start**。位置：start.command 讀 `.store-file.local` 那一段之後的 `export STORE_FILE`。現在驗完就匯出，缺 `node_modules` 時觸發的 `npm install`（含相依套件的安裝腳本）與開瀏覽器的子行程都會收到指向倉庫外真實資料的路徑。不影響開到哪一本帳本。完成條件：驗證仍在安裝之前、拒絕時仍不跑安裝；路徑只在 `npm start` 那一行帶進去；考題斷言安裝那次收不到 `STORE_FILE`。 來源：[#755 掃描第 2 條][r755-scan]、[對帳][r755-g3]。
 
@@ -285,3 +285,4 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [r768-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/768#issuecomment-7650624399
 [r768-g3]: https://github.com/teacherjung/personal-finance-webapp/pull/768#issuecomment-7650672653
 [r767-068]: https://github.com/teacherjung/personal-finance-webapp/pull/767#issuecomment-7651154302
+[r769-flake]: https://github.com/teacherjung/personal-finance-webapp/pull/769#issuecomment-7651744176
