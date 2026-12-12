@@ -114,13 +114,15 @@ test('檔用 Windows 換行（CRLF）存：去掉行尾的 CR 再用', skipWin, 
   assert.equal(r.storeFile, data);
 });
 
-// 四種拒絕各自的理由。每題要對到自己那一句：只認共同結尾「這次不啟動」的話，
+// 各種拒絕各自的理由。每題要對到自己那一句：只認共同結尾「這次不啟動」的話，
 // 拿掉前面某一道檢查、讓它掉進後面那一道，題目照樣綠（Antigravity 掃 #755 指出）。
 const REASON = {
   notFile: /不是可以讀的一般檔案/,
   multiLine: /只能寫一行資料檔的絕對路徑/,
   notAbsolute: /第一行要是資料檔的絕對路徑/,
   noData: /找不到 \.store-file\.local 指的資料檔，或它是空的/,
+  perm: /資料檔要能讀也要能寫/,
+  oneByte: /資料檔只有 1 個位元組，跟空檔一樣不能開/,
 };
 
 /**
@@ -154,6 +156,34 @@ test('檔指到的資料檔是空的：拒絕啟動', skipWin, (t) => {
   const data = makeDataFile(dir, '');
   writeFileSync(join(project, '.store-file.local'), data + '\n');
   assertRefused(run(), project, REASON.noData);
+});
+
+test('檔指到的資料檔只有 1 個位元組：跟空檔一樣拒絕啟動', skipWin, (t) => {
+  const { dir, project, run } = makeEntry(t);
+  const data = makeDataFile(dir, 'x');
+  writeFileSync(join(project, '.store-file.local'), data + '\n');
+  const r = run();
+  assertRefused(r, project, REASON.oneByte, () => assert.ok(r.out.includes(data), '位置要印在終端'));
+});
+
+test('檔指到的資料檔只有 1 個位元組而且讀不到：理由說 1 位元組，不說成權限', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
+  const { dir, project, run } = makeEntry(t);
+  const data = makeDataFile(dir, 'x');
+  writeFileSync(join(project, '.store-file.local'), data + '\n');
+  chmodSync(data, 0o000);
+  assertRefused(run(), project, REASON.oneByte);
+});
+
+test('檔指到的資料檔唯讀、只能寫或讀不到：拒絕啟動，理由說是權限', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
+  for (const mode of [0o400, 0o200, 0o000]) {
+    const { dir, project, run } = makeEntry(t);
+    const data = makeDataFile(dir);
+    writeFileSync(join(project, '.store-file.local'), data + '\n');
+    chmodSync(data, mode);
+    // 收尾的整夾刪除不需要檔案本身的權限，所以不必先改回。
+    const r = run();
+    assertRefused(r, project, REASON.perm, () => assert.ok(r.out.includes(data), `${mode.toString(8)}：位置要印在終端`));
+  }
 });
 
 test('檔指到的是資料夾：拒絕啟動', skipWin, (t) => {
