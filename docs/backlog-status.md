@@ -118,9 +118,9 @@
 
 - **FIN-064｜Gemini 後備掃描起不來（CLI 版本和釘的不同）**。位置：settings.json Gemini 列的 `nativeSources`、scripts/gemini-review-evidence.js、scripts/gemini-auth.js（釘 `@google/gemini-cli` 0.64.0 與五個來源檔的雜湊）。12/07 本機 gemini 是 0.65.0，五個釘住的檔名四個已不存在、剩下那個雜湊不同（靜態比對，沒實跑）；在這之前 Gemini 不能當後備掃描者。完成條件：重釘到現版並重核來源檔，或改成不綁特定版本的做法；另實跑一次掃描。 12/12 [Fable 裁示][r766-order]：排在 FIN-076 同步回來之後——完成條件要實跑一次掃描，得先把 `scanner` 改登記成 Gemini；`settings.json` 的 `scanner` 寫著 Antigravity 以外要不要改用別的掃描者「尚未經本人授權」，改之前先問本人。 來源：[#755 掃描人選裁示][r755-scanner]。
 
-- **FIN-065｜IB 送出請求那一步，解析前沒有元素數上限**。位置：lib/ib.js 的 `sendRequest`。取報表那一步在 `parser.parse` 前有大小、列數、元素數三道上限；送出請求那一步只有兩步共用的位元組上限。回應來自 IBKR 的網址。完成條件：這一步也在解析前檢查元素數（或給更窄的大小上限），考題經 `fetchFlex` 釘住。 來源：[#756 掃描第 2 條][r756-scan]、[對帳][r756-g3]。
+- **FIN-065｜IB 送出請求那一步，解析前沒有元素數上限**。位置：lib/ib.js 的 `sendRequest`。取報表那一步在 `parser.parse` 前有大小、列數、元素數三道上限；送出請求那一步只有兩步共用的位元組上限。回應來自 IBKR 的網址。完成條件：這一步也在解析前檢查元素數（或給更窄的大小上限），考題經 `fetchFlex` 釘住。**12/12 施工**：[#768][pr768] 與 FIN-066 同一支：`sendRequest` 解析前呼叫 `assertXmlElementLimit`（取報表那一步同一道牆、同一個上限）；考題「整條路｜第一步（送出請求）的回應也在解析前數元素」經 `fetchFlex` 釘住，數元素拿掉或搬到解析之後都會紅。 來源：[#756 掃描第 2 條][r756-scan]、[對帳][r756-g3]。
 
-- **FIN-066｜IB 回應的查詢碼被讀成數字**。位置：lib/ib.js 的 `XMLParser` 設定、`sendRequest` 取 `ReferenceCode` 那一行。`<FlexStatementResponse>` 裡的標籤文字會被解析器轉成數字：12/07 在 5.10.1 與 5.12.1 都量到 `<ReferenceCode>0123</ReferenceCode>` 讀成 `123`，而這個值直接拿去組取報表的網址（同檔的 `ErrorCode` 已因同一原因先轉字串再比對）。IBKR 實際會不會發帶前導零的查詢碼沒查。完成條件：這幾個欄位保持原字串，考題用帶前導零的查詢碼經 `fetchFlex` 斷言送出的網址。 來源：[#756 掃描第 3 條][r756-scan]、[對帳][r756-g3]。
+- **FIN-066｜IB 回應的查詢碼被讀成數字**。位置：lib/ib.js 的 `XMLParser` 設定、`sendRequest` 取 `ReferenceCode` 那一行。`<FlexStatementResponse>` 裡的標籤文字會被解析器轉成數字：12/07 在 5.10.1 與 5.12.1 都量到 `<ReferenceCode>0123</ReferenceCode>` 讀成 `123`，而這個值直接拿去組取報表的網址（同檔的 `ErrorCode` 已因同一原因先轉字串再比對）。IBKR 實際會不會發帶前導零的查詢碼沒查。完成條件：這幾個欄位保持原字串，考題用帶前導零的查詢碼經 `fetchFlex` 斷言送出的網址。**12/12 施工**：[#768][pr768] 第一步的回應改用另一個解析器（`parseTagValue: false`），標籤文字保留原字串；取報表那一步不換解析器。考題「IB 第一步｜查詢碼保留原字串」用 `0123`、`0x1A`、22 位數字經 `fetchFlex` 斷言第二步送出的 `q=`，改回共用解析器時三種各自都會紅。IBKR 實際會不會發這幾種碼仍沒查。 來源：[#756 掃描第 3 條][r756-scan]、[對帳][r756-g3]。
 
 - **FIN-067｜升級相依的變更，複審樹與掃描樹用的是舊版相依（套件檔）**。位置：tools/review-launch.js 備樹時複製 `node_modules` 那一段（套件檔：依 RULES D5 先在協作套件改）。備樹複製的是發射端現有的 `node_modules`，不是照受審版本的鎖檔安裝；動到 package.json、package-lock.json 的變更，複審者跑的考題與掃描者讀的原始碼都是舊版（#756 的掃描回報它讀到 5.10.1）。新版的實跑證據只剩實作者的樹外安裝與雲端工作。完成條件：鎖檔和發射端不同時，照受審版本的鎖檔另裝一份（不跑安裝腳本），或至少在提示與結論標明相依是舊版。 來源：[#756 對帳][r756-g3]。
 
@@ -256,6 +256,7 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [pr756]: https://github.com/teacherjung/personal-finance-webapp/pull/756
 [pr759]: https://github.com/teacherjung/personal-finance-webapp/pull/759
 [pr766]: https://github.com/teacherjung/personal-finance-webapp/pull/766
+[pr768]: https://github.com/teacherjung/personal-finance-webapp/pull/768
 [r755-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7477189789
 [r755-g3]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7477493318
 [r757-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/757#issuecomment-7475501379
