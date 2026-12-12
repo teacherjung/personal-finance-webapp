@@ -278,3 +278,23 @@ test('呼叫端帶著 STORE_FILE 與同名的 STORE_PATH：有本機檔時只有
   assert.equal(u.status, 0, u.out);
   assert.deepEqual(u.seen, [['install', UNSET, UNSET], ['start', UNSET, UNSET]]);
 });
+
+// makeEntry 不建 node_modules，啟動檔每次都先 install 再 start；這一題先建好它，走日常啟動（不跑安裝）那條路。
+// 防的是清理只在第一次啟動才做（例如被搬進 `if [ ! -d node_modules ]` 那一段）：日常啟動時開瀏覽器就會收到位置（#771 掃描第 3 條）。
+test('日常啟動（必要元件已經裝好、不跑安裝）：有本機檔時開瀏覽器收不到呼叫端帶的或檔裡的位置；沒有本機檔時 STORE_PATH 不會被當成位置', skipWin, (t) => {
+  const bound = makeEntry(t);
+  mkdirSync(join(bound.project, 'node_modules'));
+  const data = makeDataFile(bound.dir);
+  writeFileSync(join(bound.project, '.store-file.local'), data + '\n');
+  const r = bound.run({ STORE_FILE: join(bound.dir, 'caller-file.db'), STORE_PATH: join(bound.dir, 'caller-path.db') });
+  assert.equal(r.status, 0, r.out);
+  // 只有 start 一次、沒有 install：先確認真的走到日常那條路。
+  assert.deepEqual(r.seen, [['start', data, UNSET]]);
+  assert.deepEqual(r.opened, [[UNSET, UNSET]], '開瀏覽器那個子行程要真的被叫到，而且收不到位置');
+  const unbound = makeEntry(t);
+  mkdirSync(join(unbound.project, 'node_modules'));
+  const u = unbound.run({ STORE_PATH: join(unbound.dir, 'caller-path.db') });
+  assert.equal(u.status, 0, u.out);
+  assert.deepEqual(u.seen, [['start', UNSET, UNSET]]);
+  assert.deepEqual(u.opened, [[UNSET, UNSET]]);
+});
