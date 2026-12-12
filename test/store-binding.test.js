@@ -104,7 +104,8 @@ async function startServer(c, storeFile) {
   let stdout = '', stderr = '', started = false, api = null;
   child.stdout.on('data', (b) => { stdout += b; });
   child.stderr.on('data', (b) => { stderr += b; });
-  const exited = once(child, 'exit');
+  // 等 close 而不是 exit：exit 時子行程的輸出可能還沒讀完，之後有題要核 stderr 寫了什麼（#769 掃描第 2 條）。
+  const exited = once(child, 'close');
   const deadline = Date.now() + 30000;
   while (!started && child.exitCode === null && Date.now() < deadline) {
     if (stdout.includes('已啟動')) started = true;
@@ -213,6 +214,30 @@ test('本機檔在、STORE_FILE 指到空檔或資料夾：拒絕，原檔原封
   }
   assert.equal(fs.statSync(empty).size, 0);
   assert.deepEqual(listing(c.root), before);
+});
+
+test('本機檔在、STORE_FILE 指到讀寫權限不對的真帳本（唯讀、只能寫、讀不到）：開始監聽前就拒絕、理由說是權限，經櫃檯開也拒絕，檔案位元組不變', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {
+  const c = fixture(t, 'file');
+  const file = join(c.root, 'ledger', 'store.db');
+  await makeLedger(t, file, 'binding-perm-' + process.pid + '-' + Date.now());
+  const hash = sha(file);
+  for (const mode of [0o400, 0o200, 0o000]) {
+    fs.chmodSync(file, mode);
+    const before = listing(c.root);
+    const r = await startServer(c, file);
+    assert.equal(r.started, false, `${mode.toString(8)}: ${r.stdout}`);
+    assert.equal(r.code, 1, r.stderr);
+    assert.match(r.stderr, /讀寫權限不對/);
+    assert.doesNotMatch(r.stderr, /桌面捷徑/, '開始監聽前的檢查也不叫人換個方式啟動');
+    const o = await openViaRepo(c, file);
+    assert.equal(o.ok, false, o.stdout);
+    assert.match(o.message, /讀寫權限不對/);
+    assert.doesNotMatch(o.message, /桌面捷徑/, '換個方式啟動解決不了權限');
+    assert.ok(!o.message.includes(c.root), '公開訊息不可帶本機位置');
+    assert.deepEqual(listing(c.root), before, mode.toString(8));
+  }
+  fs.chmodSync(file, 0o600);
+  assert.equal(sha(file), hash);
 });
 
 test('本機檔在、STORE_FILE 指到不是這個網頁帳本的 SQLite 檔：開庫時拒絕（同一個行程第二次開也拒絕），檔案位元組不變、不長 -wal、不灌示範資料', async (t) => {

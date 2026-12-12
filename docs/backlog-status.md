@@ -110,7 +110,7 @@
 
 - **FIN-060｜start.command 把 STORE_FILE 只帶給 npm start**。位置：start.command 讀 `.store-file.local` 那一段之後的 `export STORE_FILE`。現在驗完就匯出，缺 `node_modules` 時觸發的 `npm install`（含相依套件的安裝腳本）與開瀏覽器的子行程都會收到指向倉庫外真實資料的路徑。不影響開到哪一本帳本。完成條件：驗證仍在安裝之前、拒絕時仍不跑安裝；路徑只在 `npm start` 那一行帶進去；考題斷言安裝那次收不到 `STORE_FILE`。 來源：[#755 掃描第 2 條][r755-scan]、[對帳][r755-g3]。
 
-- **FIN-061｜資料檔讀寫權限不對時，啟動前不擋**。位置：start.command 的資料檔檢查、lib/store.js 的 `open()`。資料檔權限被設成不可讀或唯讀時，啟動器照常啟動，到第一次開資料庫才回 500（不會開成示範帳本）。完成條件：啟動前就拒絕並說明（位置只印在本機終端）；不放寬既有檢查。 來源：[#755 掃描第 3 條][r755-scan]、[對帳][r755-g3]。
+- **FIN-061｜資料檔讀寫權限不對時，啟動前不擋**。位置：start.command 的資料檔檢查、lib/store.js 的 `open()`。資料檔權限被設成不可讀或唯讀時，啟動器照常啟動，到第一次開資料庫才回 500（不會開成示範帳本）。完成條件：啟動前就拒絕並說明（位置只印在本機終端）；不放寬既有檢查。**12/12 施工**：[#770][pr770] 啟動檔在「資料檔在、不是空的」之後加一道「要能讀也要能寫」，再加一道「只有 1 位元組也不行」（[#769 掃描第 4 條][r769-scan]）；網頁開始監聽前的檢查與經櫃檯開庫加同一道權限檢查，權限拒絕的結尾不叫人換個方式啟動，改成請查看位置與權限、交給協作者檢查。只核資料檔本身，資料夾能不能寫不在這一道。考題：`test/start-store-file.test.js`（唯讀、只能寫、讀不到三種，與 1 位元組）、`test/store-binding.test.js`（同三種權限）；`startServer()` 改等 `close`（[#769 掃描第 2 條][r769-scan]）。 來源：[#755 掃描第 3 條][r755-scan]、[對帳][r755-g3]。
 
 - **FIN-062｜Grok 入盒禁帶清單與 B4 說明補 `.store-file.local`**。位置：scripts/grok-scan.js 的兩份入盒禁帶清單（正式複審快照、掃描建盒後檢查）、settings.json 的 B4 那一列（重產 PROJECT-SETTINGS.md）。這個檔已被 `.gitignore` 擋住、也有不准藏檔的考題，只有強制提交才會進盒。完成條件：兩份清單與 B4 都列入、考題釘住；Grok 恢復使用前做。 來源：[#755 掃描第 4 條][r755-scan]、[對帳][r755-g3]。
 
@@ -153,6 +153,12 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-078｜IB 兩步的 `<FlexStatementResponse>` 讀法還有縫：取報表那一步的錯誤碼被轉成數字、第一步子標籤帶屬性會變物件**。位置：lib/ib.js 的 `getStatement`（讀 `r.ErrorCode` 那一段）、`responseParser` 與 `sendRequest`；考題在 test/ib-sync-integrity.test.js、test/ib-parser-money.test.js。取報表那一步收到的 `<FlexStatementResponse>` 仍經共用解析器：`<ErrorCode>0</ErrorCode>` 讀成數字 0，走重試、約 45 秒後才報逾時；`01019`、`0x3FB`、`1019.0` 都讀成 1019，落進「還在產生中」的重試白名單。第一步的 `responseParser` 沿用 `ignoreAttributes: false`，`<ReferenceCode type="x">0123</ReferenceCode>` 讀成物件，之後會組成 `q=[object Object]`（兩者 12/12 用 5.12.1 實測）。都是主幹原本就有的行為；IBKR 實際會不會回這幾種形狀沒查。同支一併整理考題：test/ib-parser-money.test.js「本題不守」那句還用「標籤文字會被轉成數字」講第一步；「整條路｜第一步（送出請求）的回應也在解析前數元素」的對照斷言用預設選項的解析器，不是 `responseParser` 那組；第一步的考題沒核 `ErrorCode` 與帶屬性的子標籤。完成條件：取報表那一步的錯誤碼保持原字串，考題餵 `0`、`01019` 經 `fetchFlex` 斷言立刻失敗、不重試；第一步不讀屬性或核對取到的是字串，考題餵帶屬性的子標籤；那句註解與對照斷言照上面改。換掉取報表那一步的解析器設定會碰到整份報表共用的設定，照 [Fable 12/12 第 3 點][r766-order] 另開一支。值得做的時機：下次動 IB 解析或錯誤處理時，或真的看到 IB 回非四位數的錯誤碼時。 來源：[#768 掃描第 1、2、4 條][r768-scan]、[對帳][r768-g3]、[#768 Codex 第 1 輪][r768-r1]。
 - **FIN-079｜元素數上限只數英文字母或底線開頭的標籤**。位置：lib/parse-limits.js 的 `countXmlElements`；講這道牆的文字在 lib/parse-limits.js 檔頭與函式註解、lib/ib.js 取報表那一步的註解、docs/contracts/cloud-security.md 的 `MAX_IB_XML_ELEMENTS` 那條。`countXmlElements` 只數 `<` 後面接英文字母或底線的位置，`<é/>`、`<:/>` 解析器照樣當成元素（12/12 用 5.12.1 實測：11 個元素只數到 3 個），兩步的元素數上限都能這樣繞過（12 MiB 約可塞 250 萬個 `<é/>`）；那幾處「數元素總數、與標籤名無關」的文字因此說多了。第一步沿用「把期間縮短」那句錯誤訊息（#768 刻意沿用位元組上限的同一句），對第一步不適用。回應只來自 IBKR 的網址（取報表那一步是第一步回的網址，見 FIN-077）。完成條件：`countXmlElements` 認標籤開頭的方式跟解析器一致，考題餵非英文字母開頭的標籤經 `fetchFlex` 斷言被擋；同支改那幾處文字，並給第一步一句自己的錯誤訊息。值得做的時機：下次動 lib/parse-limits.js 或 IB 解析時。 來源：[#768 掃描第 3 條][r768-scan]、[對帳][r768-g3]。
+
+## 12/12 #769 複審與掃描新增（3）
+
+- **FIN-080｜有本機檔時，讀寫連線上那次再核帳本沒有行為題**。位置：lib/store.js 的 `open()`（讀寫連線開好後的 `if (bound) assertLedger(db);`）、test/store-binding.test.js。唯讀確認與正式開檔是兩次開檔，中間檔案被換成不是帳本的檔時，靠讀寫連線上那次再核在切 WAL、建表之前拒絕；拿掉那一行，`test/store-binding.test.js` 照樣全綠（#769 兩輪突變都存活，說明、註解與契約已寫明）。完成條件：補一題能在兩次開檔之間換檔的隔離行為題，拿掉再核就紅。值得做的時機：下次改這條開庫路徑時，或有可靠的換檔測試接縫時。 來源：[#769 Codex 第 2 輪][r769-r2]。
+- **FIN-081｜唯讀確認「只認完整延伸碼 776」沒有反向考題**。位置：lib/store.js 的 `assertLedgerReadOnly`（熱日誌分流）、test/store-binding.test.js。熱日誌只在延伸碼剛好是 776 時走日誌那一則拒絕，其他唯讀延伸碼照原本的分類；把判斷改成只看主碼 8，`store-binding`、`store-file-permissions`、`store-guidance`、`start-store-file` 四支照樣全綠（12/12 實測 79 題），因為沒有一題經唯讀確認造出 776 以外的唯讀延伸碼。完成條件：補一題造出其他唯讀延伸碼的合成夾具（能穩定造出哪一種要先量），斷言照原本的分類拒絕、訊息裡沒有日誌那一句；突變改成只看主碼 8 要紅。值得做的時機：下次改唯讀確認的錯誤分流時，或找到能穩定造出其他唯讀延伸碼的夾具時。 來源：[#769 掃描第 1 條][r769-scan]、[對帳][r769-g3]。
+- **FIN-082｜`STORE_FILE` 是符號連結時，熱日誌拒絕印的日誌位置指不到真正的 `-journal`**。位置：lib/store.js 的 `hotJournalRefusal`（日誌那一行）、test/store-binding.test.js。SQLite 從符號連結開檔時，`-journal` 在連結解開後的真檔旁邊（12/12 合成檔實測：開連結回 776、日誌在真檔旁）；這裡照 `resolve(FILE) + '-journal'` 印的是連結那一側，指到別的資料夾或別的檔名時那個檔不存在。拒絕照常、主檔與日誌都不動。完成條件：日誌那一行改印 SQLite 實際找的位置（要多一次檔案系統查詢，跟本機終端定位目前不查檔的寫法不同，施工時一併決定），考題用符號連結的夾具斷言印出的位置真的有那個檔。值得做的時機：要讓 `STORE_FILE` 指到符號連結時，或下次改熱日誌拒絕、本機終端定位時。 來源：[#769 掃描第 3 條][r769-scan]、[對帳][r769-g3]。
 
 ## 停線、封存或其他擁有線（17）
 
@@ -263,6 +269,7 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [pr766]: https://github.com/teacherjung/personal-finance-webapp/pull/766
 [pr768]: https://github.com/teacherjung/personal-finance-webapp/pull/768
 [pr769]: https://github.com/teacherjung/personal-finance-webapp/pull/769
+[pr770]: https://github.com/teacherjung/personal-finance-webapp/pull/770
 [r755-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7477189789
 [r755-g3]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7477493318
 [r757-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/757#issuecomment-7475501379
@@ -286,3 +293,6 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [r768-g3]: https://github.com/teacherjung/personal-finance-webapp/pull/768#issuecomment-7650672653
 [r767-068]: https://github.com/teacherjung/personal-finance-webapp/pull/767#issuecomment-7651154302
 [r769-flake]: https://github.com/teacherjung/personal-finance-webapp/pull/769#issuecomment-7651744176
+[r769-r2]: https://github.com/teacherjung/personal-finance-webapp/pull/769#issuecomment-7652655758
+[r769-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/769#issuecomment-7652903860
+[r769-g3]: https://github.com/teacherjung/personal-finance-webapp/pull/769#issuecomment-7652968451
