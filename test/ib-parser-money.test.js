@@ -350,6 +350,37 @@ test('整條路｜連「還沒出現過的未來區段」也要擋（防止有�
   } finally { globalThis.fetch = real; }
 });
 
+test('整條路｜第一步（送出請求）的回應也在解析前數元素：超標當場停、不往下打第二步', async () => {
+  // FIN-065：getText 只限位元組；同樣的位元組數塞滿極小元素，解析時的記憶體高得多
+  // （量測見 lib/parse-limits.js 的 MAX_IB_XML_ELEMENTS）。這一題考的是第一步那一次解析。
+  // 回應結尾留一個沒收尾的結束標籤 `</x`：解析器讀到它會丟錯，所以數元素若被拿掉、
+  // 或被搬到解析之後，這一題拿到的就不是 ib_too_many_elements。
+  const { fetchFlex } = await import('../lib/ib.js');
+  const { MAX_IB_XML_ELEMENTS } = await import('../lib/parse-limits.js');
+  const { XMLParser } = await import('fast-xml-parser');
+  const head = '<FlexStatementResponse><Status>Success</Status><ReferenceCode>1</ReferenceCode>';
+  // 對照：結尾那一截真的會讓解析器丟錯（不丟的話，「搬到解析之後」這一題分不出來）
+  assert.throws(() => new XMLParser().parse(`${head}<a/></x`), /Closing Tag is not closed/);
+  const bytes = new TextEncoder().encode(`${head}${'<a/>'.repeat(MAX_IB_XML_ELEMENTS)}</x`);
+  let calls = 0;
+  const real = globalThis.fetch;
+  globalThis.fetch = /** @type {any} */ (async () => {
+    calls++;
+    return {
+      ok: true,
+      headers: { get: (/** @type {string} */ k) => (k === 'content-length' ? String(bytes.byteLength) : null) },
+      body: (async function* () { yield bytes; })(),
+    };
+  });
+  try {
+    const err = await fetchFlex('tok', 'qid', () => 1).then(() => null, (/** @type {any} */ e) => e);
+    assert.ok(err, '第一步的回應元素超過上限，整條路竟然沒有擋');
+    assert.equal(err.code, 'ib_too_many_elements', `要由數元素那道牆擋下（實際：${err.code ?? err.message}）`);
+    assert.equal(err.status, 400);
+    assert.equal(calls, 1, `第一步被擋就該停＝只有一次請求，實際 ${calls} 次`);
+  } finally { globalThis.fetch = real; }
+});
+
 test('位元組上限是「從 512MB 這台機器推導出來」的，不是憑感覺——用子行程真的驗一次', async () => {
   // ⚠️ 這一題是整組裡最重要的：它把「40MB 是怎麼來的」從註解變成**可重跑的事實**。
   //    舊的 40MB 沒有任何量測背書，而實測它就是死亡線。這一題會在有人把上限調回去時直接紅。

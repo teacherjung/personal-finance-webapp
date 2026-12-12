@@ -178,9 +178,11 @@ test('IB 成交｜fxRateToBase 是 0 或負數 → 匯率欄正規化成 null，
 /** 假 IB 伺服器：依序回傳給定的 XML（第一份是 SendRequest 的回應）。
  * `fetch.calls` 會記錄總共被打了幾次——**次數本身就是契約**（Codex #407 r1 H①：
  * 只驗最終錯誤訊息的話，「偷偷重試一次、第二次才丟同一個錯」照樣綠）。
+ * `fetch.urls` 依序記下每次請求的網址：第二步打哪裡、帶哪個查詢碼，由第一步的回應決定。
  * @param {string[]} xmls */
 function fakeIbSequence(xmls) {
-  const fn = /** @type {any} */ (async () => {
+  const fn = /** @type {any} */ (async (/** @type {string} */ url) => {
+    fn.urls.push(String(url));
     const body = xmls[Math.min(fn.calls++, xmls.length - 1)];
     const bytes = new TextEncoder().encode(body);
     return {
@@ -190,6 +192,7 @@ function fakeIbSequence(xmls) {
     };
   });
   fn.calls = 0;
+  fn.urls = [];
   return fn;
 }
 
@@ -266,6 +269,35 @@ test('IB 第二步｜1019（還在產生中）真的會重試，下一輪成功�
     assert.equal(fake.calls, 3,
       `恰好三次請求（SendRequest→1019→成功），實際 ${fake.calls} 次`);
   } finally { globalThis.fetch = real; }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 二之一、Flex 第一步的回應：查詢碼保留原字串（lib/ib.js 的 sendRequest）
+// ─────────────────────────────────────────────────────────────────────────────
+
+test('IB 第一步｜查詢碼保留原字串（前導零、0x 開頭、超長數字）→ 取報表那一步原樣送出', async () => {
+  // FIN-066：解析器的預設設定會把長得像數字的標籤文字轉成數字——0123 變 123、0x1A 變 26、
+  // 22 位數字變成科學記號——取報表那一步就拿著別的碼去要報表。
+  // 斷言打在第二步實際送出的網址上，不只看解析結果；Url 照 IBKR 正式回應的樣子寫。
+  const real = globalThis.fetch;
+  for (const code of ['0123', '0x1A', '1234567890123456789012']) {
+    const fake = fakeIbSequence([
+      `<FlexStatementResponse><Status>Success</Status><ReferenceCode>${code}</ReferenceCode>`
+        + '<Url>https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement</Url>'
+        + '</FlexStatementResponse>',
+      '<FlexQueryResponse><FlexStatements><FlexStatement accountId="U-CODE">'
+        + '<AccountInformation currency="USD"/></FlexStatement></FlexStatements></FlexQueryResponse>',
+    ]);
+    globalThis.fetch = /** @type {any} */ (fake);
+    try {
+      const parsed = await fetchFlex('tok', 'qid', () => 1);
+      assert.equal(parsed.account, 'U-CODE', `查詢碼 ${code}：整條路要走完、拿到報表`);
+      assert.equal(fake.calls, 2,
+        `查詢碼 ${code}：恰好兩次請求（SendRequest→GetStatement），實際 ${fake.calls} 次`);
+      assert.equal(new URL(fake.urls[1]).searchParams.get('q'), code,
+        `查詢碼 ${code} 要原樣送出（被轉成數字就是另一個碼）`);
+    } finally { globalThis.fetch = real; }
+  }
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
