@@ -108,7 +108,7 @@
 
 **施工順序**（本人 12/12 選「① a」交給代裁排；[Fable 裁示][r766-order]，涵蓋本節到「12/11 掃描新增」還開著的各條）：FIN-066 與 FIN-065 合成一支 → FIN-068 → FIN-061 → FIN-060 → 套件 FIN-076 連同 FIN-063 後半一支 → 套件 FIN-075 一支 → 套件 FIN-067 一支 → 整批同步回理財一支；FIN-064、FIN-062、FIN-070 等條件成立再做，FIN-064 排在 FIN-076 同步回來之後；擁有者決定換掃描者或停掃時，FIN-076 那一支提前到最前面並先單獨同步。12/12 另一則 [Fable 代裁][r147-timing] 在套件段最前面（FIN-076 那一支之前）加一支：開工體檢與「Grok 有界子程序」兩類計時考題只動時間窗的修正，跟其他套件改動一起整批同步；改「狀態不明就拒收」判讀的那一支量完另問（兩條都記在套件的 `BACKLOG.md`）。12/12 [#769][pr769] 推送被「Grok 有界子程序」第一題擋一次：只紅在巢狀那一輪，包整份考卷的兩題只印內層題名，內層訊息沒核到，照 [Fable 代裁][r769-flake] 重推；計時考題修正那一支要一併讓這兩題印出內層失敗訊息，並把這次的紀錄與更正補進套件那一條。
 
-- **FIN-060｜start.command 把 STORE_FILE 只帶給 npm start**。位置：start.command 讀 `.store-file.local` 那一段之後的 `export STORE_FILE`。現在驗完就匯出，缺 `node_modules` 時觸發的 `npm install`（含相依套件的安裝腳本）與開瀏覽器的子行程都會收到指向倉庫外真實資料的路徑。不影響開到哪一本帳本。完成條件：驗證仍在安裝之前、拒絕時仍不跑安裝；路徑只在 `npm start` 那一行帶進去；考題斷言安裝那次收不到 `STORE_FILE`。 來源：[#755 掃描第 2 條][r755-scan]、[對帳][r755-g3]。
+- **FIN-060｜start.command 把 STORE_FILE 只帶給 npm start**。位置：start.command 讀 `.store-file.local` 那一段之後的 `export STORE_FILE`。現在驗完就匯出，缺 `node_modules` 時觸發的 `npm install`（含相依套件的安裝腳本）與開瀏覽器的子行程都會收到指向倉庫外真實資料的路徑。不影響開到哪一本帳本。完成條件：驗證仍在安裝之前、拒絕時仍不跑安裝；路徑只在 `npm start` 那一行帶進去；考題斷言安裝那次收不到 `STORE_FILE`。**12/13 施工**：[#771][pr771] 拿掉 `export STORE_FILE`，位置只在 `npm start` 那一行帶進去（`STORE_FILE="$STORE_PATH" npm start`）；有本機檔時呼叫端帶進來的 `STORE_FILE` 也拿掉，開頭先 `unset STORE_PATH`。考題：假 npm 與假 open 逐次記下看到的 `STORE_FILE`、`STORE_PATH`，斷言安裝與開瀏覽器都收不到、啟動那次只收到檔裡的位置；新題核呼叫端帶著這兩個變數時的行為。掃描後（[#771 掃描第 3 條][r771-scan]）補一題日常啟動（先建好 `node_modules`、不跑安裝），斷言有本機檔時開瀏覽器也收不到位置。射程：沒有本機檔時，呼叫端自己帶的 `STORE_FILE` 照舊傳給安裝與開瀏覽器，跟主幹相同（→ FIN-086）。 來源：[#755 掃描第 2 條][r755-scan]、[對帳][r755-g3]。
 
 - **FIN-061｜資料檔讀寫權限不對時，啟動前不擋**。位置：start.command 的資料檔檢查、lib/store.js 的 `open()`。資料檔權限被設成不可讀或唯讀時，啟動器照常啟動，到第一次開資料庫才回 500（不會開成示範帳本）。完成條件：啟動前就拒絕並說明（位置只印在本機終端）；不放寬既有檢查。**12/12 施工**：[#770][pr770] 啟動檔在「資料檔在、不是空的」之後加一道「只有 1 位元組也不行」（[#769 掃描第 4 條][r769-scan]；只看檔案資訊、不讀檔，排在權限那一道之前，跟網頁同序，[#770 掃描第 1 條][r770-scan]），再加一道「要能讀也要能寫」；網頁開始監聽前的檢查與經櫃檯開庫加同一道權限檢查，權限拒絕的結尾不叫人換個方式啟動，改成請查看位置與權限、交給協作者檢查。只核資料檔本身，資料夾能不能寫不在這一道。考題：`test/start-store-file.test.js`（唯讀、只能寫、讀不到三種，1 位元組，與 1 位元組又讀不到）、`test/store-binding.test.js`（同三種權限，與 1 位元組又讀不到）；啟動檔的權限與 1 位元組拒絕、網頁的權限拒絕，都補核本機終端有印出位置（[#770 掃描第 3 條][r770-scan]）；`startServer()` 改等 `close`（[#769 掃描第 2 條][r769-scan]）。 來源：[#755 掃描第 3 條][r755-scan]、[對帳][r755-g3]。
 
@@ -160,10 +160,17 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 - **FIN-081｜唯讀確認「只認完整延伸碼 776」沒有反向考題**。位置：lib/store.js 的 `assertLedgerReadOnly`（熱日誌分流）、test/store-binding.test.js。熱日誌只在延伸碼剛好是 776 時走日誌那一則拒絕，其他唯讀延伸碼照原本的分類；把判斷改成只看主碼 8，`store-binding`、`store-file-permissions`、`store-guidance`、`start-store-file` 四支照樣全綠（12/12 實測 79 題），因為沒有一題經唯讀確認造出 776 以外的唯讀延伸碼。完成條件：補一題造出其他唯讀延伸碼的合成夾具（能穩定造出哪一種要先量），斷言照原本的分類拒絕、訊息裡沒有日誌那一句；突變改成只看主碼 8 要紅。值得做的時機：下次改唯讀確認的錯誤分流時，或找到能穩定造出其他唯讀延伸碼的夾具時。 來源：[#769 掃描第 1 條][r769-scan]、[對帳][r769-g3]。
 - **FIN-082｜`STORE_FILE` 是符號連結時，熱日誌拒絕印的日誌位置指不到真正的 `-journal`**。位置：lib/store.js 的 `hotJournalRefusal`（日誌那一行）、test/store-binding.test.js。SQLite 從符號連結開檔時，`-journal` 在連結解開後的真檔旁邊（12/12 合成檔實測：開連結回 776、日誌在真檔旁）；這裡照 `resolve(FILE) + '-journal'` 印的是連結那一側，指到別的資料夾或別的檔名時那個檔不存在。拒絕照常、主檔與日誌都不動。完成條件：日誌那一行改印 SQLite 實際找的位置（要多一次檔案系統查詢，跟本機終端定位目前不查檔的寫法不同，施工時一併決定），考題用符號連結的夾具斷言印出的位置真的有那個檔。值得做的時機：要讓 `STORE_FILE` 指到符號連結時，或下次改熱日誌拒絕、本機終端定位時。 來源：[#769 掃描第 3 條][r769-scan]、[對帳][r769-g3]。
 
-## 12/12 #770 掃描新增（2）
+## 12/12 #770 掃描與複審新增（3）
 
 - **FIN-083｜資料檔所在的資料夾少了進入權限時，兩道檢查都說成找不到，網頁還叫人換個方式啟動**。位置：lib/store.js 的 `bindingProblem`（`statSync` 那一道的 catch）、start.command（`-f`／`-s` 那一道）。資料夾沒有進入權限（例如 0600）時，網頁的 `statSync` 拿到 EACCES，照「不存在或讀不到」拒絕並沿用「請用桌面捷徑…啟動」那一句；照做之後啟動檔的 `-f` 也不成立，印「找不到 .store-file.local 指的資料檔，或它是空的」（12/12 合成資料夾實測：`-f` 不成立、`statSync` 回 EACCES）。拒絕照常、檔案不動，只是理由與下一步說不清楚；#770 之前就是這樣。完成條件：分得出「資料夾進不去」與「檔不在」，兩道都說是資料夾權限、網頁那則不叫人換個方式啟動；兩邊各補一題行為題。值得做的時機：下次改這兩道檢查的文案時，或真的遇到搬資料夾後權限跑掉時。 來源：[#770 掃描第 2 條][r770-scan]。
 - **FIN-084｜主檔旁已有的 `-wal`／`-shm` 權限不對時，兩道檢查都放行，第一次存檔才失敗**。位置：lib/store.js 的 `bindingProblem`（讀寫權限那一道）、start.command（讀寫權限那一道）、docs/contracts/data-storage.md 的拒絕清單。FIN-061 的兩道權限檢查只看主檔；旁邊已有的 `-wal` 或 `-shm` 是唯讀時（例如還原或搬移檔組後權限不一致），網頁照常開始監聽、開得起來也讀得到，第一次寫入才失敗（12/12 合成 WAL 檔組實測：`-wal` 或 `-shm` 設成 0400 時開檔與讀取成功，寫入回 SQLite 錯誤碼 8）。契約與註解寫「只核資料檔本身」，沒點名側檔。完成條件：兩道檢查一併核已存在的 `-wal`／`-shm` 要能讀能寫（不存在不算錯），兩邊各補行為題與突變；或決定不核，就在契約與註解的劃界寫明側檔不在這一道。值得做的時機：側檔有機會跟主檔權限不同時（例如還原備份），或下次動這兩道權限檢查時。 來源：[#770 掃描第 4 條][r770-scan]。
+- **FIN-085｜`find` 本身故障時，啟動檔會略過 1 位元組那一道、照常跑 npm**。位置：start.command 的 1 位元組那一道（`find -L … -prune -size 1c`）。`find` 退出非零而且沒有輸出時，那一道的條件成立，啟動檔照常往下跑（缺 `node_modules` 時連 `npm install` 也跑）；網頁開始監聽前的 1 位元組拒絕照常。Codex 在 #770 第 2 輪用故障注入實測過，判定不算主幹保護退化。完成條件：接住 `find` 的退出碼，故障時在 npm 之前停下並說清楚；補一題隔離的故障注入題。值得做的時機：再調整啟動檔外部指令失敗處理時。 來源：[#770 Codex 第 2 輪清單第 3 項][r770-r2]。
+
+## 12/13 #771 掃描新增（3）
+
+- **FIN-086｜沒有本機檔時，呼叫端自己帶的 `STORE_FILE` 照舊傳給安裝與開瀏覽器**。位置：start.command（`unset STORE_FILE` 只在讀 `.store-file.local` 那一段裡）、test/start-store-file.test.js。FIN-060 收窄的是本機檔指的位置；樹根沒有 `.store-file.local`、呼叫端環境帶著 `STORE_FILE` 叫 start.command 時，缺 `node_modules` 觸發的 `npm install`（含相依套件的安裝腳本）與開瀏覽器的子行程都收得到它，跟主幹相同。12/13 讀桌面捷徑：它自己跑 `npm start`，不經 start.command。完成條件：沒有本機檔時也先把呼叫端的 `STORE_FILE` 收進不匯出的變數再拿掉，只在 `npm start` 那一行帶回去（空字串與沒帶的差別照 lib/store.js 的 `Boolean(process.env.STORE_FILE)` 口徑決定）；考題斷言安裝與開瀏覽器收不到。值得做的時機：有腳本或捷徑要帶著 `STORE_FILE` 叫 start.command 時。 來源：[#771 掃描第 1 條][r771-scan]。
+- **FIN-087｜呼叫端匯出的 `SHELLOPTS` 含 `allexport` 時，`unset STORE_PATH` 擋不住位置被傳給安裝與開瀏覽器**。位置：start.command 開頭的 `unset STORE_PATH`。bash 啟動時照環境裡的 `SHELLOPTS` 打開 `allexport`，之後每一次賦值都自動匯出，先 `unset` 也沒用（12/13 本機 bash 3.2 實測：環境帶 `SHELLOPTS=allexport` 時 `unset X; X=1` 之後子行程看得到 `X`，不帶時看不到）；讀進來的本機檔位置就會傳給 `npm install` 與開瀏覽器。要呼叫端自己把 `SHELLOPTS` 匯出、而且含 `allexport` 才會發生。完成條件：開頭加 `set +a`，補一題帶 `SHELLOPTS=allexport` 的行為題與突變；或決定不擋，就在註解劃界寫明呼叫端的殼層設定不在射程。值得做的時機：要從會開 `allexport` 的自動化腳本叫 start.command 時，或下次改啟動檔的環境清理時。 來源：[#771 掃描第 2 條][r771-scan]。
+- **FIN-088｜start.command 考題的兩個小縫：夾具沒清宿主環境的 `STORE_PATH`、第一次啟動的無本機檔情境沒斷言開瀏覽器**。位置：test/start-store-file.test.js 的 `makeEntry`（`run()` 只在沒指定時刪 `STORE_FILE`）、題名含「呼叫端帶著 STORE_FILE 與同名的 STORE_PATH」那一題的無本機檔那半。宿主環境帶著 `STORE_PATH` 時，沒指定它的題目會繼承到；啟動檔開頭會清掉，所以現在不影響結果，拿掉那一行做突變時紅的題數會跟著宿主環境變（12/13 實測：拿掉那一行時，宿主沒帶 `STORE_PATH` 紅 2 題、帶著紅 5 題；不拿掉時兩種都全過）。無本機檔那半只斷言 npm 看到的，沒斷言 `u.opened`（日常啟動那一題有斷言）。完成條件：`run()` 沒指定時也刪 `STORE_PATH`；那半補 `u.opened` 斷言。值得做的時機：下次改這支考題檔時。 來源：[#771 掃描第 3 條][r771-scan]。
 
 ## 停線、封存或其他擁有線（17）
 
@@ -275,6 +282,7 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [pr768]: https://github.com/teacherjung/personal-finance-webapp/pull/768
 [pr769]: https://github.com/teacherjung/personal-finance-webapp/pull/769
 [pr770]: https://github.com/teacherjung/personal-finance-webapp/pull/770
+[pr771]: https://github.com/teacherjung/personal-finance-webapp/pull/771
 [r755-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7477189789
 [r755-g3]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7477493318
 [r757-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/757#issuecomment-7475501379
@@ -302,3 +310,5 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [r769-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/769#issuecomment-7652903860
 [r769-g3]: https://github.com/teacherjung/personal-finance-webapp/pull/769#issuecomment-7652968451
 [r770-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/770#issuecomment-7653889643
+[r770-r2]: https://github.com/teacherjung/personal-finance-webapp/pull/770#issuecomment-7654626313
+[r771-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/771#issuecomment-7655902012
