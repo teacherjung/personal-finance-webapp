@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { join, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
@@ -59,6 +59,32 @@ function listing(dir) {
 
 const sha = (/** @type {string} */ p) => createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 
+/** 主檔與旁邊三種日誌檔各自的雜湊（不存在記 null）。 @param {string} file */
+const sideHashes = (file) => Object.fromEntries(['', '-wal', '-shm', '-journal'].map((s) => [s || 'main', fs.existsSync(file + s) ? sha(file + s) : null]));
+
+/** 子行程跑完 code 就以 process.exit 結束：不跑收尾、不關庫，旁邊的日誌照當下的樣子留著。 @param {string} code @param {Record<string,any>=} opts */
+function exitWithoutClose(code, opts = {}) {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code + '\nprocess.exit(0);'], { encoding: 'utf8', ...opts });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+}
+
+/** 對照：把這組檔複製到別處、照指定開法開一次、查一句再關，回傳開之前與之後的雜湊——證明夾具真的會被那種開法改到。
+ * @param {string} root @param {string} file @param {string[]} sides @param {'rw'|'ro'=} mode */
+function openControl(root, file, sides, mode = 'rw') {
+  const dir = fs.mkdtempSync(join(root, 'control-'));
+  const copy = join(dir, 'copy.db');
+  for (const s of ['', ...sides]) if (fs.existsSync(file + s)) fs.copyFileSync(file + s, copy + s);
+  const before = sideHashes(copy);
+  const u = pathToFileURL(copy);
+  u.searchParams.set('mode', mode);
+  const d = new DatabaseSync(u.href);
+  d.prepare("SELECT name FROM pragma_table_info('kv')").all();
+  d.close();
+  const after = sideHashes(copy);
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { before, after };
+}
+
 async function freePort() {
   const s = createServer();
   s.listen(0, '127.0.0.1');
@@ -109,7 +135,8 @@ async function openViaRepo(c, storeFile, extra = '', attempts = 1) {
   let stdout = '', stderr = '';
   child.stdout.on('data', (b) => { stdout += b; });
   child.stderr.on('data', (b) => { stderr += b; });
-  const [exit] = await once(child, 'exit');
+  // 等 close 而不是 exit：exit 時子行程的輸出可能還沒讀完，有題要核本機終端印了什麼。
+  const [exit] = await once(child, 'close');
   assert.equal(exit, 0, stdout + stderr);
   return { ...JSON.parse(stdout.trim().split('\n').pop() || '{}'), stdout, stderr };
 }
@@ -218,6 +245,195 @@ test('本機檔在、STORE_FILE 指到不是這個網頁帳本的 SQLite 檔：�
     assert.equal(sha(file), hash, file);
   }
   assert.deepEqual(listing(c.root), before);
+});
+
+test('本機檔在、STORE_FILE 指到旁邊帶沒收尾 -journal 的外來 SQLite 檔：唯讀確認時就拒絕、理由說是日誌，主檔與 -journal 位元組不變、沒多出檔', async (t) => {
+  const c = fixture(t, 'file');
+  const file = join(c.root, 'hot.db');
+  const d = new DatabaseSync(file);
+  d.exec('CREATE TABLE t (x)'); d.exec('INSERT INTO t VALUES (1)'); d.close();
+  // 交易做到一半就結束行程：cache_size 1 逼 SQLite 提交前就把改過的頁寫回主檔、原頁存進 -journal，留下要回滾的熱日誌。
+  exitWithoutClose(`import { DatabaseSync } from 'node:sqlite';
+    const d = new DatabaseSync(${JSON.stringify(file)});
+    d.exec('PRAGMA cache_size = 1'); d.exec('BEGIN');
+    for (let i = 0; i < 500; i++) d.exec('INSERT INTO t VALUES (randomblob(1000))');`);
+  assert.ok(fs.statSync(file + '-journal').size > 0, '夾具要真的留下沒收尾的 -journal');
+  const control = openControl(c.root, file, ['-journal']);
+  assert.notEqual(control.after.main, control.before.main, '對照：讀寫連線會回滾日誌、改到主檔');
+  assert.equal(control.after['-journal'], null, '對照：讀寫連線會把 -journal 收掉');
+  const before = listing(c.root);
+  const hashes = sideHashes(file);
+  assert.equal(hashes['-wal'], null, '前提：回滾模式的夾具旁邊沒有 -wal');
+  assert.equal(hashes['-shm'], null, '前提：回滾模式的夾具旁邊沒有 -shm');
+  const r = await startServer(c, file);
+  assert.equal(r.started, true, r.stderr);
+  assert.equal(r.api?.status, 500, r.api?.body);
+  assert.match(r.api?.body || '', /沒收尾的日誌/);
+  assert.match(r.api?.body || '', /不要刪除、改名或只移走那個 -journal/);
+  assert.doesNotMatch(r.api?.body || '', /桌面捷徑/, '照「用桌面捷徑啟動」做只會再撞一次');
+  assert.ok(!(r.api?.body || '').includes(c.root), '公開訊息不可帶本機位置');
+  const o = await openViaRepo(c, file, '', 2);
+  assert.deepEqual(o.all.map((/** @type {any} */ x) => x.ok), [false, false], o.stdout);
+  for (const x of o.all) {
+    assert.match(x.message, /沒收尾的日誌/, '同一個行程第二次開也要照樣拒絕');
+    assert.match(x.message, /不要刪除、改名或只移走那個 -journal/);
+    assert.ok(!x.message.includes(c.root), '公開訊息不可帶本機位置');
+  }
+  assert.ok(o.stderr.includes('日誌：' + JSON.stringify(file + '-journal')), '本機終端要印出日誌的位置：' + o.stderr);
+  assert.deepEqual(sideHashes(file), hashes);
+  assert.deepEqual(listing(c.root), before);
+});
+
+test('本機檔在、STORE_FILE 指到 WAL 沒收尾的外來 SQLite 檔：拒絕，主檔與 -wal 位元組不變、沒多出檔', async (t) => {
+  const c = fixture(t, 'file');
+  const file = join(c.root, 'wal.db');
+  exitWithoutClose(`import { DatabaseSync } from 'node:sqlite';
+    const d = new DatabaseSync(${JSON.stringify(file)});
+    d.exec('PRAGMA journal_mode = WAL'); d.exec('PRAGMA wal_autocheckpoint = 0');
+    d.exec('CREATE TABLE notes (x TEXT)'); d.exec("INSERT INTO notes VALUES ('only-in-wal')");`);
+  assert.ok(fs.statSync(file + '-wal').size > 0, '夾具要真的留下沒收尾的 -wal');
+  const control = openControl(c.root, file, ['-wal', '-shm']);
+  assert.notEqual(control.after.main, control.before.main, '對照：讀寫連線關檔時會把 -wal 併回主檔');
+  assert.equal(control.after['-wal'], null, '對照：讀寫連線關檔時會收掉 -wal');
+  const before = listing(c.root);
+  const hashes = sideHashes(file);
+  const r = await startServer(c, file);
+  assert.equal(r.started, true, r.stderr);
+  assert.equal(r.api?.status, 500, r.api?.body);
+  assert.match(r.api?.body || '', /不是這個網頁的帳本/);
+  const o = await openViaRepo(c, file, '', 2);
+  assert.deepEqual(o.all.map((/** @type {any} */ x) => x.ok), [false, false], o.stdout);
+  for (const x of o.all) assert.match(x.message, /不是這個網頁的帳本/);
+  const after = sideHashes(file);
+  assert.equal(after.main, hashes.main, '主檔位元組不變');
+  assert.equal(after['-wal'], hashes['-wal'], '-wal 位元組不變');
+  // -shm 不比：以 WAL 方式讀檔時 SQLite 會重建這個索引檔，它不帶資料（寬限的範圍寫在資料與儲存契約「測試隔離慣例 B0」）。
+  assert.deepEqual(listing(c.root), before);
+});
+
+test('本機檔在、STORE_FILE 指到正常關閉的 WAL 模式外來 SQLite 檔：拒絕，主檔位元組不變、原本的檔一個不少，多出來的只有 0 位元組的 -wal 與 -shm', async (t) => {
+  const c = fixture(t, 'file');
+  const file = join(c.root, 'closed-wal.db');
+  const d = new DatabaseSync(file);
+  d.exec('PRAGMA journal_mode = WAL'); d.exec('CREATE TABLE notes (x TEXT)'); d.exec("INSERT INTO notes VALUES ('closed')"); d.close();
+  assert.deepEqual([...fs.readFileSync(file).subarray(18, 20)], [2, 2], '前提：檔頭記的是 WAL 模式');
+  assert.equal(fs.existsSync(file + '-wal'), false, '前提：正常關閉，旁邊沒有 -wal');
+  assert.equal(fs.existsSync(file + '-shm'), false, '前提：正常關閉，旁邊沒有 -shm');
+  const before = listing(c.root);
+  const main = sha(file);
+  const r = await startServer(c, file);
+  assert.equal(r.started, true, r.stderr);
+  assert.equal(r.api?.status, 500, r.api?.body);
+  assert.match(r.api?.body || '', /不是這個網頁的帳本/);
+  const o = await openViaRepo(c, file, '', 2);
+  assert.deepEqual(o.all.map((/** @type {any} */ x) => x.ok), [false, false], o.stdout);
+  for (const x of o.all) assert.match(x.message, /不是這個網頁的帳本/);
+  assert.equal(sha(file), main, '主檔位元組不變');
+  const after = listing(c.root);
+  for (const p of before) assert.ok(after.includes(p), '原本的檔不能少：' + p);
+  // 寬限只在這一題：以 WAL 方式讀檔時 SQLite 會在旁邊新建這兩個協調檔並留著，不帶資料，本程式也不自己清。
+  // 兩個都要在（有人加「確認完順手清掉」就會紅）；-shm 的內容與大小不比，-wal 必須是 0 位元組（不帶交易）。
+  assert.deepEqual(after.filter((p) => !before.includes(p)).sort(), [relative(c.root, file + '-shm'), relative(c.root, file + '-wal')].sort());
+  assert.equal(fs.statSync(file + '-wal').size, 0, '新建的 -wal 不能帶交易');
+});
+
+test('本機檔在、STORE_FILE 指到空檔、旁邊卻有帶內容的 -wal：開任何 SQLite 連線之前就拒絕，-wal 位元組不變', async (t) => {
+  const c = fixture(t, 'file');
+  const file = join(c.root, 'empty-with-wal.db');
+  exitWithoutClose(`import { DatabaseSync } from 'node:sqlite';
+    const d = new DatabaseSync(${JSON.stringify(file)});
+    d.exec('PRAGMA journal_mode = WAL'); d.exec('PRAGMA wal_autocheckpoint = 0');
+    d.exec('CREATE TABLE notes (x TEXT)'); d.exec("INSERT INTO notes VALUES ('only-in-wal')");`);
+  fs.truncateSync(file, 0);
+  assert.ok(fs.statSync(file + '-wal').size > 0, '前提：旁邊的 -wal 帶著內容');
+  const control = openControl(c.root, file, ['-wal', '-shm'], 'ro');
+  assert.notEqual(control.before['-wal'], null, '對照：複本旁邊有 -wal');
+  assert.equal(control.after['-wal'], null, '對照：主檔是空的時，連唯讀連線開檔都會刪掉旁邊的 -wal');
+  const before = listing(c.root);
+  const hashes = sideHashes(file);
+  const r = await startServer(c, file);
+  assert.equal(r.code, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /資料檔是空的/);
+  const o = await openViaRepo(c, file);
+  assert.equal(o.ok, false, o.stdout);
+  assert.match(o.message, /資料檔是空的/);
+  assert.deepEqual(sideHashes(file), hashes);
+  assert.deepEqual(listing(c.root), before);
+});
+
+test('本機檔在、STORE_FILE 指到只有 1 位元組的主檔、旁邊的 -wal 帶著讀得回來的資料：開任何 SQLite 連線之前就拒絕，-wal 位元組不變', async (t) => {
+  const c = fixture(t, 'file');
+  const file = join(c.root, 'one-byte-with-wal.db');
+  const mark = 'one-byte-main-' + process.pid + '-' + Date.now();
+  exitWithoutClose(`import { DatabaseSync } from 'node:sqlite';
+    const d = new DatabaseSync(${JSON.stringify(file)});
+    d.exec('PRAGMA journal_mode = WAL'); d.exec('PRAGMA wal_autocheckpoint = 0');
+    d.exec('CREATE TABLE notes (x TEXT)'); d.prepare('INSERT INTO notes VALUES (?)').run(${JSON.stringify(mark)});`);
+  // 前提：本題的標記只在 -wal 裡，照原本的主檔讀得回來——-wal 被刪就真的少了一筆讀得回來的資料。
+  assert.ok(fs.readFileSync(file + '-wal').includes(mark), '前提：標記在 -wal 裡');
+  assert.ok(!fs.readFileSync(file).includes(mark), '前提：標記不在主檔裡');
+  const recover = fs.mkdtempSync(join(c.root, 'recover-'));
+  for (const s of ['', '-wal']) fs.copyFileSync(file + s, join(recover, 'copy.db' + s));
+  const u = pathToFileURL(join(recover, 'copy.db'));
+  u.searchParams.set('mode', 'ro');
+  const d = new DatabaseSync(u.href);
+  assert.equal(/** @type {any} */ (d.prepare('SELECT x FROM notes').get()).x, mark, '前提：照原本的主檔讀得回標記');
+  d.close();
+  fs.rmSync(recover, { recursive: true, force: true });
+  fs.truncateSync(file, 1);
+  const control = openControl(c.root, file, ['-wal', '-shm'], 'ro');
+  assert.notEqual(control.before['-wal'], null, '對照：複本旁邊有 -wal');
+  assert.equal(control.after['-wal'], null, '對照：主檔只有 1 位元組時，唯讀連線開檔一樣會刪掉旁邊的 -wal');
+  const before = listing(c.root);
+  const hashes = sideHashes(file);
+  const r = await startServer(c, file);
+  const o = await openViaRepo(c, file);
+  // 先核保存、再核拒絕理由：拿掉這道檢查時，紅在這裡才說得出是 -wal 被刪。
+  assert.deepEqual(sideHashes(file), hashes, '主檔與 -wal 位元組不變');
+  assert.deepEqual(listing(c.root), before);
+  assert.equal(r.code, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /資料檔只有 1 個位元組/);
+  assert.equal(o.ok, false, o.stdout);
+  assert.match(o.message, /資料檔只有 1 個位元組/);
+});
+
+test('本機檔在、STORE_FILE 指到帶著沒收尾 WAL 的真帳本：照常啟動、讀到只在 -wal 裡的最後一筆', async (t) => {
+  const c = fixture(t, 'file');
+  const file = join(c.root, 'ledger', 'store.db');
+  await makeLedger(t, file, 'binding-base-' + process.pid + '-' + Date.now());
+  // 再存一筆、不關庫就結束：這一筆只在 -wal 裡、還沒併回主檔（行程沒關庫就結束時留下的樣子）。
+  const mark = 'binding-wal-' + process.pid + '-' + Date.now();
+  const plain = fixture(t, null);
+  const repo = JSON.stringify(pathToFileURL(join(plain.source, 'lib/repo.js')).href);
+  exitWithoutClose(`import * as repo from ${repo};
+    const db = await repo.getDb();
+    db.history.push({ id: ${JSON.stringify(mark)}, month: '2026-02', amount: 2 });
+    await repo.saveDb(db);`, { cwd: plain.source, env: { ...plain.env, STORE_FILE: file } });
+  assert.ok(fs.readFileSync(file + '-wal').includes(mark), '前提：最後那一筆在 -wal 裡');
+  assert.ok(!fs.readFileSync(file).includes(mark), '前提：最後那一筆還沒併回主檔');
+  const r = await startServer(c, file);
+  assert.equal(r.started, true, r.stderr);
+  assert.equal(r.api?.status, 200, r.api?.body);
+  assert.ok(JSON.parse(r.api?.body || '{}').history.some((/** @type {any} */ h) => h.id === mark), r.api?.body);
+});
+
+test('本機檔在、STORE_FILE 指到表與設定列都還只在 -wal 裡的真帳本（新建後沒併回主檔就結束）：唯讀確認讀得到 -wal，照常啟動', async (t) => {
+  const c = fixture(t, 'file');
+  const file = join(c.root, 'fresh', 'store.db');
+  const mark = 'binding-fresh-' + process.pid + '-' + Date.now();
+  const plain = fixture(t, null);
+  const repo = JSON.stringify(pathToFileURL(join(plain.source, 'lib/repo.js')).href);
+  exitWithoutClose(`import * as repo from ${repo};
+    const db = await repo.getDb();
+    db.history.push({ id: ${JSON.stringify(mark)}, month: '2026-03', amount: 3 });
+    await repo.saveDb(db);`, { cwd: plain.source, env: { ...plain.env, STORE_FILE: file } });
+  // 題名關鍵字「帶著沒收尾 WAL 的真帳本」那一題的設定列已在主檔，確認時跳過 -wal 的寫法在那一題也會過；這一題的 kv 表與設定列只在 -wal 裡。
+  assert.ok(!fs.readFileSync(file).includes('CREATE TABLE kv'), '前提：kv 表還沒併回主檔');
+  assert.ok(fs.readFileSync(file + '-wal').includes('CREATE TABLE kv'), '前提：kv 表只在 -wal 裡');
+  const r = await startServer(c, file);
+  assert.equal(r.started, true, r.stderr);
+  assert.equal(r.api?.status, 200, r.api?.body);
+  assert.ok(JSON.parse(r.api?.body || '{}').history.some((/** @type {any} */ h) => h.id === mark), r.api?.body);
 });
 
 test('本機檔在、STORE_FILE 指到真的帳本：照常啟動、讀到本題剛存的那一筆', async (t) => {
