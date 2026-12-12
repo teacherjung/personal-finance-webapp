@@ -110,7 +110,7 @@
 
 - **FIN-060｜start.command 把 STORE_FILE 只帶給 npm start**。位置：start.command 讀 `.store-file.local` 那一段之後的 `export STORE_FILE`。現在驗完就匯出，缺 `node_modules` 時觸發的 `npm install`（含相依套件的安裝腳本）與開瀏覽器的子行程都會收到指向倉庫外真實資料的路徑。不影響開到哪一本帳本。完成條件：驗證仍在安裝之前、拒絕時仍不跑安裝；路徑只在 `npm start` 那一行帶進去；考題斷言安裝那次收不到 `STORE_FILE`。 來源：[#755 掃描第 2 條][r755-scan]、[對帳][r755-g3]。
 
-- **FIN-061｜資料檔讀寫權限不對時，啟動前不擋**。位置：start.command 的資料檔檢查、lib/store.js 的 `open()`。資料檔權限被設成不可讀或唯讀時，啟動器照常啟動，到第一次開資料庫才回 500（不會開成示範帳本）。完成條件：啟動前就拒絕並說明（位置只印在本機終端）；不放寬既有檢查。 來源：[#755 掃描第 3 條][r755-scan]、[對帳][r755-g3]。
+- **FIN-061｜資料檔讀寫權限不對時，啟動前不擋**。位置：start.command 的資料檔檢查、lib/store.js 的 `open()`。資料檔權限被設成不可讀或唯讀時，啟動器照常啟動，到第一次開資料庫才回 500（不會開成示範帳本）。完成條件：啟動前就拒絕並說明（位置只印在本機終端）；不放寬既有檢查。**12/12 施工**：[#770][pr770] 啟動檔在「資料檔在、不是空的」之後加一道「要能讀也要能寫」，再加一道「只有 1 位元組也不行」（[#769 掃描第 4 條][r769-scan]）；網頁開始監聽前的檢查與經櫃檯開庫加同一道權限檢查，權限拒絕的結尾不叫人換個方式啟動，改成請查看位置與權限、交給協作者檢查。只核資料檔本身，資料夾能不能寫不在這一道。考題：`test/start-store-file.test.js`（唯讀、只能寫、讀不到三種，與 1 位元組）、`test/store-binding.test.js`（同三種權限）；`startServer()` 改等 `close`（[#769 掃描第 2 條][r769-scan]）。 來源：[#755 掃描第 3 條][r755-scan]、[對帳][r755-g3]。
 
 - **FIN-062｜Grok 入盒禁帶清單與 B4 說明補 `.store-file.local`**。位置：scripts/grok-scan.js 的兩份入盒禁帶清單（正式複審快照、掃描建盒後檢查）、settings.json 的 B4 那一列（重產 PROJECT-SETTINGS.md）。這個檔已被 `.gitignore` 擋住、也有不准藏檔的考題，只有強制提交才會進盒。完成條件：兩份清單與 B4 都列入、考題釘住；Grok 恢復使用前做。 來源：[#755 掃描第 4 條][r755-scan]、[對帳][r755-g3]。
 
@@ -269,6 +269,7 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [pr766]: https://github.com/teacherjung/personal-finance-webapp/pull/766
 [pr768]: https://github.com/teacherjung/personal-finance-webapp/pull/768
 [pr769]: https://github.com/teacherjung/personal-finance-webapp/pull/769
+[pr770]: https://github.com/teacherjung/personal-finance-webapp/pull/770
 [r755-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7477189789
 [r755-g3]: https://github.com/teacherjung/personal-finance-webapp/pull/755#issuecomment-7477493318
 [r757-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/757#issuecomment-7475501379
