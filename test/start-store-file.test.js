@@ -39,10 +39,12 @@ function makeEntry(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const bin = join(dir, 'bin'); mkdirSync(bin);
   const marker = join(dir, 'npm-called');
+  const openMarker = join(dir, 'open-called');
   writeFileSync(join(bin, 'node'), `#!/bin/sh\nexec ${quote(process.execPath)} "$@"\n`, { mode: 0o700 });
-  // 假 npm 每被叫一次記一行：參數與它看到的 STORE_FILE（沒帶就記 UNSET），證明位置有沒有真的傳到啟動那一步。
-  writeFileSync(join(bin, 'npm'), `#!/bin/sh\nprintf '%s|%s\\n' "$*" "\${STORE_FILE-${UNSET}}" >> ${quote(marker)}\n`, { mode: 0o700 });
-  writeFileSync(join(bin, 'open'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+  // 假 npm 每被叫一次記一行：參數與它看到的 STORE_FILE、STORE_PATH（沒帶就記 UNSET），證明位置有沒有真的傳到啟動那一步、有沒有傳到不該收的那幾步。
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh\nprintf '%s|%s|%s\\n' "$*" "\${STORE_FILE-${UNSET}}" "\${STORE_PATH-${UNSET}}" >> ${quote(marker)}\n`, { mode: 0o700 });
+  // 假 open 也記它看到的兩個變數（FIN-060：開瀏覽器的子行程不該收到位置）。
+  writeFileSync(join(bin, 'open'), `#!/bin/sh\nprintf '%s|%s\\n' "\${STORE_FILE-${UNSET}}" "\${STORE_PATH-${UNSET}}" >> ${quote(openMarker)}\n`, { mode: 0o700 });
   const project = join(dir, 'project'); mkdirSync(project);
   writeFileSync(join(project, 'start.command'), readFileSync(join(ROOT, 'start.command')));
   symlinkSync(join(ROOT, 'scripts'), join(project, 'scripts'));
@@ -56,7 +58,10 @@ function makeEntry(t) {
     // 照被叫的順序列出每一次（第一次啟動會先 install 再 start）；args／storeFile 取最後那一次。
     const calls = called ? readFileSync(marker, 'utf8').split('\n').filter(Boolean).map((l) => l.split('|')) : [];
     const [args, storeFile] = calls.length ? calls[calls.length - 1] : [null, null];
-    return { status: r.status, out: r.stdout + r.stderr, called, calls: calls.map(([a]) => a), args, storeFile, added };
+    // seen＝每一次 npm 看到的 [參數, STORE_FILE, STORE_PATH]；opened＝開瀏覽器那一次看到的 [STORE_FILE, STORE_PATH]，沒被叫就是 null。
+    // spawnSync 要等背景的開瀏覽器那個子殼也關掉輸出才回來，所以回來時它已經跑過了。
+    const opened = existsSync(openMarker) ? readFileSync(openMarker, 'utf8').split('\n').filter(Boolean).map((l) => l.split('|')) : null;
+    return { status: r.status, out: r.stdout + r.stderr, called, calls: calls.map(([a]) => a), args, storeFile, seen: calls, opened, added };
   };
   return { dir, project, run };
 }
@@ -254,4 +259,22 @@ test('第一次啟動（沒有 node_modules）：先安裝再啟動，位置照�
   assert.equal(r.status, 0, r.out);
   assert.deepEqual(r.calls, ['install', 'start'], '複本旁沒有 node_modules：拒絕題靠這一點證明「在安裝之前停下」');
   assert.equal(r.storeFile, data);
+  // FIN-060：位置只帶給啟動那一步；安裝（含相依套件的安裝腳本）與開瀏覽器都收不到，啟動檔自己的 STORE_PATH 也不外傳。
+  assert.deepEqual(r.seen, [['install', UNSET, UNSET], ['start', data, UNSET]]);
+  assert.deepEqual(r.opened, [[UNSET, UNSET]], '開瀏覽器那個子行程要真的被叫到，而且收不到位置');
+});
+
+test('呼叫端帶著 STORE_FILE 與同名的 STORE_PATH：有本機檔時只有啟動那一步收到檔裡的位置；沒有本機檔時 STORE_PATH 不會被當成位置', skipWin, (t) => {
+  const bound = makeEntry(t);
+  const data = makeDataFile(bound.dir);
+  writeFileSync(join(bound.project, '.store-file.local'), data + '\n');
+  const caller = { STORE_FILE: join(bound.dir, 'caller-file.db'), STORE_PATH: join(bound.dir, 'caller-path.db') };
+  const r = bound.run(caller);
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(r.seen, [['install', UNSET, UNSET], ['start', data, UNSET]]);
+  assert.deepEqual(r.opened, [[UNSET, UNSET]]);
+  const unbound = makeEntry(t);
+  const u = unbound.run({ STORE_PATH: join(unbound.dir, 'caller-path.db') });
+  assert.equal(u.status, 0, u.out);
+  assert.deepEqual(u.seen, [['install', UNSET, UNSET], ['start', UNSET, UNSET]]);
 });
