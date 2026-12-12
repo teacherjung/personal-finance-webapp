@@ -361,6 +361,42 @@ test('本機檔在、STORE_FILE 指到空檔、旁邊卻有帶內容的 -wal：�
   assert.deepEqual(listing(c.root), before);
 });
 
+test('本機檔在、STORE_FILE 指到只有 1 位元組的主檔、旁邊的 -wal 帶著讀得回來的資料：開任何 SQLite 連線之前就拒絕，-wal 位元組不變', async (t) => {
+  const c = fixture(t, 'file');
+  const file = join(c.root, 'one-byte-with-wal.db');
+  const mark = 'one-byte-main-' + process.pid + '-' + Date.now();
+  exitWithoutClose(`import { DatabaseSync } from 'node:sqlite';
+    const d = new DatabaseSync(${JSON.stringify(file)});
+    d.exec('PRAGMA journal_mode = WAL'); d.exec('PRAGMA wal_autocheckpoint = 0');
+    d.exec('CREATE TABLE notes (x TEXT)'); d.prepare('INSERT INTO notes VALUES (?)').run(${JSON.stringify(mark)});`);
+  // 前提：本題的標記只在 -wal 裡，照原本的主檔讀得回來——-wal 被刪就真的少了一筆讀得回來的資料。
+  assert.ok(fs.readFileSync(file + '-wal').includes(mark), '前提：標記在 -wal 裡');
+  assert.ok(!fs.readFileSync(file).includes(mark), '前提：標記不在主檔裡');
+  const recover = fs.mkdtempSync(join(c.root, 'recover-'));
+  for (const s of ['', '-wal']) fs.copyFileSync(file + s, join(recover, 'copy.db' + s));
+  const u = pathToFileURL(join(recover, 'copy.db'));
+  u.searchParams.set('mode', 'ro');
+  const d = new DatabaseSync(u.href);
+  assert.equal(/** @type {any} */ (d.prepare('SELECT x FROM notes').get()).x, mark, '前提：照原本的主檔讀得回標記');
+  d.close();
+  fs.rmSync(recover, { recursive: true, force: true });
+  fs.truncateSync(file, 1);
+  const control = openControl(c.root, file, ['-wal', '-shm'], 'ro');
+  assert.notEqual(control.before['-wal'], null, '對照：複本旁邊有 -wal');
+  assert.equal(control.after['-wal'], null, '對照：主檔只有 1 位元組時，唯讀連線開檔一樣會刪掉旁邊的 -wal');
+  const before = listing(c.root);
+  const hashes = sideHashes(file);
+  const r = await startServer(c, file);
+  const o = await openViaRepo(c, file);
+  // 先核保存、再核拒絕理由：拿掉這道檢查時，紅在這裡才說得出是 -wal 被刪。
+  assert.deepEqual(sideHashes(file), hashes, '主檔與 -wal 位元組不變');
+  assert.deepEqual(listing(c.root), before);
+  assert.equal(r.code, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /資料檔只有 1 個位元組/);
+  assert.equal(o.ok, false, o.stdout);
+  assert.match(o.message, /資料檔只有 1 個位元組/);
+});
+
 test('本機檔在、STORE_FILE 指到帶著沒收尾 WAL 的真帳本：照常啟動、讀到只在 -wal 裡的最後一筆', async (t) => {
   const c = fixture(t, 'file');
   const file = join(c.root, 'ledger', 'store.db');
