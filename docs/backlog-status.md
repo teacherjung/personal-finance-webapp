@@ -172,9 +172,13 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 - **FIN-087｜呼叫端匯出的 `SHELLOPTS` 含 `allexport` 時，`unset STORE_PATH` 擋不住位置被傳給安裝與開瀏覽器**。位置：start.command 開頭的 `unset STORE_PATH`。bash 啟動時照環境裡的 `SHELLOPTS` 打開 `allexport`，之後每一次賦值都自動匯出，先 `unset` 也沒用（12/13 本機 bash 3.2 實測：環境帶 `SHELLOPTS=allexport` 時 `unset X; X=1` 之後子行程看得到 `X`，不帶時看不到）；讀進來的本機檔位置就會傳給 `npm install` 與開瀏覽器。要呼叫端自己把 `SHELLOPTS` 匯出、而且含 `allexport` 才會發生。完成條件：開頭加 `set +a`，補一題帶 `SHELLOPTS=allexport` 的行為題與突變；或決定不擋，就在註解劃界寫明呼叫端的殼層設定不在射程。值得做的時機：要從會開 `allexport` 的自動化腳本叫 start.command 時，或下次改啟動檔的環境清理時。 來源：[#771 掃描第 2 條][r771-scan]。
 - **FIN-088｜start.command 考題的兩個小縫：夾具沒清宿主環境的 `STORE_PATH`、第一次啟動的無本機檔情境沒斷言開瀏覽器**。位置：test/start-store-file.test.js 的 `makeEntry`（`run()` 只在沒指定時刪 `STORE_FILE`）、題名含「呼叫端帶著 STORE_FILE 與同名的 STORE_PATH」那一題的無本機檔那半。宿主環境帶著 `STORE_PATH` 時，沒指定它的題目會繼承到；啟動檔開頭會清掉，所以現在不影響結果，拿掉那一行做突變時紅的題數會跟著宿主環境變（12/13 實測：拿掉那一行時，宿主沒帶 `STORE_PATH` 紅 2 題、帶著紅 5 題；不拿掉時兩種都全過）。無本機檔那半只斷言 npm 看到的，沒斷言 `u.opened`（日常啟動那一題有斷言）。完成條件：`run()` 沒指定時也刪 `STORE_PATH`；那半補 `u.opened` 斷言。值得做的時機：下次改這支考題檔時。 來源：[#771 掃描第 3 條][r771-scan]。
 
-## 12/13 整批同步新增（1）
+## 12/13 整批同步新增（3）
 
 - **FIN-089｜Grok 掃描收尾時探到 `EPERM` 的判法，理財自己那一份跟套件不同**。位置：scripts/grok-scan.js 的 `killGroupAndWait`。套件 [#152][kit152] 把 `runGrokChild` 與 `runProbeCommand` 收尾時的 `EPERM` 改成「這一刻不明，在原本的收尾期限內照原本的間隔再探，探到 `ESRCH` 才算清空」（[Fable 代裁][r147-yi]）；理財自己的 `killGroupAndWait`（10/16 Sol 裁：最多重查三次、每次 50 毫秒，送 SIGKILL 回 `EPERM` 仍當場拒收）沒跟著改，兩邊判法不同。量到的是套件那兩處的殭屍暫態（12/12 量測記在套件 `BACKLOG.md`「Grok 有界子程序」那一條）；理財這一份在機器很忙時會不會因此誤拒，沒量。完成條件：判法跟套件一致，或寫明為什麼不同；改判法屬「讓檢查變鬆」，動手前照 owner-delegated 先問。值得做的時候：Grok 掃描在收尾時被判失敗、或要再用 Grok 正式掃描之前。 來源：[#772][pr772]（套件 #152 同步時登記）。
+
+- **FIN-090｜提示「相依」那一格，Grok 正式複審與 Gemini 原生掃描只核形狀**。位置：scripts/grok-review.js 的 `depsSentenceOk` 與兩處呼叫（`prepareReview`、scripts/gemini-scan-native.js 重填比對那一段）；套件 tools/review-launch.js 寫 `launch.json`、`scan.json` 的兩處（套件檔：依 RULES D5 先在協作套件改）。這一格由送審產生器開樹後照實際做的寫，兩份紀錄都沒存，所以這兩支只核它整行是不是產生器寫得出來的句子，沒核是不是這一輪產生器真的寫的那一句（[Fable 代裁][r766-deps]，屬讓檢查變鬆）。完成條件：套件把這一格存進兩份紀錄（建議一併匯出「是不是產生器寫得出來的句子」的判斷）；理財加上「提示這一格等於紀錄這一格」的比對，自己抄的句子清單換成套件的判斷；形狀判斷不拿掉（紀錄那一格沒有別的東西可以交叉核對，只比相等的話，紀錄寫什麼提示就收什麼）。值得做的時候：套件下一次動到 `describeDeps` 的句子或寫紀錄那一段時一起做；或這兩條路有一條重新變成常用的複審或掃描入口之後（重新啟用不必先等它）。 來源：[#772][pr772]（整批同步時登記）。
+
+- **FIN-091｜Grok 正式複審時，盒內提示的「相依」那一句講的是盒外的審查樹**。位置：scripts/grok-review.js 把提示換成盒內說法的那一段（`converted`）、scripts/grok-scan.js 把 node_modules 複製進盒的那一段。盒子裡的 node_modules 是入口另外從發射端那棵樹（紀錄的 `root`）複製的，不是送審產生器替審查樹備的那一份；審查樹自己就有 node_modules（「沒有複製：…沿用它」那一句）時，那一句對盒子不成立（12/13 讀程式看到的，沒實跑）。完成條件：盒內提示的那一格照盒內實際的相依寫（像路徑那幾格一樣由入口換掉），或寫明那一句講的是盒外的審查樹。值得做的時候：要再用 Grok 正式複審之前。 來源：[#772][pr772]（[Fable 代裁][r766-deps]第 3 點第二條）。
 
 ## 停線、封存或其他擁有線（17）
 
@@ -324,3 +328,4 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [kit153]: https://github.com/teacherjung/ai-collab-kit/pull/153
 [r149-ruling]: https://github.com/teacherjung/ai-collab-kit/pull/149#issuecomment-7658990429
 [r147-yi]: https://github.com/teacherjung/ai-collab-kit/pull/147#issuecomment-7665607953
+[r766-deps]: https://github.com/teacherjung/personal-finance-webapp/pull/766#issuecomment-7669882731

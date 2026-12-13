@@ -65,6 +65,36 @@ export function promptValues(template, prompt) {
   return values;
 }
 
+// 提示的「相依」那一格由送審產生器開樹後照實際做的寫（套件 #151），送審紀錄與掃描紀錄都沒存這一句，照紀錄核不了。
+// 這裡只核它整行是不是產生器寫得出來的句子，不核是不是這一輪產生器真的寫的那一句：例如把「鎖檔不同」那句換成
+// 「逐位元組相同」那句，這裡看不出來。這是讓檢查變鬆的一處（#766 Fable 代裁選 a 微調：https://github.com/teacherjung/personal-finance-webapp/pull/766#issuecomment-7669882731）；
+// 比只認開頭嚴：多行、合法開頭或整句後面再加字、版本寫錯都不收。補回「等於紀錄那一句」要先改套件（待辦 FIN-090）。
+// 句子照 tools/review-launch.js 的 describeDeps 抄；套件改了句子，這裡跟著改。test/grok-review.test.js 題名以「對照題」開頭那題
+// 拿 describeDeps 實際寫出來的句子餵這裡，同步進改過的句子就會紅；它叫不出來的那一句（〔版〕的鎖檔不是一般檔案）不在它的射程內。
+const DEPS_WARN = '\u26a0\ufe0f';
+const DEPS_SOURCES = ['發射端這棵樹', '主工作樹'];
+/** @param {unknown} value @param {'受審版本' | '要掃的版本'} version */
+export function depsSentenceOk(value, version) {
+  if (typeof value !== 'string') return false;
+  const fixed = [
+    `沒有複製：${version}開出來的樹裡已經有 node_modules，沿用它（是不是照${version}的鎖檔裝的不驗）`,
+    '沒有複製：發射端找不到 node_modules，樹裡沒有相依',
+  ];
+  for (const where of DEPS_SOURCES) {
+    const from = `複製自${where}的 node_modules`;
+    for (const who of [version, where]) {
+      fixed.push(`${from}；${who}沒有 package-lock.json，比不了是不是同一份相依`,
+        `${from}；${who}的 package-lock.json 不是一般檔案，比不了是不是同一份相依`);
+    }
+    fixed.push(`${from}；${version}的 package-lock.json 跟${where}的逐位元組相同`,
+      `${DEPS_WARN} ${from}，${version}的 package-lock.json 跟${where}的不同：樹裡的相依是${where}裝的那一份，不是${version}鎖檔指定的版本`);
+    // 讀不到發射端鎖檔的那一句帶錯誤代碼：產生器只寫代碼（大寫英數與底線）或「原因不明」，不寫訊息（訊息帶本機路徑）
+    const unreadable = new RegExp(`^${escapeRe(`${from}；${where}的 package-lock.json 讀不到（`)}(?:[A-Z0-9_]+|原因不明)${escapeRe('），比不了是不是同一份相依')}$`, 'u');
+    if (unreadable.test(value)) return true;
+  }
+  return fixed.includes(value);
+}
+
 function credentialFree(text, phase) {
   demand(!/(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{16,}|\bsk-[A-Za-z0-9_-]{20,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/u.test(text), `${phase}疑似含憑證${PRIVACY_REPAIR}`);
 }
@@ -159,6 +189,7 @@ export function prepareReview(args, { git = reviewGit, ask = platform.ask } = {}
   const template = git(root, ['show', `${record.head}:templates/review-request.md`]) + '\n';
   const original = read(promptFile);
   const values = promptValues(template, original);
+  demand(depsSentenceOk(values.deps, '受審版本'), '送審提示的「相依」那一格不是送審產生器寫得出來的句子（重跑送審產生器；套件改了句子就更新 depsSentenceOk 的句子清單並重跑 test/grok-review.test.js）');
   const same = { project, change: String(change), reviewer: 'Grok', source: 'Grok CLI', head: record.head,
     headShort: record.head.slice(0, 7), base: record.base, round: String(record.round), reviewTree, mutationCopy };
   for (const [key, value] of Object.entries(same)) demand(values[key] === value, `提示的 ${key} 與 launch 不符`);

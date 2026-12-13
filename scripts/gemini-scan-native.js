@@ -3,6 +3,7 @@
 // 官方工具掌管備樹、時序與代貼；此入口只收本輪固定來源的原生掃描結果。
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { TextDecoder } from 'node:util';
@@ -10,7 +11,7 @@ import { gitEnv } from '../lib/git-env.js';
 import { isMainModule } from '../lib/is-main.js';
 import launcher from '../tools/review-launch.js';
 import { repoLabelFrom } from './grok-scan.js';
-import { publicReply } from './grok-review.js';
+import { depsSentenceOk, publicReply } from './grok-review.js';
 import { modelObservation, nativeSettings, reviewGit, runNative } from './gemini-review.js';
 
 const SHA = /^[a-f0-9]{40}$/u;
@@ -94,7 +95,20 @@ export function prepareScan(args, { git = reviewGit, material = scanMaterial } =
   assert.ok([record.implementer, record.reviewer].every(role => roles.includes(role)) && new Set([record.scanner, record.reviewer, record.implementer]).size === 3, '掃描角色未分離');
   const prompt = read(promptFile);
   const values = { project, change: String(change), scanner: record.scanner, implementer: record.implementer, reviewer: record.reviewer, source: record.source, head: record.head, headShort: record.head.slice(0, 7), baseBranch: registration.mainBranch, base: record.base, tier: record.tier, changeLink: `https://github.com/${project}/pull/${change}`, passCommentLink: record.passCommentLink, scanTree, fullDiff: `git diff ${record.base}...${record.head}` };
-  assert.equal(prompt, launcher.fill(read(join(tree, 'templates/scan-record.md')), values, launcher.SCAN_FILL), '掃描提示與官方紀錄不符');
+  // 「相依」那一格由送審產生器開樹後照實際做的寫，掃描紀錄沒存這一句，照紀錄重填不出來：從提示取出這一格，
+  // 只核它整行是不是產生器寫得出來的句子（depsSentenceOk；不核是不是這一輪寫的那一句，#766 Fable 代裁，待辦 FIN-090），
+  // 再代回去重填、整份提示跟重填結果比，「相依」以外的格子被改就不符（test/gemini-scan-native.test.js 題名含「其餘各格仍逐字比」那題）。
+  // 取法靠這一格在範本裡單獨一行，範本改了就先拒收。
+  const template = read(join(tree, 'templates/scan-record.md'));
+  const mark = `相依格-${randomUUID()}`;
+  const parts = launcher.fill(template, { ...values, deps: mark }, launcher.SCAN_FILL).split(mark);
+  assert.ok(parts.length === 2 && parts[1].startsWith('\n'), '掃描範本的「相依」那一格不是單獨一行：範本改了，這裡的取法要跟著改');
+  const front = parts[0];
+  assert.ok(prompt.startsWith(front), '掃描提示與官方紀錄不符');
+  const end = prompt.indexOf('\n', front.length);
+  const deps = prompt.slice(front.length, end < 0 ? prompt.length : end);
+  assert.ok(depsSentenceOk(deps, '要掃的版本'), '掃描提示的「相依」那一格不是送審產生器寫得出來的句子（重跑送審產生器；套件改了句子就更新 scripts/grok-review.js 的 depsSentenceOk 並重跑對照題）');
+  assert.equal(prompt, launcher.fill(template, { ...values, deps }, launcher.SCAN_FILL), '掃描提示與官方紀錄不符');
   for (const file of [outFile, ...['.stdout.json', '.stderr', '.receipt.json', '.evidence.json'].map(suffix => outFile + suffix), join(folder, 'scan-diff.json'), join(folder, 'scan-input.txt')]) assert.equal(existsSync(file), false, '掃描輸出已存在');
   assert.equal(existsSync(join(tree, '.gemini')), false, '掃描樹已有 Gemini 配置');
   const diff = material(tree, record.base, record.head);
