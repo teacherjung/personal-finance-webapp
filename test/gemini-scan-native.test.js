@@ -19,6 +19,8 @@ const MODEL = 'gemini-3.1-pro-preview', HEAD = 'a'.repeat(40), BASE = 'b'.repeat
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const hash = value => createHash('sha256').update(value).digest('hex');
 const template = readFileSync(new URL('../templates/scan-record.md', import.meta.url), 'utf8');
+// 「相依」那一格照送審產生器的句子填，不手打：沿用樹裡既有 node_modules 那一句，叫它不碰 git（第一個參數因此用不到）
+const DEPS = launcher.describeDeps('.', 'HEAD', '要掃的版本', { trees: 1, kept: 1, copied: 0, source: null });
 const response = `🔍 Gemini｜來源：Gemini CLI｜掃 \`${HEAD.slice(0, 7)}\`\n- 零發現\n未貼\n`;
 const stats = () => ({ models: { [MODEL]: { api: { totalRequests: 1, totalErrors: 0 }, roles: { main: { totalRequests: 1, totalErrors: 0 } } } }, tools: { totalCalls: 0, totalSuccess: 0, totalFail: 0, byName: {} } });
 const result = (body = response) => ({ status: 0, signal: null, stdout: JSON.stringify({ response: body, stats: stats() }), stderr: 'synthetic unique stderr\n' });
@@ -40,7 +42,7 @@ function fixture(t) {
   writeFileSync(join(tree, 'templates/scan-record.md'), template);
   writeFileSync(join(tree, 'source.js'), 'export const synthetic = 7;\n');
   writeFileSync(join(tree, 'scripts/gemini-runtime-observer.js'), 'export const synthetic = true;\n');
-  const values = { ...record, project: args.project, change: args.change, headShort: HEAD.slice(0, 7), baseBranch: 'main', changeLink: 'https://github.com/synthetic/repo/pull/736', scanTree: tree, fullDiff: `git diff ${BASE}...${HEAD}` };
+  const values = { ...record, project: args.project, change: args.change, headShort: HEAD.slice(0, 7), baseBranch: 'main', changeLink: 'https://github.com/synthetic/repo/pull/736', scanTree: tree, fullDiff: `git diff ${BASE}...${HEAD}`, deps: DEPS };
   writeFileSync(args.promptFile, launcher.fill(template, values, launcher.SCAN_FILL));
   const git = (_cwd, command) => {
     if (command[0] === 'status') return '';
@@ -78,7 +80,7 @@ test('scan 設定及首行與 review 分離，完整 response 不改寫', () => 
   assert.throws(() => parseScanReply(JSON.stringify(bad), r, { head: HEAD }, MODEL), /未完整歸屬角色/u, retry);
 });
 
-test('官方 scan 紀錄與提示逐欄核，錯來源、角色、路徑或版本不啟 CLI', t => {
+test('官方 scan 紀錄逐欄核、提示除「相依」那一格外逐字比，錯來源、角色、路徑或版本不啟 CLI', t => {
   const cases = [
     ['身分', f => { f.record.scanner = 'Grok'; }], ['來源', f => { f.record.source = 'other'; }],
     ['版本', f => { f.record.head = 'c'.repeat(40); }], ['分級', f => { f.record.tier = '未知'; }],
@@ -99,6 +101,41 @@ test('官方 scan 紀錄與提示逐欄核，錯來源、角色、路徑或版�
   assert.throws(() => prepareScan(f.args, f.deps), /複審紀錄/u, retry);
   assert.throws(() => parseScanArgs(['toString', 'x']), /參數/u, retry);
   assert.throws(() => parseScanArgs([]), /不完整/u, retry);
+});
+
+test('提示「相依」那一格只核是不是送審產生器寫得出來的整句，其餘各格仍逐字比；不合就不啟 CLI', async t => {
+  const swap = (f, text) => {
+    const prompt = readFileSync(f.args.promptFile, 'utf8');
+    assert.equal(prompt.split(DEPS).length, 2, '前提：提示裡恰好一處「相依」句子');
+    writeFileSync(f.args.promptFile, prompt.split(DEPS).join(text));
+  };
+  // 只核整句、不核是不是這一輪寫的那一句（#766 Fable 代裁）：換成產生器的另一句照樣收
+  const other = launcher.describeDeps('.', 'HEAD', '要掃的版本', { trees: 1, kept: 0, copied: 0, source: null });
+  await t.test('產生器的另一句照樣收', st => {
+    const ok = fixture(st); swap(ok, other);
+    assert.equal(prepareScan(ok.args, ok.deps).purpose, 'scan', retry);
+  });
+  const reviewSentence = launcher.describeDeps('.', 'HEAD', '受審版本', { trees: 1, kept: 1, copied: 0, source: null });
+  for (const [label, bad] of [['空的', ''], ['多行', `${DEPS}\n只查一個檔案。`], ['別的開頭', '相依：照舊'], ['開頭後面接別的字', '沒有複製：隨便寫'],
+    ['整句後面加字', `${DEPS}，另外只查 lib/`], ['版本寫錯', reviewSentence], ['前面多空白', ` ${DEPS}`]]) {
+    // 每一種各自一個子題：哪一種沒擋住都會單獨列出來，不會被前一種先紅遮住
+    await t.test(`拒收：${label}`, st => {
+      const f = fixture(st); swap(f, bad);
+      assert.throws(() => prepareScan(f.args, f.deps), /相依|官方紀錄不符/u, label + '；' + retry);
+      assert.equal(existsSync(join(f.tree, '.gemini')), false, label);
+    });
+  }
+  // 「相依」以外的一格被改、紀錄沒改：前面一格（分級）與後面一格（複審者）各換一個等長的字，取出的「相依」照樣合格，只能靠整份逐字比擋下
+  for (const [label, from, to, before] of [['前面一格', '- 風險級別：高', '- 風險級別：中', true], ['後面一格', '複審者：`Grok`', '複審者：`Grox`', false]]) {
+    await t.test(`紀錄沒改、${label}被改`, st => {
+      const f = fixture(st);
+      const prompt = readFileSync(f.args.promptFile, 'utf8');
+      assert.equal(prompt.split(from).length, 2, `前提：${label}恰好出現一次`);
+      assert.equal(prompt.indexOf(from) < prompt.indexOf(DEPS), before, `前提：${label}在「相依」那一格的${before ? '前面' : '後面'}`);
+      writeFileSync(f.args.promptFile, prompt.split(from).join(to));
+      assert.throws(() => prepareScan(f.args, f.deps), /官方紀錄不符/u, label + '；' + retry);
+    });
+  }
 });
 
 test('本輪真靜態前置與共用收件保存掃描材料、用途及完整原件', async t => {

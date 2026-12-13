@@ -12,6 +12,8 @@
 //     (1) 退 1、stdout 與輸出檔皆空、且 stderr 與真 Node 入口缺檔簽章逐字相同的程序（偽造或逐字轉送）分不出來；
 //     (2) 被掃描的非純數字自由欄位只擋已列入 RECOGNIZED_PROBE_FAILURE_RULES 的字樣；
 //     (3) 目標路徑文字不參與真失敗規則掃描，只驗位置位於封存樹根內與磁碟不存在。
+//   ⑧收尾時 kill 回 EPERM 只算這一刻不明（runProbeCommand；套件 #147 的 Fable 代裁）：期限內再探到 ESRCH 才收、到期限仍 EPERM 拒收、
+//     EPERM 以外的錯誤不等滿期限就拒收、送訊號回 EPERM 不當場記失敗；探到 EPERM 的那一組不送訊號，同時另一組活著的照送。
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -20,7 +22,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { gitEnv } = require('../tools/git-env.js');
-const { run, parseArgs, checkOpenChanges, checkSeats, probeSeats, summarizeProbeFailure, extractCommandSpec, detectMissingScratchTreeModule, defaultWhich } = require('../tools/preflight.js');
+const { collectSeats, run, parseArgs, checkOpenChanges, checkSeats, probeSeats, runProbeCommand, summarizeProbeFailure, extractCommandSpec, detectMissingScratchTreeModule, defaultWhich } = require('../tools/preflight.js');
 const { runInCopy, unfilled } = require('./helpers/kit-copy.js');
 
 test('① parseArgs 與 extractCommandSpec：合法參數與壞參數分類', async () => {
@@ -263,6 +265,25 @@ test('③ checkSeats 與 defaultWhich：AI 座位體檢、保留明確路徑、�
     assert.equal(splitRoleRes.seats[0].authReady, false);
     assert.equal(splitRoleRes.seats[0].ok, false);
 
+    // 掃描指令寫在這一列自己的 scanCommand、預設掃描者是別人或停掃時，也要驗盒外憑證檔（理財 FIN-063：只看各列的複審指令會漏掉這一份）
+    for (const scanner of [{ participant: 'Claude', tool: 'Claude CLI', source: 'Claude CLI', strongest: 'opus', maxEffort: 'max', command: 'claude -p' }, { tool: '無' }]) {
+      const ownScanRes = checkSeats({
+        defaultDivision: { implementer: 'Gemini', reviewer: 'Grok' },
+        reviewers: [
+          { participant: 'Grok', source: 'Grok CLI', strongest: 'grok-4.7', maxEffort: 'xhigh', command: 'grok -p', scanCommand: 'node tools/review-launch.js --grok-exec --mode scan' },
+        ],
+        scanner,
+      }, {
+        which: (b) => defaultWhich(b, { env: { PATH: binDir }, homedir: tmp }),
+        homedir: tmp,
+        authFile: path.join(tmp, 'missing-auth.json'),
+      });
+      const ownScanSeat = ownScanRes.seats.find((s) => s.participant === 'Grok');
+      assert.equal(ownScanSeat.usesGrokExec, true, `這一列自己的掃描指令走 --grok-exec 時必須驗憑證檔（掃描者：${scanner.participant || '停掃'}）`);
+      assert.equal(ownScanSeat.authReady, false);
+      assert.equal(ownScanSeat.ok, false);
+    }
+
     // 符號連結的 auth.json 不算一般檔案
     const linkAuth = path.join(tmp, 'link-auth.json');
     fs.symlinkSync(authFile, linkAuth);
@@ -275,6 +296,46 @@ test('③ checkSeats 與 defaultWhich：AI 座位體檢、保留明確路徑、�
     assert.equal(grokSeat.ok, false);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('③-2 collectSeats：各列自己的 scanCommand 也收進體檢與點火（理財 FIN-063），跟預設掃描者那一份相同時只點火一次；識別值帶頭尾空白或大小寫不同照樣是同一個座位', () => {
+  const grokScan = 'node tools/review-launch.js --grok-exec --mode scan --cwd {scanTree} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} --out {outFile}';
+  const grok = { participant: 'Grok', source: 'Grok CLI', strongest: 'grok-4.7', maxEffort: 'xhigh', command: 'node {reviewTree}/scripts/grok-review.js --model {model} --effort {effort}', scanCommand: grokScan };
+  const claude = { participant: 'Claude', source: 'Claude CLI', strongest: 'opus', maxEffort: 'max', command: 'cd {reviewTree} && claude -p x --model {model} --effort {effort}' };
+  const claudeScanner = { participant: 'Claude', tool: 'Claude CLI', source: 'Claude CLI', strongest: 'opus', maxEffort: 'max', command: 'cd {scanTree} && claude -p x --model {model} --effort {effort}' };
+  const grokScanner = { participant: 'Grok', tool: 'Grok CLI', source: 'Grok CLI', strongest: 'grok-4.7', maxEffort: 'xhigh', command: grokScan };
+  const specsOf = (scanner) => collectSeats({ reviewers: [grok, claude], scanner }).get('Grok').probeSpecs.map((p) => [p.mode, p.command, p.model]);
+  // 預設掃描者是別人、或停掃：這一列自己的掃描指令照樣收進來
+  for (const scanner of [claudeScanner, { tool: '無' }]) {
+    assert.deepEqual(specsOf(scanner), [['review', grok.command, 'grok-4.7'], ['scan', grokScan, 'grok-4.7']], `掃描者：${scanner.participant || '停掃'}`);
+    assert.deepEqual(collectSeats({ reviewers: [grok, claude], scanner }).get('Grok').commands, [grok.command, grokScan]);
+  }
+  // 沒填 scanCommand 的列只有複審那一份
+  assert.deepEqual(collectSeats({ reviewers: [claude], scanner: { tool: '無' } }).get('Claude').probeSpecs.map((p) => p.mode), ['review']);
+  // 預設掃描者就是這一列、兩份同指令同模型同推理：點火只跑一次掃描
+  assert.deepEqual(specsOf(grokScanner), [['review', grok.command, 'grok-4.7'], ['scan', grokScan, 'grok-4.7']]);
+  // 兩份不一樣（scanner 那一份換了模型）：兩份都點火
+  assert.deepEqual(specsOf({ ...grokScanner, strongest: 'grok-4.8' }), [['review', grok.command, 'grok-4.7'], ['scan', grokScan, 'grok-4.7'], ['scan', grokScan, 'grok-4.8']]);
+  // 只差推理、或只差來源字串，也是兩份都點火：來源字串會進點火提示與收件核驗，驗過列內那一份不代表預設那一份（套件 #149 r1 R2、R4）
+  const scanSpecsOf = (scanner) => collectSeats({ reviewers: [grok, claude], scanner }).get('Grok').probeSpecs.filter((p) => p.mode === 'scan').map((p) => [p.effort, p.source]);
+  assert.deepEqual(scanSpecsOf({ ...grokScanner, maxEffort: 'high' }), [['xhigh', 'Grok CLI'], ['high', 'Grok CLI']]);
+  assert.deepEqual(scanSpecsOf({ ...grokScanner, source: 'Grok CLI｜typo' }), [['xhigh', 'Grok CLI'], ['xhigh', 'Grok CLI｜typo']]);
+  assert.deepEqual(scanSpecsOf(grokScanner), [['xhigh', 'Grok CLI']], '指令、模型、推理、來源字串都相同：只點火一次');
+  // 識別值帶頭尾空白或大小寫不同：掃描解析器認得是同一位，座位也只有一個、key 是登記的識別值（套件 #149 掃描第 2 條）
+  const participants = [{ id: 'Grok' }, { id: 'Claude' }];
+  for (const [label, reviewers, scanner, withParticipants] of [
+    ['預設掃描者帶頭尾空白', [grok, claude], { ...grokScanner, participant: ' Grok ' }, true],
+    ['預設掃描者大小寫不同', [grok, claude], { ...grokScanner, participant: 'grok' }, true],
+    ['那一列帶頭尾空白', [{ ...grok, participant: ' Grok ' }, claude], grokScanner, true],
+    // 設定裡沒有參與者名單（認不得任何識別值）：退回去頭尾空白之後比
+    ['沒有參與者名單、預設掃描者帶頭尾空白', [grok, claude], { ...grokScanner, participant: ' Grok ' }, false],
+  ]) {
+    const seats = collectSeats(withParticipants ? { participants, reviewers, scanner } : { reviewers, scanner });
+    assert.deepEqual([...seats.keys()], ['Grok', 'Claude'], label);
+    assert.equal(seats.get('Grok').participant, 'Grok', label);
+    assert.deepEqual(seats.get('Grok').roles, ['複審候選', '掃描候選', '掃描者'], label);
+    assert.deepEqual(seats.get('Grok').probeSpecs.map((p) => p.mode), ['review', 'scan'], `${label}：兩份掃描指令相同，只點火一次`);
   }
 });
 
@@ -595,9 +656,32 @@ process.exit(1);
     assert.equal(realOrderProbe.probes[0].ok, true);
     assert.equal(fs.readFileSync(markerPath, 'utf8'), 'front', 'probeSeats 實際執行的必須與 checkSeats 同一支前置 CLI');
 
+    // 機器很忙時，合成程式可能來不及在逾時前啟動，子題就造不出要考的情境、紅在跟產品無關的地方。
+    // 所以開跑前量一次「起一個 node 再結束」要多久，時間窗取原值與它的 9 倍較大者（啟動不到原值九分之一時就是原值）；套件 #147 的代裁允許時間窗依當場量到的啟動時間決定。
+    // (e) 自己量一次；(f)(f-2)(f-3) 共用同一組合成程式（壽命與忙碌時間在 (f) 寫檔時就定了），三題共用同一次量到的值：
+    // 各量各的話，後面的子題量到的時間窗可能長過外層的壽命（外層忙完之後，替內層設的 7000 毫秒期限一到就收掉內層、自己結束），(f-3) 就造不出要考的情境（套件 #148 掃描第 1 條，實測過）。
+    // 共用之後 (f-3) 的時間窗不超過 (f) 的，外層忙到 (f) 的時間窗加 900 毫秒才停，忙的時候它自己的計時器也跑不動，所以內層在逾時前就緒時，(f-3) 逾時那一刻外層還在。
+    // 9 倍：(f)(f-3) 的巢狀啟動鏈（殼層→外層 node 載入 review-launch.js→內層 node 寫就緒檔）約是單一 node 的 3 倍（12/13 本機閒時量：鏈 p50 159、單一 node 56 毫秒），再留 3 倍。上限 30 秒。
+    // 各子題先斷言前提（就緒 PID、逾時或取消那一刻該有的狀態；(f-3) 另核走的是逾時那條路），再斷言產品行為：啟動仍趕不上時先紅在前提那幾句。
+    const measureStartupMs = () => {
+      const startedAt = Date.now();
+      spawnSync(process.execPath, ['-e', ''], { stdio: 'ignore' });
+      return Date.now() - startedAt;
+    };
+    const scaledTimeoutMs = (baseMs, startupMs = measureStartupMs()) => Math.min(30000, Math.max(baseMs, 9 * startupMs));
+    // 給產品的 kill：訊號照樣交給 process.kill，只在第一次送 SIGTERM（逾時那一刻）與第一次送 SIGKILL（寬限結束）時，記下 onTerm／onKill 看到的狀態給前提斷言用。
+    // 前提只在看到的狀態跟情境矛盾時紅；產品根本沒送那個訊號時不判，交給後面的產品斷言。
+    const watchingKill = (seen, { onTerm, onKill }) => (targetPid, sig) => {
+      if (sig === 'SIGTERM' && !('term' in seen)) seen.term = onTerm();
+      if (sig === 'SIGKILL' && onKill && !('kill' in seen)) seen.kill = onKill();
+      return process.kill(targetPid, sig);
+    };
+
     // (e) N1：點火逾時必須一併終止 /bin/sh 底下的子程序群組（含忽略 SIGTERM 的子程序），回傳「執行逾時」時已終止且不再寫入標記
+    const eTimeoutMs = scaledTimeoutMs(800);
     const timeoutMarker = path.join(tmp, 'late-write-after-timeout.txt');
     const timeoutPidFile = path.join(tmp, 'timeout-child.pid');
+    // 活到逾時加 800 毫秒（逾時取原值 800 時就是 1600）：逾時與寬限期間它都還活著、忽略 SIGTERM，要靠 SIGKILL 收掉。
     fs.writeFileSync(
       frontCli,
       `#!/usr/bin/env node
@@ -607,30 +691,36 @@ process.on('SIGTERM', () => {});
 setTimeout(() => {
   fs.writeFileSync(${JSON.stringify(timeoutMarker)}, 'escaped');
   process.exit(0);
-}, 1600);
+}, ${eTimeoutMs + 800});
 `,
       { mode: 0o755 },
     );
+    const eSeen = {};
     const timeoutProbe = await probeSeats(singleCodexSettings, {
       seatFilter: 'Codex',
       env: customEnv,
       homedir: tmp,
-      timeoutMs: 800,
+      timeoutMs: eTimeoutMs,
       graceMs: 80,
+      kill: watchingKill(eSeen, { onTerm: () => fs.existsSync(timeoutPidFile) }),
     });
     assert.equal(fs.existsSync(timeoutPidFile), true, '逾時測試的合成 CLI 應已啟動並寫出就緒 PID');
     const timeoutChildPid = Number(fs.readFileSync(timeoutPidFile, 'utf8'));
     let timeoutChildAlive = false;
     try { process.kill(timeoutChildPid, 0); timeoutChildAlive = true; } catch { /* expected ESRCH */ }
+    assert.notEqual(eSeen.term, false, '前提：送出 SIGTERM 那一刻，合成 CLI 已寫出就緒 PID（不成立＝它在那之前還沒啟動：機器太忙，或 SIGTERM 送得比逾時早）');
     assert.equal(timeoutChildAlive, false, 'probeSeats 回傳時忽略 SIGTERM 的逾時子程序必須已被 SIGKILL 終止');
     assert.equal(timeoutProbe.probes[0].ok, false);
     assert.equal(timeoutProbe.probes[0].reason, '執行逾時');
     await new Promise((r) => setTimeout(r, 900));
     assert.equal(fs.existsSync(timeoutMarker), false, '逾時收尾後子程序群組必須已被終止，不得在函式回傳後繼續寫檔');
 
-    // (f) N1（續）：巢狀 runGrokChild（忽略 SIGTERM 的內層 detached 程序群組，且外層監督程序同步忙碌 1800ms 暫時無法回應 SIGTERM）於逾時或取消收尾時必須一併終止內層群組；若無法確認內層清空則標記未完成收尾、保留暫存樹並停止下一座位
+    // (f) N1（續）：巢狀 runGrokChild（忽略 SIGTERM 的內層 detached 程序群組，且外層監督程序同步忙碌到逾時加寬限之後（原值時 1800ms）、暫時無法回應 SIGTERM）於逾時或取消收尾時必須一併終止內層群組；若無法確認內層清空則標記未完成收尾、保留暫存樹並停止下一座位
+    const nestedStartupMs = measureStartupMs();
+    const fTimeoutMs = scaledTimeoutMs(900, nestedStartupMs);
     const nestedTicks = path.join(tmp, 'nested-grok.ticks');
     const nestedPidFile = path.join(tmp, 'nested-grok.pid');
+    const nestedBusyFile = path.join(tmp, 'nested-grok.busy');
     const nestedSecondSeatMarker = path.join(tmp, 'nested-second-seat.txt');
     const nestedChildScript = path.join(tmp, 'nested-grok-child.cjs');
     const nestedWrapperScript = path.join(tmp, 'nested-grok-wrapper.cjs');
@@ -648,7 +738,7 @@ setTimeout(() => {
         `fs.writeFileSync(${JSON.stringify(nestedPidFile)}, String(process.pid));`,
         "process.on('SIGTERM', () => {});",
         `setInterval(() => fs.appendFileSync(${JSON.stringify(nestedTicks)}, Date.now() + '\\n'), 30);`,
-        'setTimeout(() => process.exit(0), 8000);',
+        `setTimeout(() => process.exit(0), ${fTimeoutMs + 7100});`,
       ].join('\n'),
     );
     fs.writeFileSync(
@@ -660,7 +750,8 @@ setTimeout(() => {
         'const waitPid = setInterval(() => {',
         `  if (fs.existsSync(${JSON.stringify(nestedPidFile)})) {`,
         '    clearInterval(waitPid);',
-        '    const busyUntil = Date.now() + 1800;',
+        `    const busyUntil = Date.now() + ${fTimeoutMs + 900};`,
+        `    fs.writeFileSync(${JSON.stringify(nestedBusyFile)}, String(busyUntil));`,
         '    while (Date.now() < busyUntil) {}',
         '  }',
         '}, 10);',
@@ -672,12 +763,16 @@ setTimeout(() => {
       { mode: 0o755 },
     );
     const countLines = (p) => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8').trim().split('\n').filter(Boolean).length : 0);
+    // 外層看到內層就緒檔就開始同步忙碌，忙到「逾時加 900 毫秒」之後：內層夠早就緒時，忙碌蓋過逾時加寬限（120 毫秒）；有沒有蓋到由下面的前提斷言核對。
+    const busyNow = () => fs.existsSync(nestedBusyFile) && Date.now() < Number(fs.readFileSync(nestedBusyFile, 'utf8'));
+    const fSeen = {};
     const nestedTimeoutProbe = await probeSeats(singleCodexSettings, {
       seatFilter: 'Codex',
       env: customEnv,
       homedir: tmp,
-      timeoutMs: 900,
+      timeoutMs: fTimeoutMs,
       graceMs: 120,
+      kill: watchingKill(fSeen, { onTerm: busyNow, onKill: busyNow }),
     });
     const ticksAtReturn = countLines(nestedTicks);
     const nestedPid = fs.existsSync(nestedPidFile) ? Number(fs.readFileSync(nestedPidFile, 'utf8')) : null;
@@ -689,13 +784,15 @@ setTimeout(() => {
       try { process.kill(nestedPid, 0); nestedStillAlive = true; } catch { /* expected ESRCH */ }
       try { process.kill(-nestedPid, 'SIGKILL'); } catch { /* cleanup if needed */ }
     }
+    assert.ok(fSeen.term !== false && fSeen.kill !== false, `前提：送出 SIGTERM 與第一次送出 SIGKILL 那兩刻，外層監督程序都在同步忙碌（term 是 false＝內層在 SIGTERM 前還沒就緒，多半是機器太忙；kill 是 false＝SIGKILL 送得比忙碌結束晚）：${JSON.stringify(fSeen)}`);
     assert.equal(nestedTimeoutProbe.probes[0].ok, false);
     assert.equal(nestedTimeoutProbe.probes[0].reason, '執行逾時');
     assert.equal(nestedStillAlive, false, '外層監督程序同步忙碌遭 SIGKILL 時，巢狀 runGrokChild 內層程序在 probeSeats 回傳時亦必須已終止');
     assert.equal(ticksAfterWait, ticksAtReturn, 'probeSeats 回傳後巢狀內層程序不得再新增任何標記');
 
-    // (f-2) 外層監督程序同步忙碌 1800ms 期間收到 SIGINT 取消：必須回 130、終止內層群組、停止第二座位
+    // (f-2) 外層監督程序同步忙碌期間（原值時 1800ms）收到 SIGINT 取消：必須回 130、終止內層群組、停止第二座位
     try { fs.unlinkSync(nestedPidFile); } catch { /* ignore */ }
+    try { fs.unlinkSync(nestedBusyFile); } catch { /* ignore */ }
     try { fs.unlinkSync(nestedTicks); } catch { /* ignore */ }
     try { fs.unlinkSync(nestedSecondSeatMarker); } catch { /* ignore */ }
     const twoSeatNestedSettings = {
@@ -704,19 +801,27 @@ setTimeout(() => {
     };
     const prevNestedExitCode = process.exitCode;
     let nestedCancelRes;
+    let busyAtCancel = false;
+    // 等內層就緒的上限跟著放大；逾時比它多 5000 毫秒（等待取原值 3000 時就是 8000），讓取消先到。
+    const f2WaitMs = scaledTimeoutMs(3000, nestedStartupMs);
     try {
       const nestedCancelPromise = probeSeats(twoSeatNestedSettings, {
         seatFilter: '*',
         env: customEnv,
         homedir: tmp,
-        timeoutMs: 8000,
+        timeoutMs: f2WaitMs + 5000,
         graceMs: 120,
       });
-      for (let i = 0; i < 200 && !fs.existsSync(nestedPidFile); i += 1) {
+      const f2WaitUntil = Date.now() + f2WaitMs;
+      while (Date.now() < f2WaitUntil && !fs.existsSync(nestedPidFile)) {
         await new Promise((r) => setTimeout(r, 15));
       }
       assert.equal(fs.existsSync(nestedPidFile), true, '巢狀取消測試的內層程序應已寫出就緒 PID');
-      await new Promise((r) => setTimeout(r, 30));
+      // 取消要在外層同步忙碌期間送到：外層看到內層就緒檔才開始忙、寫出忙碌檔，等到它（上限同上）再送；送出那一刻有沒有在忙，回傳後由前提斷言核對。
+      while (Date.now() < f2WaitUntil && !busyNow()) {
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      busyAtCancel = busyNow();
       process.emit('SIGINT', 'SIGINT');
       nestedCancelRes = await nestedCancelPromise;
     } finally {
@@ -729,27 +834,34 @@ setTimeout(() => {
     try { process.kill(-cancelNestedPid, 'SIGKILL'); } catch { /* cleanup if needed */ }
     await new Promise((r) => setTimeout(r, 250));
     const cancelTicksAfterWait = countLines(nestedTicks);
+    assert.equal(busyAtCancel, true, '前提：送出取消那一刻外層監督程序在同步忙碌（不成立＝等待上限內外層還沒開始忙，多半是機器太忙）');
     assert.equal(nestedCancelRes.code, 130);
     assert.equal(nestedCancelRes.cancelled, true);
     assert.equal(nestedCancelRes.probes.length, 1, '取消後不得啟動第二座位');
     assert.equal(fs.existsSync(nestedSecondSeatMarker), false, '取消後第二座位不得被執行');
+    // 先核產品自己的回報：下一句紅的時候分得出是產品回報收尾沒確認清空，還是回報清空了、行程卻還在（套件 #147 的 Fable 代裁）
+    assert.match(nestedCancelRes.probes[0].reason, /^執行已取消/u, '前提：(f-2) 那一次點火的原因是取消');
+    assert.doesNotMatch(nestedCancelRes.probes[0].reason, /子程序群組未完成收尾/u, '產品自己回報取消那一次收尾沒確認清空（不是行程還在、卻回報清空）');
     assert.equal(cancelNestedAlive, false, '外層監督程序忙碌期間取消回傳時，內層 runGrokChild 程序必須已終止');
     assert.equal(cancelTicksAfterWait, cancelTicksAtReturn, '取消回傳後內層程序不得再新增標記');
 
     // (f-3) 當內層群組無法確認清空時（例如收尾期限內內層仍存活），逾時路徑必須標記 cleanupFailed、保留點火樹並停止第二座位
     try { fs.unlinkSync(nestedPidFile); } catch { /* ignore */ }
+    try { fs.unlinkSync(nestedBusyFile); } catch { /* ignore */ }
     try { fs.unlinkSync(nestedTicks); } catch { /* ignore */ }
     try { fs.unlinkSync(nestedSecondSeatMarker); } catch { /* ignore */ }
+    const f3TimeoutMs = scaledTimeoutMs(700, nestedStartupMs);
+    let innerSeenRegistered = false;
     const unconfirmedNestedRes = await probeSeats(twoSeatNestedSettings, {
       seatFilter: '*',
       env: customEnv,
       homedir: tmp,
-      timeoutMs: 700,
+      timeoutMs: f3TimeoutMs,
       graceMs: 40,
       cleanupMs: 120,
       kill: (targetPid, sig) => {
         const innerP = fs.existsSync(nestedPidFile) ? Number(fs.readFileSync(nestedPidFile, 'utf8')) : 0;
-        if (innerP > 1 && targetPid === -innerP && sig === 0) return true;
+        if (innerP > 1 && targetPid === -innerP && sig === 0) { innerSeenRegistered = true; return true; }
         return process.kill(targetPid, sig);
       },
     });
@@ -758,6 +870,10 @@ setTimeout(() => {
       try { process.kill(-unconfirmedInnerPid, 'SIGKILL'); } catch { /* cleanup */ }
     }
     try {
+      // 前提先斷言：內層沒在收尾探群組前寫出就緒 PID 時，假 kill 沒機會回報它還在，這個子題造不出「無法確認清空」，下面那句會紅成 undefined（12/11 理財推送紅過同一句）。
+      assert.equal(innerSeenRegistered, true, '前提：收尾探內層群組時內層已寫出就緒 PID、假 kill 才回報得了它還在（不成立＝內層在逾時前還沒啟動，多半是機器太忙；或收尾沒去探登記的內層群組）');
+      // 另一條路（外層在逾時前自己結束、收尾探到內層還在）的原因字串也含「子程序群組未完成收尾」、cleanupFailed 也是 true，後面幾句分不出來，所以先核路徑（套件 #148 掃描第 1 條）。
+      assert.match(unconfirmedNestedRes.probes[0].reason, /^執行逾時/u, '前提：(f-3) 走的是逾時那條路（不成立＝外層在逾時前就自己結束了，這一題造不出「逾時收尾時內層群組無法確認清空」）');
       assert.equal(unconfirmedNestedRes.cleanupFailed, true, '內層群組無法確認清空時頂層結果應標記 cleanupFailed');
       assert.equal(unconfirmedNestedRes.probes.length, 1, '內層群組無法確認清空時必須立即停止第二座位');
       assert.equal(unconfirmedNestedRes.probes[0].cleanupFailed, true);
@@ -1140,6 +1256,8 @@ setTimeout(() => {
     const pipeHolderPid = Number(fs.readFileSync(pipeHolderPidFile, 'utf8'));
     let pipeHolderAlive = false;
     try { process.kill(pipeHolderPid, 0); pipeHolderAlive = true; } catch { /* expected ESRCH */ }
+    // 先核產品自己的回報（同 (f-2) 那一句的理由）
+    assert.doesNotMatch(openPipeRes.probes[0].reason, /子程序群組未完成收尾/u, `產品自己回報收尾沒確認清空（cleanupFailed＝${openPipeRes.probes[0].cleanupFailed}）`);
     assert.equal(pipeHolderAlive, false, '持有管線的後代程序於回傳時必須已終止');
     const pipeTicksBefore = countLines(pipeHolderTicks);
     await new Promise((r) => setTimeout(r, 200));
@@ -2298,19 +2416,21 @@ test('走 --agy-exec 的座位：認得隔離箱、查箱子專用登入（只�
     fs.mkdirSync(path.dirname(agyBin), { recursive: true });
     fs.writeFileSync(agyBin, '#!/bin/sh\nexit 9\n', { mode: 0o755 });
     const row = (participant) => ({ participant, strongest: 'm-strong', second: '未設定', maxEffort: 'high', autoMode: '不開', source: `${participant} CLI`, command: '未設定' });
+    const agyScan = 'node tools/review-launch.js --agy-exec --mode scan --cwd {scanTree} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} --out {outFile} --agy-version 1.2.3';
     const settings = {
       participants: [{ role: '裁示者（人）', id: 'Boss', account: 'boss' }, { role: 'AI 甲', id: 'Delta', account: 'ai' }, { role: 'AI 乙', id: 'Echo', account: 'ai' }],
       defaultDivision: { implementer: 'Boss', reviewer: 'Boss' },
       platform: { project: 'fake/repo' },
-      reviewers: [row('Delta'), row('Echo')],
-      scanner: { participant: 'Delta', tool: 'Delta CLI', source: 'Delta CLI', strongest: 'm-strong', maxEffort: 'high', command: 'node tools/review-launch.js --agy-exec --mode scan --cwd {scanTree} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} --out {outFile} --agy-version 1.2.3' },
+      // Delta：只做掃描（複審指令未設定、自己那一列帶一份跟 scanner.command 相同的掃描指令）；Echo：兩種指令都沒填
+      reviewers: [{ ...row('Delta'), scanCommand: agyScan }, row('Echo')],
+      scanner: { participant: 'Delta', tool: 'Delta CLI', source: 'Delta CLI', strongest: 'm-strong', maxEffort: 'high', command: agyScan },
     };
     const opts = { env: { PATH: '/usr/bin:/bin' }, homedir: home };
     const seat = (res, who) => res.seats.find((x) => x.participant === who);
     const missing = checkSeats(settings, opts);
     assert.equal(seat(missing, 'Delta').ok, false, '專用登入不在＝不就緒');
     assert.match(missing.lines.join('\n'), /Delta[^\n]*找不到 Antigravity 箱子專用登入/u);
-    // 不是掃描者、又沒填複審指令的那一列：照舊是漏填
+    // 兩種指令都沒填的那一列：照舊是漏填
     assert.match(missing.lines.join('\n'), /Echo[^\n]*啟動指令未填或無法解析執行檔/u);
     // 登入檔是符號連結：不算（隔離執行器也不跟隨）
     fs.mkdirSync(path.dirname(loginFile), { recursive: true });
@@ -2388,5 +2508,241 @@ test('走 --agy-exec 的座位：認得隔離箱、查箱子專用登入（只�
     }
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('只做掃描的座位不靠「現在是不是預設掃描者」認：它是預設、換成別人、兩種停掃寫法，座位都在、查的是隔離箱與專用登入、點火只跑一次掃描；停掃不多列一個叫「無」的座位（理財 FIN-076）', async () => {
+  const { AGY_BIN_REL, AGY_LOGIN_HOME_REL, AGY_TOKEN_REL } = require('../tools/review-launch.js');
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ack-preflight-scan-only-')));
+  try {
+    const agyBin = path.join(home, AGY_BIN_REL);
+    const loginFile = path.join(home, AGY_LOGIN_HOME_REL, AGY_TOKEN_REL);
+    fs.mkdirSync(path.dirname(agyBin), { recursive: true });
+    fs.writeFileSync(agyBin, '#!/bin/sh\nexit 9\n', { mode: 0o755 });
+    fs.mkdirSync(path.dirname(loginFile), { recursive: true });
+    fs.writeFileSync(loginFile, 'synthetic', { mode: 0o600 });
+    const agyScan = 'node tools/review-launch.js --agy-exec --mode scan --cwd {scanTree} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} --out {outFile} --agy-version 1.2.3';
+    const deltaScanner = { participant: 'Delta', tool: 'Delta CLI', source: 'Delta CLI', strongest: 'm-strong', maxEffort: 'high', command: agyScan };
+    const cases = {
+      它是預設掃描者: deltaScanner,
+      預設掃描者換成別人: { participant: 'Echo', tool: 'Echo CLI', source: 'Echo CLI', strongest: 'e-strong', maxEffort: 'max', command: 'echo-cli scan --model {model} --effort {effort} -C {scanTree}' },
+      '停掃（scanner.tool 填「無」）': { ...deltaScanner, tool: '無' },
+      '停掃（scanner.participant 填「無」）': { participant: '無', tool: '未設定', strongest: '未設定', maxEffort: '未設定', source: '未設定', command: '未設定' },
+    };
+    const opts = { env: { PATH: '/usr/bin:/bin' }, homedir: home };
+    for (const [name, scanner] of Object.entries(cases)) {
+      const settings = {
+        participants: [{ role: '裁示者（人）', id: 'Boss', account: 'boss' }, { role: 'AI 甲', id: 'Delta', account: 'ai' }, { role: 'AI 乙', id: 'Echo', account: 'ai' }],
+        defaultDivision: { implementer: 'Boss', reviewer: 'Boss' },
+        platform: { project: 'fake/repo' },
+        reviewers: [
+          { participant: 'Delta', strongest: 'm-strong', second: '未設定', maxEffort: 'high', autoMode: '不開', source: 'Delta CLI', command: '未設定', scanCommand: agyScan },
+          { participant: 'Echo', strongest: 'e-strong', second: '未設定', maxEffort: 'max', autoMode: '不開', source: 'Echo CLI', command: 'echo-cli run --model {model} --effort {effort} -C {reviewTree}' },
+        ],
+        scanner,
+      };
+      const res = checkSeats(settings, opts);
+      const text = res.lines.join('\n');
+      const seat = res.seats.find((x) => x.participant === 'Delta');
+      assert.ok(seat, `${name}：只做掃描的座位要在體檢清單裡`);
+      assert.equal(seat.ok, true, `${name}：${text}`);
+      assert.equal(seat.binPath, agyBin, `${name}：查的是隔離執行器會起的那一支 agy`);
+      assert.match(text, /Delta[^\n]*箱子專用登入就緒/u, name);
+      assert.doesNotMatch(text, /Delta[^\n]*啟動指令未填/u, `${name}：複審指令刻意未設定，不報未填`);
+      assert.ok(!res.seats.some((x) => x.participant === '無'), `${name}：不可多列一個叫「無」的座位`);
+      const ran = [];
+      const probed = await probeSeats(settings, {
+        ...opts,
+        seatFilter: 'Delta',
+        spawnSyncImpl: (_bin, args) => {
+          const cmd = args[1];
+          ran.push(cmd);
+          const outFile = /--out\s+(\S+)/u.exec(cmd)[1];
+          const promptFile = /--prompt-file\s+(\S+)/u.exec(cmd)[1];
+          // 假的執行器：照點火提示原樣輸出（提示第一行是說明，第二行起是要原樣輸出的內容）
+          fs.writeFileSync(outFile, fs.readFileSync(promptFile, 'utf8').split('\n').slice(1).join('\n'));
+          return { status: 0, stdout: '', stderr: '' };
+        },
+      });
+      assert.equal(ran.length, 1, `${name}：點火只跑一次（只跑掃描那一份，不先跑複審）`);
+      assert.match(ran[0], /^node tools\/review-launch\.js --agy-exec --mode scan /u, name);
+      assert.equal(probed.probes[0].ok, true, `${name}：${probed.lines.join('\n')}`);
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('只做掃描的座位：預設掃描者那一份只差來源字串時兩份都點火，預設那一份的來源字串壞掉照樣報紅、不被列內那一份蓋過（套件 #149 r1 R2）；預設掃描者的識別值帶頭尾空白也一樣', async () => {
+  const { AGY_BIN_REL, AGY_LOGIN_HOME_REL, AGY_TOKEN_REL } = require('../tools/review-launch.js');
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ack-preflight-scan-source-')));
+  try {
+    const agyBin = path.join(home, AGY_BIN_REL);
+    const loginFile = path.join(home, AGY_LOGIN_HOME_REL, AGY_TOKEN_REL);
+    fs.mkdirSync(path.dirname(agyBin), { recursive: true });
+    fs.writeFileSync(agyBin, '#!/bin/sh\nexit 9\n', { mode: 0o755 });
+    fs.mkdirSync(path.dirname(loginFile), { recursive: true });
+    fs.writeFileSync(loginFile, 'synthetic', { mode: 0o600 });
+    const agyScan = 'node tools/review-launch.js --agy-exec --mode scan --cwd {scanTree} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} --out {outFile} --agy-version 1.2.3';
+    const settingsWith = (scannerSource) => ({
+      participants: [{ role: '裁示者（人）', id: 'Boss', account: 'boss' }, { role: 'AI 甲', id: 'Delta', account: 'ai' }],
+      defaultDivision: { implementer: 'Boss', reviewer: 'Boss' },
+      platform: { project: 'fake/repo' },
+      reviewers: [{ participant: 'Delta', strongest: 'm-strong', second: '未設定', maxEffort: 'high', autoMode: '不開', source: 'Delta CLI', command: '未設定', scanCommand: agyScan }],
+      scanner: { participant: 'Delta', tool: 'Delta CLI', source: scannerSource, strongest: 'm-strong', maxEffort: 'high', command: agyScan },
+    });
+    const probe = async (settings) => {
+      const ran = [];
+      const res = await probeSeats(settings, {
+        env: { PATH: '/usr/bin:/bin' },
+        homedir: home,
+        seatFilter: 'Delta',
+        spawnSyncImpl: (_bin, args) => {
+          const cmd = args[1];
+          ran.push(cmd);
+          const outFile = /--out\s+(\S+)/u.exec(cmd)[1];
+          const promptFile = /--prompt-file\s+(\S+)/u.exec(cmd)[1];
+          // 假的執行器：照點火提示原樣輸出（提示第一行是說明，第二行起是要原樣輸出的內容）
+          fs.writeFileSync(outFile, fs.readFileSync(promptFile, 'utf8').split('\n').slice(1).join('\n'));
+          return { status: 0, stdout: '', stderr: '' };
+        },
+      });
+      return { ran, res };
+    };
+    // 對照：來源字串也相同，只點火一次、通過
+    const same = await probe(settingsWith('Delta CLI'));
+    assert.equal(same.ran.length, 1);
+    assert.equal(same.res.probes[0].ok, true, same.res.lines.join('\n'));
+    // 預設那一份的來源字串夾了標頭分隔符：兩份都點火，預設那一份收件核驗不過，座位報紅
+    const broken = await probe(settingsWith('Delta CLI｜typo'));
+    assert.equal(broken.ran.length, 2, '只差來源字串也要兩份都點火');
+    assert.equal(broken.res.probes[0].ok, false, broken.res.lines.join('\n'));
+    // 預設掃描者的識別值帶頭尾空白：照樣是 Delta 那一個座位，指定點火 Delta 也點到預設那一份（套件 #149 掃描第 2 條）
+    const paddedSettings = settingsWith('Delta CLI｜typo');
+    paddedSettings.scanner.participant = ' Delta ';
+    const padded = await probe(paddedSettings);
+    assert.equal(padded.ran.length, 2, '帶空白的預設掃描者也要點到預設那一份');
+    assert.equal(padded.res.probes[0].ok, false, padded.res.lines.join('\n'));
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('⑧ 收尾時 kill 回 EPERM 只算這一刻不明（runProbeCommand；套件 #147 的 Fable 代裁）：期限內再探到 ESRCH 才收、到期限仍 EPERM 拒收、EPERM 以外的錯誤不等滿期限就拒收；探到 EPERM 的那一組不送訊號，另一組活著的照送', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'preflight-eperm-'));
+  const fail = (code) => Object.assign(new Error('synthetic'), { code });
+  const real = (target, signal) => process.kill(target, signal);
+  const run = async (cmd, cleanupMs, fake) => {
+    let shPid = null;
+    const events = [];
+    const started = Date.now();
+    const result = await runProbeCommand(cmd, {
+      cwd: tmp, env: gitEnv(), timeoutMs: 10000, graceMs: 80, cleanupMs,
+      spawnImpl: (...args) => { const child = spawn(...args); shPid = child.pid; return child; },
+      kill: (target, signal) => {
+        const who = target === -shPid ? 'sh' : 'other';
+        try {
+          const value = fake(target, signal, shPid);
+          events.push(`${who}:${signal}:ok`);
+          return value;
+        } catch (err) {
+          events.push(`${who}:${signal}:${err && err.code}`);
+          throw err;
+        }
+      },
+    });
+    const sh = events.filter((e) => e.startsWith('sh:'));
+    return { result, events, sh, elapsed: Date.now() - started, evidence: `${events.join(' ')}｜error=${result.error && result.error.code}、cleanupFailed=${result.cleanupFailed}` };
+  };
+  const sleeperOf = (res) => Number(String(res.result.stdout).trim());
+  // 收尾用：pid 讀不到時 Number('') 是 0，process.kill(0 或 -0) 會打到跑考題的這一組，所以不是大於 1 的整數就不送
+  const reap = (target, group) => {
+    if (!Number.isSafeInteger(target) || target <= 1) return;
+    try { process.kill(group ? -target : target, 'SIGKILL'); } catch { /* 已經不在 */ }
+  };
+  try {
+    // ① 前 25 次探測回 EPERM，之後照真的探（sh 已結束、回收後是 ESRCH）：要收；EPERM 那幾輪一個訊號都不送。
+    // 25 次是為了讓「一探到 EPERM 就定案」的判法一定紅：那種判法只在等管線關閉時重探，管線一關就只再探一次
+    let probes = 0;
+    const a = await run('true', 5000, (target, signal, shPid) => {
+      if (signal === 0 && target === -shPid && probes++ < 25) throw fail('EPERM');
+      return real(target, signal);
+    });
+    assert.deepEqual(a.sh.slice(0, 26), [...Array(25).fill('sh:0:EPERM'), 'sh:0:ESRCH'], a.evidence);
+    assert.ok(a.sh.every((e) => e.startsWith('sh:0:')), `不明那幾輪不送訊號：${a.evidence}`);
+    assert.equal(a.sh.at(-1), 'sh:0:ESRCH', a.evidence);
+    assert.equal(a.result.error, null, a.evidence);
+    assert.equal(a.result.cleanupFailed, false, a.evidence);
+    assert.equal(a.result.groupEmpty, true, a.evidence);
+
+    // ② 前 100 次探測都回 EPERM（每次至少隔 20 毫秒，收尾期限 300 毫秒內到不了第 100 次）：等到收尾期限才拒收；
+    // 期間不只探一次，一個訊號都不送。期限被拿掉時會探到第 101 次、照真的探到 ESRCH 而收下，這一題轉紅
+    let stuck = 0;
+    const b = await run('true', 300, (target, signal, shPid) => {
+      if (signal === 0 && target === -shPid && stuck++ < 100) throw fail('EPERM');
+      return real(target, signal);
+    });
+    assert.ok(b.sh.length >= 3, `期限內要再探：${b.evidence}`);
+    assert.ok(b.sh.every((e) => e === 'sh:0:EPERM'), b.evidence);
+    assert.equal(b.result.error && b.result.error.code, 'ECLEANUP', b.evidence);
+    assert.equal(b.result.cleanupFailed, true, b.evidence);
+    assert.equal(b.result.groupEmpty, false, b.evidence);
+
+    // ③ 探測丟 EPERM 以外的錯誤：照舊拒收，不為它等滿收尾期限。等管線關閉時每 20 毫秒重探、最後再探一次是原本就有的，
+    // 所以這一題核「不等滿期限」，不核只探一次（只探一次那一句在 tests/review-launch.test.js 的 runGrokChild 那一題）
+    const c = await run('true', 8000, (target, signal, shPid) => {
+      if (signal === 0 && target === -shPid) throw fail('EINVAL');
+      return real(target, signal);
+    });
+    assert.ok(c.sh.length >= 1 && c.sh.every((e) => e === 'sh:0:EINVAL'), c.evidence);
+    assert.equal(c.result.error && c.result.error.code, 'ECLEANUP', c.evidence);
+    assert.equal(c.result.cleanupFailed, true, c.evidence);
+    assert.ok(c.elapsed < 8000, `不可等滿收尾期限（實際 ${c.elapsed}ms）：${c.evidence}`);
+
+    // ④ 送 SIGTERM 回 EPERM（這裡真的把群組殺掉再丟 EPERM）：不當場記失敗，之後探到 ESRCH 就收
+    const d = await run('sleep 30 >/dev/null 2>&1 & echo $!', 2000, (target, signal, shPid) => {
+      if (signal === 'SIGTERM' && target === -shPid) { real(target, 'SIGKILL'); throw fail('EPERM'); }
+      return real(target, signal);
+    });
+    try {
+      assert.ok(d.sh.includes('sh:SIGTERM:EPERM'), d.evidence);
+      assert.equal(d.sh.at(-1), 'sh:0:ESRCH', d.evidence);
+      assert.equal(d.result.error, null, d.evidence);
+      assert.equal(d.result.cleanupFailed, false, d.evidence);
+      assert.throws(() => process.kill(sleeperOf(d), 0), { code: 'ESRCH' });
+    } finally {
+      reap(sleeperOf(d), false);
+    }
+
+    // ⑤ 兩組：sh 那一組先回 EPERM 三次，另一組（自己開群組、登記在追蹤檔）活著：活著那組在 sh 還不明時就收到 SIGTERM
+    const script = path.join(tmp, 'other-group.cjs');
+    fs.writeFileSync(script, [
+      "const fs = require('node:fs');",
+      "const { spawn } = require('node:child_process');",
+      "const g = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });",
+      'g.unref();',
+      "g.once('spawn', () => {",
+      '  fs.appendFileSync(process.env.ACK_PROBE_PGID_FILE, `pid:${g.pid}\\n`);',
+      '  process.stdout.write(String(g.pid), () => process.exit(0));',
+      '});',
+    ].join('\n'));
+    let shProbes = 0;
+    const e = await run(`"${process.execPath}" "${script}"`, 3000, (target, signal, shPid) => {
+      if (signal === 0 && target === -shPid && shProbes++ < 3) throw fail('EPERM');
+      return real(target, signal);
+    });
+    try {
+      const firstSettled = e.events.findIndex((x) => x.startsWith('sh:0:') && x !== 'sh:0:EPERM');
+      const term = e.events.indexOf('other:SIGTERM:ok');
+      assert.ok(term >= 0 && firstSettled >= 0 && term < firstSettled, `sh 還不明時活著那組就要收到 SIGTERM：${e.evidence}`);
+      assert.ok(e.sh.every((x) => x.startsWith('sh:0:')), `不明的那一組不送訊號：${e.evidence}`);
+      assert.equal(e.result.error, null, e.evidence);
+      assert.equal(e.result.cleanupFailed, false, e.evidence);
+      assert.throws(() => process.kill(sleeperOf(e), 0), { code: 'ESRCH' });
+    } finally {
+      reap(sleeperOf(e), true);
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

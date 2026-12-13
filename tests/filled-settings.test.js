@@ -38,6 +38,7 @@ const { spawnSync } = require('node:child_process');
 const { gitEnv } = require('../tools/git-env.js');
 const { OPERATIONS } = require('../tools/platform.js');
 const { unfilled } = require('./helpers/kit-copy.js');
+const { nestedFailureNote } = require('./helpers/nested-failures.js');
 const { MACHINE: CASEBOOK, NOT_CARRIED_REASON } = require('../tools/build-casebook-index.js');
 const { MACHINE: KIT_LOCK, LOCK_FILE, SHARED_PATHS } = require('../tools/kit-lock.js');
 
@@ -133,7 +134,7 @@ test('整份考卷在「每一欄都填了假值」的設定底下跑：全綠�
     const nestedConcurrency = Math.max(2, Math.min(4, Math.ceil((typeof os.availableParallelism === 'function' ? os.availableParallelism() : 4) / 2)));
     const r = sh([process.execPath, '--test', `--test-concurrency=${nestedConcurrency}`, '--test-reporter=spec']);
     const failing = r.stdout.split('\n').filter((l) => /^✖|^not ok/u.test(l)).slice(0, 12).join('\n');
-    assert.equal(r.status, 0, `填了假設定的整份考卷不是全綠：\n${failing}`);
+    assert.equal(r.status, 0, `填了假設定的整份考卷不是全綠：\n${failing}${nestedFailureNote(r.stdout)}`);
     const skippedCasebook = r.stdout.split(NOT_CARRIED_REASON).length - 1;
     assert.equal(skippedCasebook, 5, `巢狀那一輪要走「不帶案例簿」那條路：五題跳過、各寫一次原因（實際 ${skippedCasebook} 次）`);
     const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim() : '';
