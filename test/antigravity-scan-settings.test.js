@@ -34,18 +34,17 @@ test('Antigravity 是預設掃描者：登記、來源字串、產生器解析�
   assert.equal(row.source, 'Antigravity CLI');
   assert.deepEqual(reviewLaunch.templateProblems(settings), []);
 
-  // FIN-064 單次（本人 2026-12-13 選 a）：預設掃描者暫時登記 Gemini 起一次正式掃描，掃完撤回這一顆、改回 Antigravity。
-  assert.equal(reviewLaunch.resolveScannerSpec(settings, undefined, usable).scanner, 'Gemini');
-  assert.equal(scanCommand, settings.reviewers.find((r) => r.participant === 'Gemini').scanCommand, '暫時登記的預設掃描指令要跟 Gemini 列的 scanCommand 逐字相同');
-  {
-    const spec = reviewLaunch.resolveScannerSpec(settings, 'Antigravity', usable);
-    assert.equal(spec.scanner, 'Antigravity');
-    assert.equal(spec.origin, 'reviewers', '預設掃描者暫時是 Gemini，指名 Antigravity 用那一列自己的掃描指令');
+  for (const arg of [undefined, 'Antigravity']) {
+    const spec = reviewLaunch.resolveScannerSpec(settings, arg, usable);
+    assert.equal(spec.scanner, 'Antigravity', `--scanner ${arg}`);
+    assert.equal(spec.origin, 'scanner', '不帶 --scanner 與帶 --scanner Antigravity 都要用 scanner 那一份');
     assert.equal(spec.strongest, 'gemini-4-neon-xhigh');
     // gemini-4-neon-xhigh 配 --effort max 時 agy 直接報錯退出（2026-12-07 實測），所以最高推理登記 xhigh
     assert.equal(spec.maxEffort, 'xhigh');
-    assert.equal(spec.command, row.scanCommand);
+    assert.equal(spec.command, scanCommand);
   }
+  // 掃描指令在那一列的 scanCommand 與 scanner.command 各一份：這裡直接比對、不經設定檢查（設定檢查那條規則哪天沒接上，這一句照樣紅）
+  assert.equal(row.scanCommand, scanCommand, 'Antigravity 列的 scanCommand 要跟 scanner.command 逐字相同（改 --agy-version 時兩處一起改）');
 
   const claude = reviewLaunch.resolveScannerSpec(settings, 'Claude', usable);
   assert.equal(claude.origin, 'reviewers');
@@ -136,8 +135,7 @@ test('開工體檢用本專案的真設定：Antigravity 座位認得隔離箱�
 });
 
 test('換預設掃描者、停掃之後（記憶體裡改真設定、不寫檔）：Antigravity 照樣是只做掃描、設定檢查沒有問題；換掃描者後指名它解出來的跟換之前預設那一份相同，停掃後照舊拒絕（FIN-076）', () => {
-  // FIN-064 單次（本人 2026-12-13 選 a）：預設掃描者暫時登記 Gemini 起一次正式掃描，掃完撤回這一顆、改回 Antigravity。
-  const before = reviewLaunch.resolveScannerSpec(settings, 'Antigravity', usable);
+  const before = reviewLaunch.resolveScannerSpec(settings, undefined, usable);
   const claude = settings.reviewers.find((r) => r.participant === 'Claude');
   assert.ok(claude, '換掃描者要用 Claude 那一列');
   const switched = {
