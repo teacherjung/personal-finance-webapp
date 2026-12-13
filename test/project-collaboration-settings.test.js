@@ -13,12 +13,12 @@ test('專案設定產出的分工為 Codex 實作與 Grok 複審，預設 Antigr
   const rendered = settingsBuilder.build(settings);
   assert.equal(rendered, readFileSync(new URL('../PROJECT-SETTINGS.md', import.meta.url), 'utf8'));
   assert.ok(rendered.includes('實作者＝Codex；複審者＝Grok'));
-  assert.ok(rendered.includes('- 掃描者識別值：Antigravity；怎麼起：Antigravity CLI（agy'));
-  // 本人 2026-12-09 指示掃描全部改用 Antigravity；預設那一份的細節由 test/antigravity-scan-settings.test.js 守
-  assert.equal(settings.scanner.participant, 'Antigravity');
-  assert.equal(settings.scanner.source, 'Antigravity CLI');
+  // FIN-064 單次（本人 2026-12-13 選 a）：預設掃描者暫時登記 Gemini 起一次正式掃描，掃完撤回這一顆、改回 Antigravity。
+  assert.ok(rendered.includes('- 掃描者識別值：Gemini；怎麼起：Gemini CLI（原生'));
+  assert.equal(settings.scanner.participant, 'Gemini');
+  assert.equal(settings.scanner.source, 'Gemini CLI');
   const usable = settings.participants.map(row => row.id);
-  assert.equal(reviewLaunch.resolveScannerSpec(settings, undefined, usable).scanner, 'Antigravity');
+  assert.equal(reviewLaunch.resolveScannerSpec(settings, undefined, usable).scanner, 'Gemini');
   // --scanner Claude 起的是 Claude 列的 scanCommand（Claude CLI 唯讀掃描；William 2026-11-29 指示登記的那一份）
   const spec = reviewLaunch.resolveScannerSpec(settings, 'Claude', usable);
   assert.equal(spec.scanner, 'Claude');
