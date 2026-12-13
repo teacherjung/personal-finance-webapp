@@ -1,5 +1,5 @@
 // @ts-check
-// 公開 OAuth client 與協定依 google-gemini/gemini-cli v0.64.0 的 code_assist/oauth2.ts、server.ts、setup.ts。
+// 公開 OAuth client 與協定依 google-gemini/gemini-cli v0.65.0 的 code_assist/oauth2.ts、server.ts、setup.ts。
 // 不引入整支 CLI：其 setupUser 缺資格時會 onboardUser，不能用在只准沿用既有通道的掃描器。
 import { isMainModule } from '../lib/is-main.js';
 import { request as httpsRequest } from 'node:https';
@@ -15,10 +15,10 @@ const RESPONSE_CAP = 512 * 1024;
 const CREDENTIAL_CAP = 64 * 1024;
 const TIMEOUT_MS = 30_000;
 export const PUBLIC_CLIENT_SOURCE_PIN = Object.freeze({
-  packageName: '@google/gemini-cli', version: '0.64.0',
-  bundleRelativePath: 'bundle/chunk-NR7L3FXV.js',
-  bundleSha256: 'd566e81b1df8d4d44a91bf7aeea96a58ec0e6c8934fa424315ef060507dcbb8c',
-  metadataSha256: 'a2d8e6d35c11a6934a12bfe2ed76ae6913c7c4dfd590c60aa420e8cb7e387508',
+  packageName: '@google/gemini-cli', version: '0.65.0',
+  bundleRelativePath: 'bundle/chunk-DKZARV6U.js',
+  bundleSha256: '4d9cf6435503e5280ecb0f55078793531c8041fe435f60fa8dfce92317c8a28e',
+  metadataSha256: 'ea3543b010281115990c43095124eb27a6a0428bc6aa41349261f52675378058',
 });
 const fail = (/** @type {string} */ code) => new Error(`GEMINI_AUTH_${code}`);
 /** @param {unknown} v @returns {v is Record<string, any>} */

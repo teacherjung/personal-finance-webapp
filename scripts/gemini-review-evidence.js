@@ -21,7 +21,9 @@ export function prepareNativeObserver(cli, tree, settings, model, sentinel, purp
   const registration = JSON.parse(bytes(join(tree, 'settings.json')).toString()).reviewers.find(item => item.participant === 'Gemini');
   const pins = registration?.nativeSources;
   assert.ok(Array.isArray(pins) && pins.length === 5, '缺已核原生來源釘值');
-  const names = ['gemini.js', 'gemini-Q2GRYIAK.js', 'chunk-FLKY6NH5.js', 'chunk-NR7L3FXV.js', 'chunk-DPNFVVVC.js'];
+  // 照角色排：入口（就是執行檔）、入口動態載入的主程式、設定載入（信任與 workspace 合併）、核心（預載器從第 4 個取四個類別）、
+  // relaunch（把 --import 預載帶給子程序）。換版時檔名會變，照這五個角色重找；FIN-064 從 0.64.0 換到 0.65.0 時新舊逐檔對過。
+  const names = ['gemini.js', 'gemini-GLQ4MVLB.js', 'chunk-XHQ6TTKH.js', 'chunk-DKZARV6U.js', 'chunk-GFC74TMK.js'];
   assert.deepEqual(pins.map(item => item.file), names, '原生來源集合不同');
   const sources = pins.map(item => {
     const file = join(bundle, item.file);
@@ -30,7 +32,7 @@ export function prepareNativeObserver(cli, tree, settings, model, sentinel, purp
   });
   assert.equal(executable, join(bundle, names[0]), '不是已核原生入口');
   const pkg = JSON.parse(bytes(join(bundle, '..', 'package.json')).toString());
-  assert.equal(pkg.name, '@google/gemini-cli'); assert.equal(pkg.version, '0.64.0');
+  assert.equal(pkg.name, '@google/gemini-cli'); assert.equal(pkg.version, '0.65.0');
   for (let dir = tree; ; dir = dirname(dir)) {
     assert.equal(existsSync(join(dir, 'GEMINI.md')), false, '已有上下文檔；停止且不讀內容');
     if (dir === dirname(dir)) break;

@@ -13,13 +13,13 @@ test('靜態來源核查綁真入口、設定與預載器，漂移不放行且�
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const bundle = join(dir, 'bundle'), tree = join(dir, 'tree');
   for (const path of [bundle, tree, join(tree, '.gemini'), join(tree, 'scripts')]) mkdirSync(path);
-  const names = ['gemini.js', 'gemini-Q2GRYIAK.js', 'chunk-FLKY6NH5.js', 'chunk-NR7L3FXV.js', 'chunk-DPNFVVVC.js'];
+  const names = ['gemini.js', 'gemini-GLQ4MVLB.js', 'chunk-XHQ6TTKH.js', 'chunk-DKZARV6U.js', 'chunk-GFC74TMK.js'];
   const pins = names.map(file => {
     const data = `throw new Error('synthetic source must not execute: ${file}');\n`;
     writeFileSync(join(bundle, file), data);
     return { file, sha256: createHash('sha256').update(data).digest('hex') };
   });
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@google/gemini-cli', version: '0.64.0' }));
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@google/gemini-cli', version: '0.65.0' }));
   writeFileSync(join(dir, 'launch.json'), JSON.stringify({ reviewer: 'Gemini', head: 'a'.repeat(40), base: 'b'.repeat(40) }));
   writeFileSync(join(tree, 'settings.json'), JSON.stringify({ reviewers: [{ participant: 'Gemini', nativeSources: pins }] }));
   writeFileSync(join(dir, 'prompt.md'), 'synthetic prompt');

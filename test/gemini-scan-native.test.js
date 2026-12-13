@@ -33,9 +33,9 @@ function fixture(t) {
   for (const path of [tree, provider, common, bundle, join(tree, 'templates'), join(tree, 'scripts')]) mkdirSync(path);
   const args = { model: MODEL, effort: 'HIGH', scanTree: tree, promptFile: join(dir, 'prompt.md'), outFile: join(dir, 'output.log'), change: '736', project: 'synthetic/repo' };
   const record = { scanner: 'Gemini', source: 'Gemini CLI', reviewer: 'Grok', implementer: 'Codex', tier: '高', change: 736, head: HEAD, base: BASE, tree, root: provider, promptFile: args.promptFile, outFile: args.outFile, passCommentId: '123', passCommentLink: 'https://github.com/synthetic/repo/pull/736#issuecomment-123', startedAt: '2026-10-24T08:00:00.000Z' };
-  const names = ['gemini.js', 'gemini-Q2GRYIAK.js', 'chunk-FLKY6NH5.js', 'chunk-NR7L3FXV.js', 'chunk-DPNFVVVC.js'];
+  const names = ['gemini.js', 'gemini-GLQ4MVLB.js', 'chunk-XHQ6TTKH.js', 'chunk-DKZARV6U.js', 'chunk-GFC74TMK.js'];
   const pins = names.map(file => { const text = `throw Error('synthetic CLI must not execute: ${file}');\n`; writeFileSync(join(bundle, file), text); return { file, sha256: hash(text) }; });
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@google/gemini-cli', version: '0.64.0' }));
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@google/gemini-cli', version: '0.65.0' }));
   const registration = { platform: { project: args.project }, mainBranch: 'main', participants: ['Codex', 'Grok', 'Gemini'].map(id => ({ id })), reviewers: [{ participant: 'Gemini', nativeSources: pins }], scanner: { participant: 'Gemini', tool: 'native CLI', strongest: MODEL, maxEffort: 'HIGH', source: 'Gemini CLI' } };
   writeFileSync(join(tree, 'settings.json'), JSON.stringify(registration));
   writeFileSync(join(dir, 'scan.json'), JSON.stringify(record));
