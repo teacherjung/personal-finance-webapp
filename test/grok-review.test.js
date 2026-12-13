@@ -501,8 +501,9 @@ test('範本反讀不接受多出來的指令', () => {
 });
 
 test('對照題：送審產生器 describeDeps 寫得出來的句子 depsSentenceOk 都收，換成另一種版本就不收（套件改了句子，同步那一次這題會紅）', (t) => {
-  // 只跑 git ls-tree 與 git cat-file（describeDeps 自己清環境），不建新倉庫。「〔版〕的鎖檔不是一般檔案」那一句要另一個倉庫才叫得出來，
-  // 這題沒有對照，那一句照 describeDeps 原始碼抄。權限 000 那一份在 root 身分讀得到，會變成別句，照樣要收。
+  // 只跑 git ls-tree 與 git cat-file（describeDeps 與 reviewGit 都清環境），不建新倉庫。「〔版〕的鎖檔不是一般檔案」那一句要另一個倉庫才叫得出來，
+  // 這題沒有對照，那一句照 describeDeps 原始碼抄。權限 000 那一份在 root 身分讀得到，會變成「不同」那一句，照樣要收。
+  // 每一種叫法都斷言叫出的是哪一句：工作樹或權限不同時，某一種叫法會叫出別句、那一句就沒測到，這裡要紅出來，不能靜靜少測（#772 掃描第 5 條）。
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'deps-sentences-')));
   const box = (name) => { const d = join(tmp, name); mkdirSync(d); return d; };
   const empty = box('empty');
@@ -513,23 +514,27 @@ test('對照題：送審產生器 describeDeps 寫得出來的句子 depsSentenc
   chmodSync(join(locked, 'package-lock.json'), 0o000);
   t.after(() => { chmodSync(join(locked, 'package-lock.json'), 0o600); rmSync(tmp, { recursive: true, force: true }); });
   const same = box('same');
-  copyFileSync(join(ROOT, 'package-lock.json'), join(same, 'package-lock.json'));
+  // 「逐位元組相同」那一句拿受審版本（HEAD）的鎖檔原文比，不抄工作樹那一份：工作樹的鎖檔有沒提交的改動時，抄來的會叫出「不同」那一句。
+  // reviewGit 會去掉結尾的換行，這裡補回一個；鎖檔結尾不是剛好一個換行時，下面逐句的斷言會紅
+  writeFileSync(join(same, 'package-lock.json'), `${reviewGit(ROOT, ['cat-file', 'blob', 'HEAD:package-lock.json'])}\n`);
   const differ = box('differ');
   writeFileSync(join(differ, 'package-lock.json'), '{}\n');
   const copied = (worktreeDir) => ({ trees: 1, kept: 0, copied: 1, source: { worktreeDir } });
+  const asRoot = process.getuid?.() === 0;
   for (const [version, other] of [['受審版本', '要掃的版本'], ['要掃的版本', '受審版本']]) {
-    const samples = [
-      launcher.describeDeps(ROOT, 'HEAD', version, { trees: 1, kept: 1, copied: 0, source: null }),
-      launcher.describeDeps(ROOT, 'HEAD', version, { trees: 1, kept: 0, copied: 0, source: null }),
-      launcher.describeDeps(ROOT, 'HEAD:docs', version, copied(empty)),
-      launcher.describeDeps(ROOT, 'HEAD', version, copied(empty)),
-      launcher.describeDeps(ROOT, 'HEAD', version, copied(lockDir)),
-      launcher.describeDeps(ROOT, 'HEAD', version, copied(locked)),
-      launcher.describeDeps(ROOT, 'HEAD', version, copied(same)),
-      launcher.describeDeps(ROOT, 'HEAD', version, copied(differ)),
-      launcher.describeDeps(ROOT, 'HEAD', version, copied(realpathSync(ROOT))),
+    const marked = [
+      ['沿用它', launcher.describeDeps(ROOT, 'HEAD', version, { trees: 1, kept: 1, copied: 0, source: null })],
+      ['樹裡沒有相依', launcher.describeDeps(ROOT, 'HEAD', version, { trees: 1, kept: 0, copied: 0, source: null })],
+      [`；${version}沒有 package-lock.json`, launcher.describeDeps(ROOT, 'HEAD:docs', version, copied(empty))],
+      ['；主工作樹沒有 package-lock.json', launcher.describeDeps(ROOT, 'HEAD', version, copied(empty))],
+      ['；主工作樹的 package-lock.json 不是一般檔案', launcher.describeDeps(ROOT, 'HEAD', version, copied(lockDir))],
+      [asRoot ? '跟主工作樹的不同' : '；主工作樹的 package-lock.json 讀不到（EACCES）', launcher.describeDeps(ROOT, 'HEAD', version, copied(locked))],
+      ['跟主工作樹的逐位元組相同', launcher.describeDeps(ROOT, 'HEAD', version, copied(same))],
+      ['跟主工作樹的不同', launcher.describeDeps(ROOT, 'HEAD', version, copied(differ))],
+      ['複製自發射端這棵樹', launcher.describeDeps(ROOT, 'HEAD', version, copied(realpathSync(ROOT)))],
     ];
-    for (const sentence of samples) {
+    for (const [marker, sentence] of marked) assert.ok(sentence.includes(marker), `前提：這一種叫法要叫出含「${marker}」的那一句，實際是：${sentence}`);
+    for (const [, sentence] of marked) {
       assert.ok(depsSentenceOk(sentence, version), `產生器寫得出這一句，depsSentenceOk 卻不收：${sentence}（套件改了句子就更新 scripts/grok-review.js 的句子清單）`);
       // 句子裡帶了版本字樣的，換成另一種版本就不收；不帶的（例如「發射端找不到 node_modules」那一句）兩種提示都收
       assert.equal(depsSentenceOk(sentence, other), !sentence.includes(version), `版本寫成「${other}」時這一句的收法不對：${sentence}`);
