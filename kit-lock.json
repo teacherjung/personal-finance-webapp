@@ -1,7 +1,7 @@
 {
   "repo": "teacherjung/ai-collab-kit",
-  "version": "2264d32bf6e1bb2e5631c757b6c330523e0d5805",
-  "syncedAt": "2026-12-12",
+  "version": "cd1dce66e60ddf7e188fcd1bd9e8a01e5315334e",
+  "syncedAt": "2026-12-13",
   "entries": [
     {
       "mode": "100644",
@@ -10,7 +10,7 @@
     },
     {
       "mode": "100644",
-      "blob": "b99df30f062b0b79a299434ff7fdc58268857db7",
+      "blob": "9ee5ddfb9194f2ac13f3ba6902e722f6b715296e",
       "path": "MACHINES.md"
     },
     {
@@ -80,7 +80,7 @@
     },
     {
       "mode": "100644",
-      "blob": "79ef6d7bfdf671b2ce427ad7cd990bb36e6e5485",
+      "blob": "1bcfc78cbfe4ed5e5547d8e136a95679798a64a4",
       "path": "templates/platform-github.json"
     },
     {
@@ -110,7 +110,7 @@
     },
     {
       "mode": "100644",
-      "blob": "395807202ac6a2e04650122ccc96ac9b616b1c27",
+      "blob": "2cd7e0d7d12fe5fb0b4f6ba59d99981f0434e827",
       "path": "templates/review-request.md"
     },
     {
@@ -120,7 +120,7 @@
     },
     {
       "mode": "100644",
-      "blob": "77af8e68b434a60324a03565fd04d61d2573300e",
+      "blob": "5ad7a11a6d488de6a45d6d3dcb0f8e1cacd90ed8",
       "path": "templates/scan-record.md"
     },
     {
@@ -135,7 +135,7 @@
     },
     {
       "mode": "100644",
-      "blob": "0cfe52a15511731e4f8e029d6f201ad6df216309",
+      "blob": "dba9fd0c198fd0e5a52dc49f26b0fe6bfa00dfd0",
       "path": "templates/verdict-header.md"
     },
     {
@@ -185,7 +185,7 @@
     },
     {
       "mode": "100644",
-      "blob": "8bf96820535496d1244b7e51909851ad3b714836",
+      "blob": "7559aacfb09bf37ac4039c0cbe3b2d851a9f3cdd",
       "path": "tests/check-pending-rulings.test.js"
     },
     {
@@ -225,7 +225,7 @@
     },
     {
       "mode": "100644",
-      "blob": "8c499bd584835b06e28e1213b3d96358cfce1a48",
+      "blob": "e849f4abd9fe5c3d499015bed7bc8c641c80f532",
       "path": "tests/filled-settings.test.js"
     },
     {
@@ -240,7 +240,7 @@
     },
     {
       "mode": "100644",
-      "blob": "acb4d6e6847e7b7b4aa48d0dfd711bb76b2985ec",
+      "blob": "b1ddfaf531caf375127c77ef4c78a5a7e0952d94",
       "path": "tests/git-env.test.js"
     },
     {
@@ -270,6 +270,11 @@
     },
     {
       "mode": "100644",
+      "blob": "f1f477e62235a3787836815abe21c7dcdbf78df9",
+      "path": "tests/helpers/nested-failures.js"
+    },
+    {
+      "mode": "100644",
       "blob": "73c4e6027ebb8aac06761b53d0e478ea211e04cd",
       "path": "tests/helpers/ruling-assignment-fixture.js"
     },
@@ -290,7 +295,7 @@
     },
     {
       "mode": "100644",
-      "blob": "31d46341d91e43d7cc7313fecb01ddd2c1205381",
+      "blob": "7400cd70335848c11f1657930ee86e935ba3e198",
       "path": "tests/manifest.json"
     },
     {
@@ -310,12 +315,17 @@
     },
     {
       "mode": "100644",
+      "blob": "1fa5e0789e7916b569890a1dccc1016533f19f2b",
+      "path": "tests/nested-failures.test.js"
+    },
+    {
+      "mode": "100644",
       "blob": "04a798ce7fd1bcc61648a13e38b3f7f0e3d2cc05",
       "path": "tests/package.json"
     },
     {
       "mode": "100644",
-      "blob": "73e9d4236610438b00509578753c1b0189fbc088",
+      "blob": "10b05cf4573b5d40792bdb1ac8185164adbb914a",
       "path": "tests/pending-rulings.test.js"
     },
     {
@@ -325,17 +335,17 @@
     },
     {
       "mode": "100644",
-      "blob": "540c124ef7b19dcb9f6211d5087c8cbd1cd46af3",
+      "blob": "7564c24cd29425a0d46f7a5d393280fc2738a746",
       "path": "tests/platform.test.js"
     },
     {
       "mode": "100644",
-      "blob": "94a487c152b5e35dc90b17553c6028dcb3e2975b",
+      "blob": "ab5ce8cf6398dd5a963a08e6b43955cdf2a101d8",
       "path": "tests/preflight.test.js"
     },
     {
       "mode": "100644",
-      "blob": "00dae1070dd4af63025c319d12f6c615b3e018d1",
+      "blob": "359531341a3ac34750329cbe7a712df15b0354ad",
       "path": "tests/review-launch.test.js"
     },
     {
@@ -455,7 +465,7 @@
     },
     {
       "mode": "100644",
-      "blob": "5343789061878efa55d17e85de8a74c024a3d1d7",
+      "blob": "d02c9e91faad8bd01fe90050c43d191dc073c63b",
       "path": "tools/gates/check-pending-rulings.js"
     },
     {
@@ -500,22 +510,22 @@
     },
     {
       "mode": "100644",
-      "blob": "ce36621b92ddb692962e7bd073a39cafc77b4884",
+      "blob": "71c906c25addf485427cb6fc77ed8caaaa03a6b7",
       "path": "tools/pending-rulings.js"
     },
     {
       "mode": "100644",
-      "blob": "69b9222f8a9d1f4b816d7dcf7943a8e10fec872c",
+      "blob": "8238687fdb94cf827d6fda60ff1f775c863b1330",
       "path": "tools/platform.js"
     },
     {
       "mode": "100644",
-      "blob": "4ea960286fc049ef846cefc0f06524dfd79c4db5",
+      "blob": "21236ed58b8ea673020dfa4901a5e70be7667732",
       "path": "tools/preflight.js"
     },
     {
       "mode": "100644",
-      "blob": "d30ef08a7664d60597502b16b1fa0f414d2a3095",
+      "blob": "c8fc10d641c7211bbd9b9e43124329c81b18a2c4",
       "path": "tools/review-launch.js"
     },
     {

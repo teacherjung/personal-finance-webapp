@@ -28,6 +28,7 @@
   "manifest.test.js",
   "markdown-effective.test.js",
   "merge.test.js",
+  "nested-failures.test.js",
   "pending-rulings.test.js",
   "placement.test.js",
   "platform.test.js",

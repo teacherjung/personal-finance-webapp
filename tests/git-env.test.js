@@ -16,6 +16,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { gitEnv } = require('../tools/git-env.js');
+const { nestedFailureNote } = require('./helpers/nested-failures.js');
 
 test('GIT_ 前綴整族清掉，含會長的那一族；GITHUB_ 與 PATH、HOME 留著；原本那份不動', () => {
   const env = {
@@ -76,7 +77,7 @@ test('整份考卷帶著指向誘餌倉庫的 GIT_DIR 跑：全綠，而且誘�
     delete env.NODE_TEST_CONTEXT;   // 不拿掉的話子行程的 node --test 不管紅不紅都退 0
     const nestedConcurrency = Math.max(2, Math.min(4, Math.ceil((typeof os.availableParallelism === 'function' ? os.availableParallelism() : 4) / 2)));
     const r = spawnSync(process.execPath, ['--test', `--test-concurrency=${nestedConcurrency}`, ...testPaths], { cwd: path.join(__dirname, '..'), env, encoding: 'utf8' });
-    assert.equal(r.status, 0, `帶著別的倉庫的 GIT_DIR，考卷不是全綠：\n${r.stdout.split('\n').filter((l) => /^\s*not ok|^✖/u.test(l)).slice(0, 10).join('\n')}`);
+    assert.equal(r.status, 0, `帶著別的倉庫的 GIT_DIR，考卷不是全綠：\n${r.stdout.split('\n').filter((l) => /^\s*not ok|^✖/u.test(l)).slice(0, 10).join('\n')}${nestedFailureNote(r.stdout)}`);
     assert.deepEqual(snapshot(path.join(decoy, '.git')), before, '誘餌倉庫被寫了：有考題（或它叫的工具）叫 git 時沒清環境');
   } finally {
     fs.rmSync(decoy, { recursive: true, force: true });

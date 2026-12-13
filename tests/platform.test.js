@@ -18,7 +18,9 @@
 //     而它的「取值」與「併頁」兩個選項互斥，於是單靠它印不出單一 JSON。
 //   ⑦一頁一頁問（askEveryPage）：問到空頁為止；退非零（transient）只重問那一頁、等待照 RETRY_WAITS_MS；
 //     試滿還失敗、或重問也一樣的錯（形狀、JSON、參數）＝丟錯並說第幾頁、前面抓到幾則，**不回半份**；
-//     重複的同一則只留一次，整頁重複或翻不到空頁＝丟錯；選填動作沒登記不算缺。
+//     重複的同一則只留一次，整頁重複或翻不到空頁＝丟錯；答案不是陣列（含假平台什麼都沒回）＝丟錯、不重問；選填動作沒登記不算缺。
+//   ⑧讀整個專案的留言（askAllComments）：登記了 allCommentsPage 就一頁一頁問、不問 allComments；沒登記（缺、填未設定）只問一次
+//     allComments；設定照樣交給平台；平台物件的方法照 platform.ask(...) 呼叫（方法裡用 this 照常）；某一頁試滿還失敗照樣丟錯、說第幾頁。
 //
 // ⚠️ 守不到的：**答案是不是真的**。這一層只驗形狀；翻譯寫錯、平台騙人，都擋不住——
 //    原專案那些閘同樣只能相信平台回的東西。也不驗那條指令有沒有副作用。
@@ -28,7 +30,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { ask, askEveryPage, isRegistered, missingOperations, runCommand, parseList, OPERATIONS, PlatformError, LINE_BREAK, UNSET, RETRY_WAITS_MS } = require('../tools/platform.js');
+const { ask, askEveryPage, askAllComments, isRegistered, missingOperations, runCommand, parseList, OPERATIONS, PlatformError, LINE_BREAK, UNSET, RETRY_WAITS_MS } = require('../tools/platform.js');
 const { read: readSettings } = require('../tools/settings-data.js');
 const { build: buildSettings } = require('../tools/build-settings.js');
 const { unfilled } = require('./helpers/kit-copy.js');
@@ -341,6 +343,17 @@ test('一頁一頁問：重問也一樣的錯（形狀、JSON、參數）不重�
   assert.throws(() => askEveryPage('allCommentsPage', { settings: {}, ask: pagedAsk([() => { throw new TypeError('程式寫錯'); }]), sleep: () => {} }), TypeError);
 });
 
+test('一頁一頁問：答案不是陣列（含什麼都沒回的 undefined）＝丟錯並說第幾頁，那一頁只問一次', () => {
+  for (const [what, bad] of [['undefined', undefined], ['null', null], ['物件', { id: 'x' }]]) {
+    let calls = 0;
+    // 呼叫次數設上限：退回「答案還是 undefined 就續問」的寫法時，這一題在上限處丟普通錯而轉紅，不會讓整份考卷卡住
+    const ask = (op, args) => { calls += 1; if (calls > 20) throw new Error('一直問下去'); return args.page === '1' ? [row('a')] : bad; };
+    assert.throws(() => askEveryPage('allCommentsPage', { settings: {}, ask, sleep: () => {} }),
+      (e) => e instanceof PlatformError && e.message === '第 2 頁的答案不是一個陣列', what);
+    assert.equal(calls, 2, `${what}：第 2 頁只問一次`);
+  }
+});
+
 test('一頁一頁問：後面的頁重複出現的同一則只留一次；整頁都重複、翻不到空頁、動作不對都丟錯', () => {
   const got = askEveryPage('allCommentsPage', { settings: {}, ask: pagedAsk([[row('a'), row('b')], [row('b'), row('c')], []]), sleep: () => {} });
   assert.deepEqual(got.map((x) => x.id), ['a', 'b', 'c'], '翻頁途中前面插進一則、後面的頁往後挪：重複的那一則只留第一次');
@@ -396,4 +409,43 @@ test('選填的動作沒登記不算缺：missingOperations 不列它、isRegist
   assert.equal(isRegistered('allCommentsPage', allRegistered()), true);
   assert.equal(isRegistered('allCommentsPage', allRegistered({ allCommentsPage: [UNSET] })), false);
   assert.equal(isRegistered('allComments', allRegistered({ allComments: [] })), false);
+});
+
+test('⑧讀整個專案的留言：登記了 allCommentsPage 就一頁一頁問、不問 allComments；沒登記只問一次 allComments', () => {
+  // 假平台的方法用 this 讀自己的答案：askAllComments 要照 platform.ask(...) 呼叫，把方法拆下來單獨呼叫會讀不到 this
+  const fake = (pages) => ({
+    pages, asked: [], given: [],
+    ask(op, args, opts) {
+      this.asked.push([op, args.page]);
+      this.given.push(opts && opts.settings);
+      if (op === 'allComments') return [row('whole')];
+      return this.pages[Number(args.page) - 1] || [];
+    },
+  });
+  const s = allRegistered();
+  assert.ok(isRegistered('allCommentsPage', s), '前提：這份設定登記了 allCommentsPage');
+  const paged = fake([[row('a')], [row('b')], []]);
+  assert.deepEqual(askAllComments({ settings: s, platform: paged, sleep: () => {} }).map((x) => x.id), ['a', 'b']);
+  assert.deepEqual(paged.asked, [['allCommentsPage', '1'], ['allCommentsPage', '2'], ['allCommentsPage', '3']], '問到空頁為止、不問 allComments');
+  assert.ok(paged.given.every((g) => g === s), '每一頁都把同一份設定交給平台');
+
+  const missing = allRegistered();
+  delete missing.platform.operations.allCommentsPage;
+  for (const [what, settings] of [['沒登記', missing], ['填未設定', allRegistered({ allCommentsPage: [UNSET] })]]) {
+    const whole = fake([]);
+    assert.deepEqual(askAllComments({ settings, platform: whole, sleep: () => {} }).map((x) => x.id), ['whole'], what);
+    assert.deepEqual(whole.asked, [['allComments', undefined]], `${what}：只問一次 allComments`);
+    assert.deepEqual(whole.given, [settings], `${what}：設定照樣交給平台`);
+  }
+
+  const slept = [];
+  const failing = {
+    ask(op, args) {
+      if (args.page === '2') throw new PlatformError('動作「allCommentsPage」的指令退了 1：連線中斷', { transient: true });
+      return args.page === '1' ? [row('a')] : [];
+    },
+  };
+  assert.throws(() => askAllComments({ settings: s, platform: failing, sleep: (ms) => slept.push(ms) }),
+    (e) => e instanceof PlatformError && e.message.includes(`第 2 頁試了 ${RETRY_WAITS_MS.length + 1} 次都抓不到（前 1 頁已抓到 1 則）`));
+  assert.deepEqual(slept, RETRY_WAITS_MS, '用的是傳進來的 sleep（考題不真的等）');
 });

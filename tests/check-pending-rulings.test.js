@@ -8,8 +8,10 @@
 //   ④疑似只印不擋；
 //   ⑤判斷跟清單工具是同一份：同一批留言，閘擋下的題＝清單工具列在「還沒回」裡、掛在本支的那幾題；
 //   ⑥平台問不到、裁示者沒填、沒給編號、有留言時間讀不出＝退 2，**不是退 0**；平台以外的錯照樣炸出去；
-//   ⑦真的跑一遍指令（空白設定的複本）：退 2 不放行。
-// ⚠️ 守不到的：形狀寫壞的 ❓ 不算問；對話裡問了、沒貼 ❓ 的看不見；已裁是推導；留言有沒有給齊（分頁是登記指令的責任）。
+//   ⑦真的跑一遍指令（空白設定的複本）：退 2 不放行；
+//   ⑧專案登記了 allCommentsPage 就一頁一頁問、不問 allComments（問在第 1 頁、裁在第 2 頁照樣配得上）；某一頁試滿還抓不到＝退 2、說是第幾頁；
+//     假平台那一頁什麼都沒回也退 2，不會一直問下去。
+// ⚠️ 守不到的：形狀寫壞的 ❓ 不算問；對話裡問了、沒貼 ❓ 的看不見；已裁是推導；留言有沒有給齊（一次抓完時分頁是登記指令的責任；一頁一頁問時守不到的見 platform.js 的 askEveryPage）。
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -191,4 +193,59 @@ test('⑦真的跑一遍指令（空白設定的複本，不讀本倉庫那份�
   assert.match(r.stdout, /裁示者識別值或貼文帳號/u);
   const noArg = runInCopy('tools/gates/check-pending-rulings.js');
   assert.equal(noArg.status, 2, '沒給編號也要退 2');
+});
+
+test('⑧登記了 allCommentsPage：一頁一頁問到空頁、不問 allComments，跨頁的問與裁照樣配；某一頁試滿還抓不到或什麼都沒回＝退 2、說是第幾頁', () => {
+  const paged = { ...settings, platform: { operations: { allCommentsPage: ['假的指令', '{page}'] } } };
+  const q = ask('跨頁的題');
+  const answer = ruling(q.id, { change: '9' });   // 問在第 1 頁、裁在第 2 頁（答在別支）
+  const pages = [[q], [answer], []];
+  const asked = [];
+  const platform = {
+    ask(op, args) {
+      asked.push([op, op === 'change' ? args.change : args.page]);
+      if (op === 'change') return { id: args.change, headSha: 'abc' };
+      if (op !== 'allCommentsPage') throw new Error(`不該問 ${op}`);
+      return pages[Number(args.page) - 1] || [];
+    },
+  };
+  const r = gateRun('7', { settings: paged, platform, sleep: () => {} });
+  assert.equal(r.code, 0, r.lines.join('\n'));
+  assert.deepEqual(asked, [['change', '7'], ['allCommentsPage', '1'], ['allCommentsPage', '2'], ['allCommentsPage', '3']], '先問正式編號，再一頁一頁問到第一個空頁');
+  const text = r.lines.join('\n');
+  assert.match(text, /掃了整個專案 2 則留言/u);
+  assert.match(text, /這一支沒有還沒回的待裁/u);
+
+  // 對照組：裁示那一頁不在＝擋（上面的放行靠的是第 2 頁那則裁示）
+  const onlyAsk = { ask(op, args) { if (op === 'change') return { id: args.change, headSha: 'abc' }; return args.page === '1' ? [q] : []; } };
+  assert.equal(gateRun('7', { settings: paged, platform: onlyAsk, sleep: () => {} }).code, 1, '對照組：沒有第 2 頁的裁示就擋');
+
+  const slept = [];
+  const failing = {
+    ask(op, args) {
+      if (op === 'change') return { id: args.change, headSha: 'abc' };
+      if (args.page === '2') throw new PlatformError('動作「allCommentsPage」的指令退了 1：連線中斷', { transient: true });
+      return args.page === '1' ? [q] : [];
+    },
+  };
+  const bad = gateRun('7', { settings: paged, platform: failing, sleep: (ms) => slept.push(ms) });
+  assert.equal(bad.code, 2, bad.lines.join('\n'));
+  const badText = bad.lines.join('\n');
+  assert.match(badText, /^待裁閘：問不到平台（第 2 頁試了 \d+ 次都抓不到（前 1 頁已抓到 1 則）/u);
+  assert.ok(slept.length > 0, '第 2 頁有重問，而且用的是傳進來的 sleep（考題不真的等）');
+  assert.doesNotMatch(badText, /沒有還沒回的待裁/u, '抓不全不可以說沒有待裁');
+
+  // 假平台那一頁什麼都沒回（undefined）：退 2、說是第幾頁；呼叫次數設上限，退回「沒回就續問」的寫法時這裡轉紅而不是卡住
+  let calls = 0;
+  const silent = {
+    ask(op, args) {
+      if (op === 'change') return { id: args.change, headSha: 'abc' };
+      calls += 1; if (calls > 20) throw new Error('一直問下去');
+      return undefined;
+    },
+  };
+  const none = gateRun('7', { settings: paged, platform: silent, sleep: () => {} });
+  assert.equal(none.code, 2, none.lines.join('\n'));
+  assert.match(none.lines.join('\n'), /^待裁閘：問不到平台（第 1 頁的答案不是一個陣列）/u);
+  assert.equal(calls, 1, '那一頁只問一次');
 });

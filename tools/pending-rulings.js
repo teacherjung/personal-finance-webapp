@@ -20,15 +20,16 @@
 // 連結定義、縮排之類的特殊行為止；規則只有一份＝tools/markdown-effective.js）。所以這些要緊接在標題下寫。
 //
 // 掃整個專案的留言（平台動作 allComments）：題目所屬的PR關了照樣列、裁示貼在別支照樣配（搬家驗屋 09-13 前只掃開著的PR）。
-// 專案登記了選填的 allCommentsPage，就改成一頁一頁問（platform.js 的 askEveryPage）：開工必跑這一支，而一次抓完的那條指令
+// 專案登記了選填的 allCommentsPage，就改成一頁一頁問（platform.js 的 askAllComments，待裁閘與送審產生器也走它）：開工必跑這一支，而一次抓完的那條指令
 // 翻頁途中斷一次線就整支退 2（使用專案 12/03 丟包時連兩次）；一頁一頁問的話失敗只重問那一頁，試滿還失敗照樣退 2、說是第幾頁。
 // 誠實劃界：「已裁」是推導不是事實（引了編號不等於
-// 在回答它）；原話那一行只驗形狀，驗不出引號裡是不是他真的說的；分頁是那條登記指令的責任。
+// 在回答它）；原話那一行只驗形狀，驗不出引號裡是不是他真的說的；整個專案的留言有沒有給齊：一次抓完時分頁是那條登記指令的責任，
+// 一頁一頁問時守不到的見 platform.js 的 askEveryPage。
 // 退出碼：0＝算出來了（含「沒有還沒回的」）；2＝算不出來（設定沒填、平台問不到、標準輸出寫不完）。刻意沒有 1。
 // 指令列在輸出後面印 D1 與 I 節的原文（開工先看待裁、怎麼問、問了就等、怎麼留痕），設 process.exitCode 並等標準輸出自然排空後才結束（避免長輸出在管線超過 64 KiB 緩衝時被 process.exit 截短）。只多印，不改退出碼；
 // 模組用法（待裁閘、送審產生器、本週成果產生器引的 evaluate 等）不受影響。
 'use strict';
-const { ask, askEveryPage, isRegistered, PlatformError } = require('./platform.js');
+const { ask, askAllComments, PlatformError } = require('./platform.js');
 const { read: readSettings } = require('./settings-data.js');
 const { ruleFooter } = require('./build-rules.js');
 const { assignmentsOf, assignmentOf, identitiesOf, resolveAt, routingSummary } = require('./ruling-assignments.js');
@@ -261,9 +262,7 @@ function run({ settings = readSettings(), platform = { ask }, sleep } = {}) {
   // 只掃開著的就讓那一題從清單消失、印「還沒回：0 則」；原專案真語料 12 題裡 4 題是這個形狀）
   let comments;
   try {
-    comments = isRegistered('allCommentsPage', settings)
-      ? askEveryPage('allCommentsPage', { settings, ask: (op, args, opts) => platform.ask(op, args, opts), sleep })
-      : platform.ask('allComments', {}, { settings });
+    comments = askAllComments({ settings, platform, sleep });
   } catch (e) {
     if (e instanceof PlatformError || (e && e.name === 'PlatformError')) return { code: 2, lines: [`待裁清單：問不到平台（${e.message}）——算不出來。`] };
     throw e;

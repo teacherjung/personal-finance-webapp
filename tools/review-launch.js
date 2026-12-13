@@ -17,8 +17,13 @@
 //   ②印的事實是平台與 git 那一刻給的：之後又推了新版本，印出來的就過期（收樹時核 HEAD 沒變，但不會重新產生）；
 //   ③風險級別只印分級腳本照檔案算的那一級；實作者往重調、裁示者改級，要自己改提示的風險級別與本輪範圍兩格（範圍照分級表跟著級別重查）；
 //     快速通道（AI）（F12）照分級腳本判的結果把本輪範圍印成只核差異，「這一位連兩輪沒通過」只看平台上這一位貼的結論標頭；
-//   ④「相關裁示」只列問在本支、配到的 ⚖️（判斷用待裁清單工具那一份），對話裡講過、沒貼留痕的列不到；
-//   ⑤收樹只核兩棵樹（狀態不看被忽略的檔）；複審者在暫存區另建的東西只列出比開樹晚的第一層、不刪，也不保證列齊（別的程式同時寫的也會被列進來）。
+//   ④「相關裁示」只列問在本支、配到的 ⚖️（判斷用待裁清單工具那一份），對話裡講過、沒貼留痕的列不到；它讀的整個專案的留言有沒有給齊
+//     也看不到（一次抓完時分頁是登記指令的責任；一頁一頁問時守不到的見 platform.js 的 askEveryPage）；
+//   ⑤收樹只核兩棵樹（狀態不看被忽略的檔）；複審者在暫存區另建的東西只列出比開樹晚的第一層、不刪，也不保證列齊（別的程式同時寫的也會被列進來）；
+//   ⑥「相依」一格照開樹時實際做的寫：受審版本開出來的樹裡都已經有 node_modules 就沿用、不複製，那一份是不是照鎖檔裝的不驗
+//     （有的樹有、有的沒有時不產生）；
+//     從複製來源複製時只比受審版本與來源那棵樹的 package-lock.json 逐位元組相不相同（只差排版也算不同）：
+//     來源的 node_modules 是不是照它的鎖檔裝的不驗，也不照受審版本的鎖檔另裝一份（理財 FIN-067；另裝記在待辦）。
 // 退出碼：0＝做好了；1＝代貼結論或收樹時核到樹不乾淨、HEAD 變了或上了鎖而沒貼／沒收，或收到一半（要人看）；2＝做不了（設定沒填、平台問不到、git 出錯、路徑不安全、範本對不上、結論格式不對或已貼過、參數不對）。⚠️ 不是閘。
 'use strict';
 const crypto = require('node:crypto');
@@ -29,7 +34,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
-const { ask, PlatformError } = require('./platform.js');
+const { ask, askAllComments, PlatformError } = require('./platform.js');
 const { read: readSettings } = require('./settings-data.js');
 const { gitEnv } = require('./git-env.js');
 const { parseInstant } = require('./time-point.js');
@@ -60,6 +65,7 @@ const FILL = [
   ['<全審／只核差異>', 'scope'], ['<留言連結；第 1 輪寫「沒有」>', 'previous'], ['<留言連結；沒有寫「沒有」>', 'rulings'],
   ['<路徑>', 'reviewTree'], ['<路徑>', 'mutationCopy'],
   ['<指令；照專案設定「複審者的模型與怎麼起」那一節或專案說明寫的>', 'copyTest'],
+  ['<相依；照送審產生器開樹時實際做的寫>', 'deps'],
   ['<指令>', 'fullDiff'], ['<指令；第 1 輪寫「沒有」>', 'roundDiff'], ['<識別值>', 'implementer'],
   ['<版本碼>', 'base'],
   ['<來源字串>', 'source'], ['<識別值>', 'reviewer'], ['<來源字串>', 'source'], ['<短碼>', 'headShort'],
@@ -71,6 +77,7 @@ const SCAN_FILL = [
   ['<連結>', 'changeLink'], ['<完整版本碼>', 'head'], ['<短碼>', 'headShort'],
   ['<主幹分支名>', 'baseBranch'], ['<版本碼>', 'base'], ['<高／中／低>', 'tier'],
   ['<留言連結>', 'passCommentLink'], ['<路徑>', 'scanTree'], ['<指令>', 'fullDiff'],
+  ['<相依；照送審產生器開樹時實際做的寫>', 'deps'],
   ['<識別值>', 'implementer'], ['<識別值>', 'reviewer'],
   ['<識別值>', 'scanner'], ['<來源字串>', 'source'],
   ['<識別值>', 'scanner'], ['<來源字串>', 'source'], ['<短碼>', 'headShort'],
@@ -302,8 +309,13 @@ const folderRe = (slug, id) => new RegExp(`^review-${slug.replace(/[.*+?^${}()|[
 const scanFolderRe = (slug, id) => new RegExp(`^scan-${slug.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}-${id}$`, 'u');
 
 function askPlatform(platform, settings, op, args) {
-  try { return platform.ask(op, args, { settings }); } catch (e) {
-    if (e instanceof PlatformError || (e && e.name === 'PlatformError')) throw new LaunchError(`問不到平台（${op}：${e.message}）`);
+  return viaPlatform(op, () => platform.ask(op, args, { settings }));
+}
+
+/** 平台錯換成 LaunchError，訊息帶上問的是什麼與平台的原話（一頁一頁問時原話裡有第幾頁）；平台以外的錯照原樣丟（程式寫錯不可以被說成問不到平台）。 */
+function viaPlatform(what, fn) {
+  try { return fn(); } catch (e) {
+    if (e instanceof PlatformError || (e && e.name === 'PlatformError')) throw new LaunchError(`問不到平台（${what}：${e.message}）`);
     throw e;
   }
 }
@@ -311,39 +323,59 @@ function askPlatform(platform, settings, op, args) {
 /** 啟動指令樣板認得的記號（launch 裡 tokens 那一張，順序無關）。 */
 const COMMAND_TOKENS = ['model', 'effort', 'reviewTree', 'mutationCopy', 'promptFile', 'outFile', 'change', 'project'];
 const SCAN_COMMAND_TOKENS = ['model', 'effort', 'scanTree', 'promptFile', 'outFile', 'change', 'project'];
-/** 設定裡填了的樣板逐一核：登記了的複審者與掃描者格位都有、記號都認得、啟動指令帶著模型、推理與工作樹路徑。回問題清單；沒登記的不核（新專案還沒填）。 */
 /**
- * 只做掃描的那一列：reviewers 裡的參與者正是 scanner.participant、而且那一列的複審指令留「未設定」。
- * 送審產生器開樹前就拒絕它當複審者、設定檢查不把那一格算成漏填、開工體檢的座位只收掃描那一份——三處都問這一支。
- * 不是掃描者的列沒填指令，照舊是漏填。
+ * 只做掃描的那一列：複審指令留「未設定」、這一列自己的掃描指令（scanCommand）有填。只看那一列自己，不看它是不是預設掃描者：
+ * 換掃描者或停掃之後，這個座位的掃描指令還在設定裡，設定檢查與開工體檢照常認得它（理財 FIN-076；套件 #149 ⚖️ Fable 代裁）。
+ * 送審產生器開樹前就拒絕它當複審者、設定檢查不把複審指令那一格算成漏填、開工體檢的座位只收掃描那一份——三處都問這一支。
+ * 兩種指令都沒填的列照舊是漏填。第一個參數不參與判斷；留著是讓呼叫點與考題的叫法不必跟著判法改。
  */
 function isScanOnlyReviewer(settings, row) {
-  const sc = (settings && settings.scanner) || {};
-  return Boolean(row) && filled(row.participant) && !filled(row.command)
-    && sc.tool !== '無' && filled(sc.participant) && sc.participant === row.participant;
+  return Boolean(row) && filled(row.participant) && !filled(row.command) && filled(row.scanCommand);
 }
 
+/**
+ * 設定裡填了的樣板逐一核：登記了的複審者與掃描者格位都有、記號都認得、啟動指令帶著模型、推理與工作樹路徑；
+ * 預設掃描者那一列自己填了 scanCommand 時，要跟 scanner.command 逐字相同。回問題清單；沒登記的不核（新專案還沒填）。
+ */
 function templateProblems(settings) {
   const out = [];
   const tokensOf = (t) => [...String(t).matchAll(TOKEN)].map((m) => m[1]);
+  const sc = settings.scanner || {};
+  const { usable } = rolesOf(settings);
+  // 掃描沒停用（scanner.tool、scanner.participant 都不是「無」）又登記了預設掃描者，才有「預設掃描者那一列」。
+  // 認人跟 resolveScannerSpec 一樣過 canonicalRole：識別值帶頭尾空白的設定，解析器照樣認得，這裡也要認得（套件 #149 r1 R3）
+  const defaultScanner = sc.tool !== '無' && filled(sc.participant) && sc.participant.trim() !== '無' ? canonicalRole(sc.participant, usable) : null;
   for (const r of Array.isArray(settings.reviewers) ? settings.reviewers : []) {
     if (!r || !filled(r.participant)) continue;
+    const isDefaultScanner = defaultScanner !== null && canonicalRole(r.participant, usable) === defaultScanner;
     // 登記了一位複審者，產生器就要得到它的來源字串與啟動樣板（設定形狀那題對陣列只看「是陣列」，少一格看不出來）；
     // 只做掃描的那一列例外：複審指令刻意不填
     const scanOnly = isScanOnlyReviewer(settings, r);
-    for (const k of ['source', 'command']) if (!filled(r[k]) && !(k === 'command' && scanOnly)) out.push(`「${r.participant}」的 ${k} 還沒填`);
-    if (!filled(r.command)) continue;
-    const used = tokensOf(r.command);
-    const bad = used.filter((t) => !COMMAND_TOKENS.includes(t));
-    if (bad.length) out.push(`「${r.participant}」的啟動指令樣板有認不得的記號：${bad.join('、')}`);
-    for (const t of ['model', 'effort', 'reviewTree']) if (!used.includes(t)) out.push(`「${r.participant}」的啟動指令樣板沒帶 {${t}}`);
-    const scanCmd = filled(r.scanCommand) ? r.scanCommand : deriveScanCommand(r.command);
-    const scanUsed = tokensOf(scanCmd);
-    const scanBad = scanUsed.filter((t) => !SCAN_COMMAND_TOKENS.includes(t));
-    if (scanBad.length) out.push(`「${r.participant}」轉換後的掃描啟動指令樣板有認不得的記號：${scanBad.join('、')}`);
-    for (const t of ['model', 'effort', 'scanTree']) if (!scanUsed.includes(t)) out.push(`「${r.participant}」轉換後的掃描啟動指令樣板沒帶 {${t}}`);
+    if (!filled(r.source)) out.push(`「${r.participant}」的 source 還沒填`);
+    if (!filled(r.command) && !scanOnly) {
+      // 預設掃描者那一列兩種指令都沒填，多半是掃描指令只寫在 scanner.command、這一列沒放一份：指路補上
+      out.push(`「${r.participant}」的 command 還沒填${isDefaultScanner ? '（它是預設掃描者；只做掃描的話，把 scanner.command 那一行也填進這一列的 scanCommand）' : ''}`);
+    }
+    if (filled(r.command)) {
+      const used = tokensOf(r.command);
+      const bad = used.filter((t) => !COMMAND_TOKENS.includes(t));
+      if (bad.length) out.push(`「${r.participant}」的啟動指令樣板有認不得的記號：${bad.join('、')}`);
+      for (const t of ['model', 'effort', 'reviewTree']) if (!used.includes(t)) out.push(`「${r.participant}」的啟動指令樣板沒帶 {${t}}`);
+    }
+    // 只做掃描的那一列也驗：--scanner 指名它時用的就是它自己這一份
+    const scanCmd = filled(r.scanCommand) ? r.scanCommand : (filled(r.command) ? deriveScanCommand(r.command) : '');
+    if (scanCmd) {
+      const scanUsed = tokensOf(scanCmd);
+      const scanBad = scanUsed.filter((t) => !SCAN_COMMAND_TOKENS.includes(t));
+      if (scanBad.length) out.push(`「${r.participant}」轉換後的掃描啟動指令樣板有認不得的記號：${scanBad.join('、')}`);
+      for (const t of ['model', 'effort', 'scanTree']) if (!scanUsed.includes(t)) out.push(`「${r.participant}」轉換後的掃描啟動指令樣板沒帶 {${t}}`);
+    }
+    // 同一位掃描者的掃描指令在設定裡有兩份時逐字比，不去空白、不正規化：兩份各改各的就在這裡紅。
+    // 只比預設掃描者那一列自己填的 scanCommand；由複審指令轉換來的、不是預設掃描者的列都不比
+    if (isDefaultScanner && filled(r.scanCommand) && r.scanCommand !== sc.command) {
+      out.push(`「${r.participant}」是預設掃描者：這一列的 scanCommand 跟 scanner.command 不同（兩份要逐字相同；改掃描指令時兩處一起改）`);
+    }
   }
-  const sc = settings.scanner || {};
   if (((filled(sc.participant) && sc.participant.trim() !== '無') || filled(sc.command)) && sc.tool !== '無') {
     for (const k of ['participant', 'strongest', 'maxEffort', 'source', 'command']) {
       if (!filled(sc[k])) out.push(`scanner.${k} 還沒填`);
@@ -365,8 +397,8 @@ function templateProblems(settings) {
   return out;
 }
 
-/** 產生：所有平台與設定的事先問完、核完，才動 git 與磁碟（中途失敗不留半套樹）。 */
-function launch(changeArg, reviewerArg, { settings = readSettings(), platform = { ask }, cwd = process.cwd(), dir: dirArg = os.tmpdir(), template = null, now = () => new Date(), continuation = null } = {}) {
+/** 產生：所有平台與設定的事先問完、核完，才動 git 與磁碟（中途失敗不留半套樹）。sleep：一頁一頁問留言時重問前的等待（考題換成不真的等的）。 */
+function launch(changeArg, reviewerArg, { settings = readSettings(), platform = { ask }, cwd = process.cwd(), dir: dirArg = os.tmpdir(), template = null, now = () => new Date(), continuation = null, sleep } = {}) {
   const dir = realDir(dirArg);
   const { usable } = rolesOf(settings);
   const reviewer = canonicalRole(reviewerArg, usable);
@@ -374,7 +406,7 @@ function launch(changeArg, reviewerArg, { settings = readSettings(), platform = 
   const entry = (Array.isArray(settings.reviewers) ? settings.reviewers : []).find((r) => r && r.participant === reviewer);
   if (!entry) throw new LaunchError(`專案設定的 reviewers 沒有「${reviewer}」那一列：不知道它用什麼模型、怎麼起`);
   if (isScanOnlyReviewer(settings, entry)) {
-    throw new LaunchError(`「${reviewer}」在本專案只登記為掃描者（reviewers 那一列的複審指令刻意留「未設定」）：不能當正式複審者`);
+    throw new LaunchError(`「${reviewer}」在本專案只登記為掃描者（reviewers 那一列的複審指令刻意留「未設定」、只填了掃描指令 scanCommand）：不能當正式複審者`);
   }
   for (const k of ['strongest', 'maxEffort', 'autoMode', 'source', 'command']) {
     if (!filled(entry[k])) throw new LaunchError(`專案設定裡「${reviewer}」那一列的 ${k} 還沒填`);
@@ -401,7 +433,8 @@ function launch(changeArg, reviewerArg, { settings = readSettings(), platform = 
   const base = askPlatform(platform, settings, 'branchSha', { branch: change.baseBranch }).sha;
   const comments = askPlatform(platform, settings, 'comments', { change: id });
   const binding = continuation === null ? null : continuationBinding(change, comments, reviewer, continuation, settings);
-  const all = askPlatform(platform, settings, 'allComments', {});
+  // 整個專案的留言經 askAllComments 問：登記了 allCommentsPage 就一頁一頁問、斷線只重問那一頁（理財 FIN-075：一次抓完的話，備審時斷一次線就整支退出）
+  const all = viaPlatform('整個專案的留言', () => askAllComments({ settings, platform, sleep }));
   const rulings = evaluateRulings(all, decider, settings);
   if (rulings.unsure) throw new LaunchError(`相關裁示算不出來（${rulings.unsure}）`);
   // 先 fetch 再算風險：判「快速通道（AI）」要讀本機 git 的主幹與受審版本（F12），沒 fetch 會因為找不到版本而判成不走
@@ -451,11 +484,14 @@ function launch(changeArg, reviewerArg, { settings = readSettings(), platform = 
     rulings: related.length ? related.join('、') : '沒有',
     reviewTree: tree, mutationCopy: mutation,
     copyTest: substitute(rl.copyTest, { mutationCopy: mutation }, '副本跑考題指令').text,
+    deps: '（開樹後填）',
     fullDiff: `git diff ${base}...${head}`,
     roundDiff: previous ? `git diff ${fullSha(root, previous.h.sha)}..${head}` : '沒有',
     postComment: substitute(rl.postComment, { project, change: id }, '貼結論的指令').text,
   };
-  const prompt = fill(tpl, values);
+  // 「相依」那一格要開樹、linkNodeModules 做完才知道（套件 #151 r1 R1）：開樹前先用暫填值核一次範本與其他格，開樹後重填
+  fill(tpl, values);
+  let prompt;
   if (fs.existsSync(folder)) throw new LaunchError(`${folder} 已經在了：上一次的樹還沒收（先跑 --close ${id}），或這一輪已經送過`);
 
   const record = { change: id, reviewer, round, head, base, root, tree, mutation, promptFile, outFile, startedAt: now().toISOString() };
@@ -477,7 +513,8 @@ function launch(changeArg, reviewerArg, { settings = readSettings(), platform = 
       const got = git(t, ['rev-parse', 'HEAD']);
       if (got !== head) throw new LaunchError(`${t} 開出來是 ${got}，不是受審版本 ${head}`);
     }
-    linkNodeModules(root, folder, [tree, mutation], record);
+    const linked = linkNodeModules(root, folder, [tree, mutation], record);
+    prompt = fill(tpl, { ...values, deps: describeDeps(root, head, '受審版本', linked) });
     try {
       fs.writeFileSync(promptFile, prompt);
       fs.writeFileSync(path.join(folder, 'launch.json'), `${JSON.stringify(record, null, 1)}\n`);
@@ -1273,6 +1310,65 @@ function validatePreexistingTreeNodeModules(treeDir) {
   return true;
 }
 
+/**
+ * 「相依」那一格要填的話（理財 FIN-067）。審查樹與掃描樹開出來沒有 node_modules 時，linkNodeModules 從發射端複製一份，
+ * 不是照受審版本的鎖檔裝的：動到相依的變更，複審者跑的考題、掃描者讀的原始碼會是舊版，從提示上看不出來
+ * （理財 #756 的掃描讀到的就是舊版）。複製時比受審版本（掃描時是要掃的版本，用 label 指名）與複製來源那棵樹的
+ * package-lock.json，結論寫進提示；複審者照結論範本，在「本輪實際用的設定」寫明跑的是哪一份相依。
+ * 只比位元組：只差排版也報不同（寧可多報）。來源那棵樹的鎖檔是連結就不跟過去讀，讀不到（例如權限）也一樣，都當成比不了：
+ * 這一格只是說明，不因為它擋下整次送審或掃描（套件 #151 掃描第 3 條）。
+ * linked 是 linkNodeModules 的回傳，開樹之後才有：樹裡開出來就有 node_modules 的沿用、不複製，這時不比鎖檔。
+ * 開樹前只看發射端的話，會把沿用的情形寫成「複製自發射端」或「樹裡沒有相依」（套件 #151 r1 R1）。
+ * 找來源出錯在 linkNodeModules 就丟了（送審退 2、開到一半的樹收回去），到不了這裡。
+ * @param {{trees: number, kept: number, copied: number, source: object|null}} linked
+ */
+function describeDeps(root, rev, label, linked) {
+  // 同一個版本開的幾棵樹本該一樣；有的沿用、有的複製或根本沒有相依時（例如成功的 post-checkout 掛鉤只替其中一棵裝），
+  // 提示只有一格，寫哪一種都不是實話（套件 #151 r2）。只認三種一致的狀態：全部沿用、全部複製、沒有來源也全部沒有
+  const missing = linked.trees - linked.kept - linked.copied;
+  const uniform = linked.kept === linked.trees || linked.copied === linked.trees || (!linked.source && missing === linked.trees);
+  if (!uniform) {
+    throw new LaunchError(`${label}開出來的樹相依不一致（沿用樹裡既有的 ${linked.kept} 棵、從發射端複製的 ${linked.copied} 棵、沒有相依的 ${missing} 棵）：「相依」那一格寫不出實話，不產生`);
+  }
+  if (linked.kept > 0) return `沒有複製：${label}開出來的樹裡已經有 node_modules，沿用它（是不是照${label}的鎖檔裝的不驗）`;
+  const { source } = linked;
+  if (!source) return '沒有複製：發射端找不到 node_modules，樹裡沒有相依';
+  const where = source.worktreeDir === nativeRealpath(root) ? '發射端這棵樹' : '主工作樹';
+  const from = `複製自${where}的 node_modules`;
+  const cannot = (who, why) => `${from}；${who}${why}，比不了是不是同一份相依`;
+  const entry = git(root, ['ls-tree', rev, '--', 'package-lock.json']);
+  if (!entry) return cannot(label, '沒有 package-lock.json');
+  const m = /^(\d+) (\w+) ([0-9a-f]+)\t/u.exec(entry);
+  if (!m || m[2] !== 'blob' || (m[1] !== '100644' && m[1] !== '100755')) return cannot(label, '的 package-lock.json 不是一般檔案');
+  const blob = spawnSync('git', ['cat-file', 'blob', m[3]], { cwd: root, env: gitEnv(), maxBuffer: 256 * 1024 * 1024 });
+  if (blob.error || blob.status !== 0) throw new LaunchError(`讀不到${label}的 package-lock.json（git cat-file 退 ${blob.status}）`);
+  const local = path.join(source.worktreeDir, 'package-lock.json');
+  // 只寫錯誤代碼：錯誤訊息帶本機路徑，這一格會進提示
+  const unreadable = (e) => cannot(where, `的 package-lock.json 讀不到（${(e && e.code) || '原因不明'}）`);
+  let st;
+  try {
+    st = fs.lstatSync(local);
+  } catch (e) {
+    if (e && e.code === 'ENOENT') return cannot(where, '沒有 package-lock.json');
+    return unreadable(e);
+  }
+  if (!st.isFile()) return cannot(where, '的 package-lock.json 不是一般檔案');
+  let mine;
+  try {
+    mine = fs.readFileSync(local);
+  } catch (e) {
+    return unreadable(e);
+  }
+  if (blob.stdout.equals(mine)) return `${from}；${label}的 package-lock.json 跟${where}的逐位元組相同`;
+  return `⚠️ ${from}，${label}的 package-lock.json 跟${where}的不同：樹裡的相依是${where}裝的那一份，不是${label}鎖檔指定的版本`;
+}
+
+/**
+ * 樹開出來就有 node_modules 的驗過沿用，其餘從發射端複製一份。
+ * 回傳實際做了什麼（共幾棵、沿用幾棵、複製幾棵、從哪裡複製）：「相依」那一格照這個寫，不另外猜（套件 #151 r1 R1）。
+ * 共幾棵也要回：沒有可複製的來源時，沒沿用的那幾棵就是沒有相依，要算得出來（套件 #151 r2）。
+ * @returns {{trees: number, kept: number, copied: number, source: object|null}}
+ */
 function linkNodeModules(root, folder, trees, rec = null) {
   const preexisting = new Set();
   for (const t of trees) {
@@ -1281,7 +1377,7 @@ function linkNodeModules(root, folder, trees, rec = null) {
     }
   }
   const source = findNodeModulesSource(root);
-  if (!source) return null;
+  if (!source) return { trees: trees.length, kept: preexisting.size, copied: 0, source: null };
   const inspected = inspectNodeModulesTree(source.sourceDir, source.worktreeDir);
   const byTree = {};
   if (rec) {
@@ -1304,7 +1400,7 @@ function linkNodeModules(root, folder, trees, rec = null) {
     delete rec.linkedNodeModules;
     delete rec.linkedNodeModulesByTree;
   }
-  return Object.keys(byTree).length ? { sourceDir: source.sourceDir, byTree } : null;
+  return { trees: trees.length, kept: preexisting.size, copied: Object.keys(byTree).length, source };
 }
 
 function getExpectedNodeModulesTarget(t, rec) {
@@ -2309,7 +2405,9 @@ function deriveScanCommand(reviewCmd) {
 
 function resolveScannerSpec(settings, scannerArg, usable) {
   const sc = (settings && settings.scanner) || {};
-  if (sc.tool === '無') {
+  // 停掃有兩種寫法（scanner.tool 或 scanner.participant 填「無」）：兩種都不掃，帶 --scanner 指名誰都拒絕（套件 #149 ⚖️ 第 1、5 點）。
+  // 不然各列自己帶的 scanCommand 會讓「本專案無掃描者」照樣起得了掃描。participant 留「未設定」不算停掃：沒有預設，照舊可以指名
+  if (sc.tool === '無' || (typeof sc.participant === 'string' && sc.participant.trim() === '無')) {
     throw new LaunchError('本專案沒有設定掃描者（PR說明的「### 複審後掃」下寫「未執行：本專案無掃描者」）');
   }
   const hasConfigured = filled(sc.participant) && sc.participant.trim() !== '無';
@@ -2465,8 +2563,11 @@ function scanLaunch(changeArg, { scanner: scannerArg = null, tier: tierArg = nul
     passCommentLink,
     scanTree: tree,
     fullDiff: `git diff ${base}...${head}`,
+    deps: '（開樹後填）',
   };
-  const prompt = fill(tpl, values, SCAN_FILL);
+  // 同送審：「相依」那一格開樹後重填（套件 #151 r1 R1）
+  fill(tpl, values, SCAN_FILL);
+  let prompt = null;
   const canReplaceClosedScan = () => {
     try {
       if (fs.existsSync(path.join(folder, 'post.lock'))) return false;
@@ -2512,7 +2613,8 @@ function scanLaunch(changeArg, { scanner: scannerArg = null, tier: tierArg = nul
         created.push(tree);
         const got = git(tree, ['rev-parse', 'HEAD']);
         if (got !== head) throw new LaunchError(`${tree} 開出來是 ${got}，不是要掃的版本 ${head}`);
-        linkNodeModules(root, folder, [tree], record);
+        const linked = linkNodeModules(root, folder, [tree], record);
+        prompt = fill(tpl, { ...values, deps: describeDeps(root, head, '要掃的版本', linked) }, SCAN_FILL);
         try {
           fs.writeFileSync(promptFile, prompt);
           fs.writeFileSync(path.join(folder, 'scan.json'), `${JSON.stringify(record, null, 1)}\n`);
@@ -3605,30 +3707,48 @@ async function runGrokChild(command, args, options, deps = {}) {
   child.stdout?.on('data', data => { stdout += data; });
   child.stderr?.on('data', data => { stderr += data; });
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+  // 群組只剩還沒被回收的殭屍時，macOS 的探測與送訊號都回 EPERM、回收後才回 ESRCH（套件待辦「Grok 有界子程序」12/12 的量測）。
+  // 所以 EPERM 只代表「這一刻不明」：收尾期限內照原間隔再探，期限內最後一次探到 ESRCH 才算清空；
+  // EPERM 以外的錯誤照舊當場定案（套件 #147 的 Fable 代裁）。診斷照白名單，eperm 記成 unknown。
   function groupState() {
     if (!trustedPid) return 'unknown';
     try { kill(-pid, 0); return 'alive'; }
-    catch (error) { return error.code === 'ESRCH' ? 'empty' : 'unknown'; }
+    catch (error) {
+      if (error.code === 'ESRCH') return 'empty';
+      return error.code === 'EPERM' ? 'eperm' : 'unknown';
+    }
   }
+  // sent＝送到或群組已經不在（ESRCH）；eperm＝這一刻不明、下一輪再探；failed＝其他錯誤，當場記失敗
   function signalGroup(signal) {
-    try { kill(-pid, signal); return true; }
-    catch (error) { return error.code === 'ESRCH'; }
+    try { kill(-pid, signal); return 'sent'; }
+    catch (error) {
+      if (error.code === 'ESRCH') return 'sent';
+      return error.code === 'EPERM' ? 'eperm' : 'failed';
+    }
   }
   async function finish(status) {
     if (finishing) return;
     finishing = true;
     const cleanupDeadline = Date.now() + cleanupMs;
-    let state = groupState();
-    if (state === 'alive' && !signalGroup('SIGTERM')) { invalid = true; cleanupFailed = true; }
-    const forceAt = Date.now() + Math.min(250, cleanupMs / 2);
+    const graceMs = Math.min(250, cleanupMs / 2);
+    let forceAt = null;
     let forced = false;
-    while (state === 'alive' && Date.now() < cleanupDeadline) {
-      if (!forced && Date.now() >= forceAt) {
-        forced = true;
-        if (!signalGroup('SIGKILL')) { invalid = true; cleanupFailed = true; }
-      }
+    let state = groupState();
+    // 只在這一輪探到活著時送：還沒送過 SIGTERM 先送，過了寬限送一次 SIGKILL；探到 EPERM 的那一輪不送、只等下一輪
+    const signalIfAlive = () => {
+      if (state !== 'alive') return;
+      let sent;
+      if (forceAt === null) { forceAt = Date.now() + graceMs; sent = signalGroup('SIGTERM'); }
+      else if (!forced && Date.now() >= forceAt) { forced = true; sent = signalGroup('SIGKILL'); }
+      else return;
+      if (sent === 'failed') { invalid = true; cleanupFailed = true; }
+      else if (sent === 'eperm') state = 'eperm';
+    };
+    signalIfAlive();
+    while ((state === 'alive' || state === 'eperm') && Date.now() < cleanupDeadline) {
       await delay(20);
       state = groupState();
+      signalIfAlive();
     }
     while (!closed && Date.now() < cleanupDeadline) await delay(20);
     const groupEmpty = state === 'empty';
@@ -5097,4 +5217,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { isScanOnlyReviewer, decodeTextEscapes, backslashTolerantPattern, lstatChain, runAgyExec, parseAgyExecArgs, verifyAgySeatbeltProfile, splitSeatbeltForms, AGY_PROFILE_FORMS, runAgySeatbeltProbe, agyLoginNeedles, agyOutputLeak, agyFailureKind, findEscapingSymlink, agyVersionInBox, AGY_SEATBELT_PROFILE, AGY_CREDENTIAL_SHAPES, AGY_READ_DENY_ROOTS, AGY_LOGIN_HOME_DEFAULT, AGY_LOGIN_HOME_REL, AGY_BIN_REL, AGY_TOKEN_REL, main, launch, close, post, scanLaunch, scanPost, scanClose, deriveScanCommand, resolveScannerSpec, stripGrokPreamble, prepareVerdict, prepareScan, unwrapScanOutput, splitCommandArgs, defaultRunPost, defaultRunExec, fill, promptPart, substitute, scopeOf, roundsOf, twoMissesInARow, parseArgs, templateProblems, freshEntries, lockedTrees, runGrokExec, runGrokChild, GROK_WALL_MS, GROK_CLEANUP_MS, parseGrokExecArgs, materializeIsolatedGitRepo, snapshotTreeState, prepareGrokBoxAuth, grokAuthNeedles, startGrokRelay, grokRelayRejectReason, isGrokToleratedRefusal, runGrokSeatbeltProbe, verifyGrokSeatbeltProfile, canApplySeatbelt, GROK_SEATBELT_PROFILE, GROK_ALLOWED_REQUESTS, GROK_TOLERATED_REFUSALS, GROK_BOX_FIELDS, GROK_ENUM_FIELDS, GROK_PINNED_ISSUER, GROK_PINNED_CLIENT_ID, GROK_DUMMY_BEARER_PREFIX, FILL, SCAN_FILL, SCAN_TEMPLATE, SCAN_HEADER, FILE_SLOT, SAFE, COMMAND_TOKENS, SCAN_COMMAND_TOKENS, LaunchError };
+module.exports = { describeDeps, findNodeModulesSource, isScanOnlyReviewer, decodeTextEscapes, backslashTolerantPattern, lstatChain, runAgyExec, parseAgyExecArgs, verifyAgySeatbeltProfile, splitSeatbeltForms, AGY_PROFILE_FORMS, runAgySeatbeltProbe, agyLoginNeedles, agyOutputLeak, agyFailureKind, findEscapingSymlink, agyVersionInBox, AGY_SEATBELT_PROFILE, AGY_CREDENTIAL_SHAPES, AGY_READ_DENY_ROOTS, AGY_LOGIN_HOME_DEFAULT, AGY_LOGIN_HOME_REL, AGY_BIN_REL, AGY_TOKEN_REL, main, launch, close, post, scanLaunch, scanPost, scanClose, deriveScanCommand, resolveScannerSpec, stripGrokPreamble, prepareVerdict, prepareScan, unwrapScanOutput, splitCommandArgs, defaultRunPost, defaultRunExec, fill, promptPart, substitute, scopeOf, roundsOf, twoMissesInARow, parseArgs, templateProblems, freshEntries, lockedTrees, runGrokExec, runGrokChild, GROK_WALL_MS, GROK_CLEANUP_MS, parseGrokExecArgs, materializeIsolatedGitRepo, snapshotTreeState, prepareGrokBoxAuth, grokAuthNeedles, startGrokRelay, grokRelayRejectReason, isGrokToleratedRefusal, runGrokSeatbeltProbe, verifyGrokSeatbeltProfile, canApplySeatbelt, GROK_SEATBELT_PROFILE, GROK_ALLOWED_REQUESTS, GROK_TOLERATED_REFUSALS, GROK_BOX_FIELDS, GROK_ENUM_FIELDS, GROK_PINNED_ISSUER, GROK_PINNED_CLIENT_ID, GROK_DUMMY_BEARER_PREFIX, FILL, SCAN_FILL, SCAN_TEMPLATE, SCAN_HEADER, FILE_SLOT, SAFE, COMMAND_TOKENS, SCAN_COMMAND_TOKENS, LaunchError };

@@ -25,7 +25,7 @@ const { run: runDownstream } = require('./downstream-lag.js');
 const { run: runStale } = require('./stale-text.js');
 const { run: runRisk, gitIn } = require('./risk-tier.js');
 const { substitute, prepareVerdict, prepareScan, isScanOnlyReviewer, lstatChain, AGY_BIN_REL, AGY_LOGIN_HOME_REL, AGY_TOKEN_REL } = require('./review-launch.js');
-const { rolesOf } = require('./gates/check-collab-fields.js');
+const { rolesOf, canonicalRole } = require('./gates/check-collab-fields.js');
 
 const UNSET = '未設定';
 const USAGE = '用法：node tools/preflight.js [<變更編號>] [--base <基準版本>] [--skip-downstream] [--skip-seats] [--probe [<座位識別值>]]';
@@ -319,32 +319,61 @@ function detectMissingScratchTreeModule(runRes, scratchRoots = [], { fsImpl = fs
 /** 收集設定裡登記的 reviewers 與 scanner 座位清單。 */
 function collectSeats(settings = {}) {
   const seats = new Map();
+  const { usable } = rolesOf(settings);
+  // 座位用正規化過的識別值當 key（canonicalRole，認不得的退回去頭尾空白）：識別值帶頭尾空白或大小寫不同時，掃描解析器認得是同一位，
+  // 原字串當 key 會把同一位拆成兩個座位，指定點火只點到其中一個（套件 #149 掃描第 2 條）
+  const seatKey = (v) => canonicalRole(v, usable) || v.trim();
   for (const r of Array.isArray(settings.reviewers) ? settings.reviewers : []) {
     if (!r || !filled(r.participant)) continue;
-    // 只做掃描的那一列（判準在 review-launch.js 的 isScanOnlyReviewer）：座位只收掃描那一份，
-    // 點火不必先過一個不存在的複審。不是掃描者的列沒填指令照舊列為「未填」。
-    if (isScanOnlyReviewer(settings, r)) continue;
-    const revSpec = {
-      mode: 'review',
-      command: r.command,
+    const key = seatKey(r.participant);
+    const shown = {
       source: filled(r.source) ? r.source : '未填來源',
       model: filled(r.strongest) ? r.strongest : '未填模型',
       effort: filled(r.maxEffort) ? r.maxEffort : '未填推理',
     };
-    seats.set(r.participant, {
-      participant: r.participant,
-      roles: ['複審候選'],
+    // 只做掃描的那一列（判準在 review-launch.js 的 isScanOnlyReviewer，只看那一列自己）：座位只收它自己的掃描指令，
+    // 點火不必先過一個不存在的複審。不跳過它：跳過的話，換掃描者或停掃之後這個座位會從體檢整個消失（理財 FIN-076）。
+    // 兩種指令都沒填的列照舊列為「未填」。
+    if (isScanOnlyReviewer(settings, r)) {
+      const scanSpec = { mode: 'scan', command: r.scanCommand, ...shown };
+      seats.set(key, {
+        participant: key,
+        roles: ['掃描候選'],
+        ...shown,
+        commands: [r.scanCommand],
+        probeCommand: r.scanCommand,
+        probeMode: 'scan',
+        probeSpecs: [scanSpec],
+      });
+      continue;
+    }
+    const revSpec = { mode: 'review', command: r.command, ...shown };
+    const roles = ['複審候選'];
+    const commands = [r.command];
+    const probeSpecs = [revSpec];
+    // 這一列自己的掃描指令（--scanner 指名它時用的那一份）也收進體檢與點火：掃描走隔離執行器（--grok-exec、--agy-exec）而複審不走的列，
+    // 只看複審指令就查不到隔離執行器起的那一支執行檔與憑證（理財 FIN-063）。
+    if (filled(r.scanCommand)) {
+      roles.push('掃描候選');
+      commands.push(r.scanCommand);
+      probeSpecs.push({ ...revSpec, mode: 'scan', command: r.scanCommand });
+    }
+    seats.set(key, {
+      participant: key,
+      roles,
       source: revSpec.source,
       model: revSpec.model,
       effort: revSpec.effort,
-      commands: [r.command],
+      commands,
       probeCommand: r.command,
       probeMode: 'review',
-      probeSpecs: [revSpec],
+      probeSpecs,
     });
   }
   const sc = settings.scanner || {};
-  if (sc && sc.tool !== '無' && filled(sc.participant)) {
+  // 停掃有兩種寫法（scanner.tool 或 scanner.participant 填「無」），兩種都不收預設掃描者的座位：
+  // 只看 tool 的話，participant 填「無」時會多列一個叫「無」、啟動指令未填的座位
+  if (sc && sc.tool !== '無' && filled(sc.participant) && sc.participant.trim() !== '無') {
     const scanSpec = {
       mode: 'scan',
       command: sc.command,
@@ -352,14 +381,20 @@ function collectSeats(settings = {}) {
       model: filled(sc.strongest) ? sc.strongest : '未填模型',
       effort: filled(sc.maxEffort) ? sc.maxEffort : '未填推理',
     };
-    const existing = seats.get(sc.participant);
+    const key = seatKey(sc.participant);
+    const existing = seats.get(key);
     if (existing) {
       existing.roles.push('掃描者');
-      existing.commands.push(sc.command);
-      existing.probeSpecs.push(scanSpec);
+      // 預設掃描者那一列自己的 scanCommand 跟 scanner 這一份同指令、同模型、同推理、同來源字串時，點火不重跑同一份。
+      // 來源字串也比：它會進點火提示與收件核驗，驗過列內那一份不代表預設那一份（套件 #149 r1 R2）
+      const same = existing.probeSpecs.some((p) => p.mode === 'scan' && p.command === scanSpec.command && p.model === scanSpec.model && p.effort === scanSpec.effort && p.source === scanSpec.source);
+      if (!same) {
+        existing.commands.push(sc.command);
+        existing.probeSpecs.push(scanSpec);
+      }
     } else {
-      seats.set(sc.participant, {
-        participant: sc.participant,
+      seats.set(key, {
+        participant: key,
         roles: ['掃描者'],
         source: scanSpec.source,
         model: scanSpec.model,
@@ -528,6 +563,7 @@ function makeProbeError(code) {
  * - 從 exit、error、逾時或取消即啟動群組收尾（不等 close 才開始，避免後代持有管線造成無限等待）；
  * - 取消或殘留程序收尾時先送 SIGTERM、保留非同步寬限期（預設 360ms 供內層如 runGrokChild 的 250ms 升級收尾），仍存活再送 SIGKILL；
  * - 確認程序群組清空（ESRCH）且管線關閉才回傳；若在 cleanupMs 期限內無法確認清空，明確標記 cleanupFailed 與 ECLEANUP 錯誤。
+ * - 探測或送訊號回 EPERM 只算那一組這一刻不明、不記失敗，期限內照原間隔再探；探到 EPERM 的那一輪不送訊號給它（套件 #147 的 Fable 代裁；理由見 probeGroups 上方）。
  */
 async function runProbeCommand(cmd, {
   cwd,
@@ -709,44 +745,39 @@ async function runProbeCommand(cmd, {
         unconfirmedStart: readError || startingCount > resolvedCount,
       };
     }
-    function groupState() {
+    // 每一組各探一次。群組只剩還沒被回收的殭屍時 macOS 回 EPERM、回收後才回 ESRCH（套件待辦「Grok 有界子程序」12/12 的量測），
+    // 所以 EPERM 只代表那一組「這一刻不明」：收尾期限內再探，全部都探到 ESRCH 才算清空；
+    // 有一組丟 EPERM 以外的錯誤、或沒有可追蹤的群組＝unknown：這一輪不送訊號，也不為它等滿收尾期限；等管線關閉、子程序結束時照樣重探，
+    // 收尾最後再探一次、以那一次為準（套件 #147 的 Fable 代裁只放寬 EPERM，這一類照舊）。
+    // alive 只列這一輪探到活著的那幾組：訊號只送給它們，探到 EPERM 的那一組不送、只等下一輪。
+    function probeGroups() {
       const { pids } = readPgidState();
-      if (pids.length === 0) return 'unknown';
-      let anyAlive = false;
+      if (pids.length === 0) return { state: 'unknown', alive: [] };
+      const alive = [];
+      let eperm = false;
       for (const targetPid of pids) {
         try {
           kill(-targetPid, 0);
-          anyAlive = true;
+          alive.push(targetPid);
         } catch (err) {
-          if (!err || err.code !== 'ESRCH') return 'unknown';
+          if (err && err.code === 'EPERM') eperm = true;
+          else if (!err || err.code !== 'ESRCH') return { state: 'unknown', alive: [] };
         }
       }
-      return anyAlive ? 'alive' : 'empty';
+      return { state: alive.length ? 'alive' : eperm ? 'eperm' : 'empty', alive };
     }
-    function sendTermToTracked() {
-      const { pids } = readPgidState();
-      if (pids.length === 0) return false;
+    // 送訊號回 ESRCH（已經不在）或 EPERM（這一刻不明，下一輪的探測定）都不算失敗；其他錯誤當場記失敗
+    function signalTo(targetPids, signal) {
       let ok = true;
-      for (const targetPid of pids) {
-        if (termSentPids.has(targetPid)) continue;
-        termSentPids.add(targetPid);
-        try {
-          kill(-targetPid, 'SIGTERM');
-        } catch (err) {
-          if (!err || err.code !== 'ESRCH') ok = false;
+      for (const targetPid of targetPids) {
+        if (signal === 'SIGTERM') {
+          if (termSentPids.has(targetPid)) continue;
+          termSentPids.add(targetPid);
         }
-      }
-      return ok;
-    }
-    function sendKillToTracked() {
-      const { pids } = readPgidState();
-      if (pids.length === 0) return false;
-      let ok = true;
-      for (const targetPid of pids) {
         try {
-          kill(-targetPid, 'SIGKILL');
+          kill(-targetPid, signal);
         } catch (err) {
-          if (!err || err.code !== 'ESRCH') ok = false;
+          if (!err || (err.code !== 'ESRCH' && err.code !== 'EPERM')) ok = false;
         }
       }
       return ok;
@@ -758,28 +789,28 @@ async function runProbeCommand(cmd, {
       clearTimeout(timer);
       const cleanupDeadline = Date.now() + effCleanupMs;
       let forceAt = null;
-      let state = groupState();
-      if (state === 'alive') {
+      let probe = probeGroups();
+      if (probe.state === 'alive') {
         forceAt = Date.now() + effGraceMs;
-        if (!sendTermToTracked()) cleanupFailed = true;
+        if (!signalTo(probe.alive, 'SIGTERM')) cleanupFailed = true;
       }
-      while ((state === 'alive' || !closed || (!childExited && !spawnErr)) && Date.now() < cleanupDeadline) {
-        if (state === 'alive') {
+      while ((probe.state === 'alive' || probe.state === 'eperm' || !closed || (!childExited && !spawnErr)) && Date.now() < cleanupDeadline) {
+        if (probe.state === 'alive') {
           if (forceAt === null) forceAt = Date.now() + effGraceMs;
-          if (!sendTermToTracked()) cleanupFailed = true;
+          if (!signalTo(probe.alive, 'SIGTERM')) cleanupFailed = true;
           if (Date.now() >= forceAt || Date.now() + 40 >= cleanupDeadline) {
-            if (!sendKillToTracked()) cleanupFailed = true;
+            if (!signalTo(probe.alive, 'SIGKILL')) cleanupFailed = true;
           }
         }
         await delay(20);
-        state = groupState();
+        probe = probeGroups();
       }
-      if (state === 'alive') {
-        if (!sendKillToTracked()) cleanupFailed = true;
+      if (probe.state === 'alive') {
+        if (!signalTo(probe.alive, 'SIGKILL')) cleanupFailed = true;
         await delay(20);
       }
       await delay(0);
-      state = groupState();
+      const state = probeGroups().state;
       const { unconfirmedStart } = readPgidState();
       const groupEmpty = (state === 'empty' || (spawnErr !== null && !trustedPid)) && !unconfirmedStart;
       if (!groupEmpty || !closed || (!childExited && !spawnErr)) {
@@ -860,8 +891,9 @@ async function runProbeCommand(cmd, {
       const normalized = sig === 'SIGINT' ? 'SIGINT' : 'SIGTERM';
       if (!cancelledSignal) cancelledSignal = normalized;
       if (finishing) {
-        if (groupState() === 'alive') {
-          if (!sendTermToTracked()) cleanupFailed = true;
+        const probe = probeGroups();
+        if (probe.state === 'alive') {
+          if (!signalTo(probe.alive, 'SIGTERM')) cleanupFailed = true;
         }
         return;
       }
@@ -1449,4 +1481,4 @@ if (require.main === module) {
   void main();
 }
 
-module.exports = { run, parseArgs, checkOpenChanges, checkSeats, probeSeats, runProbeCommand, summarizeProbeFailure, extractCommandSpec, detectMissingScratchTreeModule, defaultWhich, USAGE };
+module.exports = { run, parseArgs, checkOpenChanges, collectSeats, checkSeats, probeSeats, runProbeCommand, summarizeProbeFailure, extractCommandSpec, detectMissingScratchTreeModule, defaultWhich, USAGE };
