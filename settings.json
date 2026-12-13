@@ -1118,27 +1118,27 @@
    "scanCommand": "node {scanTree}/scripts/gemini-scan-native.js --model {model} --effort {effort} --scan-tree {scanTree} --prompt-file {promptFile} --out-file {outFile} --change {change} --project {project}",
    "machine": "原生 CLI 載入前限定本輪信任；公開來源釘值，真 Config、主審請求模型與 HIGH、工具 registry 觀測，工具與 Shell 終態私有旁錄；完整原生 JSON 保留。",
    "promptOnly": "來源唯讀、僅改突變副本、不得讀真資料與憑證或提交合併靠角色提示；Shell 考題可跑任意程式，沒有 OS 隔離，前後相同不能排除中途改回。CLI 自行處理既有登入，未讀認證到模型材料。",
-   "verified": "限定驗證與正式輪依 PR 證據；格式受理後仍待人工逐項核收。舊手造 Config 預檢不算真啟動等價證據。",
+   "verified": "限定驗證與正式輪依 PR 證據；格式受理後仍待人工逐項核收。舊手造 Config 預檢不算真啟動等價證據。2026-12-13 重釘到本機 @google/gemini-cli 0.65.0（FIN-064，本人選 a）：五個檔照角色對上新版（入口、主程式、設定載入、核心、relaunch）；舊版五檔用本機 npm 快取裡的 0.64.0 安裝包核過雜湊與舊釘值相同，再逐檔比對新舊（靜態、沒執行）：入口與 relaunch 除了 chunk 檔名逐字相同，觀察器掛的方法與讀的 Config 欄位逐字相同，主程式的 main、loadCliConfig、parseArguments 去掉 esbuild 編號後相同；實跑掃描的結果與證據在 FIN-064 那一支 PR。",
    "nativeSources": [
     {
      "file": "gemini.js",
-     "sha256": "ab113d84c8f1692fd6c95081366718897876d8664328c7bf0ccf9437d688145f"
+     "sha256": "41847af2158ced805c4a3e098a05b9a2c26fb1a49b12583009b2eaf6a4059a59"
     },
     {
-     "file": "gemini-Q2GRYIAK.js",
-     "sha256": "7702da31cf099ca3e1d64fd195f15b7726b2c2829ec21e955558eb9dbfba47da"
+     "file": "gemini-GLQ4MVLB.js",
+     "sha256": "1c5053102d2204335a96a71f930a0419d2b153cd6d17e1d1ee96753b5272fd9f"
     },
     {
-     "file": "chunk-FLKY6NH5.js",
-     "sha256": "f6a4ddd46350dad40515218069d369aaa0025f194c552400b69925b941098bc8"
+     "file": "chunk-XHQ6TTKH.js",
+     "sha256": "ee00e2ad4cfbdf1349e724528327e3ac158f2966550bc1f4c8b18fe29c2d46fb"
     },
     {
-     "file": "chunk-NR7L3FXV.js",
-     "sha256": "d566e81b1df8d4d44a91bf7aeea96a58ec0e6c8934fa424315ef060507dcbb8c"
+     "file": "chunk-DKZARV6U.js",
+     "sha256": "4d9cf6435503e5280ecb0f55078793531c8041fe435f60fa8dfce92317c8a28e"
     },
     {
-     "file": "chunk-DPNFVVVC.js",
-     "sha256": "dc8e05dd6bdfff42fa29962b9745bd21882564203e30569a7918857d66d726ad"
+     "file": "chunk-GFC74TMK.js",
+     "sha256": "f8ead975ef84d58ed3077f96a399fe36b3e7c760781e0b3a95141e4cab94f389"
     }
    ]
   },

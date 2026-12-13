@@ -29,9 +29,9 @@ crypto.createHash = (...args) => {
 };
 syncBuiltinESMExports();
 after(() => { roots.forEach(p => rmSync(p, { recursive: true, force: true })); crypto.createHash = originalCreateHash; syncBuiltinESMExports(); });
-const sourceBundle = 'bundle/chunk-NR7L3FXV.js';
-const sourceBundleHash = 'd566e81b1df8d4d44a91bf7aeea96a58ec0e6c8934fa424315ef060507dcbb8c';
-const sourceMetadataHash = 'a2d8e6d35c11a6934a12bfe2ed76ae6913c7c4dfd590c60aa420e8cb7e387508';
+const sourceBundle = 'bundle/chunk-DKZARV6U.js';
+const sourceBundleHash = '4d9cf6435503e5280ecb0f55078793531c8041fe435f60fa8dfce92317c8a28e';
+const sourceMetadataHash = 'ea3543b010281115990c43095124eb27a6a0428bc6aa41349261f52675378058';
 const syntheticClientId = 'synthetic-public-client.apps.googleusercontent.com';
 const syntheticClientSecret = 'synthetic-public-client-secret';
 const sourceCode = `var userAccountManager2 = new UserAccountManager();\nvar OAUTH_CLIENT_ID = "${syntheticClientId}";\nvar OAUTH_CLIENT_SECRET = "${syntheticClientSecret}";\nvar OAUTH_SCOPE = ["synthetic-scope"];\nthrow Error("synthetic-source-must-not-execute");\n`;
@@ -48,7 +48,7 @@ const quotaUrl = 'https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuo
 function fixture(overrides = {}) {
   const dir = fs.realpathSync(mkdtempSync(join(tmpdir(), 'gemini-auth-test-'))); roots.push(dir);
   const clientSourceRoot = join(dir, 'official-cli'); mkdirSync(join(clientSourceRoot, 'bundle'), { recursive: true });
-  putSource(join(clientSourceRoot, 'package.json'), JSON.stringify({ name: '@google/gemini-cli', version: '0.64.0' }), sourceMetadataHash);
+  putSource(join(clientSourceRoot, 'package.json'), JSON.stringify({ name: '@google/gemini-cli', version: '0.65.0' }), sourceMetadataHash);
   putSource(join(clientSourceRoot, sourceBundle), sourceCode, sourceBundleHash);
   const path = join(dir, 'oauth_creds.json');
   writeFileSync(path, JSON.stringify({ access_token: access, refresh_token: refresh, expiry_date: now + 3600_000, token_type: 'Bearer', ...overrides }), { mode: 0o600 });
@@ -581,8 +581,8 @@ for (const kind of ['missing-root', 'wrong-type', 'relative-root', 'missing-file
     if (kind === 'metadata-hash') writeFileSync(metadata, '{"synthetic_unregistered":"metadata"}');
     if (kind === 'bundle-oversize') writeFileSync(bundle, 'x'.repeat(16 * 1024 * 1024 + 1));
     if (kind === 'metadata-oversize') writeFileSync(metadata, 'x'.repeat(64 * 1024 + 1));
-    if (kind === 'wrong-version') putSource(metadata, JSON.stringify({ name: '@google/gemini-cli', version: '0.65.0' }), sourceMetadataHash);
-    if (kind === 'wrong-name') putSource(metadata, JSON.stringify({ name: 'synthetic-package', version: '0.64.0' }), sourceMetadataHash);
+    if (kind === 'wrong-version') putSource(metadata, JSON.stringify({ name: '@google/gemini-cli', version: '0.64.0' }), sourceMetadataHash);
+    if (kind === 'wrong-name') putSource(metadata, JSON.stringify({ name: 'synthetic-package', version: '0.65.0' }), sourceMetadataHash);
     if (kind === 'metadata-array') putSource(metadata, '[]', sourceMetadataHash);
     if (kind === 'invalid-metadata-json') putSource(metadata, '{synthetic-private-invalid-metadata', sourceMetadataHash);
     if (kind === 'invalid-bundle-utf8') putSource(bundle, Buffer.concat([Buffer.from(sourceCode), Buffer.from([0xff])]), sourceBundleHash);
