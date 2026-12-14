@@ -1,6 +1,7 @@
 // @ts-check
 import { api, view, byId, wan, money, esc, daysUntil, openForm, openInfo, confirmDelete, toast, currentRouteSeq } from '../app.js';
 import { icon } from './icons.js';
+import { CARD_FEES_INFO, cardFeesPanelHtml } from './card-fees-view.js';   // 帳單費用點名（功能候選 6-6）
 import { issuerOptions, issuerFormFields, resolveIssuerFields, cardCode, cardIssuerText, issuersNamed, ISSUER_OTHER } from './card-issuers.js';
 
 const NETWORKS = ['VISA', 'Mastercard', 'JCB', '銀聯', '美國運通', '—'];
@@ -203,6 +204,8 @@ export async function renderCards() {
   cardNotice = '';
   view().innerHTML = cardsLoadingHtml();
   let list;
+  // 費用點名另抓、失敗不連坐：讀不到只在那一塊說一聲，卡片清單照常顯示
+  const feesP = api('/card-fees').catch(() => null);
   try {
     list = await api('/cards');
   } catch (error) {
@@ -213,6 +216,8 @@ export async function renderCards() {
   }
   if (seq !== currentRouteSeq()) return;   // fetch 期間切走了頁（Codex r10#6 idiom；r11#2 補上漏掉的兩頁）——寫 DOM 前必守，router 的事後檢查救不了 renderer 內部的寫入
   const summary = cardSummary(list);
+  const fees = await feesP;
+  if (seq !== currentRouteSeq()) return;   // 等費用點名期間切走了頁：同上，寫 DOM 前再守一次
 
   view().innerHTML = `
     <div class="cards-page">
@@ -229,6 +234,8 @@ export async function renderCards() {
         <div class="card-summary-item"><span>信用卡年費合計</span><strong>${wan(summary.annualFees)}</strong></div>
         <div class="card-summary-item"><span>30 天內到期</span><strong>${summary.expiringSoon} 張</strong></div>
       </section>
+
+      ${cardFeesPanelHtml(fees, { esc, money })}
 
       <div class="card-privacy-note">
         <span class="card-privacy-icon">${icon('shield', 17)}</span>
@@ -247,6 +254,8 @@ export async function renderCards() {
   `;
 
   byId('issuerInfo').onclick = () => openInfo('為什麼發卡銀行要從清單挑？', ISSUER_INFO_HTML);
+  const feesInfo = byId('cardFeesInfo');
+  if (feesInfo) feesInfo.onclick = () => openInfo(CARD_FEES_INFO.title, CARD_FEES_INFO.html, { size: 'sm' });
   byId('addCard').onclick = () => openCardForm();
   view().querySelectorAll('[data-add-type]').forEach(b => b.onclick = () => openCardForm(null, { defaultType: b.dataset.addType }));
   view().querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openCardForm(list.find(c => c.id === b.dataset.edit)));

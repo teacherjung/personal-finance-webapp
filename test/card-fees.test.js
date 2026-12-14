@@ -1,0 +1,168 @@
+// 帳單費用點名（功能候選 6-6）：判準（lib/card-fees.js）、匯入回應帶出的 fees、卡片頁與匯入完成窗的呈現層。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { feeKindOf, txFeeKind, summarizeCardFees, feesInImport } from '../lib/card-fees.js';
+import { cardFeesPanelHtml, importFeesHtml, CARD_FEES_INFO, FEE_LIST_LIMIT } from '../public/modules/card-fees-view.js';
+
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (v) => `${Number(v) < 0 ? '−' : ''}${Math.abs(Number(v)).toLocaleString('en-US')} 元`;
+const fmt = { esc, money };
+
+/** 卡片帳本的一筆（stmtRef＝卡id|消費日|金額|原文，與匯入端同格式） */
+const cardTx = (date, desc, amount, extra = {}) => ({
+  id: `t-${date}-${desc}`, date, amount, type: 'expense', ledger: 'card', source: 'stmt',
+  account: '台新', note: desc, stmtRef: `c1|${date}|${amount}|${desc}`, ...extra,
+});
+
+test('判準：各銀行常見寫法都認得出種類', () => {
+  const cases = [
+    ['循環信用利息', 'interest'],
+    ['循環利息', 'interest'],
+    ['分期利息', 'interest'],
+    ['違約金', 'late'],
+    ['滯納金', 'late'],
+    ['逾期手續費', 'late'],
+    ['國外交易服務費(簽帳16,633 )', 'foreign'],
+    ['國外交易服務費-1288.00', 'foreign'],
+    ['國外交易服務費（-1,288）', 'foreign'],
+    ['海外交易手續費', 'foreign'],
+    ['外幣交易手續費', 'foreign'],
+    ['年費', 'annual'],
+    ['正卡年費', 'annual'],
+    ['預借現金手續費', 'other'],
+    ['掛失手續費', 'other'],
+  ];
+  for (const [desc, kind] of cases) assert.equal(feeKindOf(desc), kind, desc);
+});
+
+test('判準：一般消費與「免年費」這類權益字樣不算費用', () => {
+  for (const desc of ['星巴克', '全家便利商店', '預借現金', '免年費', '首年免年費', '年費優惠', '', null, undefined, 42]) {
+    assert.equal(feeKindOf(desc), null, String(desc));
+  }
+});
+
+test('判準：違約金優先於手續費（逾期手續費不是「其他手續費」）', () => {
+  assert.equal(feeKindOf('逾期手續費'), 'late');
+});
+
+test('交易：只看卡片帳本，且以帳單原文為準（改過顯示名也抓得到）', () => {
+  // 使用者把顯示名改成「機票手續費」：原文仍是國外交易服務費
+  assert.equal(txFeeKind(cardTx('2026-11-03', '國外交易服務費-1288.00', 19, { note: '機票的' })), 'foreign');
+  // 現金流帳本裡的「利息」是收入，不是卡費
+  assert.equal(txFeeKind({ date: '2026-11-03', amount: 30, ledger: 'cashflow', note: '活存利息' }), null);
+  assert.equal(txFeeKind({ date: '2026-11-03', amount: 30, note: '活存利息' }), null);
+  // 讀不到原文（手動記的卡帳）才退回顯示名
+  assert.equal(txFeeKind({ date: '2026-11-03', amount: 300, ledger: 'card', note: '違約金' }), 'late');
+  assert.equal(txFeeKind(null), null);
+});
+
+test('卡片頁彙總：12 個月窗口、退回的費用抵掉、可避免的另外加總', () => {
+  const txs = [
+    cardTx('2026-12-14', '循環信用利息', 120),
+    cardTx('2026-11-20', '違約金', 300),
+    cardTx('2026-10-05', '國外交易服務費-1288.00', 19),
+    cardTx('2026-10-06', '國外交易服務費-1288.00', -19),   // 銀行退回
+    cardTx('2026-03-01', '年費', 1800),
+    cardTx('2025-12-15', '海外交易手續費', 50),             // 窗口第一天（今天往前一年的隔天）
+    cardTx('2025-12-14', '循環信用利息', 999),              // 剛好一年前＝不算
+    cardTx('2026-12-15', '循環信用利息', 999),              // 未來日＝不算
+    cardTx('2026-11-01', '星巴克', 150),
+  ];
+  const s = summarizeCardFees(txs, '2026-12-14');
+  assert.equal(s.since, '2025-12-14');
+  assert.equal(s.count, 6);
+  assert.equal(s.total, 120 + 300 + 19 - 19 + 1800 + 50);
+  assert.equal(s.avoidableTotal, 420);
+  assert.deepEqual(s.kinds.map(k => [k.kind, k.count, k.amount]), [
+    ['late', 1, 300], ['interest', 1, 120], ['foreign', 3, 50], ['annual', 1, 1800],
+  ]);
+  assert.equal(s.items[0].date, '2026-12-14', '新的在前');
+  assert.equal(s.items[0].card, '台新');
+});
+
+test('卡片頁彙總：閏日往前一年收在 2/28', () => {
+  assert.equal(summarizeCardFees([], '2028-02-29').since, '2027-02-28');
+});
+
+test('匯入：feesInImport 只點這次寫進去的費用', () => {
+  const fees = feesInImport([cardTx('2026-11-20', '違約金', 300), cardTx('2026-11-21', '星巴克', 150)]);
+  assert.deepEqual(fees.map(f => [f.kind, f.kindLabel, f.avoidable, f.amount]), [['late', '違約金', true, 300]]);
+});
+
+test('匯入：importRowsToDb 的回應帶 fees，重複略過的列不再點名', async (t) => {
+  const dir = fs.mkdtempSync(join(tmpdir(), 'card-fees-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  process.env.STORE_FILE = join(dir, 'synthetic.db');
+  const { importRowsToDb } = await import('../lib/services/statement-import.js');
+  const card = { id: 'c1', name: '台新', type: 'credit' };
+  const db = { transactions: [], learnedCategories: {}, settings: {} };
+  const rows = [
+    { date: '2026-11-03', desc: '國外交易服務費-1288.00', amount: 19, category: '交通', stmtRef: 'c1|2026-11-03|19|國外交易服務費-1288.00' },
+    { date: '2026-11-04', desc: '循環信用利息', amount: 120, category: '其他', stmtRef: 'c1|2026-11-04|120|循環信用利息' },
+    { date: '2026-11-05', desc: '星巴克', amount: 150, category: '飲食', stmtRef: 'c1|2026-11-05|150|星巴克' },
+  ];
+  const first = importRowsToDb(db, card, rows, '2026-11', null);
+  assert.equal(first.imported, 3);
+  assert.deepEqual(first.fees.map(f => f.kind), ['foreign', 'interest']);
+  assert.deepEqual(first.newStores, ['星巴克'], '費用列不算「第一次見到的店」');
+  const again = importRowsToDb(db, card, rows, '2026-11', null);
+  assert.equal(again.imported, 0);
+  assert.deepEqual(again.fees, []);
+});
+
+test('卡片頁呈現：有利息就紅框、金額走傳進來的 money、使用者文字過 esc', () => {
+  const s = summarizeCardFees([
+    cardTx('2026-12-01', '循環信用利息', 120, { account: '<b>卡</b>' }),
+    cardTx('2026-11-01', '國外交易服務費-1288.00', 19, { note: '<img>' }),
+  ], '2026-12-14');
+  const html = cardFeesPanelHtml(s, fmt);
+  assert.match(html, /card-fees-loud/);
+  assert.match(html, /銀行從你的卡收走 139 元/);
+  assert.match(html, /其中 <strong>120 元<\/strong> 是循環利息或違約金/);
+  assert.match(html, /&lt;b&gt;卡&lt;\/b&gt;/);
+  assert.match(html, /&lt;img&gt;/);
+  assert.doesNotMatch(html, /<img>|<b>卡/);
+  assert.match(html, /id="cardFeesInfo"/);
+});
+
+test('卡片頁呈現：只有手續費年費時不講「可避免」那句', () => {
+  const html = cardFeesPanelHtml(summarizeCardFees([cardTx('2026-12-01', '年費', 1800)], '2026-12-14'), fmt);
+  assert.doesNotMatch(html, /card-fees-loud|card-fees-warn/);
+});
+
+test('卡片頁呈現：金額全經 money（隱藏金額模式遮得到）', () => {
+  const masked = { esc, money: () => '•••• 元' };
+  const s = summarizeCardFees([cardTx('2026-12-01', '循環信用利息', 4321), cardTx('2026-11-01', '年費', 1765)], '2026-12-14');
+  const html = cardFeesPanelHtml(s, masked) + importFeesHtml(feesInImport([cardTx('2026-12-01', '循環信用利息', 4321)]), masked);
+  assert.doesNotMatch(html, /4,?321|1,?765|6,?086/);
+});
+
+test('卡片頁呈現：沒費用＝安靜的一行；讀取失敗＝只說這一塊讀不到', () => {
+  assert.match(cardFeesPanelHtml(summarizeCardFees([], '2026-12-14'), fmt), /card-fees-clean[\s\S]*沒有被收利息、違約金或手續費/);
+  assert.match(cardFeesPanelHtml(null, fmt), /帳單費用點名暫時讀不到/);
+});
+
+test('卡片頁呈現：明細超過上限只講還有幾筆', () => {
+  const txs = Array.from({ length: FEE_LIST_LIMIT + 2 }, (_, i) => cardTx(`2026-11-${String(i + 1).padStart(2, '0')}`, '年費', 100));
+  const html = cardFeesPanelHtml(summarizeCardFees(txs, '2026-12-14'), fmt);
+  assert.equal((html.match(/<tr>/g) || []).length - 1, FEE_LIST_LIMIT);
+  assert.match(html, /還有 2 筆較早的費用/);
+});
+
+test('匯入完成窗：沒有費用不出現；有利息時加講怎麼避免', () => {
+  assert.equal(importFeesHtml([], fmt), '');
+  assert.equal(importFeesHtml(undefined, fmt), '');
+  const html = importFeesHtml(feesInImport([cardTx('2026-11-04', '循環信用利息', 120), cardTx('2026-11-03', '國外交易服務費-1288.00', 19)]), fmt);
+  assert.match(html, /這期帳單有 2 筆費用，共 139 元/);
+  assert.match(html, /is-loud/);
+  assert.match(html, /下期準時繳清就不會再出現/);
+});
+
+test('就地說明：講清楚分類裡為什麼找不到、時間範圍與會漏的情況（鐵則 12）', () => {
+  assert.match(CARD_FEES_INFO.html, /跟著它所屬的那筆消費歸類/);
+  assert.match(CARD_FEES_INFO.html, /往前算 12 個月/);
+  assert.match(CARD_FEES_INFO.html, /會被漏掉/);
+});

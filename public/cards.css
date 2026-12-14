@@ -71,6 +71,34 @@
    ——不上色使用者不會知道那句話按得下去（既有慣例：.mr-refund-note / .credit-category-note 都這樣做）。 */
 .card-privacy-note .info-link { color: var(--accent-ink); text-decoration: underline; }
 
+/* 帳單費用點名（功能候選 6-6）：有循環利息／違約金＝紅框（card-fees-loud），只有手續費年費＝橘框，沒有費用＝品牌橘的安靜一塊（卡片頁不用綠色，見 test/forest-palette-ui.test.js） */
+.card-fees {
+  margin-bottom: 16px; padding: 17px 20px; background: var(--card);
+  border: 2px solid var(--frame); border-left: 6px solid var(--warn);
+  border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.card-fees-loud { border-left-color: var(--neg); }
+.card-fees-clean { border-left-color: var(--accent); }
+.card-fees-muted { border-left-color: var(--line); color: var(--text-dim); font-size: 12px; }
+.card-fees-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.card-fees-head span { display: block; margin-bottom: 4px; color: var(--warn); font-size: 11px; font-weight: 700; }
+.card-fees-loud .card-fees-head span { color: var(--neg); }
+.card-fees-clean .card-fees-head span { color: var(--accent-ink); }
+.card-fees-head h2 { font-family: var(--serif); font-size: 20px; font-weight: 700; }
+.card-fees-head .info-link { flex: none; color: var(--accent-ink); font-size: 12px; text-decoration: underline; }
+.card-fees-warn { margin-top: 8px; color: var(--neg); font-size: 13px; font-weight: 600; }
+.card-fees-sub { margin-top: 8px; color: var(--text-dim); font-size: 12px; }
+.card-fee-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
+.card-fee-chip {
+  display: flex; align-items: baseline; gap: 8px; padding: 7px 12px;
+  background: rgba(168,104,31,.08); border: 1px solid var(--warn); border-radius: 999px; font-size: 12px;
+}
+.card-fee-chip.is-avoidable { background: rgba(184,74,57,.08); border-color: var(--neg); }
+.card-fee-chip strong { font-variant-numeric: tabular-nums; }
+.card-fee-chip.is-avoidable strong { color: var(--neg); }
+.card-fee-chip em { color: var(--text-dim); font-style: normal; font-size: 11px; }
+.card-fees-table td, .card-fees-table th { font-size: 12.5px; }
+
 .card-tracker-section { margin-top: 28px; }
 .card-tracker-section + .card-tracker-section { margin-top: 34px; }
 .card-tracker-section-head {
