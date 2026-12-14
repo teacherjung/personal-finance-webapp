@@ -10,6 +10,12 @@
 
 **記得同步這裡**：`public/modules/monthly-review-card.js` 是零 DOM／零 API 的純呈現層，`dashboard.js` 只負責抓 `GET /api/monthly-review`、掛 info-link 與 Chart.js。**前端不得重算消費、退款、分類百分比或現金流**，全部照 API 結果顯示。點長條切月份時要同時守 `currentRouteSeq()` 與 request 序號；完成或失敗都要解除 `#monthlyReviewBlock[aria-busy]`，避免慢回應蓋新月份或整張卡永久鎖住。
 
+## 未來付款時間軸
+
+**改這裡**：總覽的未來 30 天付款時間軸
+
+**記得同步這裡**：收錄判準與合計的單一真相是 `lib/derive.js` 的 `computeUpcomingPayments`（經 `buildSummary` 的 `upcomingPayments` 給前端）；`public/modules/upcoming-payments.js` 是零 DOM／零 API 的純呈現層，前端不重算收不收、合計多少。訂閱的收錄判準要跟提醒規則（同檔 `computeReminders` 的訂閱段）與訂閱頁 `subStatus`／`timelinePoints` 同口徑；卡片繳款日的月底收法要跟 `daysUntilDayOfMonth` 同口徑。卡費不帶金額，合計只加有金額的項目，畫面要就地說明。考題在 `test/upcoming-payments.test.js`
+
 ## 訂閱續費日自動推進
 
 **改這裡**：**訂閱續費日自動推進**（使用者定 2026-07-26）
