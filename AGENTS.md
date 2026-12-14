@@ -139,6 +139,7 @@
 
 跨 PR 指示當下寫入（UTC；見[協作附則](docs/project-collaboration.md#本次分工更新)）。
 
+- **2026-12-14 UTC**：「如果你說的 Gemini 是要用 API，那就先不要用。」「Gemini要加值，所以不要用，就用Antigravity的Gemini 4 Neon模型的Extra推理能力。」（Claude 轉述對話；留痕見協作附則）。
 - **2026-12-09 UTC**：「掃描現在能不能都改成用 antigravity的gemini 的neon 最高推理程度進行掃描」（Claude 轉述對話；留痕見協作附則）。
 - **2026-12-08 UTC**：「c 要，而且不等你回：直接照 Fable 的做，做完告訴你。錢與禁區、合併前點頭、要你親眼看的驗收，照舊只問你。」（Claude 轉述對話，回「本人保留題要不要先問 Fable」選 c；留痕見協作附則）。
 - **2026-12-07 UTC**：「掃描能不能改用antigravity 的gemini Neon Extra來掃描。」「B 現在改用 Antigravity」（Claude 轉述對話；留痕見協作附則）。

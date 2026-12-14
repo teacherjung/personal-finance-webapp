@@ -102,7 +102,7 @@
 
 - **FIN-059｜App 內建工具的連接器要不要登記成不碰錢（本人保留：改禁區清單）**。位置：settings.json 的 forbidden 清單與固定複本重裝手續。12/05 Claude 側固定複本補裝後，沒登記的連接器照預設拒絕（裁示者 2026-09-26）一律被擋，例如 App 的工作清單 `mcp__ccd_turn__update_plan`。登記會放寬清單，屬本人保留與 A5；不登記則維持被擋，錢的邊界不受影響。本人 12/07 選排進這一輪（[本人裁示][r754-owner]）：輪到時先列出要登記的工具名與用途給本人看，點頭才改清單（走 PR）。 來源：[#754][pr754]。**12/07 本人選 c**（[❓ 原題](https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7486441347) → [⚖️ 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7486671948)）：只逐支登記 `mcp__ccd_turn__update_plan`，`claude-artifacts`、`easel`、日曆連接器維持擋住。施工那一支改 `forbidden.allowedTools` 並重印 `.claude/settings.json` 釘指紋那一行；合併前要本人點頭，合併後換兩側固定複本、按測試鈕（Codex 側要本人貼上並按信任），核完「通用安裝驗收完成條件」才算裝好。紀錄見[錢的機械層手續](money-guard-operations.md)「2026-12-07 工作清單工具的個別登記」段。
 
-## 12/07 掃描與施工新增（10）
+## 12/07 掃描與施工新增（9）
 
 #755〜#757、#759、#760 的複審後掃與 #755 掃描人選的查核留下的。都不急、各自另開一支做；FIN-063、FIN-067 是套件檔。
 
@@ -115,8 +115,6 @@
 - **FIN-062｜Grok 入盒禁帶清單與 B4 說明補 `.store-file.local`**。位置：scripts/grok-scan.js 的兩份入盒禁帶清單（正式複審快照、掃描建盒後檢查）、settings.json 的 B4 那一列（重產 PROJECT-SETTINGS.md）。這個檔已被 `.gitignore` 擋住、也有不准藏檔的考題，只有強制提交才會進盒。完成條件：兩份清單與 B4 都列入、考題釘住；Grok 恢復使用前做。 來源：[#755 掃描第 4 條][r755-scan]、[對帳][r755-g3]。
 
 - **FIN-063｜座位體檢認得只掃不審的座位（套件檔）**。位置：tools/preflight.js、tools/review-launch.js（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。座位體檢只看 reviewers 各列的 `command`、不看 `scanCommand`：Antigravity 列會顯示「執行檔 node 就緒」、試點火必紅，量不到 agy 有沒有裝好；誤用 `--reviewer Antigravity` 會先開審查樹才退 2。完成條件：體檢認得 `scanCommand`；只掃不審的座位不開審查樹。**12/11 施工**：套件 #141 合併後由 [#766][pr766] 同步回來，Antigravity 列的複審指令改「未設定」＝只做掃描的座位：開工體檢認得隔離箱並查箱子專用登入、點火只跑掃描那一份；`--reviewer Antigravity` 在開樹、問平台之前就退 2（test/antigravity-scan-settings.test.js 用本專案的真設定核）。完成條件前半「體檢認得 `scanCommand`」沒做到：體檢認得的是預設掃描者的 `scanner.command`，`tools/preflight.js` 不讀任何一列的 `scanCommand`，Claude、Gemini、Grok 的掃描入口都不在體檢與點火裡；所以本項還開著，只剩這一半（[#766 掃描第 3 條][r766-scan]）。**12/13 施工**：後半在套件 [#149][kit149] 做，由 [#772][pr772] 同步回來：開工體檢與點火也收各列自己的 `scanCommand`（角色多一個「掃描候選」），跟預設掃描者同指令、同模型、同推理、同來源字串的那一份不重跑；Grok 那一列經 `--grok-exec` 的掃描入口，掃描者是別人或停掃時體檢照樣驗它的憑證。 來源：[#757 掃描第 3 條][r757-scan]、[對帳][r757-g3]。
-
-- **FIN-064｜Gemini 後備掃描還沒實跑成（版本已重釘，實跑卡在預付額度）**。位置：settings.json Gemini 列的 `nativeSources`、scripts/gemini-review-evidence.js、scripts/gemini-auth.js（釘 `@google/gemini-cli` 的版本與五個來源檔的雜湊）。12/07 本機 gemini 是 0.65.0，五個釘住的檔名四個已不存在、剩下那個雜湊不同（靜態比對，沒實跑）；在這之前 Gemini 不能當後備掃描者。完成條件：重釘到現版並重核來源檔，或改成不綁特定版本的做法（前半 [#773][pr773] 已做：重釘到 0.65.0）；另實跑一次掃描（還沒做成，見下面「12/13 實跑」）。 12/12 [Fable 裁示][r766-order]：排在 FIN-076 同步回來之後——完成條件要實跑一次掃描，得先把 `scanner` 改登記成 Gemini；`settings.json` 的 `scanner` 寫著 Antigravity 以外要不要改用別的掃描者「尚未經本人授權」，改之前先問本人。**12/13 施工**：本人選 a（[裁示留痕][r772-fin064]：開一支 PR 把 Gemini 重釘到本機現在的版本、正式掃一次，掃完掃描者照舊是 Antigravity）。[#773][pr773] 照角色重釘五個來源檔（入口、主程式、設定載入、核心、relaunch），`scripts/gemini-auth.js` 的公開 client 釘跟著換到 0.65.0；舊版五檔用本機 npm 快取裡的 0.64.0 安裝包核過雜湊與舊釘值相同（沒下載），再逐檔比對新舊（靜態、沒執行）：觀察器掛的方法與讀的 Config 欄位逐字相同。掃描入口 `scripts/gemini-scan-native.js` 只認登記成預設的掃描者，所以實跑前把 `scanner` 暫時登記成 Gemini，掃完在同一支改回 Antigravity。**12/13 實跑**：掃 #773 的 `2ccaadb`，送出請求前的核對都過（五個釘值對得上本機 0.65.0；旁錄看到登記的模型、HIGH、只載四支唯讀工具、沒接 MCP），請求被 Gemini API 回 402（`RESOURCE_EXHAUSTED`，預付額度用完）、沒有回覆，掃描沒做成。回應之後的路徑（輸出的統計、角色格式、證據對帳）與原生單輪複審的工具、Shell 路徑，0.65.0 都還沒走過；實跑成功那一次才算核到掃描這一半（[#773 掃描第 4 條][r773-scan]）。設定載入那一檔與認證協定 12/13 也比過新舊，`verified` 那一句沒寫，結果記在 #773 的掃描對帳；下次改 Gemini 列的 `verified` 時一併寫進去。加值是錢的事，只問本人；本人 12/14 選 c（[裁示留痕][r773-c]）：#773 改用 Antigravity 掃、暫時登記在 #773 撤回，Gemini 實跑留待以後。值得做的時候：本人決定加值之後；到時本機 CLI 若又換版，先照 #773 的做法重釘，實跑也一樣要暫時把 `scanner` 登記成 Gemini、掃完撤回。 來源：[#755 掃描人選裁示][r755-scanner]。
 
 - **FIN-065｜IB 送出請求那一步，解析前沒有元素數上限**。位置：lib/ib.js 的 `sendRequest`。取報表那一步在 `parser.parse` 前有大小、列數、元素數三道上限；送出請求那一步只有兩步共用的位元組上限。回應來自 IBKR 的網址。完成條件：這一步也在解析前檢查元素數（或給更窄的大小上限），考題經 `fetchFlex` 釘住。**12/12 施工**：[#768][pr768] 與 FIN-066 同一支：`sendRequest` 解析前呼叫 `assertXmlElementLimit`（取報表那一步同一道牆、同一個上限）；考題「整條路｜第一步（送出請求）的回應也在解析前數元素」經 `fetchFlex` 釘住，數元素拿掉或搬到解析之後都會紅。 來源：[#756 掃描第 2 條][r756-scan]、[對帳][r756-g3]。
 
@@ -186,11 +184,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-094｜Grok 正式複審核相關裁示時，仍一次抓完全專案留言**。位置：scripts/grok-review.js 的 `prepareReview`（`ask('allComments', …)` 那一行）。套件 #150（FIN-075）之後，待裁清單、待裁閘、送審產生器都改經 `platform.askAllComments` 一頁一頁抓、丟包只重抓那一頁；理財自己的這一支沒跟著改，網路不穩時整次準備會失敗（12/13 讀程式核實，沒實跑；Grok 正式複審目前沒在用）。完成條件：改經 `askAllComments`，考題比照套件那幾處（某一頁暫時斷線只重抓那一頁、重試用完照舊拒收）。值得做的時候：要再用 Grok 正式複審之前。 來源：[#772 掃描第 4 條][s772]。
 
-## 12/14 #773 掃描新增（1）
-
-- **FIN-095｜Gemini 換版重釘靠人工核對：三處釘值沒有考題互相核對，核查的三道檢查沒有反向考題**。位置：settings.json Gemini 列的 `nativeSources`；scripts/gemini-review-evidence.js 的 `prepareNativeObserver`（檔名清單比對、版本斷言、預載器從第 4 個檔匯入）；scripts/gemini-auth.js 的 `PUBLIC_CLIENT_SOURCE_PIN` 與 `readPublicClient`；test/gemini-review-evidence.test.js 題名「靜態來源核查綁真入口、設定與預載器，漂移不放行且不執行 CLI」那一題。三處各寫一份同版本的值；考題裡用到 Gemini 列 `nativeSources` 的都自建合成設定，認證考題只跟自己寫死的值比。12/14 在樹外副本量過（細節在 #773 的掃描對帳）：把設定的 Gemini 列換回 0.64.0 的釘值，提到設定或 gemini 的 54 支考題沒有多紅；拿掉檔名清單比對、拿掉版本斷言、預載器改從第 3 個檔匯入，三種各自跑呼叫它的兩支考題都不紅，主幹也一樣。照程式讀，換版時漏改其中一處會在送出請求前停下（「原生來源集合不同」「原生來源已移動」、版本斷言、`GEMINI_AUTH_CLIENT_SOURCE`），不會帶著沒核過的檔跑（沒實跑）；缺的是之後有人拿掉或改錯這幾道檢查時，考題攔不到。抽公開 client 的四行錨點，考題只用合成字串；對真裝的 0.65.0 是 12/14 用唯讀探針量的（命中 1 次）。完成條件：加一題讀倉庫的 `settings.json`，核三處的檔名、順序、版本與核心檔雜湊一致；三道檢查各補反向考題（錯版本、錯檔名集合、預載器匯入的不是第 4 個檔），補不了的那一項就把題名收窄到考題真的守的範圍。值得做的時候：下次重釘之前（FIN-064 實跑前本機 CLI 若又換版），或要改這三處其中一處時。 來源：[#773 掃描第 1〜3 條][r773-scan]。
-
-## 停線、封存或其他擁有線（17）
+## 停線、封存或其他擁有線（19）
 
 - **FIN-034｜店名規則預覽與保存保護**。位置：原 #747 分支、程式、測試與既有證據；主幹對應入口＝public/modules/settings-store-rules.js 保存回呼（GS-F04 原落點）。繼續封存、不補驗、不重開、不另 PR 繞過正式阻擋。全部成果保留；只有本人新的明確指示才能重議，且仍須原生核收及正式放行。 來源：[#747 結案][close747]。
 
@@ -226,6 +220,10 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-050｜Grok 腳本升版沿革補記**。位置：scripts/grok-scan.js、scripts/grok-relay.js 檔頭。下次真正升版時順手補日期沿革；不另開純註解 PR，也不因本稿啟動升版或掃描。 來源：[交接原19][p]。
 
+- **FIN-064｜Gemini 後備掃描還沒實跑成（版本已重釘；本人 12/14 說先不用）**。位置：settings.json Gemini 列的 `nativeSources`、scripts/gemini-review-evidence.js、scripts/gemini-auth.js（釘 `@google/gemini-cli` 的版本與五個來源檔的雜湊）。12/07 本機 gemini 是 0.65.0，五個釘住的檔名四個已不存在、剩下那個雜湊不同（靜態比對，沒實跑）；在這之前 Gemini 不能當後備掃描者。完成條件：重釘到現版並重核來源檔，或改成不綁特定版本的做法（前半 [#773][pr773] 已做：重釘到 0.65.0）；另實跑一次掃描（還沒做成，見下面「12/13 實跑」）。 12/12 [Fable 裁示][r766-order]：排在 FIN-076 同步回來之後——完成條件要實跑一次掃描，得先把 `scanner` 改登記成 Gemini；`settings.json` 的 `scanner` 寫著 Antigravity 以外要不要改用別的掃描者「尚未經本人授權」，改之前先問本人。**12/13 施工**：本人選 a（[裁示留痕][r772-fin064]：開一支 PR 把 Gemini 重釘到本機現在的版本、正式掃一次，掃完掃描者照舊是 Antigravity）。[#773][pr773] 照角色重釘五個來源檔（入口、主程式、設定載入、核心、relaunch），`scripts/gemini-auth.js` 的公開 client 釘跟著換到 0.65.0；舊版五檔用本機 npm 快取裡的 0.64.0 安裝包核過雜湊與舊釘值相同（沒下載），再逐檔比對新舊（靜態、沒執行）：觀察器掛的方法與讀的 Config 欄位逐字相同。掃描入口 `scripts/gemini-scan-native.js` 只認登記成預設的掃描者，所以實跑前把 `scanner` 暫時登記成 Gemini，掃完在同一支改回 Antigravity。**12/13 實跑**：掃 #773 的 `2ccaadb`，送出請求前的核對都過（五個釘值對得上本機 0.65.0；旁錄看到登記的模型、HIGH、只載四支唯讀工具、沒接 MCP），請求被 Gemini API 回 402（`RESOURCE_EXHAUSTED`，預付額度用完）、沒有回覆，掃描沒做成。回應之後的路徑（輸出的統計、角色格式、證據對帳）與原生單輪複審的工具、Shell 路徑，0.65.0 都還沒走過；實跑成功那一次才算核到掃描這一半（[#773 掃描第 4 條][r773-scan]）。設定載入那一檔與認證協定 12/13 也比過新舊，`verified` 那一句沒寫，結果記在 #773 的掃描對帳；下次改 Gemini 列的 `verified` 時一併寫進去。加值是錢的事，只問本人；本人 12/14 選 c（[裁示留痕][r773-c]）：#773 改用 Antigravity 掃、暫時登記在 #773 撤回，Gemini 實跑留待以後。**12/14 停線**：本人在對話中說不用 Gemini（要加值），掃描照舊用 Antigravity 的 Gemini 4 Neon（原話與操作化見[協作附則「本次分工更新」][collab-1214]）；不再發射 Gemini、不請本人加值，只有本人新的明確指示才恢復。值得做的時候：本人明確恢復 Gemini、也決定加值之後；到時本機 CLI 若又換版，先照 #773 的做法重釘，實跑也一樣要暫時把 `scanner` 登記成 Gemini、掃完撤回。 來源：[#755 掃描人選裁示][r755-scanner]。
+
+- **FIN-095｜Gemini 換版重釘靠人工核對：三處釘值沒有考題互相核對，核查的三道檢查沒有反向考題**。位置：settings.json Gemini 列的 `nativeSources`；scripts/gemini-review-evidence.js 的 `prepareNativeObserver`（檔名清單比對、版本斷言、預載器從第 4 個檔匯入）；scripts/gemini-auth.js 的 `PUBLIC_CLIENT_SOURCE_PIN` 與 `readPublicClient`；test/gemini-review-evidence.test.js 題名「靜態來源核查綁真入口、設定與預載器，漂移不放行且不執行 CLI」那一題。三處各寫一份同版本的值；考題裡用到 Gemini 列 `nativeSources` 的都自建合成設定，認證考題只跟自己寫死的值比。12/14 在樹外副本量過（細節在 #773 的掃描對帳）：把設定的 Gemini 列換回 0.64.0 的釘值，提到設定或 gemini 的 54 支考題沒有多紅；拿掉檔名清單比對、拿掉版本斷言、預載器改從第 3 個檔匯入，三種各自跑呼叫它的兩支考題都不紅，主幹也一樣。照程式讀，換版時漏改其中一處會在送出請求前停下（「原生來源集合不同」「原生來源已移動」、版本斷言、`GEMINI_AUTH_CLIENT_SOURCE`），不會帶著沒核過的檔跑（沒實跑）；缺的是之後有人拿掉或改錯這幾道檢查時，考題攔不到。抽公開 client 的四行錨點，考題只用合成字串；對真裝的 0.65.0 是 12/14 用唯讀探針量的（命中 1 次）。完成條件：加一題讀倉庫的 `settings.json`，核三處的檔名、順序、版本與核心檔雜湊一致；三道檢查各補反向考題（錯版本、錯檔名集合、預載器匯入的不是第 4 個檔），補不了的那一項就把題名收窄到考題真的守的範圍。**12/14 停線**：本人說先不用 Gemini（見 FIN-064），所以不會重釘。值得做的時候：本人恢復 Gemini、要重釘之前（跟 FIN-064 一起回來），或要改這三處其中一處時。 來源：[#773 掃描第 1〜3 條][r773-scan]。
+
 已交付對帳：GS-B01 由 [#728][pr728]、GS-D04 由 [#730][pr730]、Gemini 核收與角色直接回歸由 [#734][pr734]／[#735][pr735] 交付；[#736][pr736] 的新掃描入口程式已合併，不能再列成尚未實作，啟用與實際掃描另按停止安排。
 
 GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739] 交付。GS-F04 的資產目標、證券批次、設定管理初載／刪除／分類／內轉保存已由 [#738][pr738]、[#742][pr742]、[#743][pr743]、[#744][pr744]、[#745][pr745]、[#746][pr746] 分別交付；信用卡批次、設定體檢與店名規則分別留 FIN-003、FIN-004、FIN-034。#737 是 Argon 正式複審接線，與 FIN-003 不重複。
@@ -235,6 +233,7 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 以上以實際 merged 狀態及各支限定範圍對帳；PROJECT.md 舊「待辦」節的「承接／尚待程序」文字（2026-12-09 起在[待辦沿革歸檔][p]）作收件與交付沿革閱讀。既有未驗邊界不得推成已證故障，也不得升為已完成。#749 尚未交付的現況列於 FIN-001。
 
 [p]: archive/backlog-history.md
+[collab-1214]: project-collaboration.md#本次分工更新
 [p750]: https://github.com/teacherjung/personal-finance-webapp/blob/484e92b1dd83b8e943562433e609d0997cfda78a/PROJECT.md
 [project]: ../PROJECT.md
 [qs-sol]: https://github.com/teacherjung/personal-finance-webapp/pull/748#issuecomment-6514104671
