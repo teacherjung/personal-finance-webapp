@@ -1,6 +1,8 @@
 // @ts-check
 // 投資組合彈窗內容：只把已算好的資料排序、格式化成 HTML，不碰 DOM、API 或頁面狀態。
 
+import { maskAmount } from './amount-privacy.js';   // 隱藏金額模式：股數、淨現金、損益遮，成交價（市場價格）不遮
+
 /** @typedef {(value: any) => string} EscapeHtml */
 /** @typedef {(value: number) => string} FormatMoney */
 /** @typedef {{ escapeHtml: EscapeHtml, formatMoney: FormatMoney }} DetailFormatters */
@@ -33,10 +35,10 @@ export function tradesModalHtml(trades, { escapeHtml: esc }) {
       <td class="nowrap">${esc(fmtDate(trade.date))}</td>
       <td class="nowrap"><b>${esc(trade.symbol)}</b></td>
       <td><span class="tag ${trade.buySell === 'BUY' ? 'blue' : 'amber'}">${trade.buySell === 'BUY' ? '買' : '賣'}</span></td>
-      <td class="num">${number(Math.abs(Number(trade.quantity) || 0))}</td>
+      <td class="num">${maskAmount(number(Math.abs(Number(trade.quantity) || 0)))}</td>
       <td class="num">${number(trade.price, 2)}</td>
-      <td class="num">${number(trade.netCash, 2)}</td>
-      <td class="num ${pnl > 0 ? 'pos' : pnl < 0 ? 'neg' : ''}">${pnl ? number(pnl, 2) : '—'}</td>
+      <td class="num">${maskAmount(number(trade.netCash, 2))}</td>
+      <td class="num ${pnl > 0 ? 'pos' : pnl < 0 ? 'neg' : ''}">${pnl ? maskAmount(number(pnl, 2)) : '—'}</td>
       <td class="muted nowrap">${esc(trade.currency || '')}</td>
     </tr>`;
     }).join('');

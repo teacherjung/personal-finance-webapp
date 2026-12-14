@@ -5,6 +5,7 @@
 // 帳單匯入工作流已歸戶 transactions-import.js（系統優化階段二①），本檔只留頁面本體（列表/編輯/店家檔案）。
 import { api, view, byId, money, esc, monthKey, todayStr, daysUntil, openForm, openInfo, confirmDelete, toast, stmtOrig, currentRouteSeq } from '../app.js';
 import { CHART } from './theme.js';
+import { maskAmount } from './amount-privacy.js';   // 隱藏金額模式
 import { cashflowDateLabel } from './cashflow-model.js';
 import { icon } from './icons.js';
 import { isCardTx } from './categories.js';
@@ -287,7 +288,7 @@ const storeIdOf = (x) => String(x.storeKey || x.note || '').trim();
 // 外送標記（顯示名尾巴）：與後端 DELIVERY_PREFIXES 的 tag 對齊——加平台時兩邊都要補（Codex#10）
 const DELIVERY_TAG_RE = /（(?:FP|UE)）/;
 /** 彈窗金額格式（使用者定 2026-07-18：「358 NT」；僅此彈窗，全站其他地方仍用 money() 的「元」） @param {number} n */
-const fmtNT = (n) => Math.round(n).toLocaleString('en-US') + ' NT';
+const fmtNT = (n) => maskAmount(Math.round(n).toLocaleString('en-US') + ' NT', 'NT');
 
 /** @param {any} t 被點的那筆 @param {any[]} all 全部交易 */
 function openStoreProfile(t, all) {

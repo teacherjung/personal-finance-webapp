@@ -657,6 +657,7 @@ const MANIFEST = {
       '淨值日線 dailyValues',
       '共用彈窗契約',
       '圖表色與 CSS 狀態色',
+      '隱藏金額模式',
     ],
     exempt: [],
     files: [
@@ -676,6 +677,7 @@ const MANIFEST = {
       'lib/types.js',
       'public/app.js',
       'public/index.html',
+      'public/modules/amount-privacy.js',
       'public/modules/assets.js',
       'public/modules/backup-export.js',
       'public/modules/boot-sequence.js',
@@ -703,6 +705,7 @@ const MANIFEST = {
       'public/styles.css',
       'server.js',
       'test/ai-consent.test.js',
+      'test/amount-privacy.test.js',
       'test/cashflow-reload.test.js',
       'test/daily-values.test.js',
       'test/goal-tracking-ui.test.js',

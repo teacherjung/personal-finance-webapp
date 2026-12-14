@@ -215,3 +215,9 @@ POST 與後續 GET 錯誤分開。未知 POST 不推定未寫入，原草稿保�
 **記得同步這裡**：`server.js` 只在 LOCAL 初始化 `lib/local-index.js` 的單檔投影，再沿現成靜態供應器供應；未命中落回原 public。共享 `public/index.html` 保持，唯一完整 foot-note 只將 code 的固定檔名換成通用 SQLite 文字，其餘位元組、節點與按鈕保持。投影不接收定位、不開庫，不新增模式或資料位置 API。原來源接受的根、index、query、編碼、斜線與大小寫入口須仍取得新版表示，原負例保持；不加 SPA fallback 或全 URL 小寫。GET／HEAD、投影表示的條件式快取與單一 bytes Range 由原靜態供應器處理，切片／長度以 UTF-8 Buffer 核對。其他資產與 HOSTED 原身分牆、內容及入口保持。
 
 派生目錄僅含公有 index，啟動時建立完整表示；目標缺失／重複或初始化失敗不得靜默回舊文字，已取得的自身產物立即盡力清理，原錯保留。成功後 exit 同步盡力清理，只用自身目錄歸屬；不接管信號、listen 或 close，不掃他人／舊前綴目錄。信號、強制退出、崩潰及清理失敗可能殘留不含帳本或定位的公有產物；不承諾任意退出零殘留。正常重啟依來源重建，不提供來源熱更新保證。`test/local-index.test.js` 與 `test/helpers/local-index-case.js` 驗真 HTTP、有限入口、Buffer 協定及生命週期；`test/hosted-auth.test.js` 驗離線 HOSTED 保存。各已測環境以自身原來源為基線，異質掛載未覆蓋；如實測不相容須修正，不以未測聲明遮蔽。原生桌機與有效突變證據另見[施工計畫](../local-store-guidance-plan.md)。
+
+## 隱藏金額模式
+
+**改這裡**：側欄「隱藏金額／顯示金額」開關（功能候選 1-14）
+
+**記得同步這裡**：開關狀態與遮罩的單一真相是零依賴的 `public/modules/amount-privacy.js`（`amountsHidden`／`setAmountsHidden`／`maskAmount`／`installChartAmountMask`；存在 localStorage `pf_hideAmounts`，不進資料庫）。金額格式器的出口都要過 `maskAmount`：`app.js` 的 `money`／`moneyCur`／`wan`，`portfolio-format.js` 的 `formatK`／`formatWan`／`formatPortfolioMoney`，以及各頁自製的金額或股數格式器（`portfolio-activity.js`、`portfolio-report.js`、`portfolio-details.js` 交易彈窗、`securities.js` 的 `fmtAmt`／`fmtQty`、`transactions.js` 的 `fmtNT`）。新增金額格式器或繞過上述格式器自己 `toLocaleString` 金額時要一起接上，否則隱藏模式會漏。遮的範圍＝金額與股數（連正負號）；百分比、日期、筆數、市場單價不遮；使用者自由輸入的文字（例：保險「保障內容」寫的「200 萬」）與輸入框裡的值不遮。圖表數值軸的刻度字由 `installChartAmountMask` 掛在 `Chart.defaults` 的數值軸統一清空，各圖不必各自處理；工具提示與畫在圖上的金額走格式器。切換時 `app.js` 重畫目前頁面；已開著的彈窗不重畫。考題在 `test/amount-privacy.test.js`（app.js 三個格式器 node 匯入不了，靠每頁開著隱藏模式巡檢）

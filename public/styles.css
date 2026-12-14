@@ -84,6 +84,8 @@ button .ic, a.btn .ic { vertical-align: -.16em; margin-right: 6px; }
 }
 .sidebar-foot { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; }
 .sidebar-foot .btn-ghost { width: 100%; }
+/* 隱藏金額模式開著時，按鈕底色換成強調淺色，一眼看得出現在是遮著的 */
+.sidebar-foot #amountPrivacyBtn.is-on { background: var(--accent-soft); }
 .foot-note { font-size: 10.5px; color: var(--text-dim); text-align: center; line-height: 1.5; }
 .foot-note code { color: var(--text-dim); background: var(--card-2); padding: 1px 4px; border-radius: 4px; }
 

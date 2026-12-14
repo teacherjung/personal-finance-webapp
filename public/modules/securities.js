@@ -5,6 +5,7 @@
 import { api, view, byId, esc, toast, moneyCur, todayStr, currentRouteSeq, currentNavSeq, watchModalRoot, openForm, openInfo } from '../app.js';
 import { openModalShell } from './modal-shell.js';
 import { icon } from './icons.js';
+import { maskAmount } from './amount-privacy.js';   // 隱藏金額模式
 import { thBuilder } from './tx-sort.js';
 import { fileToBase64 } from './file-util.js';
 import { ibSyncFeedback } from './portfolio-ib-sync.js';
@@ -16,8 +17,9 @@ import {
 
 // 金額格式：**原幣數字**＋千分位、不掛幣別後綴（幣別自己一欄／一卡，掛了 12 欄會擠爆）。
 // 小數位「來源要多少留多少」：金額上限 2 位（台新 TWD 整數、IB USD 常見 2 位）、價格 4 位、數量 6 位（IB 有碎股）。
-const fmtAmt = (/** @type {any} */ n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
-const fmtQty = (/** @type {any} */ n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 6 });
+// 金額與股數跟著隱藏金額模式遮（股數乘價格就是部位大小）；單價是市場報價，不遮
+const fmtAmt = (/** @type {any} */ n) => maskAmount((Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }));
+const fmtQty = (/** @type {any} */ n) => maskAmount((Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 6 }));
 const fmtPrice = (/** @type {any} */ n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 4 });
 // ⚠️ esc 包一層箭頭延遲取用：app.js ↔ 本模組是循環 import，檔案頂層直接寫 `{ esc }` 會踩 TDZ
 //（app.js 還沒初始化完就取它的 binding → 整個 app 掛在載入中；同 theme.js 註記的教訓）

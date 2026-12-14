@@ -5,6 +5,7 @@ import { tradeSummary } from './portfolio-calculations.js';
 import { incomePeriodLabel } from './ib-income-period.js';
 import { dividendBasis, dividendReason } from './portfolio-dividend.js';
 import { formatK, formatWan } from './portfolio-format.js';
+import { maskAmount } from './amount-privacy.js';   // 隱藏金額模式
 import { FX_INFO_TITLE, FX_INFO_HTML } from './portfolio-info.js';   // 匯率說明（丙）與總覽共用同一份
 
 /** @typedef {import('../../lib/types.js').Settings} Settings */
@@ -23,16 +24,16 @@ const fmtD = (value) => value ? `${String(value).slice(0, 4)}/${String(value).sl
 function incomeMoney(value, { viewCurrency, usdRate }) {
   const sign = value < 0 ? '−' : '+';
   return viewCurrency === 'USD'
-    ? sign + (Math.abs(value) / 1000).toFixed(2) + ' K USD'
-    : sign + (Math.abs(value) * usdRate / 10000).toFixed(2) + ' 萬';
+    ? maskAmount(sign + (Math.abs(value) / 1000).toFixed(2) + ' K USD', 'K USD')
+    : maskAmount(sign + (Math.abs(value) * usdRate / 10000).toFixed(2) + ' 萬', '萬');
 }
 
 /** @param {number} value @param {ActivityOptions} options */
 function tradeMoney(value, { viewCurrency, usdRate }) {
   const sign = value < 0 ? '−' : '+';
   return viewCurrency === 'USD'
-    ? sign + formatK(Math.abs(value)) + ' K USD'
-    : sign + formatWan(Math.abs(value) * usdRate) + ' 萬';
+    ? maskAmount(sign + formatK(Math.abs(value)) + ' K USD', 'K USD')
+    : maskAmount(sign + formatWan(Math.abs(value) * usdRate) + ' 萬', '萬');
 }
 
 /**

@@ -19,6 +19,7 @@ import { toastMs } from './modules/toast-timing.js';   // 提示停留時間＝�
 import { esc } from './modules/html-escape.js';
 import { makeModalOwnership } from './modules/modal-ownership.js';   // #modal-root 世代擁有權（純邏輯，r6）
 import { selectOptionsHtml } from './modules/form-options.js';
+import { amountsHidden, setAmountsHidden, maskAmount, installChartAmountMask } from './modules/amount-privacy.js';   // 隱藏金額模式（零依賴，鐵則 2）
 
 // ---------- 共用工具 ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -76,17 +77,18 @@ export async function api(path, opts = {}) {
 
 // ---------- 金額格式（全站統一：卡片大數字用「萬」、明細用「元」）----------
 // 負號一律 U+2212「−」；正號由呼叫端視情況加 ASCII「+」。
+// 隱藏金額模式開著時三個格式器都回「•••• 單位」（連正負號一起遮；modules/amount-privacy.js）。
 const withSign = (n, body) => { const v = Number(n || 0); return (v < 0 ? '−' : '') + body(Math.abs(v)); };
 // 明細金額：整數 + 千分位 +「元」後綴（1,234,567 元）
 /** @param {number|string|null|undefined} n */
-export const money = (n) => withSign(n, v => Math.round(v).toLocaleString('en-US') + ' 元');
+export const money = (n) => maskAmount(withSign(n, v => Math.round(v).toLocaleString('en-US') + ' 元'), '元');
 // 明細原幣：非台幣顯示原幣後綴（2,500 USD、5.4 USD）；<10 保留一位小數
 /** @param {number|string|null|undefined} n @param {string=} cur */
 export const moneyCur = (n, cur) => (!cur || cur === 'TWD') ? money(n)
-  : withSign(n, v => (v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString('en-US')) + ' ' + cur);
+  : maskAmount(withSign(n, v => (v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString('en-US')) + ' ' + cur), cur);
 // 統計卡片大數字：以「萬」為單位（≥10 萬取整、<10 萬一位小數），不加「元」（2,134 萬、6.5 萬）
 /** @param {number|string|null|undefined} n */
-export const wan = (n) => withSign(n, v => { const w = v / 10000; return (w >= 10 ? Math.round(w).toLocaleString('en-US') : w.toFixed(1)) + ' 萬'; });
+export const wan = (n) => maskAmount(withSign(n, v => { const w = v / 10000; return (w >= 10 ? Math.round(w).toLocaleString('en-US') : w.toFixed(1)) + ' 萬'; }), '萬');
 /** @param {number|string|null|undefined} n */
 export const pct = (n) => (Number(n || 0)).toFixed(1) + '%';
 // 插入 innerHTML 前必過（XSS 鐵則）。實作搬到零依賴的 `modules/html-escape.js`——
@@ -654,6 +656,28 @@ function keepActiveNavVisible(activeNav) {
   });
 }
 window.addEventListener('hashchange', router);
+
+// ---------- 隱藏金額模式（功能候選 1-14）----------
+// 格式器在產生字的當下就決定遮不遮，所以切換之後要整頁重畫（router()），圖表也跟著重建、套上數值軸遮罩。
+// 開著的彈窗不重畫：它是切換前畫的，關掉再開就會照新狀態。
+installChartAmountMask(/** @type {any} */ (window).Chart);
+function syncAmountPrivacyBtn() {
+  const btn = byId('amountPrivacyBtn');
+  if (!btn) return;
+  const on = amountsHidden();
+  document.body.classList.toggle('amounts-hidden', on);
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  btn.classList.toggle('is-on', on);
+  btn.title = on ? '把金額顯示回來' : '把畫面上的金額換成 ••••，在外面開 app 不怕旁人看到';
+  btn.innerHTML = `${icon(on ? 'eye' : 'eye-off', 16)}<span class="amount-privacy-label">${on ? '顯示金額' : '隱藏金額'}</span>`;
+}
+syncAmountPrivacyBtn();
+// 用 ?.：測試用的精簡頁面殼沒有這顆鈕，不該因此整個 app.js 載入失敗
+$('#amountPrivacyBtn')?.addEventListener('click', () => {
+  setAmountsHidden(!amountsHidden());
+  syncAmountPrivacyBtn();
+  router();
+});
 
 $('#snapshotBtn').addEventListener('click', async () => {
   try { await api('/snapshot', { method: 'POST' }); toast('已記錄本月淨資產快照 📸'); router(); }

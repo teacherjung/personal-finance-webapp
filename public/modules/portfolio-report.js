@@ -5,6 +5,7 @@ import { tradeSummary } from './portfolio-calculations.js';
 import { incomePeriodLabel } from './ib-income-period.js';
 import { fxExposure } from './portfolio-exposure.js';
 import { formatPercent as fmtPct, formatPortfolioMoney } from './portfolio-format.js';
+import { maskAmount } from './amount-privacy.js';   // 隱藏金額模式
 
 /** @typedef {Record<string, any> & { valueTwd:number }} ReportRow */
 /** @typedef {Record<string, any>} ReportAccount */
@@ -50,8 +51,8 @@ export function buildPortfolioReport(data, options) {
   // 台幣報表用的美元匯率是預設值時要講（丙-2）
   const defaultUsdNote = (!isUS && fxSources.USD === 'default') ? `<p class="muted">註：台幣換算用的美元匯率是預設值 ${rate}（還沒抓到即時匯率），數字會有一點誤差。</p>` : '';
   const val = (twd) => isUS
-    ? Math.round(Number(twd || 0) / rate).toLocaleString('en-US') + ' USD'
-    : Math.round(Number(twd || 0)).toLocaleString('en-US') + ' 元';
+    ? maskAmount(Math.round(Number(twd || 0) / rate).toLocaleString('en-US') + ' USD', 'USD')
+    : maskAmount(Math.round(Number(twd || 0)).toLocaleString('en-US') + ' 元', '元');
   const big = (twd) => formatPortfolioMoney(twd, { viewCurrency, usdRate: rate });
 
   const layerRows = layerOrder.map(key => {

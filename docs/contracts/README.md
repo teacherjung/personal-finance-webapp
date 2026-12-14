@@ -86,6 +86,7 @@
 - `lib/types.js`（`insightState` 註冊件）
 - `public/app.js`（重繪／`parseLocalDate`）
 - `public/index.html`
+- `public/modules/amount-privacy.js`（隱藏金額模式的開關與遮罩）
 - `public/modules/assets.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/backup-export.js`（匯出「先驗再存」與提示文案——#417）
 - `public/modules/boot-sequence.js`（開機自動更新依序跑＋等待上限＋總覽「開 App 自動更新檢查」區塊的文字——裁示 2026-09-29 乙、2026-09-30 兩則、#653 留言 5905965930 的格式）
@@ -113,6 +114,7 @@
 - `public/styles.css`（`.cb-ok`／`.cb-over` 寫死與 `theme.js` 同色的 hex——CSS 無法 import JS）
 - `server.js`
 - `test/ai-consent.test.js`（`openInfo({actionsHtml})` 的固定動作列考題——**與收支、雲端多重命中**）〔籃C 補搬點名檔〕
+- `test/amount-privacy.test.js`（隱藏金額模式的遮罩、存取與圖表數值軸）
 - `test/cashflow-reload.test.js`（銀行收支重讀失敗、唯讀重試與跨頁競態）
 - `test/daily-values.test.js`
 - `test/goal-tracking-ui.test.js`（頁面模組＝**與各自領域多重命中**）〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
