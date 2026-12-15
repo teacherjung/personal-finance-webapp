@@ -103,6 +103,21 @@ test('時間軸｜訂閱、保單沒填金額算 0 元，「金額看帳單」�
   assert.ok(html.includes('另有 1 筆卡費請看帳單'));
 });
 
+test('時間軸｜名稱存成物件（不是文字）時不拋錯，那一列當未命名', () => {
+  // 用 JSON.parse 造：物件字面量寫不出「自有的 toString 鍵」（鐵則 3.5 的考題寫法）
+  const odd = () => JSON.parse('{"toString":null}');
+  const r = run({
+    subscriptions: [{ id: odd(), name: odd(), amount: 100, cycle: 'monthly', nextCharge: '2026-12-20' }],
+    cards: [{ id: 'c1', name: odd(), type: 'credit', dueDay: 23 }],
+    insurance: [{ id: 'p1', policyName: odd(), premium: 500, nextPayment: '2026-12-21' }],
+  });
+  assert.equal(r.items.length, 3, '三筆都要收進來，才證明三種名稱都走過轉換');
+  assert.deepEqual(r.items.map(it => it.name), ['', '', '']);
+  assert.equal(r.total, 600);
+  const html = upcomingPaymentsHtml(r, { esc, money });
+  assert.equal(html.match(/（未命名）/g).length, 3);
+});
+
 test('呈現層｜名稱一律跳脫、卡費寫「金額看帳單」、合計旁說明另有幾筆卡費', () => {
   const html = upcomingPaymentsHtml({
     horizonDays: 30, total: 390, unknownAmountCount: 1,
