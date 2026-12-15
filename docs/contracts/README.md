@@ -209,7 +209,7 @@
 - `test/bank-preview-layout.test.js`
 - `test/bank-raw-text.test.js`（Stage 2：帳單原文摘要／備註兩欄留底）
 - `test/bank-statement.test.js`（合成座標列）
-- `test/card-fees.test.js`（帳單費用點名：判準、12 個月窗口、匯入回應的 fees、呈現層與隱藏金額）
+- `test/card-fees.test.js`（帳單費用點名：判準、12 個月窗口、匯入回應的 fees、呈現層）
 - `test/card-identity.test.js`（機構身分判準專卷：證據來源／否證器／不變量／端到端分流）
 - `test/card-issuers.test.js`（清單紀律／代號紀律（精確集合）／判準／表單行為／升級提示／接線／突變）
 - `test/card-last-four.test.js`（helper／後綴 builder 行為題＋行級接線掃描）

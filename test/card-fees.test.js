@@ -133,8 +133,8 @@ test('卡片頁呈現：只有手續費年費時不講「可避免」那句', ()
   assert.doesNotMatch(html, /card-fees-loud|card-fees-warn/);
 });
 
-test('卡片頁呈現：金額全經 money（隱藏金額模式遮得到）', () => {
-  const masked = { esc, money: () => '•••• 元' };
+test('卡片頁呈現：金額全經呼叫端的 money，不自己排數字', () => {
+  const masked = { esc, money: () => '＊ 元' };   // 替身格式器：畫面上還看得到原數字＝有一處沒經 money
   const s = summarizeCardFees([cardTx('2026-12-01', '循環信用利息', 4321), cardTx('2026-11-01', '年費', 1765)], '2026-12-14');
   const html = cardFeesPanelHtml(s, masked) + importFeesHtml(feesInImport([cardTx('2026-12-01', '循環信用利息', 4321)]), masked);
   assert.doesNotMatch(html, /4,?321|1,?765|6,?086/);

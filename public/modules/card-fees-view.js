@@ -2,7 +2,8 @@
 // 帳單費用點名（功能候選 6-6）的純呈現層：零 DOM 存取、零 API。
 // 收不收、算幾筆、合計多少都由後端 `lib/card-fees.js` 決定（GET /api/card-fees、匯入回應的 fees），
 // 這裡只負責把結果講出來——前端不重算。
-// 金額一律經呼叫端傳進來的 money()（app.js 的統一格式器），隱藏金額模式才遮得到。
+// 金額一律經呼叫端傳進來的 money()（app.js 的統一格式器）：全站的金額格式只有那一份；本檔被 cards.js、
+// transactions-import.js 匯入，直接 import app.js 會撞循環 import（鐵則 2）。
 // ⚠️ 文案由 Claude 起草、William 審改；改字要連 `test/card-fees.test.js` 的文案題一起改。
 
 /** @typedef {{ esc: (s: any) => string, money: (n: number) => string }} Fmt */

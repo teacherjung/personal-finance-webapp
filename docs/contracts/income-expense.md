@@ -190,7 +190,7 @@
 
 **改這裡**：**帳單費用點名**（功能候選 6-6：利息／違約金／國外手續費／年費／其他手續費）
 
-**記得同步這裡**：判準與彙總的單一真相是 `lib/card-fees.js`（`feeKindOf`／`summarizeCardFees`／`feesInImport`）；只看**帳單原文**（`origFromStmtRef`，讀不到才退回顯示名），不看分類——國外交易服務費會繼承所屬消費的分類（`lib/statement.js` 的 `finalize`），看分類會漏。只收卡片帳本（`ledger:'card'`），現金流的「利息」是收入。三個出口都吃同一份判準：預覽列的 `feeKind`／`feeLabel`（`stmtDupFlag`，只給畫面看、匯入端不讀）、匯入回應的 `fees`（只算這次真的寫入的列）、`GET /api/card-fees`（今天往前 12 個月、不含剛好一年前那天，退回的負數照實抵掉）。`public/modules/card-fees-view.js` 是純呈現層，金額一律經呼叫端傳入的 `money()`（隱藏金額模式靠它遮）。就地說明 `CARD_FEES_INFO`（鐵則 12）要講分類裡找不到的原因、時間範圍與「沒認得的寫法會漏」。考題在 `test/card-fees.test.js`
+**記得同步這裡**：判準與彙總的單一真相是 `lib/card-fees.js`（`feeKindOf`／`summarizeCardFees`／`feesInImport`）；只看**帳單原文**（`origFromStmtRef`，讀不到才退回顯示名），不看分類——國外交易服務費會繼承所屬消費的分類（`lib/statement.js` 的 `finalize`），看分類會漏。只收卡片帳本（`ledger:'card'`），現金流的「利息」是收入。三個出口都吃同一份判準：預覽列的 `feeKind`／`feeLabel`（`stmtDupFlag`，只給畫面看、匯入端不讀）、匯入回應的 `fees`（只算這次真的寫入的列）、`GET /api/card-fees`（今天往前 12 個月、不含剛好一年前那天，退回的負數照實抵掉）。`public/modules/card-fees-view.js` 是純呈現層，金額一律經呼叫端傳入的 `money()`（全站統一的金額格式；考題用替身格式器驗沒有自己排的數字）。就地說明 `CARD_FEES_INFO`（鐵則 12）要講分類裡找不到的原因、時間範圍與「沒認得的寫法會漏」。考題在 `test/card-fees.test.js`
 
 ## 匯入密碼池
 
