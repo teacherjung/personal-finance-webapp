@@ -14,7 +14,7 @@
 
 **改這裡**：總覽的未來 30 天付款時間軸
 
-**記得同步這裡**：收錄判準與合計的單一真相是 `lib/derive.js` 的 `computeUpcomingPayments`（經 `buildSummary` 的 `upcomingPayments` 給前端）；`public/modules/upcoming-payments.js` 是零 DOM／零 API 的純呈現層，前端不重算收不收、合計多少。訂閱的收錄判準要跟提醒規則（同檔 `computeReminders` 的訂閱段）與訂閱頁 `subStatus`／`timelinePoints` 同口徑；卡片繳款日的月底收法要跟 `daysUntilDayOfMonth` 同口徑。卡費不帶金額，合計只加有金額的項目，畫面要就地說明。考題在 `test/upcoming-payments.test.js`
+**記得同步這裡**：收錄判準與合計的單一真相是 `lib/derive.js` 的 `computeUpcomingPayments`（經 `buildSummary` 的 `upcomingPayments` 給前端）；`public/modules/upcoming-payments.js` 是零 DOM／零 API 的純呈現層，前端不重算收不收、合計多少。訂閱的收錄判準要跟提醒規則（同檔 `computeReminders` 的訂閱段）與訂閱頁 `subStatus`／`timelinePoints` 同口徑；卡片繳款日的月底收法要跟 `daysUntilDayOfMonth` 同口徑。卡費不帶金額，合計只加有金額的項目，畫面要就地說明。訂閱、保單沒填金額算 0，跟訂閱頁 `timelinePoints` 與保險頁年繳合計同口徑；「金額看帳單」與「另有幾筆卡費」只用在卡費。考題在 `test/upcoming-payments.test.js`
 
 ## 訂閱續費日自動推進
 

@@ -86,6 +86,23 @@ test('時間軸｜總覽 summary 帶出 upcomingPayments', () => {
   assert.ok(s.upcomingPayments && Array.isArray(s.upcomingPayments.items));
 });
 
+test('時間軸｜訂閱、保單沒填金額算 0 元，「金額看帳單」與「另有幾筆卡費」只留給卡費', () => {
+  const r = run({
+    subscriptions: [{ id: 's-blank', name: '沒填金額的訂閱', cycle: 'monthly', nextCharge: '2026-12-18' }],
+    cards: [{ id: 'c1', name: '台新', type: 'credit', dueDay: 23 }],
+    insurance: [{ id: 'p-blank', policyName: '沒填保費的保單', nextPayment: '2026-12-20' }],
+  });
+  const byId = Object.fromEntries(r.items.map(it => [it.id, it]));
+  assert.deepEqual(Object.keys(byId).sort(), ['c1', 'p-blank', 's-blank'], '三筆都要先收進來，後面的斷言才有意義');
+  assert.equal(byId['s-blank'].amount, 0);
+  assert.equal(byId['p-blank'].amount, 0);
+  assert.equal(byId.c1.amount, null);
+  assert.equal(r.unknownAmountCount, 1);
+  const html = upcomingPaymentsHtml(r, { esc, money });
+  assert.equal(html.match(/金額看帳單/g).length, 1, '只有卡費那一列寫「金額看帳單」');
+  assert.ok(html.includes('另有 1 筆卡費請看帳單'));
+});
+
 test('呈現層｜名稱一律跳脫、卡費寫「金額看帳單」、合計旁說明另有幾筆卡費', () => {
   const html = upcomingPaymentsHtml({
     horizonDays: 30, total: 390, unknownAmountCount: 1,
