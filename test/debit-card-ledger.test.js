@@ -17,6 +17,8 @@ const { previewBankStatement, applyBankStatement, listBankBatches, deleteBankBat
 const { consumptionByMonth } = await import('../lib/derive.js');
 const { FIELD_SCHEMA } = await import('../lib/schema.js');
 const { getDb, saveDb } = await import('../lib/repo.js');
+const { summarizeCardFees } = await import('../lib/card-fees.js');
+const { cardFeesPanelHtml } = await import('../public/modules/card-fees-view.js');
 
 after(() => { for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } } });
 
@@ -939,4 +941,60 @@ test('★指定卡入口只收信用卡（Codex #510 r1）：對簽帳卡直打 
   }
   const db2 = await getDb();
   assert.equal(db2.transactions.find((t) => t.id === 'ccx').account, '合成信用卡', '★批次沒被搬走');
+});
+
+// ---------- 帳單費用點名：簽帳金融卡只認另記的國外交易服務費（Fable 裁示 https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7749657183） ----------
+// 走正式的銀行匯入（applyBankStatement），再用卡片頁的彙總（summarizeCardFees）量。判準本身的直測在 test/card-fees.test.js。
+const FEES_TODAY = '2026-02-15';   // 合成帳單在 2026-01，落在 12 個月窗口內
+const feeFmt = { esc: (/** @type {any} */ v) => String(v ?? ''), money: (/** @type {any} */ v) => `${Number(v) < 0 ? '−' : ''}${Math.abs(Number(v)).toLocaleString('en-US')} 元` };
+async function feesAfterBankImport(/** @type {(f:any)=>void} */ mutate) {
+  await resetDb();
+  await applyBankStatement('QUJD', '', async () => debitParsed(mutate));
+  const db = await getDb();
+  const ledger = (db.transactions || []).filter((/** @type {any} */ t) => t.ledger === 'card');
+  return { ledger, s: summarizeCardFees(db.transactions, FEES_TODAY) };
+}
+
+test('費用點名：簽帳金融卡的國外交易服務費算進卡片頁，歸國外手續費、不紅', async () => {
+  const { ledger, s } = await feesAfterBankImport((f) => { f.cardRows[0].fee = 30; });
+  // 受測操作確實執行：卡片帳本是兩筆消費加另記的服務費，三筆都帶 bankBatch（量到的是簽帳金融卡這條路）
+  assert.equal(ledger.length, 3);
+  assert.ok(ledger.every((/** @type {any} */ t) => t.bankBatch), '三筆都帶 bankBatch');
+  assert.deepEqual(s.items.map((i) => [i.card, i.name, i.kind, i.avoidable, i.amount]), [['台新簽帳金融卡 8808', '合成商店Ａ 國外交易服務費', 'foreign', false, 30]]);
+  assert.equal(s.total, 30); assert.equal(s.avoidableTotal, 0);
+  const html = cardFeesPanelHtml(s, feeFmt);
+  assert.match(html, /銀行從你的卡收走 30 元/);
+  assert.match(html, /<span class="tag amber">國外手續費<\/span>/);
+  assert.doesNotMatch(html, /card-fees-loud|準時繳清/);
+});
+
+test('費用點名：簽帳金融卡的店名帶到費用字樣，主筆不算費用、服務費那一筆照樣是國外手續費', async () => {
+  for (const nm of ['合成違約金代收', '合成滯納金', '合成逾期費', '合成循環利息', '合成利息商店', '合成年費俱樂部', '合成手續費代收', '提前解約違約金合成', '免年費合成店', '首年免合成店', '年費優惠合成店']) {
+    const { ledger, s } = await feesAfterBankImport((f) => { f.cardRows[0].desc = nm; f.cardRows[0].fee = 30; f.transactions[0].note = nm; });
+    assert.equal(ledger.length, 3, nm);
+    assert.deepEqual(s.items.map((i) => [i.name, i.kind, i.amount]), [[`${nm} 國外交易服務費`, 'foreign', 30]], nm);
+    assert.equal(s.total, 30, nm); assert.equal(s.avoidableTotal, 0, nm);
+    assert.doesNotMatch(cardFeesPanelHtml(s, feeFmt), /card-fees-loud|準時繳清/, nm);
+  }
+});
+
+test('費用點名：簽帳金融卡退回的服務費（負數）把合計抵掉', async () => {
+  const { s } = await feesAfterBankImport((f) => {
+    f.cardRows[0].fee = 30;
+    f.cardRows[1] = { ...f.cardRows[1], amount: -1234, fee: -30 };
+    f.transactions[2] = { ...f.transactions[2], summary: '刷卡退貨', direction: 'in', amount: 1234, balance: 11929 };
+    f.accounts[0].balance = 11929;
+  });
+  assert.equal(s.count, 2); assert.equal(s.total, 0);
+  assert.deepEqual(s.kinds.map((k) => [k.kind, k.count, k.amount]), [['foreign', 2, 0]]);
+});
+
+test('費用點名：信用卡的循環利息和簽帳金融卡的服務費並存，各算各的、合計相加', async () => {
+  const { s: only } = await feesAfterBankImport((f) => { f.cardRows[0].fee = 30; });
+  assert.equal(only.total, 30);
+  const db = await getDb();
+  db.transactions.push({ id: 'cc-int', date: '2026-01-20', type: 'expense', category: '其他', amount: 120, account: '合成信用卡', note: '循環信用利息', stmtRef: 'cc1|2026-01-20|120|循環信用利息', source: 'stmt', ledger: 'card', importBatch: 'b-credit' });
+  const s = summarizeCardFees(db.transactions, FEES_TODAY);
+  assert.equal(s.total, 150); assert.equal(s.avoidableTotal, 120);
+  assert.deepEqual(s.kinds.map((k) => [k.kind, k.count, k.amount]), [['interest', 1, 120], ['foreign', 1, 30]]);
 });

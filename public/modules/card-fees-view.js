@@ -25,6 +25,7 @@ export const CARD_FEES_INFO = {
     <li><strong>其他手續費</strong>：帳單上其他寫著「手續費」的項目。帳單上有「提前」兩個字的違約金（例如分期還沒繳完就提前還清時收的「提前清償違約金」）也放在這裡——那不是晚繳造成的，所以不標紅色。</li>
   </ul>
   <p>前兩種（<strong>循環利息、違約金</strong>）標成紅色，因為只要每期準時繳清全額，就不會發生。</p>
+  <p><strong>簽帳金融卡只看一種</strong>：金融卡帳單上「國外交易服務費」那一欄有金額的，會列成國外手續費。帳單上印了外幣金額的那幾筆，程式目前還讀不出它的服務費，所以不會列出來。</p>
   <p><strong>為什麼總覽的分類裡看不到它們？</strong>國外手續費會跟著它所屬的那筆消費歸類（例如買機票的手續費算在「交通」），
   所以光看分類找不到它。這裡是照<strong>帳單上的原文</strong>挑出來的，跟分類無關。</p>
   <p><strong>時間範圍</strong>：從今天往前算 12 個月，看的是帳單上的消費日。銀行退回來的費用（帶負號）會抵掉，合計是實際被收走的錢。</p>
@@ -48,7 +49,7 @@ export function cardFeesPanelHtml(summary, { esc, money }) {
     return `<section class="card-fees card-fees-clean" aria-label="帳單費用點名">
       <div class="card-fees-head"><div><span>帳單費用點名</span>
         <h2>最近 12 個月，沒有被收利息、違約金或手續費</h2></div>${infoBtn}</div>
-      <p class="card-fees-sub">只看已匯入的信用卡帳單。之後匯入的帳單裡出現費用，會在這裡點名。</p>
+      <p class="card-fees-sub">只看已匯入的信用卡帳單，和金融卡帳單上讀得到的國外交易服務費。之後匯入的帳單裡出現費用，會在這裡點名。</p>
     </section>`;
   }
   const loud = summary.avoidableTotal > 0;

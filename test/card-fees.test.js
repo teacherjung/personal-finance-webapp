@@ -335,6 +335,30 @@ test('就地說明：其他手續費那一條講到提前清償違約金；會�
   assert.match(html, /會被漏掉，或被放到不對的種類/);
 });
 
+// ---------- 簽帳金融卡（帶 bankBatch 的列）只認另記的國外交易服務費（Fable 裁示 https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7749657183） ----------
+// 走正式銀行匯入的幾題在 test/debit-card-ledger.test.js；這裡直測判準與畫面的字。
+test('判準：帶 bankBatch 的列只認「國外交易服務費」那一筆；同樣的字不帶 bankBatch 照原本的種類', () => {
+  const B = { bankBatch: 'bk1' };
+  for (const d of ['合成違約金代收', '循環信用利息', '年費', '掛失手續費', '分期利息', '提前清償違約金']) assert.equal(txFeeKind(cardTx('2026-11-27', d, 300, B)), null, `簽帳金融卡主筆 ${d}`);
+  for (const d of ['合成商店Ａ 國外交易服務費', '合成違約金代收 國外交易服務費', '免年費合成店 國外交易服務費']) {
+    assert.equal(txFeeKind(cardTx('2026-11-27', d, 30, B)), 'foreign', d);
+    assert.equal(txFeeKind(cardTx('2026-11-27', d, -30, B)), 'foreign', `${d} 負數`);
+  }
+  // 對照：同樣的字、不帶 bankBatch（信用卡帳單的列），證明變因是那個記號
+  assert.equal(txFeeKind(cardTx('2026-11-27', '循環信用利息', 120)), 'interest');
+  assert.equal(txFeeKind(cardTx('2026-11-27', '年費', 1800)), 'annual');
+  assert.equal(txFeeKind(cardTx('2026-11-27', '合成違約金代收', 300)), 'late');
+  assert.equal(txFeeKind(cardTx('2026-11-27', '合成違約金代收 國外交易服務費', 30)), 'late');
+});
+
+test('畫面：小字那一行與說明窗講到簽帳金融卡只看國外交易服務費、外幣列讀不出', () => {
+  const empty = cardFeesPanelHtml(summarizeCardFees([], '2026-12-16'), fmt);
+  assert.match(empty, /只看已匯入的信用卡帳單，和金融卡帳單上讀得到的國外交易服務費/);
+  const html = CARD_FEES_INFO.html;
+  assert.match(html, /簽帳金融卡只看一種<\/strong>：金融卡帳單上「國外交易服務費」那一欄有金額的，會列成國外手續費/);
+  assert.match(html, /印了外幣金額的那幾筆，程式目前還讀不出它的服務費/);
+});
+
 // ---------- 卡片頁：費用查詢不擋卡片（Codex #777 r1#3） ----------
 // 開整個前端（app.js）在 jsdom 裡跑卡片頁；費用查詢由本題手動放行，量「還沒回來」「失敗」「晚到」三種時候畫面長怎樣。
 // 這一段改了全域的 document／window／fetch：本檔其餘考題都是純函式，不讀這些全域。
