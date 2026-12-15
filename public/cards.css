@@ -71,7 +71,7 @@
    ——不上色使用者不會知道那句話按得下去（既有慣例：.mr-refund-note / .credit-category-note 都這樣做）。 */
 .card-privacy-note .info-link { color: var(--accent-ink); text-decoration: underline; }
 
-/* 帳單費用點名（功能候選 6-6）：有循環利息／違約金＝紅框（card-fees-loud），只有手續費年費＝橘框，沒有費用＝品牌橘的安靜一塊（卡片頁不用綠色，見 test/forest-palette-ui.test.js） */
+/* 帳單費用點名（功能候選 6-6）：有循環利息／違約金＝紅框（card-fees-loud），只有手續費、年費或其他利息＝橘框，沒有費用＝品牌橘的安靜一塊（卡片頁不用綠色，見 test/forest-palette-ui.test.js） */
 .card-fees {
   margin-bottom: 16px; padding: 17px 20px; background: var(--card);
   border: 2px solid var(--frame); border-left: 6px solid var(--warn);

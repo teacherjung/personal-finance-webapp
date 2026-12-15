@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { feeKindOf, txFeeKind, summarizeCardFees, feesInImport } from '../lib/card-fees.js';
-import { cardFeesPanelHtml, importFeesHtml, CARD_FEES_INFO, FEE_LIST_LIMIT } from '../public/modules/card-fees-view.js';
+import { cardFeesPanelHtml, importFeesHtml, previewFeeTagHtml, CARD_FEES_INFO, FEE_LIST_LIMIT } from '../public/modules/card-fees-view.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (v) => `${Number(v) < 0 ? '−' : ''}${Math.abs(Number(v)).toLocaleString('en-US')} 元`;
@@ -17,11 +17,15 @@ const cardTx = (date, desc, amount, extra = {}) => ({
   account: '台新', note: desc, stmtRef: `c1|${date}|${amount}|${desc}`, ...extra,
 });
 
-test('判準：各銀行常見寫法都認得出種類', () => {
+test('判準：這些寫法認得出種類（沒有量過各家銀行的實際寫法）', () => {
   const cases = [
     ['循環信用利息', 'interest'],
     ['循環利息', 'interest'],
-    ['分期利息', 'interest'],
+    ['循環息', 'interest'],
+    ['分期利息', 'otherInterest'],   // 分期利息照契約逐期收、準時繳清也不會消失（Fable 裁示，PR #777）
+    ['帳單分期利息', 'otherInterest'],
+    ['預借現金利息', 'otherInterest'],
+    ['利息', 'otherInterest'],       // 只寫「利息」分不出是哪一種：往安靜那一邊錯
     ['違約金', 'late'],
     ['滯納金', 'late'],
     ['逾期手續費', 'late'],
@@ -38,10 +42,24 @@ test('判準：各銀行常見寫法都認得出種類', () => {
   for (const [desc, kind] of cases) assert.equal(feeKindOf(desc), kind, desc);
 });
 
-test('判準：一般消費與「免年費」這類權益字樣不算費用', () => {
+test('判準：一般消費與「免年費」這類權益字樣不算費用（正數或沒給金額時）', () => {
   for (const desc of ['星巴克', '全家便利商店', '預借現金', '免年費', '首年免年費', '年費優惠', '', null, undefined, 42]) {
     assert.equal(feeKindOf(desc), null, String(desc));
   }
+  for (const desc of ['免年費', '首年免年費', '年費優惠']) assert.equal(feeKindOf(desc, 1800), null, `${desc} 正數`);
+  assert.equal(feeKindOf('星巴克', -150), null, '負數的一般退款不是費用');
+  assert.equal(feeKindOf('首年免', -500), null, '負數、只有排除字樣沒有費用字樣＝不是費用');
+});
+
+test('判準：負數的列（銀行退回）不套「免年費」排除規則，照年費算', () => {
+  for (const desc of ['減免年費', '豁免年費', '首年免年費', '年費優惠減免']) assert.equal(feeKindOf(desc, -1800), 'annual', desc);
+  assert.equal(feeKindOf('減免年費', '-1800'), 'annual', '金額是字串也照數值看');
+});
+
+test('判準：「循環」後面要緊接利息或息才算循環利息', () => {
+  assert.equal(feeKindOf('循環轉分期利息'), 'otherInterest', '「循環」與「利息」沒有緊接');
+  assert.equal(feeKindOf('分期手續費'), 'other');
+  assert.equal(feeKindOf('分期零利率'), null);
 });
 
 test('判準：違約金優先於手續費（逾期手續費不是「其他手續費」）', () => {
@@ -83,6 +101,20 @@ test('卡片頁彙總：12 個月窗口、退回的費用抵掉、可避免的�
   assert.equal(s.items[0].card, '台新');
 });
 
+test('卡片頁彙總：退回的年費（減免年費）抵掉原本的年費', () => {
+  const s = summarizeCardFees([cardTx('2026-12-01', '年費', 1800), cardTx('2026-12-02', '減免年費', -1800), cardTx('2026-12-03', '違約金', 300)], '2026-12-14');
+  assert.equal(s.total, 300);
+  assert.deepEqual(s.kinds.map(k => [k.kind, k.count, k.amount]), [['late', 1, 300], ['annual', 2, 0]]);
+});
+
+test('卡片頁彙總：循環利息可避免、其他利息不可避免，三類分開', () => {
+  const s = summarizeCardFees([cardTx('2026-12-01', '循環信用利息', 120), cardTx('2026-12-02', '分期利息', 50), cardTx('2026-12-03', '違約金', 300)], '2026-12-14');
+  assert.equal(s.total, 470);
+  assert.equal(s.avoidableTotal, 420);
+  assert.deepEqual(s.kinds.map(k => [k.kind, k.label, k.avoidable, k.amount]),
+    [['late', '違約金', true, 300], ['interest', '循環利息', true, 120], ['otherInterest', '其他利息', false, 50]]);
+});
+
 test('卡片頁彙總：閏日往前一年收在 2/28', () => {
   assert.equal(summarizeCardFees([], '2028-02-29').since, '2027-02-28');
 });
@@ -113,7 +145,45 @@ test('匯入：importRowsToDb 的回應帶 fees，重複略過的列不再點名
   assert.deepEqual(again.fees, []);
 });
 
-test('卡片頁呈現：有利息就紅框、金額走傳進來的 money、使用者文字過 esc', () => {
+test('匯入：退回的年費也點名、不算第一次見到的店；分期利息是其他利息', async (t) => {
+  const dir = fs.mkdtempSync(join(tmpdir(), 'card-fees-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  process.env.STORE_FILE = join(dir, 'synthetic.db');
+  const { importRowsToDb } = await import('../lib/services/statement-import.js');
+  const card = { id: 'c1', name: '台新', type: 'credit' };
+  const db = { transactions: [], learnedCategories: {}, settings: {} };
+  const row = (date, desc, amount) => ({ date, desc, amount, category: '其他', stmtRef: `c1|${date}|${amount}|${desc}` });
+  const r = importRowsToDb(db, card, [row('2026-11-01', '年費', 1800), row('2026-11-02', '減免年費', -1800), row('2026-11-03', '分期利息', 50), row('2026-11-05', '星巴克', 150)], '2026-11', null);
+  assert.equal(r.imported, 4);
+  assert.deepEqual(r.fees.map(f => [f.kind, f.kindLabel, f.avoidable, f.amount]),
+    [['annual', '年費', false, 1800], ['annual', '年費', false, -1800], ['otherInterest', '其他利息', false, 50]]);
+  assert.deepEqual(r.newStores, ['星巴克']);
+});
+
+test('預覽：退回的年費帶年費標記；分期利息標其他利息、不紅，循環信用利息紅', async () => {
+  const { previewRowsForCard } = await import('../lib/services/statement-import.js');
+  const { finalize } = await import('../lib/statement.js');
+  const db = { transactions: [], learnedCategories: {}, settings: {} };
+  const rows = previewRowsForCard(db, 'c1', finalize([
+    { date: '2026-11-02', desc: '減免年費', amount: -1800 },
+    { date: '2026-11-03', desc: '分期利息', amount: 50 },
+    { date: '2026-11-04', desc: '循環信用利息', amount: 120 },
+  ], '').transactions);
+  assert.deepEqual(rows.map(r => [r.desc, r.feeKind, r.feeLabel, r.feeAvoidable]), [
+    ['減免年費', 'annual', '年費', false], ['分期利息', 'otherInterest', '其他利息', false], ['循環信用利息', 'interest', '循環利息', true],
+  ]);
+  assert.match(previewFeeTagHtml(rows[1], { esc }), /class="tag amber">費用・其他利息/);
+  assert.match(previewFeeTagHtml(rows[2], { esc }), /class="tag red">費用・循環利息/);
+});
+
+test('預覽標籤：紅不紅只看後端給的 feeAvoidable，不用種類名稱另判', () => {
+  assert.match(previewFeeTagHtml({ feeKind: 'interest', feeLabel: '循環利息' }, { esc }), /tag amber/);
+  assert.match(previewFeeTagHtml({ feeKind: 'otherInterest', feeLabel: '其他利息', feeAvoidable: true }, { esc }), /tag red/);
+  assert.equal(previewFeeTagHtml({ desc: '星巴克' }, { esc }), '');
+  assert.doesNotMatch(previewFeeTagHtml({ feeLabel: '<b>', feeAvoidable: false }, { esc }), /<b>/);
+});
+
+test('卡片頁呈現：有循環利息就紅框、金額走傳進來的 money、使用者文字過 esc', () => {
   const s = summarizeCardFees([
     cardTx('2026-12-01', '循環信用利息', 120, { account: '<b>卡</b>' }),
     cardTx('2026-11-01', '國外交易服務費-1288.00', 19, { note: '<img>' }),
@@ -126,6 +196,14 @@ test('卡片頁呈現：有利息就紅框、金額走傳進來的 money、使�
   assert.match(html, /&lt;img&gt;/);
   assert.doesNotMatch(html, /<img>|<b>卡/);
   assert.match(html, /id="cardFeesInfo"/);
+});
+
+test('卡片頁呈現：只有其他利息時不紅、不講準時繳清；跟循環利息並存時紅字只算循環那一筆', () => {
+  const only = cardFeesPanelHtml(summarizeCardFees([cardTx('2026-12-01', '分期利息', 50)], '2026-12-14'), fmt);
+  assert.doesNotMatch(only, /card-fees-loud|card-fees-warn|準時繳清/);
+  assert.match(only, /<span class="tag amber">其他利息<\/span>/);
+  const both = cardFeesPanelHtml(summarizeCardFees([cardTx('2026-12-01', '分期利息', 50), cardTx('2026-12-02', '循環信用利息', 120)], '2026-12-14'), fmt);
+  assert.match(both, /其中 <strong>120 元<\/strong> 是循環利息或違約金/);
 });
 
 test('卡片頁呈現：只有手續費年費時不講「可避免」那句', () => {
@@ -152,7 +230,15 @@ test('卡片頁呈現：明細超過上限只講還有幾筆', () => {
   assert.match(html, /還有 2 筆較早的費用/);
 });
 
-test('匯入完成窗：沒有費用不出現；有利息時加講怎麼避免', () => {
+test('匯入完成窗：只有其他利息時不是紅框、不講準時繳清；加一筆循環利息才有', () => {
+  const only = importFeesHtml(feesInImport([cardTx('2026-11-04', '分期利息', 50)]), fmt);
+  assert.doesNotMatch(only, /is-loud|準時繳清/);
+  const both = importFeesHtml(feesInImport([cardTx('2026-11-04', '分期利息', 50), cardTx('2026-11-05', '循環利息', 120)]), fmt);
+  assert.match(both, /is-loud/);
+  assert.match(both, /下期準時繳清就不會再出現/);
+});
+
+test('匯入完成窗：沒有費用不出現；有循環利息時加講怎麼避免', () => {
   assert.equal(importFeesHtml([], fmt), '');
   assert.equal(importFeesHtml(undefined, fmt), '');
   const html = importFeesHtml(feesInImport([cardTx('2026-11-04', '循環信用利息', 120), cardTx('2026-11-03', '國外交易服務費-1288.00', 19)]), fmt);
@@ -174,6 +260,9 @@ test('就地說明：講清楚分類裡為什麼找不到、時間範圍與會�
   assert.match(CARD_FEES_INFO.html, /跟著它所屬的那筆消費歸類/);
   assert.match(CARD_FEES_INFO.html, /往前算 12 個月/);
   assert.match(CARD_FEES_INFO.html, /會被漏掉/);
+  assert.match(CARD_FEES_INFO.html, /<strong>其他利息<\/strong>/);
+  assert.match(CARD_FEES_INFO.html, /帳單只寫「利息」的也放在這裡——程式分不出它是哪一種/);
+  assert.ok(CARD_FEES_INFO.html.indexOf('其他利息') > CARD_FEES_INFO.html.indexOf('違約金'), '放在循環利息、違約金之後，「前兩種標成紅色」才成立');
 });
 
 // ---------- 卡片頁：費用查詢不擋卡片（Codex #777 r1#3） ----------

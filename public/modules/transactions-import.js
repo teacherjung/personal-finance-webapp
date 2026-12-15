@@ -12,7 +12,7 @@ import { icon } from './icons.js';
 import { cardLastFourSuffix } from './card-last-four.js';   // 卡側末四碼標籤的行為本體：{toString:null} 炸彈值炸不出＝不顯示（Codex #541 r4/r5）
 import { fileToBase64 } from './file-util.js';
 import { openModalShell } from './modal-shell.js';
-import { importFeesHtml } from './card-fees-view.js';   // 帳單費用點名（功能候選 6-6）：匯入完成窗點出這期的費用
+import { importFeesHtml, previewFeeTagHtml } from './card-fees-view.js';   // 帳單費用點名（功能候選 6-6）：匯入完成窗點出這期的費用
 import { renderTransactions, expenseParents, setMonthFilter } from './transactions.js';
 import { gateSummaryHtml, unknownIssuerNoticeHtml, aiUnknownCardNoticeHtml } from './reconcile-summary.js';
 import { birthText } from './recipe-birth-text.js';   // 出生失敗原因的白話字典（單一住所）
@@ -289,8 +289,8 @@ function openStatementPreview(cardId, r, b64, cards, typedPw = '', onPage = () =
         : t.duplicate ? '<span class="tag amber">已存在</span>'
           : t.isAdjustment ? '<span class="tag amber">調整</span>'
             : isRefund ? '<span class="tag amber">退款</span>' : '<span class="tag green">新</span>';
-      // 帳單費用點名（6-6）：後端預覽標的種類；利息／違約金用紅色（準時繳清就不會有）
-      const feeTag = t.feeLabel ? ` <span class="tag ${t.feeKind === 'late' || t.feeKind === 'interest' ? 'red' : 'amber'}">費用・${esc(t.feeLabel)}</span>` : '';
+      // 帳單費用點名（6-6）：後端預覽標的種類；紅不紅照後端給的 feeAvoidable（循環利息、違約金＝準時繳清就不會有）
+      const feeTag = previewFeeTagHtml(t, { esc });
       return `<tr class="${dis ? 'muted' : ''}">
         <td><input type="checkbox" data-row="${i}" ${checked ? 'checked' : ''} ${dis ? 'disabled' : ''}></td>
         <td class="nowrap">${esc(t.date || '')}</td>

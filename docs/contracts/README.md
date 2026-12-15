@@ -140,7 +140,7 @@
 - `lib/ai-transport.js`（**唯一**打 AI 供應商的檔：傳輸＋真引擎工廠；入外連登記閘 hosted-auth ALLOWED＋server.js OUTBOUND_ENDPOINTS）〔P1b-1 AI 解析引擎（2026-08-12，★3 拍板＝Anthropic）〕
 - `lib/bank-alias.js`（Stage 4：機構名正規化——台新與合庫限定別名、去重鍵／定存鍵的祖父比對形、疑似重複的寬鬆尺）
 - `lib/bank-statement.js`
-- `lib/card-fees.js`（帳單費用點名的判準與彙總：利息／違約金／國外手續費／年費／其他手續費，只看帳單原文）
+- `lib/card-fees.js`（帳單費用點名的判準與彙總：循環利息／其他利息／違約金／國外手續費／年費／其他手續費，只看帳單原文）
 - `lib/card-identity.js`（信用卡帳單的機構身分判準：證據只取「**第一筆交易列之前**」的表頭列、逐列比對、樣式錨定在列開頭＋否證器＋輸出不變量）
 - `lib/derive.js`（`pairRefunds`／`consumptionByMonth`——**與前端、投資多重命中**）
 - `lib/parse-recipe-card.js`（批四＝信用卡規則卡純模組：嚴格驗證／文字流＋錨點引擎／出生把關——與銀行同櫃、`kind:'card'` 標籤分流）〔P1b-1 AI 解析引擎（2026-08-12，★3 拍板＝Anthropic）〕

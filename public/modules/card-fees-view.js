@@ -18,6 +18,7 @@ export const CARD_FEES_INFO = {
   <ul>
     <li><strong>循環利息</strong>：上期沒有繳清全額，剩下的錢被計息。</li>
     <li><strong>違約金</strong>（也寫作滯納金、逾期手續費）：過了繳款期限才繳，或繳不到最低應繳。</li>
+    <li><strong>其他利息</strong>：帳單上有「利息」兩個字、但沒有寫「循環」的，例如分期利息、預借現金利息。這類利息不一定是晚繳造成的，所以不標紅色。帳單只寫「利息」的也放在這裡——程式分不出它是哪一種，請對照帳單。</li>
     <li><strong>國外手續費</strong>：在國外或外幣網站刷卡，銀行另外收的那 1.5% 左右。</li>
     <li><strong>年費</strong>：卡片每年收一次的費用。</li>
     <li><strong>其他手續費</strong>：帳單上其他寫著「手續費」的項目。</li>
@@ -69,6 +70,15 @@ export function cardFeesPanelHtml(summary, { esc, money }) {
       <tbody>${rows}</tbody></table></div>
     ${more > 0 ? `<p class="card-fees-sub">還有 ${more} 筆較早的費用沒有列出（合計已算進去）。</p>` : ''}
   </section>`;
+}
+
+/**
+ * 匯入預覽那一列的費用標籤。紅不紅只看後端給的 feeAvoidable（判準檔的設定），不在這裡用種類名稱另判。
+ * @param {any} row 預覽列 @param {Pick<Fmt, 'esc'>} fmt
+ */
+export function previewFeeTagHtml(row, { esc }) {
+  if (!row?.feeLabel) return '';
+  return ` <span class="tag ${row.feeAvoidable === true ? 'red' : 'amber'}">費用・${esc(row.feeLabel)}</span>`;
 }
 
 /** 卡片頁先畫卡片、費用那一格先放這個；回來後整格換成 cardFeesPanelHtml。 */
