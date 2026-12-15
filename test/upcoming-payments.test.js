@@ -2,8 +2,9 @@
 // 「今天」一律由考題帶入固定日期，不受跨月與時區影響（2026-08-01 假紅事故的教訓，見 test/derive-reminders.test.js 檔頭）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { computeUpcomingPayments, buildSummary } from '../lib/derive.js';
-import { upcomingPaymentsHtml, upcomingDateLabel, upcomingDaysLabel } from '../public/modules/upcoming-payments.js';
+import { upcomingPaymentsHtml, upcomingDateLabel, upcomingDaysLabel, UPCOMING_INFO } from '../public/modules/upcoming-payments.js';
 import { esc } from '../public/modules/html-escape.js';
 
 const NOW = new Date(2026, 11, 14, 15, 30);   // 2026-12-14 下午：時分不可影響天數
@@ -81,9 +82,32 @@ test('時間軸｜保單沒填下次繳費日、日期不合法都不收', () =>
   assert.deepEqual(r.items.map(i => i.id), ['c']);
 });
 
-test('時間軸｜總覽 summary 帶出 upcomingPayments', () => {
-  const s = buildSummary({ settings: { usdTwd: 32 }, accounts: [], holdings: [], transactions: [], subscriptions: [], cards: [], insurance: [] });
-  assert.ok(s.upcomingPayments && Array.isArray(s.upcomingPayments.items));
+// buildSummary 用真正的今天（不收 now）：日期一律從今天往後推，3／5／10 天都落在 30 天視窗內、不受跨月影響。
+const isoFromToday = (/** @type {number} */ n) => { const t = new Date(); t.setDate(t.getDate() + n); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+const summaryDb = (over) => ({ settings: { usdTwd: 32 }, accounts: [], holdings: [], transactions: [], subscriptions: [], cards: [], insurance: [], ...over });
+
+test('時間軸｜總覽 summary 帶出的是這份資料算出來的時間軸，不是空殼', () => {
+  const in3 = isoFromToday(3);
+  const s = buildSummary(summaryDb({
+    subscriptions: [{ id: 'sum-sub', name: '本題訂閱', amount: 1234, cycle: 'monthly', status: 'active', nextCharge: isoFromToday(10), since: '2026-01' }],
+    cards: [{ id: 'sum-card', name: '本題卡', type: 'credit', dueDay: Number(in3.slice(8)) }],
+    insurance: [{ id: 'sum-ins', policyName: '本題保單', premium: 56789, premiumCycle: 'yearly', nextPayment: isoFromToday(5) }],
+  }));
+  const u = s.upcomingPayments;
+  assert.deepEqual(u.items.map(i => [i.id, i.date, i.amount]),
+    [['sum-card', in3, null], ['sum-ins', isoFromToday(5), 56789], ['sum-sub', isoFromToday(10), 1234]]);
+  assert.equal(u.total, 58023);
+  assert.equal(u.unknownAmountCount, 1);
+});
+
+test('時間軸｜保費逾期 60 天內提醒牆會提醒、超過就不提醒，說明窗照這個講', () => {
+  for (const [days, reminded] of [[60, true], [61, false]]) {
+    const s = buildSummary(summaryDb({ insurance: [{ id: 'late', policyName: '逾期保單', premium: 5000, premiumCycle: 'yearly', nextPayment: isoFromToday(-days) }] }));
+    assert.equal(s.reminders.some(r => r.key === 'ins-pay-late'), reminded, `逾期 ${days} 天`);
+    assert.equal(s.upcomingPayments.items.length, 0, '過期的不畫在時間軸');
+  }
+  assert.match(UPCOMING_INFO.html, /逾期 60 天內的保費/);
+  assert.match(UPCOMING_INFO.html, /保費逾期超過 60 天就不再提醒，請到保險頁核對/);
 });
 
 test('時間軸｜訂閱、保單沒填金額算 0 元，「金額看帳單」與「另有幾筆卡費」只留給卡費', () => {
@@ -134,6 +158,25 @@ test('呈現層｜名稱一律跳脫、卡費寫「金額看帳單」、合計�
   assert.ok(html.includes('id="upcomingInfo"'), '要有就地白話解釋入口（鐵則 12）');
   const classTokens = [...html.matchAll(/class="([^"]*)"/g)].flatMap(m => m[1].split(/\s+/));
   assert.ok(!classTokens.includes('card'), '列的 class 不可撞到全站的 .card（卡片外框樣式會套上去）');
+});
+
+test('呈現層｜合計與每一列的金額各自經 money', () => {
+  const html = upcomingPaymentsHtml({
+    horizonDays: 30, total: 58023.5, unknownAmountCount: 0,
+    items: [
+      { kind: 'subscription', id: 's', name: 'A', date: '2026-12-15', days: 1, amount: 1234.5 },
+      { kind: 'insurance', id: 'p', name: 'B', date: '2026-12-16', days: 2, amount: 56789 },
+    ],
+  }, { esc, money });
+  assert.equal(/<p class="upc-total">已知金額合計 <b>([^<]*)<\/b>/.exec(html)?.[1], '58,024 元');
+  assert.deepEqual([...html.matchAll(/<span class="upc-amt">([^<]*)<\/span>/g)].map(m => m[1]), ['1,235 元', '56,789 元']);
+});
+
+test('樣式｜時間軸卡片在手機寬度不顯示、桌機才看得到（手機版面先不動，C32）', () => {
+  const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /^@media \(max-width: 820px\) \{ \.upcoming-panel \{ display: none; \} \}$/m);
+  assert.match(css, /^\.upcoming-panel \{ margin-bottom: 18px; \}$/m, '底樣式不可另設 display（會蓋掉手機隱藏）');
+  assert.equal((css.match(/\.upcoming-panel \{/g) || []).length, 2, '只該有底樣式與手機隱藏兩處');
 });
 
 test('呈現層｜沒有項目時顯示空狀態、不印合計', () => {
