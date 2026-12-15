@@ -1,7 +1,8 @@
 // @ts-check
 // 帳單費用點名（功能候選 6-6）的純呈現層：零 DOM 存取、零 API。
-// 收不收、算幾筆、合計多少都由後端 `lib/card-fees.js` 決定（GET /api/card-fees、匯入回應的 fees），
-// 這裡只負責把結果講出來——前端不重算。
+// 哪一筆算費用、算哪一類、可不可避免，照後端 `lib/card-fees.js` 給的結果（GET /api/card-fees、匯入回應的 fees、
+// 預覽列的 feeAvoidable），這裡不另寫一份判斷：各入口各自判，同一筆就會在不同畫面講不同的話。
+// 卡片頁的筆數與合計是後端算好的；匯入完成窗只拿到明細，筆數與合計在 importFeesHtml 裡就地加。
 // 金額一律經呼叫端傳進來的 money()（app.js 的統一格式器）：全站的金額格式只有那一份；本檔被 cards.js、
 // transactions-import.js 匯入，直接 import app.js 會撞循環 import（鐵則 2）。
 // ⚠️ 文案由 Claude 起草、William 審改；改字要連 `test/card-fees.test.js` 的文案題一起改。
