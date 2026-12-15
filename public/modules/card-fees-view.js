@@ -71,6 +71,13 @@ export function cardFeesPanelHtml(summary, { esc, money }) {
   </section>`;
 }
 
+/** 卡片頁先畫卡片、費用那一格先放這個；回來後整格換成 cardFeesPanelHtml。 */
+export function cardFeesLoadingHtml() {
+  return `<section class="card-fees card-fees-muted" id="cardFeesSlot" aria-label="帳單費用點名" aria-busy="true">
+      <p>正在讀取帳單費用…</p>
+    </section>`;
+}
+
 /**
  * 匯入完成窗：這期帳單裡的費用。沒有就回空字串。
  * @param {any[]} fees 匯入回應的 fees
@@ -86,7 +93,7 @@ export function importFeesHtml(fees, { esc, money }) {
   return `<div class="import-fees${loud ? ' is-loud' : ''}" role="status">
     <strong>這期帳單有 ${list.length} 筆費用，共 ${money(total)}</strong>
     <ul>${lines}</ul>
-    ${list.length > 8 ? `<p>還有 ${list.length - 8} 筆，到「卡片追蹤」看全部。</p>` : ''}
+    ${list.length > 8 ? `<p>還有 ${list.length - 8} 筆沒有列在這裡，上面的合計已經算進去。</p>` : ''}
     ${loud ? '<p>循環利息、違約金是沒有繳清全額或晚繳才會有的錢，下期準時繳清就不會再出現。</p>' : ''}
   </div>`;
 }

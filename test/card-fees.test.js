@@ -161,8 +161,99 @@ test('匯入完成窗：沒有費用不出現；有利息時加講怎麼避免',
   assert.match(html, /下期準時繳清就不會再出現/);
 });
 
+test('匯入完成窗：超過 8 筆只講還有幾筆、合計已算進去，不承諾別處看得到全部', () => {
+  const ten = Array.from({ length: 10 }, (_, i) => cardTx(`2026-11-${String(i + 1).padStart(2, '0')}`, '年費', 100 + i));
+  const html = importFeesHtml(feesInImport(ten), fmt);
+  assert.match(html, /這期帳單有 10 筆費用，共 1,045 元/);
+  assert.equal(html.match(/<li>/g)?.length, 8);
+  assert.match(html, /還有 2 筆沒有列在這裡，上面的合計已經算進去。/);
+  assert.doesNotMatch(html, /看全部/, '卡片頁只列 ' + FEE_LIST_LIMIT + ' 筆、沒有展開的地方');
+});
+
 test('就地說明：講清楚分類裡為什麼找不到、時間範圍與會漏的情況（鐵則 12）', () => {
   assert.match(CARD_FEES_INFO.html, /跟著它所屬的那筆消費歸類/);
   assert.match(CARD_FEES_INFO.html, /往前算 12 個月/);
   assert.match(CARD_FEES_INFO.html, /會被漏掉/);
+});
+
+// ---------- 卡片頁：費用查詢不擋卡片（Codex #777 r1#3） ----------
+// 開整個前端（app.js）在 jsdom 裡跑卡片頁；費用查詢由本題手動放行，量「還沒回來」「失敗」「晚到」三種時候畫面長怎樣。
+// 這一段改了全域的 document／window／fetch：本檔其餘考題都是純函式，不讀這些全域。
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const deferred = () => { /** @type {any} */ const d = {}; d.promise = new Promise((res, rej) => { d.resolve = res; d.reject = rej; }); return d; };
+const settle = async () => { for (let n = 0; n < 6; n++) await new Promise(r => setTimeout(r, 0)); };
+/** @type {Array<() => Promise<Response>>} */
+let feesQueue = [];
+let pageApp;
+async function bootCardsPage() {
+  if (pageApp) return pageApp;
+  const { JSDOM } = await import('jsdom');
+  const win = new JSDOM('<!doctype html><nav id="nav"></nav><button id="snapshotBtn"></button><main id="view"></main><div id="modal-root"></div><div id="toast-root"></div>', { url: 'http://localhost/#cards' }).window;
+  for (const key of ['document', 'window', 'location', 'localStorage', 'HTMLElement', 'Element', 'Node', 'Event', 'CustomEvent', 'MutationObserver', 'requestAnimationFrame', 'getComputedStyle', 'FileReader', 'File']) Object.defineProperty(globalThis, key, { value: win[key], configurable: true, writable: true });
+  globalThis.fetch = async (url) => {
+    const path = String(url).split('?')[0];
+    if (path === '/api/mode') return json({ hosted: false });
+    if (path === '/api/cards') return json([{ id: 'page-card', type: 'credit', name: '本題信用卡', lastFour: '4321' }]);
+    if (path === '/api/card-fees') { const next = feesQueue.shift(); return next ? next() : json({ count: 0, total: 0, avoidableTotal: 0, kinds: [], items: [] }); }
+    return json({});
+  };
+  pageApp = await import('../public/app.js');
+  await pageApp.bootSettled;
+  await settle();
+  return pageApp;
+}
+const feeSummary = (total) => ({ count: 1, total, avoidableTotal: 0,
+  kinds: [{ kind: 'annual', label: '年費', avoidable: false, count: 1, amount: total }],
+  items: [{ date: '2026-12-01', card: '本題信用卡', name: '年費', kindLabel: '年費', avoidable: false, amount: total }] });
+const $ = (sel) => globalThis.document.querySelector(sel);
+async function openCards() { globalThis.window.location.hash = '#settings'; await settle(); globalThis.window.location.hash = '#cards'; await settle(); }
+
+test('卡片頁：費用查詢還沒回來時，卡片清單照樣畫出來、能操作；回來後那一格換成費用點名', async () => {
+  await bootCardsPage();
+  const pending = deferred();
+  feesQueue = [() => pending.promise];
+  await openCards();
+  assert.equal($('.card-tracker-loading'), null, '不可停在「正在讀取卡片資料」');
+  assert.ok($('#addCard'), '新增卡片的按鈕要在');
+  assert.match($('.cards-page').textContent, /本題信用卡/);
+  assert.equal($('#cardFeesSlot')?.textContent.trim(), '正在讀取帳單費用…');
+  pending.resolve(json(feeSummary(1800)));
+  await settle();
+  assert.equal($('#cardFeesSlot'), null, '讀取中那一格要整格換掉');
+  assert.match($('section.card-fees h2').textContent, /最近 12 個月，銀行從你的卡收走/);
+  $('#cardFeesInfo').click();
+  assert.match($('#modal-root').textContent, /哪些算「帳單費用」？/, '說明窗要接上（鐵則 12）');
+  $('#modal-root').replaceChildren();
+});
+
+test('卡片頁：費用查詢失敗時，只在那一格說讀不到，卡片照常', async () => {
+  await bootCardsPage();
+  feesQueue = [async () => json({ error: '本題費用查詢失敗' }, 503)];
+  await openCards();
+  assert.ok($('#addCard'));
+  assert.match($('section.card-fees').textContent, /帳單費用點名暫時讀不到（卡片資料不受影響）/);
+});
+
+test('卡片頁：費用晚到時，切走了頁或這一頁已經重畫過，都不寫進新畫面', async () => {
+  const app = await bootCardsPage();
+  const late = deferred();
+  feesQueue = [() => late.promise];
+  await openCards();
+  globalThis.window.location.hash = '#settings'; await settle();
+  late.resolve(json(feeSummary(1800)));
+  await settle();
+  assert.equal($('section.card-fees'), null, '別的頁面不可冒出費用點名');
+
+  const first = deferred(), second = deferred();
+  feesQueue = [() => first.promise, () => second.promise];
+  globalThis.window.location.hash = '#cards'; await settle();
+  const { renderCards } = await import('../public/modules/cards.js');
+  await renderCards(); await settle();   // 同一頁重畫（存檔後就是這樣重畫，世代不前進）
+  first.resolve(json(feeSummary(1111)));
+  await settle();
+  assert.equal($('#cardFeesSlot')?.textContent.trim(), '正在讀取帳單費用…', '第一次的結果不可填進重畫後的那一格');
+  second.resolve(json(feeSummary(2222)));
+  await settle();
+  assert.match($('section.card-fees h2').textContent, /2,222 元/);
+  assert.ok(app.currentRouteSeq() > 0);
 });
