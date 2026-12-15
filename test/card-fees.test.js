@@ -265,6 +265,76 @@ test('就地說明：講清楚分類裡為什麼找不到、時間範圍與會�
   assert.ok(CARD_FEES_INFO.html.indexOf('其他利息') > CARD_FEES_INFO.html.indexOf('違約金'), '放在循環利息、違約金之後，「前兩種標成紅色」才成立');
 });
 
+// ---------- 提前清償違約金（Codex #777 r3#1；Fable 裁示 https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7746137685） ----------
+
+test('判準：原文同時有「提前」和「違約金」歸其他手續費（不列舉動詞、不管先後、不管正負）', () => {
+  for (const d of ['提前清償違約金', '分期提前清償違約金', '提前還款違約金', '提前結清違約金', '提前繳清違約金', '違約金(提前清償)']) assert.equal(feeKindOf(d, 300), 'other', d);
+  assert.equal(feeKindOf('提前清償違約金'), 'other', '沒給金額');
+  assert.equal(feeKindOf('提前清償違約金', -300), 'other', '退回的也照同一套文字歸類');
+});
+
+test('判準反向：沒有「提前」的違約金照舊；有「提前」但沒有費用字樣的不是費用；只有違約金這個字樣受影響', () => {
+  for (const d of ['違約金', '逾期違約金', '延滯違約金', '滯納金', '逾期手續費']) assert.equal(feeKindOf(d, 300), 'late', d);
+  assert.equal(feeKindOf('分期提前清償', 12000), null, '提前還的本金不是費用');
+  assert.equal(feeKindOf('提前清償本金', 12000), null);
+  assert.equal(feeKindOf('提前清償手續費', 300), 'other', '本來就是其他手續費');
+  assert.equal(feeKindOf('滯納金(提前出帳)', 300), 'late', '「提前」只影響違約金這個字樣，不可讓別的費用掉出去');
+});
+
+test('卡片頁彙總：提前清償違約金算進合計、不算進可避免；其他手續費只有一組', () => {
+  const s = summarizeCardFees([cardTx('2026-12-01', '違約金', 300), cardTx('2026-12-02', '提前清償違約金', 500), cardTx('2026-12-03', '循環信用利息', 120), cardTx('2026-12-04', '掛失手續費', 200)], '2026-12-14');
+  assert.equal(s.total, 1120);
+  assert.equal(s.avoidableTotal, 420);
+  assert.deepEqual(s.kinds.map(k => [k.kind, k.label, k.avoidable, k.count, k.amount]),
+    [['late', '違約金', true, 1, 300], ['interest', '循環利息', true, 1, 120], ['other', '其他手續費', false, 2, 700]]);
+});
+
+test('匯入：提前清償違約金點名成其他手續費、不可避免，不算第一次見到的店', async (t) => {
+  const dir = fs.mkdtempSync(join(tmpdir(), 'card-fees-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  process.env.STORE_FILE = join(dir, 'synthetic.db');
+  const { importRowsToDb } = await import('../lib/services/statement-import.js');
+  const card = { id: 'c1', name: '台新', type: 'credit' };
+  const db = { transactions: [], learnedCategories: {}, settings: {} };
+  const row = (date, desc, amount) => ({ date, desc, amount, category: '其他', stmtRef: `c1|${date}|${amount}|${desc}` });
+  const r = importRowsToDb(db, card, [row('2026-12-16', '提前清償違約金', 300), row('2026-12-15', '星巴克', 150)], '2026-12', null);
+  assert.equal(r.imported, 2);
+  assert.deepEqual(r.fees.map(f => [f.kind, f.kindLabel, f.avoidable, f.amount]), [['other', '其他手續費', false, 300]]);
+  assert.deepEqual(r.newStores, ['星巴克']);
+});
+
+test('卡片頁呈現：只有提前清償違約金時不紅、不講準時繳清；跟真的違約金並存時紅字只算那一筆', () => {
+  const only = cardFeesPanelHtml(summarizeCardFees([cardTx('2026-12-01', '提前清償違約金', 500)], '2026-12-14'), fmt);
+  assert.doesNotMatch(only, /card-fees-loud|card-fees-warn|準時繳清/);
+  assert.match(only, /<span class="tag amber">其他手續費<\/span>/);
+  assert.match(only, /銀行從你的卡收走 500 元/);
+  const both = cardFeesPanelHtml(summarizeCardFees([cardTx('2026-12-01', '提前清償違約金', 500), cardTx('2026-12-02', '違約金', 300)], '2026-12-14'), fmt);
+  assert.match(both, /其中 <strong>300 元<\/strong> 是循環利息或違約金/);
+});
+
+test('匯入完成窗：只有提前清償違約金時有列出來、不是紅框、不講準時繳清', () => {
+  const only = importFeesHtml(feesInImport([cardTx('2026-12-01', '提前清償違約金', 500)]), fmt);
+  assert.match(only, /<span class="tag amber">其他手續費<\/span>/);
+  assert.doesNotMatch(only, /is-loud|準時繳清/);
+});
+
+test('預覽：提前清償違約金標其他手續費、不紅；同一批的違約金照舊紅', async () => {
+  const { previewRowsForCard } = await import('../lib/services/statement-import.js');
+  const { finalize } = await import('../lib/statement.js');
+  const rows = previewRowsForCard({ transactions: [], learnedCategories: {}, settings: {} }, 'c1', finalize([{ date: '2026-12-16', desc: '提前清償違約金', amount: 300 }, { date: '2026-12-15', desc: '違約金', amount: 300 }], '').transactions);
+  assert.deepEqual(rows.map(r => [r.desc, r.feeKind, r.feeLabel, r.feeAvoidable]), [['提前清償違約金', 'other', '其他手續費', false], ['違約金', 'late', '違約金', true]]);
+  assert.match(previewFeeTagHtml(rows[0], { esc }), /class="tag amber">費用・其他手續費/);
+  assert.match(previewFeeTagHtml(rows[1], { esc }), /class="tag red">費用・違約金/);
+});
+
+test('就地說明：其他手續費那一條講到提前清償違約金；會漏、會放錯種類都講', () => {
+  const html = CARD_FEES_INFO.html;
+  const at = html.indexOf('<strong>其他手續費</strong>');
+  assert.ok(at > 0 && html.indexOf('提前清償違約金', at) > at, '寫在其他手續費那一條裡');
+  assert.match(html, /那不是晚繳造成的，所以不標紅色/);
+  assert.match(html, /會被漏掉，或被放到不對的種類/);
+});
+
 // ---------- 卡片頁：費用查詢不擋卡片（Codex #777 r1#3） ----------
 // 開整個前端（app.js）在 jsdom 裡跑卡片頁；費用查詢由本題手動放行，量「還沒回來」「失敗」「晚到」三種時候畫面長怎樣。
 // 這一段改了全域的 document／window／fetch：本檔其餘考題都是純函式，不讀這些全域。
