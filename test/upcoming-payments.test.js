@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { computeUpcomingPayments, buildSummary } from '../lib/derive.js';
 import { upcomingPaymentsHtml, upcomingDateLabel, upcomingDaysLabel, UPCOMING_INFO } from '../public/modules/upcoming-payments.js';
 import { esc } from '../public/modules/html-escape.js';
+import { rolledNextCharge } from '../public/modules/subscriptions-model.js';
 
 const NOW = new Date(2026, 11, 14, 15, 30);   // 2026-12-14 下午：時分不可影響天數
 const money = (n) => `${Math.round(n).toLocaleString('en-US')} 元`;
@@ -13,15 +14,20 @@ const run = (db) => computeUpcomingPayments({ subscriptions: [], cards: [], insu
 
 test('時間軸｜三種款項都收、照天數排序，同一天卡費排在保費、訂閱前面', () => {
   const r = run({
-    // 名稱刻意讓字母序跟種類序相反（訂閱 A 開頭、卡片 Z 開頭），才分得出是照種類排的
-    subscriptions: [{ id: 's1', name: 'A 串流', amount: 390, cycle: 'monthly', nextCharge: '2026-12-20' }],
+    // 三種都放在 12/20 同一天，名稱刻意讓字母序跟種類序相反（訂閱 A、保單 M、卡片 Z 開頭），才分得出是照種類排的；
+    // 另一筆訂閱放在更早的 12/16，分得出天數先排
+    subscriptions: [
+      { id: 's1', name: 'A 串流', amount: 390, cycle: 'monthly', nextCharge: '2026-12-20' },
+      { id: 's0', name: 'Z 雲端', amount: 90, cycle: 'monthly', nextCharge: '2026-12-16' },
+    ],
     cards: [{ id: 'c1', name: 'Z 卡', type: 'credit', dueDay: 20 }],
-    insurance: [{ id: 'p1', policyName: '醫療險', premium: 12000, premiumCycle: 'yearly', nextPayment: '2026-12-16' }],
+    insurance: [{ id: 'p1', policyName: 'M 醫療險', premium: 12000, premiumCycle: 'yearly', nextPayment: '2026-12-20' }],
   });
-  assert.deepEqual(r.items.map(i => [i.kind, i.date, i.days]), [
-    ['insurance', '2026-12-16', 2],
-    ['card', '2026-12-20', 6],
-    ['subscription', '2026-12-20', 6],
+  assert.deepEqual(r.items.map(i => [i.kind, i.id, i.date, i.days]), [
+    ['subscription', 's0', '2026-12-16', 2],
+    ['card', 'c1', '2026-12-20', 6],
+    ['insurance', 'p1', '2026-12-20', 6],
+    ['subscription', 's1', '2026-12-20', 6],
   ]);
   assert.equal(r.horizonDays, 30);
 });
@@ -191,4 +197,60 @@ test('呈現層｜日期與天數標籤', () => {
   assert.equal(upcomingDaysLabel(0), '今天');
   assert.equal(upcomingDaysLabel(1), '明天');
   assert.equal(upcomingDaysLabel(9), '9 天後');
+});
+
+// ── 每一項只列下一次（Fable 裁示：https://github.com/teacherjung/personal-finance-webapp/pull/776#issuecomment-7744984190）──
+// 不能用檔案上方的 NOW（12/14）：12 月有 31 天，下一次落在第 31 天、本來就在窗口外，「只列一次」與「每一次都列」結果一樣，題目會是空的。
+const at = (y, m, d) => new Date(y, m - 1, d, 15, 30);
+const calc = (db, now) => computeUpcomingPayments({ subscriptions: [], cards: [], insurance: [], ...db }, now);
+// 獨立的日期算術（不呼叫受測函式）：兩個 YYYY-MM-DD 差幾天
+const gap = (a, b) => { const p = (s) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); }; return Math.round((p(b) - p(a)) / 86400000); };
+
+test('時間軸｜同一張卡在 30 天內有兩個繳款日時只列最近的那一次、筆數算一筆；那一次過了，下一次隔天就列出來', () => {
+  // [今天, 繳款日, 第一次, 第二次, 第一次過後的隔天, 隔天看第二次還有幾天]
+  const cases = [
+    ['2027-02-01', 1, '2027-02-01', '2027-03-01', '2027-02-02', 27],    // 平年 2 月：今天就是繳款日
+    ['2026-04-15', 15, '2026-04-15', '2026-05-15', '2026-04-16', 29],   // 30 天的月份：第二次剛好落在第 30 天（窗口邊界）
+    ['2027-01-31', 31, '2027-01-31', '2027-02-28', '2027-02-01', 27],   // 31 號在小月收月底
+    ['2027-02-01', 3, '2027-02-03', '2027-03-03', '2027-02-04', 27],    // 今天不是繳款日也會碰到
+  ];
+  for (const [today, dueDay, first, second, dayAfter, daysThen] of cases) {
+    const db = { cards: [{ id: 'c', name: 'c', type: 'credit', dueDay }] };
+    const [y, m, d] = today.split('-').map(Number);
+    const r = calc(db, at(y, m, d));
+    // 對照：這組資料的第二個繳款日真的在窗口裡（否則下面「只列一次」是空話）
+    assert.ok(gap(today, first) >= 0 && gap(today, second) <= r.horizonDays, `${today}／${dueDay} 號：第二次 ${second} 要在窗口內`);
+    assert.deepEqual(r.items.map(i => [i.kind, i.date, i.days]), [['card', first, gap(today, first)]], `${today}／${dueDay} 號`);
+    assert.equal(r.unknownAmountCount, 1, `${today}／${dueDay} 號：卡費筆數`);
+    const [y2, m2, d2] = dayAfter.split('-').map(Number);
+    const next = calc(db, at(y2, m2, d2));
+    assert.deepEqual(next.items.map(i => [i.kind, i.date, i.days]), [['card', second, daysThen]], `${dayAfter}／${dueDay} 號：下一次要接著出現`);
+  }
+});
+
+test('時間軸｜只列一次是「每張卡各一次」：兩張不同的卡同一天繳款，兩筆都列', () => {
+  // 5 月有 31 天：下個月同一天在第 31 天、窗口外，這題只對「去重做錯對象」轉紅，不受「每一次都列」影響。名稱用英數（中文排序看 ICU）。
+  const r = calc({ cards: [{ id: 'c1', name: 'A', type: 'credit', dueDay: 15 }, { id: 'c2', name: 'B', type: 'credit', dueDay: 15 }] }, at(2026, 5, 15));
+  assert.deepEqual(r.items.map(i => [i.id, i.date]), [['c1', '2026-05-15'], ['c2', '2026-05-15']]);
+  assert.equal(r.unknownAmountCount, 2);
+});
+
+test('時間軸｜月繳的訂閱、保單今天要付時只列今天這一次，合計只加一次；訂閱推進到下一期後隔天就列出來', () => {
+  const sub = { id: 's', name: 's', amount: 390, cycle: 'monthly', nextCharge: '2026-04-15' };
+  const ins = { id: 'p', policyName: 'p', premium: 3000, premiumCycle: 'monthly', nextPayment: '2026-04-15' };
+  const rolled = rolledNextCharge(sub, '2026-04-16');   // App 隔天自己會推到的日期，不手打
+  assert.equal(rolled, '2026-05-15');
+  const r = calc({ subscriptions: [sub], insurance: [ins] }, at(2026, 4, 15));
+  assert.ok(gap('2026-04-15', rolled) <= r.horizonDays, '對照：下個月那一次真的在窗口裡');
+  assert.deepEqual(r.items.map(i => [i.kind, i.date, i.days, i.amount]), [['insurance', '2026-04-15', 0, 3000], ['subscription', '2026-04-15', 0, 390]]);
+  assert.equal(r.total, 3390);
+  const next = calc({ subscriptions: [{ ...sub, nextCharge: rolled }], insurance: [ins] }, at(2026, 4, 16));
+  assert.deepEqual(next.items.map(i => [i.kind, i.date, i.days, i.amount]), [['subscription', '2026-05-15', 29, 390]], '訂閱的下一次接著出現；保單沒更新日期，過期的不畫');
+  assert.equal(next.total, 390);
+});
+
+test('時間軸｜說明窗講「只列最近的下一次」，合計與卡費筆數也只算列出來的', () => {
+  assert.match(UPCOMING_INFO.html, /只列<b>最近的下一次<\/b>/);
+  assert.match(UPCOMING_INFO.html, /同一項在 30 天內如果會付兩次/);
+  assert.match(UPCOMING_INFO.html, /後面那一次不會先列出來，上面的合計和「另有幾筆卡費」也只算列出來的這幾筆/);
 });
