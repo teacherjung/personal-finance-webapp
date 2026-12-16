@@ -234,6 +234,12 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-118｜A4 報表的「交易摘要」沒印成交期間，也沒有活動卡那句「兩者期間可能不同」**。位置：public/modules/portfolio-report.js 的 `buildPortfolioReport`（交易摘要那一節）。成交跨次累積後，印出來的已實現損益緊接在只標最近一次報表期間的「IBKR 現金流」下面，讀的人可能當成同一段；數字本身沒錯。改畫面要先給 William 看。值得做：William 開始列印 A4 報表、或下次動 A4 報表時。來源：[#778 掃描][r778-scan] 第 4 條。
 
+## 12/16 #779 掃描新增（2）
+
+- **FIN-119｜雲端版手動改餘額蓋的是伺服器那天，不是台灣那天**。位置：lib/services/manual-balance.js 的 `stampManualBalance`（`nowLocal().date`）、render.yaml（沒設 `TZ`）。HOSTED 伺服器在 UTC，台灣早上八點以前手動改餘額會蓋成前一天，同一天稍後匯入參考日是當天的對帳單會蓋掉手填的數字。本機版不受影響。值得做：雲端版恢復施工時；日子改由瀏覽器送當地日、或伺服器照使用者時區算。來源：[#779 掃描][r779-scan] 第 3 條。
+
+- **FIN-120｜先新增帳戶暫填餘額、再匯入較舊的對帳單，餘額會被跳過**。位置：lib/services/manual-balance.js（新建也蓋手動章）、public/modules/assets.js 銀行帳戶頁空狀態的引導句。照 William 12/16 選 a，新建帳戶也算手動那天，所以參考日不比今天新的對帳單會在預覽標「跳過」；畫面看得到，但沒有清掉那個日期的按鈕，只能手動填對的數字。值得做：William 遇到這種情況、或下次動帳戶新增表單時；做法（例如餘額空白不蓋章的引導）要先給 William 看。來源：[#779 掃描][r779-scan] 第 4 條。
+
 ## 停線、封存或其他擁有線（19）
 
 - **FIN-034｜店名規則預覽與保存保護**。位置：原 #747 分支、程式、測試與既有證據；主幹對應入口＝public/modules/settings-store-rules.js 保存回呼（GS-F04 原落點）。繼續封存、不補驗、不重開、不另 PR 繞過正式阻擋。全部成果保留；只有本人新的明確指示才能重議，且仍須原生核收及正式放行。 來源：[#747 結案][close747]。
@@ -406,3 +412,4 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [r777-r5]: https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7750555469
 [r778-r3]: https://github.com/teacherjung/personal-finance-webapp/pull/778#issuecomment-7767457214
 [r778-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/778#issuecomment-7767790026
+[r779-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/779#issuecomment-7776668065

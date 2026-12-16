@@ -70,6 +70,46 @@ test('表單｜改了餘額：原本的對帳單日期換成「手動、今天�
   assert.equal(acc.balanceSource, 'manual');
 });
 
+test('表單｜新建沒填餘額（null）：不蓋章，前端夾帶的日期與來源也進不來', async () => {
+  const created = await send('POST', '/accounts', { name: '合成空白', type: 'cash', class: '現金', currency: 'TWD', balance: null,
+    balanceAsOf: '2099-01-01', balanceSource: 'statement' });
+  const acc = await stored(created.id);
+  assert.ok(acc, '前提：帳戶真的建起來了');
+  assert.equal(acc.balance, null, '前提：存進去的是空白，不是 0');
+  assert.equal(acc.balanceAsOf, undefined, 'Number(null) 是 0，不可當成填了 0 而蓋章；前端送的日期也要被剝掉');
+  assert.equal(acc.balanceSource, undefined);
+});
+
+test('表單｜原本空白的餘額填成 0：算改了餘額，蓋手動', async () => {
+  const db = await getDb();
+  db.accounts[0].balance = null;
+  await saveDb(db);
+  await send('PUT', '/accounts/stmt', { name: '合成活存', type: 'cash', currency: 'TWD', balance: 0 });
+  const acc = await stored('stmt');
+  assert.equal(acc.balance, 0, '前提：餘額真的寫成 0');
+  assert.equal(acc.balanceAsOf, today());
+  assert.equal(acc.balanceSource, 'manual');
+});
+
+test('表單｜只改幣別（數字不變）：算改了餘額，蓋手動', async () => {
+  await send('PUT', '/accounts/stmt', { name: '合成活存', type: 'cash', currency: 'USD', balance: 1000 });
+  const acc = await stored('stmt');
+  assert.equal(acc.currency, 'USD', '前提：幣別真的改了');
+  assert.equal(acc.balanceAsOf, today());
+  assert.equal(acc.balanceSource, 'manual');
+});
+
+test('表單｜舊資料沒有幣別、表單補送台幣、數字不變：不算改，對帳單日期留著', async () => {
+  const db = await getDb();
+  delete db.accounts[0].currency;
+  await saveDb(db);
+  await send('PUT', '/accounts/stmt', { name: '合成活存', type: 'cash', currency: 'TWD', balance: 1000 });
+  const acc = await stored('stmt');
+  assert.equal(acc.currency, 'TWD', '前提：這次儲存真的寫進去了');
+  assert.equal(acc.balanceAsOf, '2026-11-30');
+  assert.equal(acc.balanceSource, undefined);
+});
+
 test('表單｜只改名字（餘額照原值一起送來）：不蓋章，對帳單日期留著', async () => {
   await send('PUT', '/accounts/stmt', { name: '改名後的活存', type: 'cash', currency: 'TWD', balance: 1000 });
   const acc = await stored('stmt');
