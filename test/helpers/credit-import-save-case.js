@@ -353,6 +353,14 @@ async function runCase() {
       assert.equal(imports()[0].path, `/api/cards/${reparse && spec.mode !== 'retry-reparse' ? 'card2' : 'card1'}/statement/import`);
       const selectedCount = ['sort', 'retry', 'retry-reparse'].includes(spec.mode) ? 1 : 2;
       assert.equal(imports()[0].body.transactions.length, selectedCount); assert.equal(imports()[0].body.statementDue, 450);
+      assert.equal(imports()[0].body.statementDueDate, '2026-01-20', '預覽讀到的繳款截止日要跟著匯入送回去');
+      if (spec.mode === 'normal') {
+        // 匯入紀錄要列出帳單印的繳款截止日（總覽付款時間軸靠它對卡片的繳款日）
+        await workflow.openBatchManager();
+        await waitFor(() => [...document.querySelectorAll('#modal-root th')].some(th => th.textContent === '繳款截止日'));
+        const cells = [...document.querySelectorAll('#modal-root td.nowrap')].map(td => td.textContent.trim());
+        assert.ok(cells.includes('2026-01-20'), '匯入紀錄的繳款截止日欄：' + JSON.stringify(cells));
+      }
       const rows = await (await http(base + '/api/transactions')).json();
       assert.equal(rows.length, spec.outcome === 'failure' ? 0 : selectedCount);
       if (reassignBefore) assert.deepEqual(rows, reassignBefore.map(row => spec.reassignFailure ? row : { ...row, account: '合成卡乙', stmtRef: 'card2' + row.stmtRef.slice(row.stmtRef.indexOf('|')) }), '改卡保存只改所屬卡片，其餘交易內容保留');

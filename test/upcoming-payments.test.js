@@ -32,7 +32,7 @@ test('時間軸｜三種款項都收、照天數排序，同一天卡費排在�
   assert.equal(r.horizonDays, 30);
 });
 
-test('時間軸｜卡費不帶金額、合計只加有金額的項目，並數出沒金額的筆數', () => {
+test('時間軸｜沒有對得上的帳單時卡費不帶金額、合計只加有金額的項目，並數出沒金額的筆數', () => {
   const r = run({
     subscriptions: [{ id: 's1', name: 'Spotify', amount: 149, cycle: 'monthly', nextCharge: '2026-12-15' }],
     cards: [{ id: 'c1', name: 'A 卡', type: 'credit', dueDay: 25 }],
@@ -146,6 +146,72 @@ test('時間軸｜名稱存成物件（不是文字）時不拋錯，那一列�
   assert.equal(r.total, 600);
   const html = upcomingPaymentsHtml(r, { esc, money });
   assert.equal(html.match(/（未命名）/g).length, 3);
+});
+
+// 卡費金額：卡片的下一個繳款日＝某份已匯入帳單印的截止日（stmtDueDate），才掛那份帳單的應繳金額（stmtDue）。
+// 帳單交易的形狀照 lib/services/statement-import.js importRowsToDb 寫進去的欄位（stmtRef 第一段＝卡片 id）。
+const billTx = (cardId, over = {}) => ({ id: `t-${cardId}-${Math.random()}`, date: '2026-11-20', type: 'expense', amount: 100,
+  account: '帳上寫的卡名', ledger: 'card', source: 'stmt', stmtRef: `${cardId}|2026-11-20|100|某店`,
+  importBatch: 'b1', stmtMonth: '2026-11', stmtDue: 23456, stmtDueDate: '2026-12-20', ...over });
+
+test('卡費金額｜帳單印的截止日＝卡片的下一個繳款日：掛上帳單的應繳金額，合計加進去、不算「金額看帳單」', () => {
+  const r = run({
+    cards: [{ id: 'c1', name: '台新卡', type: 'credit', dueDay: 20 }],
+    subscriptions: [{ id: 's1', name: 'Spotify', amount: 149, cycle: 'monthly', nextCharge: '2026-12-15' }],
+    transactions: [billTx('c1'), billTx('c1', { amount: 200, stmtRef: 'c1|2026-11-21|200|另一店' })],
+  });
+  const card = r.items.find(i => i.kind === 'card');
+  assert.equal(card.date, '2026-12-20', '對照：卡片的下一個繳款日就是帳單印的那天');
+  assert.equal(card.amount, 23456, '應繳金額照帳單印的（不是這批消費加總 300）');
+  assert.equal(r.total, 23456 + 149);
+  assert.equal(r.unknownAmountCount, 0);
+});
+
+test('卡費金額｜日期差一天就不掛：不拿帳單期別或相近的日期去推', () => {
+  const r = run({ cards: [{ id: 'c1', name: '台新卡', type: 'credit', dueDay: 20 }],
+    transactions: [billTx('c1', { stmtDueDate: '2026-12-21' }), billTx('c1', { stmtDueDate: '2026-12-19', stmtRef: 'c1|2026-11-22|100|某店' })] });
+  assert.equal(r.items[0].date, '2026-12-20');
+  assert.equal(r.items[0].amount, null);
+  assert.equal(r.unknownAmountCount, 1);
+});
+
+test('卡費金額｜哪張卡看 stmtRef 第一段的卡片 id：別張卡的帳單不會掛過來；改過卡名（帳上的卡名對不上）照樣認得', () => {
+  const r = run({
+    cards: [{ id: 'c1', name: '改名後的台新卡', type: 'credit', dueDay: 20 }, { id: 'c2', name: '遠銀卡', type: 'credit', dueDay: 20 }],
+    transactions: [billTx('c2', { stmtDue: 777, account: '改名後的台新卡' })],
+  });
+  assert.equal(r.items.find(i => i.id === 'c1').amount, null, 'c1 沒有自己的帳單＝不掛（帳上卡名剛好寫 c1 的名字也一樣）');
+  assert.equal(r.items.find(i => i.id === 'c2').amount, 777, 'c2 的帳單掛在 c2（帳上卡名寫的是別的名字也一樣）');
+});
+
+test('卡費金額｜同一張卡、同一個截止日讀到兩個不同的應繳金額＝不知道哪個對，不掛；兩份一樣照掛', () => {
+  const two = (a, b) => run({ cards: [{ id: 'c1', name: '台新卡', type: 'credit', dueDay: 20 }],
+    transactions: [billTx('c1', { stmtDue: a, importBatch: 'b1' }), billTx('c1', { stmtDue: b, importBatch: 'b2', stmtRef: 'c1|2026-11-23|100|某店' })] }).items[0].amount;
+  assert.equal(two(23456, 99999), null);
+  assert.equal(two(23456, 23456), 23456);
+});
+
+test('卡費金額｜不提供金額的帳單交易不算數：讀不到應繳金額、溢繳（負數）、不是卡片帳本、不是帳單匯入、截止日不是真的日子', () => {
+  const amountWith = (over) => run({ cards: [{ id: 'c1', name: '台新卡', type: 'credit', dueDay: 20 }], transactions: [billTx('c1', over)] }).items[0].amount;
+  assert.equal(amountWith({}), 23456, '對照：同一筆沒改任何欄位時會掛上');
+  assert.equal(amountWith({ stmtDue: undefined }), null, '讀不到應繳金額');
+  assert.equal(amountWith({ stmtDue: null }), null, '應繳金額是 null');
+  assert.equal(amountWith({ stmtDue: -500 }), null, '溢繳（負數）');
+  assert.equal(amountWith({ ledger: 'cashflow' }), null, '不是卡片帳本');
+  assert.equal(amountWith({ source: 'manual' }), null, '不是帳單匯入');
+  assert.equal(amountWith({ stmtDueDate: '2026-12-32' }), null, '截止日不是真的日子');
+  assert.equal(amountWith({ stmtRef: '|2026-11-20|100|某店' }), null, 'stmtRef 沒有卡片 id');
+  assert.equal(amountWith({ stmtDue: 0 }), 0, '應繳 0 元是帳單印的數字，照掛');
+  assert.equal(amountWith({ stmtDue: '23456' }), null, '應繳金額存成文字＝不是匯入寫的形狀，不換算');
+  // 物件值一轉字串或數字就拋錯（{"toString":null}）：整個總覽會跟著 500，這裡要當成沒有帳單
+  assert.equal(amountWith({ stmtDue: JSON.parse('{"toString":null}') }), null, '應繳金額是物件');
+  assert.equal(amountWith({ stmtDueDate: JSON.parse('{"toString":null}') }), null, '截止日是物件');
+});
+
+test('卡費金額｜說明窗講清楚：要上傳帳單、截止日跟繳款日同一天才有金額，不然寫「金額看帳單」、不在合計裡', () => {
+  assert.match(UPCOMING_INFO.html, /帳單上印的<b>繳款截止日<\/b>跟卡片的「繳款日」是<b>同一天<\/b>，這裡才會顯示帳單上的<b>本期應繳總金額<\/b>/);
+  assert.match(UPCOMING_INFO.html, /寫「金額看帳單」的卡費不在合計裡/);
+  assert.doesNotMatch(UPCOMING_INFO.html, /卡費沒有金額/);
 });
 
 test('呈現層｜名稱一律跳脫、卡費寫「金額看帳單」、合計旁說明另有幾筆卡費', () => {

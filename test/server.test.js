@@ -1249,6 +1249,27 @@ test('Codex r11｜還原備份保留服務層欄位（stmtRef 被剝＝帳單交
   await DELETE_(`/transactions/${after.id}`);
 });
 
+test('繳款截止日：HTTP 匯入端點把前端送的 statementDueDate 存進每一筆、批次回報；不是字串就不收', async () => {
+  const card = (await (await POST('/cards', { name: '截止日測試卡', type: 'credit' })).json());
+  const d = '截止日測試店 TAIPEI';
+  const ref = `${card.id}|2026-06-16|70|${d}`;
+  const out = await (await POST(`/cards/${card.id}/statement/import`, { transactions: [{
+    date: '2026-06-16', amount: 70, desc: d, store: '截止日測試店', category: '飲食', subcategory: '飲料', stmtRef: ref,
+  }], statementMonth: '2026-06', statementDue: 1234, statementDueDate: '2026-07-05' })).json();
+  assert.equal(out.imported, 1);
+  assert.equal((await GET('/transactions')).find(t => t.stmtRef === ref).stmtDueDate, '2026-07-05');
+  assert.equal((await GET('/statement/batches')).find(b => b.batchId === out.batchId).stmtDueDate, '2026-07-05');
+  const ref2 = `${card.id}|2026-06-17|80|${d}`;
+  const out2 = await (await POST(`/cards/${card.id}/statement/import`, { transactions: [{
+    date: '2026-06-17', amount: 80, desc: d, store: '截止日測試店', category: '飲食', subcategory: '飲料', stmtRef: ref2,
+  }], statementDueDate: { toString: '2026-07-05' } })).json();
+  assert.equal(out2.imported, 1);
+  assert.ok(!('stmtDueDate' in (await GET('/transactions')).find(t => t.stmtRef === ref2)), '物件不是日期字串＝不寫');
+  await POST('/statement/batch/delete', { batchId: out.batchId });
+  await POST('/statement/batch/delete', { batchId: out2.batchId });
+  await DELETE_(`/cards/${card.id}`);
+});
+
 test('帳單年月（使用者定 2026-07-19）：匯入時存進每一筆、批次回報、可手動修正', async () => {
   const cards = await GET('/cards');
   const card = cards[0] || (await (await POST('/cards', { name: '期別測試卡', type: 'credit' })).json());

@@ -102,6 +102,40 @@ test('整條管線：解析 → 預覽 → 匯入 → 批次列表，四棒都�
   assert.ok(txs.every(t => t.stmtDue === 46299), '每一筆都要帶應繳金額');
 });
 
+test('繳款截止日也要四棒傳下去：解析 → 預覽 → 匯入 → 批次列表（總覽付款時間軸靠它對卡片的繳款日）', async () => {
+  // 試算表那條路（parseStatementFromXlsx）：表頭「繳款截止日：115/01/20」
+  const pre = await previewForCard('card1', taishinXlsxB64());
+  assert.equal(pre.statementDueDate, '2026-01-20', '指定卡片的預覽要交出截止日');
+  const auto = await previewAuto(taishinXlsxB64());
+  assert.equal(auto.statementDueDate, '2026-01-20', '免選卡預覽也要交出截止日');
+  // 完全照前端的做法：從預覽的回應拿值，再回送給匯入
+  await importRows('card1', pre.transactions, pre.statementMonth || '', pre.statementDue ?? null, { statementDueDate: pre.statementDueDate });
+  const txs = store.load().transactions || [];
+  assert.ok(txs.length >= 2 && txs.every(t => t.stmtDueDate === '2026-01-20'), '每一筆都要帶截止日');
+  assert.equal((await listBatches())[0].stmtDueDate, '2026-01-20', '匯入紀錄要列出截止日');
+});
+
+test('繳款截止日｜PDF 那條路（parseStatementFromLines）也交得出來；讀不到＝空字串、不寫欄位', async () => {
+  const pdf = (/** @type {string[][]} */ head) => Buffer.from(cjkPdf([['台新國際商業銀行 信用卡消費明細'], ...head,
+    ['115/10/05', '115/10/07', '星巴克南港店', '320']], { fontSize: 8, colGap: 24 })).toString('base64');
+  const withDue = await previewForCard('card1', pdf([['帳單結帳日：115/10/04 繳款截止日：115/10/20']]));
+  assert.equal(withDue.statementDueDate, '2026-10-20');
+  const noDue = await previewForCard('card1', pdf([['帳單結帳日：115/10/04']]));
+  assert.equal(noDue.statementDueDate, '', '讀不到＝空字串（匯入紀錄顯示「—」）');
+  await importRows('card1', noDue.transactions, noDue.statementMonth || '', noDue.statementDue ?? null, { statementDueDate: noDue.statementDueDate });
+  const t = (store.load().transactions || [])[0];
+  assert.ok(t && !('stmtDueDate' in t), '讀不到就不寫欄位，不要塞空字串進資料');
+});
+
+test('繳款截止日｜匯入端只收真的日子：前端送來的值長得不對＝不寫（不毒整批、其他欄位照存）', async () => {
+  const pre = await previewForCard('card1', taishinXlsxB64());
+  await importRows('card1', pre.transactions, pre.statementMonth || '', pre.statementDue ?? null, { statementDueDate: '2026-02-30' });
+  const txs = store.load().transactions || [];
+  assert.ok(txs.length >= 2, '整批照樣匯進去');
+  assert.ok(txs.every(t => !('stmtDueDate' in t)), '假日子不寫');
+  assert.ok(txs.every(t => t.stmtDue === 46299), '應繳金額照存');
+});
+
 test('讀不到表頭時要誠實留空（退回推估），不可硬塞值', async () => {
   // 沒有結帳日、沒有應繳金額的極簡帳單
   const wb = XLSX.utils.book_new();
