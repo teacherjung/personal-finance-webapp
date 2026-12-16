@@ -1079,7 +1079,7 @@ for (const [label, refDate] of /** @type {[string, string|null][]} */ ([
   test(`端到端（正式入口）｜${label}：走 applyBankStatement，交易真的落庫、帳戶快照完全不動`, async () => {
     const seed = await getDb();
     seed.accounts = [
-      // ⚠️ 這一筆刻意**沒有** `balanceAsOf`：手動建立與舊資料的帳戶就是這個樣子。
+      // ⚠️ 這一筆刻意**沒有** `balanceAsOf`：舊資料的帳戶（手動更新至上線前建的、之後沒再改過餘額的）就是這個樣子。
       { id: 'e2e-noasof', name: '台新活存', type: 'cash', bank: '台新', currency: 'TWD',
         accountNo: '900100****3301', balance: 111 },
       { id: 'e2e-asof', name: '台新定存', type: 'cash', bank: '台新', currency: 'TWD',

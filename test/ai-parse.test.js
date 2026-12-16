@@ -681,7 +681,7 @@ test('端到端（AI 路線）｜答案卷沒有現值參考日：憑票套用�
   await seedDb(true);
   const seed = await getDb();
   seed.accounts = [
-    // ⚠️ **這一筆刻意沒有 `balanceAsOf`**（r6）：手動建立與舊資料的帳戶就是這個樣子。
+    // ⚠️ **這一筆刻意沒有 `balanceAsOf`**（r6）：舊資料的帳戶（手動更新至上線前建的、之後沒再改過餘額的）就是這個樣子。
     //    哨兵全都帶時點的話，「只改沒有時點的帳戶」這種突變會整批漏掉（複審實測全綠）。
     { id: 'ai-e2e-noasof', name: '合成活存', type: 'cash', bank: '合成一銀', currency: 'TWD',
       accountNo: '900200****3302', balance: 4242 },

@@ -114,12 +114,13 @@ function localDay(iso) {
 }
 
 /**
- * 餘額旁邊那一行小字：**這個餘額是被哪一天的對帳單更新的**。
+ * 餘額旁邊那一行小字：**這個餘額最後一次是哪一天、從哪裡更新的**——對帳單（帳單算到的那天）或帳戶表單（手動填的那天）。
  *
- * ⚠️ 文案為什麼不是「餘額截至 X 日」——那會說謊。`balanceAsOf` **只有銀行對帳單匯入會寫**
- *（服務層寫、非 CRUD 白名單，見 `lib/schema.js` 該欄註解）：使用者事後在帳戶表單手動改餘額，
- * 這個日期**不會跟著動**。所以它能誠實宣稱的只有「最後一次用對帳單更新到哪天」，
- * 不是「餘額現在正確到哪天」。兩者的差別由頁面上的說明窗補完（assets.js 的 `openBalanceAsOfInfo`）。
+ * ⚠️ 文案為什麼不是「餘額截至 X 日」——那會說謊。`balanceAsOf` 由服務層寫（非 CRUD 白名單）：
+ * 對帳單匯入寫帳單的參考日、帳戶表單新建或改了餘額寫當天（`lib/services/manual-balance.js`，
+ * `balanceSource: 'manual'`；William 2026-12-16 要「手動更新至」）。日期之後錢照樣會進出，
+ * 所以它能誠實宣稱的只有「最後一次更新是哪天、從哪裡來」，不是「餘額現在正確到哪天」。
+ * 兩者的差別由頁面上的說明窗補完（assets.js 的 `openBalanceAsOfInfo`）。
  *
  * 日期先驗過再顯示。⚠️ **這不是在補一個活著的洞**：寫入端 `lib/schema.js` 的 `'date'` 已經用
  * `isRealDate` 擋掉假日曆（實測 `save()` 對 `2026-02-30` 直接丟例外），`null`／`''` 也會被矯正成 `''`。
@@ -147,9 +148,9 @@ function localDay(iso) {
  * 台北時間 08-14 凌晨 01:30 的同步會顯示成 08-13。而且備份還原進得來的字串不保證是真瞬間
  * （`2026-02-30T…`），驗不過就只講來源、不編一個不存在的日期出來。
  *
- * @param {{balanceAsOf?: any, ibCashCur?: any}} [acc]
+ * @param {{balanceAsOf?: any, balanceSource?: any, ibCashCur?: any}} [acc]
  * @param {string} [ibLastSync] `settings.ib.lastSync`（ISO 字串）；沒有／驗不過就只講身分、不講時間
- * @returns {{has: boolean, date: string, text: string, source: 'statement'|'ib'|'none'}}
+ * @returns {{has: boolean, date: string, text: string, source: 'statement'|'manual'|'ib'|'none'}}
  */
 export function balanceAsOfNote(acc, ibLastSync) {
   if (acc && acc.ibCashCur) {
@@ -165,6 +166,7 @@ export function balanceAsOfNote(acc, ibLastSync) {
   const ok = /^\d{4}-\d{2}-\d{2}$/.test(raw)
     && !Number.isNaN(Date.parse(`${raw}T00:00:00Z`))
     && new Date(`${raw}T00:00:00Z`).toISOString().slice(0, 10) === raw;
+  if (ok && acc?.balanceSource === 'manual') return { has: true, date: raw, source: 'manual', text: `手動更新至 ${raw}` };
   return ok
     ? { has: true, date: raw, source: 'statement', text: `對帳單更新至 ${raw}` }
     : { has: false, date: '', source: 'none', text: '未由對帳單更新過' };

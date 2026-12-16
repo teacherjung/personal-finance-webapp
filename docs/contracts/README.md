@@ -163,6 +163,7 @@
 - `lib/services/health-check.js`
 - `lib/services/ib-sync.js`
 - `lib/services/learning.js`
+- `lib/services/manual-balance.js`（帳戶表單改餘額蓋「手動更新至」）
 - `lib/services/statement-import.js`
 - `lib/services/store-rules.js`
 - `lib/statement-password-policy.js`（池上限常數，讀寫端共用）〔P0.5 匯入密碼池（2026-08-11）〕
@@ -225,6 +226,7 @@
 - `test/helpers/build-pdf.js`（手工造最小合法 PDF，含中文 Type0/Identity-H——**「PDF 合成不了」那句劃界已被推翻**）
 - `test/ib-cash-freshness.test.js`
 - `test/ledger-split-behavior.test.js`（兩頁分堆的行為考題：銀行收支只吃現金流帳本、信用卡費只吃信用卡帳本）〔疑似重複提醒（2026-08-12）〕
+- `test/manual-balance-date.test.js`（手動更新至：蓋章與之後匯入對帳單誰算數）
 - `test/multi-currency-account.test.js`（外幣綜合帳戶＝同號多幣別：三條解析路的歧義哨兵與成員判準）
 - `test/note-naming.test.js`
 - `test/parse-recipe-card.test.js`〔P1b-1 AI 解析引擎（2026-08-12，★3 拍板＝Anthropic）〕

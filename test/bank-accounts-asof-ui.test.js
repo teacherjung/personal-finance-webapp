@@ -1,11 +1,11 @@
-// 銀行帳戶頁：餘額下面那行「這個餘額是被哪一天的對帳單更新的」。
+// 銀行帳戶頁：餘額下面那行「這個餘額最後一次是哪一天、從哪裡更新的」（對帳單／手動／IB 同步）。
 //
 // 這一族考題要守的**不是排版**，是兩件會讓使用者誤判的事：
 // ① 那行字必須真的出現在**餘額那一格**（跑真的 `bankAccRow`，不是比對字串常數）——
 //    渲染函式沒接上、或接到別的欄位，使用者就看不到判斷依據。
-// ② 文案不可以宣稱成「餘額截至 X 日」。`balanceAsOf` 只有對帳單匯入會寫，
-//    手動改餘額不會動它；講成「餘額正確到這天」是**假話**，而假話比沒有標示更糟
-//    （沒標示時使用者知道自己不知道）。
+// ② 文案不可以宣稱成「餘額截至 X 日」。`balanceAsOf` 是最後一次更新的那天（對帳單的參考日或手動填的那天），
+//    那天之後錢照樣會進出；講成「餘額正確到這天」是**假話**，而假話比沒有標示更糟
+//    （沒標示時使用者知道自己不知道）。手動那天怎麼蓋上去的由 test/manual-balance-date.test.js 守。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -107,7 +107,7 @@ test('有現值參考日：餘額格裡出現「對帳單更新至 <日期>」�
   assert.equal(asOfSmallText(html), '對帳單更新至 2026-05-31', '★整串逐字（同上：只驗「包含」補不完）');
   assert.equal(balanceCellText(html), 'TWD 12,345對帳單更新至 2026-05-31',
     '★整格可見文字＝金額＋小字，一個字都不准多（r9：接在 </small> 後面的字 small 守衛看不到）');
-  assert.doesNotMatch(cell, /餘額截至|正確到/u, '不可以宣稱成「餘額截至/正確到某日」——手動改餘額不會動這個日期');
+  assert.doesNotMatch(cell, /餘額截至|正確到/u, '不可以宣稱成「餘額截至/正確到某日」——那天之後錢照樣會進出');
 });
 
 test('沒有現值參考日：餘額格裡明說「未由對帳單更新過」，不是留白', () => {
@@ -147,14 +147,33 @@ test('純函式 balanceAsOfNote：真日曆才算數，回傳的 date 只在 has
   assert.equal(balanceAsOfNote({}).text, '未由對帳單更新過');
 });
 
-test('就地解釋接上去了：說明按鈕存在、綁得到，而且文案講出「手動改餘額不會動這個日期」', () => {
+test('手動更新的餘額：餘額格裡出現「手動更新至 <日期>」，不可以說成對帳單更新的', () => {
+  const html = renderRow({ ...ACCOUNT, balanceAsOf: '2026-12-16', balanceSource: 'manual' });
+  assert.equal(asOfSmallText(html), '手動更新至 2026-12-16', '★整串逐字');
+  assert.equal(balanceCellText(html), 'TWD 12,345手動更新至 2026-12-16', '★整格可見文字＝金額＋小字');
+  assert.doesNotMatch(balanceCell(html), /對帳單/u, '手動填的數字不可以講成對帳單更新的');
+  assert.deepEqual(balanceAsOfNote({ balanceAsOf: '2026-12-16', balanceSource: 'manual' }),
+    { has: true, date: '2026-12-16', source: 'manual', text: '手動更新至 2026-12-16' });
+  assert.equal(balanceAsOfNote({ balanceAsOf: '2026-12-16', balanceSource: 'statement' }).text, '對帳單更新至 2026-12-16',
+    '對照組：明寫 statement 照舊講對帳單');
+  assert.equal(balanceAsOfNote({ balanceAsOf: '2026-02-30', balanceSource: 'manual' }).text, '未由對帳單更新過',
+    '手動的日期一樣要過真實日曆，壞日期不印');
+  assert.match(balanceAsOfNote({ ibCashCur: 'USD', balanceAsOf: '2026-12-16', balanceSource: 'manual' }, '2026-12-10T03:00:00Z').text,
+    /^上次 IB 同步 /u, 'IB 現金帳戶照舊講 IB 同步，不看手動章');
+});
+
+test('就地解釋接上去了：說明按鈕存在、綁得到，而且文案講出兩種來源、不是保證、匯入時怎麼比新舊', () => {
   const source = read('public/modules/assets.js');
   assert.match(source, /id="balanceAsOfInfo"/u, '沒有說明按鈕');
   assert.match(source, /byId\('balanceAsOfInfo'\)\.onclick = openBalanceAsOfInfo;/u, '按鈕沒綁上——看得到點不動');
   const body = namedFunction(source, 'openBalanceAsOfInfo');
   assert.match(body, /openInfo\(/u, '說明窗要走共用的 openInfo');
-  assert.match(body, /手動改餘額時，這個日期不會跟著動/u,
+  assert.match(body, /<strong>不是<\/strong>「餘額今天一定是對的」：那天之後錢照樣會進出/u,
     '說明必須點破這一句：不寫，使用者會把它讀成「餘額正確到這天」——這正是這行小字最容易造成的誤解');
+  assert.match(body, /「對帳單更新至…」＝/u, '要講對帳單那一種');
+  assert.match(body, /「手動更新至…」＝最後一次是你在帳戶表單自己填餘額（新建帳戶也算），日期是填的那一天；只改名字不算/u, '要講手動那一種與它的界線');
+  assert.match(body, /只有帳單的日期比這行的日期新<\/strong>，才會用帳單的數字蓋掉/u, '要講之後匯入對帳單時誰算數（William 選 a）');
+  assert.doesNotMatch(body, /這個日期不會跟著動|只有匯入對帳單會寫它/u, '舊的說法（手動改餘額不動日期）已不成立');
   assert.match(body, /現值參考日/u, '要交代「沒有日期」的另一個成因：帳單上讀不到現值參考日');
 });
 
