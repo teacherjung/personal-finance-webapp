@@ -644,6 +644,7 @@ const MANIFEST = {
     rules: [
       'LOCAL HTML 資料指引',
       '月度回顧總覽卡',
+      '未來付款時間軸',
       '訂閱續費日自動推進',
       '訂閱本月攤提',
       '訂閱狀態',
@@ -700,6 +701,7 @@ const MANIFEST = {
       'public/modules/toast-timing.js',
       'public/modules/transactions-import.js',
       'public/modules/transactions.js',
+      'public/modules/upcoming-payments.js',
       'public/styles.css',
       'server.js',
       'test/ai-consent.test.js',
@@ -717,6 +719,7 @@ const MANIFEST = {
       'test/subscriptions-form-preservation.test.js',
       'test/subscriptions-model.test.js',
       'test/subscriptions-row-focus.test.js',
+      'test/upcoming-payments.test.js',
     ],
   },
   'docs/contracts/income-expense.md': {

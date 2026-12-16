@@ -190,7 +190,19 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 - **FIN-097｜隔離箱核 agy 版本只看版本號、拒絕清單只寫 /private 開頭的箱子路徑（套件檔）**。位置：tools/review-launch.js 的 `agyVersionInBox`（取 `agy --version` 輸出裡第一個「主.次.修」）與 `runAgyExec` 組單次 `--settings` 拒絕清單那一段（箱內 home、bin、tmp 只寫解開符號連結後 `/private/var/…` 那一種）（套件檔：依 RULES D5 先在協作套件改）。同一個版本號換了執行檔、或版本號帶後綴（例如 1.5.30-beta.1）都會被當成登記的那一版（讀程式核實，沒實跑；已寫進 `Antigravity` 列 `promptOnly`）。拒絕清單少了拿掉 /private 的寫法：12/14 在 1.5.30 量過那種寫法也被拒絕規則擋下，但那是 agy 自己的行為，換版要重量。完成條件：核版本改成比對整個版本字串（或另核執行檔雜湊並登記），拒絕清單把 `/var/…` 那一種也寫進去（比照 `/etc` 與 `/private/etc`），各補考題。值得做的時機：agy 出了帶後綴的版本，或下次改隔離箱的版本檢查或拒絕清單時。 來源：[#775 掃描第 3、4 條][r775-scan]。
 - **FIN-098｜agy 自己換版的來源沒查清楚**。位置：本機的 agy（`~/.local/bin/agy`）；docs/project-collaboration.md「用 agy 之前」那一項。12/14 12:58 帶著 `AGY_CLI_DISABLE_AUTO_UPDATE=1`、用平常的家目錄跑 `agy models` 的同一分鐘，執行檔被換成 1.5.30，是誰換的沒查。掃描前那兩個查核（`agy mcp list`、`agy plugin list`）也要在箱外用平常的家目錄跑，同樣可能碰上；換成暫存家目錄看到的是空設定，查了等於沒查。換了版本號，箱子核到不同就不啟動，代價是重量之前的掃描都記「未執行」（版本號相同的情況見 FIN-097）。套件那邊同一件記在套件 BACKLOG（[套件 #154 掃描第 3 條][s154]）。完成條件：查出換版的來源（agy 自己的紀錄在 `~/.gemini` 底下，含帳號 email，讀之前先想好怎麼濾），找得到關掉的方法就寫進「用 agy 之前」。值得做的時機：agy 下一次又自己換版時。 來源：[#775 掃描第 4 條][r775-scan]。
 
-## 12/16 #777 裁示與掃描新增（9）
+## 12/15 #776 自審新增（1）
+
+- **FIN-099｜提醒牆把訂閱、保單、卡片名稱直接放進字串，名稱存成物件時總覽整頁讀不到**。位置：lib/derive.js 的 `computeReminders`（訂閱「將於一週內續費」等句的 `「${sub.name}」`，保單、卡片同型）。名稱欄沒有型別規格，經 API 或備份可存成 `{"toString":null}` 這種物件，放進樣板字串會拋錯，`/api/summary` 回 500。12/15 用合成資料量到：主幹上續費在 3 天後就會壞、10 天後不會（提醒只看 7 天內）；#776 的時間軸那一段已改成不是文字就當空字串，提醒牆這一段沒動。完成條件：提醒牆用到的使用者文字欄都先轉成安全文字，加一題用 `JSON.parse` 造的物件名稱考題。值得做的時機：下一支動到 `computeReminders` 的 PR。 來源：#776 送審前自審。
+
+## 12/16 #776 掃描與裁示新增（5）
+
+- **FIN-102｜付款時間軸每一項只列下一次，同一項在 30 天內的第二次不列（已裁維持）**。位置：lib/derive.js 的 `computeUpcomingPayments`；要改就連 public/modules/subscriptions.js 的 `timelinePoints`、說明窗（public/modules/upcoming-payments.js 的 `UPCOMING_INFO`）與契約「未來付款時間軸」一起看。12/16 Fable 在 `01d2ff8` 量到：每一個繳款日（或月繳的訂閱）一年裡平年 7 天、閏年 6 天會碰上，後面那一次都落在第 28〜30 天；卡費沒有金額，那幾天只是「另有幾筆卡費」少 1，月繳的訂閱合計少一期。訂閱那一半要往後推，有現成的推進函式（public/modules/subscriptions-model.js 的 `rolledNextCharge`）；保單的下次繳費日是手填的，沒有推進機制。完成條件：先重新裁示，再照裁示改計算、說明窗、契約與考題。值得做的時機：本人說想照這張卡估「這 30 天要準備多少錢」；或要把 30 天拉長；或卡費開始帶金額。 來源：[#776 掃描第 1 條][r776-scan]、[Fable 裁示][r776-fable]。
+- **FIN-103｜付款時間軸三個判斷沒有獨立考題**。位置：lib/derive.js 的 `computeUpcomingPayments`：卡片那段的 `dd < 1`（繳款日留空存成 null 時 `Number(null)` 是 0，靠這一道擋）、訂閱那段的 `sub.status === 'ending'`（只帶「即將停用」狀態、沒填停用日的訂閱）、排序第三鍵 `localeCompare`（同一天同一類兩筆照名稱排）；考題在 test/upcoming-payments.test.js。12/16 在樹外複本量到：三個各自拿掉，該檔考題都照樣全過；拿掉 `dd < 1` 時，繳款日留空的卡會冒出一筆月底的繳款日（現版不列）。完成條件：各加一筆本題專屬資料（繳款日 null 與 0、只帶即將停用狀態的訂閱、同一天同一類兩筆名稱反序），拿掉那一個判斷要紅。值得做的時機：下一支動到 `computeUpcomingPayments` 或這支考題的 PR。 來源：[#776 掃描第 2、3 條][r776-scan]、[#776 Codex r2 第 1 條][r776-r2]。
+- **FIN-104｜總覽頁接上時間軸與「怎麼算的？」說明鈕那兩行沒有考題**。位置：public/modules/dashboard.js 插入 `upcomingPaymentsHtml(...)` 那一行與呼叫 `wireUpcomingInfo()` 那一行；test/upcoming-payments.test.js 只測純函式與樣式檔。拿掉任一行，時間軸不見或說明鈕點了沒反應（鐵則 12）；掃描讀程式說考題不會紅，全卷沒跑過。完成條件：比照 test/monthly-review-card.test.js 對 dashboard.js 的接線題補一題，拿掉任一行要紅。值得做的時機：下一支動到 dashboard.js 的 PR。 來源：[#776 掃描第 4 條][r776-scan]。
+- **FIN-105｜時間軸「怎麼算的？」滑過不會變色（畫面，等本人決定）**。位置：public/styles.css 的 `.upc-head > .info-link`：它設了顏色，權重跟 `.info-link:hover` 一樣、又排在後面，把滑過變色蓋掉；別處說明鈕補回滑過變色的寫法見同檔 `.sec-info-row .info-link:hover`。完成條件：本人看過要不要跟其他說明鈕一致；要的話補一行 `.upc-head > .info-link:hover`。值得做的時機：本人驗收 #776 畫面時。 來源：[#776 掃描第 5 條][r776-scan]。
+- **FIN-106｜時間軸遇到形狀不對的資料：多長出 class、寫出不存在的日期、整頁讀不到**。位置：public/modules/upcoming-payments.js 的 `upcomingPaymentsHtml`（列的 class 用原始 kind，含空白會多長出一個 class）與 `upcomingDateLabel`（只看形狀、不驗真實日期，`2026-02-30` 寫成「2/30（一）」）；lib/derive.js 的 `computeUpcomingPayments` 讀訂閱、保單日期時多包的 `String(...)`（日期欄是 `{"toString":null}` 這種物件會拋錯，`/api/summary` 讀不到）。12/16 用合成資料量到三件都會發生。正式路徑：kind 由後端給三種之一；日期欄經 CRUD 有日期欄規格（lib/schema.js），備份還原等其他寫入路沒逐一核。完成條件：class 用收斂後的種類、日期標籤先驗真實日期、拿掉多包的 `String`，各補一題。值得做的時機：處理 FIN-099 時（同族：使用者資料不是文字時整頁壞），或下一支動到這兩個檔的 PR。 來源：[#776 掃描第 6 條][r776-scan]。
+
+## 12/16 #777 裁示與掃描新增（10）
 
 - **FIN-100｜帳單只印「利息」的循環利息，會落在「其他利息」、少一個紅色警告**。位置：lib/card-fees.js 的 `FEE_KINDS` 循環利息那一條。照裁示刻意往安靜那一邊錯：原文分不出是哪一種，就不承諾「準時繳清就不會有」，說明窗照實講分不出來。同型：退回的利息原文沒寫「循環」（例如「利息減免」退的其實是循環利息），會抵在其他利息那一類，「可避免」那個數字不會跟著降。完成條件：拿到某家銀行真的只印「利息」的帳單，確認那一列是哪一種，再決定那家要不要另外認。值得做的時機：看到某家銀行真的這樣印時。 來源：[#777 Fable 裁示（利息分兩類）](https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7742824329)。
 
@@ -209,6 +221,8 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 - **FIN-112｜銀行對帳單匯入完成時，不點名簽帳金融卡的國外交易服務費（只有卡片頁會列）**。位置：lib/services/bank-import.js 的 `importDebitCardLedgerToDb`（沒用 `importRowsToDb` 回的 `fees`）與 public/modules/cashflow-model.js 的 `bankCardLedgerDoneText`。那份 `fees` 是蓋 `bankBatch` 之前照字樣算的，要用得蓋完重算；完成畫面的字要本人看。完成條件：蓋完 `bankBatch` 後重算、完成畫面點名，補考題。值得做的時機：本人的金融卡帳單真的出現不是 0 的服務費，或本人說想在匯入當下看到。 來源：[Fable 裁示（簽帳金融卡）][r777-fable-debit]。
 
 - **FIN-113｜金融卡帳單上印了外幣欄位的列讀不出服務費，不會另立一筆**。位置：lib/bank-statement.js 的 `parseTaishinDebitCardRows`（中間多於一格時不猜）。消費分析與費用點名都看不到那筆服務費；說明窗照實講「讀不出」。完成條件：照真帳單的印法讀出服務費，補考題，並把說明窗「讀不出」那句拿掉（契約有寫要一起改）。值得做的時機：拿到真的有外幣消費的金融卡帳單、量到那一列怎麼印。 來源：[Fable 裁示（簽帳金融卡）][r777-fable-debit]。
+
+- **FIN-114｜費用合計的小數四捨五入沒有考題**。位置：lib/card-fees.js 的 `sum`（卡片頁合計）與 public/modules/card-fees-view.js 的 `importFeesHtml`（匯入完成窗合計），兩處都四捨五入到分；test/card-fees.test.js。拿掉卡片頁那一處的四捨五入，考題照樣全綠（[#777 Codex r5][r777-r5] 清單第 1 項；r4 也交過，那時漏記）。現版 Codex 實量 `0.1 + 0.2` 合計得 `0.3`，沒有使用者受害。完成條件：兩處各補一題小數合計，拿掉四捨五入要紅。值得做的時機：下次修改費用加總。
 
 ## 停線、封存或其他擁有線（19）
 
@@ -372,7 +386,11 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [r773-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/773#issuecomment-7677760148
 [s154]: https://github.com/teacherjung/ai-collab-kit/pull/154#issuecomment-7690270197
 [r775-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/775#issuecomment-7690657930
+[r776-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/776#issuecomment-7744433848
+[r776-fable]: https://github.com/teacherjung/personal-finance-webapp/pull/776#issuecomment-7744984190
+[r776-r2]: https://github.com/teacherjung/personal-finance-webapp/pull/776#issuecomment-7743816320
 [r777-r3]: https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7745415975
 [r777-fable-r3]: https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7746137685
 [r777-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7748917613
 [r777-fable-debit]: https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7749657183
+[r777-r5]: https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7750555469

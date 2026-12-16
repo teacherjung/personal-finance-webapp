@@ -110,6 +110,7 @@
 - `public/modules/toast-timing.js`（提示停留時間照字數給——#417）
 - `public/modules/transactions-import.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/transactions.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
+- `public/modules/upcoming-payments.js`（總覽未來付款時間軸的純呈現層）
 - `public/styles.css`（`.cb-ok`／`.cb-over` 寫死與 `theme.js` 同色的 hex——CSS 無法 import JS）
 - `server.js`
 - `test/ai-consent.test.js`（`openInfo({actionsHtml})` 的固定動作列考題——**與收支、雲端多重命中**）〔籃C 補搬點名檔〕
@@ -127,6 +128,7 @@
 - `test/subscriptions-form-preservation.test.js`
 - `test/subscriptions-model.test.js`（契約點名的考題——**弱化考題也要先讀契約**）
 - `test/subscriptions-row-focus.test.js`（標記與刪除真DOM回焦、確認合併及接管競態）
+- `test/upcoming-payments.test.js`（未來付款時間軸的收錄判準與呈現層）
 
 ### 收支記帳與匯入
 
