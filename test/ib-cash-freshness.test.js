@@ -82,6 +82,20 @@ test('沒拿到現金報表：餘額、日期、來源都不動（lastSync 照�
   assert.equal(byId.gbp.balanceSource, 'manual', '★沒拿到數字就不可以把手動的講成同步來的');
 });
 
+test('原本沒有日期：缺現金報表時同步完仍沒有日期，拿到這個幣別的數字才有（#780 r1#1）', async () => {
+  // 說明窗講「要等同步拿到它的現金數字才會出現日期」的依據：這個欄位寫入以前就建好的 IB 帳戶沒有日期與來源，
+  // 缺報表的同步不可以替它編一個日期；對照組證明同一個帳戶拿到數字就會有。
+  const seed = [{ id: 'usd', name: 'IBKR 美元現金', currency: 'USD', ibCashCur: 'USD', balance: 1234 }];
+  const missing = await syncWith(seed, FEED_WITHOUT_CASH);
+  assert.equal(missing.byId.usd.balance, 1234, '前提：沒有現金報表，餘額沿用');
+  assert.equal(missing.byId.usd.balanceAsOf, undefined, '★缺報表的同步不可以替它補上日期');
+  assert.equal(missing.byId.usd.balanceSource, undefined, '★也不可以標成 IB 同步來的');
+  assert.equal(balanceAsOfNote(missing.byId.usd).text, 'IB 現金帳戶（尚無更新日期）', '★畫面仍只講身分');
+  const got = await syncWith(seed, { ...FEED_WITHOUT_CASH, hasCashReport: true, hasCashDetail: true, cashByCurrency: { USD: 1300 } });
+  assertStampedToday(got.byId.usd, got.today, '對照組：拿到數字');
+  assert.ok(got.today.map(d => `由「IB同步」更新（${d}）`).includes(balanceAsOfNote(got.byId.usd).text), '對照組：畫面出現日期');
+});
+
 test('拿到這個幣別的現金數字：餘額、日期、來源一起換', async () => {
   const { byId, today } = await syncWith([
     { id: 'usd', name: 'IBKR 美元現金', currency: 'USD', ibCashCur: 'USD', balance: 1000,

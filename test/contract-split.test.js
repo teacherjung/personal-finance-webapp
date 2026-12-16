@@ -787,7 +787,7 @@ const MANIFEST = {
       'lib/services/cashflow-text.js',
       'lib/services/categories.js',
       'lib/services/health-check.js',
-      'lib/services/ib-sync.js',   // #454：IB 現金帳戶那行小字的資料來源（只寫 balance、不寫 balanceAsOf）
+      'lib/services/ib-sync.js',   // IB 現金帳戶那行小字的資料來源（報表決定了餘額時寫 balanceAsOf 與來源 ib）
       'lib/services/learning.js',
       'lib/services/manual-balance.js',   // 帳戶表單改餘額蓋手動章（William 2026-12-16 選 a）
       'lib/services/statement-import.js',
