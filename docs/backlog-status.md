@@ -244,6 +244,10 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-120｜先新增帳戶暫填餘額、再匯入較舊的對帳單，餘額會被跳過**。位置：lib/services/manual-balance.js（新建也蓋手動章）、public/modules/assets.js 銀行帳戶頁空狀態的引導句。照 William 12/16 選 a，新建帳戶也算手動那天，所以參考日不比今天新的對帳單會在預覽標「跳過」；畫面看得到，但沒有清掉那個日期的按鈕，只能手動填對的數字。值得做：William 遇到這種情況、或下次動帳戶新增表單時；做法（例如餘額空白不蓋章的引導）要先給 William 看。來源：[#779 掃描][r779-scan] 第 4 條。
 
+## 12/17 #780 複審新增（1）
+
+- **FIN-121｜`lib/schema.js` 帳戶欄位的尾註把餘額來源只列 statement／manual，同一行的枚舉已經有 ib**。位置：lib/schema.js 的 `FIELD_SCHEMA.accounts`（`balanceSource` 那一行的尾註）。維護的人讀註解會漏掉 IB 同步寫的來源；驗證、同步與畫面都照枚舉走，結果沒錯。值得做：下次動這個欄位的驗證或說明時，把尾註改成跟枚舉一致或拿掉重述。來源：[#780 r2 複審第 1 條](https://github.com/teacherjung/personal-finance-webapp/pull/780#issuecomment-7782592355)。
+
 ## 停線、封存或其他擁有線（19）
 
 - **FIN-034｜店名規則預覽與保存保護**。位置：原 #747 分支、程式、測試與既有證據；主幹對應入口＝public/modules/settings-store-rules.js 保存回呼（GS-F04 原落點）。繼續封存、不補驗、不重開、不另 PR 繞過正式阻擋。全部成果保留；只有本人新的明確指示才能重議，且仍須原生核收及正式放行。 來源：[#747 結案][close747]。
