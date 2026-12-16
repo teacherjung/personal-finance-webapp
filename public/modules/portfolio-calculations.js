@@ -40,6 +40,9 @@ export function tradePnlBase(t, settings = {}) {
   return { base: pnl * (f.rate / table.rates.USD), source: usedDefault ? 'default' : 'estimated', cur };
 }
 
+/** 交易摘要獲利、虧損各列幾名（活動卡與 A4 報表共用）。 */
+export const TRADE_SUMMARY_TOP = 10;
+
 export function tradeSummary(trades, settings = {}) {
   const ibkr = new Set();
   const estimated = new Set();
@@ -62,8 +65,8 @@ export function tradeSummary(trades, settings = {}) {
   const sorted = Object.entries(bySym).sort((a, b) => b[1] - a[1]);
   return {
     realized,
-    winners: sorted.filter(x => x[1] > 0).slice(0, 3),
-    losers: sorted.filter(x => x[1] < 0).slice(-3).reverse(),
+    winners: sorted.filter(x => x[1] > 0).slice(0, TRADE_SUMMARY_TOP),
+    losers: sorted.filter(x => x[1] < 0).slice(-TRADE_SUMMARY_TOP).reverse(),
     ibkrCurrencies: [...ibkr],
     estimatedCurrencies: [...estimated],
     defaultCurrencies: [...defaulted],

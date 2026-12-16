@@ -159,7 +159,7 @@ unref 之後撐不住事件迴圈，迴圈一跑乾就是
 
 **改這裡**：**XIRR（資金加權年化，台幣）**
 
-**記得同步這裡**：**XIRR（資金加權年化，台幣）**：現金流＝第一筆月快照市值（流出）＋各月快照投入增量（流出）＋IB 賣出已實現損益逐筆按成交日（`tradePnlBase`×usdTwd，流入，與交易摘要同口徑、含設定或預設匯率估算（旗標只在有賣出真的進了現金流時才點；美元匯率本身是預設值時，進了現金流的每一筆都算估算））＋今日市值（流入）。**賣出只用 Δcost 會漏掉已實現損益，必須用 ibTrades 修正**；用估算時 header 標「含匯率估算」。不含股息利息；台股手動賣出未納入；快照未滿 60 天不顯示；|年化|>500% 視為資料異常。實作在 `portfolio-calculations.js portfolioXirr()/xirrRate()`（僅此一份）。快照資料曾含 seed 示範殘留（2026-07-10 已清），**判斷 XIRR 異常先懷疑快照資料**。
+**記得同步這裡**：**XIRR（資金加權年化，台幣）**：現金流＝第一筆月快照市值（流出）＋各月快照投入增量（流出）＋IB 賣出已實現損益逐筆按成交日（`tradePnlBase`×usdTwd，流入，與交易摘要同口徑、含設定或預設匯率估算（旗標只在有賣出真的進了現金流時才點；美元匯率本身是預設值時，進了現金流的每一筆都算估算））＋今日市值（流入）。**賣出只用 Δcost 會漏掉已實現損益，必須用 ibTrades 修正**；用估算時 header 標「含匯率估算」。不含股息利息；台股手動賣出未納入；快照未滿 60 天不顯示；|年化|>500% 視為資料異常。實作在 `portfolio-calculations.js portfolioXirr()/xirrRate()`（僅此一份）。**ibTrades 跨次同步的合併**（William 2026-12-16 選「從現在起不丟舊交易」）：`lib/services/ib-sync.js mergeIbTrades()`——報表涵蓋的日期範圍（期間與新成交日期的聯集）內以新報表為準、範圍外的舊成交保留，所以交易摘要與 XIRR 讀到的是歷次同步累積的成交，不只最近一份報表的一年；日後補匯較早期間的報表也走同一條、只換那一段。交易摘要標題的期間跟著成交紀錄最早到最晚的月份（`portfolio-activity.js`），不借 IB 現金流的報表期間；獲利、虧損各列前十（`TRADE_SUMMARY_TOP`，活動卡與 A4 報表共用）。考題＝`test/ib-trades-history.test.js`＋`test/portfolio-activity.test.js`、`test/portfolio-calculations.test.js`、`test/portfolio-report.test.js` 的「前十」與期間題。快照資料曾含 seed 示範殘留（2026-07-10 已清），**判斷 XIRR 異常先懷疑快照資料**。
 
 ## securityTrades 欄位所有權與去重
 
