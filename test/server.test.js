@@ -1343,7 +1343,8 @@ test('三層重構 stage 2｜帳戶完整帳號 accountNo 投影：GET 剝除只
   assert.equal('accountNo' in acc, false, 'POST 回傳不含完整帳號');
   assert.equal(acc.accountNoSet, true);
   assert.equal(acc.accountNoLast4, '7890');
-  assert.equal(acc.balanceAsOf, undefined, 'balanceAsOf 不在白名單、POST 帶了也被剝');
+  assert.notEqual(acc.balanceAsOf, '2099-01-01', '帶了餘額＝蓋成手動那天，不是用戶端送的日期（POST 餘額空白時剝不剝，由 test/manual-balance-date.test.js「新建沒填餘額」那題守）');
+  assert.equal(acc.balanceSource, 'manual', '新建帶餘額＝服務層蓋手動章（日期與來源的細節在 test/manual-balance-date.test.js）');
   const got = (await GET('/accounts')).find(a => a.id === acc.id);
   assert.equal('accountNo' in got, false, 'GET /accounts 不外洩完整帳號');
   assert.equal(got.accountNoSet, true);

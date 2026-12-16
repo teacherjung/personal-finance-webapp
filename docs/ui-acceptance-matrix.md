@@ -73,7 +73,7 @@
 | 銀行收支 | #377、#394、#469 | `test/cashflow-forest-ui.test.js` |
 | 信用卡費 | #378、#508 | `test/transactions-forest-ui.test.js` |
 | 資產配置 | #421 | `test/assets-forest-ui.test.js` |
-| 銀行帳戶 | #424、#429、#454 | `test/bank-accounts-forest-ui.test.js`、`test/bank-accounts-states-ui.test.js`、`test/bank-accounts-asof-ui.test.js` |
+| 銀行帳戶 | #424、#429、#454、#779 | `test/bank-accounts-forest-ui.test.js`、`test/bank-accounts-states-ui.test.js`、`test/bank-accounts-asof-ui.test.js`、`test/manual-balance-date.test.js` |
 | 投資組合 | #383 | `test/portfolio-forest-ui.test.js`、`public/modules/portfolio-report.js` |
 | 證券交易 | #428、#434 | `test/securities-forest-ui.test.js`、`test/securities-states-ui.test.js` |
 | 訂閱追蹤 | #427、#432、#542 | `test/subscriptions-forest-ui.test.js`、`test/subscriptions-states-ui.test.js`、`test/subscription-timeline-ui.test.js`、`public/modules/subscriptions-report.js` |
