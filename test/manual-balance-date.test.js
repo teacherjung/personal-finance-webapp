@@ -1,10 +1,10 @@
 // @ts-check
 // 手動改餘額蓋「手動更新至 今天」的章（William 2026-12-16 選 a；蓋章在 lib/services/manual-balance.js）。
-// 這支守兩件事：①帳戶表單（真的 HTTP 路由）新建或改了餘額時才蓋章，改名、IB 現金帳戶、時鐘倒退不蓋；
+// 這支守兩件事：①帳戶表單（真的 HTTP 路由）新建或改了餘額時才蓋章，改名、IB 現金帳戶不蓋；日子是電腦當天；
 // ②之後匯入對帳單，只有帳單的參考日比手動那天新才蓋掉手動的數字，蓋掉時來源改回對帳單。
 // 每一題自己種帳戶、自己跑操作，不吃別題留下的狀態（鐵則 9③）。
 // 本支不守：那行小字長什麼樣（test/bank-accounts-asof-ui.test.js）。
-import { test, after, beforeEach } from 'node:test';
+import { test, after, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -89,15 +89,25 @@ test('表單｜IB 現金帳戶改了餘額：不蓋章（那行講的是 IB 同�
   assert.equal(acc.balanceSource, undefined);
 });
 
-test('表單｜時鐘倒退（資料裡已有比今天晚的快照）：照樣蓋成手動，日子退回資料庫裡最新的那天', async () => {
-  const db = await getDb();
-  db.snapshots = [{ month: '2099-01', date: '2099-01-15', netWorth: 0, assets: 0, liabilities: 0, byClass: {} }];
-  await saveDb(db);
+test('表單｜時鐘曾調快留下未來的快照、校時後才改餘額：蓋電腦當天，之後比當天新的對帳單照樣蓋掉', async () => {
+  // 只換 Date（計時器照常），讓正式的 POST /api/snapshot 在「調快的時鐘」下記一筆；校時＝把 Date 換回真的。
+  mock.timers.enable({ apis: ['Date'], now: new Date(2099, 0, 15, 12) });
+  try { await send('POST', '/snapshot', {}); } finally { mock.timers.reset(); }
+  const snaps = (await getDb()).snapshots;
+  assert.ok(snaps.some((/** @type {any} */ x) => x.date === '2099-01-15'), '前提：調快的時鐘真的留下了未來那天的快照');
   await send('PUT', '/accounts/stmt', { name: '合成活存', type: 'cash', currency: 'TWD', balance: 4321 });
   const acc = await stored('stmt');
   assert.equal(acc.balance, 4321, '前提：餘額真的改了');
-  assert.equal(acc.balanceAsOf, '2099-01-15', '不可蓋成倒退後的「今天」（那會讓較舊的對帳單蓋掉剛填的數字）');
-  assert.equal(acc.balanceSource, 'manual', '不蓋的話，舊的「對帳單更新至」會留在手填的數字旁邊');
+  assert.equal(acc.balanceAsOf, today(), '不可拿未來的快照日墊底（#779 r1#1）');
+  assert.equal(acc.balanceSource, 'manual');
+
+  // 之後匯入一份比手動那天新、但比那筆未來快照早的對帳單：要蓋掉手填的數字，預覽也不能講跳過。
+  const db = await getDb();
+  const pv = previewBalancesForDb(db, /** @type {any} */ (statement('2098-12-31', 999)));
+  assert.equal(pv.rows[0].action, 'update');
+  const r = applyBalancesToDb(db, /** @type {any} */ (statement('2098-12-31', 999)));
+  assert.equal(r.updated, 1);
+  assert.equal(db.accounts.find((/** @type {any} */ a) => a.id === 'stmt').balance, 999);
 });
 
 test('表單｜原本的日期在未來（讀錯的參考日）：照樣寫手動那天，手填的數字就是那天的數字', async () => {
