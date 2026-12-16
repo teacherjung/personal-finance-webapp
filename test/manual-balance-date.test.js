@@ -1,6 +1,6 @@
 // @ts-check
 // 手動改餘額蓋手動章（日期＝今天、來源＝手動）（William 2026-12-16 選 a；蓋章在 lib/services/manual-balance.js）。
-// 這支守兩件事：①帳戶表單（真的 HTTP 路由）新建或改了餘額時才蓋章，改名、IB 現金帳戶不蓋；日子是電腦當天；
+// 這支守兩件事：①帳戶表單（真的 HTTP 路由）新建或改了餘額時才蓋章（IB 現金帳戶也蓋），改名不蓋；日子是電腦當天；
 // ②之後匯入對帳單，只有帳單的參考日比手動那天新才蓋掉手動的數字，蓋掉時來源改回對帳單。
 // 每一題自己種帳戶、自己跑操作，不吃別題留下的狀態（鐵則 9③）。
 // 本支不守：那行小字長什麼樣（test/bank-accounts-asof-ui.test.js）。
@@ -118,15 +118,17 @@ test('表單｜只改名字（餘額照原值一起送來）：不蓋章，對�
   assert.equal(acc.balanceSource, undefined);
 });
 
-test('表單｜IB 現金帳戶改了餘額：不蓋章（那行講的是 IB 同步時間）', async () => {
+test('表單｜IB 現金帳戶改了餘額：蓋手動章，蓋掉上次 IB 同步的日期與來源', async () => {
   const db = await getDb();
-  db.accounts.push({ id: 'ib', name: 'IB 美元現金', type: 'cash', currency: 'USD', balance: 50, ibCashCur: 'USD' });
+  db.accounts.push({ id: 'ib', name: 'IB 美元現金', type: 'cash', currency: 'USD', balance: 50, ibCashCur: 'USD',
+    balanceAsOf: '2026-01-02', balanceSource: 'ib' });
   await saveDb(db);
   await send('PUT', '/accounts/ib', { name: 'IB 美元現金', type: 'cash', currency: 'USD', balance: 75 });
   const acc = await stored('ib');
   assert.equal(acc.balance, 75, '前提：餘額真的改了');
-  assert.equal(acc.balanceAsOf, undefined);
-  assert.equal(acc.balanceSource, undefined);
+  assert.equal(acc.balanceAsOf, today(), '★手填的數字比上次同步新，日期要換成存檔那天');
+  assert.equal(acc.balanceSource, 'manual', '★講成 IB 同步來的就錯了');
+  assert.equal(acc.ibCashCur, 'USD', '前提：它還是 IB 現金帳戶');
 });
 
 test('表單｜時鐘曾調快留下未來的快照、校時後才改餘額：蓋電腦當天，之後比當天新的對帳單照樣蓋掉', async () => {
