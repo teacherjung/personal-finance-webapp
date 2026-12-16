@@ -224,6 +224,16 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-114｜費用合計的小數四捨五入沒有考題**。位置：lib/card-fees.js 的 `sum`（卡片頁合計）與 public/modules/card-fees-view.js 的 `importFeesHtml`（匯入完成窗合計），兩處都四捨五入到分；test/card-fees.test.js。拿掉卡片頁那一處的四捨五入，考題照樣全綠（[#777 Codex r5][r777-r5] 清單第 1 項；r4 也交過，那時漏記）。現版 Codex 實量 `0.1 + 0.2` 合計得 `0.3`，沒有使用者受害。完成條件：兩處各補一題小數合計，拿掉四捨五入要紅。值得做的時機：下次修改費用加總。
 
+## 12/16 #778 複審與掃描新增（4）
+
+- **FIN-115｜前十考題的成交正負對稱、合計是 0，分不出已實現損益總額有沒有被前十截斷**。位置：test/portfolio-calculations.test.js 的「交易摘要獲利、虧損各列前十」那題（「不受名單長度影響」那條斷言）。把總額改成只加前十名，這題照樣綠（[#778 Codex r3][r778-r3] 觀察 1）。值得做：下次動已實現損益合計或排名資料流時；補一組被排除名次淨額不是 0 的資料，確認同一個突變會紅。
+
+- **FIN-116｜「完整交易」彈窗照原字串排序，八碼與 ISO 日期混在一起時順序錯**。位置：public/modules/portfolio-details.js 的 `tradesModalHtml`（`localeCompare` 直接比原字串）。成交紀錄跨次累積，IBKR Flex 的日期格式若在兩次同步之間改過，同一年的八碼日期會排在 ISO 日期前面；金額不受影響。值得做：Flex 日期格式改過、或下次動這個彈窗時；日期先換成同一種寫法再比。來源：[#778 掃描][r778-scan] 第 2 條。
+
+- **FIN-117｜交易摘要標題的期間自己剝連字號認日期，跟合併用的 `ibDate` 寫法不一樣**。位置：public/modules/portfolio-activity.js 的 `tradeSpanLabel`。連字號在怪位置的字串（例如 2026-0115）會被當成日期，前後帶空白的合法日期反而漏掉；IBKR 不會給這兩種寫法。值得做：成交日期的來源不只 IBKR、或要把前後端的日期解析收成一份時。來源：[#778 掃描][r778-scan] 第 3 條。
+
+- **FIN-118｜A4 報表的「交易摘要」沒印成交期間，也沒有活動卡那句「兩者期間可能不同」**。位置：public/modules/portfolio-report.js 的 `buildPortfolioReport`（交易摘要那一節）。成交跨次累積後，印出來的已實現損益緊接在只標最近一次報表期間的「IBKR 現金流」下面，讀的人可能當成同一段；數字本身沒錯。改畫面要先給 William 看。值得做：William 開始列印 A4 報表、或下次動 A4 報表時。來源：[#778 掃描][r778-scan] 第 4 條。
+
 ## 停線、封存或其他擁有線（19）
 
 - **FIN-034｜店名規則預覽與保存保護**。位置：原 #747 分支、程式、測試與既有證據；主幹對應入口＝public/modules/settings-store-rules.js 保存回呼（GS-F04 原落點）。繼續封存、不補驗、不重開、不另 PR 繞過正式阻擋。全部成果保留；只有本人新的明確指示才能重議，且仍須原生核收及正式放行。 來源：[#747 結案][close747]。
@@ -394,3 +404,5 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [r777-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7748917613
 [r777-fable-debit]: https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7749657183
 [r777-r5]: https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7750555469
+[r778-r3]: https://github.com/teacherjung/personal-finance-webapp/pull/778#issuecomment-7767457214
+[r778-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/778#issuecomment-7767790026

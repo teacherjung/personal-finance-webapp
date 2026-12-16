@@ -72,6 +72,27 @@ test('合併｜新成交日期跑出期間外時，同一天的舊成交也換�
   assert.deepEqual(names(merged), ['DUP-NEW']);
 });
 
+test('合併｜期間外的新成交只換它自己那一天，期間與那一天之間的舊成交留著', () => {
+  const stored = [tr('D2023', '20230310', 1), tr('Y2024', '20240615', 2), tr('Y2025', '20250105', 3), tr('IN', '20260301', 4)];
+  const merged = mergeIbTrades(stored, [tr('N1', '20260301', 5), tr('ADJ', '20230310', 6)], { from: '20251216', to: '20261215' });
+  assert.deepEqual(names(merged), ['ADJ', 'N1', 'Y2024', 'Y2025'], '範圍拉到 2023-03-10 會清掉 2024、2025 年的舊成交');
+});
+
+test('合併｜期間只有一天也算期間：那天的舊成交換成新報表，新報表那天沒有成交也一樣', () => {
+  const stored = [tr('DAY', '20260110', 1), tr('BEFORE', '20260109', 2)];
+  const oneDay = { from: '20260110', to: '20260110' };
+  assert.deepEqual(names(mergeIbTrades(stored, [], oneDay)), ['BEFORE'], '起日等於迄日不可當成倒置、退回只看新成交日期');
+  assert.deepEqual(names(mergeIbTrades(stored, [tr('N', '20260110', 3)], oneDay)), ['BEFORE', 'N']);
+});
+
+test('合併｜起日晚於迄日的期間不當成範圍：沒有新成交就舊的全留，有新成交只看新成交日期', () => {
+  const stored = [tr('Y2024', '20240615', 1), tr('SAME', '20260301', 2), tr('MID', '20260415', 3)];
+  const inverted = { from: '20261231', to: '20240101' };
+  assert.deepEqual(names(mergeIbTrades(stored, [], inverted)), ['MID', 'SAME', 'Y2024'], '倒置期間翻過來會清掉 2024-01-01 到 2026-12-31 的舊成交');
+  assert.deepEqual(names(mergeIbTrades(stored, [tr('N1', '20260301', 4), tr('N2', '20260601', 5)], inverted)), ['N1', 'N2', 'Y2024'],
+    '跟期間讀不到時一樣，範圍＝新成交日期的最早到最晚（2026-03-01 到 06-01），MID 在裡面');
+});
+
 test('合併｜沒有期間、也沒有新成交日期：沒有新成交就舊的全留，有新成交就整包換成新報表（不接在舊的後面）', () => {
   const stored = [tr('A', '20250101', 1), tr('B', 'garbage', 2)];
   assert.deepEqual(names(mergeIbTrades(stored, [], null)), ['A', 'B']);
@@ -115,9 +136,9 @@ test('同步｜期間與成交日都沒有時，同一份報表連續同步三�
 });
 
 test('合併｜有範圍時，日期讀不到的舊成交被換掉；不是真實日期的期間端點不算數', () => {
-  const stored = [tr('NODATE', '', 1), tr('BADDAY', '20250230', 2), tr('KEEP', '20250101', 3)];
+  const stored = [tr('NODATE', '', 1), tr('BADDAY', '20250230', 2), tr('KEEP', '20250101', 3), tr('INSIDE', '20260120', 5)];
   const merged = mergeIbTrades(stored, [tr('N', '20260110', 4)], { from: '20251399', to: '20260131' });
-  assert.deepEqual(names(merged), ['KEEP', 'N'], '起日 20251399 不是真實日期，範圍只剩新成交日到 2026-01-31');
+  assert.deepEqual(names(merged), ['KEEP', 'N'], '起日 20251399 不是真實日期，範圍只剩新成交日到 2026-01-31（讀得到的迄日仍算，INSIDE 在裡面）');
 });
 
 test('合併｜舊資料不是陣列時當成沒有舊成交（舊備份可能缺這個集合）', () => {
