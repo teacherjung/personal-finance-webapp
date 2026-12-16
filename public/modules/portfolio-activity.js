@@ -142,7 +142,7 @@ export function tradesActivityHtml(trades, settings, options) {
       <div style="min-width:180px;font-size:12.5px"><div class="muted" style="font-size:11.5px;margin-bottom:5px">已實現虧損 前十</div>${li(losers)}</div>
     </div>
     ${ibkrCurrencies.length ? `<p class="muted small" style="margin-top:10px">註解：換算匯率來自 IBKR</p>` : ''}
-    ${estimatedCurrencies.length ? `<p class="muted small" style="margin-top:10px">提醒：${estimatedCurrencies.map(esc).join('、')} 舊交易缺少 IBKR 匯率欄位，已先用目前設定匯率估算；下次 IBKR 同步若有勾選 FX Rate to Base，會改用 IBKR 匯率。</p>` : ''}
+    ${estimatedCurrencies.length ? `<p class="muted small" style="margin-top:10px">提醒：${estimatedCurrencies.map(esc).join('、')} 舊交易缺少 IBKR 匯率欄位，已先用目前設定匯率估算。下次 IBKR 同步若有勾選 FX Rate to Base，報表涵蓋期間內的交易會改用 IBKR 匯率；更早的交易會留著、繼續用估算。</p>` : ''}
     ${defaultCurrencies.length ? `<p class="muted small" style="margin-top:10px">提醒：${defaultCurrencies.map(esc).join('、')} 交易缺少 IBKR 匯率、也還沒抓到匯率，先用預設匯率估算（誤差通常不大）；抓到匯率後會自動改算。</p>` : ''}
     ${missingCurrencies.length ? `<p class="neg small" style="margin-top:10px">提醒：${missingCurrencies.map(esc).join('、')} 是系統不支援的幣別，無法換算，暫未計入已實現損益。</p>` : ''}
     ${defaultUsdNoteHtml(options)}

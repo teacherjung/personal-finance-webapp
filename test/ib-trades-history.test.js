@@ -72,10 +72,46 @@ test('合併｜新成交日期跑出期間外時，同一天的舊成交也換�
   assert.deepEqual(names(merged), ['DUP-NEW']);
 });
 
-test('合併｜沒有期間、也沒有新成交日期：舊成交全部留著', () => {
+test('合併｜沒有期間、也沒有新成交日期：沒有新成交就舊的全留，有新成交就整包換成新報表（不接在舊的後面）', () => {
   const stored = [tr('A', '20250101', 1), tr('B', 'garbage', 2)];
   assert.deepEqual(names(mergeIbTrades(stored, [], null)), ['A', 'B']);
-  assert.deepEqual(names(mergeIbTrades(stored, [tr('C', '', 3)], { from: 'x', to: '' })), ['A', 'B', 'C']);
+  assert.deepEqual(names(mergeIbTrades(stored, [tr('C', '', 3)], { from: 'x', to: '' })), ['C'],
+    '範圍讀不到時接在舊的後面＝同一份報表每同步一次就多一份');
+});
+
+/** 經正式解析器的合成 Flex 回應（日期原字串照傳，跟真的 fetchFlex 走同一段）。 @param {Record<string, string>} stmtDates @param {Record<string, any>[]} tradeRows */
+async function parsedFlex(stmtDates, tradeRows) {
+  const { parseStatement } = await import('../lib/ib.js');
+  return parseStatement({ FlexQueryResponse: { FlexStatements: { FlexStatement: {
+    accountId: 'U-TEST', AccountInformation: { currency: 'USD' }, ...stmtDates, Trades: { Trade: tradeRows },
+  } } } }, () => null);
+}
+/** @param {string} tradeDate */
+const flexRow = (tradeDate) => ({ symbol: 'SYN', tradeDate, buySell: 'SELL', quantity: '-1', tradePrice: '1', netCash: '1', fifoPnlRealized: '100', currency: 'USD', fxRateToBase: '1' });
+/** @param {any[]} list */
+const pnlSum = (list) => list.reduce((s, t) => s + t.pnl, 0);
+
+test('同步｜日期是 IBKR 另一種寫法（MM/dd/yyyy）時，同一份報表連續同步三次，成交筆數與損益都不增加', async () => {
+  const data = await parsedFlex({ fromDate: '01/01/2026', toDate: '01/31/2026' }, [flexRow('01/10/2026')]);
+  assert.equal(data.period?.from, '01/01/2026', '前提：解析器把期間原字串照傳，本題才測得到讀不懂的日期');
+  assert.equal(data.trades[0].date, '01/10/2026', '前提：成交日原字串照傳');
+  for (let i = 1; i <= 3; i++) {
+    await syncIb(async () => data);
+    const db = await getDb();
+    assert.equal(db.ibTrades.length, 1, `第 ${i} 次同步後仍只有 1 筆`);
+    assert.equal(pnlSum(db.ibTrades), 100, `第 ${i} 次同步後已實現損益仍是 100，不可加倍`);
+  }
+});
+
+test('同步｜期間與成交日都沒有時，同一份報表連續同步三次，成交筆數與損益都不增加', async () => {
+  const data = await parsedFlex({}, [flexRow('')]);
+  assert.equal(data.period, null, '前提：這份報表沒有期間');
+  for (let i = 1; i <= 3; i++) {
+    await syncIb(async () => data);
+    const db = await getDb();
+    assert.equal(db.ibTrades.length, 1, `第 ${i} 次同步後仍只有 1 筆`);
+    assert.equal(pnlSum(db.ibTrades), 100, `第 ${i} 次同步後已實現損益仍是 100`);
+  }
 });
 
 test('合併｜有範圍時，日期讀不到的舊成交被換掉；不是真實日期的期間端點不算數', () => {
