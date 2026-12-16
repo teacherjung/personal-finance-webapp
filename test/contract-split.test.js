@@ -978,6 +978,7 @@ const MANIFEST = {
       'test/ib-cash-freshness.test.js',
       'test/ib-parser-money.test.js',
       'test/ib-sync-integrity.test.js',
+      'test/ib-trades-history.test.js',
       'test/insights.test.js',
       'test/market-routes.test.js',
       'test/parse-limits.test.js',

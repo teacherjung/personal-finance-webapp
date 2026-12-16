@@ -1,4 +1,5 @@
-// 證券交易 S2：IB 同步雙寫（ibTrades 鏡像整包取代 vs securityTrades upsert 永不刪）。
+// 證券交易 S2：IB 同步雙寫（ibTrades 鏡像＝報表範圍內整段換新、範圍外保留 vs securityTrades upsert 永不刪）。
+// 鏡像跨次同步保留舊成交的考題在 test/ib-trades-history.test.js。
 // 一致性語意＝「同步窗內 ibTrades ⊆ securityTrades」**而非相等**（S1 複審：期間縮短後筆數必不等）。
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,13 +38,13 @@ const T2 = raw({ buySell: 'SELL', quantity: -5, netCash: 3990, transactionID: ''
 const CANCEL = raw({ buySell: 'BUY (Ca.)', transactionID: 'TXN-9' });
 const lean = (/** @type {any} */ t) => ({ symbol: t.symbol, date: t.tradeDate, buySell: t.buySell, quantity: t.quantity, price: t.tradePrice, netCash: t.netCash, pnl: 0, currency: t.currency, fxRateToBase: 1, pnlBase: 0 });
 
-test('首次同步：正常列入庫、取消列跳過＋回報；ibTrades 鏡像照舊整包；同步窗 ⊆ 成立', async () => {
+test('首次同步：正常列入庫、取消列跳過＋回報；ibTrades 鏡像收下整份報表（含取消列）；同步窗 ⊆ 成立', async () => {
   const r = await syncIb(feed([T1, T2, CANCEL], [T1, T2, CANCEL].map(lean)));
   assert.equal(r.secTradesAdded, 2);
   assert.equal(r.secTradesSkipped, 1, 'BUY (Ca.) 取消列不入查帳集合');
   const db = await getDb();
   assert.equal(db.securityTrades.length, 2);
-  assert.equal(db.ibTrades.length, 3, '鏡像維持既有整包取代語意（含取消列，交易摘要/XIRR 口徑不動）');
+  assert.equal(db.ibTrades.length, 3, '鏡像收下報表裡每一列（含取消列，交易摘要/XIRR 口徑不動）');
   const sec = db.securityTrades.find((/** @type {any} */ x) => x.symbol === 'CSPX');
   assert.equal(sec.sourceRef, `ib|txn|${FP}|TXN-1`, '官方識別碼 identifier-first（含帳戶指紋段）');
   assert.equal(sec.side, 'buy');
@@ -70,7 +71,7 @@ test('期間縮短：securityTrades 永不刪（查帳歷史保留）；同步�
   const r = await syncIb(feed([T1], [lean(T1)]));
   assert.equal(r.secTradesAdded, 0);
   const db = await getDb();
-  assert.equal(db.ibTrades.length, 1, '鏡像縮成本窗');
+  assert.equal(db.ibTrades.length, 1, '同一期間內的鏡像以新報表為準');
   assert.equal(db.securityTrades.length, 2, '共同集合保留歷史（EIMI 還在）');
   // ⊆：本窗鏡像的每一筆都能在共同集合找到對應
   for (const t of db.ibTrades) {
