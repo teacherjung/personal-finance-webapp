@@ -67,10 +67,9 @@ test('投資活動｜交易摘要維持多幣別損益優先序、排名與匯�
   assert.ok(html.indexOf('AAPL') < html.indexOf('CSPX'));
   assert.match(html, /JPLOSS[\s\S]*−0\.2 K USD/);
   assert.match(html, /換算匯率來自 IBKR/);
-  assert.match(html, /提醒：JPY 舊交易缺少 IBKR 匯率欄位/);
-  // 同步會留住報表期間以前的舊成交（mergeIbTrades），下次同步補不到它們的匯率：提醒只能承諾報表涵蓋期間內的（Codex #778 r1#3）。
-  assert.match(html, /報表涵蓋期間內的交易會改用 IBKR 匯率；更早的交易會留著、繼續用估算/);
-  assert.doesNotMatch(html, /FX Rate to Base，會改用 IBKR 匯率/, '不可再無條件承諾下次同步就會全部改用 IBKR 匯率');
+  assert.match(html, /提醒：JPY 有些交易沒有 IBKR 記下的成交當天匯率，先用設定裡的匯率估算，金額可能和 IBKR 有些差距。/);
+  // 同步會留住報表期間以前的舊成交（mergeIbTrades），下次同步補不到它們的匯率：提醒不承諾「下次同步會改用 IBKR 匯率」（Codex #778 r1#3）。
+  assert.doesNotMatch(html, /下次 IBKR 同步/, '提醒不可承諾下次同步就會改用 IBKR 匯率');
   assert.match(html, /提醒：EUR 是系統不支援的幣別/);   // 丙-2
 });
 
