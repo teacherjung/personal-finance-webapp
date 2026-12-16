@@ -50,6 +50,7 @@
 | 租戶隔離與雲端資料層（C4b，2026-07-27 上線） | ——完整契約 → [契約：雲端與安全・租戶隔離與請求範圍狀態](contracts/cloud-security.md#租戶隔離與請求範圍狀態) |
 | 部署設定（`render.yaml`＋CI，2026-07-28 對齊） | ——完整契約 → [契約：雲端與安全・部署設定與版號單一真相](contracts/cloud-security.md#部署設定與版號單一真相) |
 | 月度回顧總覽卡 | ——完整契約 → [契約：前端功能・月度回顧總覽卡](contracts/frontend-features.md#月度回顧總覽卡) |
+| 總覽的未來 30 天付款時間軸 | ——完整契約 → [契約：前端功能・未來付款時間軸](contracts/frontend-features.md#未來付款時間軸) |
 | **async render 寫 `#view` 前要 guard 序號**（Codex r10#6） | ——完整契約 → [契約：前端功能・async render 與路由序號 guard](contracts/frontend-features.md#async-render-與路由序號-guard) |
 | **共用彈窗契約**（modal-shell.js 的邊界） | ——完整契約 → [契約：前端功能・共用彈窗契約](contracts/frontend-features.md#共用彈窗契約) |
 | 淨值目標與到達速度 | ——完整契約 → [契約：前端功能・淨值目標與到達速度](contracts/frontend-features.md#淨值目標與到達速度) |

@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { TIER_LABELS } from './signal-tiers.js';   // 估值檔位標籤（跳檔卡顯示「常態→加碼」用）
 import { MONTHLY_REVIEW_INFO, monthlyReviewCardHtml, monthlyReviewChartConfig, unmatchedRefundInfoHtml, rewardInfoHtml } from './monthly-review-card.js';
 import { GOAL_TRACKING_INFO, goalTrackingHtml } from './goal-tracking.js';
+import { UPCOMING_INFO, upcomingPaymentsHtml } from './upcoming-payments.js';
 import { FX_INFO_TITLE, FX_INFO_HTML } from './portfolio-info.js';   // 匯率說明（丙）與投資頁共用同一份
 import {
   dashboardCashflowSeries,
@@ -350,6 +351,8 @@ export async function renderDashboard() {
         <div class="kpi-d">${s.subscriptions.count} 項・年化 ${wan(s.subscriptions.yearly)}</div></div>
     </div>
 
+    <section class="dash-block upcoming-panel" aria-label="未來付款時間軸">${upcomingPaymentsHtml(s.upcomingPayments, { esc, money })}</section>
+
     <div class="forest-trends">
       <section class="dash-block forest-chart-panel">
         <div class="forest-panel-head"><div><span>資產軌跡</span><h2>近 12 月淨資產</h2></div><p>每月快照</p></div>
@@ -384,11 +387,17 @@ export async function renderDashboard() {
   drawCashflowTrend(cashflowRows);
   wireGoalTrackingInfo();
   wireFxInfo();
+  wireUpcomingInfo();
   wireMonthlyReviewInfo(review);
   drawMonthlyReview(review, seq);
   // 洞察在開機序列（五步全部）落定後才抓、抓到就地補上 hero Δ／KPI Δ／動態三段（不阻塞首屏、反映最新資料）。
   fetchInsightsOnce().then(ins => patchInsights(ins, s, seq));
   watchBoot();
+}
+
+function wireUpcomingInfo() {
+  const el = byId('upcomingInfo');
+  if (el) el.onclick = () => openInfo(UPCOMING_INFO.title, UPCOMING_INFO.html, { size: 'sm' });
 }
 
 /** 匯率就地標註（丙）：用了預設匯率＝照常計入、只提示；不支援的幣別＝無法換算、要講方向。 @param {any} defaultFx @param {any} missingFx */
