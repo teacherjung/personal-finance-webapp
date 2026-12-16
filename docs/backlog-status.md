@@ -202,6 +202,28 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 - **FIN-105｜時間軸「怎麼算的？」滑過不會變色（畫面，等本人決定）**。位置：public/styles.css 的 `.upc-head > .info-link`：它設了顏色，權重跟 `.info-link:hover` 一樣、又排在後面，把滑過變色蓋掉；別處說明鈕補回滑過變色的寫法見同檔 `.sec-info-row .info-link:hover`。完成條件：本人看過要不要跟其他說明鈕一致；要的話補一行 `.upc-head > .info-link:hover`。值得做的時機：本人驗收 #776 畫面時。 來源：[#776 掃描第 5 條][r776-scan]。
 - **FIN-106｜時間軸遇到形狀不對的資料：多長出 class、寫出不存在的日期、整頁讀不到**。位置：public/modules/upcoming-payments.js 的 `upcomingPaymentsHtml`（列的 class 用原始 kind，含空白會多長出一個 class）與 `upcomingDateLabel`（只看形狀、不驗真實日期，`2026-02-30` 寫成「2/30（一）」）；lib/derive.js 的 `computeUpcomingPayments` 讀訂閱、保單日期時多包的 `String(...)`（日期欄是 `{"toString":null}` 這種物件會拋錯，`/api/summary` 讀不到）。12/16 用合成資料量到三件都會發生。正式路徑：kind 由後端給三種之一；日期欄經 CRUD 有日期欄規格（lib/schema.js），備份還原等其他寫入路沒逐一核。完成條件：class 用收斂後的種類、日期標籤先驗真實日期、拿掉多包的 `String`，各補一題。值得做的時機：處理 FIN-099 時（同族：使用者資料不是文字時整頁壞），或下一支動到這兩個檔的 PR。 來源：[#776 掃描第 6 條][r776-scan]。
 
+## 12/16 #777 裁示與掃描新增（10）
+
+- **FIN-100｜帳單只印「利息」的循環利息，會落在「其他利息」、少一個紅色警告**。位置：lib/card-fees.js 的 `FEE_KINDS` 循環利息那一條。照裁示刻意往安靜那一邊錯：原文分不出是哪一種，就不承諾「準時繳清就不會有」，說明窗照實講分不出來。同型：退回的利息原文沒寫「循環」（例如「利息減免」退的其實是循環利息），會抵在其他利息那一類，「可避免」那個數字不會跟著降。完成條件：拿到某家銀行真的只印「利息」的帳單，確認那一列是哪一種，再決定那家要不要另外認。值得做的時機：看到某家銀行真的這樣印時。 來源：[#777 Fable 裁示（利息分兩類）](https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7742824329)。
+
+- **FIN-101｜費用合計是 0 或負數、或有退回的可避免費用時，卡片頁與匯入完成窗的字樣與紅框不順**。位置：public/modules/card-fees-view.js 的 `cardFeesPanelHtml` 標題句與 `importFeesHtml` 第一行。年費在 12 個月窗口外、退回的那筆在窗口內時，卡片頁寫「銀行從你的卡收走 −1,800 元」；同一期先收後退時寫「收走 0 元」「這期帳單有 2 筆費用，共 0 元」。Fable 核裁示時用合成資料量到；「年費減免」這種寫法在 #777 修正之前就會走到。紅框也一樣（[#777 掃描第 1 條][r777-scan]，讀程式核的）：匯入完成窗只要有一筆是循環利息或違約金就掛紅框、講「下期準時繳清就不會再出現」，連銀行退回的負數也算；卡片頁看可避免的淨額，大於 0 才掛紅框——窗口外的違約金在窗口內退回、本期又有循環利息時，淨額變負、紅框和那句警語消失，下方的紅色標籤還在。改字與紅框屬畫面，要本人決定。完成條件：本人選好合計是 0 或負數、或有退回時要怎麼寫、紅框看什麼，照改並補考題。值得做的時機：本人驗收 #777 時一起看。 來源：[#777 Fable 裁示（退回的年費）](https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7742822966)。
+
+- **FIN-107｜不是晚繳造成、原文也沒寫「提前」的違約金，會被當成逾期違約金標紅**。位置：lib/card-fees.js 的 `feeKindOf`（「提前」那一行）與 `FEE_KINDS` 違約金那一條。照裁示只把原文同時有「提前」和「違約金」的分到其他手續費；別的名目沒量過、照違約金算（紅色、算進可避免）。同型：提前清償的費用如果印成「處理費」，現在完全不會被點名；「提早」之類同義寫法沒加。另一個同型（[Fable 裁示（簽帳金融卡）][r777-fable-debit] 量到）：信用卡帳單上一般消費的店名帶到費用字樣（合成例子「合成違約金代收」），整筆會被當成費用；這是「照原文字樣挑」本來就有的限制。完成條件：拿到真帳單上有這種列時，照那家的印法決定加哪個字樣或要不要另開一類，補考題；動判準前先重新裁示。值得做的時機：拿到印著這種列的真帳單時。 來源：[#777 Codex r3 第 1 條][r777-r3]、[Fable 裁示][r777-fable-r3]。
+
+- **FIN-108｜費用點名遇到文字欄不是文字的資料會讀不到**。位置：lib/card-fees.js 的 `feeItem`（`String(t.account)` 等）與 `feeKindOf` 退回顯示名那一段。交易的 account、note、id 與卡片名稱沒有型別規格，經 API 或備份可存成 `{"toString":null}` 這種物件；12/16 用合成資料量到 `summarizeCardFees` 會拋錯，`GET /api/card-fees` 因此回 500（卡片頁那一格顯示讀不到、卡片照常）。掃描另說卡片名稱是這種物件時，匯入含費用的帳單會在點名那一步失敗（讀程式核的，沒跑）。同族：FIN-099、FIN-106。完成條件：用到的使用者文字欄都先轉成安全文字，補一題用 `JSON.parse` 造的物件。值得做的時機：處理 FIN-099 時一起做，或下一支動到 lib/card-fees.js 的 PR。 來源：[#777 掃描第 3 條][r777-scan]。
+
+- **FIN-109｜匯入預覽對繳款列也貼費用標籤**。位置：lib/services/statement-import.js 的 `stmtDupFlag`（每一列都跑 `feeKindOf`）與 public/modules/transactions-import.js 的預覽列。繳款列（`isCardPayment`）不能勾、不會匯入，但原文若同時帶費用字樣，預覽會同時貼「繳款」與「費用・…」，完成窗與卡片頁都不會有它（讀程式核的，沒跑；沒有真帳單印過這種列的證據）。完成條件：繳款列不掛費用標記，補一題。值得做的時機：拿到真帳單上有這種列，或下一支動到 `stmtDupFlag` 的 PR。 來源：[#777 掃描第 4 條][r777-scan]。
+
+- **FIN-110｜費用點名自己判斷「是不是卡片帳本」，沒用共用的 `isCardTx`**。位置：lib/card-fees.js 的 `txFeeKind`（只看 `ledger === 'card'`）；共用判準在 public/modules/categories.js 的 `isCardTx`（也收沒有 ledger、source 是 stmt 的舊列）。本機開庫時會把舊列補上 ledger，本機沒差；雲端版（暫停中）沒有這一步。12/16 用合成資料量到沒有 ledger 的舊帳單列不算進合計。完成條件：改用 `isCardTx`（簽帳金融卡那一條接在它後面），補一題舊列。值得做的時機：雲端版恢復時，或下一支動到 `txFeeKind` 的 PR。 來源：[#777 掃描第 5 條][r777-scan]。
+
+- **FIN-111｜費用點名缺三種考題**。位置：test/card-fees.test.js、lib/routes/statement.js、public/modules/transactions-import.js。`GET /api/card-fees` 沒有經真 HTTP 的題（本機回實際資料、雲端 401 與租戶隔離）；匯入窗預覽與完成窗的接線沒有題；test/card-fees.test.js 幾題在題內重設 `STORE_FILE`，但 lib/store.js 只在第一次載入時讀它，後面的設定沒有作用（那幾題不開庫，所以不影響結果）。後果：路由漏 await（鐵則 8①）或傳錯參數，現有考題攔不住（掃描讀程式核的）。完成條件：補一題真 HTTP、一題匯入窗接線，`STORE_FILE` 改在檔頭設一次。值得做的時機：下一支動到這幾個檔的 PR。 來源：[#777 掃描第 6 條][r777-scan]。
+
+- **FIN-112｜銀行對帳單匯入完成時，不點名簽帳金融卡的國外交易服務費（只有卡片頁會列）**。位置：lib/services/bank-import.js 的 `importDebitCardLedgerToDb`（沒用 `importRowsToDb` 回的 `fees`）與 public/modules/cashflow-model.js 的 `bankCardLedgerDoneText`。那份 `fees` 是蓋 `bankBatch` 之前照字樣算的，要用得蓋完重算；完成畫面的字要本人看。完成條件：蓋完 `bankBatch` 後重算、完成畫面點名，補考題。值得做的時機：本人的金融卡帳單真的出現不是 0 的服務費，或本人說想在匯入當下看到。 來源：[Fable 裁示（簽帳金融卡）][r777-fable-debit]。
+
+- **FIN-113｜金融卡帳單上印了外幣欄位的列讀不出服務費，不會另立一筆**。位置：lib/bank-statement.js 的 `parseTaishinDebitCardRows`（中間多於一格時不猜）。消費分析與費用點名都看不到那筆服務費；說明窗照實講「讀不出」。完成條件：照真帳單的印法讀出服務費，補考題，並把說明窗「讀不出」那句拿掉（契約有寫要一起改）。值得做的時機：拿到真的有外幣消費的金融卡帳單、量到那一列怎麼印。 來源：[Fable 裁示（簽帳金融卡）][r777-fable-debit]。
+
+- **FIN-114｜費用合計的小數四捨五入沒有考題**。位置：lib/card-fees.js 的 `sum`（卡片頁合計）與 public/modules/card-fees-view.js 的 `importFeesHtml`（匯入完成窗合計），兩處都四捨五入到分；test/card-fees.test.js。拿掉卡片頁那一處的四捨五入，考題照樣全綠（[#777 Codex r5][r777-r5] 清單第 1 項；r4 也交過，那時漏記）。現版 Codex 實量 `0.1 + 0.2` 合計得 `0.3`，沒有使用者受害。完成條件：兩處各補一題小數合計，拿掉四捨五入要紅。值得做的時機：下次修改費用加總。
+
 ## 停線、封存或其他擁有線（19）
 
 - **FIN-034｜店名規則預覽與保存保護**。位置：原 #747 分支、程式、測試與既有證據；主幹對應入口＝public/modules/settings-store-rules.js 保存回呼（GS-F04 原落點）。繼續封存、不補驗、不重開、不另 PR 繞過正式阻擋。全部成果保留；只有本人新的明確指示才能重議，且仍須原生核收及正式放行。 來源：[#747 結案][close747]。
@@ -367,3 +389,8 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [r776-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/776#issuecomment-7744433848
 [r776-fable]: https://github.com/teacherjung/personal-finance-webapp/pull/776#issuecomment-7744984190
 [r776-r2]: https://github.com/teacherjung/personal-finance-webapp/pull/776#issuecomment-7743816320
+[r777-r3]: https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7745415975
+[r777-fable-r3]: https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7746137685
+[r777-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7748917613
+[r777-fable-debit]: https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7749657183
+[r777-r5]: https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7750555469

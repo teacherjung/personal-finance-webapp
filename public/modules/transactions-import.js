@@ -12,6 +12,7 @@ import { icon } from './icons.js';
 import { cardLastFourSuffix } from './card-last-four.js';   // 卡側末四碼標籤的行為本體：{toString:null} 炸彈值炸不出＝不顯示（Codex #541 r4/r5）
 import { fileToBase64 } from './file-util.js';
 import { openModalShell } from './modal-shell.js';
+import { importFeesHtml, previewFeeTagHtml } from './card-fees-view.js';   // 帳單費用點名（功能候選 6-6）：匯入完成窗點出這期的費用
 import { renderTransactions, expenseParents, setMonthFilter } from './transactions.js';
 import { gateSummaryHtml, unknownIssuerNoticeHtml, aiUnknownCardNoticeHtml } from './reconcile-summary.js';
 import { birthText } from './recipe-birth-text.js';   // 出生失敗原因的白話字典（單一住所）
@@ -288,13 +289,15 @@ function openStatementPreview(cardId, r, b64, cards, typedPw = '', onPage = () =
         : t.duplicate ? '<span class="tag amber">已存在</span>'
           : t.isAdjustment ? '<span class="tag amber">調整</span>'
             : isRefund ? '<span class="tag amber">退款</span>' : '<span class="tag green">新</span>';
+      // 帳單費用點名（6-6）：後端預覽標的種類；紅不紅照後端給的 feeAvoidable（循環利息、違約金＝準時繳清就不會有）
+      const feeTag = previewFeeTagHtml(t, { esc });
       return `<tr class="${dis ? 'muted' : ''}">
         <td><input type="checkbox" data-row="${i}" ${checked ? 'checked' : ''} ${dis ? 'disabled' : ''}></td>
         <td class="nowrap">${esc(t.date || '')}</td>
         <td title="${esc(t.desc)}">${esc(t.store || t.desc)}</td>
         <td>${dis ? '—' : catSelHtml(i, t.category, t.subcategory)}</td>
         <td class="num ${isRefund ? 'pos' : ''}">${isRefund ? '+' : ''}${money(Math.abs(t.amount))}</td>
-        <td>${status}</td>
+        <td>${status}${feeTag}</td>
       </tr>`;
     }).join('');
     // 外殼歸戶（U3 擴大②）：backdrop:false＝保留原「無背景點擊關閉」語意——這窗滿是勾選與
@@ -374,6 +377,7 @@ function openImportDone(out, samePage) {
     title: '匯入完成', size: 'sm', backdrop: false,
     bodyHtml: `
       <p>已匯入 <b>${out.imported}</b> 筆到「<b>${esc(out.cardName || '')}</b>」${out.skipped ? `<span class="muted">，略過 ${out.skipped} 筆（重複或不可匯入）</span>` : ''}。</p>
+      ${importFeesHtml(out.fees, { esc, money })}
       ${importSummaryHtml(out)}
       <p class="muted" style="font-size:12.5px;margin-top:6px">記錯卡片了嗎？可以現在整批改到別張卡（之後也能從右上「匯入紀錄」改）。</p>
       <div class="form-actions">

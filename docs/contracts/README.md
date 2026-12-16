@@ -142,6 +142,7 @@
 - `lib/ai-transport.js`（**唯一**打 AI 供應商的檔：傳輸＋真引擎工廠；入外連登記閘 hosted-auth ALLOWED＋server.js OUTBOUND_ENDPOINTS）〔P1b-1 AI 解析引擎（2026-08-12，★3 拍板＝Anthropic）〕
 - `lib/bank-alias.js`（Stage 4：機構名正規化——台新與合庫限定別名、去重鍵／定存鍵的祖父比對形、疑似重複的寬鬆尺）
 - `lib/bank-statement.js`
+- `lib/card-fees.js`（帳單費用點名的判準與彙總：循環利息／其他利息／違約金／國外手續費／年費／其他手續費，只看帳單原文；簽帳金融卡只認另記的國外交易服務費）
 - `lib/card-identity.js`（信用卡帳單的機構身分判準：證據只取「**第一筆交易列之前**」的表頭列、逐列比對、樣式錨定在列開頭＋否證器＋輸出不變量）
 - `lib/derive.js`（`pairRefunds`／`consumptionByMonth`——**與前端、投資多重命中**）
 - `lib/parse-recipe-card.js`（批四＝信用卡規則卡純模組：嚴格驗證／文字流＋錨點引擎／出生把關——與銀行同櫃、`kind:'card'` 標籤分流）〔P1b-1 AI 解析引擎（2026-08-12，★3 拍板＝Anthropic）〕
@@ -176,6 +177,7 @@
 - `public/modules/ai-consent.js`（AI 入口判準＋同意窗/徽章/錯誤碼文案的家）〔P1b-2 前端（2026-08-12）〕
 - `public/modules/ai-key-settings.js`（設定頁鑰匙欄判準＋就地解釋文案）〔P1b-2 前端（2026-08-12）〕
 - `public/modules/assets.js`〔籃C 補搬點名檔〕〔帳號 UI／型別／直接考題〕
+- `public/modules/card-fees-view.js`（帳單費用點名的純呈現層：卡片頁區塊、匯入完成窗、就地說明文案）
 - `public/modules/card-issuers.js`（發卡行可選清單＝卡片表單與 `cardIssuerBank` 共用同一份機構清單：**機構代號**／正式名稱／別名／對應的內建範本，歧義由資料算出來；代號＝持久資料，永不改名）
 - `public/modules/card-last-four.js`（卡側末四碼安全字串化＝前後端共用單一實作：`{toString:null}` 炸彈值炸不出＝''、壞型別攤平照字串化答案——hit 比對與顯示欄共用）
 - `public/modules/cards.js`（發卡行下拉＋「其他（自行輸入）」的接線與就地解釋文案——**與前端、雲端多重命中**：這裡的 round-trip 決定既有 `card.issuer` 會不會被靜靜改掉，那是自動歸卡的輸入）
@@ -209,6 +211,7 @@
 - `test/bank-preview-layout.test.js`
 - `test/bank-raw-text.test.js`（Stage 2：帳單原文摘要／備註兩欄留底）
 - `test/bank-statement.test.js`（合成座標列）
+- `test/card-fees.test.js`（帳單費用點名：判準、12 個月窗口、匯入回應的 fees、呈現層）
 - `test/card-identity.test.js`（機構身分判準專卷：證據來源／否證器／不變量／端到端分流）
 - `test/card-issuers.test.js`（清單紀律／代號紀律（精確集合）／判準／表單行為／升級提示／接線／突變）
 - `test/card-last-four.test.js`（helper／後綴 builder 行為題＋行級接線掃描）

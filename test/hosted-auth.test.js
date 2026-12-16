@@ -754,6 +754,7 @@ test('對帳（反向）：對外連線能力只准出現在已登記的模組�
     ['/api/statement/password/remember', '記住帳單密碼（P0.5）；純資料操作'],
     ['/api/statement/password/clear', '清除記住的帳單密碼（P0.5）；純資料操作'],
     ['/api/statement/batches', '匯入批次清單；純資料操作'],
+    ['/api/card-fees', '帳單費用點名（卡片頁）；純讀資料庫彙總'],   // 功能候選 6-6
     ['/api/statement/batch/month', '批次改期別；純資料操作'],
     ['/api/statement/batch/delete', '整批刪除；純資料操作'],
     ['/api/statement/reassign', '批次改卡；純資料操作'],

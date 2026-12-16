@@ -1,6 +1,7 @@
 // @ts-check
 import { api, view, byId, wan, money, esc, daysUntil, openForm, openInfo, confirmDelete, toast, currentRouteSeq } from '../app.js';
 import { icon } from './icons.js';
+import { CARD_FEES_INFO, cardFeesPanelHtml, cardFeesLoadingHtml } from './card-fees-view.js';   // 帳單費用點名（功能候選 6-6）
 import { issuerOptions, issuerFormFields, resolveIssuerFields, cardCode, cardIssuerText, issuersNamed, ISSUER_OTHER } from './card-issuers.js';
 
 const NETWORKS = ['VISA', 'Mastercard', 'JCB', '銀聯', '美國運通', '—'];
@@ -191,6 +192,16 @@ function cardsLoadErrorHtml(message) {
 
 let cardNotice = '';
 
+// 晚到的費用只寫進「這一次畫出來的那一格」：呼叫端先抓好元素，回來時不用 id 重找——切走了頁、或這一頁已經
+// 重畫過（存檔後 rerenderCardsAfterSave 不經 router、世代不前進），用 id 重找會把舊結果填進新的那一格。
+// 舊格子已不在畫面上就整個跳過，也不去接新畫面上的說明鈕。
+function fillCardFees(slot, fees) {
+  if (!slot?.isConnected) return;
+  slot.outerHTML = cardFeesPanelHtml(fees, { esc, money });
+  const info = byId('cardFeesInfo');
+  if (info) info.onclick = () => openInfo(CARD_FEES_INFO.title, CARD_FEES_INFO.html, { size: 'sm' });
+}
+
 function rerenderCardsAfterSave(seq, message) {
   if (seq !== currentRouteSeq()) return;
   cardNotice = message;
@@ -203,6 +214,9 @@ export async function renderCards() {
   cardNotice = '';
   view().innerHTML = cardsLoadingHtml();
   let list;
+  // 費用點名另抓、不擋卡片：卡片清單先畫，那一塊先寫「正在讀取」，回來才補上；讀不到也只在那一塊說一聲。
+  // 不可等它回來才畫整頁——費用查詢一直沒回應時，卡片管理會整個用不了（Codex #777 r1#3）。
+  const feesP = api('/card-fees').catch(() => null);
   try {
     list = await api('/cards');
   } catch (error) {
@@ -230,6 +244,8 @@ export async function renderCards() {
         <div class="card-summary-item"><span>30 天內到期</span><strong>${summary.expiringSoon} 張</strong></div>
       </section>
 
+      ${cardFeesLoadingHtml()}
+
       <div class="card-privacy-note">
         <span class="card-privacy-icon">${icon('shield', 17)}</span>
         <div><strong>卡號只顯示末四碼</strong><p>帳單密碼不會回填到頁面；需要更新時再於編輯表單輸入。</p></div>
@@ -247,6 +263,8 @@ export async function renderCards() {
   `;
 
   byId('issuerInfo').onclick = () => openInfo('為什麼發卡銀行要從清單挑？', ISSUER_INFO_HTML);
+  const feesSlot = byId('cardFeesSlot');
+  feesP.then(fees => fillCardFees(feesSlot, fees));
   byId('addCard').onclick = () => openCardForm();
   view().querySelectorAll('[data-add-type]').forEach(b => b.onclick = () => openCardForm(null, { defaultType: b.dataset.addType }));
   view().querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openCardForm(list.find(c => c.id === b.dataset.edit)));

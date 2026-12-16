@@ -186,6 +186,12 @@
 
 **記得同步這裡**：**帳單原文一律用 `origFromStmtRef`（後端）／`stmtOrig`（前端 `app.js`）取**，會剝去重序號 `|#N`（Codex r10#5）；不要在各頁手寫 `split('|').slice(3)`（會把「星巴克｜#2」當原文，改名/分組/tooltip 全對不上）。
 
+## 帳單費用點名
+
+**改這裡**：**帳單費用點名**（功能候選 6-6：循環利息／其他利息／違約金／國外手續費／年費／其他手續費）
+
+**記得同步這裡**：判準與彙總的單一真相是 `lib/card-fees.js`（`feeKindOf`／`summarizeCardFees`／`feesInImport`）；只看**帳單原文**（`origFromStmtRef`，讀不到才退回顯示名），不看分類——國外交易服務費會繼承所屬消費的分類（`lib/statement.js` 的 `finalize`），看分類會漏。只收卡片帳本（`ledger:'card'`），現金流的「利息」是收入。利息分兩類：原文「循環」後面緊接「利息」或「息」（中間只許夾「信用」）才算循環利息、可避免；其餘有「利息」的歸其他利息、不可避免（[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7742824329)）。原文同時有「提前」和「違約金」的列（提前清償違約金這一類）在 `feeKindOf` 裡直接歸其他手續費、不可避免——只影響「違約金」這個字樣，滯納金、逾期手續費照舊；「可避免」金額不含這一種；沒寫「提前」、也不是晚繳造成的其他名目違約金沒量過，照違約金算（待辦 FIN-107；[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7746137685)）。簽帳金融卡（卡片帳本裡帶 `bankBatch` 的列，銀行對帳單連帶記的）在 `txFeeKind` 另走一條：原文是「國外交易服務費」那一筆（`isServiceFee`）歸國外手續費，其餘一律不是費用——不比六類字樣、不套排除規則、不看正負；理由是主筆是整筆消費，照字樣會把撞到費用字樣的店名整筆當成費用（[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7749657183)）。這一條建立在「帶 `bankBatch` 的主筆都是對得上帳戶刷卡消費／刷卡退貨的消費列」上（`lib/services/bank-import.js` 的配對）；別的來源也蓋這個記號時要回來重看。銀行匯入那條路只有卡片頁一個出口：預覽不逐列畫、完成畫面不點名（待辦 FIN-112）；那條路上 `importRowsToDb` 回的 `fees` 與預覽列的費用標記是蓋 `bankBatch` 之前照字樣算的、沒有人用，要用得在蓋完之後重算。說明窗「印了外幣金額的那幾筆讀不出服務費」那句跟著解析器（`lib/bank-statement.js` 的 `parseTaishinDebitCardRows`）走，解析器讀得出來時要一起改字（待辦 FIN-113）。可避免與否只有 `FEE_KINDS` 的 `avoidable` 一份：卡片頁、匯入完成窗、預覽列（後端給的 `feeAvoidable`）的紅色都讀它。「免年費」那條排除規則只對不是負數的列生效，負數列（銀行退回）只看費用字樣（[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/777#issuecomment-7742822966)）——所以三個呼叫點都要把那一列的金額傳給 `feeKindOf`（`txFeeKind`、預覽、「第一次見到的店」），漏傳不會報錯。三個出口都吃同一份判準：預覽列的 `feeKind`／`feeLabel`／`feeAvoidable`（`stmtDupFlag`，只給畫面看、匯入端不讀）、匯入回應的 `fees`（只算這次真的寫入的列）、`GET /api/card-fees`（今天往前 12 個月、不含剛好一年前那天，退回的負數照實抵掉）。`public/modules/card-fees-view.js` 是純呈現層，金額一律經呼叫端傳入的 `money()`（全站統一的金額格式；考題用替身格式器驗沒有自己排的數字）。卡片頁先畫卡片、費用那一格先放 `cardFeesLoadingHtml()`，回來才由 `public/modules/cards.js` 的 `fillCardFees` 整格換掉——不可等費用回來才畫整頁（查詢一直沒回應時卡片管理會整個用不了）；切走了頁、或那一頁已經重畫過（格子不在畫面上），晚到的結果都不寫。就地說明 `CARD_FEES_INFO`（鐵則 12）要講分類裡找不到的原因、時間範圍與「沒認得的寫法會漏」。考題在 `test/card-fees.test.js`；走正式銀行匯入的簽帳金融卡那幾題在 `test/debit-card-ledger.test.js`
+
 ## 匯入密碼池
 
 **改這裡**：**匯入密碼池（P0.5，使用者 2026-08-11 拍板：銀行與信用卡匯入密碼一致化）**

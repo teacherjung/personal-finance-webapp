@@ -99,6 +99,7 @@
 | 店名規則的 API 與 UI | ——完整契約 → [契約：收支記帳與匯入・店名規則的 API 與 UI](contracts/income-expense.md#店名規則的-api-與-ui) |
 | **不可逆整批操作「刻意沒有」操作前備份**（William 2026-08-08 裁決） | ——完整契約 → [契約：資料與儲存・不可逆整批操作刻意沒有操作前備份](contracts/data-storage.md#不可逆整批操作刻意沒有操作前備份) |
 | 帳單上傳「免選卡」自動歸卡（`POST /api/statement/preview`） | ——完整契約 → [契約：收支記帳與匯入・帳單上傳免選卡自動歸卡](contracts/income-expense.md#帳單上傳免選卡自動歸卡) |
+| **帳單費用點名**（功能候選 6-6：循環利息／其他利息／違約金／國外手續費／年費／其他手續費） | ——完整契約 → [契約：收支記帳與匯入・帳單費用點名](contracts/income-expense.md#帳單費用點名) |
 | 帳單匯入批次／事後整批改卡片 | ——完整契約 → [契約：收支記帳與匯入・帳單匯入批次與事後整批改卡片](contracts/income-expense.md#帳單匯入批次與事後整批改卡片) |
 | 帳單「自動學習」店名＋分類（`db.learnedCategories`＝{ `storeKey`(cleanStore後原名) → {category?,subcategory?,name?} }） | ——完整契約 → [契約：收支記帳與匯入・帳單自動學習店名與分類](contracts/income-expense.md#帳單自動學習店名與分類) |
 | **店家消費檔案**（收支列表點店名開彈窗；使用者定 2026-07-18） | ——完整契約 → [契約：收支記帳與匯入・店家消費檔案](contracts/income-expense.md#店家消費檔案) |

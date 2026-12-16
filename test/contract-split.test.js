@@ -749,6 +749,7 @@ const MANIFEST = {
       '銀行對帳單解析與分箱',
       '帳戶完整帳號與餘額匯入',
       '帳單原文取法 origFromStmtRef',
+      '帳單費用點名',
       '帳單原文摘要與備註分兩欄留底',
       '銀行收支可編輯摘要與備註',
       '機構名正規化與祖父比對形',
@@ -767,6 +768,7 @@ const MANIFEST = {
       'lib/ai-transport.js',   // P1b-1 AI 解析引擎（2026-08-12，★3 拍板＝Anthropic）
       'lib/bank-alias.js',   // Stage 4：機構名正規化（台新與合庫限定別名＋祖父比對形）
       'lib/bank-statement.js',
+      'lib/card-fees.js',   // 帳單費用點名（功能候選 6-6）
       'lib/card-identity.js',
       'lib/derive.js',
       'lib/parse-recipe-card.js',
@@ -801,6 +803,7 @@ const MANIFEST = {
       'public/modules/ai-consent.js',   // P1b-2 前端（2026-08-12）
       'public/modules/ai-key-settings.js',   // P1b-2 前端（2026-08-12）
       'public/modules/assets.js',
+      'public/modules/card-fees-view.js',   // 帳單費用點名（功能候選 6-6）
       'public/modules/card-issuers.js',   // 發卡行可選清單（2026-08-28）
       'public/modules/card-last-four.js',
       'public/modules/cards.js',   // 發卡行下拉的接線與文案（多領域命中：前端／雲端也點名它）
@@ -834,6 +837,7 @@ const MANIFEST = {
       'test/bank-preview-layout.test.js',   // #455：預覽窗「說明區在最下面」的排版考題（跑真樣板驗順序）
       'test/bank-raw-text.test.js',   // Stage 2：帳單原文兩欄留底（存下來／讀原文欄／舊資料不回填）
       'test/bank-statement.test.js',
+      'test/card-fees.test.js',   // 帳單費用點名（功能候選 6-6）
       'test/card-identity.test.js',
       'test/card-issuers.test.js',   // 發卡行可選清單（2026-08-28）
       'test/card-last-four.test.js',
