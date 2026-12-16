@@ -332,6 +332,7 @@
 - `test/ib-cash-freshness.test.js`（IB 同步寫入與 securityTrades 雙寫）
 - `test/ib-parser-money.test.js`
 - `test/ib-sync-integrity.test.js`（IB 同步與匯率的失真守衛：匯率空值／1019 白名單／官方淨值壞值／重複持股）
+- `test/ib-trades-history.test.js`（ibTrades 跨次同步：報表範圍內換新、範圍外保留）
 - `test/insights.test.js`
 - `test/market-routes.test.js`
 - `test/parse-limits.test.js`

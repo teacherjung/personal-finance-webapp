@@ -67,7 +67,9 @@ test('投資活動｜交易摘要維持多幣別損益優先序、排名與匯�
   assert.ok(html.indexOf('AAPL') < html.indexOf('CSPX'));
   assert.match(html, /JPLOSS[\s\S]*−0\.2 K USD/);
   assert.match(html, /換算匯率來自 IBKR/);
-  assert.match(html, /提醒：JPY 舊交易缺少 IBKR 匯率欄位/);
+  assert.match(html, /提醒：JPY 有些交易沒有 IBKR 記下的成交當天匯率，先用設定裡的匯率估算，金額可能和 IBKR 有些差距。/);
+  // 同步會留住報表期間以前的舊成交（mergeIbTrades），下次同步補不到它們的匯率：提醒不承諾「下次同步會改用 IBKR 匯率」（Codex #778 r1#3）。
+  assert.doesNotMatch(html, /下次 IBKR 同步/, '提醒不可承諾下次同步就會改用 IBKR 匯率');
   assert.match(html, /提醒：EUR 是系統不支援的幣別/);   // 丙-2
 });
 
@@ -129,4 +131,38 @@ test('配息參考卡｜缺金額不經格式器補零，舊紀錄與惡意日�
     assert.match(html,/尚未核對|金額不完整/);
     assert.doesNotMatch(html,/<img|稅前配息合計：/);
   }
+});
+
+test('投資活動｜交易摘要列出獲利、虧損前十，標題寫「前十」，第十一名不出現', () => {
+  const trades = [];
+  for (let i = 1; i <= 11; i += 1) {
+    trades.push({ symbol: `WIN${String(i).padStart(2, '0')}`, pnl: 1000 - i, currency: 'USD', date: '20260101' });
+    trades.push({ symbol: `LOS${String(i).padStart(2, '0')}`, pnl: -(1000 - i), currency: 'USD', date: '20260101' });
+  }
+  const html = tradesActivityHtml(trades, {}, usd);
+  assert.match(html, /已實現獲利 前十/);
+  assert.match(html, /已實現虧損 前十/);
+  assert.doesNotMatch(html, /前三/);
+  for (let i = 1; i <= 10; i += 1) {
+    assert.match(html, new RegExp(`WIN${String(i).padStart(2, '0')}<`), `獲利第 ${i} 名要列出`);
+    assert.match(html, new RegExp(`LOS${String(i).padStart(2, '0')}<`), `虧損第 ${i} 名要列出`);
+  }
+  assert.doesNotMatch(html, /WIN11|LOS11/, '第十一名不列');
+});
+
+test('投資活動｜交易摘要的期間跟著成交紀錄最早到最晚，不跟 IB 現金流的報表期間', () => {
+  // 現金流期間刻意給另一段：期間若讀錯來源，標題會變成 2025/12–2026/12。
+  const settings = { ib: { income: { from: '20251212', to: '20261211' } } };
+  const html = tradesActivityHtml([
+    { symbol: 'NEW', pnl: 5, currency: 'USD', date: '2026-12-15' },
+    { symbol: 'OLD', pnl: 5, currency: 'USD', date: '20241105' },
+    { symbol: 'BAD', pnl: 5, currency: 'USD', date: '2099-13-01' }
+  ], settings, usd);
+  assert.match(html, /交易摘要 <span[^>]*>（2024\/11–2026\/12）<\/span>/);
+  assert.doesNotMatch(html, /2025\/12/);
+  assert.doesNotMatch(html, /2099/, '格式不對的日期不參與期間');
+  assert.match(html, /期間＝每次 IBKR 同步保留下來的全部成交；上面的「IB 現金流」只算最近一次同步的報表期間，兩者期間可能不同。/);
+
+  const noDates = tradesActivityHtml([{ symbol: 'X', pnl: 5, currency: 'USD' }], settings, usd);
+  assert.match(noDates, /<h3>交易摘要 <button/, '成交都沒有日期時不顯示期間，也不拿現金流期間頂替');
 });

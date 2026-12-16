@@ -3,6 +3,7 @@
 
 import { tradeSummary } from './portfolio-calculations.js';
 import { incomePeriodLabel } from './ib-income-period.js';
+import { isRealDate } from './calendar-date.js';
 import { dividendBasis, dividendReason } from './portfolio-dividend.js';
 import { formatK, formatWan } from './portfolio-format.js';
 import { FX_INFO_TITLE, FX_INFO_HTML } from './portfolio-info.js';   // 匯率說明（丙）與總覽共用同一份
@@ -17,8 +18,17 @@ function defaultUsdNoteHtml({ viewCurrency, usdRate, usdRateSource }) {
     ? `<p class="muted small" style="margin-top:8px">註：台幣換算用的美元匯率是預設值 ${usdRate}（還沒抓到即時匯率），數字會有一點誤差。</p>` : '';
 }
 
-/** @param {unknown} value */
-const fmtD = (value) => value ? `${String(value).slice(0, 4)}/${String(value).slice(4, 6)}` : '';
+/**
+ * 交易摘要的期間＝手上成交紀錄最早到最晚的月份。不用 IB 現金流的報表期間：成交紀錄跨多次同步累積，
+ * 現金流只有最近一次報表那一段，兩者期間可以不同。日期讀不到或不是真實日期的成交不參與。
+ * @param {Trade[]} trades
+ */
+function tradeSpanLabel(trades) {
+  const days = trades.map(t => String(t.date || '').replaceAll('-', '')).filter(d => /^\d{8}$/.test(d) && isRealDate(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`)).sort();
+  if (!days.length) return '';
+  const ym = (/** @type {string} */ d) => `${d.slice(0, 4)}/${d.slice(4, 6)}`;
+  return `${ym(days[0])}–${ym(days[days.length - 1])}`;
+}
 /** @param {number} value @param {ActivityOptions} options */
 function incomeMoney(value, { viewCurrency, usdRate }) {
   const sign = value < 0 ? '−' : '+';
@@ -116,26 +126,27 @@ export const INCOME_INFO = {
 export function tradesActivityHtml(trades, settings, options) {
   if (!trades || !trades.length) return '';
   const { escapeHtml: esc } = options;
-  const inc = settings.ib?.income || {};
+  const span = tradeSpanLabel(trades);
   const { realized, winners, losers, ibkrCurrencies, estimatedCurrencies, defaultCurrencies = [], missingCurrencies } = tradeSummary(trades, settings);
   const li = (items) => items.length
     ? items.map(([symbol, pnl]) => `<div style="display:flex;justify-content:space-between;gap:14px"><span>${esc(symbol)}</span><b class="${pnl >= 0 ? 'pos' : 'neg'}">${tradeMoney(pnl, options)}</b></div>`).join('')
     : '<span class="muted">—</span>';
   return `<div class="chart-card" style="margin-bottom:16px">
-    <h3>交易摘要 <span class="stat-sub" style="font-weight:400;margin:0">（${fmtD(inc.from)}–${fmtD(inc.to)}）</span> <button type="button" class="btn-link btn-sm" id="tradesFull">完整交易</button></h3>
+    <h3>交易摘要 ${span ? `<span class="stat-sub" style="font-weight:400;margin:0">（${esc(span)}）</span> ` : ''}<button type="button" class="btn-link btn-sm" id="tradesFull">完整交易</button></h3>
     <div style="display:flex;gap:40px;flex-wrap:wrap;margin-top:12px;align-items:flex-start">
       <div style="min-width:150px">
         <div class="muted" style="font-size:11.5px">已實現損益（FIFO）</div>
         <div class="${realized >= 0 ? 'pos' : 'neg'}" style="font-family:var(--serif);font-size:22px;font-variant-numeric:tabular-nums">${tradeMoney(realized, options)}</div>
       </div>
-      <div style="min-width:180px;font-size:12.5px"><div class="muted" style="font-size:11.5px;margin-bottom:5px">已實現獲利 前三</div>${li(winners)}</div>
-      <div style="min-width:180px;font-size:12.5px"><div class="muted" style="font-size:11.5px;margin-bottom:5px">已實現虧損 前三</div>${li(losers)}</div>
+      <div style="min-width:180px;font-size:12.5px"><div class="muted" style="font-size:11.5px;margin-bottom:5px">已實現獲利 前十</div>${li(winners)}</div>
+      <div style="min-width:180px;font-size:12.5px"><div class="muted" style="font-size:11.5px;margin-bottom:5px">已實現虧損 前十</div>${li(losers)}</div>
     </div>
     ${ibkrCurrencies.length ? `<p class="muted small" style="margin-top:10px">註解：換算匯率來自 IBKR</p>` : ''}
-    ${estimatedCurrencies.length ? `<p class="muted small" style="margin-top:10px">提醒：${estimatedCurrencies.map(esc).join('、')} 舊交易缺少 IBKR 匯率欄位，已先用目前設定匯率估算；下次 IBKR 同步若有勾選 FX Rate to Base，會改用 IBKR 匯率。</p>` : ''}
+    ${estimatedCurrencies.length ? `<p class="muted small" style="margin-top:10px">提醒：${estimatedCurrencies.map(esc).join('、')} 有些交易沒有 IBKR 記下的成交當天匯率，先用設定裡的匯率估算，金額可能和 IBKR 有些差距。</p>` : ''}
     ${defaultCurrencies.length ? `<p class="muted small" style="margin-top:10px">提醒：${defaultCurrencies.map(esc).join('、')} 交易缺少 IBKR 匯率、也還沒抓到匯率，先用預設匯率估算（誤差通常不大）；抓到匯率後會自動改算。</p>` : ''}
     ${missingCurrencies.length ? `<p class="neg small" style="margin-top:10px">提醒：${missingCurrencies.map(esc).join('、')} 是系統不支援的幣別，無法換算，暫未計入已實現損益。</p>` : ''}
     ${defaultUsdNoteHtml(options)}
+    <p class="muted small" style="margin-top:10px">期間＝每次 IBKR 同步保留下來的全部成交；上面的「IB 現金流」只算最近一次同步的報表期間，兩者期間可能不同。</p>
     <p class="muted small" style="margin-top:10px">已實現＋未實現＋股息－利息，才是完整的投資成績。</p>
   </div>`;
 }

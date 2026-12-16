@@ -121,7 +121,7 @@ export function buildPortfolioReport(data, options) {
       ? `<p class="muted">${ibkrCurrencies.length ? '註解：換算匯率來自 IBKR。' : ''}${estimatedCurrencies.length ? `${estimatedCurrencies.map(esc).join('、')} 舊交易以目前設定匯率估算。` : ''}${defaultCurrencies.length ? `${defaultCurrencies.map(esc).join('、')} 交易以預設匯率估算（還沒抓到匯率）。` : ''}${missingCurrencies.length ? `${missingCurrencies.map(esc).join('、')} 是系統不支援的幣別，暫未計入。` : ''}</p>` : '';
     const tradesNote = note + defaultUsdNote;
     tradesHtml = `<section><h2>交易摘要 <span>共 ${ibTrades.length} 筆（買 ${buys}／賣 ${ibTrades.length - buys}）</span></h2>
-      <table><thead><tr><th>已實現損益（FIFO）</th><th>獲利前三</th><th>虧損前三</th></tr></thead>
+      <table><thead><tr><th>已實現損益（FIFO）</th><th>獲利前十</th><th>虧損前十</th></tr></thead>
       <tbody><tr><td class="num"><b>${realized >= 0 ? '+' : '−'}${val(Math.abs(realized) * rate)}</b></td>
       <td>${list(winners)}</td>
       <td>${list(losers)}</td></tr></tbody></table>${tradesNote}</section>`;

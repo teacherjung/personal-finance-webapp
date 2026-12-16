@@ -156,3 +156,17 @@ test('投資報表｜完整日與舊紀錄未核對口徑，不帶入暫存參�
     assert.doesNotMatch(report.html,/參考單價|參考單位|dividendEquivalence|6\.25/);
   }
 });
+
+test('投資報表｜交易摘要欄名寫「獲利前十／虧損前十」，名單到第十名為止', () => {
+  const opts = { viewCurrency: 'USD', generated: '2026-12-16', sortKey: 'value', sortDir: 'desc', layers, layerOrder, escapeHtml };
+  const ibTrades = [];
+  for (let i = 1; i <= 11; i += 1) {
+    ibTrades.push({ symbol: `UP${String(i).padStart(2, '0')}`, pnl: 1000 - i, currency: 'USD', buySell: 'SELL', date: '20260101' });
+    ibTrades.push({ symbol: `DN${String(i).padStart(2, '0')}`, pnl: -(1000 - i), currency: 'USD', buySell: 'SELL', date: '20260101' });
+  }
+  const html = buildPortfolioReport({ ...baseData, ibTrades }, opts).html;
+  assert.match(html, /<th>獲利前十<\/th><th>虧損前十<\/th>/);
+  assert.match(html, /UP10 /);
+  assert.match(html, /DN10 /);
+  assert.doesNotMatch(html, /UP11|DN11/);
+});
