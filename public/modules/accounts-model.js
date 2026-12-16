@@ -118,7 +118,8 @@ function localDay(iso) {
  *
  * ⚠️ 文案為什麼不是「餘額截至 X 日」——那會說謊。`balanceAsOf` 由服務層寫（非 CRUD 白名單）：
  * 對帳單匯入寫帳單的參考日、帳戶表單新建或改了餘額寫當天（`lib/services/manual-balance.js`，
- * `balanceSource: 'manual'`；William 2026-12-16 要「手動更新至」）。日期之後錢照樣會進出，
+ * `balanceSource: 'manual'`；William 2026-12-16 要記手動那天，12-17 要三種來源寫成同一個格式：
+ *   由「手動」更新（日期）／由「對帳單」更新（日期）／上次「IB同步」（日期））。日期之後錢照樣會進出，
  * 所以它能誠實宣稱的只有「最後一次更新是哪天、從哪裡來」，不是「餘額現在正確到哪天」。
  * 兩者的差別由頁面上的說明窗補完（assets.js 的 `openBalanceAsOfInfo`）。
  *
@@ -139,7 +140,8 @@ function localDay(iso) {
  * 兩者合起來＝「同步時間前進、餘額其實沒動」是**正常會發生的狀態**；
  * 寫成「IB 同步更新至 X」就是拿一個沒更新的舊餘額冒充當天的數字——
  * 那正是這支 PR 要消滅的那種謊話，只是換了個殼。
- * 所以文案只講「上次 IB 同步 X」——**單純陳述同步這件事**，不對這個數字的新舊做任何保證。
+ * 所以文案只講「上次「IB同步」（X）」——**單純陳述同步這件事**，不對這個數字的新舊做任何保證。
+ *   同一個理由，12-17 統一格式時 IB 這一列不寫成「由「IB同步」更新」：那一句就是上面說的「拿沒更新的舊餘額冒充」。
  * ⚠️ 它也**不是上界**（#454 r2 阻擋①）：帳戶表單可以手動改餘額（銀行帳戶頁的編輯鈕就能到），
  * 改完 `lastSync` 不會動 ⇒ 畫面上的數字反而**比那個日期新**。兩個方向都會對不上，
  * 所以文案只講「上次連線是什麼時候」，差別由說明窗補完。
@@ -159,15 +161,15 @@ export function balanceAsOfNote(acc, ibLastSync) {
     //    `ib.lastSync: null` 配兩個 IB 現金帳戶——那時「由 IB 同步更新」是**假的**
     //    （根本還沒同步過），而餘額也可能是使用者自己填的。時間不知道就說不知道。
     return { has: !!day, date: day, source: 'ib',
-      text: day ? `上次 IB 同步 ${day}` : 'IB 現金帳戶（尚無同步時間）' };
+      text: day ? `上次「IB同步」（${day}）` : 'IB 現金帳戶（尚無同步時間）' };
   }
   const raw = acc && typeof acc.balanceAsOf === 'string' ? acc.balanceAsOf : '';
   // 過真實日曆：`2026-02-30` 格式對、日子不存在——回填後再讀出來對得上才算數。
   const ok = /^\d{4}-\d{2}-\d{2}$/.test(raw)
     && !Number.isNaN(Date.parse(`${raw}T00:00:00Z`))
     && new Date(`${raw}T00:00:00Z`).toISOString().slice(0, 10) === raw;
-  if (ok && acc?.balanceSource === 'manual') return { has: true, date: raw, source: 'manual', text: `手動更新至 ${raw}` };
+  if (ok && acc?.balanceSource === 'manual') return { has: true, date: raw, source: 'manual', text: `由「手動」更新（${raw}）` };
   return ok
-    ? { has: true, date: raw, source: 'statement', text: `對帳單更新至 ${raw}` }
+    ? { has: true, date: raw, source: 'statement', text: `由「對帳單」更新（${raw}）` }
     : { has: false, date: '', source: 'none', text: '未由對帳單更新過' };
 }

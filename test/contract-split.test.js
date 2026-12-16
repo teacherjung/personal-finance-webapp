@@ -789,7 +789,7 @@ const MANIFEST = {
       'lib/services/health-check.js',
       'lib/services/ib-sync.js',   // #454：IB 現金帳戶那行小字的資料來源（只寫 balance、不寫 balanceAsOf）
       'lib/services/learning.js',
-      'lib/services/manual-balance.js',   // 帳戶表單改餘額蓋「手動更新至」（William 2026-12-16 選 a）
+      'lib/services/manual-balance.js',   // 帳戶表單改餘額蓋手動章（William 2026-12-16 選 a）
       'lib/services/statement-import.js',
       'lib/services/store-rules.js',
       'lib/statement-password-policy.js',   // P0.5 匯入密碼池
@@ -852,7 +852,7 @@ const MANIFEST = {
       'test/helpers/build-pdf.js',
       'test/ib-cash-freshness.test.js',   // #454 r1：用真的 syncIb 釘住那句文案的前提
       'test/ledger-split-behavior.test.js',   // 批四 4A：兩頁分堆的行為考題（jsdom 載整張路由圖）
-      'test/manual-balance-date.test.js',   // 手動更新至：蓋章與之後匯入對帳單誰算數
+      'test/manual-balance-date.test.js',   // 手動章：蓋章與之後匯入對帳單誰算數
       'test/multi-currency-account.test.js',   // P2-1 配方快取（2026-08-15，格式 A 拍板）
       'test/note-naming.test.js',   // 預覽與收支明細統一「摘要＋備註」，顯示值與帳單原文分開
       'test/parse-recipe-card.test.js',

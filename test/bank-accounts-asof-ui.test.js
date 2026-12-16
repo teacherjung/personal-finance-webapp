@@ -100,12 +100,12 @@ function noteTextUnderTz(tz, iso) {
 
 const ACCOUNT = Object.freeze({ id: 'a1', name: '測試銀行 活存', currency: 'TWD', balance: 12345, accountNoLast4: '1234' });
 
-test('有現值參考日：餘額格裡出現「對帳單更新至 <日期>」，金額本身還在', () => {
+test('有現值參考日：餘額格裡出現「由「對帳單」更新（<日期>）」，金額本身還在', () => {
   const html = renderRow({ ...ACCOUNT, balanceAsOf: '2026-05-31' });
   const cell = balanceCell(html);
   assert.match(cell, /TWD 12,345/, '金額不見了——旁註不可以擠掉主角');
-  assert.equal(asOfSmallText(html), '對帳單更新至 2026-05-31', '★整串逐字（同上：只驗「包含」補不完）');
-  assert.equal(balanceCellText(html), 'TWD 12,345對帳單更新至 2026-05-31',
+  assert.equal(asOfSmallText(html), '由「對帳單」更新（2026-05-31）', '★整串逐字（同上：只驗「包含」補不完）');
+  assert.equal(balanceCellText(html), 'TWD 12,345由「對帳單」更新（2026-05-31）',
     '★整格可見文字＝金額＋小字，一個字都不准多（r9：接在 </small> 後面的字 small 守衛看不到）');
   assert.doesNotMatch(cell, /餘額截至|正確到/u, '不可以宣稱成「餘額截至/正確到某日」——那天之後錢照樣會進出');
 });
@@ -138,7 +138,7 @@ test('髒日期不原樣印在餘額旁邊（顯示層不相信自己的輸入�
 
 test('純函式 balanceAsOfNote：真日曆才算數，回傳的 date 只在 has 為真時有值', () => {
   const good = balanceAsOfNote({ balanceAsOf: '2026-05-31' });
-  assert.deepEqual(good, { has: true, date: '2026-05-31', source: 'statement', text: '對帳單更新至 2026-05-31' });
+  assert.deepEqual(good, { has: true, date: '2026-05-31', source: 'statement', text: '由「對帳單」更新（2026-05-31）' });
   for (const bad of ['2026-02-30', '2026-13-01', '2026-00-10', '2026-05-32']) {
     assert.equal(balanceAsOfNote({ balanceAsOf: bad }).has, false, `${bad} 不是真實日期`);
     assert.equal(balanceAsOfNote({ balanceAsOf: bad }).date, '', `${bad} 不該回傳 date`);
@@ -147,19 +147,19 @@ test('純函式 balanceAsOfNote：真日曆才算數，回傳的 date 只在 has
   assert.equal(balanceAsOfNote({}).text, '未由對帳單更新過');
 });
 
-test('手動更新的餘額：餘額格裡出現「手動更新至 <日期>」，不可以說成對帳單更新的', () => {
+test('手動更新的餘額：餘額格裡出現「由「手動」更新（<日期>）」，不可以說成對帳單更新的', () => {
   const html = renderRow({ ...ACCOUNT, balanceAsOf: '2026-12-16', balanceSource: 'manual' });
-  assert.equal(asOfSmallText(html), '手動更新至 2026-12-16', '★整串逐字');
-  assert.equal(balanceCellText(html), 'TWD 12,345手動更新至 2026-12-16', '★整格可見文字＝金額＋小字');
+  assert.equal(asOfSmallText(html), '由「手動」更新（2026-12-16）', '★整串逐字');
+  assert.equal(balanceCellText(html), 'TWD 12,345由「手動」更新（2026-12-16）', '★整格可見文字＝金額＋小字');
   assert.doesNotMatch(balanceCell(html), /對帳單/u, '手動填的數字不可以講成對帳單更新的');
   assert.deepEqual(balanceAsOfNote({ balanceAsOf: '2026-12-16', balanceSource: 'manual' }),
-    { has: true, date: '2026-12-16', source: 'manual', text: '手動更新至 2026-12-16' });
-  assert.equal(balanceAsOfNote({ balanceAsOf: '2026-12-16', balanceSource: 'statement' }).text, '對帳單更新至 2026-12-16',
+    { has: true, date: '2026-12-16', source: 'manual', text: '由「手動」更新（2026-12-16）' });
+  assert.equal(balanceAsOfNote({ balanceAsOf: '2026-12-16', balanceSource: 'statement' }).text, '由「對帳單」更新（2026-12-16）',
     '對照組：明寫 statement 照舊講對帳單');
   assert.equal(balanceAsOfNote({ balanceAsOf: '2026-02-30', balanceSource: 'manual' }).text, '未由對帳單更新過',
     '手動的日期一樣要過真實日曆，壞日期不印');
   assert.match(balanceAsOfNote({ ibCashCur: 'USD', balanceAsOf: '2026-12-16', balanceSource: 'manual' }, '2026-12-10T03:00:00Z').text,
-    /^上次 IB 同步 /u, 'IB 現金帳戶照舊講 IB 同步，不看手動章');
+    /^上次「IB同步」（/u, 'IB 現金帳戶照舊講 IB 同步，不看手動章');
 });
 
 test('就地解釋接上去了：說明按鈕存在、綁得到，而且文案講出兩種來源、不是保證、匯入時怎麼比新舊', () => {
@@ -170,8 +170,8 @@ test('就地解釋接上去了：說明按鈕存在、綁得到，而且文案�
   assert.match(body, /openInfo\(/u, '說明窗要走共用的 openInfo');
   assert.match(body, /<strong>不是<\/strong>「餘額今天一定是對的」：那天之後錢照樣會進出/u,
     '說明必須點破這一句：不寫，使用者會把它讀成「餘額正確到這天」——這正是這行小字最容易造成的誤解');
-  assert.match(body, /「對帳單更新至…」＝/u, '要講對帳單那一種');
-  assert.match(body, /「手動更新至…」＝最後一次是你在帳戶表單自己填餘額（新建帳戶也算），日期是填的那一天；只改名字不算/u, '要講手動那一種與它的界線');
+  assert.match(body, /「由『對帳單』更新（日期）」＝最後一次是匯入銀行對帳單，括號裡是那份帳單算到的那一天/u, '要講對帳單那一種與日期是哪一天');
+  assert.match(body, /「由『手動』更新（日期）」＝最後一次是你在帳戶表單自己填餘額（新建帳戶也算），括號裡是填的那一天；只改名字不算/u, '要講手動那一種與它的界線');
   assert.match(body, /只有帳單的日期比這行的日期新<\/strong>，才會用帳單的數字蓋掉/u, '要講之後匯入對帳單時誰算數（William 選 a）');
   assert.doesNotMatch(body, /這個日期不會跟著動|只有匯入對帳單會寫它/u, '舊的說法（手動改餘額不動日期）已不成立');
   assert.match(body, /現值參考日/u, '要交代「沒有日期」的另一個成因：帳單上讀不到現值參考日');
@@ -183,18 +183,19 @@ test('就地解釋接上去了：說明按鈕存在、綁得到，而且文案�
 // 這條路對 IBKR 永遠走不通。這一族考題釘住「它們要走另一條文案」。
 const IB_ACCOUNT = Object.freeze({ ...ACCOUNT, name: 'IBKR 美元現金', currency: 'USD', ibCashCur: 'USD' });
 
-test('IB 現金帳戶：講「上次 IB 同步 <日期>」，不可以說成「未由對帳單更新過」', () => {
+test('IB 現金帳戶：講「上次「IB同步」（<日期>）」，不可以說成「未由對帳單更新過」', () => {
   const html = renderRow(IB_ACCOUNT, '2026-08-14T03:21:00.000Z');
   const cell = balanceCell(html);
-  assert.equal(balanceCellText(html), 'USD 12,345上次 IB 同步 2026-08-14',
+  assert.equal(balanceCellText(html), 'USD 12,345上次「IB同步」（2026-08-14）',
     '★整格可見文字（r9：他的刀就是把「—這筆餘額由 IB 同步」接在 </small> 後面）');
-  assert.equal(asOfSmallText(html), '上次 IB 同步 2026-08-14',
+  assert.equal(asOfSmallText(html), '上次「IB同步」（2026-08-14）',
     '★**整串逐字**：不可以只是「包含」這句——在後面接一句「這筆餘額由 IB 同步」就又把來源講死了，'
     + '而 lastSync 是每次同步無條件寫的、現金報表缺失時餘額刻意沿用舊值');
   assert.doesNotMatch(cell, /未由對帳單更新過/u,
     '★這句對 IB 帳戶是錯的：它們根本不靠對帳單，IBKR 也不出這種對帳單'
     + '（⚠️ 不可以寫成「它每次同步都在更新」——缺 Cash Report 時餘額刻意不動，見 ib-cash-freshness）');
-  assert.doesNotMatch(cell, /對帳單更新至/u, '也不可以講成對帳單更新的');
+  assert.doesNotMatch(cell, /對帳單/u, '也不可以講成對帳單更新的');
+  assert.doesNotMatch(cell, /由「IB同步」更新|IB同步」更新/u, '★只講「上次同步」，不可以寫成「由 IB 同步更新」（同步時間前進、餘額可能沒動）');
 });
 
 test('IB 現金帳戶：沒有同步時間時只講身分，不可以宣稱這個數字是同步來的', () => {
@@ -215,12 +216,12 @@ test('IB 的時間戳不可以外溢到一般銀行帳戶', () => {
   const cell = balanceCell(renderRow({ ...ACCOUNT }, '2026-08-14T03:21:00.000Z'));
   assert.match(cell, /未由對帳單更新過/u,
     '★一般帳戶沒有 ibCashCur，就不能借 IB 的同步時間冒充自己的更新日');
-  assert.doesNotMatch(cell, /IB 同步/u);
+  assert.doesNotMatch(cell, /IB ?同步/u);
 });
 
 test('說明窗要交代 IB 那一種，否則使用者只會看到一句沒解釋的新文案', () => {
   const body = namedFunction(read('public/modules/assets.js'), 'openBalanceAsOfInfo');
-  assert.match(body, /上次 IB 同步/u, '說明窗要提到這種列長什麼樣');
+  assert.match(body, /上次『IB同步』（日期）/u, '說明窗要提到這種列長什麼樣');
   assert.match(body, /不是這一筆餘額的時間/u,
     '★說明窗必須點破「整次同步的時間 ≠ 這筆餘額的時間」——不寫的話這個日期一樣會被讀成保證');
   assert.doesNotMatch(body, /上界|不會比它更新/u,
@@ -252,9 +253,9 @@ test('IB 日期用**當地**日曆日，不是 UTC 日（#454 r1 阻擋②）', 
   //    那是恆真式；而正式 CI（GitHub Actions）跑在 UTC，兩邊剛好一致 ⇒ 就算實作切回 UTC 也全綠。
   //    所以改成開子行程、把 TZ 釘死，斷言**兩個時區給出不同的日**——切 UTC 的實作做不到這件事。
   const iso = '2026-08-13T17:30:00.000Z';          // 台北是 08-14 凌晨 01:30，UTC 還是 08-13
-  assert.equal(noteTextUnderTz('Asia/Taipei', iso), '上次 IB 同步 2026-08-14',
+  assert.equal(noteTextUnderTz('Asia/Taipei', iso), '上次「IB同步」（2026-08-14）',
     '★台北時區要顯示 08-14（切 UTC 的話會少一天）');
-  assert.equal(noteTextUnderTz('UTC', iso), '上次 IB 同步 2026-08-13',
+  assert.equal(noteTextUnderTz('UTC', iso), '上次「IB同步」（2026-08-13）',
     '★UTC 時區顯示 08-13——兩個時區給出不同的日，才證明它真的看當地時間');
 });
 
