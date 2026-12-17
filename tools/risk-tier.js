@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// 合併前風險分級（規矩 D4）：依這支PR動到的檔案，照專案設定的風險表先算高／中／低，並印出這一級在複審與掃描分級表上的那一列。
+// 合併前風險分級（規矩 D4）：依這支PR動到的檔案，照專案設定的風險表先算高／中／低，並印出這一級在複審分級表上的那一列；
+// 另照掃描表判這一支掃不掃（G1；擁有者 2026-12-17「用 Codex 寬版」）——掃描表跟風險表是兩張表，掃不掃不再看風險級別。
 //
-// 為什麼：審多深、掃不掃照風險級別查表（F2、G1），級別要是每次由送審的人自己估，就回到原專案 PFW #655 那樣各輪各估各的。
+// 為什麼：審多深照風險級別查表（F2），級別要是每次由送審的人自己估，就回到原專案 PFW #655 那樣各輪各估各的。
 // 先由機器依檔案算，實作者只能往重調、複審者第 1 輪核實、裁示者往上往下都可以改（D4）。
 //
 // 跟合併後的驗收分級（tools/acceptance-tier.js）是兩張不同的表、方向也不同：同一個檔對驗收可能最輕、對風險卻是高（例如工具）。
@@ -10,7 +11,7 @@
 // 守不到的：內容碰不碰到升級條件（要讀內容才知道，這支只印出條件提醒）；有沒有照印出來的級別送審；
 // 「只升不降」：它只看這支當下動到的檔、不記前幾輪算過的級別，拿掉一個高風險的檔就會印出比較輕的級別。
 // 退出碼：0＝算出來了／2＝算不出來（風險表沒填好、平台問不到、沒有路徑）。⚠️ 不是閘。
-// 指令列在輸出後面印 D4（級別怎麼定）、F2（審多深）、G1（掃不掃）、F12（快速通道）的原文：送審前要用的就是這幾條。只多印，不改退出碼。
+// 指令列在輸出後面印 D4（級別怎麼定）、F2（審多深）、G1（掃不掃，照掃描表）、F12（快速通道）的原文：送審前要用的就是這幾條。只多印，不改退出碼。
 //
 // 也判這一支能不能走「快速通道（AI）」（F12；擁有者 2026-10-13 裁）：每個路徑都要在專案設定 fastLane.ai 的清單上——
 // files 上的整檔改什麼都收、commentOnly 上的只改註解才收、never 上的一律不收；有一個路徑不收，整支就不走。
@@ -26,7 +27,7 @@
 const { ask, PlatformError } = require('./platform.js');
 const { read: readSettings } = require('./settings-data.js');
 const { changedPaths } = require('./acceptance-tier.js');
-const { RISK_TIERS } = require('./build-settings.js');
+const { RISK_TIERS, SCAN_CHOICES } = require('./build-settings.js');
 const { ruleFooter } = require('./build-rules.js');
 const { spawnSync } = require('node:child_process');
 const { gitEnv } = require('./git-env.js');
@@ -68,6 +69,41 @@ function classifyRisk(paths, table) {
   });
   const level = RISK_TIERS.find((t) => hits.some((h) => h.tier === t)) || null;
   return { level, hits, unknown: hits.filter((h) => !h.known).map((h) => h.path) };
+}
+
+/**
+ * 讀掃描表（G1）：null＝專案沒登記（整段沒有，或有一筆是「未設定」）；{ broken: 一句原因 }＝形狀不對；否則 { families }。
+ * 沒登記與壞表都照「判不出＝掃」處理（呼叫的那一邊印出來），不濾掉壞的那一筆：濾掉一筆＝那些路徑靜靜落到別列。
+ */
+function scanTableOf(settings) {
+  const t = (settings || {}).scanPaths;
+  if (t === undefined) return null;
+  if (!t || typeof t !== 'object' || !Array.isArray(t.families) || !t.families.length) return { broken: 'scanPaths.families 要是不空的陣列' };
+  const unset = t.families.filter((f) => f && (f.pattern === UNSET || f.scan === UNSET)).length;
+  if (unset === t.families.length) return null;
+  // 混著「未設定」跟填好的列＝壞表（#167 掃描第 5 條：原本有一筆未設定就當沒登記，蓋掉同一張表裡別筆寫壞的原因）
+  if (unset) return { broken: `有 ${unset} 筆還是「未設定」、其餘填了` };
+  const families = [];
+  for (const f of t.families) {
+    if (!f || typeof f.pattern !== 'string' || !f.pattern.startsWith('^')) return { broken: `有一筆樣式沒以 ^ 開頭（${JSON.stringify(f && f.pattern)}）` };
+    if (!SCAN_CHOICES.includes(f.scan)) return { broken: `「${f.pattern}」標成「${f.scan}」，只准 ${SCAN_CHOICES.join('／')}` };
+    let re;
+    try { re = new RegExp(f.pattern, 'u'); } catch { return { broken: `「${f.pattern}」不是合法正規式` }; }
+    families.push({ re, scan: f.scan === '掃' });
+  }
+  return { families };
+}
+
+/**
+ * 純判斷層：一個路徑對上的列裡有一列是「掃」就掃（不看順序，跟風險表取最重同一個理由），一列都沒對上也算要掃（G1：沒列到的算要掃）；
+ * 整支有一個路徑要掃就掃。
+ */
+function classifyScan(paths, table) {
+  const hits = paths.map((p) => {
+    const rows = table.families.filter((f) => f.re.test(p));
+    return { path: p, scan: !rows.length || rows.some((f) => f.scan), known: rows.length > 0 };
+  });
+  return { scan: hits.some((h) => h.scan), hits, unknown: hits.filter((h) => !h.known).map((h) => h.path) };
 }
 
 /**
@@ -220,8 +256,22 @@ function run(changeId, { settings = readSettings(), platform = { ask }, git = gi
   }
   if (r.unknown.length) lines.push(`  ⚠️ 沒列在風險表上的路徑，一律算高（D4：判不出＝高）：${r.unknown.join('、')}——改表的人要核對它們該屬哪一級。`);
   const row = (settings.reviewTiers || {})[r.level];
-  if (row) lines.push(`  照複審與掃描分級表（${r.level}）：全審 ${row.full}；只核差異 ${row.diffOnly}；通過後照 F6 回頭改的那一輪 ${row.afterPassFix}；掃描 ${row.scan}`);
-  else lines.push(`  ⚠️ 複審與掃描分級表沒有「${r.level}」那一列：全審幾輪、掃不掃查不到。`);
+  if (row) lines.push(`  照複審分級表（${r.level}）：全審 ${row.full}；只核差異 ${row.diffOnly}；通過後照 F6 回頭改的那一輪（含掃描後的修改） ${row.afterPassFix}`);
+  else lines.push(`  ⚠️ 複審分級表沒有「${r.level}」那一列：全審幾輪查不到。`);
+  const few = (list) => `${list.slice(0, 5).join('、')}${list.length > 5 ? `等 ${list.length} 個` : ''}`;
+  const scanTable = scanTableOf(settings);
+  let scan = true;
+  if (!scanTable) lines.push('  掃描：掃——專案設定沒登記掃描表（scanPaths），判不出＝掃（G1）。');
+  else if (scanTable.broken) lines.push(`  ⚠️ 掃描：掃——專案設定的掃描表壞了（${scanTable.broken}），判不出＝掃（G1）。`);
+  else {
+    const s = classifyScan(paths, scanTable);
+    scan = s.scan;
+    const known = s.hits.filter((h) => h.scan && h.known).map((h) => h.path);
+    lines.push(scan
+      ? `  掃描：掃（照掃描表${known.length ? `；對上要掃那幾列的：${few(known)}` : ''}）——複審者首次「通過」後、轉正式前起一次（G1）。`
+      : '  掃描：不掃（照掃描表，每個路徑都只對上「不掃」那幾列）；依 D4 往重調、或內容碰到升級條件的仍要掃：PR說明的「風險級別」寫「碰到升級條件」，或送掃描時帶 --tier（G1）。');
+    if (s.unknown.length) lines.push(`  ⚠️ 沒列在掃描表上的路徑算要掃（G1）：${few(s.unknown)}——改表的人要核對它們該不該掃。`);
+  }
   const laneTable = fastLaneTableOf(settings);
   let baseTip = null;
   if (laneTable && !laneTable.broken && paths.some((p) => laneTable.commentOnly.some((re) => re.test(p)))) {
@@ -243,7 +293,7 @@ function run(changeId, { settings = readSettings(), platform = { ask }, git = gi
   lines.push(table.raise.length
     ? `  內容碰到任一條升級條件，整支就算高（${table.raise.join('；')}）；實作者只能往重調，往下只有裁示者能改；每次送審重算、只升不降，這支工具不記前幾輪的級別（D4）。`
     : '  ⚠️ 專案設定沒填升級條件：內容要不要往重調，只能靠實作者與複審者自己判斷（D4）。');
-  return { code: 0, lines, result: { ...r, head: got.headSha, fastLaneAI: lane.ok } };   // head：算的是哪一個版本（送審產生器拿去跟受審版本對）；fastLaneAI：能不能走快速通道（AI）
+  return { code: 0, lines, result: { ...r, head: got.headSha, fastLaneAI: lane.ok, scan } };   // head：算的是哪一個版本（送審產生器拿去跟受審版本對）；fastLaneAI：能不能走快速通道（AI）；scan：照掃描表掃不掃
 }
 
 if (require.main === module) {
@@ -253,4 +303,4 @@ if (require.main === module) {
   process.exit(result.code);
 }
 
-module.exports = { run, riskTableOf, classifyRisk, fastLaneTableOf, fastLaneAI, commentOnlyFile, changedLinesOf, wholeLineComment, gitIn, RULES_SHOWN };
+module.exports = { run, riskTableOf, classifyRisk, scanTableOf, classifyScan, fastLaneTableOf, fastLaneAI, commentOnlyFile, changedLinesOf, wholeLineComment, gitIn, RULES_SHOWN };

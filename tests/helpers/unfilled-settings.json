@@ -354,21 +354,27 @@
   "高": {
    "full": "每一輪",
    "diffOnly": "不適用",
-   "afterPassFix": "全審",
-   "scan": "掃"
+   "afterPassFix": "只核差異"
   },
   "中": {
    "full": "第 1〜7 輪",
    "diffOnly": "第 8 輪起",
-   "afterPassFix": "只核差異",
-   "scan": "掃"
+   "afterPassFix": "只核差異"
   },
   "低": {
    "full": "第 1〜3 輪",
    "diffOnly": "第 4 輪起",
-   "afterPassFix": "只核差異",
-   "scan": "不掃"
+   "afterPassFix": "只核差異"
   }
+ },
+ "scanPaths": {
+  "families": [
+   {
+    "pattern": "未設定",
+    "scan": "未設定",
+    "why": "未設定"
+   }
+  ]
  },
  "fastLane": {
   "ai": {
@@ -635,7 +641,7 @@
    "verified": ""
   },
   {
-   "name": "風險分級工具（合併前依檔案算風險級別、印出複審與掃描分級表那一列，只算不擋）",
+   "name": "風險分級工具（合併前依檔案算風險級別、印出複審分級表那一列、照掃描表判掃不掃，只算不擋）",
    "rules": "D4",
    "state": "已安裝未啟用",
    "verified": ""
