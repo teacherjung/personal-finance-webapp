@@ -38,6 +38,17 @@ test('投資視覺｜紀律檢查鎖住上限、斷頭距離、零上限與文�
   assert.equal(disciplineSection(rows, {}, 80, 0, 1, caps, 0, 0, formatters), '');
 });
 
+test('投資視覺｜斷頭距離的評語跟括號裡的 −57% 對得上：未滿 57% 不可說有餘裕，四捨五入印成 57% 也一樣', () => {
+  const caps = { equity: 90, stock: 5, china: 15, country: 15, lev: 5, maint: 25 };
+  const block = (/** @type {number} */ loan) => disciplineSection([{ symbol: 'CSPX', layer: 'core', valueTwd: 100 }], {}, 100, 100, 1.5, caps, 100, loan, formatters);
+  assert.match(block(38), /49%<\/b>[\s\S]*偏緊：撐不過 2008 級回檔/);
+  assert.match(block(33), /56%<\/b>[\s\S]*還有一段距離，但撐不過 2008 級回檔（−57%）/);
+  assert.doesNotMatch(block(33), /尚有餘裕/);
+  assert.match(block(32.7), /56%<\/b>[\s\S]*還有一段距離/);   // 56.4%
+  assert.match(block(32.4), /57%<\/b>[\s\S]*還有一段距離，但撐不過/, '真的跌 57% 時已經碰到強平線');   // 56.8%
+  assert.match(block(32), /尚有餘裕（2008 級回檔 −57%）/);   // 57.3%
+});
+
 test('投資視覺｜同一個股拆成多列時只顯示一列合計曝險，與凍結判斷一致', () => {
   const html = disciplineSection([
     { symbol: 'AAPL', layer: 'stock', valueTwd: 3 },

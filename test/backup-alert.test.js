@@ -25,7 +25,10 @@ test(`連續 ${ESCALATE_AT} 次以上＝danger 級：標題帶次數、內文給
   const v = backupAlertView({ created: false, failStreak: 5, error: 'x' });
   assert.equal(v.level, 'danger');
   assert.match(v.title, /連續 5 次/);
-  assert.match(v.body, /硬碟空間|複製一份/, '強警告要給做得到的下一步，不是只喊狼來了');
+  assert.match(v.body, /最近幾次的自動備份都失敗了/, '失敗次數是連續幾次、不是幾天，不可說已經多久沒有備份');
+  assert.match(v.body, /硬碟空間/, '強警告要給做得到的下一步，不是只喊狼來了');
+  assert.match(v.body, /到「設定」的「資料備份」按「匯出備份 \(JSON\)」/);
+  assert.doesNotMatch(v.body, /data 資料夾/, '資料庫可以用 STORE_FILE 放在別處，叫人複製 data 資料夾可能什麼都沒備到');
   // 邊界：剛好到門檻就升級
   assert.equal(backupAlertView({ failStreak: ESCALATE_AT }).level, 'danger');
   assert.equal(backupAlertView({ failStreak: ESCALATE_AT - 1 }).level, 'warn');

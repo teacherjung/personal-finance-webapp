@@ -756,7 +756,7 @@ function openBankUpload() {
   });
 }
 
-const ACTION_LABEL = { update: '更新餘額', create: '新建帳戶', 'skip-stale': '跳過（帳單同期或較舊）', unsupported: '跳過（不支援幣別）', blocked: '無法更新（讀不到參考日）', 'mature-zero': '定存已到期 → 餘額歸零', ambiguous: '不動（認不出是哪一個帳戶：同末碼有多個、或登記的遮罩帳號與帳單印的完整帳號對不起來——請到資產頁把帳號補完整再匯）' };
+const ACTION_LABEL = { update: '更新餘額', create: '新建帳戶', 'skip-stale': '跳過（帳單同期或較舊）', unsupported: '跳過（不支援幣別）', blocked: '無法更新（讀不到參考日）', 'mature-zero': '定存已到期 → 餘額歸零', ambiguous: '不動（認不出是哪一個帳戶：同末碼有多個、或登記的遮罩帳號與帳單印的完整帳號對不起來——請到「銀行帳戶」頁把帳號補完整再匯；已經補完整還是這樣，就在那一頁直接改餘額）' };
 /** @param {any} r 預覽結果 @param {string} b64 @param {string} pw */
 function showBankPreview(r, b64, pw, onPage = () => true) {
   const rows = r.rows || [];
@@ -781,7 +781,7 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
       <td class="num muted">${x.oldBalance == null ? '—' : money(x.oldBalance)}</td>
       <td>${esc(ACTION_LABEL[x.action] || x.action)}</td>
     </tr>`).join('') || '<tr><td colspan="5" class="empty">帳單裡沒有可更新的帳戶。</td></tr>'}</tbody></table></div>
-    <p class="muted" style="margin:8px 0 18px;font-size:12px">將更新 ${willUpdate} 個、新建 ${willCreate} 個帳戶（反映在「資產配置」）。</p>
+    <p class="muted" style="margin:8px 0 18px;font-size:12px">將更新 ${willUpdate} 個、新建 ${willCreate} 個帳戶（在「銀行帳戶」頁看得到）。</p>
 
     <div class="section-title">交易明細</div>
     <p class="bank-preview-flow-counts"><span class="pos">收入 <b>${c.income || 0}</b> 筆</span>・<span class="neg">支出 <b>${c.expense || 0}</b> 筆</span>・<span class="bank-preview-transfer-count">內轉 <b>${c.transfer || 0}</b> 筆</span></p>
@@ -878,7 +878,7 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
 }
 
 // ---- 銀行對帳單匯入紀錄（比照信用卡帳單的「匯入紀錄」）：列出每次上傳匯入的批次，可整批刪除後重新上傳。----
-// 刪除移除該批「現金流交易」＋（金融卡帳單）連帶記到卡片的刷卡消費明細、不動帳戶餘額（餘額是當前快照；重新上傳同帳單會依現值參考日重設）。
+// 刪除移除該批「現金流交易」＋（金融卡帳單）連帶記到卡片的刷卡消費明細、不動帳戶餘額（餘額是當前快照；重新上傳時，現值參考日比帳戶的 balanceAsOf 新才會更新，同一份帳單不會重設）。
 function pruneBankBatchResults() {
   for (const [id, result] of bankBatchResults) {
     if (!result.mainPending && !result.batchPending && !bankBatchDeletes.has(id)) bankBatchResults.delete(id);
@@ -1050,7 +1050,7 @@ async function openBankBatchManager(button) {
         <ul class="muted batch-help" style="font-size:12.5px;margin:0 0 12px 18px;line-height:1.9;padding:0">
           <li>每一列代表<b class="hl">「一次對帳單上傳」</b>匯入的現金流交易。</li>
           <li>分箱判斷不對、或想換一份帳單重來，可整批<b class="hl">「刪除」</b>後重新上傳。</li>
-          <li>刪除會移除這批<b class="hl">「收支交易」</b>，金融卡帳單那一批也會一起拿掉<b class="hl">連帶記到卡片的刷卡消費明細</b>（筆數格括號裡那個數字）；<b class="hl">帳戶餘額不動</b>（重新上傳同一份帳單會自動重設）。</li>
+          <li>刪除會移除這批<b class="hl">「收支交易」</b>，金融卡帳單那一批也會一起拿掉<b class="hl">連帶記到卡片的刷卡消費明細</b>（筆數格括號裡那個數字）；<b class="hl">帳戶餘額不動</b>（重新上傳時，帳單日期比帳戶餘額的日期新，才會更新餘額）。</li>
         </ul>
         <div class="hint" data-bank-batch-notice role="alert" hidden></div>
         <div data-bank-batch-content></div>

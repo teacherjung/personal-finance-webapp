@@ -22,7 +22,7 @@ export const MONTHLY_REVIEW_INFO = Object.freeze({
   },
   cashback: {
     title: '回饋是什麼？為什麼不算進消費？',
-    html: '<p>用信用卡點數折抵帳單的那幾筆，帳單上印成負數，看起來很像退款——但它不是「把某一筆消費的錢退還給你」，而是<b>拿點數去折掉帳單金額</b>。</p><p>所以它不會回頭抵減任何一個月的花費（那會讓那個月看起來變便宜，其實你當初真的花了那些錢），而是單獨列在這裡讓你知道<b>這段期間總共折抵了多少</b>。</p><p>另外，它確實會讓你之後要繳的卡費變少，所以「緊急預備金可以撐幾個月」那個提醒仍然把它算進去。</p>',
+    html: '<p>用信用卡點數折抵帳單的那幾筆，帳單上印成負數，看起來很像退款——但它不是「把某一筆消費的錢退還給你」，而是<b>拿點數去折掉帳單金額</b>。</p><p>所以它不會回頭抵減任何一個月的花費（那會讓那個月看起來變便宜，其實你當初真的花了那些錢），而是單獨列在這裡讓你知道<b>目前記錄裡總共折抵了多少</b>（不分月份）。</p><p>另外，它確實會讓你之後要繳的卡費變少，所以「緊急預備金可以撐幾個月」那個提醒仍然把它算進去。</p>',
   },
   incomplete: {
     title: '這個月花很少？',
@@ -106,7 +106,7 @@ export function monthlyReviewCardHtml(review, fmt) {
     </div>
     <div class="mr-cashflow">
       <div class="mr-section-head"><h3>現金流</h3>${cf.overdraft ? '<button type="button" class="info-link" data-mr-info="overdraft">透支是什麼？</button>' : '<button type="button" class="info-link" data-mr-info="lens">和消費有何不同？</button>'}</div>
-      <div class="mr-cf-values"><div><span>收入</span><b>${fmt.money(cf.income)}</b></div><div><span>支出</span><b>${fmt.money(cf.expense)}</b></div><div><span>淨額</span><b class="${net < 0 ? 'neg' : 'pos'}">${net >= 0 ? '+' : ''}${fmt.money(net)}</b></div>${cf.overdraft ? `<div class="mr-overdraft"><span>本月透支</span><b class="neg">${fmt.money(-Number(cf.overdraftAmount || 0))}</b></div>` : ''}</div>
+      <div class="mr-cf-values"><div><span>收入</span><b>${fmt.money(cf.income)}</b></div><div><span>支出</span><b>${fmt.money(cf.expense)}</b></div><div><span>淨額</span><b class="${net < 0 ? 'neg' : 'pos'}">${net >= 0 ? '+' : ''}${fmt.money(net)}</b></div>${cf.overdraft ? `<div class="mr-overdraft"><span>當月透支</span><b class="neg">${fmt.money(-Number(cf.overdraftAmount || 0))}</b></div>` : ''}</div>
     </div>
     ${Number(unmatched.count || 0) > 0 ? `<div class="mr-refund-note">另有 ${Number(unmatched.count)} 筆退款（共 ${fmt.money(unmatched.total)}）找不到對應消費、未計入。 <button type="button" class="info-link" data-mr-info="refund">查看與說明</button></div>` : ''}
     ${Number(cashback.count || 0) > 0 ? `<div class="mr-refund-note">另有 ${Number(cashback.count)} 筆回饋（共 ${fmt.money(cashback.total)}）是點數折抵帳單、不列入消費。 <button type="button" class="info-link" data-mr-info="cashback">查看與說明</button></div>` : ''}

@@ -311,7 +311,11 @@ test('仲裁者服務錯｜Fable ai_unavailable＝照實丟（可重試的故障
     (/** @type {any} */ e) => e.code === 'ai_unavailable');
   await assert.rejects(
     () => aiBankRoute('QUFBQQ==', undefined, db, { engineFactory: () => engineOf({ [S]: a, [O]: b, [F]: badAnswer }), extract: extractA }),
-    (/** @type {any} */ e) => e.code === 'ai_disagree');
+    (/** @type {any} */ e) => e.code === 'ai_disagree' && /各自讀出了不同的內容（不一致的欄位：/.test(e.message));
+  // 只有一份讀得出來、沒有第二份可比：列不出欄位，也不可說「各自讀出了不同的內容」
+  await assert.rejects(
+    () => aiBankRoute('QUFBQQ==', undefined, db, { engineFactory: () => engineOf({ [S]: badAnswer, [O]: b, [F]: badAnswer }), extract: extractA }),
+    (/** @type {any} */ e) => e.code === 'ai_disagree' && /沒能讀出一致的內容/.test(e.message) && !/不同的內容|不一致的欄位/.test(e.message));
 });
 
 test('一讀掛掉｜另一讀有效＝沒有兩份互證→仍走仲裁：Fable 一致＝採用；兩讀都掛＝服務錯優先照實丟', async () => {
@@ -569,6 +573,8 @@ test('徽章｜dualRead=agree/arbitrated 各有一句、無 dualRead 不畫；�
   const base = { engine: 'ai', aiModel: O };
   assert.match(aiPreviewBadgeHtml({ ...base, dualRead: 'agree' }), /雙讀一致/);
   assert.match(aiPreviewBadgeHtml({ ...base, dualRead: 'arbitrated' }), /前兩讀不一致/);
+  for (const dualRead of ['arbitrated', 'attested']) assert.match(aiPreviewBadgeHtml({ ...base, dualRead }), /照上面兩張表核對/, '徽章印在兩張表的下面');
+  assert.match(aiPreviewBadgeHtml({ ...base, dualRead: 'arbitrated', dualReadDiffs: ['現值參考日'] }), /請拿帳單<b>特別核對這幾處<\/b>（「現值參考日」寫在下面/, '列得出來的欄位不一定在那兩張表裡');
   assert.match(aiPreviewBadgeHtml({ ...base, dualRead: 'attested' }), /其中一讀沒讀出合法答案/, '★W3：一讀掛掉不得謊稱「前兩讀不一致」');
   const plain = aiPreviewBadgeHtml(base);
   assert.doesNotMatch(plain, /雙讀一致|三讀仲裁/, '單讀＝不畫雙讀句');

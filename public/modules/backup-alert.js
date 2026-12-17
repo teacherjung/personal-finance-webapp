@@ -23,8 +23,8 @@ export function backupAlertView(status) {
   const danger = streak >= ESCALATE_AT;
   const title = danger ? `自動備份已經連續 ${streak} 次失敗` : '今天的自動備份沒有成功';
   const body = danger
-    // 強度提高：講清楚「已經多久沒有新備份」的後果，並給明確下一步
-    ? '這代表你的資料已經有一段時間沒有新的每日備份了。請檢查電腦硬碟空間是否足夠，或把 data 資料夾整個複製一份到別的地方，然後重開 app 再看這行字會不會消失。'
+    // 強度提高：講清楚連續失敗是什麼意思，並給明確下一步
+    ? '這代表最近幾次的自動備份都失敗了。請檢查電腦硬碟空間是否足夠，並到「設定」的「資料備份」按「匯出備份 (JSON)」另存一份，然後重開 app 再看這行字會不會消失。'
     : '資料本身沒有問題、可以照常使用；只是今天這一份備份沒有建立起來。重開 app 會再試一次。';
   const why = String(status?.error || '').slice(0, 300);
   return { show: true, level: danger ? 'danger' : 'warn', title, body, why };

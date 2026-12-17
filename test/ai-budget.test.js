@@ -89,7 +89,7 @@ test('take｜單張上限：到頂那發 throw ai_budget_exceeded、訊息含上
   await b.take(); await b.take();
   assert.equal(b.used(), 2);
   await assert.rejects(b.take(), (/** @type {any} */ e) =>
-    e.code === 'ai_budget_exceeded' && e.status === 400 && /單張上限/.test(e.message) && /2 發/.test(e.message) && /設定頁/.test(e.message),
+    e.code === 'ai_budget_exceeded' && e.status === 400 && /單張上限/.test(e.message) && /2 發/.test(e.message) && /設定頁/.test(e.message) && /銀行對帳單可以先到「銀行收支」按「記一筆」，信用卡帳單這份先不匯入就好/.test(e.message),
     '★白話＋含數字＋含下一步');
   assert.equal(m.box.settings.aiUsage.n, 2, '★被擋那發計數值不變＝沒佔每日名額（單張先擋）');
   assert.equal(b.used(), 2, '被擋不計入單張');

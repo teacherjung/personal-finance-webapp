@@ -95,9 +95,24 @@ test('G3｜文案：在 HOSTED 下為假的句子一句都不准出現；不得�
     '★要明講預設會直接送出去（使用者有權知道他的帳單什麼時候會離開這台機器）');
   for (const [key, info] of Object.entries(AI_KEY_INFO)) {
     if (!/送到|送出|送去/u.test(info.html)) continue;
-    assert.match(info.html, /送給 AI 之前先問我一次|上面那個開關/u,
+    assert.match(info.html, /送給 AI 之前先問我一次/u,
       `★「${key}」講到帳單會送出去，就要順帶指出「怎麼改成每次先問」——`
       + '只講預設不給出路，等於告訴使用者這件事他管不著');
+  }
+});
+
+test('G3b｜「送出去的是」講整份文字、匯入後學版面會再送一次；雙讀與餘額驗算都點名銀行對帳單', () => {
+  assert.match(AI_KEY_INFO.ask.html, /整份帳單抽出來的文字/, '只列帳號與明細欄位＝少講了姓名、地址這些也在同一份文字裡');
+  assert.match(AI_KEY_INFO.ask.html, /姓名、地址也可能包括在內/);
+  assert.match(AI_KEY_INFO.ask.html, /匯入成功後，會再送一次同一份文字/);
+  assert.match(AI_KEY_INFO.where.html, /匯入成功後再送一次同一份文字/);
+  assert.match(AI_KEY_INFO.where.html, /學版面那一次不另外問/, '開著「先問我」時，學版面那一次也不會跳窗');
+  for (const text of [AI_KEY_CARD_NOTE, AI_KEY_INFO.cost.html]) assert.match(text, /銀行對帳單預設「雙讀」/, '信用卡帳單不走雙讀');
+  assert.match(AI_KEY_INFO.dual.html, /只有銀行對帳單會雙讀/);
+  assert.match(AI_KEY_INFO.budget.html, /銀行對帳單開著雙讀/);
+  assert.match(AI_KEY_INFO.skip.html, /銀行對帳單驗餘額[\s\S]*信用卡帳單驗總額/, '信用卡帳單沒有餘額可驗');
+  for (const [key, info] of Object.entries(AI_KEY_INFO)) {
+    assert.doesNotMatch(info.html, /[上下]面(的|那個)(「送給|開關|欄位)/, `「${key}」是跳出來的窗，指路要點名卡片，不可說上面／下面`);
   }
 });
 

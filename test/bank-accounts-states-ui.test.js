@@ -40,7 +40,7 @@ function assertStateBehavior(source) {
   assert.match(errorHtml, /role="alert"/);
   assert.match(errorHtml, /data-icon="alert"/);
   assert.match(errorHtml, /id="retryBankAccounts"/);
-  assert.match(errorHtml, /這次只讀取失敗，沒有修改任何帳戶資料/);
+  assert.match(errorHtml, /該操作可能已經成功；請先重新載入確認/, '讀取失敗時分不出剛才的寫入成功了沒，不可保證「沒有改到」');
   assert.match(errorHtml, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.doesNotMatch(errorHtml, /<script>alert/);
 }

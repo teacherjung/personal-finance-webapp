@@ -237,6 +237,39 @@ test('逾時涵蓋 response body：headers 已到但串流不結束也要有限�
   assert.equal(cached.lastError.code, 'sec_timeout');
 });
 
+test('從來沒有成功過時，各種更新失敗的訊息都不可說「已保留上次成功資料」', async () => {
+  const body = (/** @type {BodyInit} */ content, headers = {}) => new Response(content, { headers: { 'Content-Type': 'application/json', ...headers } });
+  const broken = () => new ReadableStream({ start(controller) { controller.error(new Error('synthetic broken stream')); } });
+  /** @type {[string, RegExp, () => Promise<any>, object?][]} */
+  const cases = [
+    ['sec_invalid_json', /格式無法解析/, async () => body('{bad json')],
+    ['sec_network_error', /連線失敗/, async () => { throw new TypeError('synthetic network'); }],
+    ['sec_network_error', /連線中斷/, async () => body(broken())],
+    ['sec_timeout', /請求逾時/, async () => { throw Object.assign(new Error('synthetic'), { name: 'AbortError' }); }],
+    ['sec_response_too_large', /回應過大/, async () => body('x'.repeat(200)), { maxResponseBytes: 100 }],
+    ['sec_response_too_large', /回應過大/, async () => body('{}', { 'content-length': '200' }), { maxResponseBytes: 100 }],
+    ['sec_response_too_large', /回應過大/, async () => ({ ok: true, status: 200, headers: new Headers(), body: null, text: async () => 'x'.repeat(200) }), { maxResponseBytes: 100 }],
+  ];
+  for (const [code, says, fetchImpl, options] of cases) {
+    await saveDb(emptyDb());
+    setStockFundamentalsOptionsForTest({ userAgent: SEC_USER_AGENT, logger: silentLogger, minIntervalMs: 0, sleep: async () => {}, fetchImpl, ...options });
+    const response = await request('/api/stock-fundamentals/CAL/refresh', { method: 'POST' });
+    const { error } = await response.json();
+    const missing = await (await request('/api/stock-fundamentals/CAL')).json();
+    assert.equal(missing.data, null, '前提：真的沒有舊資料');
+    assert.equal(missing.lastError.code, code);
+    for (const message of [error, missing.lastError.message]) {
+      assert.match(message, says);
+      assert.doesNotMatch(message, /已保留/, message);
+    }
+  }
+  // 總時限、排隊與契約不完整那幾條要另外排時序才走得到，這裡直接讀原始碼的訊息字面
+  const source = await readFile(new URL('../lib/services/stock-fundamentals.js', import.meta.url), 'utf8');
+  const literals = [...source.matchAll(/secError\(\s*(['`])(.*?)\1/g)].map(m => m[2]);
+  assert.equal(literals.length, source.split('secError(').length - 1 - 1 - (source.match(/secError\(\)/g) || []).length, '每一個 secError 呼叫的訊息都要讀得到（扣掉函式宣告與註解）');
+  for (const text of literals) assert.doesNotMatch(text, /已保留/, text);
+});
+
 test('有限重試：5xx 可恢復；一般 4xx 不重試，無快取時回錯但 GET 可看到 missing 狀態', async () => {
   let clock = Date.parse('2026-07-28T03:00:00.000Z');
   let tickerAttempts = 0;

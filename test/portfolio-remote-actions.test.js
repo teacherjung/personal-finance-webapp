@@ -54,7 +54,7 @@ test('投資遠端操作｜更新報價依序寫匯率、持股、願望清單�
   assert.deepEqual(calls[1].options.body, { usdTwd: 32.124, fxTwd: { GBP: 41 } });
   assert.deepEqual(calls[2].options.body, { price: 201.13 });
   assert.deepEqual(calls[3].options.body, { lastPrice: 300, lastAt: '2026-07-22' });
-  assert.deepEqual(state.notices, [{ message: '已更新 1 檔報價與匯率', error: false }]);
+  assert.deepEqual(state.notices, [{ message: '已更新 1 檔報價，部分匯率沒有抓到（英鎊、日圓）', error: false }]);
   assert.equal(state.getRenders(), 1);
 });
 
@@ -65,7 +65,7 @@ test('投資遠端操作｜更新報價期間切頁仍完成寫入，但不把�
     api: async (path) => {
       if (path.startsWith('/quotes?')) {
         routeSeq = 2;
-        return { 'TWD=X': { price: 32 } };
+        return { 'TWD=X': { price: 32 }, 'GBPTWD=X': { price: 41 }, 'JPYTWD=X': { price: 0.21 } };
       }
       return {};
     }
@@ -75,6 +75,19 @@ test('投資遠端操作｜更新報價期間切頁仍完成寫入，但不把�
 
   assert.equal(state.getRenders(), 0);
   assert.deepEqual(state.notices, [{ message: '已更新 0 檔報價與匯率', error: false }]);
+});
+
+test('投資遠端操作｜三個匯率都沒抓到時，成功訊息要說匯率沒有抓到，也不寫匯率', async () => {
+  /** @type {string[]} */
+  const paths = [];
+  const state = setup({ api: async (path) => {
+    paths.push(path);
+    return path.startsWith('/quotes?') ? { AAPL: { price: 200, currency: 'USD' } } : {};
+  } });
+  await state.actions.refreshQuotes({ disabled: false, textContent: '', innerHTML: '' },
+    [{ id: 'h1', quoteSymbol: 'AAPL', currency: 'USD' }], [], {});
+  assert.ok(!paths.includes('/settings'));
+  assert.deepEqual(state.notices, [{ message: '已更新 1 檔報價，匯率沒有抓到', error: false }]);
 });
 
 test('投資遠端操作｜更新報價失敗會復原按鈕並顯示錯誤，不重畫', async () => {

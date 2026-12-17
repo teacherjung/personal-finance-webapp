@@ -7,9 +7,9 @@ import { CHART } from './theme.js';
 /** @typedef {{escapeHtml:(value:any)=>string, formatMoney:(value:number)=>string}} OverviewFormatters */
 
 export const XIRR_INFO_HTML = `
-  <p><b>XIRR（資金加權年化報酬）</b>：把每一筆投入與拿回的錢、連同發生的時間點一起解出的年化報酬率——「你的錢實際上長多快」。與只看漲跌幅的報酬率不同，它會反映你進出場時點的效果：同樣的市場，早投入多投入的人 XIRR 較高。</p>
-  <p><b>資料來源</b>：每月「記錄本月快照」的投入增量＝流出；IB 賣出的已實現損益逐筆按成交日計入（支援的外幣賣出缺 IBKR 匯率時以設定或預設匯率估算，不支援的幣別不計入；美元匯率本身是預設值時，進了現金流的賣出也算估算）；今日市值＝期末流入。口徑為台幣。</p>
-  <p class="muted">限制：不含股息與利息（結果略為低估）；台股手動賣出的已實現損益未納入；快照為月頻、時點以月底近似；IB 交易紀錄僅涵蓋同步期間。外幣賣出缺 IBKR 匯率時以設定或預設匯率估算（標示「含匯率估算」）。歷史未滿 1 年時，年化會放大短期波動，僅供參考。</p>`;
+  <p><b>XIRR（資金加權年化報酬）</b>：把投入與拿回的錢、連同時間點一起算出的年化報酬率（這裡的投入是用每月快照估算，不是逐筆）——「你的錢實際上長多快」。與只看漲跌幅的報酬率不同，它會反映你進出場時點的效果：同樣的市場，早投入多投入的人 XIRR 較高。</p>
+  <p><b>資料來源</b>：每月快照的投入增量＝流出；IB 賣出的已實現損益逐筆按成交日計入（支援的外幣賣出缺 IBKR 匯率時以設定或預設匯率估算，不支援的幣別不計入；美元匯率本身是預設值時，進了現金流的賣出也算估算）；今日市值＝期末流入。口徑為台幣。</p>
+  <p class="muted">限制：不含股息、利息收入（會讓結果偏低）與融資利息（會讓結果偏高）；台股手動賣出的已實現損益未納入；快照為月頻、時點以月底近似；IB 交易紀錄僅涵蓋同步期間。外幣賣出缺 IBKR 匯率時以設定或預設匯率估算（標示「含匯率估算」）。歷史未滿 1 年時，年化會放大短期波動，僅供參考。</p>`;
 
 /** @param {string} viewCurrency */
 export function portfolioHeaderHtml(viewCurrency) {
@@ -97,9 +97,9 @@ export function xirrSectionHtml(xirr, formatters) {
     ? `年化報酬（XIRR）<b class="${rate >= 0 ? 'pos' : 'neg'}">${rate >= 0 ? '+' : ''}${rate.toFixed(1)}%</b>${years < 1 ? ' <span class="muted small">未滿 1 年僅供參考</span>' : ''}${xirr.estimated ? ' <span class="muted small">含匯率估算</span>' : ''}`
     : `<span class="muted small">XIRR：${esc(xirr?.why || '')}</span>`;
   return `<div class="chart-card" style="margin-bottom:16px">
-    <h3><button type="button" class="info-link" id="xirrInfo">投入 vs 市值</button> <span class="stat-sub" style="font-weight:400;margin:0">（每月快照，按左下「記錄本月快照」累積）</span>
+    <h3><button type="button" class="info-link" id="xirrInfo">投入 vs 市值</button> <span class="stat-sub" style="font-weight:400;margin:0">（每月快照：開 App 時自動記錄，也可按左下「記錄本月快照」）</span>
       <span style="float:right;font-size:13px">${summary}</span></h3>
     <div class="chart-box" style="height:240px"><canvas id="investChart"></canvas></div>
-    <p class="muted small" style="margin-top:8px">兩線的差距＝未實現損益。市值線的波動是市場的事；投入線持續墊高，才是你能控制的事。年化報酬（XIRR）按你每筆投入的時間點計算，點標題看說明。</p>
+    <p class="muted small" style="margin-top:8px">兩線的差距＝未實現損益。市值線的波動是市場的事；投入線持續墊高，才是你能控制的事。年化報酬（XIRR）依每月投入金額的變化估算，點標題看說明。</p>
   </div>`;
 }

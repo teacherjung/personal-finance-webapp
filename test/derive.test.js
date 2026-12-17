@@ -211,7 +211,7 @@ test('丙｜buildSummary 帶 defaultFx；提醒 fx-default 是 info、講出預�
   const r = s.reminders.find(x => x.key === 'fx-default');
   assert.ok(r && r.level === 'info', `用預設匯率只提示、不警告（實際 ${JSON.stringify(r)}）`);
   assert.match(String(r?.title), /GBP 41/, '要講出用了什麼預設值');
-  assert.match(String(r?.detail), /更新報價/, '要告訴人怎麼抓即時匯率');
+  assert.match(String(r?.detail), /「投資組合」頁的「更新報價」/, '要告訴人怎麼抓即時匯率，頁名照側邊選單');
   assert.doesNotMatch(String(r?.title) + String(r?.detail), /未計入|不計入/, '預設匯率的部位是計入的，不可講成沒算');
   const live = buildSummary(/** @type {any} */ ({ ...base, settings: { usdTwd: 32, fxTwd: { GBP: 40 } } }));
   assert.equal(live.reminders.find(x => x.key === 'fx-default'), undefined);

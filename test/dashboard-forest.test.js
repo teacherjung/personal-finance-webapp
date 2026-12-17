@@ -7,7 +7,27 @@ import {
   dashboardMonthLabel,
   dashboardNetWorthChange,
   dashboardSnapshotSeries,
+  leverageNote,
+  tierZoneHtml,
 } from '../public/modules/dashboard-forest.js';
+import { US_RATIO } from '../public/modules/signal-tiers.js';
+
+test('總覽融資槓桿格：只有提醒標題說超過上限時才寫「超過上限」，距離太近的警告改報剩下的距離', () => {
+  const title = { over: 'IB 融資槓桿 1.50x（超過上限 1.3x，停借新錢）', under: 'IB 融資槓桿 1.89x（借款 1,000 元）' };
+  const key = 'ib-leverage';
+  assert.equal(leverageNote([{ key, title: title.over, level: 'warn' }], 45.2), '超過上限，停借新錢');
+  assert.equal(leverageNote([{ key, title: title.over, level: 'danger' }], 20), '超過上限，停借新錢');
+  assert.equal(leverageNote([{ key, title: title.under, level: 'danger' }], 37.4), '斷頭距離只剩約 37%');
+  assert.equal(leverageNote([{ key, title: title.under, level: 'info' }], 60.1), '斷頭距離約 60%');
+  assert.equal(leverageNote([], 80), '斷頭距離約 80%');
+});
+
+test('總覽跳檔說明：美股加碼講股債比，其他市場加碼講衛星部位', () => {
+  assert.equal(tierZoneHtml('us', 1), `<b>加碼區</b>——建議股債比 ${US_RATIO[1]}`);
+  for (const market of ['china', 'japan', 'korea', 'taiwan']) assert.match(tierZoneHtml(market, 1), /把衛星部位往這裡傾斜/, market);
+  assert.match(tierZoneHtml('us', 2), /重壓區/);
+  assert.match(tierZoneHtml('us', 0), /常態區/);
+});
 
 test('森林總覽月快照：同月取最新日期、排除壞月份與非數字，只留最近 12 月', () => {
   const rows = Array.from({ length: 13 }, (_, i) => {

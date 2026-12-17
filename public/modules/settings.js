@@ -91,7 +91,7 @@ export async function renderSettings(canCommit = () => true) {
     : '<p class="empty">尚無帳單記錄。匯入信用卡帳單後，這裡會列出每家店的顯示名與分類。</p>';
   settingsPresentation?.cleanup();
   view().innerHTML = `
-    <div class="page-head"><div><h1>設定</h1><p>依分頁分組——要調整哪個分頁的行為，到對應區塊找</p></div></div>
+    <div class="page-head"><div><h1>設定</h1><p>設定分成幾個區塊；信用卡費的店名與分類設定，放在「銀行收支」區塊</p></div></div>
 
     <h2 class="section-title" style="margin-top:4px">銀行收支</h2>
 
@@ -142,12 +142,13 @@ export async function renderSettings(canCommit = () => true) {
 
     <div class="card" style="margin-bottom:18px">
       <h3 style="margin-bottom:6px">店名規則（自己加規則）${ruleCount ? `<span class="store-rank">${ruleCount} 條</span>` : ''}</h3>
-      <p class="muted" style="font-size:12px;margin-bottom:6px">「編輯店名規則」可以做四件事：</p>
+      <p class="muted" style="font-size:12px;margin-bottom:6px">「編輯店名規則」可以做五件事：</p>
       <ol class="muted" style="font-size:12px;margin:0 0 8px;padding-left:20px">
         <li>把帳單同一店名的「不同寫法」合併</li>
         <li>把帳單「店名截斷的部分」併回來</li>
         <li>單純更改成喜歡的店名</li>
         <li>告訴系統某個連鎖店怎麼切出店名</li>
+        <li>讓某些停車消費維持原本的店名</li>
       </ol>
       <p style="font-size:12px;margin-bottom:14px;color:var(--neg)"><b>儲存後沒有「復原」可以按</b></p>
       <div><button class="btn-ghost" id="storeRulesBtn">${icon('edit', 16) || ''}編輯店名規則</button></div>
@@ -155,13 +156,13 @@ export async function renderSettings(canCommit = () => true) {
 
     <div class="card" style="margin-bottom:18px">
       <h3 style="margin-bottom:6px">帳務體檢 ${health.items.length ? `<span class="store-rank">${health.items.length} 件待確認</span>` : '<span class="muted" style="font-size:12px">✅ 目前乾淨</span>'}</h3>
-      <p class="muted" style="font-size:12px;margin-bottom:14px">系統主動檢查可疑的店名、身分鑰匙與分類問題（同店被拆成兩把鑰匙、分期分裂、未分類累積、名字殘留雜訊…），排成清單讓你一鍵處理或略過。每次開啟即時重算，按過略過的不再出現${health.dismissed ? `（已略過 ${health.dismissed} 件）` : ''}。</p>
+      <p class="muted" style="font-size:12px;margin-bottom:14px">系統主動檢查可疑的店名、身分鑰匙與分類問題（同店被拆成兩把鑰匙、分期分裂、未分類累積、名字殘留雜訊…），排成清單讓你處理、複製回報或略過。每次開啟即時重算，同一狀況略過後不再出現${health.dismissed ? `（已略過 ${health.dismissed} 件）` : ''}。</p>
       <div><button class="btn-ghost" id="healthBtn">${icon('refresh', 16) || ''}開始體檢</button></div>
     </div>
 
     <div class="card" style="margin-bottom:18px">
       <h3 style="margin-bottom:6px">帳單說明／分類學習</h3>
-      <p class="muted" style="font-size:12px;margin-bottom:14px">信用卡匯入時會自動清理店名、自動判斷分類；你改過的（店名或分類）系統會記住，下次匯入同一家店自動套用（優先於內建規則）。三欄＝店名的三層：<b>帳單原文</b>（銀行印的）→ <b>身分鑰匙</b>（辨識「同一家店」用，<b>只到品牌、不含分店</b>——所以各分店的消費會合併統計；所有加油站一律算「加油站」）→ <b>顯示名</b>（你看到的，含分店、可自訂）。<b>按列尾的編輯鈕可直接改這一列的顯示名與分類</b>——同原文的各月份記錄整批改；彈窗裡的「還原自動判斷」＝清除自訂、恢復系統判斷。共 ${storeRows.length} 家店，<b>點欄位標題可排序</b>（預設依顯示名）。</p>
+      <p class="muted" style="font-size:12px;margin-bottom:14px">信用卡匯入時會自動清理店名、自動判斷分類；你改過的（店名或分類）系統會記住，下次匯入同一家店自動套用（優先於內建規則）。三欄＝店名的三層：<b>帳單原文</b>（銀行印的）→ <b>身分鑰匙</b>（辨識「同一家店」用，<b>只到品牌、不含分店</b>——所以各分店的消費會合併統計；所有加油站一律算「加油站」）→ <b>顯示名</b>（你看到的，含分店、可自訂）。<b>按列尾的編輯鈕可直接改這一列的顯示名與分類</b>——同原文的各月份記錄整批改；彈窗裡的「還原自動判斷」＝清除自訂、恢復系統判斷。共 ${storeRows.length} 種帳單原文，<b>點欄位標題可排序</b>（預設依顯示名）。</p>
       ${storeMapRows}
       ${orphans.items.length ? `<p class="muted" style="font-size:12px;margin-top:12px">另有 <b>${orphans.items.length}</b> 條學習規則目前沒對到任何記錄（刪過那批帳單、或改過店名規則），平常看不到但下次匯入仍會生效。<button class="btn-link btn-sm" id="orphanBtn">查看／清理</button></p>` : ''}
     </div>
@@ -247,7 +248,7 @@ export async function renderSettings(canCommit = () => true) {
 
     <div class="card" style="margin-bottom:18px">
       <h3 style="margin-bottom:6px">記住的帳單密碼</h3>
-      <p class="muted" style="font-size:12px;margin-bottom:14px">上傳銀行對帳單或信用卡帳單、系統打不開請你輸入密碼時，勾「記住這組密碼」就會存進來；之後匯入會自動逐一嘗試。這裡看得到「記了幾組」、也可以整批清除（清除後改回每次輸入）。</p>
+      <p class="muted" style="font-size:12px;margin-bottom:14px">上傳銀行對帳單或信用卡帳單、系統打不開請你輸入密碼時，「記住這組密碼」選「是」就會存進來；之後匯入會自動逐一嘗試。這裡看得到「記了幾組」、也可以整批清除（清除後改回每次輸入）。</p>
       <p style="font-size:13px;margin-bottom:12px">目前記住 <b>${Number(s.rememberedStatementPasswordsCount) || 0}</b> 組。</p>
       ${(Number(s.rememberedStatementPasswordsCount) || 0) ? '<div class="form-actions"><button class="btn-danger" id="clearStmtPws">全部清除</button></div>' : ''}
     </div>
@@ -269,18 +270,18 @@ export async function renderSettings(canCommit = () => true) {
         <input id="aiAskBeforeSend" type="checkbox" ${s.aiAskBeforeSend === true ? 'checked' : ''} />
         <span>送給 AI 之前先問我一次</span>
       </label>
-      <p class="muted" style="font-size:12px;margin:-8px 0 14px">預設不問：內建程式認不出版面時就直接送去讀。打開這個，每次送出前會先跳一個窗給你確認。</p>
+      <p class="muted" style="font-size:12px;margin:-8px 0 14px">預設不問：內建程式和學過的規則卡都讀不動時，就直接送去讀。打開這個，每次請 AI 讀帳單前會先跳一個窗給你確認（同意後，匯入成功時還會再送一次用來學版面，不另外問）。</p>
       <label class="inline-check" style="margin-bottom:14px">
         <input id="aiDualRead" type="checkbox" ${s.aiDualRead === false ? '' : 'checked'} />
-        <span>新版面讓兩個 AI 各讀一次、互相核對（雙讀）</span>
+        <span>銀行對帳單的新版面讓兩個 AI 各讀一次、互相核對（雙讀）</span>
       </label>
-      <p class="muted" style="font-size:12px;margin:-8px 0 6px">只在「第一次遇到新版面」時發生：兩個 AI 各自讀、金額欄位全一致才收；不一致再請第三個 AI 仲裁，三份都不同就請你手動記帳。多花一到兩發費用（不一致時再加一發仲裁）、換金額多一層獨立核對。</p>
+      <p class="muted" style="font-size:12px;margin:-8px 0 6px">只有銀行對帳單、而且內建程式和學過的規則卡都讀不動時才會發生：兩個 AI 各自讀，會影響錢的欄位全一致才收；不一致再請第三個 AI 仲裁，還是對不上就請你手動記帳。比只讀一次多花一發，不一致時多花兩發，換金額多一層獨立核對。</p>
       <div style="margin:0 0 14px"><button type="button" class="info-link" data-ai-info="dual">ⓘ 雙讀是什麼？會多花多少錢？</button></div>
       <div class="form-grid" style="margin-bottom:14px">
         <div><label>單張上限（發）</label><input id="aiCapPerBill" type="number" min="1" step="1" value="${aiCapDisplay(s.aiCapPerBill, 6)}" /></div>
         <div><label>單日上限（發）</label><input id="aiCapPerDay" type="number" min="1" step="1" value="${aiCapDisplay(s.aiCapPerDay, 20)}" /></div>
       </div>
-      <p class="muted" style="font-size:12px;margin:-8px 0 6px">一發＝讓 AI 讀一次；新版面開雙讀＝兩發起跳、關掉＝一發起跳。單日上限是防程式出錯狂重試的保險絲，隔天自動恢復。撞到上限＝那發不送出（不花錢），畫面會講清楚。</p>
+      <p class="muted" style="font-size:12px;margin:-8px 0 6px">一發＝讓 AI 讀一次；銀行對帳單開雙讀＝兩發起跳；關掉雙讀、或信用卡帳單＝一發起跳。單日上限是防程式出錯狂重試的保險絲，隔天自動恢復。撞到上限＝那發不送出（不花錢）；讀帳單時撞到，畫面會講清楚。</p>
       <div style="margin:0 0 14px"><button type="button" class="info-link" data-ai-info="budget">ⓘ 發數上限是什麼？怎麼算一發？</button></div>
       <div class="form-grid">
         <div class="full"><label>API key</label><input id="aiApiKey" type="password" value="" placeholder="${s.aiApiKeySet ? AI_KEY_PLACEHOLDER_SET : AI_KEY_PLACEHOLDER_UNSET}" /></div>
@@ -291,17 +292,17 @@ export async function renderSettings(canCommit = () => true) {
 
     <h2 class="section-title">訂閱追蹤</h2>
     <div class="card" style="margin-bottom:18px">
-      <p class="muted" style="font-size:12px">續費日／停用日前 7 天內會在總覽提醒（固定值）。目前沒有其他可調整的設定——想把提醒天數開放成可調整，跟我說一聲。</p>
+      <p class="muted" style="font-size:12px">續費日／停用日前 7 天內會在總覽提醒（固定值）。目前沒有可調整的設定。</p>
     </div>
 
     <h2 class="section-title">卡片追蹤</h2>
     <div class="card" style="margin-bottom:18px">
-      <p class="muted" style="font-size:12px">繳款日前 7 天內會在總覽提醒、3 天內升級為警告（固定值）。目前沒有其他可調整的設定——想調整跟我說一聲。</p>
+      <p class="muted" style="font-size:12px">繳款日前 7 天內會在總覽提醒、3 天內升級為警告（固定值）。目前沒有可調整的設定。</p>
     </div>
 
     <h2 class="section-title">保險追蹤</h2>
     <div class="card" style="margin-bottom:18px">
-      <p class="muted" style="font-size:12px">保費繳費前 30 天內提醒（7 天內升級為警告）、保單保障到期前 90 天提醒（固定值）。目前沒有其他可調整的設定——想調整跟我說一聲。</p>
+      <p class="muted" style="font-size:12px">保費繳費前 30 天內提醒（7 天內升級為警告）、保單保障到期前 90 天提醒（固定值）。目前沒有可調整的設定。</p>
     </div>
 
     <h2 class="section-title">資料與備份</h2>
@@ -355,7 +356,7 @@ export async function renderSettings(canCommit = () => true) {
     // 勾「清除」→ 明確送空字串清空（後端接受 '' ＝清除，Codex r10#10）；否則有打才更新、留空＝不變更
     if (/** @type {HTMLInputElement} */ (byId('clearFlexToken'))?.checked) ib.flexToken = '';
     else if (val('flexToken')) ib.flexToken = val('flexToken');
-    saveSettings({ ib }, 'IB 設定已儲存，可到 IB 投資組合頁同步');
+    saveSettings({ ib }, 'IB 設定已儲存，可到「投資組合」頁按「IBKR 同步」');
   };
   byId('saveTaishinSecPw').onclick = () => {
     // 同 flexToken 慣例（Codex r10#10）：留空＝不變更；勾「清除」＝明確送空字串清空；有打才更新
@@ -393,7 +394,7 @@ export async function renderSettings(canCommit = () => true) {
       dual.disabled = true;
       try {
         await api('/settings', { method: 'PUT', body: { aiDualRead: want } });
-        toast(want ? '好，新版面會讓兩個 AI 互相核對' : '好，改回單讀（讀不好會自動換強模型重試）');
+        toast(want ? '好，銀行對帳單的新版面會讓兩個 AI 互相核對' : '好，改回單讀（讀不好會自動換強模型重試）');
       } catch (err) {
         // 核對制（#455 同款）：寫入可能已成功、回應沒回來——向資料庫重新核對；核對不到＝顯示「關」
         //（畫面寧可少保證）。⚠️ 執行期判準相反＝讀不到當「開」（dualReadWanted＝多驗證）——顯示的
@@ -409,7 +410,7 @@ export async function renderSettings(canCommit = () => true) {
       ask.disabled = true;
       try {
         await api('/settings', { method: 'PUT', body: { aiAskBeforeSend: want } });
-        toast(want ? '好，之後每次送出前會先問你' : '好，之後認不出版面就直接送去讀');
+        toast(want ? '好，之後每次請 AI 讀帳單前會先問你' : '好，之後讀不動就直接送給 AI 讀');
       } catch (err) {
         // ⚠️ 不可用 !want 推定（r5#1）：後端先寫入再回應——寫入可能已成功、回應沒回來。
         //    向資料庫重新核對；核對不到＝顯示「直接送」（畫面寧可少保證、不做假保證）。
@@ -691,7 +692,7 @@ async function openHealthCheck() {
   const { close } = openModalShell({
     title: `帳務體檢${items.length ? `（${items.length} 件待確認）` : ''}`, size: 'lg',
     bodyHtml: `
-      ${items.length ? `<p class="muted" style="font-size:12px;margin-bottom:10px">這些是系統覺得「怪怪的」的地方——不一定是錯，你說了算：處理、或按略過讓它永久安靜。</p>
+      ${items.length ? `<p class="muted" style="font-size:12px;margin-bottom:10px">這些是系統覺得「怪怪的」的地方——不一定是錯，你說了算：處理、或按略過，同一狀況就不再提醒。</p>
         <div style="max-height:56vh;overflow:auto">${items.map(rowHtml).join('')}</div>`
         : '<p class="empty">目前一切乾淨 ✅ 沒有待確認的項目。</p>'}
       <div class="form-actions">

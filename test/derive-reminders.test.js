@@ -36,7 +36,7 @@ test('提醒｜IB 融資槓桿超上限', () => {
 
 test('提醒｜匯率進入分批區（高/低各一）', () => {
   assert.ok(hasTitle({ settings: { usdTwd: 33, fxHigh: 32, fxLow: 28 } }, /美元\/台幣.*已達/));
-  assert.ok(hasTitle({ settings: { usdTwd: 27, fxHigh: 32, fxLow: 28 } }, /美元\/台幣.*已低於/));
+  assert.ok(hasTitle({ settings: { usdTwd: 27, fxHigh: 32, fxLow: 28 } }, /美元\/台幣.*已到 28 以下/));
 });
 
 test('提醒｜正常狀態（現金充足、無投資、平衡）→ 不亂報', () => {
@@ -257,4 +257,7 @@ test('D3 自審#1｜訂閱/保險「已過」與「將至」共用 {base}-{id}�
   assert.ok(rs.some(r => r.key === 'sub-charge-s9'), '訂閱已過用 sub-charge-{id}');
   assert.ok(rs.some(r => r.key === 'ins-pay-p9'), '保險已過用 ins-pay-{id}');
   assert.ok(!rs.some(r => /-overdue-/.test(r.key)), '不再有 -overdue- 分裂 key');
+  // 指路要用側邊選單上的頁名
+  assert.match(String(rs.find(r => r.key === 'sub-charge-s9')?.detail), /到「訂閱追蹤」頁/);
+  assert.match(String(rs.find(r => r.key === 'ins-pay-p9')?.detail), /到「保險追蹤」頁/);
 });

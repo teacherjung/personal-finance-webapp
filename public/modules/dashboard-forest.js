@@ -1,4 +1,5 @@
 // @ts-check
+import { US_RATIO } from './signal-tiers.js';
 
 /** @typedef {{ month: string, date?: string, netWorth: number }} DashboardSnapshot */
 /** @typedef {{ month: string, date: string, netWorth: number|null }} DashboardSnapshotPoint */
@@ -119,6 +120,28 @@ export function dashboardNetWorthChange(snapshots, currentMonth) {
 export function dashboardMonthLabel(month) {
   const match = /^(\d{4})-(\d{2})$/.exec(month);
   return match ? `${Number(match[1])} 年 ${Number(match[2])} 月` : month;
+}
+
+/**
+ * 總覽「融資槓桿」格的小字。距離強平太近也會把提醒升級，那時不一定超過槓桿上限，
+ * 所以「超過上限」要看提醒標題怎麼說，不可只看等級。
+ * @param {any[]} reminders @param {number} distancePct
+ */
+export function leverageNote(reminders, distancePct) {
+  const row = reminders.find(r => r.key === 'ib-leverage');
+  if (row?.title.includes('超過上限')) return '超過上限，停借新錢';
+  const urgent = row?.level === 'warn' || row?.level === 'danger';
+  return `斷頭距離${urgent ? '只剩' : ''}約 ${Math.round(distancePct)}%`;
+}
+
+/**
+ * 跳檔說明裡「目前落在哪一區」。美股在分層裡是核心、不是衛星，它的檔位對應的是股債比。
+ * @param {string} market @param {number} tier
+ */
+export function tierZoneHtml(market, tier) {
+  if (tier === 2) return '<b>重壓區</b>——但軟上限只放行新資金與現金、不舉新債（生存優先）';
+  if (tier === 1) return `<b>加碼區</b>——${market === 'us' ? `建議股債比 ${US_RATIO[1]}` : '可依紀律把衛星部位往這裡傾斜'}`;
+  return '<b>常態區</b>——回到基準配置，不特別加減';
 }
 
 /**

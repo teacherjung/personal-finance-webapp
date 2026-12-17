@@ -8,6 +8,7 @@ import {
   signalsBodyHtml,
   SIGNALS_INFO_HTML
 } from '../public/modules/portfolio-valuation.js';
+import { TIER_LABELS, TIER_RANGE_TEXT, US_RATIO } from '../public/modules/signal-tiers.js';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -70,10 +71,33 @@ test('投資估值｜缺 CAPE/利率誠實顯示退路，手動訊號不可注�
   } }, null, null, formatters);
 
   assert.match(html, /美股 ECY 暫時無法計算/);
+  assert.match(html, /CAPE 在下方估值儀表按「手動設定」填；實質利率按「更新區域數值」填/, '兩個缺的值要各指到填得到的地方');
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.doesNotMatch(html, /<img /);
   assert.match(html, /未輸入/);
-  assert.match(SIGNALS_INFO_HTML, /ECY &lt; 3%/);
+});
+
+test('投資估值｜說明窗與儀表印出五個市場的三檔門檻，數字都來自 TIER_RANGE_TEXT', () => {
+  const gauge = signalsBodyHtml({ signals: {} }, null, null, formatters);
+  // 每個市場的門檻要寫在自己那一行，三檔的順序也要對
+  const rows = { us: '美股（ECY）', china: '中股（', japan: '日股（', korea: '韓股（', taiwan: '台股（' };
+  for (const [key, label] of Object.entries(rows)) {
+    const row = gauge.split('<div class="rrow').find(part => part.includes(label)) || '';
+    assert.ok(row.includes(`門檻 ${TIER_RANGE_TEXT[key].join('／')}`), `${label} 儀表：${row}`);
+  }
+  TIER_RANGE_TEXT.us.forEach((text, i) => assert.ok(SIGNALS_INFO_HTML.includes(`<b>${text}</b> ${TIER_LABELS[i]}（股債 ${US_RATIO[i]}）`), text));
+  const names = { china: '中股本益比', japan: '日股 P/B', korea: '韓股 P/B', taiwan: '台股' };
+  for (const [key, name] of Object.entries(names)) assert.ok(SIGNALS_INFO_HTML.includes(`${name} ${TIER_RANGE_TEXT[key].join('／')}`), `${name} 說明窗`);
+  assert.ok(SIGNALS_INFO_HTML.includes(`依序是${TIER_LABELS.join('／')}`));
+});
+
+test('投資估值｜台股只填一項也判得出常態，旁邊的門檻不可要求兩項都有', () => {
+  for (const signals of [{ taiwanPE: null, taiwanYield: 4 }, { taiwanPE: 17, taiwanYield: null }]) {
+    const row = signalsBodyHtml({ signals }, null, null, formatters).split('<div class="rrow').find(part => part.includes('台股（')) || '';
+    assert.match(row, /常態/);
+    assert.match(row, /門檻 有填的數字都沒到加碼／/);
+    assert.doesNotMatch(row, /以上且/);
+  }
 });
 
 test('投資估值｜CAPE 儀表維持分位、標記位置、QQQM 超限與來源消毒', () => {

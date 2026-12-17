@@ -143,7 +143,7 @@ export async function renderInsurance() {
     <div class="insurance-attention ${overdue ? 'danger' : dueSoon ? 'warning' : ''}">
       <span class="insurance-attention-icon">${icon(overdue ? 'alert' : 'shield', 18)}</span>
       <div><strong>${attention}</strong>
-        <p>「年化保費」依繳費週期換算，躉繳不重複計入；繳費完成後，請把下次繳費日更新到下一期。${ending ? `另有 ${ending} 張保單將在 90 天內到期。` : ''}</p></div>
+        <p>「年化保費」依繳費週期換算，躉繳不計入；繳費完成後，請把下次繳費日更新到下一期。${ending ? `另有 ${ending} 張保單將在 90 天內到期。` : ''}</p></div>
     </div>
 
     <section class="insurance-policy-section">

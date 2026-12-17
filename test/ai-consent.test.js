@@ -323,7 +323,13 @@ test('E3｜aiErrorText：後端白話句原句放行＋補下一步；未知 cod
   assert.equal(aiErrorText('ai_reconcile_failed', recon), recon);
   assert.doesNotMatch(aiErrorText('ai_reconcile_failed', recon), /\d{3,}/, '不可回聲帳單數字');
   // 整句替換（後端訊息太技術）
-  assert.match(aiErrorText('ai_bad_answer', 'AI 答案卷不是有效的 JSON'), /不合格式/);
+  assert.match(aiErrorText('ai_bad_answer', 'AI 答案卷不是有效的 JSON'), /沒通過檢查/, '這個代碼也包含「數字在帳單上找不到」，不可一律說成格式問題');
+  // 這幾個代碼銀行與信用卡共用，而「記一筆」只有銀行收支有
+  for (const code of ['ai_hosted_off', 'ai_truncated', 'ai_refusal', 'ai_bad_answer']) {
+    assert.match(aiErrorText(code, '訊息'), /銀行對帳單可以先手動記帳（「銀行收支」頁的「記一筆」）；信用卡帳單這份先不匯入就好/, code);
+  }
+  assert.match(aiErrorText('ai_unavailable', '服務繁忙'), /網路有沒有通/, '自己斷網也是這個代碼，不可說成一定是對方的問題');
+  assert.match(aiErrorText('ai_disagree', '訊息'), /如果訊息有列欄位/, '沒有第二份答案可比時，訊息列不出欄位');
   assert.doesNotMatch(aiErrorText('ai_bad_answer', 'AI 答案卷不是有效的 JSON'), /JSON/, '技術詞不給使用者看');
   assert.match(aiErrorText('ai_engine_missing', 'AI 引擎未接上'), /程式的問題/);
   // ★未知／無 code：原句照丟，絕不用罐頭句吃掉（對帳閘紅那句帶著要核對的數字）
@@ -560,9 +566,17 @@ test('applyBody｜配方路線（P2-2）＝只送 {aiTicket}：所見即所得�
 });
 
 
-test('批二｜aiConsentBodyHtml 的 card 變體：單讀說明取代雙讀、送出內容講卡片欄位；bank 預設一字不動', async () => {
+test('批二｜aiConsentBodyHtml 的 card 變體：單讀說明取代雙讀、送出內容講卡片欄位；bank 仍講雙讀', async () => {
   const bank = aiConsentBodyHtml({ fileName: 'x.pdf' });
   const card = aiConsentBodyHtml({ fileName: 'x.pdf', kind: 'card' });
+  for (const [kind, text] of Object.entries({ bank, card })) {
+    assert.match(text, /整份帳單抽出來的文字[\s\S]*姓名、地址也可能包括在內/, `${kind}：送出去的是整份文字，不只下面列的欄位`);
+    assert.match(text, /把同一份文字再送一次/, `${kind}：匯入後學版面會再送一次`);
+  }
+  assert.match(bank, /就是完整帳號/);
+  assert.match(card, /就是整個卡號/);
+  assert.match(bank, /這份改成手動記帳就好/);
+  assert.doesNotMatch(card, /手動記帳/, '信用卡費沒有手動新增，記到銀行收支會跟繳卡費重複算');
   assert.ok(bank.includes('兩個 AI 各自獨立讀一遍'), 'bank 預設仍是雙讀說明');
   assert.ok(!card.includes('兩個 AI 各自獨立讀一遍'), '★card 不得沿用雙讀說明（裁示②＝單讀；照抄＝對使用者謊報費用）');
   assert.ok(card.includes('單讀'), 'card 要講單讀');
@@ -586,6 +600,7 @@ test('批二 r1#5｜卡片版 AI 徽章：只講卡片真的跑過的閘，不�
   assert.equal(aiCardPreviewBadgeHtml(null), '');
   assert.equal(aiCardPreviewBadgeHtml({ engine: 'template' }), '');
   const html = aiCardPreviewBadgeHtml({ engine: 'ai', aiModel: 'claude-sonnet-5' });
+  assert.doesNotMatch(html, /\*\*/, '這是 HTML，星號會原樣印出來');
   assert.match(html, /應繳等式/, '要講等式閘（卡片真的跑的）');
   assert.match(html, /逐筆加總/, '要講加總閘');
   assert.match(html, /接地檢查/, '要講接地');

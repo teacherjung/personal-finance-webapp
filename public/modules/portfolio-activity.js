@@ -147,6 +147,6 @@ export function tradesActivityHtml(trades, settings, options) {
     ${missingCurrencies.length ? `<p class="neg small" style="margin-top:10px">提醒：${missingCurrencies.map(esc).join('、')} 是系統不支援的幣別，無法換算，暫未計入已實現損益。</p>` : ''}
     ${defaultUsdNoteHtml(options)}
     <p class="muted small" style="margin-top:10px">期間＝每次 IBKR 同步保留下來的全部成交；上面的「IB 現金流」只算最近一次同步的報表期間，兩者期間可能不同。</p>
-    <p class="muted small" style="margin-top:10px">已實現＋未實現＋股息－利息，才是完整的投資成績。</p>
+    <p class="muted small" style="margin-top:10px">只看已實現損益不完整，還要一起看未實現損益、股息、預扣稅和利息。</p>
   </div>`;
 }

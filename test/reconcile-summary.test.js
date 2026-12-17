@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gateSummaryHtml, totalsCheckSentence } from '../public/modules/reconcile-summary.js';
+import { gateSummaryHtml, totalsCheckSentence, aiUnknownCardNoticeHtml, recipeUnknownCardNoticeHtml } from '../public/modules/reconcile-summary.js';
 import { TOTALS_CHECK, TOTALS_FIELDS } from '../lib/statement-reconcile.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -71,12 +71,21 @@ test('銀行｜沒驗到期末/沒有外幣＝那兩句不出現（不可硬湊�
   assert.doesNotMatch(h, /外幣/);
 });
 
+test('規則卡路的歸卡警語：不可說成內建版面盡力讀出來的，也不可說成這次請 AI 讀的', () => {
+  const h = recipeUnknownCardNoticeHtml();
+  assert.match(h, /不會自動歸卡/);
+  assert.match(h, /照下面的清單核對/, '這句印在明細表的上面');
+  assert.doesNotMatch(h, /內建版面|盡力|AI/);
+  assert.match(aiUnknownCardNoticeHtml(), /照下面的清單核對/);
+});
+
 test('銀行｜弱＝講「沒讀到」不講「帳單沒有」；匯入範圍照實講「全部非重複台幣明細」（r1#1＋r2#1）', () => {
-  // r2#1：預覽是抽樣時，「只會匯入列出的」是錯的承諾——會讓使用者把「未顯示」誤解成「不匯入」。
+  // r2#1：重複與外幣不會列在預覽表裡，所以範圍要照實講，不可讓使用者把「沒列出來」想成別的意思。
   const h = gateSummaryHtml({ level: 'weak', advisories: [], stats: {} }, 'bank');
   assert.match(h, /△ 沒讀到足夠的餘額數字可驗算/);
   assert.match(h, /全部非重複台幣明細/);
-  assert.match(h, /僅預覽前 12 筆/);
+  assert.match(h, /都列在上面的「交易明細」/, '這段說明印在交易明細表的下面，而且那張表沒有筆數上限');
+  assert.match(h, /「這次不匯入」疑似重複的勾選開著時，那幾筆除外/);
   assert.match(h, /核對筆數與金額/);
   assert.doesNotMatch(h, /帳單沒有/, '不可把降級講成帳單的鍋');
   assert.doesNotMatch(h, /只會匯入上面列出/, '不可暗示「沒顯示＝不匯入」');
@@ -339,8 +348,9 @@ test('★接線：預覽窗真的有呼叫「認不出機構」警語（Codex #5
     '★要從單一真相引入，不可以在前端自己拼一句');
   // 批二 r2#4：AI 路換 AI 專用句（模板句的「內建版面盡力讀出」在 AI 路是假話）——用引擎分流，
   // 模板路仍走原句＋原參數
-  assert.match(src, /curR\.engine === 'ai' \? aiUnknownCardNoticeHtml\(\) : unknownIssuerNoticeHtml\(curR\.bankEvidence\)/,
-    '★AI 路走 AI 專用警語；模板路要用後端回來的 bankEvidence 當參數（寫死或傳錯欄位＝警語永遠不出現／永遠出現）');
+  // 規則卡同理：它不是內建版面讀的，也不是這一次請 AI 讀的。
+  assert.match(src, /curR\.engine === 'ai' \? aiUnknownCardNoticeHtml\(\) : curR\.engine === 'recipe' \? recipeUnknownCardNoticeHtml\(\) : unknownIssuerNoticeHtml\(curR\.bankEvidence\)/,
+    '★AI 路與規則卡路各走自己的警語；模板路要用後端回來的 bankEvidence 當參數（寫死或傳錯欄位＝警語永遠不出現／永遠出現）');
   // 它必須跟對帳說明一起出現在預覽窗的 bodyHtml 裡（兩者相鄰＝同一個區塊）
   const i = src.indexOf('unknownIssuerNoticeHtml(curR.bankEvidence)');
   const j = src.indexOf("gateSummaryHtml(curR.reconcile, 'card')");

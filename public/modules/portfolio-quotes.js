@@ -63,6 +63,7 @@ export function portfolioQuoteWritePlan(holdings, watchlist, settings, quotes) {
   return {
     fxBody,
     saveFx: Boolean(fxBody.usdTwd || quotes['GBPTWD=X'] || quotes['JPYTWD=X']),
+    fxFailed: [usd == null && '美元', gbp == null && '英鎊', jpy == null && '日圓'].filter(Boolean),   // 這次沒拿到、沿用舊值的幣別
     holdingWrites,
     watchWrites,
     updatedHoldings: holdingWrites.length,

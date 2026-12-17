@@ -47,7 +47,8 @@ function marginDistanceBlock(ibValTwd, loanTwd, caps) {
   const stress = Math.min(caps.maint + 10, 50);
   const stressDistance = marginCallDistance(ibValTwd, loanTwd, stress) ?? 0;
   const tone = distance < 35 ? 'var(--neg)' : distance < 50 ? 'var(--warn)' : 'var(--pos)';
-  const judge = distance < 35 ? '危險：一次大型回檔就會觸及' : distance < 50 ? '偏緊：撐不過 2008 級回檔（−57%）' : '尚有餘裕（2008 級回檔 −57%）';
+  const judge = distance < 35 ? '危險：一次大型回檔就會觸及' : distance < 50 ? '偏緊：撐不過 2008 級回檔（−57%）'     // 57 以上才真的撐得過括號裡那個跌幅；50～57 顏色不變、只把話講對
+    : distance < 57 ? '還有一段距離，但撐不過 2008 級回檔（−57%）' : '尚有餘裕（2008 級回檔 −57%）';
   return `<div class="rc-block" style="margin-top:12px"><b>斷頭距離</b>：IB 持倉市值再跌
     <b style="color:${tone};font-size:15px">${distance.toFixed(0)}%</b> 會觸及強平線（維持率 ${caps.maint}%）——${judge}。
     <span class="muted">若 IB 危機時調高維持率到 ${stress}%，距離縮到 ${stressDistance.toFixed(0)}%。IB 強平為即時自動執行、無寬限期。</span></div>`;
@@ -174,7 +175,7 @@ export function companiesSection(rows, equityValue, formatters) {
       </div>`;
       }).join('')}
     </div>
-    <p class="muted small" style="margin-top:10px">直接持有的公司以全額計（系統認不得的，層選「個股」才會列入）；ETF 只拆前十大成分（近似值），其餘不入列。
+    <p class="muted small" style="margin-top:10px">直接持有的公司以全額計（系統認不得的，層選「個股」才會列入）；有成分資料的 ETF 只拆最大的幾家（近似值），其餘不入列；沒有成分資料的 ETF 不拆。
     Top 20 合計約佔股票部位 ${fmtPct(coveredPct)}。滑鼠移到列上可見「這家公司是透過哪幾筆持股持有」。</p>
   </div>`;
 }
@@ -203,7 +204,7 @@ export function layerSection(layerValues, total, formatters) {
     <div class="tbl-wrap" style="box-shadow:none;border:none;margin-top:6px"><table>
       <thead><tr><th>層</th><th>金額</th><th>佔比</th><th>目標區間</th><th>狀態</th></tr></thead>
       <tbody>${rowsHtml}</tbody></table></div>
-    <p class="muted small">目標區間可依你的規劃調整（跟我說一聲即可改）。</p>
+    <p class="muted small">目標區間目前是固定的，畫面上不能改。</p>
   </div>`;
 }
 

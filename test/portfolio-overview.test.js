@@ -78,6 +78,8 @@ test('XIRR 區塊｜成功、負報酬、未滿一年、估算與失敗原因都
   assert.match(failed, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.doesNotMatch(failed, /<img /);
   assert.match(XIRR_INFO_HTML, /資金加權年化報酬/);
+  assert.match(XIRR_INFO_HTML, /投入是用每月快照估算，不是逐筆/);
+  assert.match(XIRR_INFO_HTML, /股息、利息收入（會讓結果偏低）與融資利息（會讓結果偏高）/, '兩種沒算進去的錢，偏差方向相反');
 });
 
 test('丙｜fxNoteHtml：用預設匯率→講幾筆、什麼預設值、怎麼抓即時匯率、不可說「未計入」；不支援幣別→分開一行講方向；幣別經 escape；都沒有＝空字串', async () => {

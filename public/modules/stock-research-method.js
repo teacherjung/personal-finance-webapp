@@ -113,7 +113,7 @@ const RAW_RESEARCH_METHOD_SECTIONS = [
       '估值變便宜，是價格波動還是基本面真的變差？'
     ],
     automaticEvidence: ['revenueCagr3y', 'operatingMargin', 'freeCashFlowMargin', 'dilutedEps'],
-    manualEvidence: '合理價值與三情境仍由使用者填寫；官方基本面只提供可追溯的估值輸入。'
+    manualEvidence: '合理價值與三種情境要自己判斷，App 目前沒有填寫欄位；官方基本面只提供可對照的數字。'
   },
   {
     key: 'disconfirmation',

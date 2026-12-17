@@ -110,8 +110,8 @@ export function gateSummaryHtml(reconcile, kind) {
         + (n('foreignRowsSkipped') ? `。外幣明細 ${n('foreignRowsSkipped')} 筆不驗算（也不會匯入）` : '')
         + '。';
     } else {
-      // r2#1：預覽是抽樣時，不可讓使用者把「未顯示」誤解成「不匯入」——句子要講匯入的真實範圍。
-      main = '<b>△ 沒讀到足夠的餘額數字可驗算</b>：只做了基本結構檢查。確認後會匯入這次讀到的全部非重複台幣明細（下方僅預覽前 12 筆）——匯入前建議對帳單核對筆數與金額。';
+      // r2#1：句子要講匯入的真實範圍，不可讓使用者把沒列出來的想成不匯入（重複與外幣不進上面那張表）。
+      main = '<b>△ 沒讀到足夠的餘額數字可驗算</b>：只做了基本結構檢查。確認後會匯入這次讀到的全部非重複台幣明細（都列在上面的「交易明細」；「這次不匯入」疑似重複的勾選開著時，那幾筆除外）——匯入前建議對帳單核對筆數與金額。';
     }
   } else {
     if (reconcile.level === 'medium') {
@@ -167,6 +167,17 @@ export function unknownIssuerNoticeHtml(bankEvidence) {
 export function aiUnknownCardNoticeHtml() {
   return `<div class="empty" style="margin-bottom:10px">${esc(
     '這份帳單不會自動歸卡：AI 讀到的機構名只當參考、不拿來決定錢記到哪張卡。'
-    + '請自己選對卡片，再照上面的清單核對內容後匯入。',
+    + '請自己選對卡片，再照下面的清單核對內容後匯入。',
+  )}</div>`;
+}
+
+/**
+ * **規則卡**那條路的「不自動歸卡」警語：伺服器對規則卡同樣固定 `bankEvidence:'none'`，
+ * 若落到 `unknownIssuerNoticeHtml`，畫面會說「用內建版面盡力讀出來的」，跟上面那張「版面規則卡讀的」徽章打架。
+ * @returns {string}
+ */
+export function recipeUnknownCardNoticeHtml() {
+  return `<div class="empty" style="margin-bottom:10px">${esc(
+    '這份帳單不會自動歸卡。請自己選對卡片，再照下面的清單核對內容後匯入。',
   )}</div>`;
 }

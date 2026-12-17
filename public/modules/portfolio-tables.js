@@ -115,11 +115,13 @@ export function watchlistSectionHtml(watchlist, formatters) {
         ? '<span class="tag green">到價！可依紀律買進</span>'
         : `<span class="muted">還差 ${pct(diff)}</span>`;
     }
+    // 沒填報價代號的項目，「更新報價」會直接跳過：叫人按那顆鈕永遠等不到現價
+    const noPriceHint = item.quoteSymbol ? '按「更新報價」' : '先填 Yahoo 報價代號';
     return `<tr>
       <td class="nowrap"><b>${esc(item.symbol)}</b></td>
       <td class="muted nowrap">${esc(item.name || '')}</td>
       <td class="nowrap">${esc(formatPrice(item.targetPrice, item.currency || 'USD'))}</td>
-      <td class="nowrap">${last ? esc(formatPrice(last, item.currency || 'USD')) : '<span class="muted">按「更新報價」</span>'}</td>
+      <td class="nowrap">${last ? esc(formatPrice(last, item.currency || 'USD')) : `<span class="muted">${noPriceHint}</span>`}</td>
       <td>${status}</td>
       <td class="muted" style="font-size:12px">${esc(item.note || '')}</td>
       <td><div class="row-actions">

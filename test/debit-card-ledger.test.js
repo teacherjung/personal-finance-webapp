@@ -433,7 +433,7 @@ test('★批次生命週期跟著那份銀行帳單：卡片帳本那幾筆不�
   assert.equal(bb.cardCount, 2, '銀行匯入紀錄知道這份帳單連帶記了 2 筆卡片消費');
   const cardBatch = cardTx[0].importBatch;
   await assert.rejects(reassignBatch(cardBatch, 'cc'), (/** @type {any} */ e) => e.status === 400 && /銀行帳單綁在一起/.test(e.message), '★不准改卡（改了 stmtRef 換卡片 id＝重匯時再記一次）');
-  await assert.rejects(deleteBatch(cardBatch), (/** @type {any} */ e) => e.status === 400, '★不准單獨刪（D 區那幾列已留空＝消費少算）');
+  await assert.rejects(deleteBatch(cardBatch), (/** @type {any} */ e) => e.status === 400 && /「銀行收支」頁的「匯入紀錄」/.test(e.message), '★不准單獨刪（D 區那幾列已留空＝消費少算）');
   const r = await deleteBankBatch(bankBatch);
   assert.equal(r.removed, 3 + 2, '★刪那份銀行帳單＝現金流 3 筆＋卡片帳本 2 筆一起拿掉');
   assert.equal((await getDb()).transactions.length, 0);
