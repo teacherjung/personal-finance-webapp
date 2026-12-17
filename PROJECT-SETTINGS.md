@@ -247,11 +247,10 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 | \^\(\\\.claude\/\|\\\.mcp\\\.json\$\|scripts\/git\-hooks\/\|render\\\.yaml\$\|start\\\.command\$\|mutate\\\.sh\$\|eslint\\\.config\\\.js\$\|jsconfig\\\.json\$\|\(\.\+\/\)\?\\\.gitignore\$\) | 掃 | 權限、對外連線設定、推送前鉤子、部署與啟動、檢查設定、忽略規則 |
 | \^\(server\\\.js\$\|lib\/\|db\/\|data\/\) | 掃 | 後端：財務資料讀寫、匯出、日誌、對外連線、登入；資料庫結構與種子資料 |
 | \^scripts\/ | 掃 | 腳本：資料搬移、對外抓資料、舊的複審與掃描腳本 |
-| \^\(public\|public\-site\|prototype\)\/\.\*\\\.\(js\|mjs\|cjs\|ts\|html\|json\)\$ | 掃 | 前端與原型的程式：呼叫後端讀寫財務資料、匯出、登入與註冊頁、原型自己的伺服器 |
-| \^docs\/\(contracts\/\|project\-collaboration\\\.md\$\|github\-branch\-protection\-setup\\\.md\$\) | 掃 | 契約（資料存取、雲端安全）、協作附則（指示檔的延伸）、分支保護（合併門檻） |
-| \^\(test\/fixtures\/\|test\-doubles\/\) | 掃 | 考題資料與外部服務的替身：可能夾帶真資料或連線設定 |
-| \^\(\(public\|public\-site\|prototype\)\/\.\*\\\.\(css\|png\|jpe\?g\|webp\|svg\|ico\|gif\|woff2\?\)\|prototype\/\.\+\\\.md\)\$ | 不掃 | 樣式、圖與原型的說明文字 |
-| \^test\/ | 不掃 | 考題（刪掉或放寬既有考題照 D4 升級：「風險級別」寫「碰到升級條件」就照掃） |
+| \^\(public\|public\-site\|prototype\)\/\.\*\\\.\(js\|mjs\|cjs\|ts\|html\|json\|svg\)\$ | 掃 | 前端與原型的程式：呼叫後端讀寫財務資料、匯出、登入與註冊頁、原型自己的伺服器；\.svg 也算（同源送出、能帶腳本） |
+| \^docs\/\(contracts\/\|project\-collaboration\\\.md\$\|github\-branch\-protection\-setup\\\.md\$\|development\-workflow\\\.md\$\|field\-ownership\\\.md\$\|sync\-index\\\.md\$\|learning\-hub\-contract\\\.md\$\|c6\-deploy\-and\-adversarial\-review\-runbook\\\.md\$\) | 掃 | 契約（資料存取、雲端安全、跟教學影片倉庫的交付契約）、協作附則與指示檔路由過去的正本（驗證與三關、欄位所有權、同步點）、分支保護（合併門檻）、部署手冊 |
+| \^\(test\/\|test\-doubles\/\) | 掃 | 考題、考題共用的夾具與資料、外部服務的替身：考題跟著它考的東西走（理財的考題考後端、前端程式、腳本與協作工具，那些都要掃；跟套件同一套），夾具與替身可能夾帶真資料或連線設定 |
+| \^\(\(public\|public\-site\|prototype\)\/\.\*\\\.\(css\|png\|jpe\?g\|webp\|ico\|gif\|woff2\?\)\|prototype\/\.\+\\\.md\)\$ | 不掃 | 樣式、點陣圖與字型、原型的說明文字 |
 | \^\(PROJECT\\\.md\|kit\-lock\\\.json\)\$ | 不掃 | 說明文字；共用檔清單（只由同步指令寫，內容由 \-\-check 核） |
 
 快速通道（AI）收的檔（規矩 F12；分級腳本照這三張判，有一張是「未設定」＝不走；不掃描、複審者第 1 輪起只核差異）：
