@@ -267,6 +267,11 @@ test('列印報表｜還沒選國家的註明先放在「其他」', () => {
   };
   assert.match(build('Z<Z'), /Z&lt;Z 還沒選國家，先放在「其他」/);
   assert.doesNotMatch(build('BABA'), /還沒選國家/);
+  const uk = { symbol: 'COST', layer: 'stock', currency: 'GBP', quantity: 1, price: 100 };
+  const model = buildPortfolioModel([{ ...uk, id: 'a' }, { ...uk, id: 'b' }, { ...uk, id: 'c', currency: 'USD' }], [], { fxTwd: { USD: 1, GBP: 1 } });
+  const html = buildPortfolioReport(/** @type {any} */ ({ ...model, accounts: [], settings: {}, ibTrades: [], layerV: {} }), /** @type {any} */ ({
+    viewCurrency: 'TWD', generated: '2026-12-17', sortKey: 'value', sortDir: 'desc', layers: LAYERS, layerOrder: LAYER_ORDER, escapeHtml: formatters.escapeHtml })).html;
+  assert.match(html, /註：COST（GBP） 還沒選國家/, '兩批只寫一次，並看得出是哪一家');
 });
 
 const field = (form, key) => form.fields.find(f => f.key === key);
@@ -325,6 +330,14 @@ test('持股表單｜分批新增同一檔：國家留空就沿用已選過的�
   assert.equal(add({ country: '丹麥' }).body.country, '丹麥', '自己選的優先');
   const clear = holdingSubmission(held[0], { ...held[0], country: '' }, freeze, [...held, { ...held[0], id: 'h2' }]);
   assert.equal(clear.body.country, '', '編輯時退回「還沒選」要退得回去');
+  // 編輯窗沒問國家（名單認得、或債券），只改幣別或層之後變成要選國家的：也沿用另一筆選過的
+  const british = { symbols: new Set(), regions: new Set(['英國']), equity: false };
+  for (const [before, after] of [[{ symbol: 'COST', currency: 'USD', layer: 'stock' }, { currency: 'GBP' }], [{ symbol: 'XYZ', currency: 'USD', layer: 'bond' }, { layer: 'stock' }]]) {
+    const mine = { id: 'mine', quantity: 5, ...before };
+    const changed = { symbol: mine.symbol, currency: mine.currency, layer: mine.layer, quantity: 5, ...after };
+    const result = holdingSubmission(mine, changed, british, [mine, { ...changed, id: 'other', country: '英國' }]);
+    assert.deepEqual([result.body.country, result.freezeReasons], ['英國', ['英國上限']]);
+  }
 });
 
 test('持股表單｜個股凍結只管存檔後仍算個股的那一筆', () => {

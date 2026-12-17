@@ -93,7 +93,7 @@ function countryToSave(holding, data, symbol, holdings) {
   if (data.layer === 'bond' || data.layer === 'gold' || countryIsKnown({ symbol, currency: data.currency })) return '';
   const sameSymbol = Boolean(holding) && symbol === normalizePortfolioSymbol(holding.symbol);
   const country = data.country ?? (sameSymbol ? holding.country : '');
-  if (country || sameSymbol) return country || '';
+  if (country || (sameSymbol && data.country !== undefined)) return country || '';   // 問過、使用者留空的照他的；沒問到的（只改幣別或層）才往下找
   return holdings.find(h => h.id !== holding?.id && h.country && normalizePortfolioSymbol(h.symbol) === symbol && h.currency === data.currency)?.country || '';
 }
 

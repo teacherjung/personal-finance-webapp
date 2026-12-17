@@ -3,6 +3,7 @@
 
 import { tradeSummary } from './portfolio-calculations.js';
 import { incomePeriodLabel } from './ib-income-period.js';
+import { companyKey } from './portfolio-companies.js';
 import { fxExposure, unclassifiedRows } from './portfolio-exposure.js';
 import { formatPercent as fmtPct, formatPortfolioMoney } from './portfolio-format.js';
 
@@ -101,7 +102,7 @@ export function buildPortfolioReport(data, options) {
     `<tr><td>${esc(region)}</td><td class="num">${val(value)}</td><td class="num">${fmtPct(eqV > 0 ? value / eqV * 100 : 0)}</td></tr>`).join('');
 
   const unclassified = unclassifiedRows(rows);
-  const unclassifiedNote = unclassified.length ? `<p class="muted">註：${unclassified.map(row => esc(row.symbol)).join('、')} 還沒選國家，先放在「其他」。</p>` : '';
+  const unclassifiedNote = unclassified.length ? `<p class="muted">註：${[...new Set(unclassified.map(companyKey))].map(esc).join('、')} 還沒選國家，先放在「其他」。</p>` : '';
 
   const income = settings.ib?.income;
   const divTotal = income ? (income.dividends || 0) + (income.paymentInLieu || 0) : 0;
