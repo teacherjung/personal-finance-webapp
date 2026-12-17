@@ -38,7 +38,7 @@ test('投資視覺｜紀律檢查鎖住上限、斷頭距離、零上限與文�
   assert.equal(disciplineSection(rows, {}, 80, 0, 1, caps, 0, 0, formatters), '');
 });
 
-test('投資視覺｜斷頭距離的評語跟括號裡的 −57% 對得上：未滿 57% 不可說有餘裕', () => {
+test('投資視覺｜斷頭距離的評語跟括號裡的 −57% 對得上：畫面印的數字未滿 57% 時不可說有餘裕', () => {
   const caps = { equity: 90, stock: 5, china: 15, country: 15, lev: 5, maint: 25 };
   const block = (/** @type {number} */ loan) => disciplineSection([{ symbol: 'CSPX', layer: 'core', valueTwd: 100 }], {}, 100, 100, 1.5, caps, 100, loan, formatters);
   assert.match(block(38), /49%<\/b>[\s\S]*偏緊：撐不過 2008 級回檔/);
