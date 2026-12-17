@@ -84,7 +84,7 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 
 ## 四、掃描發射者（規矩 A1、G1、G4）
 
-- 掃描者識別值：Antigravity；怎麼起：Antigravity CLI（agy，Gemini 4 Neon XHigh），經 node tools\/review\-launch\.js \-\-scan \<編號\> 在暫存掃描樹啟動；實際由 node tools\/review\-launch\.js \-\-agy\-exec 的隔離箱執行（套件 \#141；仿 Grok 箱：macOS Seatbelt 預設拒絕、隔離 git 複本、William另外登入的箱子專用登入以複本進箱並隨箱刪；箱裡不給終端、只准讀隔離樹與提示檔；擋得住與守不到的範圍見 reviewers 的 Antigravity 列），掃完由 \-\-scan\-post 核對樹乾淨、標頭合規且不含複審結論記號後代貼 🔍 掃描留言，再用 \-\-scan\-close 收樹；步驟見 docs\/project\-collaboration\.md「Antigravity 掃描（本專案）」（沒有掃描者＝照風險級別要掃的那幾支，掃描紀錄寫「未執行：本專案無掃描者」，由下面指定的那一方記錄並轉正式；表定不掃的照規矩 G1）
+- 掃描者識別值：Antigravity；怎麼起：Antigravity CLI（agy，Gemini 4 Neon XHigh），經 node tools\/review\-launch\.js \-\-scan \<編號\> 在暫存掃描樹啟動；實際由 node tools\/review\-launch\.js \-\-agy\-exec 的隔離箱執行（套件 \#141；仿 Grok 箱：macOS Seatbelt 預設拒絕、隔離 git 複本、William另外登入的箱子專用登入以複本進箱並隨箱刪；箱裡不給終端、只准讀隔離樹與提示檔；擋得住與守不到的範圍見 reviewers 的 Antigravity 列），掃完由 \-\-scan\-post 核對樹乾淨、標頭合規且不含複審結論記號後代貼 🔍 掃描留言，再用 \-\-scan\-close 收樹；步驟見 docs\/project\-collaboration\.md「Antigravity 掃描（本專案）」（沒有掃描者＝掃描表判要掃的那幾支，掃描紀錄寫「未執行：本專案無掃描者」，由下面指定的那一方記錄並轉正式；判不掃的照規矩 G1）
 - 誰指派、登記在哪：實作者或發審者（能起掃描者的那一方；RULES A1、G4）：依 William 2026\-12\-09 指示掃描全部改用 Antigravity 的 Gemini Neon 最高推理（原話見 AGENTS\.md「William 的常設指示」），同日選 a 先替 agy 做隔離箱、箱子用一份專用登入（套件 \#141 留言 7554390476、7557009198）；掃描者不得同時是該支實作者或複審者（G1）。之前的預設 Claude CLI（William 2026\-11\-29 指示，理財 \#752 留言 7257511571）照舊可帶 \-\-scanner Claude 起（Claude 列的 scanCommand）；Gemini 列也有 scanCommand（2026\-12\-14 起不派工）；Grok 座位 2026\-12\-16 UTC 起退役、複審列已拿掉，指名 Grok 掃描一律被拒。Antigravity 額度用完時是否改用別的掃描者尚未經本人授權，屆時依 G3 如實記錄未執行或先問本人。2026\-10\-20 原話條件式授權範圍為 Grok 掃描用量用完時改用 Gemini 原生掃描（Grok 已退役，這個條件不會再發生）（若依該條件切換須先將 scanner 切回 Gemini，因 scripts\/gemini\-scan\-native\.js 會核對 scanner\.participant \=\=\= \'Gemini\'，見 docs\/project\-collaboration\.md）。
 - 兩方都起得了時：兩方都起得了時由實作者發射；掃描者不得同時是該支實作者或複審者（G1）。
 - 沒有合格者時，誰記錄未執行、誰轉正式：沒有任何一方起得了時（G4），由實作者在 PR說明的「\#\#\# 複審後掃」下逐字寫「未執行：\<原因\>」並轉正式；掃得起但掃不成時（例如隔離箱拒絕啟動：agy 版本跟指令帶的 \-\-agy\-version 不同、啟動前預檢沒過、箱子專用登入不在；或 agy 碰到沒放行的動作而整輪結束，執行器退 2、不寫結果），由掃描發射者寫「未執行：\<原因\>」、轉正式也由它做，不盲目重送（先看執行器印的原因；要改放行範圍或版本＝重量後改設定、走 PR）；不自行換正式複審者；疑似破口依 G2。
@@ -215,13 +215,43 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 - 改到兩頁以上共用的畫面程式的做法（只是提到不算）
 - 前端開始讀新的後端欄位
 
-## 十、複審與掃描分級（規矩 F2、G1；複審者的模型與推理見第十一節、掃描者的見第四節）
+## 十、複審分級與掃描表（規矩 F2、G1；複審者的模型與推理見第十一節、掃描者的見第四節）
 
-| 風險級別 | 全審 | 只核差異 | 通過後照 F6 回頭改的那一輪 | 掃描 |
-|---|---|---|---|---|
-| 高 | 每一輪 | 不適用 | 全審 | 掃 |
-| 中 | 第 1〜7 輪 | 第 8 輪起 | 只核差異 | 掃 |
-| 低 | 第 1〜3 輪 | 第 4 輪起 | 只核差異 | 不掃 |
+| 風險級別 | 全審 | 只核差異 | 通過後照 F6 回頭改的那一輪（含掃描後的修改） |
+|---|---|---|---|
+| 高 | 每一輪 | 不適用 | 只核差異 |
+| 中 | 第 1〜7 輪 | 第 8 輪起 | 只核差異 |
+| 低 | 第 1〜3 輪 | 第 4 輪起 | 只核差異 |
+
+掃描表（規矩 G1；一個路徑對上幾列，有一列是「掃」就掃；沒列到的路徑算要掃；整張是「未設定」＝沒登記，每支都掃）：
+
+| 路徑家族（正規式） | 掃不掃 | 為什麼 |
+|---|---|---|
+| \^\(\\\.github\/\|package\(\-lock\)\?\\\.json\$\|\\\.node\-version\$\|\\\.gitignore\$\|tools\/package\\\.json\$\|tests\/package\\\.json\$\) | 掃 | 相依、CI（照套件 fa6308c 的掃描表） |
+| \^templates\/\(ci\-github\\\.yml\|collab\-fields\-github\\\.yml\|pre\-push\|platform\-github\\\.json\)\$ | 掃 | CI、推送前那道門、對外連線的範本（照套件 fa6308c 的掃描表） |
+| \^\(tools\|tests\)\/\(forbidden\-\[a\-z\-\]\+\|guard\-copy\[a\-z\-\]\*\|canary\-server\|claude\-pin\|placement\|settings\-data\)\(\\\.test\)\?\\\.js\$ | 掃 | 權限、金鑰：禁區清單與攔截器（照套件 fa6308c 的掃描表） |
+| \^templates\/\(hook\-\[\^\/\]\+\\\.json\|managed\-deny\-install\\\.md\|canary\-install\\\.md\)\$ | 掃 | 權限：攔截器的掛法與安裝手續（照套件 fa6308c 的掃描表） |
+| \^docs\/money\-guard\-\[\^\/\]\+\\\.md\$ | 掃 | 權限：錢的攔截器的判斷表（照套件 fa6308c 的掃描表） |
+| \^\(\(tools\|tests\)\/\(review\-launch\|preflight\|agy\-box\)\(\\\.test\)\?\\\.js\) | 掃 | 隔離箱、送審與掃描的啟動（照套件 fa6308c 的掃描表） |
+| \^\(tools\/gates\/\|tests\/check\-\) | 掃 | 合併門檻：閘（照套件 fa6308c 的掃描表） |
+| \^\(tools\|tests\)\/\(merge\|pending\-rulings\|ruling\-assignments\|markdown\-effective\|time\-point\|risk\-tier\|acceptance\-tier\|kit\-lock\|run\-checks\|nested\-failures\|git\-env\|platform\|build\-settings\|data\-contract\|settings\|filled\-settings\|manifest\|agents\-entry\)\(\\\.test\)\?\\\.js\$ | 掃 | 合併門檻：閘讀的零件、分級、同步核對、三關執行器、設定契約、對外連線；AI 指示檔的考題（照套件 fa6308c 的掃描表） |
+| \^tests\/\(helpers\/\|manifest\\\.json\$\) | 掃 | 考題共用的夾具、空白設定範本與考題清單（照套件 fa6308c 的掃描表） |
+| \^\(rules\\\.json\|RULES\\\.md\|AGENTS\\\.md\|settings\\\.json\|PROJECT\-SETTINGS\\\.md\)\$ | 掃 | G1〜G3 在規矩本文、AI 指示檔、閘與掃描者的登記（照套件 fa6308c 的掃描表） |
+| \^templates\/\(review\-request\|review\-fixed\-dimensions\|scan\-record\|verdict\-header\|self\-review\|third\-round\-self\-check\|ruling\-record\|pr\-body\)\\\.md\$ | 掃 | 送審與掃描提示、結論與裁示的形狀、協作欄位（AI 照著做、閘照著讀）（照套件 fa6308c 的掃描表） |
+| \^\(tools\|tests\)\/\(week\-digest\|check\-progress\-summary\|downstream\-lag\)\(\\\.test\)\?\\\.js\$ | 掃 | 對外連線（用 gh 問平台），本週成果產生器還寫倉庫外的檔（照套件 fa6308c 的掃描表） |
+| \^\(tools\|tests\)\/\(build\-rules\|rules\-length\|file\-names\|ignore\-lists\)\(\\\.test\)\?\\\.js\$ | 掃 | 規矩本文的產生器與字數上限、檔名與忽略清單的守門考題（雲端必要檢查）（照套件 fa6308c 的掃描表） |
+| \^\(README\|BACKLOG\|GLOSSARY\|MACHINES\)\\\.md\$ | 不掃 | 說明文字（照套件 fa6308c 的掃描表） |
+| \^\(\(cases\|docs\)\/\.\+\\\.md\|cases\/index\\\.json\)\$ | 不掃 | 案例、說明的文字（只列文字檔：這幾個資料夾裡新增或改到的程式檔照「沒列到的算要掃」）（照套件 fa6308c 的掃描表） |
+| \^templates\/\(code\-pitfalls\|progress\-report\|publish\-checklist\)\\\.md\$ | 不掃 | 說明文字的範本（照套件 fa6308c 的掃描表） |
+| \^\(tools\|tests\)\/\(build\-casebook\-index\|backlog\-touch\|stale\-text\|tidy\-list\|casebook\|signposts\)\(\\\.test\)\?\\\.js\$ | 不掃 | 只讀本機、只列不擋的工具與案例簿索引的產生器：不碰權限、資料、閘，也不對外連線（照套件 fa6308c 的掃描表） |
+| \^\(\\\.claude\/\|\\\.mcp\\\.json\$\|scripts\/git\-hooks\/\|render\\\.yaml\$\|start\\\.command\$\|mutate\\\.sh\$\|eslint\\\.config\\\.js\$\|jsconfig\\\.json\$\|\(\.\+\/\)\?\\\.gitignore\$\) | 掃 | 權限、對外連線設定、推送前鉤子、部署與啟動、檢查設定、忽略規則 |
+| \^\(server\\\.js\$\|lib\/\|db\/\|data\/\) | 掃 | 後端：財務資料讀寫、匯出、日誌、對外連線、登入；資料庫結構與種子資料 |
+| \^scripts\/ | 掃 | 腳本：資料搬移、對外抓資料、舊的複審與掃描腳本 |
+| \^\(public\|public\-site\|prototype\)\/\.\*\\\.\(js\|mjs\|cjs\|ts\|html\|json\|svg\)\$ | 掃 | 前端與原型的程式：呼叫後端讀寫財務資料、匯出、登入與註冊頁、原型自己的伺服器；\.svg 也算（同源送出、能帶腳本） |
+| \^docs\/\(contracts\/\|project\-collaboration\\\.md\$\|github\-branch\-protection\-setup\\\.md\$\|development\-workflow\\\.md\$\|field\-ownership\\\.md\$\|sync\-index\\\.md\$\|learning\-hub\-contract\\\.md\$\|c6\-deploy\-and\-adversarial\-review\-runbook\\\.md\$\) | 掃 | 契約（資料存取、雲端安全、跟教學影片倉庫的交付契約）、協作附則與指示檔路由過去的正本（驗證與三關、欄位所有權、同步點）、分支保護（合併門檻）、部署手冊 |
+| \^\(test\/\|test\-doubles\/\) | 掃 | 考題、考題共用的夾具與資料、外部服務的替身：考題跟著它考的東西走（理財的考題考後端、前端程式、腳本與協作工具，那些都要掃；跟套件同一套），夾具與替身可能夾帶真資料或連線設定 |
+| \^\(\(public\|public\-site\|prototype\)\/\.\*\\\.\(css\|png\|jpe\?g\|webp\|ico\|gif\|woff2\?\)\|prototype\/\.\+\\\.md\)\$ | 不掃 | 樣式、點陣圖與字型、原型的說明文字 |
+| \^\(PROJECT\\\.md\|kit\-lock\\\.json\)\$ | 不掃 | 說明文字；共用檔清單（只由同步指令寫，內容由 \-\-check 核） |
 
 快速通道（AI）收的檔（規矩 F12；分級腳本照這三張判，有一張是「未設定」＝不走；不掃描、複審者第 1 輪起只核差異）：
 
@@ -307,7 +337,7 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 | 路標考題（帶記號的引號路標要指得到） | K3 | 已啟用 | 2026\-09\-15 |
 | 待裁清單工具（掃整個專案的留言；只列不擋） | D1、I3 | 已啟用 | 2026\-09\-17 |
 | 待裁閘（本支貼的 ❓ 還沒配到 ⚖️ 或 🚫 就不放行；判斷用待裁清單工具那一份） | A5 | 已安裝未啟用 |  |
-| 風險分級工具（合併前依檔案算風險級別、印出複審與掃描分級表那一列，只算不擋） | D4 | 已啟用 | 2026\-10\-10 |
+| 風險分級工具（合併前依檔案算風險級別、印出複審分級表那一列、照掃描表判掃不掃，只算不擋） | D4 | 已啟用 | 2026\-10\-10 |
 | 舊文字掃描（列出這支刪掉或改掉的字串還出現在哪，只列不擋） | K5 | 已啟用 | 2026\-10\-10 |
 | 開工印待辦（列出待辦清單裡提到這支改到的檔的那幾條，只列不擋） | F6 | 已安裝未啟用 |  |
 | 進度摘要檢查（摘要每則的形狀、兩個時間、沒動的線、大小、附件條號、已合併對不對得上平台，只列不擋） | J5 | 已安裝未啟用 |  |

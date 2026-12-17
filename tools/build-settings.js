@@ -24,6 +24,7 @@ const hasNul = (s) => String(s).includes('\u0000');
 const STATES = ['未移植', '已安裝未啟用', '已啟用'];
 // 風險級別只有這三種、從重到輕（規矩 D4 定的，不是專案的值）
 const RISK_TIERS = ['高', '中', '低'];
+const SCAN_CHOICES = ['掃', '不掃'];
 const BINARY_EXT_RE = /^\.[A-Za-z0-9][A-Za-z0-9._+-]*$/u;
 
 function customBinaryExtensions(data) {
@@ -122,7 +123,7 @@ function build(data) {
     throw new Error(`掃描者識別值「${scParticipant}」不是第一節登記的識別值`);
   }
   out.push('## 四、掃描發射者（規矩 A1、G1、G4）', '');
-  out.push(`- 掃描者識別值：${plain(scParticipant, '掃描者識別值')}；怎麼起：${plain(sc.tool, '掃描者')}（沒有掃描者＝照風險級別要掃的那幾支，掃描紀錄寫「未執行：本專案無掃描者」，由下面指定的那一方記錄並轉正式；表定不掃的照規矩 G1）`);
+  out.push(`- 掃描者識別值：${plain(scParticipant, '掃描者識別值')}；怎麼起：${plain(sc.tool, '掃描者')}（沒有掃描者＝掃描表判要掃的那幾支，掃描紀錄寫「未執行：本專案無掃描者」，由下面指定的那一方記錄並轉正式；判不掃的照規矩 G1）`);
   out.push(`- 誰指派、登記在哪：${plain(sc.assignedBy, '掃描發射者的指派方式')}`);
   out.push(`- 兩方都起得了時：${plain(sc.tieBreak, '平手規則')}`);
   out.push(`- 沒有合格者時，誰記錄未執行、誰轉正式：${plain(sc.fallback, '無合格者時的替代')}`);
@@ -184,15 +185,33 @@ function build(data) {
   out.push('', '沒列到的路徑算高（規矩 D4：判不出＝高）。', '');
   out.push('升級條件（內容碰到任一條，整支就算高）：', '');
   for (const r of (risk.raise || ['未設定'])) out.push(`- ${plain(r, '升級條件')}`);
-  out.push('', '## 十、複審與掃描分級（規矩 F2、G1；複審者的模型與推理見第十一節、掃描者的見第四節）', '');
+  out.push('', '## 十、複審分級與掃描表（規矩 F2、G1；複審者的模型與推理見第十一節、掃描者的見第四節）', '');
   const tiers = data.reviewTiers || {};
   const strayTiers = Object.keys(tiers).filter((k) => !RISK_TIERS.includes(k));
-  if (strayTiers.length) throw new Error(`複審與掃描分級表有不認得的級別：${strayTiers.join('、')}（只准 ${RISK_TIERS.join('／')}）`);
-  out.push('| 風險級別 | 全審 | 只核差異 | 通過後照 F6 回頭改的那一輪 | 掃描 |', '|---|---|---|---|---|');
+  if (strayTiers.length) throw new Error(`複審分級表有不認得的級別：${strayTiers.join('、')}（只准 ${RISK_TIERS.join('／')}）`);
+  out.push('| 風險級別 | 全審 | 只核差異 | 通過後照 F6 回頭改的那一輪（含掃描後的修改） |', '|---|---|---|---|');
   for (const t of RISK_TIERS) {
     const row = tiers[t] || {};
     const cell = (k, what) => plain(row[k] || '未設定', `${t}風險的${what}`);
-    out.push(`| ${t} | ${cell('full', '全審')} | ${cell('diffOnly', '只核差異')} | ${cell('afterPassFix', '通過後那一輪')} | ${cell('scan', '掃描')} |`);
+    out.push(`| ${t} | ${cell('full', '全審')} | ${cell('diffOnly', '只核差異')} | ${cell('afterPassFix', '通過後那一輪')} |`);
+  }
+  // 掃不掃照路徑表判（G1；擁有者 2026-12-17「用 Codex 寬版」），跟風險級別是兩張表：一個檔對上幾列取「掃」，沒列到的算要掃
+  out.push('', '掃描表（規矩 G1；一個路徑對上幾列，有一列是「掃」就掃；沒列到的路徑算要掃；整張是「未設定」＝沒登記，每支都掃）：', '');
+  out.push('| 路徑家族（正規式） | 掃不掃 | 為什麼 |', '|---|---|---|');
+  const scanFamilies = data.scanPaths === undefined ? [{ pattern: '未設定', scan: '未設定', why: '未設定' }] : (data.scanPaths || {}).families;
+  // 空表跟壞表同一種：分級腳本讀到會當壞表、全部算要掃，這裡先擋下來，不印一張沒有列的表
+  // 沒登記就填一筆「未設定」：整段拿掉雖然分級腳本照樣當沒登記（算要掃），設定形狀那一題會擋（#167 掃描第 3 條）
+  if (!Array.isArray(scanFamilies) || !scanFamilies.length) throw new Error('掃描表（scanPaths.families）要是不空的陣列；還沒登記就留空白範本那一筆「未設定」');
+  const unsetRows = scanFamilies.filter((f) => f && typeof f === 'object' && (f.pattern === '未設定' || f.scan === '未設定')).length;
+  if (unsetRows && unsetRows < scanFamilies.length) throw new Error('掃描表有幾筆還是「未設定」、其餘填了：要嘛整張填好，要嘛整張留「未設定」');
+  for (const f of scanFamilies) {
+    if (!f || typeof f !== 'object') throw new Error('掃描表有一筆不是物件');
+    if (f.pattern !== '未設定') {
+      if (typeof f.pattern !== 'string' || !f.pattern.startsWith('^')) throw new Error(`掃描表有一筆樣式沒以 ^ 開頭：${JSON.stringify(f.pattern)}`);
+      try { new RegExp(f.pattern, 'u'); } catch { throw new Error(`掃描表有一筆不是合法正規式：${f.pattern}`); }
+    }
+    if (!SCAN_CHOICES.includes(f.scan) && f.scan !== '未設定') throw new Error(`掃描表的路徑家族「${f.pattern}」標成「${f.scan}」，只准 ${SCAN_CHOICES.join('／')}`);
+    out.push(`| ${plain(f.pattern, '掃描表的路徑家族')} | ${plain(f.scan, '掃描表的掃不掃')} | ${plain(f.why || '未設定', '掃描表的為什麼')} |`);
   }
   // 快速通道（AI）收哪些檔（F12）：分級腳本照這三張判；任一張含「未設定」＝專案沒登記、不走
   const lane = (data.fastLane || {}).ai || {};
@@ -264,4 +283,4 @@ if (require.main === module) {
   process.stdout.write(`寫好 PROJECT-SETTINGS.md：${data.machines.length} 支機器\n`);
 }
 
-module.exports = { build, read, dataFile, outFile, STATES, RISK_TIERS, customBinaryExtensions };
+module.exports = { build, read, dataFile, outFile, STATES, RISK_TIERS, SCAN_CHOICES, customBinaryExtensions };

@@ -1,21 +1,21 @@
 {
   "repo": "teacherjung/ai-collab-kit",
-  "version": "eaa7e61368da5e1f6073459884c1ee69f7e3fc5b",
+  "version": "fa6308c272626b6a322f095f78d24a3c1a0b31db",
   "syncedAt": "2026-12-17",
   "entries": [
     {
       "mode": "100644",
-      "blob": "325601fb0a370bc5d0798e4d39868a9826edf727",
+      "blob": "44d1c04b50466a76fb11aa933cb702812f0e3b47",
       "path": "GLOSSARY.md"
     },
     {
       "mode": "100644",
-      "blob": "d129882aef5f1a18b3c2b6473a04450aedbdedd0",
+      "blob": "a7d33133e2655fed79ff110381cdd6338eb172c6",
       "path": "MACHINES.md"
     },
     {
       "mode": "100644",
-      "blob": "b5edb83baf89a09dcc73f5f933986d7d20b91ea7",
+      "blob": "dfda907d3ddd09ddf935d2748899997ff1cb595e",
       "path": "RULES.md"
     },
     {
@@ -30,7 +30,7 @@
     },
     {
       "mode": "100644",
-      "blob": "822d431f5a314d64b6aaf946fd413b14c1086a6d",
+      "blob": "8a8db0e78d15a249fdd19e4dec93bf8ccbfffccc",
       "path": "rules.json"
     },
     {
@@ -85,7 +85,7 @@
     },
     {
       "mode": "100644",
-      "blob": "4894032944eea1a97fc753e19d5fcd7b4aa18f5a",
+      "blob": "07e21139f290b35ea4339efed9130fca8d3926f6",
       "path": "templates/pr-body.md"
     },
     {
@@ -110,7 +110,7 @@
     },
     {
       "mode": "100644",
-      "blob": "2cd7e0d7d12fe5fb0b4f6ba59d99981f0434e827",
+      "blob": "7de94d4232ed0ce993ec937c60dffbcae3111175",
       "path": "templates/review-request.md"
     },
     {
@@ -120,7 +120,7 @@
     },
     {
       "mode": "100644",
-      "blob": "c3f6663912837369cf57d3459c2161aa13961896",
+      "blob": "bcf54d271c9fbb0999aa9839aa0f59070dd3bb34",
       "path": "templates/scan-record.md"
     },
     {
@@ -210,7 +210,7 @@
     },
     {
       "mode": "100644",
-      "blob": "c1781ec903c43a64e211bfd0a4161c8a17740570",
+      "blob": "1f4f63309d69ea8284b418c752bd619f3cda9f1c",
       "path": "tests/data-contract.test.js"
     },
     {
@@ -275,7 +275,7 @@
     },
     {
       "mode": "100644",
-      "blob": "fac82de555e46d9fb693200f3f3ab8f2ed969c6a",
+      "blob": "12e1a3ab937dd0b081533dca6eb05db4969d20d9",
       "path": "tests/helpers/unfilled-settings.json"
     },
     {
@@ -340,12 +340,12 @@
     },
     {
       "mode": "100644",
-      "blob": "a04346f4295482ba2bbbbe965f3c3666af6fc187",
+      "blob": "723373b05db8b2cb0a29a3a5cf9cd220c9e81492",
       "path": "tests/review-launch.test.js"
     },
     {
       "mode": "100644",
-      "blob": "0825aff556ac096d6fa75077a53be86ecfaaf3a2",
+      "blob": "296d6673b6e38762dd58d199c7ab94a21af9a965",
       "path": "tests/risk-tier.test.js"
     },
     {
@@ -415,7 +415,7 @@
     },
     {
       "mode": "100644",
-      "blob": "0616a2cd3ba488bda5f3ebf6bb3f21b21c3e1d3d",
+      "blob": "42a9c31d20bc8810379c422c0442b0e669edb969",
       "path": "tools/build-settings.js"
     },
     {
@@ -520,12 +520,12 @@
     },
     {
       "mode": "100644",
-      "blob": "df7a59e0a37407c67066c83870d30b02b7833964",
+      "blob": "4aae183c806348cd491c77058c072e71d24ab00d",
       "path": "tools/review-launch.js"
     },
     {
       "mode": "100644",
-      "blob": "3892a6c43631fc832fe5580202a0b4155119abc5",
+      "blob": "d377dc161a14c05e50130eb06c2c700bd0fe87da",
       "path": "tools/risk-tier.js"
     },
     {

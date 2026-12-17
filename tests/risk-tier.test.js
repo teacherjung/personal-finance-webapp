@@ -1,7 +1,7 @@
 // 守合併前風險分級（規矩 D4）：依檔案先算高／中／低，只算不擋。
 //
 // 守得到的：①取最重的那一級、各級命中的路徑都列出；②沒列在風險表上的路徑一律算高並列出來（D4：判不出＝高）；
-//   ③改名前的舊路徑也算（跟驗收分級共用 changedPaths）；④印出那一級在複審與掃描分級表上的那一列、沒有那一列要說；
+//   ③改名前的舊路徑也算（跟驗收分級共用 changedPaths）；④印出那一級在複審分級表上的那一列、沒有那一列要說；⑭⑮掃描表（G1）判掃不掃、沒登記或壞表＝掃；
 //   ⑤升級條件照設定印出來，沒填要說；⑥風險表有一筆壞（樣式沒以 ^ 開頭、不是合法正規式、級別不在三種裡）就整張不算＝退 2；
 //   ⑦平台問不到、沒有路徑、沒給編號＝退 2；空白設定的複本裡跑指令入口＝退 2。
 //   ⑧第一行印出級別與清單有沒有跟平台自報總數對帳；
@@ -21,7 +21,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { gitEnv } = require('../tools/git-env.js');
-const { run, riskTableOf, classifyRisk, fastLaneTableOf, changedLinesOf, gitIn, RULES_SHOWN } = require('../tools/risk-tier.js');
+const { run, riskTableOf, classifyRisk, scanTableOf, classifyScan, fastLaneTableOf, changedLinesOf, gitIn, RULES_SHOWN } = require('../tools/risk-tier.js');
 const { excerpt, read: readRules } = require('../tools/build-rules.js');
 const { PlatformError } = require('../tools/platform.js');
 const { runInCopy } = require('./helpers/kit-copy.js');
@@ -40,7 +40,7 @@ const settings = { risk: RISK, reviewTiers: TIERS };
 const fake = (files, count = String(files.length)) => ({ ask: (op) => (op === 'change' ? { changedFileCount: count } : files) });
 const f = (p, extra = {}) => ({ path: p, status: 'modified', previousPath: null, ...extra });
 
-test('①取最重的那一級、各級命中的路徑都列出；④印出那一級在複審與掃描分級表上的那一列', () => {
+test('①取最重的那一級、各級命中的路徑都列出；④印出那一級在複審分級表上的那一列', () => {
   const r = run('7', { settings, platform: fake([f('docs/a.md'), f('public/x.js')]) });
   assert.equal(r.code, 0, r.lines.join('\n'));
   assert.equal(r.result.level, '中');
@@ -48,7 +48,8 @@ test('①取最重的那一級、各級命中的路徑都列出；④印出那�
   const out = r.lines.join('\n');
   assert.match(out, /・中：public\/x\.js/u);
   assert.match(out, /・低：docs\/a\.md/u);
-  assert.match(out, /照複審與掃描分級表（中）：全審 第 1〜7 輪；只核差異 第 8 輪起；通過後照 F6 回頭改的那一輪 只核差異；掃描 掃/u);
+  assert.match(out, /照複審分級表（中）：全審 第 1〜7 輪；只核差異 第 8 輪起；通過後照 F6 回頭改的那一輪（含掃描後的修改） 只核差異$/mu);
+  assert.ok(!/；掃描 /u.test(out), '掃不掃不再印在分級表那一列（G1 改照掃描表）');
   assert.equal(run('7', { settings, platform: fake([f('docs/a.md')]) }).result.level, '低', '只命中最輕的就是最輕的');
   const noRow = run('7', { settings: { risk: RISK }, platform: fake([f('docs/a.md')]) });
   assert.equal(noRow.code, 0);
@@ -114,7 +115,7 @@ test('⑨一個檔對上幾個家族取最重的、跟表的順序無關', () =>
     const r = run('7', { settings: s, platform: fake([f('docs/contracts/a.md')]) });
     assert.equal(r.code, 0, r.lines.join('\n'));
     assert.equal(r.result.level, '高', `順序 ${families.map((x) => x.tier).join('→')}：表上寫明是高的檔要算高`);
-    assert.match(r.lines.join('\n'), /照複審與掃描分級表（高）：全審 每一輪/u);
+    assert.match(r.lines.join('\n'), /照複審分級表（高）：全審 每一輪/u);
     assert.equal(run('7', { settings: s, platform: fake([f('docs/a.md')]) }).result.level, '低', '只對上低的就是低');
   }
   // 純判斷層：中、低重疊取中；沒對上的算高
@@ -341,4 +342,54 @@ test('⑬讀 git diff -U0：區塊的行號、沒有換行結尾的標記；標�
   assert.match(changedLinesOf('diff --git a/x b/x\nindex 1..2\n').error, /沒有改到任何一行/u);
   assert.match(changedLinesOf('@@ -1 +1 @@\n-舊\n').error, /讀不懂/u, '區塊說有一行加上、卻沒有');
   assert.equal(fastLaneTableOf({}), null);
+});
+
+// 掃不掃照掃描表（G1；擁有者 2026-12-17「用 Codex 寬版」），跟風險級別是兩張表
+const SCAN = { families: [
+  { pattern: '^(tools|\\.github)/', scan: '掃', why: '程式、CI' },
+  { pattern: '^docs/', scan: '不掃', why: '說明' },
+  { pattern: '^docs/secret-', scan: '掃', why: '權限' },
+] };
+
+test('⑭掃描表：對上「掃」的列、或一列都沒對上就掃；只對上「不掃」才不掃；一個路徑對上兩列取「掃」、跟順序無關', () => {
+  const scanOf = (paths, table = SCAN) => run('7', { settings: { ...settings, scanPaths: table }, platform: fake(paths.map((p) => f(p))) });
+  const docsOnly = scanOf(['docs/a.md']);
+  assert.equal(docsOnly.result.scan, false, docsOnly.lines.join('\n'));
+  assert.match(docsOnly.lines.join('\n'), /掃描：不掃（照掃描表，每個路徑都只對上「不掃」那幾列）；依 D4 往重調、或內容碰到升級條件的仍要掃：PR說明的「風險級別」寫「碰到升級條件」，或送掃描時帶 --tier（G1）。/u);
+  const tool = scanOf(['docs/a.md', 'tools/x.js']);
+  assert.equal(tool.result.scan, true);
+  assert.match(tool.lines.join('\n'), /掃描：掃（照掃描表；對上要掃那幾列的：tools\/x\.js）/u);
+  const unknown = scanOf(['docs/a.md', 'lib/new.js']);
+  assert.equal(unknown.result.scan, true, '沒列到的算要掃');
+  assert.match(unknown.lines.join('\n'), /沒列在掃描表上的路徑算要掃（G1）：lib\/new\.js/u);
+  for (const table of [SCAN, { families: [...SCAN.families].reverse() }]) {
+    assert.equal(scanOf(['docs/secret-keys.md'], table).result.scan, true, '同時對上「不掃」與「掃」取掃，不看順序');
+  }
+  const renamed = run('7', { settings: { ...settings, scanPaths: SCAN }, platform: fake([f('docs/new.md', { status: 'renamed', previousPath: 'tools/old.js' })]) });
+  assert.equal(renamed.result.scan, true, '改名前的舊路徑也算');
+  assert.deepEqual(classifyScan(['docs/a.md'], scanTableOf({ scanPaths: SCAN })).hits, [{ path: 'docs/a.md', scan: false, known: true }]);
+});
+
+test('⑮掃描表沒登記、整張未設定或壞了：都算要掃並說出來（判不出＝掃），退出碼不變', () => {
+  const scanOf = (extra) => run('7', { settings: { ...settings, ...extra }, platform: fake([f('docs/a.md')]) });
+  for (const [what, extra] of [['沒登記', {}], ['未設定', { scanPaths: { families: [{ pattern: '未設定', scan: '未設定', why: '未設定' }] } }]]) {
+    const r = scanOf(extra);
+    assert.equal(r.code, 0, what);
+    assert.equal(r.result.scan, true, what);
+    assert.match(r.lines.join('\n'), /專案設定沒登記掃描表（scanPaths），判不出＝掃/u, what);
+  }
+  for (const [what, table, why] of [
+    ['不是陣列', { families: '^docs/' }, /scanPaths\.families 要是不空的陣列/u],
+    ['空陣列', { families: [] }, /scanPaths\.families 要是不空的陣列/u],
+    ['沒以 ^ 開頭', { families: [{ pattern: 'docs/', scan: '不掃' }] }, /沒以 \^ 開頭/u],
+    ['掃不掃寫錯', { families: [{ pattern: '^docs/', scan: '看情況' }] }, /只准 掃／不掃/u],
+    ['不是合法正規式', { families: [{ pattern: '^docs/(', scan: '不掃' }] }, /不是合法正規式/u],
+    ['混著未設定', { families: [{ pattern: '未設定', scan: '未設定' }, { pattern: '^docs/(', scan: '不掃' }] }, /有 1 筆還是「未設定」、其餘填了/u],
+  ]) {
+    const r = scanOf({ scanPaths: table });
+    assert.equal(r.code, 0, what);
+    assert.equal(r.result.scan, true, `${what}：壞表不可以變成不掃`);
+    assert.match(r.lines.join('\n'), why, what);
+    assert.match(r.lines.join('\n'), /掃描表壞了.*判不出＝掃/u, what);
+  }
 });

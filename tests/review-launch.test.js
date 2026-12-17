@@ -22,7 +22,7 @@
 //     先核兩棵樹未收、已登記、乾淨、HEAD 沒變、沒上鎖（不符退 1、不貼），再核結論檔與標頭、剝除文末單獨一行的「未貼」、核固定小標（擁有者豁免）、
 //     保留 postComment 引號與空白參數語意、核平台版本／複審者與同輪未重複，通過才代貼並逐字核對送出全文與記下 postedAt；同輪並發雙程序只送出一次；
 //   ⑫複審後掃生命週期（G1、G2；--scan、--scanner、--scan-post、--scan-close）：templates/scan-record.md 提示範本與 SCAN_FILL 一一對上且不含 🤖；
-//     快速通道、表定不掃、未設定掃描者、指定複審者未對當版貼通過皆印原因或未執行收口句並退 2；支援 --scanner <識別值> 切換為 reviewers 裡其他第三位 AI（自動從複審指令轉換唯讀掃描指令）；通過後開唯讀掃描樹、印啟動指令與紀錄骨架（前版已收樹的舊 scan 資料夾在新提交重掃時自動替換）；
+//     快速通道、掃描表判不掃、未設定掃描者、指定複審者未對當版貼通過皆印原因或未執行收口句並退 2；支援 --scanner <識別值> 切換為 reviewers 裡其他第三位 AI（自動從複審指令轉換唯讀掃描指令）；通過後開唯讀掃描樹、印啟動指令與紀錄骨架（前版已收樹的舊 scan 資料夾在新提交重掃時自動替換）；
 //     --scan-post 核掃描樹乾淨與 HEAD 未變（不符退 1），擋含 🤖 的掃描留言、核 🔍 標頭、剝除文末未貼、自動補「> 掃描時序：…」並代貼（與 check-review-verdicts.js 相容）；--scan-close 驗乾淨後收樹（支援 --purge 一併清除掃描容器資料夾）；
 //   ⑬隔離箱共用的部分：有界子程序（正常、非零、逾時、取消、收尾診斷）與隔離 git 複本（來源或根來源含歷史替換、核對不了就拒收）；
 //     Antigravity 箱自己的考題在 tests/agy-box.test.js。原本的 --grok-exec（Grok 隔離執行與受控認證轉送）2026-12-17 Grok 退役時拆掉，
@@ -1593,6 +1593,8 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
     ],
     owner: 'Boss',
     scanner: scannerCfg,
+    // 掃不掃照掃描表（G1；擁有者 2026-12-17）：tools/ 的程式要掃、tools/ 的說明與 docs/ 不掃（tools/ 在風險表是高：高風險卻不掃的那一種）
+    scanPaths: { families: [{ pattern: '^tools/.*\\.js$', scan: '掃', why: '程式' }, { pattern: '^tools/.*\\.md$', scan: '不掃', why: '說明' }, { pattern: '^docs/', scan: '不掃', why: '說明' }] },
   });
   const baseAns = answersFor(r);
   const usable = s.participants.map((p) => p.id);
@@ -1650,7 +1652,7 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
     assert.match(fastAi.lines.join('\n'), /未執行：快速通道（AI）/u);
     assert.deepEqual(fs.readdirSync(dir), [], '快速通道（AI）不開掃描樹');
 
-    // (c) 低風險表定不掃 → 印未執行：低風險，表定不掃；但若依 D4 調重（--tier 高／中 或 PR 說明「風險級別」調重）則放行開樹，若企圖調輕則拒絕
+    // (c) 掃描表判不掃 → 印未執行：掃描表判不掃；但若依 D4 調重（--tier 高／中 或 PR 說明「風險級別」調重）則放行開樹，若企圖調輕則拒絕
     const lowFiles = [{ path: 'docs/x.md', status: 'modified', previousPath: null }];
     const lowRisk = main(['--scan', '7', '--dir', dir], {
       settings: s,
@@ -1658,7 +1660,8 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
       cwd: r.dir,
     });
     assert.equal(lowRisk.code, 2);
-    assert.match(lowRisk.lines.join('\n'), /未執行：低風險，表定不掃/u);
+    assert.match(lowRisk.lines.join('\n'), /未執行：掃描表判不掃/u);
+    assert.deepEqual(fs.readdirSync(dir), [], '判不掃不開掃描樹');
 
     const passComment = verdict('Beta', 1, r.head, '通過', { id: 'pass99', createdAt: '2026-10-19T12:00:00Z' });
     const withPass = { ...baseAns, comments: [passComment] };
@@ -1702,6 +1705,7 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
     assert.equal(escalatedByBody.code, 0, escalatedByBody.lines.join('\n'));
     assert.equal(escalatedByBody.record.tier, '高');
     assert.match(escalatedByBody.prompt, /風險級別：高/u);
+    assert.match(escalatedByBody.lines.join('\n'), /掃不掃：照掃描表不掃，但依 D4 從低往重調成高，照 G1 也掃/u);
     assert.equal(main(['--scan-close', '7', '--dir', escalatedDir], { settings: s }).code, 0);
     fs.rmSync(escalatedDir, { recursive: true, force: true });
 
@@ -1716,6 +1720,41 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
     assert.match(escalatedByCli.prompt, /風險級別：中/u);
     assert.equal(main(['--scan-close', '7', '--dir', escalatedCliDir], { settings: s }).code, 0);
     fs.rmSync(escalatedCliDir, { recursive: true, force: true });
+
+    // 專案沒登記掃描表：判不出＝掃（同樣只動 docs/x.md、低風險，照樣開樹）
+    const unregisteredDir = tmp('scan-unregistered-');
+    const noTable = { ...s };
+    delete noTable.scanPaths;
+    const unregistered = main(['--scan', '7', '--dir', unregisteredDir], {
+      settings: noTable,
+      platform: fakePlatform({ ...withPass, changedFiles: lowFiles }),
+      cwd: r.dir,
+    });
+    assert.equal(unregistered.code, 0, unregistered.lines.join('\n'));
+    assert.match(unregistered.lines.join('\n'), /掃不掃：照掃描表要掃/u);
+    assert.match(unregistered.lines.join('\n'), /掃描：掃——專案設定沒登記掃描表（scanPaths），判不出＝掃/u, '分級腳本的掃描診斷要照搬，不只印一句要掃（#167 掃描第 5 條）');
+    assert.equal(main(['--scan-close', '7', '--dir', unregisteredDir], { settings: noTable }).code, 0);
+    fs.rmSync(unregisteredDir, { recursive: true, force: true });
+
+    // 依檔案已是高風險、掃描表卻判不掃（tools/notes.md）：沒得往上調，靠「碰到升級條件」或 --tier 宣告才掃（#167 掃描第 1 條）
+    const highNoScan = [{ path: 'tools/notes.md', status: 'modified', previousPath: null }];
+    const withBody = (body) => fakePlatform({ ...withPass, changedFiles: highNoScan, change: { ...withPass.change, body: `${BODY}${body}` } });
+    const plainHigh = main(['--scan', '7', '--dir', dir], { settings: s, platform: withBody('- **風險級別**：高（照風險表）\n'), cwd: r.dir });
+    assert.equal(plainHigh.code, 2, plainHigh.lines.join('\n'));
+    assert.match(plainHigh.lines.join('\n'), /未執行：掃描表判不掃/u);
+    const negated = main(['--scan', '7', '--dir', dir], { settings: s, platform: withBody('- **風險級別**：高（照風險表；沒碰到升級條件）\n'), cwd: r.dir });
+    assert.equal(negated.code, 2, '「沒碰到升級條件」不算宣告');
+    for (const [what, argv, body, why] of [
+      ['PR說明寫碰到升級條件', [], '- **風險級別**：高（碰到升級條件：放寬既有考題）\n', /掃不掃：照掃描表不掃，但PR說明的「風險級別」寫碰到升級條件（實作者依 D4 宣告），照 G1 也掃/u],
+      ['帶 --tier 高', ['--tier', '高'], '- **風險級別**：高（照風險表）\n', /掃不掃：照掃描表不掃，但帶了 --tier 高（實作者依 D4 宣告），照 G1 也掃/u],
+    ]) {
+      const declaredDir = tmp('scan-declared-');
+      const out = main(['--scan', '7', ...argv, '--dir', declaredDir], { settings: s, platform: withBody(body), cwd: r.dir });
+      assert.equal(out.code, 0, `${what}：${out.lines.join('\n')}`);
+      assert.match(out.lines.join('\n'), why, what);
+      assert.equal(main(['--scan-close', '7', '--dir', declaredDir], { settings: s }).code, 0);
+      fs.rmSync(declaredDir, { recursive: true, force: true });
+    }
 
     // (d) 指定複審者尚未對當版貼通過 → 拒絕開樹
     const noPass = main(['--scan', '7', '--dir', dir], {
