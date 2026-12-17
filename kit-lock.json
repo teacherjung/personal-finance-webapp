@@ -1,7 +1,7 @@
 {
   "repo": "teacherjung/ai-collab-kit",
-  "version": "cd1dce66e60ddf7e188fcd1bd9e8a01e5315334e",
-  "syncedAt": "2026-12-13",
+  "version": "eaa7e61368da5e1f6073459884c1ee69f7e3fc5b",
+  "syncedAt": "2026-12-17",
   "entries": [
     {
       "mode": "100644",
@@ -10,7 +10,7 @@
     },
     {
       "mode": "100644",
-      "blob": "9ee5ddfb9194f2ac13f3ba6902e722f6b715296e",
+      "blob": "d129882aef5f1a18b3c2b6473a04450aedbdedd0",
       "path": "MACHINES.md"
     },
     {
@@ -120,7 +120,7 @@
     },
     {
       "mode": "100644",
-      "blob": "5ad7a11a6d488de6a45d6d3dcb0f8e1cacd90ed8",
+      "blob": "c3f6663912837369cf57d3459c2161aa13961896",
       "path": "templates/scan-record.md"
     },
     {
@@ -150,7 +150,7 @@
     },
     {
       "mode": "100644",
-      "blob": "9981d1ae8cfd648e4f943225455e6df073e9a020",
+      "blob": "54c66b31bc103d719a277840586a9d6dad2489c7",
       "path": "tests/agy-box.test.js"
     },
     {
@@ -245,11 +245,6 @@
     },
     {
       "mode": "100644",
-      "blob": "c190782e790c2784bebe26836c8aed8ce06f76f2",
-      "path": "tests/grok-strict-regression.test.js"
-    },
-    {
-      "mode": "100644",
       "blob": "758b914dd4185cf155f7458cd0fb1d8ece35f38a",
       "path": "tests/guard-copy-claude.test.js"
     },
@@ -295,7 +290,7 @@
     },
     {
       "mode": "100644",
-      "blob": "7400cd70335848c11f1657930ee86e935ba3e198",
+      "blob": "250122b867acadc313e35e34965af98d6fe85d7e",
       "path": "tests/manifest.json"
     },
     {
@@ -340,12 +335,12 @@
     },
     {
       "mode": "100644",
-      "blob": "ab5ce8cf6398dd5a963a08e6b43955cdf2a101d8",
+      "blob": "cdd24d30c782f170412c2d87c5d3630593727339",
       "path": "tests/preflight.test.js"
     },
     {
       "mode": "100644",
-      "blob": "359531341a3ac34750329cbe7a712df15b0354ad",
+      "blob": "a04346f4295482ba2bbbbe965f3c3666af6fc187",
       "path": "tests/review-launch.test.js"
     },
     {
@@ -385,7 +380,7 @@
     },
     {
       "mode": "100644",
-      "blob": "6d49274157f66a9a89cdf1d559764240958a31dd",
+      "blob": "497f4ab470ce87ca0b8257296fe1068805e50810",
       "path": "tests/tidy-list.test.js"
     },
     {
@@ -490,7 +485,7 @@
     },
     {
       "mode": "100644",
-      "blob": "30f42c09dc0e5f19a9c21877b5c6dd2f51e69705",
+      "blob": "7bf4a6801d76712a6bd263448fe382f083db92df",
       "path": "tools/kit-lock.js"
     },
     {
@@ -520,12 +515,12 @@
     },
     {
       "mode": "100644",
-      "blob": "21236ed58b8ea673020dfa4901a5e70be7667732",
+      "blob": "a7339e8e48b22498c36ec305fb8e30d683703752",
       "path": "tools/preflight.js"
     },
     {
       "mode": "100644",
-      "blob": "c8fc10d641c7211bbd9b9e43124329c81b18a2c4",
+      "blob": "df7a59e0a37407c67066c83870d30b02b7833964",
       "path": "tools/review-launch.js"
     },
     {
@@ -555,7 +550,7 @@
     },
     {
       "mode": "100644",
-      "blob": "6010e5e7858422ca763921d1041a81d93609d0ed",
+      "blob": "be98a1d456a1fb23d6fb7074d80c720f53e27d15",
       "path": "tools/tidy-list.js"
     },
     {

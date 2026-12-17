@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 整理清單：開工或收工時手動跑，列出可以收的東西——已合併或上游已刪的本機分支、沒人用的工作樹、暫存資料夾裡的舊審查樹、
-// 舊的暫存（stash）。只列不刪：刪任何東西都是列給擁有者看、他點頭之後另外動手。不排程、不接進三關。
+// 舊的暫存（stash）。只列不刪：刪任何東西都照專案自己的刪除授權（常設指示）另外動手，沒有另外授權就列給擁有者看、他點頭才動。不排程、不接進三關。
 //
 // 為什麼：擁有者 2026-10-08 裁「好，整理清單排進待辦」（他問理財清完已合併分支後「之後是不是會做一個園丁專門幫我們整理這些？」），
 // 條件「下一次又要臨時派人清分支或工作樹時就做」；2026-10-10 他叫人收掉一棵已結案的工作樹，同一天量到暫存資料夾底下
@@ -31,7 +31,7 @@
 //   之後找到屬於下面前三句的情形，算「守不到、已寫明」，不再改做法；找到「出聲了卻沒落到判斷不了」才算錯、照修）：
 //   ・git 不出聲的讀不完整（退 0、stderr 空的、輸出形狀也對，實際卻沒讀全）看不到；
 //   ・讀得到、內容卻不可信的檔案系統（網路磁碟、掛載的磁碟回了舊的或錯的內容）看不到；
-//   ・列出來之後到真的刪之間，東西又變了（又有人開始用那棵樹、又寫進了檔）看不到——所以第一行寫「列出來的是候選，刪之前擁有者再看一眼」；
+//   ・列出來之後到真的刪之間，東西又變了（又有人開始用那棵樹、又寫進了檔）看不到——所以第一行寫「列出來的是候選，刪之前照專案的刪除授權再核一次」；
 //   分支「真的合併過」只看得到快轉或一般合併、看不到壓成一顆的合併（那種只能用「上游已不在」推，推錯的會列成可以收）；
 //   工作樹「有沒有人在用」只看有沒有未提交的改動，開著的編輯器、正在跑的工具看不到；暫存資料夾只看名字與第一層的修改時間
 //   （裡面更深的檔改了，第一層的時間不一定跟著變），不看內容，名字不像審查樹的舊資料夾（例如考題留下的）不列；裡面的樹只往下找兩層、
@@ -430,7 +430,7 @@ function runInner({ settings, cwd, argv, now, tmpDefaults }) {
     const tmpDirs = opts.tmp.length ? opts.tmp : tmpDefaults;
     const tmp = staleTmp(tmpDirs, opts.days, now, own, unsure, places.gitDir);
     const st = stashes(cwd, unsure);
-    const lines = [`整理清單｜主幹 ${main.label}｜只列不刪：已合併或上游已刪的分支 ${branches.length}、沒人用的工作樹 ${worktrees.length}、暫存資料夾的舊審查樹 ${tmp.length}（超過 ${opts.days} 天沒改）、stash ${st.length}${unsure.length ? `；判斷不了、沒列 ${unsure.length}` : ''}｜列出來的是候選，刪之前擁有者再看一眼`];
+    const lines = [`整理清單｜主幹 ${main.label}｜只列不刪：已合併或上游已刪的分支 ${branches.length}、沒人用的工作樹 ${worktrees.length}、暫存資料夾的舊審查樹 ${tmp.length}（超過 ${opts.days} 天沒改）、stash ${st.length}${unsure.length ? `；判斷不了、沒列 ${unsure.length}` : ''}｜列出來的是候選，刪之前照專案的刪除授權再核一次`];
     if (opts.list) {
       for (const b of branches) lines.push(`  ・分支 ${b.name}：${b.why}`);
       for (const w of worktrees) lines.push(`  ・工作樹 ${w.dir}：${w.why}`);
@@ -441,7 +441,7 @@ function runInner({ settings, cwd, argv, now, tmpDefaults }) {
       lines.push('整份清單：加 --list。');
     }
     lines.push('另外兩類不在這裡（不重做）：進度摘要的過期條目＝node tools/check-progress-summary.js；待辦條件已到的＝node tools/backlog-touch.js。');
-    lines.push('要刪任何一樣，先列給擁有者看、他點頭再另外動手；這支不刪、不排程。');
+    lines.push('要刪任何一樣，照專案自己的刪除授權（指示檔的常設指示）另外動手；沒有另外授權就先列給擁有者看、他點頭再動。這支不刪、不排程。');
     return { code: 0, lines, main: main.label, branches, worktrees, tmp, stashes: st, unsure };
   } catch (e) {
     if (e instanceof TidyError) return { code: 2, lines: [`整理清單｜列不了：${e.message}`] };

@@ -16,7 +16,7 @@
 
 ## 預計路徑與歸屬
 
-官方同步的差異：`MACHINES.md`、`templates/scan-record.md`、`tests/grok-strict-regression.test.js`、`tests/manifest.json`、`tests/review-launch.test.js`、`tests/run-checks.test.js`、`tools/review-launch.js`，以及官方產生的 `kit-lock.json`。
+官方同步的差異：`MACHINES.md`、`templates/scan-record.md`、`tests/grok-strict-regression.test.js`（套件 2026-12-17 隨 Grok 座位退役刪掉，#162）、`tests/manifest.json`、`tests/review-launch.test.js`、`tests/run-checks.test.js`、`tools/review-launch.js`，以及官方產生的 `kit-lock.json`。
 
 專案自有路徑的修補面：`scripts/grok-final-reply.js`、`test/grok-final-reply.test.js`、`test/helpers/grok-scan-flow-fixtures.js`、`test/grok-scan-flow-review.test.js`、`test/grok-review.test.js`。必要說明限本計畫與公開證據；`docs/project-collaboration.md` 與暫停的 #737 宣告範圍交集，本支排除該文件。若須動 `scripts/grok-review.js` 或 `scripts/grok-scan.js` 的正式接線，先以具體差異補公開範圍與裁示，不將列名當作預先授權改安全邊界。
 

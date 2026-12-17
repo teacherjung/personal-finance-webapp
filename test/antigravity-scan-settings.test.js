@@ -26,7 +26,7 @@ function filledArgv() {
   return reviewLaunch.splitCommandArgs(reviewLaunch.substitute(row.scanCommand, tokens, '考題用的掃描指令').text, '考題用的掃描指令');
 }
 
-test('Antigravity 是預設掃描者：登記、來源字串、產生器解析；Claude、Grok 仍可指名', () => {
+test('Antigravity 是預設掃描者：登記、來源字串、產生器解析；Claude 仍可指名、Grok 已退役指名就拒', () => {
   assert.ok(row, 'settings.json 的 reviewers 缺 Antigravity 列');
   const who = settings.participants.find((p) => p.id === 'Antigravity');
   assert.ok(who && who.account === 'teacherjung', 'participants 要登記 Antigravity 與貼文帳號');
@@ -49,9 +49,8 @@ test('Antigravity 是預設掃描者：登記、來源字串、產生器解析�
   const claude = reviewLaunch.resolveScannerSpec(settings, 'Claude', usable);
   assert.equal(claude.origin, 'reviewers');
   assert.match(claude.command, /^cd \{scanTree\} && claude -p /u, '--scanner Claude 照舊走 Claude CLI 的唯讀掃描');
-  const grok = reviewLaunch.resolveScannerSpec(settings, 'Grok', usable);
-  assert.equal(grok.origin, 'reviewers');
-  assert.match(grok.command, /--grok-exec --mode scan /u, '--scanner Grok 照舊走 Grok 的隔離掃描入口');
+  // Grok 座位 2026-12-16 起退役（本人「不要Grok這個座位了」）、reviewers 那一列拿掉：--scanner Grok 要明確被拒
+  assert.throws(() => reviewLaunch.resolveScannerSpec(settings, 'Grok', usable), /--scanner 給的「Grok」是已退役的 Grok 座位/u);
 });
 
 test('Antigravity 掃描指令：經 --agy-exec 隔離箱起；填好、拆好之後執行器的參數解析收得下', () => {
@@ -90,11 +89,12 @@ test('Antigravity 正式複審：複審指令刻意未設定，送審產生器�
   }
 });
 
-test('開工體檢用本專案的真設定：Antigravity 座位認得隔離箱、查專用登入，點火只跑掃描那一份並通過收件核驗', async () => {
-  const { checkSeats, probeSeats } = preflight;
+test('開工體檢用本專案的真設定：Antigravity 座位認得隔離箱、查專用登入（點火試跑 --probe 2026-12 隨套件 #158 拿掉）', () => {
+  const { checkSeats } = preflight;
   const home = realpathSync(mkdtempSync(path.join(tmpdir(), 'agy-preflight-home-')));
   try {
-    const agyBin = path.join(home, reviewLaunch.AGY_BIN_REL);
+    const agyVersion = /--agy-version (\d+\.\d+\.\d+)/u.exec(settings.scanner.command)[1];
+    const agyBin = reviewLaunch.agyPinnedBin(agyVersion, home);
     const loginFile = path.join(home, reviewLaunch.AGY_LOGIN_HOME_REL, reviewLaunch.AGY_TOKEN_REL);
     mkdirSync(path.dirname(agyBin), { recursive: true });
     writeFileSync(agyBin, '#!/bin/sh\nexit 9\n', { mode: 0o755 });
@@ -108,27 +108,8 @@ test('開工體檢用本專案的真設定：Antigravity 座位認得隔離箱�
     writeFileSync(loginFile, 'synthetic', { mode: 0o600 });
     const after = checkSeats(settings, opts);
     assert.equal(seatOf(after).ok, true);
-    assert.equal(seatOf(after).binPath, agyBin, '查的是隔離執行器會起的那一支 agy');
+    assert.equal(seatOf(after).binPath, agyBin, '查的是隔離執行器會起的那一支 agy（登記那一版的凍結副本，2026-12-17 起）');
     assert.match(after.lines.join('\n'), /Antigravity[^\n]*箱子專用登入就緒/u);
-
-    const ran = [];
-    const res = await probeSeats(settings, {
-      ...opts,
-      seatFilter: 'Antigravity',
-      spawnSyncImpl: (_bin, args) => {
-        const cmd = args[1];
-        ran.push(cmd);
-        const outFile = /--out\s+(\S+)/u.exec(cmd)[1];
-        const promptFile = /--prompt-file\s+(\S+)/u.exec(cmd)[1];
-        // 假的執行器：照點火提示原樣輸出（提示第一行是說明，第二行起是要原樣輸出的內容）
-        writeFileSync(outFile, readFileSync(promptFile, 'utf8').split('\n').slice(1).join('\n'));
-        return { status: 0, stdout: '', stderr: '' };
-      },
-    });
-    assert.equal(ran.length, 1, '只跑掃描那一份，不先跑複審');
-    assert.match(ran[0], /^node tools\/review-launch\.js --agy-exec --mode scan /u);
-    assert.equal(res.probes[0].ok, true, res.lines.join('\n'));
-    assert.match(res.lines.join('\n'), /Antigravity[^\n]*🟢 點火通過[^\n]*prepareScan/u);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

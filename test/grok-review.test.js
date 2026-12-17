@@ -705,13 +705,12 @@ for (const finalShape of /** @type {const} */ (['five', 'four'])) for (const [la
     assert.equal(result.receipt.stdoutSha256, digest(prefix + final));
     assert.deepEqual(result.receipt.selection, saved.selection);
     assert.equal(result.receipt.posted, false);
-    const prepared = launcher.prepareVerdict(readFileSync(f.args.outFile, 'utf8'), {
+    // Grok 座位 2026-12-16 起退役（本人「不要Grok這個座位了」）：套件的代貼檢查對 Grok 來源的結論一律拒收（套件 #162），
+    // 原本「交給套件代貼、預期收下」那一段改成斷言被拒；拒收時也不能回寫模型原文。
+    assert.throws(() => launcher.prepareVerdict(readFileSync(f.args.outFile, 'utf8'), {
       reviewer: 'Grok', source: 'Grok CLI', round: 1, head: repo.head, usable: ['Grok'],
-    });
-    assert.equal(prepared.body, final.replace(/未貼\n$/u, ''));
-    assert.equal(prepared.strippedUnposted, true);
-    assert.equal(prepared.header.blocking, false);
-    assert.equal(readFileSync(f.args.outFile, 'utf8'), final, '代貼正規化不能回寫模型原文');
+    }), /結論的來源是「Grok CLI」：Grok 座位已退役/u);
+    assert.equal(readFileSync(f.args.outFile, 'utf8'), final, '代貼檢查不能回寫模型原文');
   }
 });
 
