@@ -9,7 +9,7 @@ import pendingRulings from '../tools/pending-rulings.js';
 
 const settings = JSON.parse(readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
 
-test('專案設定產出的分工為 Claude 實作與 Codex 複審（Grok 座位 2026-12-16 起退役），預設 Antigravity 隔離箱掃描並保留 Claude CLI 與 Gemini 掃描樣板', () => {
+test('專案設定產出的分工為 Claude 實作與 Codex 複審（Grok 座位 2026-12-16、Gemini 座位 2026-12-18 起退役），預設 Antigravity 隔離箱掃描並保留 Claude CLI 掃描樣板', () => {
   const rendered = settingsBuilder.build(settings);
   assert.equal(rendered, readFileSync(new URL('../PROJECT-SETTINGS.md', import.meta.url), 'utf8'));
   assert.ok(rendered.includes('實作者＝Claude；複審者＝Codex'));
@@ -29,10 +29,8 @@ test('專案設定產出的分工為 Claude 實作與 Codex 複審（Grok 座位
   assert.match(settings.scanner.assignedBy, /G1/u);
   assert.match(settings.scanner.assignedBy, /額度用完/u);
 
-  const geminiSpec = reviewLaunch.resolveScannerSpec(settings, 'Gemini', usable);
-  assert.equal(geminiSpec.scanner, 'Gemini');
-  assert.match(geminiSpec.command, /scripts\/gemini-scan-native\.js --model \{model\} --effort \{effort\} --scan-tree \{scanTree\}/u);
-  assert.doesNotMatch(geminiSpec.command, /reviewTree|review-tree|mutationCopy|mutation-copy/u);
+  // Gemini 自己那套程式 2026-12-18 起退役（本人「一次刪掉」）；Antigravity 呼叫 Gemini 4 Neon 的掃描不受影響
+  assert.throws(() => reviewLaunch.resolveScannerSpec(settings, 'Gemini', usable), /Gemini/u);
 });
 
 test('專案停用掃描設定讓掃描啟動入口在外部命令前拒絕', () => {
@@ -45,15 +43,10 @@ test('專案停用掃描設定讓掃描啟動入口在外部命令前拒絕', ()
 });
 
 
-test('Gemini 與官方 Claude／Codex CLI 設定符合契約', () => {
-  const row = settings.reviewers.find(item => item.participant === 'Gemini');
-  assert.ok(settings.participants.some(item => item.id === 'Gemini'));
-  assert.ok(settings.sources.some(item => item.string === 'Gemini CLI'));
-  assert.equal(row.strongest, 'gemini-3.1-pro-preview');
-  assert.equal(row.maxEffort, 'HIGH');
-  assert.equal(row.source, 'Gemini CLI');
-  assert.match(row.command, /scripts\/gemini-review\.js --model \{model\} --effort \{effort\}/u);
-  assert.match(row.scanCommand, /scripts\/gemini-scan-native\.js --model \{model\} --effort \{effort\} --scan-tree \{scanTree\}/u);
+test('Gemini 座位已退役、官方 Claude／Codex CLI 設定符合契約', () => {
+  assert.equal(settings.reviewers.find(item => item.participant === 'Gemini'), undefined, 'Gemini 座位已退役');
+  assert.ok(settings.participants.some(item => item.id === 'Gemini'), '參與者留著，只為認歷史留言');
+  assert.ok(settings.sources.some(item => item.string === 'Gemini CLI'), '來源字串留著，只為認歷史留言');
 
   const claude = settings.reviewers.find(item => item.participant === 'Claude');
   assert.equal(claude.strongest, 'claude-opus-5-5');

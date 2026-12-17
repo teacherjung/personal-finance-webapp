@@ -61,10 +61,6 @@ const ALLOWED_GITIGNORE = [
   '/skills-lock.json',                  // 同上
   '/meeting.sh',                        // William 個人的檔案（他明說不收）
   '/meeting_0724_1414.md',              // 同上
-  // 升版用同目錄暫存再 rename；限正式目標與產名格式，避免殘骸擋住其他位置的檔案。
-  // 名稱的大小寫另由 Git 設定影響，兩種模式的行為由 ignore-positions 考題驗。
-  "/scripts/grok-scan.js.[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].grok-bump-tmp",
-  "/test/grok-scan-flow-preflight.test.js.[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].grok-bump-tmp",
   // PDF 考題用探針驗接縫與打包邊界；硬中止的殘骸應擋 Git 誤提交，ESLint 仍要糾察。
   '/test-doubles/_probe_*/',
   '/test-doubles-evil-*/',
@@ -88,7 +84,6 @@ const ALLOWED_GITIGNORE = [
   '/public/_xlsx_guard_probes/',
   // 憑證檔：.env、.env.local 是工具與部署平台慣用的本機祕密檔（不是我們寫了沒在用的程式碼）。
   // 2026-10-10 整批同步帶進套件 #64 的忽略清單（套件那邊擁有者 10/08 裁；理財這邊同步清單第六節、William 10/08 點頭）；
-  // 掃描程式 scripts/grok-scan.js 建盒子後的禁區檢查本來就帶這兩個名字，這裡補上讓 .gitignore 也擋。
   '.env',
   '.env.local',
 ];

@@ -26,7 +26,7 @@
    "account": "teacherjung"
   },
   {
-   "role": "AI 丁（本人指定的實作或單輪複審）",
+   "role": "AI 丁（2026-12-18 起退役：本人「一次刪掉」，協作程式與 reviewers 那一列已拿掉；這一列留著只為認歷史留言的 Gemini 身分）",
    "id": "Gemini",
    "account": "teacherjung"
   },
@@ -96,7 +96,7 @@
   {
    "item": "真實資料檔清單",
    "rules": "B4",
-   "where": "AGENTS.md 鐵則「敏感資料絕不進版控」那一條（列 data/store.json、*.bak、data/*backup*）＋ .gitignore 開頭「個人實際資料與憑證」那一節（最完整的一份）；scripts/grok-scan.js 建盒子後的禁區檢查另帶一份（多 .env、.env.local）——三份不一致、尚無單一正本（2026-10-10 整批同步：.gitignore 尾端補了 .env、.env.local，跟掃描那一份對上；AGENTS.md 鐵則那一條沒列 .env，三份仍未統一成單一正本）"
+   "where": "AGENTS.md 鐵則「敏感資料絕不進版控」那一條（列 data/store.json、*.bak、data/*backup*）＋ .gitignore 開頭「個人實際資料與憑證」那一節（最完整的一份）——兩份不一致、尚無單一正本（AGENTS.md 鐵則那一條沒列 .env、.env.local、.store-file.local）"
   },
   {
    "item": "忽略清單、檢查豁免允許清單",
@@ -155,7 +155,7 @@
  "scanner": {
   "participant": "Antigravity",
   "tool": "Antigravity CLI（agy，Gemini 4 Neon XHigh），經 node tools/review-launch.js --scan <編號> 在暫存掃描樹啟動；實際由 node tools/review-launch.js --agy-exec 的隔離箱執行（套件 #141；仿 Grok 箱：macOS Seatbelt 預設拒絕、隔離 git 複本、William另外登入的箱子專用登入以複本進箱並隨箱刪；箱裡不給終端、只准讀隔離樹與提示檔；擋得住與守不到的範圍見 reviewers 的 Antigravity 列），掃完由 --scan-post 核對樹乾淨、標頭合規且不含複審結論記號後代貼 🔍 掃描留言，再用 --scan-close 收樹；步驟見 docs/project-collaboration.md「Antigravity 掃描（本專案）」",
-  "assignedBy": "實作者或發審者（能起掃描者的那一方；RULES A1、G4）：依 William 2026-12-09 指示掃描全部改用 Antigravity 的 Gemini Neon 最高推理（原話見 AGENTS.md「William 的常設指示」），同日選 a 先替 agy 做隔離箱、箱子用一份專用登入（套件 #141 留言 7554390476、7557009198）；掃描者不得同時是該支實作者或複審者（G1）。之前的預設 Claude CLI（William 2026-11-29 指示，理財 #752 留言 7257511571）照舊可帶 --scanner Claude 起（Claude 列的 scanCommand）；Gemini 列也有 scanCommand（2026-12-14 起不派工）；Grok 座位 2026-12-16 UTC 起退役、複審列已拿掉，指名 Grok 掃描一律被拒。Antigravity 額度用完時是否改用別的掃描者尚未經本人授權，屆時依 G3 如實記錄未執行或先問本人。2026-10-20 原話條件式授權範圍為 Grok 掃描用量用完時改用 Gemini 原生掃描（Grok 已退役，這個條件不會再發生）（若依該條件切換須先將 scanner 切回 Gemini，因 scripts/gemini-scan-native.js 會核對 scanner.participant === 'Gemini'，見 docs/project-collaboration.md）。",
+  "assignedBy": "實作者或發審者（能起掃描者的那一方；RULES A1、G4）：依 William 2026-12-09 指示掃描全部改用 Antigravity 的 Gemini Neon 最高推理（原話見 AGENTS.md「William 的常設指示」），同日選 a 先替 agy 做隔離箱、箱子用一份專用登入（套件 #141 留言 7554390476、7557009198）；掃描者不得同時是該支實作者或複審者（G1）。之前的預設 Claude CLI（William 2026-11-29 指示，理財 #752 留言 7257511571）照舊可帶 --scanner Claude 起（Claude 列的 scanCommand）；Grok（2026-12-16 UTC）與 Gemini 自己那套程式（2026-12-18）都已退役、複審列已拿掉，指名它們掃描一律被拒。Antigravity 額度用完時是否改用別的掃描者尚未經本人授權，屆時依 G3 如實記錄未執行或先問本人。",
   "tieBreak": "兩方都起得了時由實作者發射；掃描者不得同時是該支實作者或複審者（G1）。",
   "fallback": "沒有任何一方起得了時（G4），由實作者在 PR說明的「### 複審後掃」下逐字寫「未執行：<原因>」並轉正式；掃得起但掃不成時（例如隔離箱拒絕啟動：agy 版本跟指令帶的 --agy-version 不同、啟動前預檢沒過、箱子專用登入不在；或 agy 碰到沒放行的動作而整輪結束，執行器退 2、不寫結果），由掃描發射者寫「未執行：<原因>」、轉正式也由它做，不盲目重送（先看執行器印的原因；要改放行範圍或版本＝重量後改設定、走 PR）；不自行換正式複審者；疑似破口依 G2。",
   "strongest": "gemini-4-neon-xhigh",
@@ -894,14 +894,6 @@
     "tier": "C（要重啟＋走核心流程）"
    },
    {
-    "pattern": "^scripts/gemini-native-(protocol|transport|runner)\\.js$",
-    "tier": "C（要重啟＋走核心流程）"
-   },
-   {
-    "pattern": "^scripts/gemini-browser-((protocol|client|runner|cua|files|canary)\\.js|sandbox\\.sb)$",
-    "tier": "C（要重啟＋走核心流程）"
-   },
-   {
     "pattern": "^public/",
     "tier": "D（只動前端）"
    },
@@ -938,11 +930,7 @@
     "tier": "E（不需驗收）"
    },
    {
-    "pattern": "^scripts/(audit-grok-scan|grok-scan|grok-review|grok-final-reply|grok-disk-snapshots|grok-bump|grok-relay|grok-auth-refresh|grok-sandbox-canary|gemini-auth|gemini-client|gemini-relay|gemini-scan|gemini-review|gemini-runtime-observer|gemini-review-evidence|gemini-scan-native|c6-adversarial)\\.js$",
-    "tier": "E（不需驗收）"
-   },
-   {
-    "pattern": "^scripts/grok-sandbox\\.sb$",
+    "pattern": "^scripts/c6-adversarial\\.js$",
     "tier": "E（不需驗收）"
    },
    {
@@ -1219,42 +1207,6 @@
    "verified": "2026-11-29 本機 codex-cli 0.163.0（ChatGPT 登入）實測：gpt-6.2-astra 與 gpt-6.2-sol 皆回 400 model_not_found（ChatGPT 帳號不支援），gpt-6-astra＋max 與 gpt-6.1-sol＋max 皆正常回 OK（exit 0）；另核實家目錄錢攔截器固定複本指紋與主幹一致。"
   },
   {
-   "participant": "Gemini",
-   "strongest": "gemini-3.1-pro-preview",
-   "second": "未設定",
-   "maxEffort": "HIGH",
-   "autoMode": "自動選模",
-   "source": "Gemini CLI",
-   "launch": "僅在本人另行指定的 PR 使用；#730 單輪授權及原生接法見 docs/project-collaboration.md。先由官方產生器備樹與掛相依捷徑。",
-   "command": "node {reviewTree}/scripts/gemini-review.js --model {model} --effort {effort} --review-tree {reviewTree} --mutation-copy {mutationCopy} --prompt-file {promptFile} --out-file {outFile} --change {change} --project {project}",
-   "scanCommand": "node {scanTree}/scripts/gemini-scan-native.js --model {model} --effort {effort} --scan-tree {scanTree} --prompt-file {promptFile} --out-file {outFile} --change {change} --project {project}",
-   "machine": "原生 CLI 載入前限定本輪信任；公開來源釘值，真 Config、主審請求模型與 HIGH、工具 registry 觀測，工具與 Shell 終態私有旁錄；完整原生 JSON 保留。",
-   "promptOnly": "來源唯讀、僅改突變副本、不得讀真資料與憑證或提交合併靠角色提示；Shell 考題可跑任意程式，沒有 OS 隔離，前後相同不能排除中途改回。CLI 自行處理既有登入，未讀認證到模型材料。",
-   "verified": "限定驗證與正式輪依 PR 證據；格式受理後仍待人工逐項核收。舊手造 Config 預檢不算真啟動等價證據。2026-12-13 重釘到本機 @google/gemini-cli 0.65.0（FIN-064，本人選 a）：五個檔照角色對上新版（入口、主程式、設定載入、核心、relaunch）；舊版五檔用本機 npm 快取裡的 0.64.0 安裝包核過雜湊與舊釘值相同，再逐檔比對新舊（靜態、沒執行）：入口與 relaunch 除了 chunk 檔名逐字相同，觀察器掛的方法與讀的 Config 欄位逐字相同，主程式的 main、loadCliConfig、parseArguments 去掉 esbuild 編號後相同；12/13 實跑（掃 #773 的 2ccaadb）：旁錄看到 0.65.0 照釘值起來，設定與送出的請求是登記的模型、HIGH 與四支唯讀工具；請求被 Gemini API 以預付額度用完（402）擋下、沒有回覆，掃描沒做成；本人 12/14 選 c，實跑留在 FIN-064。",
-   "nativeSources": [
-    {
-     "file": "gemini.js",
-     "sha256": "41847af2158ced805c4a3e098a05b9a2c26fb1a49b12583009b2eaf6a4059a59"
-    },
-    {
-     "file": "gemini-GLQ4MVLB.js",
-     "sha256": "1c5053102d2204335a96a71f930a0419d2b153cd6d17e1d1ee96753b5272fd9f"
-    },
-    {
-     "file": "chunk-XHQ6TTKH.js",
-     "sha256": "ee00e2ad4cfbdf1349e724528327e3ac158f2966550bc1f4c8b18fe29c2d46fb"
-    },
-    {
-     "file": "chunk-DKZARV6U.js",
-     "sha256": "4d9cf6435503e5280ecb0f55078793531c8041fe435f60fa8dfce92317c8a28e"
-    },
-    {
-     "file": "chunk-GFC74TMK.js",
-     "sha256": "f8ead975ef84d58ed3077f96a399fe36b3e7c760781e0b3a95141e4cab94f389"
-    }
-   ]
-  },
-  {
    "participant": "Antigravity",
    "strongest": "gemini-4-neon-xhigh",
    "second": "gemini-4-neon-high",
@@ -1302,8 +1254,6 @@
     "/skills-lock.json",
     "/meeting.sh",
     "/meeting_0724_1414.md",
-    "/scripts/grok-scan.js.[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].grok-bump-tmp",
-    "/test/grok-scan-flow-preflight.test.js.[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].grok-bump-tmp",
     "/test-doubles/_probe_*/",
     "/test-doubles-evil-*/",
     "/lib/_seam_probe_*/",

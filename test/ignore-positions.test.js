@@ -2,13 +2,12 @@
 // 大小寫匹配依 Git 設定；兩種試驗模式不改使用者的 Git 設定，也不代替 ESLint 糾察。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, closeSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gitEnv } from '../lib/git-env.js';
-import { createExclusiveTemp, readPins } from '../scripts/grok-bump.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const MODES = [false, true];
@@ -21,11 +20,6 @@ const DIRECTORIES = [
   { path: 'lib/_seam_probe_fixture', tempPrefix: 'lib/_seam_probe_', pattern: '/lib/_seam_probe_*/', wrong: 'lib/_seam_probeX_fixture' },
   { path: 'public/_seam_probe_fixture', tempPrefix: 'public/_seam_probe_', pattern: '/public/_seam_probe_*/', wrong: 'public/_seam_probeX_fixture' },
 ];
-const TARGETS = [...new Set(Object.values(readPins(ROOT)).map((pin) => pin.file))].sort();
-const HEX = '[0-9a-f]'.repeat(12);
-const NONCE = 'abcdef123456';
-const tempName = (target, nonce = NONCE) => `${target}.${nonce}.grok-bump-tmp`;
-const tempPattern = (target) => `/${target}.${HEX}.grok-bump-tmp`;
 
 function sandbox(t) {
   const scope = mkdtempSync(join(tmpdir(), 'ignore-positions-'));
@@ -105,39 +99,10 @@ for (const row of DIRECTORIES) for (const mode of MODES) {
   });
 }
 
-for (const target of TARGETS) for (const mode of MODES) {
-  test(`升版產名｜${target}｜Git 大小寫=${mode}`, (t) => {
-    assert.deepEqual(TARGETS, ['scripts/grok-scan.js', 'test/grok-scan-flow-preflight.test.js'], '正式升版目標變動時須核忽略位置');
-    const s = sandbox(t);
-    s.file(target);
-    const temp = createExclusiveTemp(join(s.root, target));
-    closeSync(temp.fd);
-    const actual = relative(s.root, temp.path);
-    assert.match(actual, /\.[0-9a-f]{12}\.grok-bump-tmp$/, '實際產名必須符合已核定格式');
-    ignored(s, actual, tempPattern(target), mode);
-    visible(s, target, mode);
-    const singleInvalid = Array.from({ length: 12 }, (_, i) => tempName(target, `${NONCE.slice(0, i)}g${NONCE.slice(i + 1)}`));
-    for (const wrong of [tempName(target, 'a'.repeat(11)), tempName(target, 'a'.repeat(13)), tempName(target, 'g'.repeat(12)), ...singleInvalid,
-      `${target}.grok-bump-tmp`, `${tempName(target)}-other`, tempName(`${target}.other`),
-      `nested/${tempName(target)}`, `elsewhere/${tempName(basename(target))}`]) {
-      s.file(wrong); visible(s, wrong, mode);
-    }
-    // basename 樣式也匹配同名目錄與捷徑，不能把它宣稱為一般檔來源辨識。
-    const directoryName = tempName(target, '111111111111');
-    s.directory(directoryName); ignored(s, directoryName, tempPattern(target), mode);
-    const linkName = tempName(target, '222222222222');
-    symlinkSync(s.outside, join(s.root, linkName)); ignored(s, linkName, tempPattern(target), mode);
-  });
-}
-
-test('大小寫劃界｜目錄、固定目標與尾碼按兩種模式及原生值核對', (t) => {
+test('大小寫劃界｜目錄按兩種模式及原生值核對', (t) => {
   const s = sandbox(t);
   const variants = [];
   for (const row of DIRECTORIES) { const path = row.path.toUpperCase(); s.directory(path); variants.push({ path, pattern: row.pattern }); }
-  for (const target of TARGETS) for (const path of [tempName(target.toUpperCase()), tempName(target, 'ABCDEF123456'),
-    tempName(target, 'AbCdEf123456'), tempName(target).replace('.grok-bump-tmp', '.GROK-BUMP-TMP')]) {
-    s.file(path); variants.push({ path, pattern: tempPattern(target) });
-  }
   for (const { path, pattern } of variants) {
     visible(s, path, false); ignored(s, path, pattern, true);
     if (s.nativeMode) ignored(s, path, pattern); else visible(s, path);

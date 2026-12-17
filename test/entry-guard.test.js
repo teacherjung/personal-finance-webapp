@@ -189,7 +189,8 @@ const ALL_SCRIPTS = readdirSync(join(ROOT, SCRIPTS_DIR))
   .filter((f) => f.endsWith('.js')).map((f) => `${SCRIPTS_DIR}/${f}`).sort();
 
 test('腳本清單不是空的（列舉壞掉的話下面全部會靜靜通過）', () => {
-  assert.ok(ALL_SCRIPTS.length >= 5, `scripts/ 只列到 ${ALL_SCRIPTS.length} 支，列舉大概壞了。`);
+  // 2026-12-18 刪掉 Gemini、Grok 協作腳本後只剩兩支：改成點名，少列任何一支都紅
+  for (const f of ['scripts/c6-adversarial.js', 'scripts/check-node-version.js']) assert.ok(ALL_SCRIPTS.includes(f), `scripts/ 沒列到 ${f}（只列到 ${ALL_SCRIPTS.length} 支），列舉大概壞了。`);
 });
 
 for (const rel of ALL_SCRIPTS.filter((f) => !NO_OBSERVABLE_OUTPUT.includes(f))) {
