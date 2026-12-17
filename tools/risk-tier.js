@@ -72,7 +72,7 @@ function classifyRisk(paths, table) {
 }
 
 /**
- * 讀掃描表（G1）：null＝專案沒登記（整段沒有，或有一筆是「未設定」）；{ broken: 一句原因 }＝形狀不對；否則 { families }。
+ * 讀掃描表（G1）：null＝專案沒登記（整段沒有，或每一筆都是「未設定」）；{ broken: 一句原因 }＝形狀不對（含「未設定」跟填好的混在一起）；否則 { families }。
  * 沒登記與壞表都照「判不出＝掃」處理（呼叫的那一邊印出來），不濾掉壞的那一筆：濾掉一筆＝那些路徑靜靜落到別列。
  */
 function scanTableOf(settings) {

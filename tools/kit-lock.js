@@ -21,13 +21,19 @@
 //   對不上、刪檔解包失敗、或換完寫清單失敗＝退 2 並印照貼就能跑的還原指令（路徑有空白、$、單引號也照字面）。
 //   --write：只用在第一次裝（工作樹上、或這棵樹的歷史裡出現過清單＝拒寫），工作樹要剛好等於套件那一版。
 //   --touch：列出給的路徑裡哪些落在共用路徑（大小寫不分、../ 與 ./ 先整理），命中退 1；只列，沒接進任何閘。
+//   --route（同步那一支怎麼分段審；流程簡化④，試行到 2027-02-11）：用套件主幹上清單記的那一版的工具，在受審版本（PR head，要等於 --head）上
+//   重跑同步預演、核主幹那份清單記的版本在受審這份之前（只往前），照平台給的原始檔名印一行走法：輕量一輪／分段／一般流程／不適用；證明不了退 1。
+//   雲端那一步在 templates/collab-fields-github.yml：排在跑這支PR自己程式的步驟前面、不跑受審那一支自己的 tools/，
+//   改檔清單向平台問同一對 base／head、套件從哪取照主幹那份清單（#168 r1 R1-1、R1-2）。
 //   --sync、--write 每次都印一行固定提醒：攔截器相關的 5 樣，動到任一樣合併後要換複本、重按信任；
 //   --sync 另在有命中時印三種非阻擋預檢提醒（只提醒不擋）：①同一倉庫其他工作樹有未提交改動或尚未併入目前 HEAD 的提交、
 //   ②套件這一版刪掉的共用檔仍被專案自己的追蹤檔引用、③套件這一版改動的範本在專案裡有對應抄出去的檔案（COPIED_TEMPLATES）。
 // 為什麼攔截器提醒是固定的一行、不判斷這次動到沒有（擁有者 2026-09-29 裁 a）：複審 r1〜r4 連四輪在「自動判斷動到沒有」這一族抓到問題
 //   （推算與直接量各有漏的情境）；原專案的釘指紋等式題在指紋變了卻沒重印那一行時本來就會紅。這次要不要換，由實作者看這支 PR 對主幹的差異告訴擁有者。
 // ⚠️ 擋不住的：同一支 PR 連清單、這支工具或考題一起改（絆線不是鎖；改動留在 diff 裡給複審者看）；
-//   --check 不驗清單裡的版本碼與 blob 真的出自套件（使用專案的雲端讀不到私有的套件；--sync、--write 那一刻有驗，之後手改清單就只剩複審）；
+//   --check 不驗清單裡的版本碼與 blob 真的出自套件（它不讀套件；--sync、--write 那一刻有驗，同步那一支另有 --route 在雲端重驗，
+//   其餘手改清單就只剩複審）；--route 守不到：改了雲端設定（.github/）的那一支印的那一行（判成一般流程，複審者另向平台列檔核）、
+//   套件取不到（改回私有、網路）只能判不出、套件那一版若沒掃成就合併，--route 自己不補掃（掃不掃照專案的掃描表）；
 //   不走 --sync、自己動手刪檔解包（有寫入權限就做得到，這不是作業系統的防寫）；--sync 檢查之後、換檔之前另一個行程改了共用路徑
 //   （檢查與換檔之間只隔套件的打包）；別台電腦上還沒推的改動（本機同一倉庫其他工作樹只印提醒不擋）；套件那邊有沒有新的（要讀得到套件）；
 //   套件主幹只認本機套件倉庫的 origin 遠端與那一版設定裡的主幹名（存心造一條假遠端分支擋不住）；
@@ -69,6 +75,7 @@ const USAGE = `用法：node tools/kit-lock.js --check
       node tools/kit-lock.js --touch [<要改的路徑>…]
       node <套件>/tools/kit-lock.js --sync --root <使用專案的根目錄> --kit <套件> --version <套件版本碼> [--apply] [--repo <帳號/倉庫名>] [--date YYYY-MM-DD]
       node tools/kit-lock.js --write --kit <本機套件倉庫的路徑> --version <套件版本碼> --repo <帳號/倉庫名> [--date YYYY-MM-DD]（只用在第一次裝）
+      node <套件那一版>/tools/kit-lock.js --route --root <受審的樹> --files <平台給的檔名 JSON> [--kit <套件>] [--base <主幹版本碼>] [--head <受審版本碼>] [--expect <檔數>]（同步那一支怎麼分段審；複審必驗清單第 19 項）
 （--root <目錄>：指定哪一棵樹；預設是這支工具所在的那棵樹）`;
 
 /** 清單或環境的問題（不在、壞掉、形狀不對、git 起不來、版本找不到或不在主幹上、工作樹跟套件對不上）：一律不猜、退 2。 */
@@ -657,6 +664,206 @@ function sync(root = ROOT, { kit, version, date, repo, apply = false } = {}) {
   return { ok: true, lines, lock };
 }
 
+/**
+ * --files 的內容：平台給的原始檔名，JSON 陣列、每筆 { path, previous }（previous＝改名前的路徑，沒有寫 null）。
+ * 不套 --touch 的整理（那是給人打的路徑用的；#168 r1 R1-4）：平台的檔名照原樣比，整理過才相同的（反斜線、./、..、
+ * 空的一段、結尾斜線、控制字元）一律記成「不能原樣比對」，route 判不出、照一般流程。
+ */
+function parseRouteFiles(text) {
+  let list;
+  try { list = JSON.parse(String(text)); } catch (e) { throw new LockError(`--files 要是 JSON 陣列（${e.message}）`); }
+  if (!Array.isArray(list)) throw new LockError('--files 要是 JSON 陣列，每筆 { path, previous }');
+  return list.map((f, i) => {
+    if (!f || typeof f !== 'object' || typeof f.path !== 'string' || !(f.previous === null || f.previous === undefined || typeof f.previous === 'string')) {
+      throw new LockError(`--files 第 ${i + 1} 筆形狀不對：要是 { path: 字串, previous: 字串或 null }`);
+    }
+    return { path: f.path, previous: f.previous ?? null }; // 空字串照原樣留著，交給原樣比對判不出（#168 掃描 6）
+  });
+}
+
+/** 平台的檔名能不能原樣拿來分類：相對路徑、用 / 分段、每一段非空且不是 . 或 ..、沒有反斜線與控制字元。 */
+const rawPathOk = (p) => typeof p === 'string' && p !== '' && ![...p].some((c) => c === '\\' || c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f)
+  && p.split('/').every((seg) => seg !== '' && seg !== '.' && seg !== '..');
+
+/**
+ * 動到就照一般流程的共用檔（Fable 裁示：「同步指令固定提醒的那 5 樣，加上專案設定 A5 那一列列的檔」；#168 r1 R1-3）：
+ * 進錢的攔截器指紋的那幾個、Codex 全域層的接線範本、抽複本的 guard-copy.js、四份鉤子範本、測試鈕、空白範本（禁區清單的地板）。
+ * 專案設定 A5 那一列點名的共用檔要都在這裡：考題拿這棵樹的設定核（套件與使用專案各跑一次）。
+ */
+const GUARD_SHARED = [...new Set([...FINGERPRINT_SHARED, CODEX_TEMPLATE, 'tools/guard-copy.js', 'tools/claude-pin.js', 'tools/canary-server.js', 'tests/helpers/unfilled-settings.json'])];
+const GUARD_PATTERN = /^templates\/hook-[^/]*\.json$/iu;
+const guarded = (p) => GUARD_PATTERN.test(p) || GUARD_SHARED.some((g) => g.toLowerCase() === p.toLowerCase());
+const A5_MARK = '改到禁區清單';
+const SETTINGS_FILE = 'settings.json';
+/** 設定 A5 那一列「改到禁區清單」之後那一段字；設定讀不懂或那一列沒寫＝null。 */
+function a5Text(text) {
+  let s;
+  try { s = JSON.parse(text); } catch { return null; }
+  const where = (Array.isArray(s && s.locations) ? s.locations : []).filter((row) => row && /\bA5\b/u.test(String(row.rules))).map((row) => String(row.where)).join('\n');
+  const from = where.indexOf(A5_MARK);
+  return from < 0 ? null : where.slice(from);
+}
+const A5_EDGE_CHARS = '()[\\]{}<>"\'`,;:!?.';
+const A5_EDGE = new RegExp(`^[${A5_EDGE_CHARS}]+|[${A5_EDGE_CHARS}]+$`, 'gu');
+/**
+ * 設定 A5 那一列「改到禁區清單」之後那一段裡的每一串半形可見字元（連同去掉頭尾半形標點的那一份）；只拿來判「有沒有寫出路徑」。
+ * 判不出＝null：設定讀不懂、那一列沒寫、或寫了卻沒有一串含 / . *（沒寫出任何路徑；#168 掃描 3）。
+ */
+function a5Named(text) {
+  const part = a5Text(text);
+  if (part === null) return null;
+  const named = [];
+  for (const run of part.match(/[\x21-\x7e]+/gu) ?? []) {
+    for (const n of [run, run.replace(A5_EDGE, '')]) if (n && !named.includes(n)) named.push(n);
+  }
+  return named.some((n) => /[/.*]/u.test(n)) ? named : null;
+}
+/**
+ * A5 那一段帶 * 的寫法（Fable 2026-12-18 裁示，#168 r7 R7-1）：一串連續的半形可見字元算一串；頭尾的半形標點全去掉之後，
+ *   只能有英數與 _ . * / -，每一段非空、不是 . 或 ..（結尾可帶一個 /）——不過＝讀不全，回 { bad: 那一串 }（整列判不出）；
+ *   過了的，頭尾標點各留 0 到全部的每一種都當寫法拿去比（(.env*) 比 .env*、`.claude/*.json` 比 .claude/*.json；寧可多算）。
+ */
+function a5Globs(part) {
+  const globs = [];
+  for (const run of part.match(/[\x21-\x7e]+/gu) ?? []) {
+    if (!run.includes('*')) continue;
+    const lead = run.match(new RegExp(`^[${A5_EDGE_CHARS}]*`, 'u'))[0].length;
+    const trail = run.slice(lead).match(new RegExp(`[${A5_EDGE_CHARS}]*$`, 'u'))[0].length;
+    const core = run.slice(lead, run.length - trail);
+    if (!/^[A-Za-z0-9_.*/-]+$/u.test(core) || core.replace(/\/$/u, '').split('/').some((seg) => seg === '' || seg === '.' || seg === '..')) return { bad: run };
+    for (let i = 0; i <= lead; i += 1) {
+      for (let j = 0; j <= trail; j += 1) {
+        const g = run.slice(lead - i, run.length - trail + j);
+        if (!globs.includes(g)) globs.push(g);
+      }
+    }
+  }
+  return { globs };
+}
+const escRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+/** 萬用字元：* 配一層裡的任何字、** 配任意層（含零層）；寫到資料夾為止（帶不帶結尾的 /）＝底下全部；大小寫不分。三種萬用字元以外一律照字面（#168 r6 R6-2）。 */
+function namedMatch(named, p) {
+  let re = '';
+  for (const x of named.replace(/\/+$/u, '').match(/\*\*\/|\*\*|\*|[^*]+/gu) ?? []) {
+    if (x === '**/') re += '(?:.*/)?';
+    else if (x === '**') re += '.*';
+    else if (x === '*') re += '[^/]*';
+    else re += escRe(x);
+  }
+  return new RegExp(`^${re}(?:/.*)?$`, 'iu').test(p);
+}
+/**
+ * A5 那一段有沒有點到這個路徑（#168 r6 R6-1：不拆那一段字，改拿這一支的每個路徑去比——路徑是確定的，那一段是自由的字）：
+ *   ①整條路徑原樣出現在那一段裡（任何字元都算、大小寫不分）；
+ *   ②它的某一層上層資料夾寫到名字結尾為止（「lib 底下」「scripts/git-hooks/」）；
+ *   ③配得到那一段裡帶 * 的寫法（讀法見 a5Globs）。
+ *   ①②的頭尾界線：前面不是接著名字（英數 _ - *）或「名字/」（tools/package.json 不算點到根目錄的 package.json；./a.js 算 a.js），
+ *   後面不是接著名字、副檔名（.英數）或下一層（docs/x.md 不算點到根目錄叫 DOCS 的檔）；界線只擋「其實是另一個名字」，中文字、空白、標點都算界線（寧可多算）。
+ * 機器不讀、複審者照一般流程（第 19 項）：只用白話描述的；不帶 * 的其他樣式（? […] {…}、正規式）；跟名字用的字黏在一起或用 / 當「或」連起來的。
+ */
+function a5Covers(part, globs, p) {
+  const t = part.toLowerCase();
+  const q = p.toLowerCase();
+  const at = (x, tail) => new RegExp(`(?<![a-z0-9_*-])(?<![a-z0-9_*-]/)${escRe(x)}${tail}`, 'u').test(t);
+  if (at(q, '(?![a-z0-9_*-]|\\.[a-z0-9]|/\\S)')) return true;
+  const segs = q.split('/');
+  for (let i = 1; i < segs.length; i += 1) {
+    if (at(segs.slice(0, i).join('/'), '/?(?![a-z0-9_*-]|\\.[a-z0-9]|/\\S)')) return true;
+  }
+  return globs.some((g) => namedMatch(g, p));
+}
+/** settings.json 的 forbidden 那一塊（沒有這個檔＝null；讀不懂＝undefined，當成有變）。 */
+function forbiddenBlock(text) {
+  if (text === null) return null;
+  try { return JSON.stringify(JSON.parse(text).forbidden ?? null); } catch { return undefined; }
+}
+
+/**
+ * --route：同步那一支怎麼分段審（流程簡化④；擁有者 2026-12-17「Fable 分段做法」，試行到 2027-02-11；細節照 Fable 兩則裁示，複審必驗清單第 19 項）。
+ * 機器判法：①受審版本（--root 那棵樹的 HEAD，要等於 --head）上重跑同步預演、目標＝清單自己記的那一版（＝證明共用段跟套件主幹那一版逐檔相同、清單出自套件）要過；
+ *   ②只往前：主幹那份清單（--base 那一版的 kit-lock.json）記的版本在受審這份之前；③改了哪些檔由呼叫的那一邊向平台問同一對 base／head 來（--files，不看 PR 說明）。
+ * 走法：整支只有共用段＝輕量一輪；另有專案自己的檔＝分段（只審那些）；動到錢的攔截器的檔、專案自己的檔裡有 .github/（印這一行的雲端被這支改過）＝一般流程。
+ *   錢的攔截器的檔＝同步固定提醒的 5 樣（settings.json 只算 forbidden 那一塊）加主幹那一版設定 A5 那一列「改到禁區清單」點名的檔；那一列沒寫＝判不出。
+ *   點到＝這一支的路徑整條寫在那一段裡、它的上層資料夾寫到名字結尾、或配得到那一段帶 * 的寫法（拿路徑去比，不拆那一段字；#168 r4〜r6）；
+ *   帶 * 的那一串讀不全、或那一段有 * 而這一支有含空白或非半形字元的路徑＝判不出（Fable 2026-12-18 裁示，#168 r7）。
+ * 退出碼：0＝印出走法（含不適用、判不出＝一般流程）；1＝證明不了（預演查到不一樣、往回同步、清單或環境對不上）——雲端那一步紅；參數錯＝2。
+ * ⚠️ 守不到：這一行是雲端那一步印的，雲端設定在專案自己的 .github/，改了它的那一支印的不算（上面判一般流程，複審者另向平台列檔核）；
+ *   套件取不到（改回私有、網路）只能判不出；套件那一版若沒掃成就合併，--route 自己不補掃（掃不掃照專案的掃描表）。
+ */
+function route(root = ROOT, { kit, base, head: headSha = null, files, expect = null } = {}) {
+  const say = (verdict, why, extra = []) => ({ code: 0, lines: [`共用檔走法：${verdict}——${why}`, ...extra] });
+  const cannot = (why, extra = []) => ({ code: 1, lines: [`共用檔走法：證明不了——${why}；照一般流程審，並先把它弄好（規矩 D5）`, ...extra] });
+  if (!fs.existsSync(path.join(root, LOCK_FILE))) return say('不適用', `這棵樹沒有 ${LOCK_FILE}（套件倉庫自己，或還沒裝）`);
+  if (expect !== null && files.length !== expect) return say('一般流程', `判不出：拿到的檔案清單 ${files.length} 筆，平台自報 ${expect} 筆，對不上`);
+  if (!files.length) return say('一般流程', '判不出：沒拿到這一支改了哪些檔');
+  const all = [...new Set(files.flatMap((f) => (f.previous === null ? [f.path] : [f.path, f.previous])))];
+  const odd = all.filter((p) => !rawPathOk(p));
+  if (odd.length) return say('一般流程', `判不出：有檔名不能原樣比對（${odd.map((p) => JSON.stringify(p)).join('、')}）`);
+  const isLock = (p) => p === LOCK_FILE; // 只認原樣：大小寫不同的另一個檔沒被核過，留在專案那一段（#168 r2 R2-2）
+  // 共用段只認原樣落在共用路徑底下的（預演核的就是這些）；--touch 那種不分大小寫、資料夾名也算的判法會讓 DOCS、TOOLS/a.js 這類沒被核過的檔躲進共用段（#168 掃描 2）
+  const t = { shared: all.filter((p) => underShared(p)), lock: all.filter(isLock), own: all.filter((p) => !underShared(p) && !isLock(p)) };
+  const sharedSide = [...t.shared, ...t.lock];
+  if (!sharedSide.length) return say('不適用', '這一支沒動到共用檔與清單：照一般流程');
+  if (typeof base !== 'string' || !/^[0-9a-f]{7,40}$/u.test(base)) return say('一般流程', '判不出：沒給主幹那一版（--base）');
+  const shown = spawnSync('git', ['show', `${base}:${LOCK_FILE}`], { cwd: root, env: gitEnv(), encoding: 'utf8', maxBuffer: BIG });
+  if (shown.error || shown.status !== 0) {
+    const known = spawnSync('git', ['cat-file', '-e', `${base}^{commit}`], { cwd: root, env: gitEnv(), encoding: 'utf8' });
+    return !known.error && known.status === 0 ? say('一般流程', `主幹那一版（${base.slice(0, 7)}）還沒有 ${LOCK_FILE}：第一次裝`)
+      : say('一般流程', `判不出：這棵樹裡找不到主幹那一版 ${base.slice(0, 7)}（雲端要先 fetch 它）`);
+  }
+  let at;
+  try { at = git(root, ['rev-parse', '--verify', 'HEAD^{commit}']).trim(); } catch (e) { if (e instanceof LockError) return say('一般流程', `判不出：讀不到受審那棵樹的版本（${e.message}）`); throw e; }
+  if (headSha !== null && at !== headSha) return say('一般流程', `判不出：受審那棵樹是 ${at}，不是平台記的這一支版本 ${headSha}`);
+  let baseLock;
+  try { baseLock = validateLock(JSON.parse(shown.stdout)); } catch (e) { return say('一般流程', `判不出：主幹那一份 ${LOCK_FILE} 讀不懂（${e.message}）`); }
+  let head;
+  try { head = readLock(root); } catch (e) { if (e instanceof LockError) return cannot(e.message); throw e; }
+  if (head.repo !== baseLock.repo) return say('一般流程', `判不出：清單記的套件從 ${baseLock.repo} 換成 ${head.repo}`);
+  if (typeof kit !== 'string' || !fs.existsSync(kit)) return say('一般流程', '判不出：沒拿到套件倉庫（雲端取不到套件時就是這樣）');
+  let from;
+  let to;
+  try {
+    from = resolveKit(kit, baseLock.version);
+    to = resolveKit(kit, head.version);
+  } catch (e) { if (e instanceof LockError) return cannot(e.message); throw e; }
+  if (!gitYes(kit, ['merge-base', '--is-ancestor', from, to])) {
+    return cannot(`往回同步：主幹那份清單記的是套件 ${from.slice(0, 7)}，這一支記的 ${to.slice(0, 7)} 不在它之後——只從主幹往前同步`);
+  }
+  let rehearsal;
+  try { rehearsal = sync(root, { kit, version: head.version }); } catch (e) { if (e instanceof LockError) return cannot(`受審版本上重跑同步預演沒過：${e.message}`); throw e; }
+  if (!rehearsal.ok) return cannot('受審版本上重跑同步預演沒過', rehearsal.lines);
+  const proof = `  ・機器證據：受審版本 ${at} 的共用段 ${sharedSide.length} 個路徑跟套件 ${head.repo} ${to}（在套件主幹上）逐檔相同、清單出自那一版（受審版本上重跑同步預演通過）；只往前：主幹那份清單是 ${from}`;
+  // 錢的攔截器的檔寧可多算（Fable 裁示：同步固定提醒的 5 樣，加上專案設定 A5 那一列列的檔）；A5 那一列讀主幹那一版的設定（這一支改不到），
+  // settings.json 只算 forbidden 那一塊（#168 r2 R2-1）
+  const show = (rev, rel) => {
+    const out = spawnSync('git', ['show', `${rev}:${rel}`], { cwd: root, env: gitEnv(), encoding: 'utf8', maxBuffer: BIG });
+    return out.error || out.status !== 0 ? null : out.stdout;
+  };
+  const baseSettings = show(base, SETTINGS_FILE);
+  const named = baseSettings === null ? null : a5Named(baseSettings);
+  if (named === null) return say('一般流程', `判不出：主幹那一版的 ${SETTINGS_FILE} 沒有 A5 那一列寫「${A5_MARK}」算哪些檔（錢的攔截器的名單不自己縮）`, [proof]);
+  const part = a5Text(baseSettings);
+  const { globs, bad } = a5Globs(part);
+  if (bad !== undefined) return say('一般流程', `判不出：主幹那一版的 ${SETTINGS_FILE} A5 那一列帶 * 的「${bad}」讀不全（項目之間用空白或全形標點分開；名字裡有別的符號的，寫整條路徑或上層資料夾）`, [proof]);
+  // 帶 * 的寫法只切得出半形可見字元：這一支有含空白或非半形字元的路徑時比不全（Fable 2026-12-18 裁示③）
+  const unsure = part.includes('*') ? all.filter((p) => /[^\x21-\x7e]/u.test(p)) : [];
+  if (unsure.length) return say('一般流程', `判不出：主幹那一版的 ${SETTINGS_FILE} A5 那一列有帶 * 的寫法，這一支有含空白或非半形字元的路徑（${unsure.map((p) => JSON.stringify(p)).join('、')}），比不全`, [proof]);
+  // 拿這一支的每個路徑去比 A5 那一段（整條寫出、上層資料夾寫出、* 的寫法）；settings.json 只算 forbidden 那一塊（下面）
+  const guard = all.filter((p) => guarded(p) || (p !== SETTINGS_FILE && a5Covers(part, globs, p)));
+  // 大小寫不同的 settings.json（在不分大小寫的磁碟上會蓋掉那一份）整份算（#168 掃描 3）
+  for (const p of all) if (p !== SETTINGS_FILE && p.toLowerCase() === SETTINGS_FILE && !guard.includes(p)) guard.push(p);
+  if (all.includes(SETTINGS_FILE)) {
+    const before = forbiddenBlock(baseSettings);
+    const after = forbiddenBlock(show(at, SETTINGS_FILE));
+    if (before === undefined || after === undefined || before !== after) guard.push(`${SETTINGS_FILE} 的 forbidden 那一塊`);
+  }
+  if (guard.length) return say('一般流程', `動到錢的攔截器的檔（${guard.join('、')}）：照一般流程審、照掃描表掃`, [proof]);
+  const cloud = t.own.filter((p) => p.toLowerCase().startsWith('.github/'));
+  if (cloud.length) return say('一般流程', `專案自己的檔裡有雲端設定（${cloud.join('、')}）：印這一行的雲端被這一支改過，這一行不能當證據`, [proof]);
+  if (!t.own.length) return say('輕量一輪', '整支只有共用段：只核下面這行機器證據、自己向平台列一次改了哪些檔，與雲端全綠；共用檔不逐檔審、不突變（照樣讀得到、可以引用），掃不掃照掃描表，仍要給正式結論', [proof]);
+  return say('分段', `共用段不逐檔審（掃不掃照掃描表）；專案自己的 ${t.own.length} 個檔照一般流程審：${t.own.join('、')}`, [proof]);
+}
+
 /** 這棵樹的歷史裡（HEAD 往回）出現過清單嗎；還沒有任何提交＝沒有。 */
 function lockInHistory(root) {
   if (!gitYes(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])) return false;
@@ -705,11 +912,11 @@ function declaration(machines, lockPresent) {
   return { run: true, problem: `「${MACHINE}」只能登記已啟用、已安裝未啟用或未移植，現在是「${state}」`, reason: null };
 }
 
-const MODE_FLAGS = ['--check', '--write', '--sync', '--touch'];
-const TAKES = { check: [], touch: [], write: ['version', 'repo', 'date', 'kit'], sync: ['version', 'repo', 'date', 'kit', 'apply'] };
+const MODE_FLAGS = ['--check', '--write', '--sync', '--touch', '--route'];
+const TAKES = { check: [], touch: [], write: ['version', 'repo', 'date', 'kit'], sync: ['version', 'repo', 'date', 'kit', 'apply'], route: ['kit', 'base', 'head', 'files', 'expect'] };
 
 function parseArgs(argv) {
-  const out = { mode: null, version: null, repo: null, date: null, kit: null, root: null, apply: null, paths: [] };
+  const out = { mode: null, version: null, repo: null, date: null, kit: null, root: null, apply: null, base: null, head: null, files: null, expect: null, paths: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     const next = () => { i += 1; if (i >= argv.length) throw new LockError(`${a} 後面要接值`); return argv[i]; };
@@ -720,13 +927,20 @@ function parseArgs(argv) {
     else if (a === '--kit') out.kit = next();
     else if (a === '--root') out.root = next();
     else if (a === '--apply') out.apply = true;
+    else if (a === '--base') out.base = next();
+    else if (a === '--files') out.files = next();
+    else if (a === '--head') out.head = next();
+    else if (a === '--expect') out.expect = next();
     else if (a.startsWith('-')) throw new LockError(`看不懂的參數：${a}`);
     else out.paths.push(a);
   }
   if (!out.mode) throw new LockError(`要給 ${MODE_FLAGS.join('、')} 其中一個`);
-  const extra = ['version', 'repo', 'date', 'kit', 'apply'].filter((k) => out[k] !== null && !TAKES[out.mode].includes(k));
+  const extra = ['version', 'repo', 'date', 'kit', 'apply', 'base', 'head', 'files', 'expect'].filter((k) => out[k] !== null && !TAKES[out.mode].includes(k));
   if (extra.length) throw new LockError(`--${out.mode} 不收 ${extra.map((k) => `--${k}`).join('、')}`);
   if (out.paths.length && out.mode !== 'touch') throw new LockError(`只有 --touch 收路徑（多了：${out.paths.join(' ')}）`);
+  if (out.mode === 'route' && out.files === null) throw new LockError('--route 要給 --files <檔>：這一支改了哪些檔——平台給的 JSON 陣列，每筆 {"path": 檔名, "previous": 改名前的檔名或 null}（向平台問同一對 base／head；做法見複審必驗清單第 19 項；- ＝從標準輸入讀）');
+  if (out.expect !== null && !/^(0|[1-9][0-9]{0,6})$/u.test(out.expect)) throw new LockError(`--expect 要是檔數（非負整數）：${out.expect}`);
+  if (out.head !== null && !HEX40.test(out.head)) throw new LockError(`--head 要是完整的 40 碼版本碼：${out.head}`);
   return out;
 }
 
@@ -751,6 +965,11 @@ function main(argv = process.argv.slice(2)) {
     if (a.mode === 'touch') return touchLines(root, a.paths);
     if (a.mode === 'write') return { code: 0, lines: write(root, { ...a, kit }).lines };
     if (a.mode === 'sync') { const r = sync(root, { ...a, kit, apply: a.apply === true }); return { code: r.ok ? 0 : 1, lines: r.lines }; }
+    if (a.mode === 'route') {
+      let text;
+      try { text = a.files === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(path.resolve(a.files), 'utf8'); } catch (e) { throw new LockError(`--files 讀不到（${(e && e.code) || '不明'}）：${a.files}`); }
+      return route(root, { kit, base: a.base, head: a.head, files: parseRouteFiles(text), expect: a.expect === null ? null : Number(a.expect) });
+    }
     const r = check(root);
     const lines = [`共用檔清單｜套件 ${r.repo} ${r.version.slice(0, 7)}（${r.syncedAt}）：${r.count} 筆；工作樹跟清單不一樣的 ${r.diffs.length} 個`];
     if (r.ok) { lines.push('全部相同。'); return { code: 0, lines }; }
@@ -758,7 +977,7 @@ function main(argv = process.argv.slice(2)) {
     lines.push(r.fix);
     return { code: 1, lines };
   } catch (e) {
-    // 1 只留給「查到不一樣」（--check 的工作樹對不上清單、--sync 查到會被蓋掉的東西、--touch 落在套件的檔）；其餘一律退 2（清單或環境的問題，不猜）
+    // 1 只留給「查到不一樣」（--check 的工作樹對不上清單、--sync 查到會被蓋掉的東西、--touch 落在套件的檔、--route 證明不了共用段）；其餘一律退 2（清單或環境的問題，不猜）
     if (e instanceof LockError) return { code: 2, lines: [e.message] };
     return { code: 2, lines: [`共用檔清單：沒預期到的錯誤（${(e && e.code) || (e && e.message) || '不明'}）——算不出來`] };
   }
@@ -770,4 +989,4 @@ if (require.main === module) {
   process.exit(r.code);
 }
 
-module.exports = { LOCK_FILE, MACHINE, SHARED_PATHS, SELF_REL, COPIED_TEMPLATES, underShared, underSharedFolded, touchesShared, normalizeTouch, touch, sharedPathsIn, FINGERPRINT_SHARED, CODEX_TEMPLATE, FIXED, LockError, entries, headEntries, uncommitted, parentHazards, caseTwins, hiddenFlags, kitEntries, kitVersion, readLock, validateLock, compare, check, precheck, worktreeWarnings, retiredRefWarnings, copiedTemplateWarnings, syncWarnings, restoreCommands, restoreLines, nestedGit, gitLikeName, sync, write, declaration, parseArgs, main };
+module.exports = { LOCK_FILE, route, parseRouteFiles, GUARD_SHARED, GUARD_PATTERN, guarded, a5Named, a5Text, a5Globs, a5Covers, namedMatch, forbiddenBlock, rawPathOk, MACHINE, SHARED_PATHS, SELF_REL, COPIED_TEMPLATES, underShared, underSharedFolded, touchesShared, normalizeTouch, touch, sharedPathsIn, FINGERPRINT_SHARED, CODEX_TEMPLATE, FIXED, LockError, entries, headEntries, uncommitted, parentHazards, caseTwins, hiddenFlags, kitEntries, kitVersion, readLock, validateLock, compare, check, precheck, worktreeWarnings, retiredRefWarnings, copiedTemplateWarnings, syncWarnings, restoreCommands, restoreLines, nestedGit, gitLikeName, sync, write, declaration, parseArgs, main };

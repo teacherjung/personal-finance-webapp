@@ -1,7 +1,7 @@
 {
   "repo": "teacherjung/ai-collab-kit",
-  "version": "fa6308c272626b6a322f095f78d24a3c1a0b31db",
-  "syncedAt": "2026-12-17",
+  "version": "982fa31e886784b094f37979c818278d2fea5da8",
+  "syncedAt": "2026-12-18",
   "entries": [
     {
       "mode": "100644",
@@ -10,7 +10,7 @@
     },
     {
       "mode": "100644",
-      "blob": "a7d33133e2655fed79ff110381cdd6338eb172c6",
+      "blob": "a2b7ea9623eab5d35b2fd62d0d7813d60eb89ab7",
       "path": "MACHINES.md"
     },
     {
@@ -50,7 +50,7 @@
     },
     {
       "mode": "100644",
-      "blob": "54269a1bfa929c79ddd501b8399825b0e8c84f2f",
+      "blob": "69164ebce7d964b470503191ae807a538f082635",
       "path": "templates/collab-fields-github.yml"
     },
     {
@@ -105,7 +105,7 @@
     },
     {
       "mode": "100644",
-      "blob": "b55005d744cc1b76df3d370252a5be4b60e6be23",
+      "blob": "5d9a86f38c5947cfd991a722ab48ca83876a2d79",
       "path": "templates/review-fixed-dimensions.md"
     },
     {
@@ -285,7 +285,7 @@
     },
     {
       "mode": "100644",
-      "blob": "7d6537b1a0f09227debb6ba1a0288f30726e1599",
+      "blob": "9b25cb11b6d68929d795a1115326066dce1fa07c",
       "path": "tests/kit-lock.test.js"
     },
     {
@@ -485,7 +485,7 @@
     },
     {
       "mode": "100644",
-      "blob": "7bf4a6801d76712a6bd263448fe382f083db92df",
+      "blob": "8637ac5960493dfd6b56f18e20efdf9b8f7d1f51",
       "path": "tools/kit-lock.js"
     },
     {
@@ -525,7 +525,7 @@
     },
     {
       "mode": "100644",
-      "blob": "d377dc161a14c05e50130eb06c2c700bd0fe87da",
+      "blob": "65a925e2d1c2f2f6d0d3ed9b6d674a41848921d6",
       "path": "tools/risk-tier.js"
     },
     {

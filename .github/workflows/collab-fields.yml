@@ -22,6 +22,61 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
+      # 同步那一支怎麼分段審（流程簡化④；擁有者 2026-12-17「Fable 分段做法」，試行到 2027-02-11；複審必驗清單第 19 項）：
+      # 用套件主幹上「清單記的那一版」的工具判（不跑這支PR自己的 tools/），受審的是事件記的 PR head 那一版（不是合併樹），
+      # 改了哪些檔向平台問同一對 base／head，套件從哪取照主幹那份清單——這幾樣受審的這一支都改不到。
+      # 排在協作欄位閘前面：在這支PR自己的程式跑起來之前印好（#168 r1 R1-1）。套件倉庫自己沒有 kit-lock.json，只印不適用。
+      - name: 共用檔走法
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          FILE_COUNT: ${{ github.event.pull_request.changed_files }}
+        run: |
+          set -uo pipefail
+          # 取不到東西（平台、網路、套件）一律印判不出（＝一般流程）、不讓這一步紅：紅只留給證明不了（退 1：清單讀不出版本、版本不在套件主幹上、往回同步、kit-lock.js 自己證明不了）與參數錯（退 2）
+          unknown() { echo "共用檔走法：一般流程——判不出：$1"; exit 0; }
+          if [ ! -f kit-lock.json ]; then
+            echo '共用檔走法：不適用——這棵樹沒有 kit-lock.json（套件倉庫自己，或還沒裝）'
+            exit 0
+          fi
+          files="$RUNNER_TEMP/changed-files.json"
+          gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" --jq '[.files[] | {path: .filename, previous: (.previous_filename // null)}]' > "$files" \
+            || unknown '向平台問這一支改了哪些檔沒成功'
+          git fetch --quiet --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA" || unknown '取不到主幹那一版或這一支那一版'
+          head="$RUNNER_TEMP/review-head"
+          git worktree add --quiet --detach "$head" "$HEAD_SHA" || unknown '受審那一版放不出來'
+          # 證明不了（這一支的清單讀不出版本、記的版本不在套件主幹上、往回同步）＝退 1、這一步紅（#168 掃描 5）
+          red() { echo "共用檔走法：證明不了——$1；照一般流程審，並先把它弄好（規矩 D5）"; exit 1; }
+          lock_field() { node -e 'let s="";process.stdin.on("data",(d)=>{s+=d;}).on("end",()=>{try{process.stdout.write(String(JSON.parse(s)[process.argv[1]]||""));}catch{}});' "$1"; }
+          repo=''
+          base_version=''
+          if base_lock=$(git show "$BASE_SHA:kit-lock.json" 2>/dev/null); then
+            repo=$(printf '%s' "$base_lock" | lock_field repo)
+            base_version=$(printf '%s' "$base_lock" | lock_field version)
+          fi
+          version=''
+          if head_lock=$(git show "$HEAD_SHA:kit-lock.json" 2>/dev/null); then
+            version=$(printf '%s' "$head_lock" | lock_field version)
+          fi
+          [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || unknown '主幹那份清單還沒有或讀不出套件來源'
+          [[ "$version" =~ ^[0-9a-f]{40}$ ]] || red '這一支的 kit-lock.json 讀不出套件版本'
+          kit="$RUNNER_TEMP/kit"
+          tool="$RUNNER_TEMP/kit-tool"
+          git clone --quiet --no-checkout "https://github.com/$repo.git" "$kit" || unknown '取不到套件（套件改回私有、網路）'
+          git -C "$kit" merge-base --is-ancestor "$version" refs/remotes/origin/HEAD \
+            || red "這一支的清單記的套件版本 ${version:0:7} 不在套件主幹上（只同步合併過的版本）"
+          git -C "$kit" worktree add --quiet --detach "$tool" "$version" || unknown '套件那一版放不出來'
+          # 清單記的那一版早於 --route（同步前開的支）＝判不出、不紅；有 --route 的那一版退 1、2 照樣紅（#168 r2 R2-3）。
+          # 早於 --route 又改了清單、而且不在主幹那一版之後＝往回同步，照樣紅（#168 掃描 5；沒改清單的舊支不算）
+          if node -e 'process.exit(typeof require(process.argv[1]).route === "function" ? 0 : 3)' "$tool/tools/kit-lock.js"; then
+            node "$tool/tools/kit-lock.js" --route --root "$head" --kit "$kit" --base "$BASE_SHA" --head "$HEAD_SHA" --files "$files" --expect "$FILE_COUNT"
+          elif node -e 'process.exit(require(process.argv[1]).some((f)=>f.path==="kit-lock.json"||f.previous==="kit-lock.json")?0:3)' "$files" \
+            && [[ "$base_version" =~ ^[0-9a-f]{40}$ ]] && ! git -C "$kit" merge-base --is-ancestor "$base_version" "$version"; then
+            red "往回同步：主幹那份清單記的是套件 ${base_version:0:7}，這一支記的 ${version:0:7} 不在它之後——只從主幹往前同步"
+          else
+            unknown "這一支的清單記的套件那一版（${version:0:7}）還沒有 --route"
+          fi
       - name: 協作欄位閘
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
