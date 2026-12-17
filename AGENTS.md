@@ -139,7 +139,7 @@
 
 跨 PR 指示當下寫入（UTC；見[協作附則](docs/project-collaboration.md#本次分工更新)）。
 
-- **2026-12-17 UTC**：「Grok 在教學影片那邊還有三個職務也全部停掉」（Claude 轉述對話；留痕見協作附則）。
+- **2026-12-16 UTC**：「Grok 在教學影片那邊還有三個職務也全部停掉」（Claude 轉述對話；留痕見協作附則）。
 - **2026-12-16 UTC**：「不要Grok這個座位了」（Claude 轉述對話；留痕見協作附則）。
 - **2026-12-14 UTC**：「如果你說的 Gemini 是要用 API，那就先不要用。」「Gemini要加值，所以不要用，就用Antigravity的Gemini 4 Neon模型的Extra推理能力。」（Claude 轉述對話；留痕見協作附則）。
 - **2026-12-09 UTC**：「掃描現在能不能都改成用 antigravity的gemini 的neon 最高推理程度進行掃描」（Claude 轉述對話；留痕見協作附則）。
