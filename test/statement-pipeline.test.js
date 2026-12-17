@@ -268,8 +268,8 @@ test('繳款截止日｜同一張卡先匯原版、再匯退款後的更正版�
 // 更正版帳單（stmtDueAlt）：Fable 裁示 https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7793888046
 // 夾具＝合成的台新官網 XLSX，同卡同一個截止日，明細兩筆（10000＋13456），應繳金額依題目換。
 const BUYS = [['2026/11/22', '2026/11/23', '家電行', '', '10000', '', '', ''], ['2026/11/25', '2026/11/26', '電腦行', '', '13456', '', '', '']];
-const dueXlsx = (/** @type {string} */ due, /** @type {string[][]} */ rows = BUYS, /** @type {string} */ dueDate = '115/12/20') => {
-  const aoa = [['台新銀行 2026/12 信用卡明細'], ['帳單結帳日：115/12/04', '', `繳款截止日：${dueDate}`], ['本期應繳總金額', '', due],
+const dueXlsx = (/** @type {string} */ due, /** @type {string[][]} */ rows = BUYS, /** @type {string} */ dueDate = '115/12/20', /** @type {string} */ closing = '115/12/04') => {
+  const aoa = [['台新銀行 2026/12 信用卡明細'], [`帳單結帳日：${closing}`, '', `繳款截止日：${dueDate}`], ['本期應繳總金額', '', due],
     ['卡號末四碼 1234'], ['消費日', '入帳日', '說明', '', '金額', '', '', '外幣'], ...rows];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Sheet1');
@@ -348,17 +348,29 @@ test('繳款截止日｜界線：這次沒帶應繳金額、截止日不是真�
   assert.equal(cardItem()?.amount, null, '沒有明細可帶應繳金額＝金額看帳單');
 });
 
+/** 同卡上一期的帳單：結帳日 115/11/04、截止日 115/11/20、應繳 12,345，一筆書店（Codex #781 r5#1：結帳日沒跟著換的話，11/20 會被天數檢查擋掉、根本沒存進去）。 */
+const prevPeriodXlsx = () => dueXlsx('NT$12,345', [['2026/10/22', '2026/10/23', '書店', '', '500', '', '', '']], '115/11/20', '115/11/04');
+/** 卡 1 上一期那一筆：先確認真的存進去、帶著自己的截止日與應繳金額，比對才不會落在空集合上。 */
+const prevRowsOf = (/** @type {any[]} */ all) => all.filter(t => String(t.stmtRef).startsWith('card1|') && t.stmtDueDate === '2026-11-20');
+const assertPrevIntact = (/** @type {any[]} */ all, /** @type {string} */ what) => {
+  const rows = prevRowsOf(all);
+  assert.equal(rows.length, 1, `${what}｜上一期那一筆在、截止日是 2026-11-20`);
+  assert.equal(rows[0].stmtDue, 12345, `${what}｜應繳金額是原值`);
+  assert.ok(!('stmtDueAlt' in rows[0]), `${what}｜沒有被記上 stmtDueAlt`);
+};
+
 test('繳款截止日｜只記同一張卡、同一個截止日的明細：別張卡、同卡別的截止日都不動', async () => {
   resetCards();
   await sendDue(dueXlsx('NT$23,456'));
-  const other = [['2026/10/22', '2026/10/23', '書店', '', '500', '', '', '']];
-  await sendDue(dueXlsx('NT$23,456', other, '115/11/20'));   // 同卡、上一期（截止日 11/20）
+  assert.equal((await sendDue(prevPeriodXlsx())).imported, 1, '前提：同卡上一期匯進一筆');
+  assertPrevIntact(store.load().transactions || [], '前提');
   await sendDue(dueXlsx('NT$23,456'), 'card2');               // 別張卡、同一個截止日
   const r = await sendDue(dueXlsx('NT$33,456'));
   assert.equal(r.imported, 0);
   const all = store.load().transactions || [];
-  assert.ok(all.filter(t => String(t.stmtRef).startsWith('card1|') && t.stmtDueDate === '2026-12-20').every(t => t.stmtDueAlt === 33456), '前提：這一期記了');
-  assert.ok(all.filter(t => String(t.stmtRef).startsWith('card1|') && t.stmtDueDate === '2026-11-20').every(t => !('stmtDueAlt' in t)), '同卡別的截止日不動');
+  const cur = all.filter(t => String(t.stmtRef).startsWith('card1|') && t.stmtDueDate === '2026-12-20');
+  assert.ok(cur.length === 2 && cur.every(t => t.stmtDueAlt === 33456), '前提：這一期記了');
+  assertPrevIntact(all, '同卡別的截止日不動');
   assert.ok(all.filter(t => String(t.stmtRef).startsWith('card2|')).length === 2 && all.filter(t => String(t.stmtRef).startsWith('card2|')).every(t => !('stmtDueAlt' in t)), '別張卡不動');
 });
 
@@ -522,7 +534,8 @@ test('繳款截止日｜界線：兩邊的截止日都是空字串（schema 的�
 test('繳款截止日｜整批改卡只記目標卡同截止日的明細：目標卡別的截止日、別張卡同截止日、來源卡留下的其他批都不動', async () => {
   resetCards();
   await sendDue(dueXlsx('NT$23,456'));
-  await sendDue(dueXlsx('NT$23,456', [['2026/10/22', '2026/10/23', '書店', '', '500', '', '', '']], '115/11/20'));   // 卡 1 上一期
+  assert.equal((await sendDue(prevPeriodXlsx())).imported, 1, '前提：卡 1 上一期匯進一筆');
+  assertPrevIntact(store.load().transactions || [], '前提');
   await sendDue(dueXlsx('NT$23,456'), 'card3');                                                                      // 別張卡同截止日
   await sendDue(dueXlsx('NT$23,456', [['2026/11/28', '2026/11/29', '花店', '', '800', '', '', '']]), 'card2');      // 來源卡的另一批
   const wrong = await sendDue(dueXlsx('NT$33,456'), 'card2');
@@ -530,8 +543,9 @@ test('繳款截止日｜整批改卡只記目標卡同截止日的明細：目�
   await reassignBatch(wrong.batchId, 'card1');
   const all = store.load().transactions || [];
   const on = (/** @type {string} */ c) => all.filter(t => String(t.stmtRef).startsWith(`${c}|`));
-  assert.ok(on('card1').filter(t => t.stmtDueDate === '2026-12-20').every(t => t.stmtDueAlt === 33456), '前提：目標卡這一期記了');
-  assert.ok(on('card1').filter(t => t.stmtDueDate === '2026-11-20').every(t => !('stmtDueAlt' in t)), '目標卡別的截止日不動');
+  const cur = on('card1').filter(t => t.stmtDueDate === '2026-12-20');
+  assert.ok(cur.length === 2 && cur.every(t => t.stmtDueAlt === 33456), '前提：目標卡這一期記了');
+  assertPrevIntact(all, '目標卡別的截止日不動');
   assert.ok(on('card3').length === 2 && on('card3').every(t => !('stmtDueAlt' in t)), '別張卡同截止日不動');
   assert.ok(on('card2').length === 1 && on('card2').every(t => !('stmtDueAlt' in t)), '來源卡留下的另一批不動');
 });
