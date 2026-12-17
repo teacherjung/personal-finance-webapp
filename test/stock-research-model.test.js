@@ -20,11 +20,11 @@ test('個股研究模型｜代號正規化後找到同一筆研究', () => {
   assert.equal(findStockResearch('', research), null);
 });
 
-test('個股研究模型｜同代號多筆個股持股合併，其他層與其他代號不混入', () => {
+test('個股研究模型｜同代號多筆合併、放哪一層都算，其他代號不混入', () => {
   const rows = [
     { symbol: 'AAPL', name: 'Apple', currency: 'usd', layer: 'stock', quantity: 3, costTwd: 90, valueTwd: 120, pnlTwd: 30 },
     { symbol: ' aapl ', layer: 'stock', quantity: 2, costTwd: 60, valueTwd: 70, pnlTwd: 10 },
-    { symbol: 'AAPL', layer: 'core', quantity: 99, costTwd: 999, valueTwd: 999, pnlTwd: 999 },
+    { symbol: 'AAPL', layer: 'core', quantity: 1, costTwd: 20, valueTwd: 25, pnlTwd: 5 },
     { symbol: 'GOOGL', layer: 'stock', quantity: 1, costTwd: 50, valueTwd: 60, pnlTwd: 10 }
   ];
 
@@ -32,11 +32,11 @@ test('個股研究模型｜同代號多筆個股持股合併，其他層與其�
     symbol: 'AAPL',
     name: 'Apple',
     currency: 'USD',
-    positionCount: 2,
-    quantity: 5,
-    costTwd: 150,
-    valueTwd: 190,
-    pnlTwd: 40,
+    positionCount: 3,
+    quantity: 6,
+    costTwd: 170,
+    valueTwd: 215,
+    pnlTwd: 45,
     held: true
   });
 });
@@ -106,14 +106,14 @@ test('個股研究模型｜占比分子與凍結判斷沿用投資風險規則�
   const rows = [
     { symbol: 'AAPL', layer: 'stock', valueTwd: 60 },
     { symbol: ' aapl ', layer: 'stock', valueTwd: 20 },
-    { symbol: 'AAPL', layer: 'core', valueTwd: 500 }
+    { symbol: 'AAPL', layer: 'core', valueTwd: 420 }
   ];
   const allocation = stockAllocationForSymbol('aapl', rows, 1000, { ibConcentrationPct: 0 });
 
   assert.deepEqual(allocation, {
-    valueTwd: 80,
+    valueTwd: 500,
     netWorth: 1000,
-    pct: 8,
+    pct: 50,
     capPct: 0,
     frozen: true
   });

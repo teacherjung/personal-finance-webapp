@@ -5,7 +5,7 @@ import { resolveFxTable, fxFor, fxUsageTracker, holdingCost } from './portfolio-
 import { compOf, regionExposure } from './portfolio-exposure.js';
 import { LIABILITY_TYPES } from './accounts-model.js';   // 負債型帳戶白名單（缺匯率的負債要另計：方向最危險）
 
-/** @typedef {{ symbol?: string, layer?: string, currency?: string, price?: number|string, quantity?: number|string, avgCost?: number|string, cost?: number|string, source?: string }} ModelHolding */
+/** @typedef {{ symbol?: string, layer?: string, currency?: string, country?: string, price?: number|string, quantity?: number|string, avgCost?: number|string, cost?: number|string, source?: string }} ModelHolding */
 /** @typedef {{ name?: string, type?: string, class?: string, currency?: string, balance?: number|string, ibCashCur?: string }} ModelAccount */
 /** @typedef {{ usdTwd?: number|string, fxTwd?: Record<string, number|string>, ib?: { lastEquity?: { stock?: number|string, cash?: number|string } } }} ModelSettings */
 

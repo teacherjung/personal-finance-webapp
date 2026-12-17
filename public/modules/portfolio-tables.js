@@ -2,6 +2,7 @@
 // 投資組合主表：把持股與願望清單排成 HTML，不碰 DOM、API 或頁面狀態。
 
 import { icon } from './icons.js';
+import { stockPageHash } from './portfolio-companies.js';
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
 import { LAYERS, LAYER_ORDER } from './portfolio-visuals.js';
 
@@ -45,7 +46,7 @@ function holdingSymbolHtml(row, esc) {
   const symbol = normalizePortfolioSymbol(displaySymbol);
   const label = `<b>${esc(displaySymbol)}</b>`;
   if (row.layer !== 'stock' || !symbol) return label;
-  const href = `#stock?symbol=${encodeURIComponent(symbol)}`;
+  const href = stockPageHash(row);
   const title = `在新分頁開啟 ${symbol} 個股研究`;
   return `<a class="drill-link" href="${esc(href)}" target="_blank" rel="noopener" aria-label="${esc(title)}" title="${esc(title)}" style="font-size:inherit;font-weight:inherit">${label}</a>`;
 }

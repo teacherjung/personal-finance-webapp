@@ -168,6 +168,8 @@ test('個股研究頁報價｜只讀持股已保存現價，來源與日期不�
     source: 'Yahoo Finance',
     asOf: '2026-07-25'
   });
+  assert.equal(stockQuoteFromHoldings('NVDA', [{ symbol: 'NVDA', layer: 'satellite', price: 100, currency: 'USD' }], {}).price, 100, '登記過的公司放衛星也讀得到現價');
+  assert.deepEqual(stockQuoteFromHoldings('COST', [{ symbol: 'COST', layer: 'satellite', price: 100, currency: 'GBP' }], {}), {}, '別的交易所的同代號不是那一家');
   assert.deepEqual(stockQuoteFromHoldings('GOOGL', baseData().holdings, baseData().settings), {});
   assert.deepEqual(stockQuoteFromHoldings('AAPL', [{
     symbol: 'AAPL', layer: 'stock', price: null, currency: 'USD', quoteSymbol: 'AAPL'
@@ -322,6 +324,42 @@ test('個股研究頁控制器｜同頁較舊請求晚回來也不能蓋掉新�
   await oldRender;
   assert.match(root.innerHTML, /GOOGL/);
   assert.doesNotMatch(root.innerHTML, /AAPL/);
+});
+
+test('個股研究頁控制器｜同代號的兩家公司照網址的幣別各看各的；較舊請求晚回來也不能蓋掉', async () => {
+  const data = baseData('COST');
+  data.holdings = /** @type {any} */ ([
+    { id: 'us', symbol: 'COST', name: 'Costco', layer: 'core', currency: 'USD', quantity: 40, price: 987, avgCost: 800 },
+    { id: 'uk', symbol: 'COST', name: 'Costain', layer: 'stock', currency: 'GBP', country: '英國', quantity: 400, price: 123, avgCost: 90 }
+  ]);
+  data.research = /** @type {any} */ ([{ ...data.research[0], valuationScenarios: { base: 500, currency: 'USD' } }]);
+  let releaseFirst;
+  const firstHoldings = new Promise(resolve => { releaseFirst = resolve; });
+  let holdingCalls = 0;
+  let hash = '#stock?symbol=COST&currency=GBP';
+  const root = fakeView();
+  const render = createStockResearchPage({
+    api: async path => {
+      if (path === '/holdings' && ++holdingCalls === 3) return firstHoldings;
+      return ({ '/holdings': data.holdings, '/research': data.research, '/securities': data.securities, '/summary': data.summary, '/settings': data.settings })[path];
+    },
+    getView: () => root, getHash: () => hash, getRouteSeq: () => 1, getViewCurrency: () => 'TWD', esc,
+    openForm: () => {}, openInfo: () => {}, toast: () => {}, today: () => '2026-07-26'
+  });
+  const shows = async (currency, own, other, price) => {
+    hash = `#stock?symbol=COST${currency}&tab=valuation`;
+    await render();
+    assert.match(root.innerHTML, new RegExp(`${own}[\\s\\S]*現價 ${price} `));
+    assert.doesNotMatch(root.innerHTML, new RegExp(other));
+  };
+  await shows('', 'Costco', 'Costain', 987);
+  await shows('&currency=GBP', 'Costain', 'Costco', 123);
+  hash = '#stock?symbol=COST&tab=valuation';
+  const oldRender = render();
+  hash = '#stock?symbol=COST&currency=GBP&tab=valuation';
+  releaseFirst(data.holdings);
+  await oldRender;
+  assert.match(root.innerHTML, /Costain/, '先按的那一家晚回來，不能蓋掉現在看的這一家');
 });
 
 test('個股研究頁控制器｜同代號快速切頁籤時，舊頁晚回來不能蓋掉新頁籤', async () => {

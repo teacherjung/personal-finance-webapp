@@ -11,6 +11,7 @@ import {
   stockFundamentalsFailureState,
   stockFundamentalsInnerHtml
 } from './stock-research-fundamentals.js';
+import { rowsOfCompany } from './portfolio-companies.js';
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
 import {
   STOCK_RESEARCH_INFO,
@@ -49,6 +50,12 @@ export function stockSymbolFromHash(hash) {
   return normalizePortfolioSymbol(params.get('symbol'));
 }
 
+/** 同代號的另一家公司才會帶幣別（portfolio-companies.js 的 stockPageHash）。 @param {unknown} hash */
+export function stockCurrencyFromHash(hash) {
+  const raw = String(hash || '');
+  return String(new URLSearchParams(raw.slice(raw.indexOf('?') + 1)).get('currency') || '').trim().toUpperCase();
+}
+
 /**
  * tab 只接受六個固定 key；缺值、非法值與原型名稱都回總覽。
  * @param {unknown} hash
@@ -72,21 +79,18 @@ export function revealActiveStockTab(root) {
  * @param {string} symbol
  * @param {any[]} holdings
  * @param {Record<string, any>} settings
+ * @param {string} [currency] 網址帶的幣別（同代號的另一家公司才有）
  */
-export function stockQuoteFromHoldings(symbol, holdings, settings) {
-  const key = normalizePortfolioSymbol(symbol);
-  const holding = holdings.find(item => (
-    normalizePortfolioSymbol(item?.symbol) === key
-    && item?.layer === 'stock'
-    && finiteOrNull(item?.price) != null
-  ));
+export function stockQuoteFromHoldings(symbol, holdings, settings, currency = '') {
+  // 跟持股摘要同一支選法，否則會一邊寫持有、一邊寫現價尚未取得，或拿到另一家公司的價格
+  const holding = rowsOfCompany({ symbol, currency }, holdings).find(item => finiteOrNull(/** @type {any} */ (item).price) != null);
   if (!holding) return {};
   const asOfMatch = /^(\d{4}-\d{2}-\d{2})/.exec(String(settings.quotesLastAt || ''));
   return {
-    price: finiteOrNull(holding.price),
+    price: finiteOrNull(/** @type {any} */ (holding).price),
     currency: String(holding.currency || 'TWD').toUpperCase(),
-    source: holding.quoteSymbol ? 'Yahoo Finance' : '持股資料',
-    asOf: holding.quoteSymbol ? (asOfMatch?.[1] || '') : ''
+    source: /** @type {any} */ (holding).quoteSymbol ? 'Yahoo Finance' : '持股資料',
+    asOf: /** @type {any} */ (holding).quoteSymbol ? (asOfMatch?.[1] || '') : ''
   };
 }
 
@@ -114,11 +118,13 @@ export function createStockResearchPage(deps) {
     const routeSeq = deps.getRouteSeq();
     const generation = ++renderGeneration;
     const symbol = stockSymbolFromHash(deps.getHash());
+    const currency = stockCurrencyFromHash(deps.getHash());
     const activeTab = stockTabFromHash(deps.getHash());
     const isCurrent = () => (
       routeSeq === deps.getRouteSeq()
       && generation === renderGeneration
       && stockSymbolFromHash(deps.getHash()) === symbol
+      && stockCurrencyFromHash(deps.getHash()) === currency
       && stockTabFromHash(deps.getHash()) === activeTab
     );
     const rerenderIfCurrent = () => {
@@ -151,6 +157,7 @@ export function createStockResearchPage(deps) {
     const rows = buildPortfolioModel(holdings, [], settings).rows;
     const model = buildStockResearchModel({
       symbol,
+      currency,
       rows,
       research,
       netWorth: summary.netWorth,
@@ -166,7 +173,7 @@ export function createStockResearchPage(deps) {
       }
       if (!isCurrent()) return;
     }
-    const quote = stockQuoteFromHoldings(symbol, holdings, settings);
+    const quote = stockQuoteFromHoldings(symbol, holdings, settings, currency);
     const root = deps.getView();
     root.innerHTML = stockResearchViewHtml({
       model,

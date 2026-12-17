@@ -166,6 +166,7 @@ export function modalSizeClass(size = 'sm') {
  * @property {boolean} [full]       佔滿整列
  * @property {boolean} [required]
  * @property {string} [placeholder]
+ * @property {string} [note]        欄位下方的小字（純文字，會跳脫）
  * @property {string} [step]        number 專用；沒給時 openForm 寫 any（小數也收），只收整數的欄位要給 '1'
  * @property {*} [default]
  */
@@ -444,7 +445,7 @@ export function openForm({ title, fields, values = {}, onSubmit, onMount, size =
       const step = f.step || (f.type === 'number' ? 'any' : '');
       input = `<input id="${id}" data-modal-initial type="${f.type || 'text'}" value="${esc(v)}" placeholder="${esc(f.placeholder || '')}" ${step ? `step="${step}"` : ''} />`;
     }
-    return `<div class="${f.full ? 'full' : ''}"><label>${esc(f.label)}${f.required ? ' *' : ''}</label>${input}</div>`;
+    return `<div class="${f.full ? 'full' : ''}"><label>${esc(f.label)}${f.required ? ' *' : ''}</label>${input}${f.note ? `<p class="field-note">${esc(f.note)}</p>` : ''}</div>`;
   }).join('');
 
   root.innerHTML = `<div class="modal-bg"><div class="${modalSizeClass(size)}">

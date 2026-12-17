@@ -2,6 +2,7 @@
 // 個股研究卡：把研究內容與表單規格整理成純資料／HTML，不碰 DOM、API 或頁面狀態。
 
 import { icon } from './icons.js';
+import { stockPageHash } from './portfolio-companies.js';
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
 
 /** @typedef {{escapeHtml:(value:any)=>string, formatPercent:(value:number, digits?:number)=>string}} ResearchFormatters */
@@ -28,10 +29,10 @@ function researchHoldings(rows) {
   return Object.values(grouped);
 }
 
-/** @param {string} symbol @param {(value:any)=>string} esc */
-function detailResearchLink(symbol, esc) {
-  const key = normalizePortfolioSymbol(symbol);
-  const href = `#stock?symbol=${encodeURIComponent(key)}`;
+/** @param {any} holding @param {(value:any)=>string} esc */
+function detailResearchLink(holding, esc) {
+  const key = normalizePortfolioSymbol(holding.symbol);
+  const href = stockPageHash(holding);
   const title = `在新分頁開啟 ${key} 個股研究`;
   return `<a class="drill-link" href="${esc(href)}" target="_blank" rel="noopener" aria-label="${esc(title)}" title="${esc(title)}">詳細研究</a>`;
 }
@@ -52,7 +53,7 @@ export function researchSectionHtml(rows, research, formatters) {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
         <div class="item-title">${esc(holding.symbol)} <span class="muted" style="font-weight:400;font-size:12px">${esc(holding.name || '')}</span></div>
         <div style="display:flex;align-items:center;gap:8px">
-          ${detailResearchLink(holding.symbol, esc)}
+          ${detailResearchLink(holding, esc)}
           <span class="tag ${holding.pnlTwd >= 0 ? 'green' : 'amber'}">${holding.pnlTwd >= 0 ? '+' : ''}${pct(holding.costTwd ? holding.pnlTwd / holding.costTwd * 100 : 0)}</span>
         </div>
       </div>

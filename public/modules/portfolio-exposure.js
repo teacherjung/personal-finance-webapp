@@ -2,10 +2,11 @@
 // 投資組合的曝險資料與純計算：不碰 DOM、API 或頁面狀態。
 
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
+import { COMPANY_REGION, MULTI_COUNTRY, companyKey, compositionOutsideTable, knownCompany, needsCountry } from './portfolio-companies.js';
 import { LIABILITY_TYPES } from './accounts-model.js';   // 負債型帳戶白名單的單一真相（見下方 fxExposure 上面那段）
 
 /** @typedef {{ type: 'equity'|'bond'|'gold', regions: Record<string, number> }} Composition */
-/** @typedef {{ symbol?: string, layer?: string, currency?: string, valueTwd: number }} ExposureRow */
+/** @typedef {{ id?: string, symbol?: string, layer?: string, currency?: string, country?: string, valueTwd: number }} ExposureRow */
 /** @typedef {{ v: number, src: Record<string, number> }} CompanyExposure */
 /** @typedef {{ type?: string, currency?: string, balance?: number }} ExposureAccount */
 /** @typedef {{ stockTwd: number, bondTwd: number, goldTwd: number, cashTwd: number, netTwd: number }} CurrencyExposure */
@@ -48,9 +49,11 @@ export const COMPOSITION = {
   '00720B': { type: 'bond', regions: {} }
 };
 
-/** ETF/持股 → 成分（型別、區域穿透）；未知代號依 layer 退回。 @param {{symbol?: string, layer?: string}} h @returns {Composition} */
-export const compOf = (h) => COMPOSITION[normalizePortfolioSymbol(h.symbol)]
-  || { type: h.layer === 'bond' ? 'bond' : h.layer === 'gold' ? 'gold' : 'equity', regions: { 其他: 1 } };
+/** ETF/持股 → 成分（型別、區域穿透）；表上沒有的走個股名單與使用者選的國家。 @param {{symbol?: string, layer?: string, currency?: string, country?: string}} h @returns {Composition} */
+export const compOf = (h) => COMPOSITION[normalizePortfolioSymbol(h.symbol)] || compositionOutsideTable(h);
+
+/** 還沒選國家的持股（零市值不列）。 @param {ExposureRow[]} rows */
+export const unclassifiedRows = (rows) => rows.filter(row => row.valueTwd > 0 && needsCountry(row, COMPOSITION));
 
 // ETF 內含公司穿透（各 ETF 前十大成分的近似權重）。
 // XUSE/EXUS 刻意不列：成分極分散，僅做區域穿透。
@@ -66,17 +69,6 @@ const COMPANY_WEIGHTS = {
   ICHN: { 騰訊: 0.14, 阿里巴巴: 0.09, 拼多多: 0.05, 美團: 0.04, 小米: 0.04, 比亞迪: 0.025, 網易: 0.02, 京東: 0.02, 百度: 0.015 },
   SJPA: { 豐田: 0.045, 三菱UFJ: 0.03, Sony: 0.03, 日立: 0.025, 三井住友金融: 0.02, 東京威力科創: 0.02, 任天堂: 0.015, Keyence: 0.015, 迅銷: 0.015, 軟銀集團: 0.015 },
   CSKR: { 三星電子: 0.28, SK海力士: 0.13, 現代汽車: 0.04, 起亞: 0.03, Celltrion: 0.03, NAVER: 0.03, KB金融: 0.03, 新韓金融: 0.025, 三星生物: 0.025, LG新能源: 0.02 }
-};
-
-const DIRECT_COMPANY = { AAPL: '蘋果', GOOGL: 'Alphabet', TSLA: '特斯拉', SPCX: 'SpaceX', SMSN: '三星電子' };
-const COMPANY_REGION = {
-  台積電: '台灣', 鴻海: '台灣', 聯發科: '台灣', 台達電: '台灣', 廣達: '台灣', 富邦金: '台灣', 國泰金: '台灣', 中信金: '台灣', 日月光: '台灣', 聯電: '台灣',
-  輝達: '美國', 微軟: '美國', 蘋果: '美國', Alphabet: '美國', 亞馬遜: '美國', Meta: '美國', 博通: '美國', 特斯拉: '美國', 波克夏: '美國', 禮來: '美國',
-  Netflix: '美國', Costco: '美國', 超微: '美國', 德儀: '美國', 高通: '美國', 美光: '美國', 應用材料: '美國', 科林研發: '美國', SpaceX: '美國',
-  騰訊: '中國', 阿里巴巴: '中國', 拼多多: '中國', 美團: '中國', 網易: '中國', 京東: '中國', 百度: '中國', 攜程: '中國', 快手: '中國', 貝殼: '中國', 比亞迪: '中國', 小米: '中國',
-  三星電子: '韓國', SK海力士: '韓國', 現代汽車: '韓國', 起亞: '韓國', Celltrion: '韓國', NAVER: '韓國', KB金融: '韓國', 新韓金融: '韓國', 三星生物: '韓國', LG新能源: '韓國',
-  豐田: '日本', 三菱UFJ: '日本', Sony: '日本', 日立: '日本', 三井住友金融: '日本', 東京威力科創: '日本', 任天堂: '日本', Keyence: '日本', 迅銷: '日本', 軟銀集團: '日本',
-  HDFC銀行: '印度', 信實工業: '印度', 艾司摩爾: '其他'
 };
 
 /** @param {ExposureRow[]} rows @returns {Record<string, number>} */
@@ -137,10 +129,17 @@ export function fxExposure(rows, accounts, fx) {
   return byCur;
 }
 
-/** @param {ExposureRow[]} rows @param {number} [limit=20] @returns {{ top: [string, CompanyExposure][], coveredValue: number }} */
+/**
+ * 名單外、但使用者歸在個股層的，用代號當公司名全額列入；選了「多國 ETF／基金」的不是一家公司、不列。
+ * `countries`＝這些名單外公司的國家（顏色用；名單內的由 companyRegionOf 查）。
+ * @param {ExposureRow[]} rows @param {number} [limit=20]
+ * @returns {{ top: [string, CompanyExposure][], coveredValue: number, countries: Record<string, string> }}
+ */
 export function companyExposure(rows, limit = 20) {
   /** @type {Record<string, CompanyExposure>} */
-  const aggregate = {};
+  const aggregate = Object.create(null);
+  /** @type {Record<string, string>} */
+  const countries = Object.create(null);
   const add = (company, value, symbol) => {
     const item = aggregate[company] = aggregate[company] || { v: 0, src: {} };
     item.v += value;
@@ -149,13 +148,21 @@ export function companyExposure(rows, limit = 20) {
   for (const row of rows) {
     if (compOf(row).type !== 'equity' || !(row.valueTwd > 0)) continue;
     const symbol = normalizePortfolioSymbol(row.symbol);
-    if (DIRECT_COMPANY[symbol]) { add(DIRECT_COMPANY[symbol], row.valueTwd, symbol); continue; }
+    const known = knownCompany(row);
+    if (known) { add(known.company, row.valueTwd, symbol); continue; }
+    if (!Object.hasOwn(COMPOSITION, symbol)) {
+      if (!symbol || row.layer !== 'stock' || row.country === MULTI_COUNTRY) continue;
+      const key = companyKey(row);
+      add(key, row.valueTwd, key);
+      if (row.country) countries[key] = row.country;
+      continue;
+    }
     const weights = COMPANY_WEIGHTS[symbol];
     if (!weights) continue;
     for (const [company, fraction] of Object.entries(weights)) add(company, row.valueTwd * fraction, symbol);
   }
   const top = Object.entries(aggregate).sort((a, b) => b[1].v - a[1].v).slice(0, limit);
-  return { top, coveredValue: top.reduce((sum, [, item]) => sum + item.v, 0) };
+  return { top, coveredValue: top.reduce((sum, [, item]) => sum + item.v, 0), countries };
 }
 
 /** @param {string} company @returns {string|undefined} */

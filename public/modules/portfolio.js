@@ -92,6 +92,7 @@ export async function renderPortfolio() {
     rerender: rerenderIfCurrentRoute,
     confirmFreeze: message => window.confirm(message),
     getFreeze: () => FREEZE,
+    getHoldings: () => holdings,
     layers: LAYERS,
     layerOrder: LAYER_ORDER
   });

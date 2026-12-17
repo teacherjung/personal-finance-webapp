@@ -17,6 +17,7 @@ function setup(overrides = {}) {
     rerender: () => { renders += 1; },
     confirmFreeze: () => true,
     getFreeze: () => ({ symbols: new Set(), regions: new Set(), equity: false }),
+    getHoldings: () => [],
     layers: LAYERS,
     layerOrder: ORDER,
     ...overrides
@@ -91,4 +92,12 @@ test('投資編輯流程｜新增願望清單只送 POST', async () => {
   assert.deepEqual(state.calls, [{ path: '/watchlist', options: { method: 'POST', body } }]);
   assert.deepEqual(state.notices, ['已儲存']);
   assert.equal(state.getRenders(), 1);
+});
+
+test('投資編輯流程｜分批新增同一檔、國家留空：帶著現有持股去查，存成已選過的國家', async () => {
+  const held = [{ id: 'h1', symbol: 'ZZZ', layer: 'stock', currency: 'USD', country: '丹麥' }];
+  const flow = setup({ getHoldings: () => held });
+  flow.editors.openHolding(null);
+  await flow.getForm().onSubmit({ symbol: 'zzz', layer: 'stock', currency: 'USD', country: '', quantity: 1, avgCost: 1, price: 1 });
+  assert.equal(flow.calls[0].options.body.country, '丹麥');
 });

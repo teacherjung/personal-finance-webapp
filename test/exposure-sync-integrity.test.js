@@ -183,8 +183,8 @@ test('區域表｜前後端兩份 COMPOSITION 對每一個代號回傳完全相�
   }
 });
 
-test('區域表｜未知代號的 fallback 也要兩邊一致（layer 決定型別、區域落「其他」）', () => {
-  // 未知代號走 fallback：layer bond→bond、gold→gold、其餘→equity，區域一律「其他」。
+test('區域表｜沒登記也沒選國家的代號，fallback 兩邊一致（layer 決定型別、區域落「其他」）', () => {
+  // 帶國家、帶幣別的例子在 test/portfolio-companies.test.js。沒帶的走 fallback：layer bond→bond、gold→gold、其餘→equity，區域一律「其他」。
   // 兩邊的 fallback 若不同，一檔沒收錄的新標的會在後端算成債、前端算成股。
   for (const layer of ['core', 'satellite', 'stock', 'bond', 'gold']) {
     const h = { symbol: 'NOT-IN-TABLE', layer };

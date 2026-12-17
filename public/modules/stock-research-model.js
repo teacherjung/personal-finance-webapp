@@ -1,6 +1,7 @@
 // @ts-check
 // 個股研究頁的純資料模型：組持股、研究、占比與顯示狀態，不碰 DOM、API 或資料庫。
 
+import { companyKey, rowsOfCompany } from './portfolio-companies.js';
 import { portfolioCaps, portfolioFreeze, stockExposureBySymbol } from './portfolio-risk.js';
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
 
@@ -57,12 +58,13 @@ export function findStockResearch(symbol, research) {
 }
 
 /**
- * 合併同代號的個股層持股。金額使用 portfolio-model 已算好的台幣欄位，
+ * 合併同一家公司的個股持股（rowsOfCompany：什麼算個股、同代號是不是同一家，都跟個股上限同一支判斷）。金額使用 portfolio-model 已算好的台幣欄位，
  * 不在研究頁另抄匯率或成本公式。
  * @param {unknown} symbol
  * @param {unknown} rows
+ * @param {unknown} [currency] 網址帶的幣別（同代號的另一家公司才有）
  */
-export function summarizeStockPosition(symbol, rows) {
+export function summarizeStockPosition(symbol, rows, currency = '') {
   const key = normalizePortfolioSymbol(symbol);
   const summary = {
     symbol: key,
@@ -77,9 +79,7 @@ export function summarizeStockPosition(symbol, rows) {
   };
   if (!key || !Array.isArray(rows)) return summary;
 
-  for (const row of /** @type {StockRow[]} */ (rows)) {
-    if (!row || row.layer !== 'stock') continue;
-    if (normalizePortfolioSymbol(row.symbol) !== key) continue;
+  for (const row of /** @type {StockRow[]} */ (rowsOfCompany({ symbol: key, currency: usefulText(currency) }, rows))) {
     summary.positionCount += 1;
     summary.quantity += finiteNumber(row.quantity);
     summary.costTwd += finiteNumber(row.costTwd);
@@ -99,15 +99,18 @@ export function summarizeStockPosition(symbol, rows) {
  * @param {unknown} rows
  * @param {unknown} netWorth
  * @param {unknown} settings
+ * @param {unknown} [currency] 網址帶的幣別（同代號的另一家公司才有）
  */
-export function stockAllocationForSymbol(symbol, rows, netWorth, settings = {}) {
-  const key = normalizePortfolioSymbol(symbol);
+export function stockAllocationForSymbol(symbol, rows, netWorth, settings = {}, currency = '') {
   const sourceRows = Array.isArray(rows) ? /** @type {StockRow[]} */ (rows) : [];
   const safeRows = sourceRows.map(row => ({
     symbol: normalizePortfolioSymbol(row?.symbol),
     layer: row?.layer === 'stock' ? 'stock' : String(row?.layer || ''),
+    currency: usefulText(row?.currency),
     valueTwd: finiteNumber(row?.valueTwd)
   }));
+  const wanted = { symbol: normalizePortfolioSymbol(symbol), currency: usefulText(currency) };
+  const key = companyKey(rowsOfCompany(wanted, safeRows)[0] || wanted);
   const safeSettings = settings && typeof settings === 'object' ? settings : {};
   const caps = portfolioCaps(/** @type {any} */ (safeSettings));
   const denominator = finiteNumber(netWorth);
@@ -177,22 +180,23 @@ export function stockResearchAvailability(hasHolding, hasResearch, hasSymbol = t
 
 /**
  * 個股研究頁的單一純模型接口。P4 只需把 API 資料餵進來，不必再重寫判斷。
- * @param {{symbol?:unknown,rows?:unknown,research?:unknown,netWorth?:unknown,settings?:unknown}} input
+ * @param {{symbol?:unknown,currency?:unknown,rows?:unknown,research?:unknown,netWorth?:unknown,settings?:unknown}} input
  */
 export function buildStockResearchModel(input = {}) {
   const symbol = normalizePortfolioSymbol(input.symbol);
-  const position = summarizeStockPosition(symbol, input.rows);
+  const position = summarizeStockPosition(symbol, input.rows, input.currency);
   const research = findStockResearch(symbol, input.research);
   const status = researchStatusOf(research?.status);
   const availability = stockResearchAvailability(position.held, Boolean(research), Boolean(symbol));
   return {
     symbol,
+    currency: usefulText(input.currency) || position.currency,
     name: position.name,
     position,
     research,
     status,
     availability,
-    allocation: stockAllocationForSymbol(symbol, input.rows, input.netWorth, input.settings),
+    allocation: stockAllocationForSymbol(symbol, input.rows, input.netWorth, input.settings, input.currency),
     scorecard: research?.scorecard ?? null,
     valuationScenarios: research?.valuationScenarios ?? null
   };

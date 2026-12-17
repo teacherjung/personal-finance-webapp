@@ -140,7 +140,7 @@ test('投資曝險｜SMSN（含非正規形）在公司穿透與 CSKR 合併進�
   assert.deepEqual(top, [
     ['三星電子', { v: 480, src: { SMSN: 200, CSKR: 280 } }],
     ['SK海力士', { v: 130, src: { CSKR: 130 } }]
-  ], 'companyExposure 未將 SMSN 與 CSKR 合併進三星電子：請核對 public/modules/portfolio-exposure.js 的 DIRECT_COMPANY 並重跑 node --test test/portfolio-exposure.test.js');
+  ], 'companyExposure 未將 SMSN 與 CSKR 合併進三星電子：請核對 public/modules/portfolio-companies.js 的個股名單 並重跑 node --test test/portfolio-exposure.test.js');
   assert.equal(coveredValue, 610);
   assert.equal(companyRegionOf('三星電子'), '韓國');
 });

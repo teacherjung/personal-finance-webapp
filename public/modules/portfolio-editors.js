@@ -12,7 +12,7 @@ import { holdingFormModel, holdingSubmission, watchFormModel } from './portfolio
  *   toast: (message:string, error?:boolean) => void,
  *   rerender: () => any,
  *   confirmFreeze: (message:string) => boolean,
- *   getFreeze: () => Freeze,
+ *   getFreeze: () => Freeze, getHoldings: () => any[],
  *   layers: Record<string, {label:string}>,
  *   layerOrder: string[]
  * }} deps
@@ -23,7 +23,7 @@ export function createPortfolioEditors(deps) {
     deps.openForm({
       ...form,
       onSubmit: async (data) => {
-        const submission = holdingSubmission(holding, data, deps.getFreeze());
+        const submission = holdingSubmission(holding, data, deps.getFreeze(), deps.getHoldings());
         const warning = `⚠️ ${submission.symbol} 目前凍結加碼（超過：${submission.freezeReasons.join('、')}）。\n依投資原則不應加碼，確定仍要儲存？`;
         if (submission.freezeReasons.length && !deps.confirmFreeze(warning)) {
           throw new Error('已取消：該標的凍結加碼中');
