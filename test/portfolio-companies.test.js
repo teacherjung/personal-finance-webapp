@@ -248,7 +248,8 @@ test('前 20 大｜兩種股別合併；名單外的個股用代號全額列入�
   assert.doesNotMatch(companiesSection([row('ZZZ', { country: 'toString' })], 100, formatters), /function|native code/, '國家是使用者文字，不可查到物件自帶的名字');
 });
 
-test('紀律檢查｜還沒選國家的逐筆點名，按了開那一筆的編輯窗；都選好就不出現', () => {
+// 只驗印出來的按鈕與它指到哪一筆；按下去有沒有真的開窗（portfolio.js 的事件接線）本題不守。
+test('紀律檢查｜還沒選國家的逐筆印出按鈕、各自指到那一筆；都選好就不出現', () => {
   const rows = [{ id: 'a1', symbol: '<ZZ>', layer: 'satellite', valueTwd: 30 }, { id: 'a2', symbol: 'YY', layer: 'stock', valueTwd: 30 }, { id: 'a3', symbol: 'CSPX', layer: 'core', valueTwd: 40 },
     { id: 'a4', symbol: 'ZERO', layer: 'stock', valueTwd: 0 }];
   assert.deepEqual(unclassifiedRows(rows).map(r => r.id), ['a1', 'a2'], '有市值的才點名');
@@ -344,8 +345,8 @@ test('持股表單｜分批新增同一檔：國家留空就沿用已選過的�
     assert.deepEqual([result.body.country, result.freezeReasons], ['英國', firstFill ? [] : ['英國上限']]);
   }
   const inherits = (other, currency = 'TWD') => holdingSubmission(null, { symbol: 'XYZ', layer: 'stock', currency, country: '', quantity: 1 }, british, [{ id: 'o', symbol: 'XYZ', layer: 'stock', country: '英國', ...other }]).body.country || '';
-  assert.deepEqual([inherits({}), inherits({}, 'USD'), inherits({ currency: 'TWD', layer: 'bond' }), inherits({ currency: 'TWD', country: '火星' })], ['英國', '', '', ''],
-    '沒記幣別的舊持股當台幣；別的幣別、債券層、清單外的舊值都不沿用');
+  assert.deepEqual([inherits({}), inherits({}, 'USD'), inherits({ layer: 'bond' }), inherits({ layer: 'gold' }), inherits({ country: '火星' })], ['英國', '', '', '', ''],
+    '沒記幣別的舊持股當台幣；別的幣別、債券與黃金層、清單外的舊值都不沿用');
 });
 
 test('持股表單｜個股凍結只管存檔後仍算個股的那一筆', () => {
