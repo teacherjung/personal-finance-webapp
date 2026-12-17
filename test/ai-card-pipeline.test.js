@@ -109,6 +109,48 @@ test('★端到端｜認不得＋useAi＝AI 讀成功：engine 標記、票、ai
   assert.deepEqual(r.statementTotals, { prevDue: 1000, paidAndRefund: 1000, newCharges: 450, due: 480 });
 });
 
+// 同 CARD_PDF，多印一行繳款截止日（放在摘要前面，不影響規則卡的明細起點錨）
+const CARD_PDF_WITH_DUE = () => cjkPdf([
+  ['遠東國際商業銀行', '信用卡帳單'],
+  ['卡號末四碼', '5678'],
+  ['結帳日期', '2026/07/20'],
+  ['繳款截止日', '2026/08/05'],
+  ['上期應繳總額', '1,000'],
+  ['已繳款退款金額', '1,000'],
+  ['本期新增款項', '450'],
+  ['循環信用利息', '30'],
+  ['本期應繳總額', '480'],
+  ['2026/07/03', '星巴克', '150'],
+  ['2026/07/10', '全聯福利中心', '350'],
+  ['2026/07/12', '退款全聯', '-50'],
+]);
+
+test('★截止日｜AI 路：截止日不問模型、讀原文；換卡憑票也帶著；帳單沒印＝空字串', async () => {
+  const fe = fakeEngine([GOOD_ANSWER()]);
+  const r = await previewAuto(b64Of(CARD_PDF_WITH_DUE()), undefined, { useAi: true, aiEngineFactory: () => fe.engine, aiBudget: fakeBudget() });
+  assert.equal(r.engine, 'ai');
+  assert.equal(r.statementDueDate, '2026-08-05');
+  const p1 = await previewForCard('feib', b64Of(CARD_PDF_WITH_DUE()), undefined, undefined, { aiTicket: r.aiTicket });
+  assert.equal(p1.statementDueDate, '2026-08-05', '憑票換卡＝同一份答案，截止日不可弄丟');
+  const fe2 = fakeEngine([GOOD_ANSWER()]);
+  const r2 = await previewAuto(b64Of(CARD_PDF()), undefined, { useAi: true, aiEngineFactory: () => fe2.engine, aiBudget: fakeBudget() });
+  assert.equal(r2.statementDueDate, '');
+});
+
+test('★截止日｜規則卡路：同 AI 路讀原文、換卡憑票也帶著', async () => {
+  const db0 = store.load();
+  db0.parseRecipes = [{ id: 'rcp-due', bank: '遠東國際商業銀行', kind: 'card', current: CARD_RECIPE(),
+    graduateStreak: 0, graduated: false, suspect: false, rebirths: 0, createdAt: '2026-07-01T00:00:00.000Z', updatedAt: '2026-07-01T00:00:00.000Z' }];
+  store.save(db0);
+  const fe = fakeEngine([GOOD_ANSWER()]);
+  const r = await previewAuto(b64Of(CARD_PDF_WITH_DUE()), undefined, { aiEngineFactory: () => fe.engine, aiBudget: fakeBudget() });
+  assert.equal(r.engine, 'recipe', '對照：這份真的是規則卡讀的');
+  assert.equal(fe.modelsUsed.length, 0);
+  assert.equal(r.statementDueDate, '2026-08-05');
+  const p1 = await previewForCard('feib', b64Of(CARD_PDF_WITH_DUE()), undefined, undefined, { aiTicket: r.aiTicket });
+  assert.equal(p1.statementDueDate, '2026-08-05');
+});
+
 test('★守門｜旗標缺席＝原錯誤原句丟回、零 AI 呼叫（同意機制的後端半邊）', async () => {
   const fe = fakeEngine([GOOD_ANSWER()]);
   await assert.rejects(() => previewAuto(b64Of(CARD_PDF()), undefined, { aiEngineFactory: () => fe.engine, aiBudget: fakeBudget() }),

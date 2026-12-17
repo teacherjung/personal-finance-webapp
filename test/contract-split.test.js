@@ -839,6 +839,7 @@ const MANIFEST = {
       'test/bank-preview-layout.test.js',   // #455：預覽窗「說明區在最下面」的排版考題（跑真樣板驗順序）
       'test/bank-raw-text.test.js',   // Stage 2：帳單原文兩欄留底（存下來／讀原文欄／舊資料不回填）
       'test/bank-statement.test.js',
+      'test/card-due-date.test.js',   // 帳單印的繳款截止日（總覽付款時間軸的卡費金額）
       'test/card-fees.test.js',   // 帳單費用點名（功能候選 6-6）
       'test/card-identity.test.js',
       'test/card-issuers.test.js',   // 發卡行可選清單（2026-08-28）

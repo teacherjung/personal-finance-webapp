@@ -246,7 +246,7 @@ function openStatementPreview(cardId, r, b64, cards, typedPw = '', onPage = () =
     try {
       // 帳單期別由後端從帳單表頭讀出（curR.statementMonth），跟著匯入一起存進每一筆（使用者定 2026-07-19）
       // 批四：票一併送——AI 讀的＝匯入後學規則卡（下期免費）；規則卡讀的＝畢業計數。沒有票＝照舊。
-      out = await api(`/cards/${curCard}/statement/import`, { method: 'POST', body: { transactions: picked, statementMonth: curR.statementMonth || '', statementDue: curR.statementDue ?? null, ...(typeof curR.aiTicket === 'string' ? { aiTicket: curR.aiTicket } : {}) } });
+      out = await api(`/cards/${curCard}/statement/import`, { method: 'POST', body: { transactions: picked, statementMonth: curR.statementMonth || '', statementDue: curR.statementDue ?? null, statementDueDate: curR.statementDueDate || '', ...(typeof curR.aiTicket === 'string' ? { aiTicket: curR.aiTicket } : {}) } });
     } catch (e) {
       if (valid()) { setBusy(false); toast('匯入失敗：' + e.message, true); }
       return;
@@ -420,6 +420,7 @@ export async function openBatchManager() {
       <td class="num">${b.count}</td>
       <td class="num">${money(b.amount)}</td>
       <td class="num" title="帳單自己印的「本期應繳總金額」。與匯入金額本就不同：應繳會含上期未繳、分期、年費與利息；匯入金額是本批消費扣掉本批退款後的淨額，不含真正繳款">${b.stmtDue != null ? money(b.stmtDue) : '<span class="muted">—</span>'}</td>
+      <td class="nowrap" title="帳單上印的繳款截止日；讀不到顯示「—」">${b.stmtDueDate ? esc(b.stmtDueDate) : '<span class="muted">—</span>'}</td>
       <td><div class="row-actions">
         <button class="btn-link btn-sm" data-reassign="${esc(b.batchId)}">改卡片</button>
         <button class="btn-danger btn-sm" data-delbatch="${esc(b.batchId)}" title="刪除整批">${icon('trash', 15)}</button>
@@ -436,11 +437,12 @@ export async function openBatchManager() {
           <li>若有分期，消費紀錄會歸到<b class="hl">「消費日」</b>當月。</li>
           <li>匯入金額 ＝ 該帳單匯入的<b class="hl">「消費扣掉退款後的淨額」</b>，不含真正繳款。</li>
           <li>應繳金額 ＝ 帳單上的<b class="hl">「本期應繳總金額」</b>。<br>（可能包含上期未繳、分期、年費、利息，因此通常不會等於匯入金額。）</li>
+          <li>繳款截止日 ＝ 帳單上印的<b class="hl">「繳款截止日」</b>，讀不到顯示「—」。<br>（總覽的付款時間軸要這個日期跟卡片的繳款日同一天，才會顯示這期的應繳金額。）</li>
           <li>若匯入時選錯信用卡，可按<b class="hl">「改卡片」</b>，一次將整批帳單移至正確的卡片。</li>
         </ul>
         <div class="tbl-wrap"><table>
-          <thead><tr><th>卡片</th><th>帳單年月</th><th class="num">筆數</th><th class="num">匯入金額</th><th class="num">應繳金額</th><th></th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="6" class="empty">尚無匯入批次。</td></tr>'}</tbody>
+          <thead><tr><th>卡片</th><th>帳單年月</th><th class="num">筆數</th><th class="num">匯入金額</th><th class="num">應繳金額</th><th>繳款截止日</th><th></th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="7" class="empty">尚無匯入批次。</td></tr>'}</tbody>
         </table></div>
         <div class="form-actions"><button type="button" class="btn" data-close>關閉</button></div>`,
     });
