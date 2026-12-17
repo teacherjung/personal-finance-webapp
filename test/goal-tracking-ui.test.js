@@ -71,5 +71,6 @@ test('已達標與未設定：達標只顯示完成狀態，未設定不佔總�
   assert.match(html, /已達成/);
   assert.match(html, /aria-valuenow="100\.0"/);
   assert.doesNotMatch(html, /個月|data-goal-info/);
+  assert.equal(GOAL_TRACKING_INFO.speeds.title, '「每月現金結餘」和「整體淨值變化」差在哪？');
   assert.equal(GOAL_TRACKING_INFO.market.title, '為什麼「整體淨值變化」會變來變去？');
 });

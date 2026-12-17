@@ -299,7 +299,7 @@ export async function renderDashboard() {
 
   // 融資槓桿 KPI（後端 summary 已提供 leverage / mcDist / hasLoan）
   const lev = s.ib || {};
-  const levOver = s.reminders.some(r => r.title.includes('融資槓桿') && (r.level === 'warn' || r.level === 'danger'));
+  const levOver = s.reminders.some(r => r.key === 'ib-leverage' && (r.level === 'warn' || r.level === 'danger'));
   let levVal, levSub, levCls = '';
   if (!lev.hasLoan) { levVal = '無融資'; levSub = '目前未使用槓桿'; }
   else if (lev.equityWiped || !Number.isFinite(Number(lev.leverage)) || lev.leverage == null) {

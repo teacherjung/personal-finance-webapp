@@ -203,7 +203,7 @@ test('★階梯｜兩段都閘紅＝ai_reconcile_failed、恰好兩發（不無�
   const bad = () => { const g = GOOD_ANSWER(); g.adjustments = []; return g; };   // 等式差 30 ⇒ 閘紅
   const fe = fakeEngine([bad(), bad()]);
   await assert.rejects(() => previewAuto(b64Of(CARD_PDF()), undefined, { useAi: true, aiEngineFactory: () => fe.engine, aiBudget: fakeBudget() }),
-    (/** @type {any} */ e) => e.code === 'ai_reconcile_failed');
+    (/** @type {any} */ e) => e.code === 'ai_reconcile_failed' && /沒有匯入任何一筆/.test(e.message) && !/手動記帳/.test(e.message));
   assert.equal(fe.modelsUsed.length, 2, '★單讀階梯＝最多兩發，第二次仍紅就照實擋');
 });
 

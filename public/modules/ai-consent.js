@@ -172,7 +172,7 @@ export function isAiTicketDeadCode(code) {
 /**
  * 同意窗的內文。⚠️ 彈窗裡**絕不可放 `.info-link`**（`#modal-root` 只有一格，開說明窗會把同意窗
  * 整個蓋掉）——要展開的細節一律用 `<details>`。`fileName` 是使用者的檔名＝必經 `esc`。
- * @param {{fileName?: string, kind?: 'bank'|'card'}} o kind＝哪條線的變體（批二加 card；預設 bank 字串一字不動）
+ * @param {{fileName?: string, kind?: 'bank'|'card'}} o kind＝哪條線的變體（預設 bank）
  */
 export function aiConsentBodyHtml({ fileName = '', kind = /** @type {'bank'|'card'} */ ('bank') } = {}) {
   const name = esc(String(fileName || '（未命名檔案）'));
@@ -268,7 +268,7 @@ export function aiPreviewBadgeHtml(preview) {
     ? [...new Set(preview.dualReadDiffs.filter((/** @type {any} */ x) => typeof x === 'string' && x))].map((x) => x.length > 24 ? `${x.slice(0, 24)}⋯` : x)
     : [];
   const dd = ddList.length
-    ? `<p class="muted" style="margin:0 0 6px;font-size:12px">⚠️ 兩份初讀不一致的欄位：<b>${esc(ddList.slice(0, 6).join('、'))}</b>${ddList.length > 6 ? `⋯等 ${ddList.length} 處` : ''}——第三讀已裁定採用這一份，請在上面兩張表<b>特別核對這幾處</b>。</p>`
+    ? `<p class="muted" style="margin:0 0 6px;font-size:12px">⚠️ 兩份初讀不一致的欄位：<b>${esc(ddList.slice(0, 6).join('、'))}</b>${ddList.length > 6 ? `⋯等 ${ddList.length} 處` : ''}——第三讀已裁定採用這一份，請拿帳單<b>特別核對這幾處</b>（「現值參考日」寫在下面；其他的看上面的表，表上沒有的要直接看帳單）。</p>`
     : '';
   const tv = Array.isArray(preview.dualReadTextVariance) && preview.dualReadTextVariance.length
     ? `<p class="muted" style="margin:0 0 6px;font-size:12px">✏️ 兩讀在文字欄寫法不同（${esc([...new Set(preview.dualReadTextVariance)].slice(0, 5).join('、'))}${preview.dualReadTextVariance.length > 5 ? '⋯' : ''}）——不影響金額核對，已採用${esc(modelDisplayName(preview.aiModel) || '中選那份')}的寫法。</p>`
@@ -325,12 +325,12 @@ export function aiCardPreviewBadgeHtml(preview) {
  * 這裡只補後端不該知道的東西（「去設定頁哪張卡」這種畫面知識）。 */
 // 銀行與信用卡共用同一組錯誤碼，而「記一筆」只有銀行收支有：信用卡帳單照著手動補進去，
 // 繳卡費那一筆又會再算一次支出。所以這句要點名「銀行對帳單」，不可寫成對所有帳單都成立。
-const BANK_MANUAL_ADVICE = '銀行對帳單可以先手動記帳（「銀行收支」頁的「記一筆」）。';
+const BANK_MANUAL_ADVICE = '銀行對帳單可以先手動記帳（「銀行收支」頁的「記一筆」）；信用卡帳單這份先不匯入就好。';
 const AI_ADVICE = Object.freeze({
   ai_no_key: '請到「設定」頁的「AI 解析鑰匙」卡片貼上 API key，再重新上傳一次。',
   ai_auth: '這把鑰匙可能被停用或打錯了，請到「設定」頁的「AI 解析鑰匙」卡片換一把。',
   ai_hosted_off: BANK_MANUAL_ADVICE,
-  ai_unavailable: '請先看看網路有沒有通；網路沒問題的話，等幾分鐘再上傳一次。',
+  ai_unavailable: '等幾分鐘再上傳一次；如果訊息說的是連不上，請先看看網路有沒有通。',
   ai_truncated: `想調整上限的話跟我說一聲。${BANK_MANUAL_ADVICE}`,
   ai_refusal: `換更強的模型也一樣。${BANK_MANUAL_ADVICE}`,
   ai_disagree: '如果訊息有列欄位，那就是幾份答案對不上的地方（只列欄位、不會回聲你的帳單數字）。',

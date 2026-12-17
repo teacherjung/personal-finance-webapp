@@ -8,7 +8,7 @@ import {
   signalsBodyHtml,
   SIGNALS_INFO_HTML
 } from '../public/modules/portfolio-valuation.js';
-import { TIER_RANGE_TEXT, US_RATIO } from '../public/modules/signal-tiers.js';
+import { TIER_LABELS, TIER_RANGE_TEXT, US_RATIO } from '../public/modules/signal-tiers.js';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -79,11 +79,16 @@ test('投資估值｜缺 CAPE/利率誠實顯示退路，手動訊號不可注�
 
 test('投資估值｜說明窗與儀表印出五個市場的三檔門檻，數字都來自 TIER_RANGE_TEXT', () => {
   const gauge = signalsBodyHtml({ signals: {} }, null, null, formatters);
-  for (const [key, texts] of Object.entries(TIER_RANGE_TEXT)) {
-    assert.ok(gauge.includes(`門檻 ${texts.join('／')}`), `${key} 儀表`);
-    for (const text of texts) assert.ok(SIGNALS_INFO_HTML.includes(text), `${key} 說明窗：${text}`);
+  // 每個市場的門檻要寫在自己那一行，三檔的順序也要對
+  const rows = { us: '美股（ECY）', china: '中股（', japan: '日股（', korea: '韓股（', taiwan: '台股（' };
+  for (const [key, label] of Object.entries(rows)) {
+    const row = gauge.split('<div class="rrow').find(part => part.includes(label)) || '';
+    assert.ok(row.includes(`門檻 ${TIER_RANGE_TEXT[key].join('／')}`), `${label} 儀表：${row}`);
   }
-  US_RATIO.forEach(ratio => assert.ok(SIGNALS_INFO_HTML.includes(`股債 ${ratio}`), ratio));
+  TIER_RANGE_TEXT.us.forEach((text, i) => assert.ok(SIGNALS_INFO_HTML.includes(`<b>${text}</b> ${TIER_LABELS[i]}（股債 ${US_RATIO[i]}）`), text));
+  const names = { china: '中股本益比', japan: '日股 P/B', korea: '韓股 P/B', taiwan: '台股' };
+  for (const [key, name] of Object.entries(names)) assert.ok(SIGNALS_INFO_HTML.includes(`${name} ${TIER_RANGE_TEXT[key].join('／')}`), `${name} 說明窗`);
+  assert.ok(SIGNALS_INFO_HTML.includes(`依序是${TIER_LABELS.join('／')}`));
 });
 
 test('投資估值｜CAPE 儀表維持分位、標記位置、QQQM 超限與來源消毒', () => {

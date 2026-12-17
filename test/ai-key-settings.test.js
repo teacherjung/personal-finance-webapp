@@ -112,7 +112,7 @@ test('G3b｜「送出去的是」講整份文字、匯入後學版面會再送�
   assert.match(AI_KEY_INFO.budget.html, /銀行對帳單開著雙讀/);
   assert.match(AI_KEY_INFO.skip.html, /銀行對帳單驗餘額[\s\S]*信用卡帳單驗總額/, '信用卡帳單沒有餘額可驗');
   for (const [key, info] of Object.entries(AI_KEY_INFO)) {
-    assert.doesNotMatch(info.html, /上面(的|那個)(「送給|開關|欄位)/, `「${key}」是跳出來的窗，指路要點名卡片，不可說上面／下面`);
+    assert.doesNotMatch(info.html, /[上下]面(的|那個)(「送給|開關|欄位)/, `「${key}」是跳出來的窗，指路要點名卡片，不可說上面／下面`);
   }
 });
 

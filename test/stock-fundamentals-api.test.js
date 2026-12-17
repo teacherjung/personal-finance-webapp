@@ -154,6 +154,7 @@ test('429／逾時／壞 JSON／過大回應：最後成功資料與 fetchedAt �
   assert.equal(rateLimited.refreshed, false);
   assert.equal(rateLimited.freshness, 'stale');
   assert.equal(rateLimited.lastError.code, 'sec_http_error');
+  assert.doesNotMatch(rateLimited.lastError.message, /已保留/, '訊息本身不知道有沒有舊資料可留，不可替畫面保證');
   assert.equal(rateLimited.lastError.status, 429);
   assert.equal(rateLimited.fetchedAt, originalFetchedAt);
   assert.deepEqual(rateLimited.data, originalData);

@@ -378,7 +378,7 @@
 - `test/securities-ui.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔securityTrades 的 API／UI／資料形狀與直接考題〕
 - `test/security-trades.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔securityTrades 的 API／UI／資料形狀與直接考題〕
 - `test/server.test.js`
-- `test/signal-tiers.test.js`（直接鎖住契約列出的六個單一真相）
+- `test/signal-tiers.test.js`（直接鎖住契約列出的單一真相，含門檻文字 `TIER_RANGE_TEXT`）
 - `test/stock-fundamentals-api.test.js`（契約點名的考題——**弱化考題也要先讀契約**）
 - `test/stock-fundamentals.test.js`（**契約點名的 CBRE／Dover／Amazon／Microsoft／JNJ／AAPL／Alphabet 考題都在這支**）
 - `test/stock-research-fundamentals.test.js`

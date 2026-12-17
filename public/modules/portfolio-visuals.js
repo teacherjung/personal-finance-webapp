@@ -48,7 +48,7 @@ function marginDistanceBlock(ibValTwd, loanTwd, caps) {
   const stressDistance = marginCallDistance(ibValTwd, loanTwd, stress) ?? 0;
   const tone = distance < 35 ? 'var(--neg)' : distance < 50 ? 'var(--warn)' : 'var(--pos)';
   const judge = distance < 35 ? '危險：一次大型回檔就會觸及' : distance < 50 ? '偏緊：撐不過 2008 級回檔（−57%）'     // 57 以上才真的撐得過括號裡那個跌幅；50～57 顏色不變、只把話講對
-    : distance < 57 ? '還有一段距離，但撐不過 2008 級回檔（−57%）' : '尚有餘裕（2008 級回檔 −57%）';
+    : Math.round(distance) < 57 ? '還有一段距離，但撐不過 2008 級回檔（−57%）' : '尚有餘裕（2008 級回檔 −57%）';
   return `<div class="rc-block" style="margin-top:12px"><b>斷頭距離</b>：IB 持倉市值再跌
     <b style="color:${tone};font-size:15px">${distance.toFixed(0)}%</b> 會觸及強平線（維持率 ${caps.maint}%）——${judge}。
     <span class="muted">若 IB 危機時調高維持率到 ${stress}%，距離縮到 ${stressDistance.toFixed(0)}%。IB 強平為即時自動執行、無寬限期。</span></div>`;

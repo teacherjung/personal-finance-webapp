@@ -128,7 +128,7 @@ export function dashboardMonthLabel(month) {
  * @param {any[]} reminders @param {number} distancePct
  */
 export function leverageNote(reminders, distancePct) {
-  const row = reminders.find(r => r.title.includes('融資槓桿'));
+  const row = reminders.find(r => r.key === 'ib-leverage');
   if (row?.title.includes('超過上限')) return '超過上限，停借新錢';
   const urgent = row?.level === 'warn' || row?.level === 'danger';
   return `斷頭距離${urgent ? '只剩' : ''}約 ${Math.round(distancePct)}%`;

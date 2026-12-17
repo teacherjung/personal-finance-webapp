@@ -45,7 +45,9 @@ test('月度回顧卡片：白話入口每一把鑰匙都長出按鈕、使用�
   //    迴圈則保證每一把都真的長出按鈕。只留迴圈＝鑰匙與按鈕同進同退，整把 ⓘ 一起刪也全綠（本 repo 已記載過的盲區）。
   assert.deepEqual(Object.keys(MONTHLY_REVIEW_INFO).sort(), ['cashback', 'incomplete', 'lens', 'overdraft', 'refund', 'settled']);
   for (const key of Object.keys(MONTHLY_REVIEW_INFO)) assert.match(html, new RegExp(`data-mr-info="${key}"`), `${key} 這把 ⓘ 沒有長出按鈕`);
-  assert.match(html, /當月透支/, '這張卡選的是已結束的月份，不是本月');
+  assert.match(html, /<div class="mr-overdraft"><span>當月透支<\/span>/, '這張卡選的是已結束的月份，不是本月');
+  assert.doesNotMatch(html, /本月透支/);
+  assert.match(MONTHLY_REVIEW_INFO.cashback.html, /目前記錄裡總共折抵了多少<\/b>（不分月份）/);
   assert.match(html, /另有 1 筆退款/);
   assert.match(html, /另有 1 筆回饋/);
   assert.match(html, /資料可能未齊/);

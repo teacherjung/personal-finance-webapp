@@ -14,9 +14,11 @@ import { US_RATIO } from '../public/modules/signal-tiers.js';
 
 test('總覽融資槓桿格：只有提醒標題說超過上限時才寫「超過上限」，距離太近的警告改報剩下的距離', () => {
   const title = { over: 'IB 融資槓桿 1.50x（超過上限 1.3x，停借新錢）', under: 'IB 融資槓桿 1.89x（借款 1,000 元）' };
-  assert.equal(leverageNote([{ title: title.over, level: 'warn' }], 45.2), '超過上限，停借新錢');
-  assert.equal(leverageNote([{ title: title.under, level: 'danger' }], 37.4), '斷頭距離只剩約 37%');
-  assert.equal(leverageNote([{ title: title.under, level: 'info' }], 60.1), '斷頭距離約 60%');
+  const key = 'ib-leverage';
+  assert.equal(leverageNote([{ key, title: title.over, level: 'warn' }], 45.2), '超過上限，停借新錢');
+  assert.equal(leverageNote([{ key, title: title.over, level: 'danger' }], 20), '超過上限，停借新錢');
+  assert.equal(leverageNote([{ key, title: title.under, level: 'danger' }], 37.4), '斷頭距離只剩約 37%');
+  assert.equal(leverageNote([{ key, title: title.under, level: 'info' }], 60.1), '斷頭距離約 60%');
   assert.equal(leverageNote([], 80), '斷頭距離約 80%');
 });
 

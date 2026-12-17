@@ -67,7 +67,9 @@ export function createPortfolioRemoteActions(deps) {
       for (const write of plan.watchWrites) {
         await deps.api('/watchlist/' + write.id, { method: 'PUT', body: { ...write.body, lastAt: deps.today() } });
       }
-      deps.toast(`已更新 ${plan.updatedHoldings} 檔報價${plan.saveFx ? '與匯率' : '，匯率沒有抓到'}${plan.skippedHoldings ? `，${plan.skippedHoldings} 檔略過（無資料或幣別不符）` : ''}`);
+      const fxText = !plan.fxFailed.length ? '與匯率'
+        : plan.fxFailed.length === 3 ? '，匯率沒有抓到' : `，部分匯率沒有抓到（${plan.fxFailed.join('、')}）`;
+      deps.toast(`已更新 ${plan.updatedHoldings} 檔報價${fxText}${plan.skippedHoldings ? `，${plan.skippedHoldings} 檔略過（無資料或幣別不符）` : ''}`);
       if (seqAtStart === deps.getRouteSeq()) deps.rerender();
     } catch (error) {
       deps.toast('更新失敗：' + error.message, true);
