@@ -134,7 +134,7 @@ test('還沒選國家｜整體只有一條提醒；合計大到可能超標時�
   assert.equal(level(150_000), 'info', '剛好等於上限不算超過');
   assert.equal(level(160_000), 'warn');
   assert.equal(level(60_000, { chinaCapPct: 5 }), 'warn', '跟中國上限取小的那個比');
-  assert.equal(level(60_000, { countryCapPct: 5 }), 'warn', '跟單一國家上限取小的那個比');
+  assert.equal(level(60_000, { countryCapPct: 5, chinaCapPct: 15 }), 'warn', '跟單一國家上限取小的那個比');
   for (const h of [{ symbol: 'BABA' }, { symbol: 'KWEB' }, { symbol: 'ZZA', layer: 'bond' }, { symbol: 'ZZA', layer: 'gold' }, { symbol: 'ZZA', country: '丹麥' }, { symbol: 'ZZA', country: MULTI_COUNTRY }]) {
     assert.ok(!keysOf([{ ...h, price: 30_000 }]).includes('holding-no-country'), `不該點名：${JSON.stringify(h)}`);
   }
