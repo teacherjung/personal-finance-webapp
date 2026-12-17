@@ -9,10 +9,10 @@ import pendingRulings from '../tools/pending-rulings.js';
 
 const settings = JSON.parse(readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
 
-test('專案設定產出的分工為 Codex 實作與 Grok 複審，預設 Antigravity 隔離箱掃描並保留 Claude CLI 與 Gemini 掃描樣板', () => {
+test('專案設定產出的分工為 Claude 實作與 Codex 複審（Grok 座位 2026-12-16 起退役），預設 Antigravity 隔離箱掃描並保留 Claude CLI 與 Gemini 掃描樣板', () => {
   const rendered = settingsBuilder.build(settings);
   assert.equal(rendered, readFileSync(new URL('../PROJECT-SETTINGS.md', import.meta.url), 'utf8'));
-  assert.ok(rendered.includes('實作者＝Codex；複審者＝Grok'));
+  assert.ok(rendered.includes('實作者＝Claude；複審者＝Codex'));
   assert.ok(rendered.includes('- 掃描者識別值：Antigravity；怎麼起：Antigravity CLI（agy'));
   // 本人 2026-12-09 指示掃描全部改用 Antigravity；預設那一份的細節由 test/antigravity-scan-settings.test.js 守
   assert.equal(settings.scanner.participant, 'Antigravity');
@@ -114,13 +114,15 @@ test('Gemini 與官方 Claude／Codex CLI 設定符合契約', () => {
     'Codex 複審命令須固定帶 gpt-6-astra／max 與 -o {outFile}；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js',
   );
 
-  const grok = settings.reviewers.find(item => item.participant === 'Grok');
-  assert.match(grok.scanCommand, /^node tools\/review-launch\.js --grok-exec --mode scan --cwd \{scanTree\}/u);
+  // Grok 座位 2026-12-16 起退役（本人「不要Grok這個座位了」）：reviewers 那一列拿掉，指名它掃描要被拒；參與者與來源字串留著認歷史留言
+  assert.equal(settings.reviewers.some(item => item.participant === 'Grok'), false, 'Grok 已退役，reviewers 不該再有它那一列；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
+  assert.throws(() => reviewLaunch.resolveScannerSpec(settings, 'Grok', settings.participants.map(row => row.id)), /--scanner 給的「Grok」是已退役的 Grok 座位/u);
+  assert.ok(settings.participants.some(row => row.id === 'Grok') && settings.sources.some(row => row.string === 'Grok CLI'), '歷史留言的 Grok 身分照舊認：參與者與來源字串留著');
 
-  assert.equal(settings.defaultDivision.reviewer, 'Grok');
+  assert.equal(settings.defaultDivision.reviewer, 'Codex');
 });
 
-test('Sol 個案登記沿官方命令與收件防線，預設分工仍由 Grok 複審', () => {
+test('Sol 個案登記沿官方命令與收件防線，預設分工是 Claude 實作、Codex 複審', () => {
   const sol = settings.reviewers.find(row => row.participant === 'Sol');
   assert.ok(sol, '必須登記本人指定的獨立 Sol 複審；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
   assert.ok(settings.participants.some(row => row.id === 'Sol'));
@@ -130,8 +132,8 @@ test('Sol 個案登記沿官方命令與收件防線，預設分工仍由 Grok �
   assert.equal(sol.second, '未設定');
   assert.equal(sol.source, 'codex CLI');
   assert.equal(sol.autoMode, '不使用自動模式');
-  assert.equal(settings.defaultDivision.implementer, 'Codex');
-  assert.equal(settings.defaultDivision.reviewer, 'Grok');
+  assert.equal(settings.defaultDivision.implementer, 'Claude');
+  assert.equal(settings.defaultDivision.reviewer, 'Codex');
   const { text: command } = reviewLaunch.substitute(sol.command, {
     model: sol.strongest, effort: sol.maxEffort, reviewTree: '/synthetic/review',
     outFile: '/synthetic/output.log', promptFile: '/synthetic/prompt.md',

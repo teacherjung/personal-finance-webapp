@@ -153,10 +153,12 @@ test('專案未登記掃描者時，正式複審仍使用 reviewers 與隔離流
   const settings = JSON.parse(readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
   settings.scanner = { ...settings.scanner, participant: '無', tool: '無' };
   const settingsFile = join(keep(mkdtempSync(join(tmpdir(), 'review-without-scanner-'))), 'settings.json');
-  writeFileSync(settingsFile, JSON.stringify(settings));
   assert.equal(settings.scanner.tool, '無');
-  const reviewer = settings.reviewers.find((row) => row.participant === settings.defaultDivision.reviewer);
-  assert.ok(reviewer);
+  // Grok 座位 2026-12-16 起退役，真設定已拿掉它的複審列；這一題考的是留著的隔離流程本身，所以題內自備一列合成的 Grok 複審列（照退役前那一列）
+  const reviewer = {"participant": "Grok", "strongest": "grok-4.7", "second": "未設定", "maxEffort": "xhigh", "autoMode": "自動選模", "source": "Grok CLI", "command": "node {reviewTree}/scripts/grok-review.js --model {model} --effort {effort} --review-tree {reviewTree} --mutation-copy {mutationCopy} --prompt-file {promptFile} --out-file {outFile} --change {change} --project {project}"};
+  assert.equal(settings.reviewers.some((row) => row.participant === 'Grok'), false, '前提：真設定已沒有 Grok 複審列');
+  settings.reviewers = [...settings.reviewers, reviewer];
+  writeFileSync(settingsFile, JSON.stringify(settings));
   let probes = 0;
   const { result, observed, repo, box } = await reviewRun({
     args: { model: reviewer.strongest, effort: reviewer.maxEffort },

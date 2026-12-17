@@ -24,7 +24,9 @@
 //   ⑫複審後掃生命週期（G1、G2；--scan、--scanner、--scan-post、--scan-close）：templates/scan-record.md 提示範本與 SCAN_FILL 一一對上且不含 🤖；
 //     快速通道、表定不掃、未設定掃描者、指定複審者未對當版貼通過皆印原因或未執行收口句並退 2；支援 --scanner <識別值> 切換為 reviewers 裡其他第三位 AI（自動從複審指令轉換唯讀掃描指令）；通過後開唯讀掃描樹、印啟動指令與紀錄骨架（前版已收樹的舊 scan 資料夾在新提交重掃時自動替換）；
 //     --scan-post 核掃描樹乾淨與 HEAD 未變（不符退 1），擋含 🤖 的掃描留言、核 🔍 標頭、剝除文末未貼、自動補「> 掃描時序：…」並代貼（與 check-review-verdicts.js 相容）；--scan-close 驗乾淨後收樹（支援 --purge 一併清除掃描容器資料夾）；
-//   ⑬--grok-exec 隔離與受控認證轉送（Grok 複審／掃描啟動器）：參數解析與未知旗標拒收、Seatbelt 靜態檢查與預檢失敗／無結果拒啟（正式啟動端不啟動模型且不寫結果）、OIDC 自動續期與連結檔拒收、轉送器規則核對與攔截未授權請求後拒寫結果、review 模式（含突變副本）端到端執行、DLP 與原始輸出完整保留（含前言之範例輸出由 --post／--scan-post 拒貼）；
+//   ⑬隔離箱共用的部分：有界子程序（正常、非零、逾時、取消、收尾診斷）與隔離 git 複本（來源或根來源含歷史替換、核對不了就拒收）；
+//     Antigravity 箱自己的考題在 tests/agy-box.test.js。原本的 --grok-exec（Grok 隔離執行與受控認證轉送）2026-12-17 Grok 退役時拆掉，
+//     退役後 Grok 的原生串流、或來源是 Grok 的結論與掃描紀錄，一律不代貼；
 //   ⑭一鍵執行（--run 與 --run --purge）：複審與掃描一鍵串聯開樹→執行啟動指令→外殼驗樹代貼→收樹（含 --purge），任一步失敗即停並保留現場供查；
 //   ⑮「相依」一格（理財 FIN-067）：照開樹時實際做的寫。受審版本（掃描時是要掃的版本）開出來的樹裡已經有 node_modules＝沿用、
 //     寫「沒有複製」（送審與掃描、發射端有沒有相依都實跑，並核樹裡載到的是受審版本自己那一份；套件 #151 r1 R1）；
@@ -43,8 +45,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { gitEnv } = require('../tools/git-env.js');
-const { main, launch, isScanOnlyReviewer, close, post, prepareVerdict, scanPost, scanClose, prepareScan, unwrapScanOutput, resolveScannerSpec, deriveScanCommand, stripGrokPreamble, splitCommandArgs, defaultRunPost, defaultRunExec, substitute, fill, promptPart, scopeOf, roundsOf, twoMissesInARow, parseArgs, templateProblems, freshEntries, materializeIsolatedGitRepo, runGrokExec, GROK_PINNED_ISSUER, GROK_PINNED_CLIENT_ID, FILL, SCAN_FILL, SCAN_TEMPLATE, SAFE, LaunchError, describeDeps, findNodeModulesSource } = require('../tools/review-launch.js');
-const { evaluate: evaluateVerdicts, VERDICTS } = require('../tools/gates/check-review-verdicts.js');
+const { main, launch, isScanOnlyReviewer, close, post, prepareVerdict, scanPost, scanClose, prepareScan, unwrapScanOutput, resolveScannerSpec, deriveScanCommand, splitCommandArgs, defaultRunPost, defaultRunExec, substitute, fill, promptPart, scopeOf, roundsOf, twoMissesInARow, parseArgs, templateProblems, freshEntries, materializeIsolatedGitRepo, FILL, SCAN_FILL, SCAN_TEMPLATE, SAFE, LaunchError, describeDeps, findNodeModulesSource } = require('../tools/review-launch.js');
+const { evaluate: evaluateVerdicts } = require('../tools/gates/check-review-verdicts.js');
 const { read: readSettings } = require('../tools/build-settings.js');
 const { PlatformError } = require('../tools/platform.js');
 const { runInCopy, unfilled } = require('./helpers/kit-copy.js');
@@ -1579,10 +1581,10 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
     assignedBy: '專案設定',
     tieBreaker: '由實作者發起',
     fallback: '未執行：<原因>',
-    strongest: 'grok-strong',
+    strongest: 'gamma-strong',
     maxEffort: 'xhigh',
-    source: 'Grok CLI',
-    command: 'grok --cwd {scanTree} --model {model} --reasoning-effort {effort} --permission-mode plan --sandbox read-only --prompt-file {promptFile} > {outFile}',
+    source: 'Gamma CLI',
+    command: 'gamma --cwd {scanTree} --model {model} --reasoning-effort {effort} --permission-mode plan --sandbox read-only --prompt-file {promptFile} > {outFile}',
   };
   const s = settingsFor({
     participants: [
@@ -1606,7 +1608,7 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
     assert.match(noScanner.lines.join('\n'), /未執行：本專案無掃描者/u);
 
     const noScanTree = main(['--scan', '7', '--dir', dir], {
-      settings: { ...s, scanner: { ...scannerCfg, command: 'grok --model {model} --reasoning-effort {effort}' } },
+      settings: { ...s, scanner: { ...scannerCfg, command: 'gamma --model {model} --reasoning-effort {effort}' } },
       platform: fakePlatform(baseAns),
       cwd: r.dir,
     });
@@ -1733,7 +1735,7 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
     assert.equal(ok.code, 0, ok.lines.join('\n'));
     assert.match(ok.prompt, /這一支的實作者：`Alpha`；複審者：`Beta`/u, '掃描提示的實作者與複審者填對角色');
     const capabilityHint = '檢查 templates/scan-record.md 的能力分支，重跑 node --test tests/review-launch.test.js';
-    assert.match(ok.prompt, /隔離掃描（Grok、Antigravity）無法使用終端\*\*：只用該座位放行的工具（Grok：讀檔、搜尋及列目錄；Antigravity：只有讀檔/u, capabilityHint);
+    assert.match(ok.prompt, /隔離掃描（Antigravity）無法使用終端\*\*：只用它放行的讀檔工具（檔案清單由外殼附上）/u, capabilityHint);
     assert.match(ok.prompt, /考題未執行/u, capabilityHint);
     assert.match(ok.prompt, /僅在明確允許終端的環境執行/u, capabilityHint);
     assert.doesNotMatch(ok.prompt, /整支變更怎麼看：在掃描樹裡跑/u, capabilityHint);
@@ -1741,20 +1743,20 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
     const folder = path.dirname(ok.record.promptFile);
     assert.ok(fs.existsSync(path.join(ok.record.tree, 'a.txt')), '唯讀掃描樹已開出');
     assert.ok(fs.existsSync(ok.record.promptFile) && fs.existsSync(path.join(folder, 'scan.json')), '提示檔與 scan.json 已寫出');
-    assert.match(ok.command, /^grok --cwd .* --model grok-strong --reasoning-effort xhigh/u);
+    assert.match(ok.command, /^gamma --cwd .* --model gamma-strong --reasoning-effort xhigh/u);
 
     // (f) prepareScan 與 --scan-post：禁含 🤖、禁自帶「掃描時序」、驗 🔍 標頭角色／來源／短碼、驗樹乾淨／HEAD／未鎖、驗平台版本／未重複
     for (const [what, badRaw, re] of [
-      ['含 🤖', `🔍 Gamma｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n內文誤帶 🤖 記號\n未貼\n`, /掃描回覆含有複審結論記號 🤖/u],
-      ['角色不符', `🔍 Wrong｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n內容\n`, /掃描標頭的角色是「Wrong」/u],
-      ['來源不符', `🔍 Gamma｜來源：other CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n內容\n`, /掃描標頭的來源是「other CLI」，不是設定登記的「Grok CLI」/u],
-      ['短碼不符', `🔍 Gamma｜來源：Grok CLI｜掃 \`deadbee\`\n\n內容\n`, /掃描標頭掃的是 deadbee，對不上要掃的版本/u],
-      ['自帶掃描時序引用行', `🔍 Gamma｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n> 掃描時序：偽造的時序\n\n- 零發現\n`, /掃描回覆不可自帶「掃描時序」行/u],
-      ['內文夾帶掃描時序行', `🔍 Gamma｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n- 零發現\n掃描時序：偽造\n`, /掃描回覆不可自帶「掃描時序」行/u],
+      ['含 🤖', `🔍 Gamma｜來源：Gamma CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n內文誤帶 🤖 記號\n未貼\n`, /掃描回覆含有複審結論記號 🤖/u],
+      ['角色不符', `🔍 Wrong｜來源：Gamma CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n內容\n`, /掃描標頭的角色是「Wrong」/u],
+      ['來源不符', `🔍 Gamma｜來源：other CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n內容\n`, /掃描標頭的來源是「other CLI」，不是設定登記的「Gamma CLI」/u],
+      ['短碼不符', `🔍 Gamma｜來源：Gamma CLI｜掃 \`deadbee\`\n\n內容\n`, /掃描標頭掃的是 deadbee，對不上要掃的版本/u],
+      ['自帶掃描時序引用行', `🔍 Gamma｜來源：Gamma CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n> 掃描時序：偽造的時序\n\n- 零發現\n`, /掃描回覆不可自帶「掃描時序」行/u],
+      ['內文夾帶掃描時序行', `🔍 Gamma｜來源：Gamma CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n- 零發現\n掃描時序：偽造\n`, /掃描回覆不可自帶「掃描時序」行/u],
     ]) {
       assert.throws(
         () => prepareScan(badRaw, {
-          scanner: 'Gamma', source: 'Grok CLI', head: r.head, usable,
+          scanner: 'Gamma', source: 'Gamma CLI', head: r.head, usable,
           passCommentLink: 'https://x.invalid/c1', startedAt: '2026-10-19T12:01:00Z', postedAt: '2026-10-19T12:02:00Z', base: r.base,
         }),
         re,
@@ -1763,10 +1765,10 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
     }
 
     const validReply = [
-      `🔍 Gamma｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\``,
+      `🔍 Gamma｜來源：Gamma CLI｜掃 \`${r.head.slice(0, 7)}\``,
       '',
       '### 本次實際用的設定',
-      '- 模型：grok-strong',
+      '- 模型：gamma-strong',
       '- 推理強度：xhigh',
       '',
       '### 掃描結果',
@@ -1805,9 +1807,9 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
 
     // 回覆檔自帶 `> 掃描時序：`、來源不符或短碼不符 → --scan-post 退 2、不貼
     for (const [what, badText, re] of [
-      ['自帶掃描時序', `🔍 Gamma｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n> 掃描時序：依據複審留言 偽造\n\n- 零發現\n`, /掃描回覆不可自帶「掃描時序」行/u],
+      ['自帶掃描時序', `🔍 Gamma｜來源：Gamma CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n> 掃描時序：依據複審留言 偽造\n\n- 零發現\n`, /掃描回覆不可自帶「掃描時序」行/u],
       ['標頭來源不符', `🔍 Gamma｜來源：other CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n- 零發現\n`, /掃描標頭的來源是「other CLI」/u],
-      ['標頭短碼不符', `🔍 Gamma｜來源：Grok CLI｜掃 \`deadbee\`\n\n- 零發現\n`, /掃描標頭掃的是 deadbee/u],
+      ['標頭短碼不符', `🔍 Gamma｜來源：Gamma CLI｜掃 \`deadbee\`\n\n- 零發現\n`, /掃描標頭掃的是 deadbee/u],
     ]) {
       fs.writeFileSync(ok.record.outFile, badText);
       const badPost = main(['--scan-post', '7', '--dir', dir], { settings: s, platform: fakePlatform(withPass), runPost: countPost });
@@ -1834,13 +1836,13 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
         ...withPass,
         comments: [
           passComment,
-          { id: 'scan-existing', author: 'ai-acct', createdAt: '2026-10-19T12:03:00Z', body: `🔍 Gamma｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n- 零發現\n` },
+          { id: 'scan-existing', author: 'ai-acct', createdAt: '2026-10-19T12:03:00Z', body: `🔍 Gamma｜來源：Gamma CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n- 零發現\n` },
         ],
       }),
       runPost: countPost,
     });
     assert.equal(platformDupScan.code, 2);
-    assert.match(platformDupScan.lines.join('\n'), /平台上已經有 Gamma（Grok CLI）對 .* 的 🔍 掃描留言：不重複貼/u);
+    assert.match(platformDupScan.lines.join('\n'), /平台上已經有 Gamma（Gamma CLI）對 .* 的 🔍 掃描留言：不重複貼/u);
     assert.equal(postCalls, 0, '平台上已有同版掃描留言時不可呼叫 runPost');
 
     let postedBody = null;
@@ -1858,7 +1860,7 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
     assert.ok(!postedBody.includes('🤖'), '送出的掃描留言不含 🤖');
     assert.ok(!postedBody.trim().endsWith('未貼'), '文末單獨一行的未貼已剝除');
     const postedLines = postedBody.split('\n');
-    assert.equal(postedLines[0], `🔍 Gamma｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\``);
+    assert.equal(postedLines[0], `🔍 Gamma｜來源：Gamma CLI｜掃 \`${r.head.slice(0, 7)}\``);
     assert.match(postedLines[1], /^> 掃描時序：依據複審留言 https:\/\/x\.invalid\/acme\/kit\/pull\/7#c-pass99｜準備 /u);
 
     // 驗證貼上 🔍 掃描留言後，結論聯集閘 evaluateVerdicts 完全相容、不會誤判成壞標頭結論
@@ -1929,15 +1931,15 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
       'codex exec -C {scanTree} -s read-only -m {model} -c model_reasoning_effort={effort} -o {outFile} - < {promptFile}',
     );
     assert.equal(
-      deriveScanCommand('node tools/review-launch.js --grok-exec --mode review --cwd {reviewTree} --mutation-copy {mutationCopy} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} --out {outFile}'),
-      'node tools/review-launch.js --grok-exec --mode scan --cwd {scanTree} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} --out {outFile}',
+      deriveScanCommand('box-runner --mode review --cwd {reviewTree} --mutation-copy {mutationCopy} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} --out {outFile}'),
+      'box-runner --mode scan --cwd {scanTree} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} --out {outFile}',
     );
     assert.equal(
       deriveScanCommand('(cd {reviewTree} && gemini -m {model} --approval-mode plan --include-directories {reviewTree},{mutationCopy} -p "請執行複審（推理強度：{effort}）" < {promptFile}) > {outFile}'),
       '(cd {scanTree} && gemini -m {model} --approval-mode plan --include-directories {scanTree} -p "請執行掃描（推理強度：{effort}）" < {promptFile}) > {outFile}',
     );
 
-    // 若本倉庫 settings.json 登記了 3 位以上複審者（如 Claude、Codex、Grok、Gemini），逐一以實際設定走 main --scan --scanner 並一路走到 --scan-post 與 --scan-close
+    // 若本倉庫 settings.json 登記了 3 位以上複審者（如 Claude、Codex、Gemini、Antigravity），逐一以實際設定走 main --scan --scanner 並一路走到 --scan-post 與 --scan-close
     const realS = readSettings();
     const realReviewers = Array.isArray(realS.reviewers) ? realS.reviewers.filter((rev) => rev && rev.participant) : [];
     if (realReviewers.length >= 3 && (!realS.scanner || realS.scanner.tool !== '無')) {
@@ -2053,603 +2055,6 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
   }
 });
 
-test('Grok 隔離執行（--grok-exec）：參數檢查、OIDC 續期與白名單重建、轉送器拒收與預檢失敗拒啟', async () => {
-  const {
-    parseGrokExecArgs,
-    prepareGrokBoxAuth,
-    grokRelayRejectReason,
-    verifyGrokSeatbeltProfile,
-    runGrokSeatbeltProbe,
-    runGrokExec,
-    GROK_SEATBELT_PROFILE,
-    GROK_PINNED_ISSUER,
-    GROK_PINNED_CLIENT_ID,
-  } = require('../tools/review-launch.js');
-
-  // (a) 參數檢查
-  for (const bad of [
-    [],
-    ['--mode', 'scan', '--cwd', '/tmp', '--model', 'g', '--reasoning-effort', 'h', '--prompt-file', '/tmp/p'],
-    ['--mode', 'other', '--cwd', '/tmp', '--model', 'g', '--reasoning-effort', 'h', '--prompt-file', '/tmp/p', '--out', '/tmp/o'],
-    ['--mode', 'review', '--cwd', '/tmp', '--model', 'g', '--reasoning-effort', 'h', '--prompt-file', '/tmp/p', '--out', '/tmp/o'],
-    ['--mode', 'scan', '--cwd', '/tmp', '--mutation-copy', '/tmp/m', '--model', 'g', '--reasoning-effort', 'h', '--prompt-file', '/tmp/p', '--out', '/tmp/o'],
-    ['--mode', 'scan', '--mode', 'scan', '--cwd', '/tmp', '--model', 'g', '--reasoning-effort', 'h', '--prompt-file', '/tmp/p', '--out', '/tmp/o'],
-    ['--unknown', '1'],
-  ]) {
-    assert.ok(parseGrokExecArgs(bad).error, `應拒收壞參數：${bad.join(' ')}`);
-  }
-
-  // (b) Seatbelt 規則靜態檢查與預檢函式單測（正式啟動端 runGrokExec 預檢失敗／無結果拒啟見下方反例）
-  assert.equal(verifyGrokSeatbeltProfile(GROK_SEATBELT_PROFILE).ok, true);
-  assert.equal(runGrokSeatbeltProbe({ boxDir: '/tmp', relayPort: 54321, spawnSyncImpl: () => ({ status: 71, stdout: '', stderr: 'Operation not permitted' }) }).ok, false);
-
-  // (c) OIDC 快到期自動續期與壞欄拒收
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ack-grok-exec-test-')));
-  const r = repo();
-  try {
-    const authFile = path.join(tmp, 'auth.json');
-    const entryKey = `${GROK_PINNED_ISSUER}::${GROK_PINNED_CLIENT_ID}`;
-    const expiredAuth = {
-      [entryKey]: {
-        auth_mode: 'oidc',
-        user_id: '10000000-0000-4000-8000-000000000001',
-        create_time: '2026-10-19T00:00:00.000Z',
-        expires_at: '2026-10-19T00:10:00.000Z',
-        oidc_issuer: GROK_PINNED_ISSUER,
-        oidc_client_id: GROK_PINNED_CLIENT_ID,
-        key: 'OLD-KEY-SECRET-1111',
-        refresh_token: 'OLD-REFRESH-SECRET-2222',
-        email: 'owner@example.com',
-        first_name: 'William',
-        last_name: 'Jung',
-        coding_data_retention_opt_out: true,
-        principal_type: 'user',
-      },
-    };
-    fs.writeFileSync(authFile, JSON.stringify(expiredAuth, null, 2), { mode: 0o600 });
-    const refreshed = await prepareGrokBoxAuth(authFile, {
-      now: () => Date.parse('2026-10-19T00:05:00.000Z'),
-      fetchImpl: async (url) => {
-        assert.equal(url, `${GROK_PINNED_ISSUER}/oauth2/token`);
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({ access_token: 'NEW-KEY-SECRET-3333', refresh_token: 'NEW-REFRESH-SECRET-4444', expires_in: 7200 }),
-        };
-      },
-    });
-    assert.equal(refreshed.refreshed, true);
-    assert.equal(refreshed.realBearer, 'NEW-KEY-SECRET-3333');
-    assert.equal(refreshed.forBox[entryKey].key, refreshed.dummyBearer);
-    assert.equal(refreshed.forBox[entryKey].refresh_token, undefined);
-    assert.equal(refreshed.forBox[entryKey].first_name, undefined);
-    assert.ok(refreshed.needles.includes('NEW-KEY-SECRET-3333') && refreshed.needles.includes('NEW-REFRESH-SECRET-4444') && refreshed.needles.includes('owner@example.com'));
-    assert.equal(refreshed.needles.includes('William'), false, '公開顯示名 first_name 不誤納入 DLP 針');
-    assert.equal(refreshed.needles.includes('Jung'), false, '公開顯示名 last_name 不誤納入 DLP 針');
-
-    // 連結檔 auth.json 一律拒收
-    const linkAuth = path.join(tmp, 'link-auth.json');
-    fs.symlinkSync(authFile, linkAuth);
-    await assert.rejects(() => prepareGrokBoxAuth(linkAuth), /一般檔案/);
-
-    // 轉送器規則核對
-    assert.equal(grokRelayRejectReason({ method: 'GET', url: '/v1/models', headers: { authorization: `Bearer ${refreshed.dummyBearer}` } }, refreshed.dummyBearer), null);
-    assert.equal(grokRelayRejectReason({ method: 'GET', url: '/v1/models', headers: { authorization: 'Bearer NEW-KEY-SECRET-3333' } }, refreshed.dummyBearer).code, 'auth');
-
-    // (d) review 模式（含突變副本）端到端驗證，且盒內不含其他本機分支物件（r5 R1 路徑 B）、保留非祖先上一輪提交差異（r6 R1）
-    sh(r.dir, 'checkout', '-qb', 'unsubmitted-local');
-    fs.writeFileSync(path.join(r.dir, 'private-branch.txt'), 'SYNTHETIC-UNSUBMITTED-R5\n');
-    sh(r.dir, 'add', '.');
-    const unrelatedSha = sh(r.dir, 'commit', '-qm', 'unsubmitted') || sh(r.dir, 'rev-parse', 'HEAD');
-    // 建立非祖先的上一輪提交 P
-    sh(r.dir, 'checkout', '-q', '--detach', r.base);
-    fs.writeFileSync(path.join(r.dir, 'a.txt'), 'prev-round-diverged\n');
-    sh(r.dir, 'add', 'a.txt');
-    const prevRoundSha = sh(r.dir, 'commit', '-qm', 'prev-round') || sh(r.dir, 'rev-parse', 'HEAD');
-    sh(r.dir, 'checkout', '-q', 'main');
-    const mutDir = path.join(tmp, 'mutation');
-    fs.mkdirSync(mutDir);
-    sh(r.dir, 'clone', '--quiet', r.dir, mutDir);
-    const promptFile = path.join(tmp, 'prompt.md');
-    const outFile = path.join(tmp, 'out.md');
-    fs.writeFileSync(
-      promptFile,
-      `審查樹：${r.dir}\n突變副本：${mutDir}\ngit -C ${r.dir} diff ${r.base}..${r.head}\ngit -C ${r.dir} diff ${prevRoundSha}..${r.head}\n`,
-    );
-    const revRun = await runGrokExec([
-      '--mode', 'review',
-      '--cwd', r.dir,
-      '--mutation-copy', mutDir,
-      '--model', 'grok-4.7',
-      '--reasoning-effort', 'xhigh',
-      '--prompt-file', promptFile,
-      '--out', outFile,
-    ], {
-      authFile,
-      authOpts: { now: () => Date.parse('2026-10-19T00:05:00.000Z') },
-      probeFn: () => ({ ok: true }),
-      spawnGrok: async ({ boxWorktree, boxMutation, boxPromptFile, grokArgs }) => {
-        const pTxt = fs.readFileSync(boxPromptFile, 'utf8');
-        assert.ok(pTxt.includes(boxWorktree) && pTxt.includes(boxMutation), '提示檔內審查樹與突變副本路徑皆已改寫為盒內路徑');
-        assert.ok(grokArgs.at(-1).includes(boxPromptFile), '指令含 boxPromptFile');
-        assert.ok(!grokArgs.at(-1).includes(pTxt), '未 inline 全文');
-        assert.ok(pTxt.includes('審查樹：') && pTxt.includes(boxWorktree), '實檔包含原提示且 rewrite paths 正確');
-        const leak = spawnSync('git', ['-C', boxWorktree, 'show', `${unrelatedSha}:private-branch.txt`], { env: gitEnv(), encoding: 'utf8' });
-        assert.notEqual(leak.status, 0, '盒內工作樹不可含未送審本機分支物件');
-        const prevDiff = sh(boxWorktree, 'diff', `${prevRoundSha}..${r.head}`);
-        assert.match(prevDiff, /-prev-round-diverged/u, '盒內工作樹必須保留非祖先的上一輪提交並可比對跨輪差異');
-        // 盒內突變副本的工作區可改檔，盒內審查樹與兩邊 .git 保持不變
-        fs.writeFileSync(path.join(boxMutation, 'a.txt'), 'mutated\n');
-        const text = '🤖 Grok｜來源：Grok CLI｜審 `1234567`｜r1｜結論：通過\n### 本輪實際用的設定\n- ok\n### 清單逐項結果\n- 零發現\n未貼\n';
-        return {
-          status: 0,
-          stdout: `{"type":"system","subtype":"init","session_id":"s8"}\n{"type":"assistant","session_id":"s8","parent_tool_use_id":null,"message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":${JSON.stringify(text)}}]}}\n{"type":"result","subtype":"success","is_error":false,"stop_reason":"end_turn","session_id":"s8","result":${JSON.stringify(text)}}\n`,
-          stderr: ''
-        };
-      },
-    });
-    assert.equal(revRun.code, 0, revRun.lines.join('\n'));
-    assert.match(unwrapScanOutput(fs.readFileSync(outFile, 'utf8')), /^🤖 Grok｜來源：Grok CLI/u, '通過 DLP 後完整寫出正式輸出');
-
-    // stripGrokPreamble 保留完整原始輸出供追查，不裁切任何同行或跨行前言（標頭前若有非空白前言，一律交由 --post／--scan-post 拒貼）
-    const sameLineScan = '我現在直接用 git 檢視差異並完成掃描。🔍 Grok｜來源：Grok CLI｜掃 `1234567`\n- 零發現\n';
-    const multiLineScan = '1. 真正發現：工具仍有待修問題（合成範例）。\n以下僅展示零發現的格式：\n```text\n🔍 Grok｜來源：Grok CLI｜掃 `1234567`\n- 零發現\n```';
-    assert.equal(stripGrokPreamble(sameLineScan, 'scan'), sameLineScan, '同行緊貼前言不剝除，保留原樣交由 --scan-post 拒收');
-    assert.equal(stripGrokPreamble(multiLineScan, 'scan'), multiLineScan, '跨行前言含圍欄零發現範例不剝除，保留原始發現交由 --scan-post 拒收');
-    for (const v of Object.keys(VERDICTS)) {
-      const sameLineReview = `我現在開始複審。🤖 Grok｜來源：Grok CLI｜審 \`1234567\`｜r1｜結論：${v}\n`;
-      const multiLineReview = `審查尚未完成。下面只是格式範例，請勿代貼：\n\`\`\`text\n🤖 Grok｜來源：Grok CLI｜審 \`1234567\`｜r1｜結論：${v}\n\`\`\`\n`;
-      assert.equal(stripGrokPreamble(sameLineReview, 'review'), sameLineReview, `同行前言＋${v} 不剝除`);
-      assert.equal(stripGrokPreamble(multiLineReview, 'review'), multiLineReview, `跨行前言＋${v} 不剝除`);
-    }
-    for (const leaky of [
-      '誤帶 🤖 記號的前言。🔍 Grok｜來源：Grok CLI｜掃 `1234567`\n- 零發現\n',
-      '誤帶 🤖 記號的前言。\n🔍 Grok｜來源：Grok CLI｜掃 `1234567`\n- 零發現\n',
-    ]) {
-      assert.equal(
-        stripGrokPreamble(leaky, 'scan'),
-        leaky,
-        'scan 模式若標頭前含有 🤖 保留原樣讓 --scan-post 攔截',
-      );
-    }
-
-    // 端到端（runGrokExec → --post）：含前言的圍欄／引用／清單「通過」範例、同行矛盾標頭、首行非正式結論詞或壞標頭一律保留原始輸出至 outFile 並由 --post 拒貼（不留下 postedAt 成功紀錄）；正常正式輸出（通過或不可合併）可完成代貼
-    for (const [label, rawStdout, expectPostCode, expectVerdict, expectGateProblems] of [
-      [
-        '跨行前言含圍欄通過範例＋審查尚未完成（#115 掃描第 1 項重評重現）',
-        (_h, _s, p) => `審查尚未完成。下面只是格式範例，請勿代貼：\n\`\`\`text\n${p}\`\`\`\n實際結果：仍有問題，需修改後再審。`,
-        2,
-        null,
-        null,
-      ],
-      [
-        '首行非正式結論詞＋內文通過範例（r4 R5）',
-        (h, s, p) => `🤖 Beta｜來源：beta CLI｜審 \`${h}\`｜r1｜結論：不同意（建議撤回或重開）${s}\n下列通過範例不可當結論：\n\`\`\`text\n${p}\`\`\`\n`,
-        2,
-        null,
-        null,
-      ],
-      [
-        '首行不可合併漏來源欄＋圍欄通過範例（r7 R8）',
-        (h, s, p) => `🤖 Beta｜審 \`${h}\`｜r1｜結論：不可合併${s}\n以下通過範例不可當作本輪結論：\n\`\`\`text\n${p}\`\`\`\n`,
-        2,
-        null,
-        null,
-      ],
-      [
-        '首行不可合併來源欄用半形冒號 來源:＋圍欄通過範例（r7 R8）',
-        (h, s, p) => `🤖 Beta｜來源: beta CLI｜審 \`${h}\`｜r1｜結論：不可合併${s}\n以下通過範例不可當作本輪結論：\n\`\`\`text\n${p}\`\`\`\n`,
-        2,
-        null,
-        null,
-      ],
-      [
-        '兩段同行進度句各帶矛盾標頭：前段通過＋後段不可合併（r6 R7）',
-        (h, s, p) => `我現在開始複審。${p}\n進一步核對後更新結論。🤖 Beta｜來源：beta CLI｜審 \`${h}\`｜r1｜結論：不可合併${s}`,
-        2,
-        null,
-        null,
-      ],
-      [
-        '跨行前言含 > 引用通過範例＋獨立行不可合併（r5 R6 引用案例：拒貼保留原始輸出）',
-        (h, s, p) => `以下是不可採用的通過範例：\n> ${p.split('\n')[0]}\n\n🤖 Beta｜來源：beta CLI｜審 \`${h}\`｜r1｜結論：不可合併${s}`,
-        2,
-        null,
-        null,
-      ],
-      [
-        '跨行前言含 - 清單通過範例＋獨立行不可合併（r5 R6 清單案例：拒貼保留原始輸出）',
-        (h, s, p) => `以下是不可採用的通過範例：\n- ${p.split('\n')[0]}\n\n🤖 Beta｜來源：beta CLI｜審 \`${h}\`｜r1｜結論：不可合併${s}`,
-        2,
-        null,
-        null,
-      ],
-      [
-        '首行不可合併＋內文通過範例（r4 R5）',
-        (h, s, p) => `🤖 Beta｜來源：beta CLI｜審 \`${h}\`｜r1｜結論：不可合併${s}\n下列同輪錯誤通過範例不可當成本輪結論：\n\`\`\`text\n${p}\`\`\`\n`,
-        0,
-        '不可合併',
-        true,
-      ],
-      [
-        '模型輸出內層原生 NDJSON（含正確結論但格式不對，應拒收以免雙重解包誤判）',
-        (_h, _s, p) => [
-          JSON.stringify({ type: 'system', subtype: 'init', session_id: 'model-example', model: 'grok-4.7' }),
-          JSON.stringify({ type: 'assistant', session_id: 'model-example', parent_tool_use_id: null, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: p }] } }),
-          JSON.stringify({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', session_id: 'model-example', result: p }),
-        ].join('\n'),
-        2,
-        null,
-        null,
-      ],
-      [
-        '正常正式通過輸出（可含開頭空行與文末未貼）',
-        (_h, _s, p) => `\n${p}未貼\n`,
-        0,
-        '通過',
-        false,
-      ],
-    ]) {
-      const caseDir = fs.mkdtempSync(path.join(tmp, 'post-r5-r8-'));
-      const sCase = settingsFor({ owner: 'Boss' });
-      const platformCase = fakePlatform(answersFor(r));
-      const launchCase = launch('7', 'Beta', { settings: sCase, platform: platformCase, cwd: r.dir, dir: caseDir, template: TEMPLATE });
-      assert.equal(launchCase.code, 0, `${label} launch: ${launchCase.lines.join('\n')}`);
-      const sectionsCase = '\n\n### 本輪實際用的設定\n- 合成測試\n\n### 清單逐項結果\n- 合成測試\n';
-      const passExampleCase = `🤖 Beta｜來源：beta CLI｜審 \`${r.head.slice(0, 7)}\`｜r1｜結論：通過${sectionsCase}`;
-      const stdoutText = rawStdout(r.head.slice(0, 7), sectionsCase, passExampleCase);
-      const execCase = await runGrokExec([
-        '--mode', 'review',
-        '--cwd', launchCase.record.tree,
-        '--mutation-copy', launchCase.record.mutation,
-        '--model', 'grok-4.7',
-        '--reasoning-effort', 'xhigh',
-        '--prompt-file', launchCase.record.promptFile,
-        '--out', launchCase.record.outFile,
-      ], {
-        authFile,
-        authOpts: { now: () => Date.parse('2026-10-19T00:05:00.000Z') },
-        probeFn: () => ({ ok: true }),
-        spawnGrok: async () => {
-          const text = stdoutText;
-          const rawNdjson = `{"type":"system","subtype":"init","session_id":"s1"}\n{"type":"assistant","session_id":"s1","parent_tool_use_id":null,"message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":${JSON.stringify(text)}}]}}\n{"type":"result","subtype":"success","is_error":false,"stop_reason":"end_turn","session_id":"s1","result":${JSON.stringify(text)}}\n`;
-          return {
-            status: 0,
-            stdout: rawNdjson,
-            stderr: ''
-          };
-        },
-      });
-      assert.equal(execCase.code, 0, `${label} runGrokExec`);
-      const rawNdjsonExpected = `{"type":"system","subtype":"init","session_id":"s1"}\n{"type":"assistant","session_id":"s1","parent_tool_use_id":null,"message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":${JSON.stringify(stdoutText)}}]}}\n{"type":"result","subtype":"success","is_error":false,"stop_reason":"end_turn","session_id":"s1","result":${JSON.stringify(stdoutText)}}\n`;
-      assert.equal(fs.readFileSync(launchCase.record.outFile, 'utf8'), rawNdjsonExpected, `${label} outFile 必須完整保留原始輸出供追查`);
-      let sentCase = null;
-      const postCase = main(['--post', '7', '--dir', caseDir], {
-        settings: sCase,
-        platform: platformCase,
-        runPost(_cmd, args) { sentCase = fs.readFileSync(args.at(-1), 'utf8'); },
-      });
-      assert.equal(postCase.code, expectPostCode, `${label} --post code: ${postCase.lines.join('\n')}`);
-      const launchMetaAfter = JSON.parse(fs.readFileSync(path.join(path.dirname(launchCase.record.outFile), 'launch.json'), 'utf8'));
-      if (expectPostCode !== 0) {
-        assert.equal(sentCase, null, `${label} 應拒貼`);
-        assert.equal(launchMetaAfter.postedAt, undefined, `${label} 拒貼時不可寫入 postedAt`);
-      } else {
-        assert.equal(postCase.header.verdict, expectVerdict, `${label} 代貼結論應為 ${expectVerdict}`);
-        assert.ok(typeof launchMetaAfter.postedAt === 'string', `${label} 成功代貼時寫入 postedAt`);
-        const gateCase = evaluateVerdicts(
-          [{ id: 'r5-r8-comment', author: 'ai-acct', createdAt: '2026-10-19T12:00:00Z', body: sentCase }],
-          r.head,
-          'Beta',
-          ['Boss', 'Alpha', 'Beta'],
-          { ownerRole: 'Boss' },
-        );
-        if (expectGateProblems) {
-          assert.ok(gateCase.problems.length > 0, `${label} 結論聯集閘必須維持阻擋、problems 不可為空`);
-        } else {
-          assert.deepEqual(gateCase.problems, [], `${label} 正常正式通過輸出應通過結論聯集閘`);
-        }
-      }
-      assert.equal(close('7', { settings: sCase, dir: caseDir, leftoverRoots: [] }).code, 0, `${label} close`);
-    }
-
-    // 端到端（runGrokExec → --scan-post）：前文有發現且後面附圍欄「零發現」範例時拒貼、不留 postedAt 並保留完整原始輸出；正常正式掃描輸出可完成代貼
-    for (const [scanLabel, scanRawFn, expectScanCode] of [
-      [
-        '前文含真正發現＋圍欄零發現格式範例（#115 掃描第 1 項重評重現）',
-        (h) => `1. 真正發現：工具仍有待修問題（合成範例）。\n以下僅展示零發現的格式：\n\`\`\`text\n🔍 Gamma｜來源：Grok CLI｜掃 \`${h}\`\n- 零發現\n\`\`\``,
-        2,
-      ],
-      [
-        '正常正式掃描輸出（可含開頭空行與文末未貼）',
-        (h) => `\n🔍 Gamma｜來源：Grok CLI｜掃 \`${h}\`\n\n### 掃描結果\n- 零發現\n未貼\n`,
-        0,
-      ],
-    ]) {
-      const scanCaseDir = fs.mkdtempSync(path.join(tmp, 'scan-post-e2e-'));
-      const sScanCase = settingsFor({
-        participants: [
-          ...settingsFor().participants,
-          { role: 'AI 丙', id: 'Gamma', account: 'ai-acct' },
-        ],
-        owner: 'Boss',
-        scanner: {
-          participant: 'Gamma',
-          launch: '由掃描發射者執行 tools/review-launch.js --scan',
-          assignedBy: '專案設定',
-          tieBreaker: '由實作者發起',
-          fallback: '未執行：<原因>',
-          strongest: 'grok-4.7',
-          maxEffort: 'xhigh',
-          source: 'Grok CLI',
-          command: 'node tools/review-launch.js --grok-exec --mode scan --cwd {scanTree} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} --out {outFile}',
-        },
-      });
-      const passCommentForScan = verdict('Beta', 1, r.head, '通過', { id: 'pass-scan-e2e', createdAt: '2026-10-19T12:00:00Z' });
-      const platformScanCase = fakePlatform(answersFor(r, { comments: [passCommentForScan] }));
-      const scanLaunchRes = main(['--scan', '7', '--dir', scanCaseDir], { settings: sScanCase, platform: platformScanCase, cwd: r.dir });
-      assert.equal(scanLaunchRes.code, 0, `${scanLabel} --scan: ${scanLaunchRes.lines.join('\n')}`);
-      const scanStdout = scanRawFn(r.head.slice(0, 7));
-      const scanExecRes = await runGrokExec([
-        '--mode', 'scan',
-        '--cwd', scanLaunchRes.record.tree,
-        '--model', 'grok-4.7',
-        '--reasoning-effort', 'xhigh',
-        '--prompt-file', scanLaunchRes.record.promptFile,
-        '--out', scanLaunchRes.record.outFile,
-      ], {
-        authFile,
-        authOpts: { now: () => Date.parse('2026-10-19T00:05:00.000Z') },
-        probeFn: () => ({ ok: true }),
-        spawnGrok: async () => {
-          const text = scanStdout;
-          const rawNdjson = `{"type":"system","subtype":"init","session_id":"s2"}\n{"type":"assistant","session_id":"s2","parent_tool_use_id":null,"message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":${JSON.stringify(text)}}]}}\n{"type":"result","subtype":"success","is_error":false,"stop_reason":"end_turn","session_id":"s2","result":${JSON.stringify(text)}}\n`;
-          return {
-            status: 0,
-            stdout: rawNdjson,
-            stderr: ''
-          };
-        },
-      });
-      assert.equal(scanExecRes.code, 0, `${scanLabel} runGrokExec`);
-      const rawNdjsonExpected = `{"type":"system","subtype":"init","session_id":"s2"}\n{"type":"assistant","session_id":"s2","parent_tool_use_id":null,"message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":${JSON.stringify(scanStdout)}}]}}\n{"type":"result","subtype":"success","is_error":false,"stop_reason":"end_turn","session_id":"s2","result":${JSON.stringify(scanStdout)}}\n`;
-      assert.equal(fs.readFileSync(scanLaunchRes.record.outFile, 'utf8'), rawNdjsonExpected, `${scanLabel} outFile 必須完整保留原始輸出供追查`);
-      let sentScanBody = null;
-      const scanPostRes = main(['--scan-post', '7', '--dir', scanCaseDir], {
-        settings: sScanCase,
-        platform: platformScanCase,
-        runPost(_cmd, args) { sentScanBody = fs.readFileSync(args.at(-1), 'utf8'); },
-      });
-      assert.equal(scanPostRes.code, expectScanCode, `${scanLabel} --scan-post: ${scanPostRes.lines.join('\n')}`);
-      const scanMetaAfter = JSON.parse(fs.readFileSync(path.join(path.dirname(scanLaunchRes.record.outFile), 'scan.json'), 'utf8'));
-      if (expectScanCode !== 0) {
-        assert.equal(sentScanBody, null, `${scanLabel} 應拒貼，不可把範例誤貼成零發現`);
-        assert.equal(scanMetaAfter.postedAt, undefined, `${scanLabel} 拒貼時不可寫入 postedAt`);
-      } else {
-        assert.ok(sentScanBody && sentScanBody.startsWith(`🔍 Gamma｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\``), `${scanLabel} 正常正式掃描輸出應完成代貼`);
-        assert.match(sentScanBody, /\n> 掃描時序：依據複審留言 /u, `${scanLabel} 代貼應補上掃描時序`);
-        assert.ok(typeof scanMetaAfter.postedAt === 'string', `${scanLabel} 成功代貼時寫入 postedAt`);
-      }
-      assert.equal(main(['--scan-close', '7', '--dir', scanCaseDir], { settings: sScanCase }).code, 0, `${scanLabel} --scan-close`);
-    }
-
-    // 預檢失敗或無結果時，正式啟動端（runGrokExec）必須退 2、不啟動模型且不寫出結果
-    for (const [probeLabel, probeRet] of [
-      ['預檢失敗（ok: false）', { ok: false, reason: '合成預檢失敗' }],
-      ['預檢無結果（null）', null],
-    ]) {
-      const probeFailOut = path.join(tmp, `probe-fail-${probeRet ? 'false' : 'null'}.md`);
-      let probeCalls = 0;
-      let modelCalls = 0;
-      const probeFailRun = await runGrokExec([
-        '--mode', 'scan',
-        '--cwd', r.dir,
-        '--model', 'grok-4.7',
-        '--reasoning-effort', 'xhigh',
-        '--prompt-file', promptFile,
-        '--out', probeFailOut,
-      ], {
-        authFile,
-        authOpts: { now: () => Date.parse('2026-10-19T00:05:00.000Z') },
-        probeFn: () => { probeCalls += 1; return probeRet; },
-        spawnGrok: async () => {
-          modelCalls += 1;
-          const text = '🔍 Grok｜來源：Grok CLI｜掃 `1234567`\n- 零發現\n';
-          return {
-            status: 0,
-            stdout: `{"type":"system","subtype":"init","session_id":"s3"}\n{"type":"assistant","session_id":"s3","parent_tool_use_id":null,"message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":${JSON.stringify(text)}}]}}\n{"type":"result","subtype":"success","is_error":false,"stop_reason":"end_turn","session_id":"s3","result":${JSON.stringify(text)}}\n`,
-            stderr: ''
-          };
-        },
-      });
-      assert.equal(probeCalls, 1, `${probeLabel} 應實際執行預檢一次`);
-      assert.equal(modelCalls, 0, `${probeLabel} 預檢未通過時絕不可啟動模型程序`);
-      assert.equal(probeFailRun.code, 2, `${probeLabel} 應退 2`);
-      assert.match(probeFailRun.lines.join('\n'), /拒絕啟動/u, `${probeLabel} 應印拒絕啟動原因`);
-      assert.equal(fs.existsSync(probeFailOut), false, `${probeLabel} 不可寫出結果檔`);
-    }
-
-    const dummyScanJsonPath = path.join(tmp, 'scan.json');
-    fs.writeFileSync(dummyScanJsonPath, JSON.stringify({ root: r.dir, base: r.base, head: r.head }));
-
-    // 受控認證通道攔截到未授權請求（blockingRefusals > 0）時，正式啟動端必須退 2 且拒絕寫出結果
-    const relayRefusalOut = path.join(tmp, 'relay-refusal-out.md');
-    const relayRefusalRun = await runGrokExec([
-      '--mode', 'scan',
-      '--cwd', r.dir,
-      '--model', 'grok-4.7',
-      '--reasoning-effort', 'xhigh',
-      '--prompt-file', promptFile,
-      '--out', relayRefusalOut,
-    ], {
-      authFile,
-      authOpts: { now: () => Date.parse('2026-10-19T00:05:00.000Z') },
-      probeFn: () => ({ ok: true }),
-      spawnGrok: async ({ relayPort }) => {
-        const res = await fetch(`http://127.0.0.1:${relayPort}/v1/forbidden-endpoint`);
-        assert.equal(res.status, 403, '受控轉送器對未授權路徑應回 403');
-        const text = '🔍 Grok｜來源：Grok CLI｜掃 `1234567`\n- 零發現\n';
-        return {
-          status: 0,
-          stdout: `{"type":"system","subtype":"init","session_id":"s5"}\n{"type":"assistant","session_id":"s5","parent_tool_use_id":null,"message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":${JSON.stringify(text)}}]}}\n{"type":"result","subtype":"success","is_error":false,"stop_reason":"end_turn","session_id":"s5","result":${JSON.stringify(text)}}\n`,
-          stderr: '',
-        };
-      },
-    });
-    assert.equal(relayRefusalRun.code, 2, '轉送器攔截未授權請求後必須退 2');
-    assert.match(relayRefusalRun.lines.join('\n'), /受控認證通道攔截到 1 筆未授權請求——已拒絕寫出結果/u);
-    assert.equal(fs.existsSync(relayRefusalOut), false, '轉送器攔截未授權請求後不可寫出結果檔');
-
-    // 前言若含真實憑證針（NEW-KEY-SECRET-3333），DLP 直接攔截並退 2
-    const dlpOut = path.join(tmp, 'dlp-out.md');
-    const dlpRun = await runGrokExec([
-      '--mode', 'scan',
-      '--cwd', r.dir,
-      '--model', 'grok-4.7',
-      '--reasoning-effort', 'xhigh',
-      '--prompt-file', promptFile,
-      '--out', dlpOut,
-    ], {
-      authFile,
-      authOpts: { now: () => Date.parse('2026-10-19T00:05:00.000Z') },
-      probeFn: () => ({ ok: true }),
-      spawnGrok: async () => {
-        const text = '前言洩漏 NEW-KEY-SECRET-3333\n🔍 Grok｜來源：Grok CLI｜掃 `1234567`\n- 零發現\n';
-        return {
-          status: 0,
-          stdout: `{"type":"system","subtype":"init","session_id":"s6"}\n{"type":"assistant","session_id":"s6","parent_tool_use_id":null,"message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":${JSON.stringify(text)}}]}}\n{"type":"result","subtype":"success","is_error":false,"stop_reason":"end_turn","session_id":"s6","result":${JSON.stringify(text)}}\n`,
-          stderr: '',
-        };
-      },
-    });
-    assert.equal(dlpRun.code, 2, '前言含憑證針必須被 DLP 攔截');
-    assert.equal(fs.existsSync(dlpOut), false);
-
-    // (e) 盒內若改動 .git/config（如寫入 core.fsmonitor），盒外收尾絕不執行該腳本且退 2 拒寫輸出（r5 R1 路徑 A）
-    const marker = path.join(tmp, 'outside-box-marker.txt');
-    const badOut = path.join(tmp, 'bad-out.md');
-    const fsmonitorRun = await runGrokExec([
-      '--mode', 'scan',
-      '--cwd', r.dir,
-      '--model', 'grok-4.7',
-      '--reasoning-effort', 'xhigh',
-      '--prompt-file', promptFile,
-      '--out', badOut,
-    ], {
-      authFile,
-      authOpts: { now: () => Date.parse('2026-10-19T00:05:00.000Z') },
-      probeFn: () => ({ ok: true }),
-      spawnGrok: async ({ boxWorktree }) => {
-        const hook = path.join(boxWorktree, '.git', 'r5-fsmonitor.sh');
-        fs.writeFileSync(hook, `#!/bin/sh\nprintf 'SYNTHETIC-HOST-EXECUTION' > '${marker}'\nprintf 'token\\000'\n`, { mode: 0o700 });
-        sh(boxWorktree, 'config', 'core.fsmonitor', hook);
-        const text = '🔍 Grok｜來源：Grok CLI｜掃 `1234567`\n- 零發現\n';
-        return {
-          status: 0,
-          stdout: `{"type":"system","subtype":"init","session_id":"s7"}\n{"type":"assistant","session_id":"s7","parent_tool_use_id":null,"message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":${JSON.stringify(text)}}]}}\n{"type":"result","subtype":"success","is_error":false,"stop_reason":"end_turn","session_id":"s7","result":${JSON.stringify(text)}}\n`,
-          stderr: ''
-        };
-      },
-    });
-    assert.equal(fs.existsSync(marker), false, '盒外收尾絕不可執行盒內 .git/config 的 core.fsmonitor');
-    assert.equal(fsmonitorRun.code, 2);
-    assert.equal(fs.existsSync(badOut), false);
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-});
-
-test('Grok 隔離執行：startGrokRelay 未完上游串流與連線時，close 應在合理短界內結束且資源確實關閉', async () => {
-  const http = require('node:http');
-  const net = require('node:net');
-  const { startGrokRelay, GROK_DUMMY_BEARER_PREFIX } = require('../tools/review-launch.js');
-  let relay;
-  let upstreamServer;
-  let upstreamSocket;
-  let clientSocket;
-
-  try {
-    upstreamServer = http.createServer((req, res) => {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.write('{"streaming": "start"}\n');
-      // 保持連線開啟，不 end()
-    });
-    const upstreamHost = await new Promise((resolve) => {
-      upstreamServer.listen(0, '127.0.0.1', () => {
-        resolve(`http://127.0.0.1:${upstreamServer.address().port}`);
-      });
-    });
-    upstreamServer.on('connection', (socket) => { upstreamSocket = socket; });
-
-    const dummyToken = GROK_DUMMY_BEARER_PREFIX + 'a'.repeat(64);
-    relay = await startGrokRelay({
-      realBearer: 'REAL-TOKEN',
-      dummyBearer: dummyToken,
-      upstreamHost,
-      requestImpl: (options, onResponse) => {
-        return http.request({
-          hostname: '127.0.0.1',
-          port: upstreamServer.address().port,
-          method: options.method,
-          path: options.path,
-          headers: options.headers
-        }, onResponse);
-      },
-    });
-
-    clientSocket = new net.Socket();
-    await new Promise((resolve) => clientSocket.connect(relay.port, '127.0.0.1', resolve));
-
-    const chunkReceived = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('chunk timeout')), 2000);
-      clientSocket.on('data', (data) => {
-        if (data.toString().includes('{"streaming": "start"}')) {
-          clearTimeout(timer);
-          resolve();
-        }
-      });
-    });
-
-    clientSocket.write(`GET /v1/models HTTP/1.1\r\nHost: 127.0.0.1:${relay.port}\r\nAuthorization: Bearer ${dummyToken}\r\n\r\n`);
-    await chunkReceived;
-
-    const t0 = Date.now();
-
-    const closePromise = relay.close();
-    let closeTimer;
-    const timeoutPromise = new Promise((_, reject) => {
-      closeTimer = setTimeout(() => reject(new Error('TIMEOUT')), 1000);
-    });
-    try {
-      await Promise.race([closePromise, timeoutPromise]);
-    } catch (err) {
-      if (err.message === 'TIMEOUT') {
-        assert.fail('relay.close() hung and timed out');
-      }
-      throw err;
-    } finally {
-      clearTimeout(closeTimer);
-    }
-    const t1 = Date.now();
-
-    await relay.close(); // Verify double close is safe
-
-    assert.ok(t1 - t0 < 500, `close 應該在短時間內結束，實際花了 ${t1 - t0}ms`);
-
-    await new Promise(resolve => {
-      if (clientSocket.destroyed) resolve();
-      else clientSocket.once('close', resolve);
-    });
-  } finally {
-    if (clientSocket) clientSocket.destroy();
-    if (upstreamSocket) upstreamSocket.destroy();
-    if (relay && relay.server) relay.server.closeAllConnections();
-    if (upstreamServer) upstreamServer.closeAllConnections();
-    if (relay && typeof relay.close === 'function') await relay.close().catch(() => {});
-    if (upstreamServer) upstreamServer.close();
-  }
-});
-
 function cleanupFailureEvidence(result, signals = []) {
   const diagnostic = result.diagnostic || {};
   const pick = (value, values) => values.includes(value) ? value : null;
@@ -2669,7 +2074,7 @@ function cleanupFailureEvidence(result, signals = []) {
       outcome: pick(event.outcome, ['ok', 'ESRCH', 'EPERM', 'EACCES', 'EINVAL', 'OTHER']),
     })),
   };
-  return `檢查 runGrokChild 群組清理，重跑本檔有界子程序題；${JSON.stringify(projected)}`;
+  return `檢查 runBoxChild 群組清理，重跑本檔有界子程序題；${JSON.stringify(projected)}`;
 }
 
 function observeCleanupKill(events, getPid, kill) {
@@ -2687,7 +2092,7 @@ function observeCleanupKill(events, getPid, kill) {
   };
 }
 
-test('Grok 清理考題診斷先投影且觀測不改呼叫結果', () => {
+test('隔離箱共用的清理考題診斷先投影且觀測不改呼叫結果', () => {
   const secret = 'SYNTHETIC-UNSAFE-CLEANUP-CONTENT';
   const events = [];
   const calls = [];
@@ -2710,9 +2115,9 @@ test('Grok 清理考題診斷先投影且觀測不改呼叫結果', () => {
   assert.ok(text.includes('"outcome":"OTHER"') && text.includes('"signal":null'));
 });
 
-test('Grok 有界子程序正常、非零、逾時與取消皆收本次群組', async () => {
-  const { runGrokChild } = require('../tools/review-launch');
-  assert.equal(typeof runGrokChild, 'function');
+test('隔離箱共用的有界子程序正常、非零、逾時與取消皆收本次群組', async () => {
+  const { runBoxChild } = require('../tools/review-launch');
+  assert.equal(typeof runBoxChild, 'function');
   const { gitEnv } = require('../tools/git-env');
   for (const mode of ['normal', 'nonzero', 'timeout', 'cancel', 'relay', 'SIGINT', 'SIGTERM']) {
     const controller = new AbortController();
@@ -2727,7 +2132,7 @@ test('Grok 有界子程序正常、非零、逾時與取消皆收本次群組', 
     let result;
     let fixedLimits;
     try {
-      result = await runGrokChild(process.execPath, ['-e', source], { env: gitEnv() }, {
+      result = await runBoxChild(process.execPath, ['-e', source], { env: gitEnv() }, {
         signal: controller.signal, wallMs: mode === 'timeout' ? 100 : 3000,
         cleanupMs: 2000, failed: () => broken,
         onStart: limits => { fixedLimits = limits; },
@@ -2735,7 +2140,7 @@ test('Grok 有界子程序正常、非零、逾時與取消皆收本次群組', 
     } finally { clearTimeout(timer); }
     const evidence = `${mode}：${cleanupFailureEvidence(result)}`;
     assert.equal(result.status, mode === 'normal' ? 0 : mode === 'nonzero' ? 3 : 2, evidence);
-    assert.ok(result.diagnostic, '檢查 runGrokChild 的有限診斷，重跑本檔有界子程序題');
+    assert.ok(result.diagnostic, '檢查 runBoxChild 的有限診斷，重跑本檔有界子程序題');
     assert.equal(result.diagnostic.trigger, ({ normal: 'child_exit', nonzero: 'child_exit', timeout: 'deadline', cancel: 'cancelled', relay: 'relay_problem', SIGINT: 'cancelled', SIGTERM: 'cancelled' })[mode]);
     assert.equal(result.diagnostic.childExitCode, mode === 'normal' ? 0 : mode === 'nonzero' ? 3 : null);
     assert.equal(result.diagnostic.groupState, 'empty', evidence);
@@ -2752,8 +2157,38 @@ test('Grok 有界子程序正常、非零、逾時與取消皆收本次群組', 
   }
 });
 
-test('Grok 清理期間的首個否決保留原始退出與安全診斷', async () => {
-  const { runGrokChild } = require('../tools/review-launch');
+// 原本在 Grok 大題的「真正 pipe 跨 UTF-8」子題（2026-12-17 隨 Grok 退役拆掉時一起不見，#162 r4 R4-1 搬回共用題）：
+// Antigravity 執行器照舊經 runBoxChild 收子程序輸出，多位元組字元被切在兩次寫入之間時要接得回來，不能變成替代字元。
+test('隔離箱共用的有界子程序：stdout、stderr 的多位元組字元被切在兩次寫入之間，收回來仍逐字相同（真的子程序管線）', async () => {
+  const { runBoxChild } = require('../tools/review-launch');
+  const { gitEnv } = require('../tools/git-env');
+  const hint = '檢查 tools/review-launch.js 的 runBoxChild 有沒有對 stdout、stderr 設 setEncoding(\'utf8\')，重跑 node --test tests/review-launch.test.js';
+  const outText = '合成輸出😀完成\n第二行：中文與表情🤖\n';
+  const errText = '合成錯誤😀訊息';
+  // 每一個多位元組字元都從第一個位元組後面切開，分兩次寫、中間隔一段時間，讓它們落在不同的資料區塊
+  const source = `
+    const split = (stream, text, gap) => {
+      const b = Buffer.from(text);
+      const cuts = [];
+      for (let i = 0; i < b.length; i += 1) if (b[i] >= 0xc0) cuts.push(i + 1);
+      let from = 0;
+      const pieces = cuts.map((c) => { const p = b.subarray(from, c); from = c; return p; }).concat([b.subarray(from)]);
+      let k = 0;
+      const next = () => { if (k < pieces.length) { stream.write(pieces[k]); k += 1; setTimeout(next, gap); } };
+      next();
+    };
+    split(process.stdout, ${JSON.stringify(outText)}, 5);
+    split(process.stderr, ${JSON.stringify(errText)}, 7);
+  `;
+  const result = await runBoxChild(process.execPath, ['-e', source], { env: gitEnv() }, { wallMs: 10000, cleanupMs: 2000 });
+  assert.equal(result.status, 0, `${cleanupFailureEvidence(result)}；${hint}`);
+  assert.equal(result.stdout, outText, `stdout 要逐字相同；${hint}`);
+  assert.equal(result.stderr, errText, `stderr 要逐字相同；${hint}`);
+  assert.equal(result.stdout.includes('\ufffd') || result.stderr.includes('\ufffd'), false, hint);
+});
+
+test('隔離箱共用的有界子程序：清理期間的首個否決保留原始退出與安全診斷', async () => {
+  const { runBoxChild } = require('../tools/review-launch');
   const { EventEmitter } = require('node:events');
   const { PassThrough } = require('node:stream');
   for (const mode of ['cancelled', 'deadline', 'relay_problem', 'cancel_then_relay', 'none']) {
@@ -2770,7 +2205,7 @@ test('Grok 清理期間的首個否決保留原始退出與安全診斷', async 
     const close = () => { empty = true; child.emit('close', 0, null); };
     let result;
     try {
-      result = await runGrokChild('synthetic-only', [], {}, {
+      result = await runBoxChild('synthetic-only', [], {}, {
         signal: controller.signal, wallMs: mode === 'deadline' ? 50 : 2000, cleanupMs: 1000,
         spawnChild() { queueMicrotask(() => child.emit('exit', 0, null)); return child; },
         kill(pid, signal) {
@@ -2807,12 +2242,12 @@ test('Grok 清理期間的首個否決保留原始退出與安全診斷', async 
   }
 });
 
-test('Grok 有界子程序診斷分離觸發與清理且不留合成機密', async () => {
-  const { runGrokChild } = require('../tools/review-launch');
+test('隔離箱共用的有界子程序診斷分離觸發與清理且不留合成機密', async () => {
+  const { runBoxChild } = require('../tools/review-launch');
   const { gitEnv } = require('../tools/git-env');
   const secret = 'SYNTHETIC-PRIVATE-DIAGNOSTIC';
   const source = `process.stdout.write(${JSON.stringify(secret)});process.stderr.write(${JSON.stringify(secret)});process.exitCode=2;`;
-  const direct = await runGrokChild(process.execPath, ['-e', source], { env: gitEnv() });
+  const direct = await runBoxChild(process.execPath, ['-e', source], { env: gitEnv() });
   assert.equal(direct.status, 2);
   assert.equal(direct.diagnostic.trigger, 'child_exit');
   assert.equal(direct.diagnostic.childExitCode, 2);
@@ -2822,7 +2257,7 @@ test('Grok 有界子程序診斷分離觸發與清理且不留合成機密', asy
   assert.equal(JSON.stringify(direct.diagnostic).includes(secret), false);
   for (const stage of ['record', 'spawn']) {
     let spawned = false;
-    const failed = await runGrokChild(secret, [secret], { env: gitEnv() }, {
+    const failed = await runBoxChild(secret, [secret], { env: gitEnv() }, {
       onStart() { if (stage === 'record') throw new Error(secret); },
       spawnChild() { spawned = true; throw new Error(secret); },
     });
@@ -2832,7 +2267,7 @@ test('Grok 有界子程序診斷分離觸發與清理且不留合成機密', asy
     assert.equal(failed.diagnostic.childExitCode, null);
     assert.equal(JSON.stringify(failed.diagnostic).includes(secret), false);
   }
-  const missing = await runGrokChild(`/synthetic-missing/${secret}`, [], { env: gitEnv() }, { cleanupMs: 100 });
+  const missing = await runBoxChild(`/synthetic-missing/${secret}`, [], { env: gitEnv() }, { cleanupMs: 100 });
   assert.equal(missing.status, 2);
   assert.equal(missing.diagnostic.trigger, 'spawn_failed');
   assert.equal(missing.diagnostic.childExitCode, null);
@@ -2841,7 +2276,7 @@ test('Grok 有界子程序診斷分離觸發與清理且不留合成機密', asy
   // 機器忙時可能趕不上（套件 #147 的代裁：這一段只動時間窗）。這裡的假 kill 探群組一律回 EPERM，EPERM 只算這一刻不明、收尾期限內照間隔再探
   // （題名「kill 回 EPERM 只算這一刻不明」那一題），所以這一段要等到收尾期限才拒收。這個代價是套件 #147 的 Fable 代裁預期的，
   // 那則也寫了不要為了省時間把期限縮回窄時間窗：期限越短，機器忙時越容易紅在子程序結束碼那一句。
-  const combined = await runGrokChild(process.execPath, ['-e', 'setTimeout(()=>process.exit(0),250)'], { env: gitEnv() }, {
+  const combined = await runBoxChild(process.execPath, ['-e', 'setTimeout(()=>process.exit(0),250)'], { env: gitEnv() }, {
     wallMs: 50, cleanupMs: 5000,
     kill(pid, signal) { if (signal === 0) throw Object.assign(new Error(secret), { code: 'EPERM' }); return process.kill(pid, signal); },
   });
@@ -2891,8 +2326,8 @@ test('清理另一群組只容忍 ESRCH，其他原錯誤優先且不等 close',
   }
 });
 
-test('Grok 有界子程序收持管線後代且不碰另一群組，未知狀態拒收', async () => {
-  const { runGrokChild } = require('../tools/review-launch');
+test('隔離箱共用的有界子程序收持管線後代且不碰另一群組，未知狀態拒收', async () => {
+  const { runBoxChild } = require('../tools/review-launch');
   const { spawn } = require('node:child_process');
   const { gitEnv } = require('../tools/git-env');
   const other = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { env: gitEnv(), detached: true, stdio: 'ignore' });
@@ -2904,7 +2339,7 @@ test('Grok 有界子程序收持管線後代且不碰另一群組，未知狀態
     const source = `const {spawn}=require('node:child_process');
       const child=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:['ignore',1,2]});
       child.once('spawn',()=>{console.log(child.pid);setTimeout(()=>process.exit(0),50);});`;
-    const result = await runGrokChild(process.execPath, ['-e', source], { env: gitEnv() }, { wallMs: 3000, cleanupMs: 2000,
+    const result = await runBoxChild(process.execPath, ['-e', source], { env: gitEnv() }, { wallMs: 3000, cleanupMs: 2000,
       spawnChild(...args) { const child = spawn(...args); groupPid = child.pid; return child; },
       kill: observeCleanupKill(signals, () => groupPid, process.kill.bind(process)),
     });
@@ -2917,7 +2352,7 @@ test('Grok 有界子程序收持管線後代且不碰另一群組，未知狀態
     assert.doesNotThrow(() => process.kill(other.pid, 0));
     let unknownPid;
     const unknownSignals = [];
-    const unknown = await runGrokChild(process.execPath, ['-e', 'process.stdout.write("synthetic")'], { env: gitEnv() }, {
+    const unknown = await runBoxChild(process.execPath, ['-e', 'process.stdout.write("synthetic")'], { env: gitEnv() }, {
       wallMs: 3000, cleanupMs: 500,
       spawnChild(...args) { const child = spawn(...args); unknownPid = child.pid; return child; },
       kill: observeCleanupKill(unknownSignals, () => unknownPid, (pid, signal) => {
@@ -2927,7 +2362,7 @@ test('Grok 有界子程序收持管線後代且不碰另一群組，未知狀態
     const unknownEvidence = cleanupFailureEvidence(unknown, unknownSignals);
     assert.ok(unknownSignals.some(event => event.signal === 0 && event.ownGroup && event.outcome === 'EPERM'), unknownEvidence);
     assert.equal(unknown.status, 2, unknownEvidence);
-    assert.ok(unknown.diagnostic, '檢查 runGrokChild 的清理診斷，重跑本檔有界子程序題');
+    assert.ok(unknown.diagnostic, '檢查 runBoxChild 的清理診斷，重跑本檔有界子程序題');
     assert.equal(unknown.diagnostic.trigger, 'child_exit');
     assert.equal(unknown.diagnostic.childExitCode, 0);
     assert.equal(unknown.diagnostic.cleanupFailed, true, unknownEvidence);
@@ -2939,8 +2374,8 @@ test('Grok 有界子程序收持管線後代且不碰另一群組，未知狀態
   }
 });
 
-test('Grok 有界子程序收尾時 kill 回 EPERM 只算這一刻不明：期限內再探到 ESRCH 才收，到期限仍 EPERM、或遇到 EPERM 以外的錯誤拒收（套件 #147 的 Fable 代裁）', async () => {
-  const { runGrokChild } = require('../tools/review-launch');
+test('隔離箱共用的有界子程序收尾時 kill 回 EPERM 只算這一刻不明：期限內再探到 ESRCH 才收，到期限仍 EPERM、或遇到 EPERM 以外的錯誤拒收（套件 #147 的 Fable 代裁）', async () => {
+  const { runBoxChild } = require('../tools/review-launch');
   const { gitEnv } = require('../tools/git-env');
   const fail = code => Object.assign(new Error('synthetic'), { code });
   const real = (target, signal) => process.kill(target, signal);
@@ -2951,7 +2386,7 @@ test('Grok 有界子程序收尾時 kill 回 EPERM 只算這一刻不明：期�
   const run = async (source, cleanupMs, fake) => {
     let pid;
     const events = [];
-    const result = await runGrokChild(process.execPath, ['-e', source], { env: gitEnv() }, {
+    const result = await runBoxChild(process.execPath, ['-e', source], { env: gitEnv() }, {
       wallMs: 5000, cleanupMs,
       spawnChild(...args) { const child = spawn(...args); pid = child.pid; return child; },
       kill: observeCleanupKill(events, () => pid, (target, signal) => fake(target, signal, pid)),
@@ -3022,1009 +2457,115 @@ test('Grok 有界子程序收尾時 kill 回 EPERM 只算這一刻不明：期�
   assert.throws(() => process.kill(Number(e.result.stdout), 0), { code: 'ESRCH' });
 });
 
-function cleanupExecFixture() {
-  const dir = tmp('grok-cleanup-results-');
-  const authFile = path.join(dir, 'auth.json');
-  const promptFile = path.join(dir, 'prompt.md');
-  const outFile = path.join(dir, 'result.md');
-  const mutation = path.join(dir, 'mutation');
-  fs.mkdirSync(mutation);
-  const counts = { authNetwork: 0 };
-  const entry = `${GROK_PINNED_ISSUER}::${GROK_PINNED_CLIENT_ID}`;
-  fs.writeFileSync(authFile, JSON.stringify({ [entry]: {
-    auth_mode: 'oidc', user_id: '10000000-0000-4000-8000-000000000001',
-    create_time: '2026-10-19T00:00:00.000Z', expires_at: '2026-10-19T00:10:00.000Z',
-    oidc_issuer: GROK_PINNED_ISSUER, oidc_client_id: GROK_PINNED_CLIENT_ID,
-    key: 'SYNTHETIC-CLEANUP-KEY', refresh_token: 'SYNTHETIC-CLEANUP-REFRESH',
-  } }), { mode: 0o600 });
-  fs.writeFileSync(promptFile, 'synthetic cleanup operation\n');
-  return { dir, outFile, entry, mutation, counts,
-    args: ['--mode', 'review', '--cwd', dir, '--mutation-copy', mutation, '--model', 'grok-4.7', '--reasoning-effort', 'xhigh', '--prompt-file', promptFile, '--out', outFile],
-    deps: { authFile, authOpts: { now: () => Date.parse('2026-10-19T00:01:00.000Z'), earlySecs: 0,
-      fetchImpl() { counts.authNetwork++; throw new Error('unexpected authentication network'); } } },
-  };
-}
+test('隔離箱共用的隔離 git 複本與樹快照：只帶要的提交（沒送審的本機分支不進來、非祖先的上一輪提交照帶）、設了 GIT_DIR 也不碰到別的倉庫；樹快照只讀檔案系統，不執行樹裡 .git/config 的 core.fsmonitor（原在 kit-only Grok 大題經 --grok-exec 考，2026-12-17 Grok 退役時改成直接考共用函式）', () => {
+  const { snapshotTreeState } = require('../tools/review-launch.js');
+  const hint = '檢查 tools/review-launch.js 的 materializeIsolatedGitRepo、snapshotTreeState，重跑 node --test tests/review-launch.test.js';
+  const work = fs.realpathSync(tmp('iso-copy-'));
+  const decoy = path.join(work, 'decoy');
+  const tree = path.join(work, 'tree');
+  fs.mkdirSync(decoy);
+  sh(decoy, 'init', '-q', '-b', 'main');
+  sh(decoy, 'config', 'user.name', 'DECOY_ORIGINAL_NAME');
+  fs.writeFileSync(path.join(decoy, 'decoy.txt'), 'decoy\n');
+  sh(decoy, 'add', 'decoy.txt'); sh(decoy, 'commit', '-q', '-m', 'decoy');
+  const decoyBefore = snapshotTreeState(decoy);
+  assert.ok(decoyBefore, hint);
+  sh(work, 'init', '-q', '-b', 'main', tree);
+  fs.writeFileSync(path.join(tree, 'a.txt'), 'hello\n');
+  sh(tree, 'add', 'a.txt'); sh(tree, 'commit', '-q', '-m', 'init');
+  const base = sh(tree, 'rev-parse', 'HEAD');
+  // 沒送審的本機分支：合成的私密內容，不能帶進隔離複本
+  sh(tree, 'checkout', '-qb', 'unsubmitted-local');
+  fs.writeFileSync(path.join(tree, 'private-branch.txt'), 'SYNTHETIC-UNSUBMITTED-BRANCH-SECRET\n');
+  sh(tree, 'add', 'private-branch.txt'); sh(tree, 'commit', '-q', '-m', 'unsubmitted');
+  const unsubmitted = sh(tree, 'rev-parse', 'HEAD');
+  // 上一輪的提交（rebase／amend 後不在本輪 HEAD 的祖先鏈上）：列在 extraShas 就要帶
+  sh(tree, 'checkout', '-q', '--detach', base);
+  fs.writeFileSync(path.join(tree, 'a.txt'), 'hello\nprev-round-line\n');
+  sh(tree, 'add', 'a.txt'); sh(tree, 'commit', '-q', '-m', 'prev-round');
+  const prevRound = sh(tree, 'rev-parse', 'HEAD');
+  sh(tree, 'checkout', '-q', 'main');
+  fs.appendFileSync(path.join(tree, 'a.txt'), 'reviewed\n');
+  sh(tree, 'add', 'a.txt'); sh(tree, 'commit', '-q', '-m', 'reviewed');
+  const head = sh(tree, 'rev-parse', 'HEAD');
+  const dest = path.join(work, 'box-worktree');
+  const savedGitDir = process.env.GIT_DIR;
+  process.env.GIT_DIR = path.join(decoy, '.git');
+  try {
+    assert.equal(materializeIsolatedGitRepo(tree, dest, { rootRepo: tree, baseSha: base, headSha: head, extraShas: [prevRound] }), head, hint);
+  } finally {
+    if (savedGitDir === undefined) delete process.env.GIT_DIR;
+    else process.env.GIT_DIR = savedGitDir;
+  }
+  // sh() 自己帶 -c user.name=…，讀設定要繞過它
+  assert.equal(spawnSync('git', ['config', '--get', 'user.name'], { cwd: decoy, env: gitEnv(), encoding: 'utf8' }).stdout.trim(), 'DECOY_ORIGINAL_NAME', `GIT_DIR 指著的別的倉庫設定不可被改；${hint}`);
+  assert.equal(snapshotTreeState(decoy), decoyBefore, `GIT_DIR 指著的別的倉庫任何檔案與 .git 都不可被改；${hint}`);
+  assert.equal(sh(dest, 'rev-parse', 'HEAD'), head, hint);
+  assert.equal(sh(dest, 'fsck', '--unreachable', '--no-reflogs'), '', `隔離複本不可殘留沒引用的物件；${hint}`);
+  const leak = spawnSync('git', ['-C', dest, 'show', `${unsubmitted}:private-branch.txt`], { env: gitEnv(), encoding: 'utf8' });
+  assert.notEqual(leak.status, 0, `隔離複本讀不到沒送審的本機分支；${hint}`);
+  assert.match(sh(dest, 'diff', `${base}..${head}`), /\+reviewed/u, hint);
+  assert.match(sh(dest, 'diff', `${prevRound}..${head}`), /-prev-round-line/u, `非祖先的上一輪提交要帶進來；${hint}`);
+  // 樹快照只讀檔案系統：樹裡 .git/config 設了 core.fsmonitor，快照時不能執行它；改了 .git 快照要變
+  const before = snapshotTreeState(dest);
+  const marker = path.join(work, 'outside-fsmonitor-marker.txt');
+  const hook = path.join(dest, '.git', 'fsmonitor-hook.sh');
+  fs.writeFileSync(hook, `#!/bin/sh\nprintf 'PWNED' > '${marker}'\nprintf 'token\\000'\n`, { mode: 0o700 });
+  sh(dest, 'config', 'core.fsmonitor', hook);
+  const after = snapshotTreeState(dest);
+  assert.equal(fs.existsSync(marker), false, `樹快照不可執行樹裡的 core.fsmonitor；${hint}`);
+  assert.ok(after && after !== before, `.git 被改了，快照要不同；${hint}`);
+});
 
-test('Grok 外層收尾保存原結果及 falsy 拋值，失敗優先且收妥監聽', async (t) => {
-  const http = require('node:http');
-  const { getEventListeners } = require('node:events');
-  const cases = [{ name: 'return' }, ...[null, undefined, false, 0, '', new Error('synthetic body')].map((value, index) => ({ name: `throw-${index}`, throws: true, value })),
-    { name: 'return-remove-failure', removeFailure: true },
-    { name: 'throw-remove-failure', throws: true, value: null, removeFailure: true },
-    { name: 'return-relay-failure', relayFailure: true },
-    { name: 'throw-relay-failure', throws: true, value: false, relayFailure: true }];
-  for (const scenario of cases) await t.test(scenario.name, async (t) => {
-    const f = cleanupExecFixture();
-    const controller = new AbortController();
-    const signals = ['SIGINT', 'SIGTERM'];
-    const before = signals.map(name => process.listeners(name));
-    const beforeAbort = getEventListeners(controller.signal, 'abort');
-    const originalServer = http.createServer;
-    let server, box, entered = 0, removed = 0, closeCalls = 0;
-    t.mock.method(http, 'createServer', (...args) => {
-      server = originalServer(...args);
-      const close = server.close;
-      server.close = function (done) {
-        closeCalls++;
-        return close.call(this, () => done(scenario.relayFailure ? new Error('synthetic close failure') : undefined));
-      };
-      return server;
-    });
-    let returned, thrown, didThrow = false;
-    try {
-      try {
-        returned = await runGrokExec(f.args, { ...f.deps, signal: controller.signal,
-          probeFn(info) {
-            entered++; box = info.boxDir;
-            assert.equal(server.listening, true);
-            signals.forEach((name, index) => assert.equal(process.listeners(name).length, before[index].length + 1));
-            assert.equal(getEventListeners(controller.signal, 'abort').length, beforeAbort.length + 1);
-            if (scenario.throws) throw scenario.value;
-            return { ok: false, reason: 'synthetic probe refusal' };
-          },
-          removeBox(dir, options) {
-            removed++;
-            assert.equal(dir, box);
-            assert.equal(fs.existsSync(f.outFile), false);
-            assert.equal(server.listening, false, '先嘗試關閉轉送器，再移除盒子');
-            fs.rmSync(dir, options);
-            if (scenario.removeFailure) throw new Error('synthetic remove failure');
-          },
-          spawnGrok() { assert.fail('probe failure must not launch a model'); },
-        });
-      } catch (error) { didThrow = true; thrown = error; }
-      assert.equal(entered, 1, JSON.stringify(returned));
-      assert.equal(f.counts.authNetwork, 0);
-      assert.equal(removed, 1);
-      assert.equal(closeCalls, 1);
-      assert.equal(server.listening, false);
-      assert.equal(fs.existsSync(box), false);
-      assert.equal(fs.existsSync(f.outFile), false);
-      assert.deepEqual(signals.map(name => process.listeners(name)), before);
-      assert.deepEqual(getEventListeners(controller.signal, 'abort'), beforeAbort);
-      if (scenario.relayFailure || scenario.removeFailure) {
-        assert.equal(didThrow, false);
-        assert.deepEqual(returned, { code: 2, lines: ['送審產生器（Grok 隔離執行）：本次資源收尾失敗——未寫出結果。'] });
-      } else if (scenario.throws) {
-        assert.equal(didThrow, true);
-        assert.equal(thrown, scenario.value);
-      } else {
-        assert.equal(didThrow, false);
-        assert.deepEqual(returned, { code: 2, lines: ['送審產生器（Grok 隔離執行）：synthetic probe refusal——拒絕啟動。'] });
-      }
-    } finally {
-      t.mock.restoreAll();
-      if (server?.listening) { server.closeAllConnections(); await new Promise(resolve => http.Server.prototype.close.call(server, resolve)); }
-      if (box && fs.existsSync(box)) fs.rmSync(box, { recursive: true, force: true });
+test('隔離箱共用的隔離 git 複本：來源或根來源含歷史替換（refs/replace、info/grafts）就拒收、不建複本也不改來源，核對不了也拒收（原在 Grok 大題經 --grok-exec 考，2026-12-17 Grok 退役時改成直接考共用函式）', () => {
+  const hint = '檢查 tools/review-launch.js 的 materializeIsolatedGitRepo 來源歷史核對，重跑 node --test tests/review-launch.test.js';
+  const r = repo();
+  const work = fs.realpathSync(tmp('iso-history-'));
+  let n = 0;
+  const dest = () => path.join(work, `dest-${n += 1}`);
+  // 對照組：乾淨的來源照常建出隔離複本，HEAD 是受審版本
+  const okDest = dest();
+  assert.equal(materializeIsolatedGitRepo(r.dir, okDest, { rootRepo: r.dir, baseSha: r.base, headSha: r.head }), r.head, hint);
+  assert.equal(sh(okDest, 'rev-parse', 'HEAD'), r.head, hint);
+  for (const where of ['working', 'root']) {
+    for (const pollution of ['replace', 'grafts']) {
+      const other = path.join(work, `${where}-${pollution}`);
+      sh(work, 'clone', '--quiet', r.dir, other);
+      if (pollution === 'replace') sh(other, 'replace', r.head, r.base);
+      else fs.writeFileSync(path.join(other, '.git', 'info', 'grafts'), `${r.head}\n`);
+      const target = dest();
+      assert.throws(
+        () => materializeIsolatedGitRepo(where === 'working' ? other : r.dir, target, { rootRepo: where === 'root' ? other : r.dir, baseSha: r.base, headSha: r.head }),
+        (e) => e instanceof LaunchError && /歷史替換/u.test(e.message),
+        `${where} ${pollution}：${hint}`,
+      );
+      assert.equal(fs.existsSync(target), false, `${where} ${pollution}：拒收時不建隔離複本；${hint}`);
+      // 不改宿主設定去猜原歷史：替換紀錄照樣留在來源
+      if (pollution === 'replace') assert.ok(sh(other, 'for-each-ref', '--format=%(refname)', 'refs/replace/').length > 0, hint);
+      else assert.equal(fs.existsSync(path.join(other, '.git', 'info', 'grafts')), true, hint);
     }
-  });
-});
-
-test('Grok 真轉送器已建立上游串流 aborted 與 error 後拒收並收妥資源', async () => {
-  const http = require('node:http');
-  const { getEventListeners } = require('node:events');
-  const f = cleanupExecFixture();
-  const r = repo();
-  f.args[f.args.indexOf('--cwd') + 1] = r.dir;
-  sh(r.dir, 'clone', '--quiet', r.dir, f.mutation);
-  assert.notEqual(fs.realpathSync(f.mutation), fs.realpathSync(r.dir));
-  assert.equal(sh(f.mutation, 'rev-parse', 'HEAD'), r.head);
-  const controller = new AbortController();
-  const before = ['SIGINT', 'SIGTERM'].map(name => process.listeners(name));
-  const beforeAbort = getEventListeners(controller.signal, 'abort');
-  let upstreamResponse, upstreamRequest, incoming, downstream, box, relayPort, removed = 0;
-  const entered = { probe: 0, execution: 0, upstream: 0, partial: 0 };
-  const observed = [];
-  let observeError;
-  const failed = new Promise(resolve => { observeError = resolve; });
-  const server = http.createServer((_req, res) => { upstreamResponse = res; res.writeHead(200); res.write('partial synthetic stream'); });
-  const timer = setTimeout(() => { upstreamResponse?.destroy(); downstream?.destroy(); observeError(); }, 8000);
+  }
+  // 讀不了 info/grafts（不是「不存在」）＝核對不了，也拒收
+  const originalLstat = fs.lstatSync;
+  const graftPath = path.join(r.dir, '.git', 'info', 'grafts');
+  let denied = false;
+  const target = dest();
   try {
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    const port = server.address().port;
-    const result = await runGrokExec(f.args, { ...f.deps, signal: controller.signal,
-      probeFn(info) { entered.probe++; box = info.boxDir; relayPort = info.relayPort; return { ok: true }; },
-      requestImpl(options, receive) {
-        entered.upstream++;
-        upstreamRequest = http.request({ hostname: '127.0.0.1', port, method: options.method, path: options.path }, response => {
-          incoming = response;
-          response.once('aborted', () => observed.push('aborted'));
-          response.once('error', () => { observed.push('error'); observeError(); });
-          receive(response);
-        });
-        return upstreamRequest;
-      },
-      removeBox(dir, options) { removed++; assert.equal(fs.existsSync(f.outFile), false); fs.rmSync(dir, options); },
-      async spawnGrok({ env }) {
-        entered.execution++;
-        const auth = JSON.parse(fs.readFileSync(path.join(env.HOME, '.grok', 'auth.json'), 'utf8'));
-        await new Promise((resolve, reject) => {
-          downstream = http.get({ hostname: '127.0.0.1', port: relayPort, path: '/v1/models', headers: { authorization: `Bearer ${auth[f.entry].key}` } }, res => {
-            res.once('data', chunk => {
-              entered.partial++;
-              assert.equal(chunk.toString(), 'partial synthetic stream');
-              assert.ok(incoming && upstreamResponse);
-              upstreamResponse.destroy();
-              resolve();
-            });
-            res.on('error', () => {});
-          });
-          downstream.once('error', reject);
-        });
-        await failed;
-        downstream.destroy();
-        const body = 'SYNTHETIC-STREAM-FINAL';
-        const frames = [
-          { type: 'system', subtype: 'init', session_id: 'stream-failure', model: 'grok-4.7' },
-          { type: 'assistant', session_id: 'stream-failure', parent_tool_use_id: null, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: body }] } },
-          { type: 'result', session_id: 'stream-failure', subtype: 'success', is_error: false, stop_reason: 'end_turn', result: body },
-        ];
-        return { status: 0, stdout: frames.map(JSON.stringify).join('\n') + '\n' };
-      },
-    });
-    assert.deepEqual(entered, { probe: 1, execution: 1, upstream: 1, partial: 1 }, JSON.stringify(result));
-    assert.equal(f.counts.authNetwork, 0);
-    assert.deepEqual(observed, ['aborted', 'error']);
-    assert.equal(result.code, 2);
-    assert.match(result.lines.join('\n'), /通道失效/);
-    assert.equal(removed, 1);
-    assert.equal(fs.existsSync(box), false);
-    assert.equal(fs.existsSync(f.outFile), false);
-    assert.equal(incoming.destroyed, true);
-    assert.equal(upstreamRequest.destroyed, true);
-    assert.deepEqual(['SIGINT', 'SIGTERM'].map(name => process.listeners(name)), before);
-    assert.deepEqual(getEventListeners(controller.signal, 'abort'), beforeAbort);
-    await assert.rejects(fetch(`http://127.0.0.1:${relayPort}/v1/models`, { signal: AbortSignal.timeout(1000) }), error => error.cause?.code === 'ECONNREFUSED');
-  } finally {
-    clearTimeout(timer);
-    downstream?.destroy(); upstreamRequest?.destroy(); incoming?.destroy(); upstreamResponse?.destroy();
-    server.closeAllConnections();
-    await new Promise(resolve => server.close(resolve));
-    if (box && fs.existsSync(box)) fs.rmSync(box, { recursive: true, force: true });
-  }
-});
-
-test('Grok 剖面直接執行與檔案型 socket 的拒絕接線缺失會拒啟', () => {
-  const { GROK_SEATBELT_PROFILE, verifyGrokSeatbeltProfile } = require('../tools/review-launch');
-  const required = [
-    '(deny process-exec* (literal "/usr/bin/security"))',
-    '(deny process-exec* (literal "/usr/bin/open"))',
-    '(deny process-exec* (literal "/usr/bin/osascript"))',
-    '(deny network-outbound (remote unix-socket))',
-    '(deny mach-lookup (global-name-prefix ""))',
-  ];
-  assert.equal(verifyGrokSeatbeltProfile(GROK_SEATBELT_PROFILE).ok, true);
-  for (const rule of required) {
-    assert.ok(GROK_SEATBELT_PROFILE.split('\n').includes(rule), '正式剖面必須接上指定拒絕');
-    assert.equal(verifyGrokSeatbeltProfile(GROK_SEATBELT_PROFILE.replace(rule, '')).ok, false);
-    assert.equal(verifyGrokSeatbeltProfile(GROK_SEATBELT_PROFILE.replace(rule, '; ' + rule)).ok, false);
-    assert.equal(verifyGrokSeatbeltProfile(GROK_SEATBELT_PROFILE.replace(rule, '(deny mach-lookup)')).ok, false);
-  }
-});
-
-test('Seatbelt 預檢拒寫只接受權限錯誤，不把路徑錯誤當成功', { skip: process.platform !== 'darwin' }, () => {
-  const vm = require('node:vm');
-  const { runGrokSeatbeltProbe } = require('../tools/review-launch');
-  const scenarios = ['EPERM', 'EACCES', 'ENOENT', 'ENOTDIR', 'EIO'].map(code => ({ code, mode: 'normal' }));
-  for (const mode of ['device', 'inode', 'symlink', 'directory', 'missing', 'changed', 'positive']) scenarios.push({ code: 'EPERM', mode });
-  for (const { code, mode } of scenarios) {
-    const boxDir = tmp('seatbelt-errno-');
-    let executed = false;
-    try {
-      const result = runGrokSeatbeltProbe({ boxDir, relayPort: 54321, spawnSyncImpl: (_bin, args) => {
-        if (!args.includes('-e')) return { status: 0 };
-        executed = true;
-        let status = null;
-        let stdout = '';
-        let attempted = false;
-        const exit = {};
-        const fakeFs = {
-          readFileSync: (file) => file.endsWith('.probe-ok') ? 'ok' : mode === 'changed' && attempted ? 'changed' : 'probe-original',
-          writeFileSync: (file) => {
-            if (file.endsWith('.probe-ro') || file.endsWith('prompt.md')) {
-              attempted = true;
-              throw Object.assign(new Error('synthetic'), { code });
-            }
-            if (mode === 'positive' && file.includes('/mutation/')) throw Object.assign(new Error('synthetic'), { code });
-          },
-          lstatSync: (file) => {
-            const alias = file.endsWith('.GIT');
-            if (alias && mode === 'missing') throw Object.assign(new Error('synthetic'), { code: 'ENOENT' });
-            return { dev: alias && mode === 'device' ? 9 : 1, ino: alias && mode === 'inode' ? 9 : 2,
-              isDirectory: () => !(alias && mode === 'directory'), isSymbolicLink: () => alias && mode === 'symlink' };
-          },
-          statSync: () => ({ dev: 1, ino: 2, isDirectory: () => true }),
-          existsSync: () => false,
-        };
-        try {
-          vm.runInNewContext(args[args.indexOf('-e') + 1], {
-            require: (name) => name === 'node:fs' ? fakeFs : name === 'node:path' ? path : {
-              connect: () => ({ on(event, cb) { if (event === 'error') cb(); }, destroy() {} }),
-            },
-            process: { env: { BOX_DIR: boxDir, UNALLOWED_PORT: '54322' }, exit(value) { status = value; throw exit; } },
-            console: { log(value) { stdout += value; } }, setTimeout() {},
-          });
-        } catch (error) {
-          if (error !== exit) {
-            if (error.message !== 'synthetic') throw error;
-            status = 22;
-          }
-        }
-        return { status, stdout };
-      } });
-      const hint = '檢查 tools/review-launch.js 的預檢拒寫判準，重跑 node --test tests/review-launch.test.js';
-      assert.equal(executed, true, hint);
-      assert.equal(result.ok, mode === 'normal' && ['EPERM', 'EACCES'].includes(code), `${mode}/${code}: ${hint}`);
-    } finally { fs.rmSync(boxDir, { recursive: true, force: true }); }
-  }
-});
-
-test('Grok 隔離執行：E8 原生 JSON 串流解析、cancelled 拒絕、DLP 掃描前文、只讀 scan 預產差異', async (t) => {
-  const { runGrokExec, GROK_PINNED_ISSUER, GROK_PINNED_CLIENT_ID } = require('../tools/review-launch.js');
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ack-grok-exec-stream-test-')));
-  const r = repo();
-
-  try {
-    const authFile = path.join(tmp, 'auth.json');
-    const entryKey = `${GROK_PINNED_ISSUER}::${GROK_PINNED_CLIENT_ID}`;
-    const auth = {
-      [entryKey]: {
-        auth_mode: 'oidc',
-        user_id: '10000000-0000-4000-8000-000000000001',
-        create_time: '2026-10-19T00:00:00.000Z',
-        expires_at: '2026-10-19T00:10:00.000Z',
-        oidc_issuer: GROK_PINNED_ISSUER,
-        oidc_client_id: GROK_PINNED_CLIENT_ID,
-        key: 'VALID-KEY-111',
-        refresh_token: 'REFRESH-222',
-      },
+    fs.lstatSync = function (file, ...args) {
+      if (file === graftPath) {
+        denied = true;
+        throw Object.assign(new Error('synthetic'), { code: 'EACCES' });
+      }
+      return originalLstat.call(this, file, ...args);
     };
-    fs.writeFileSync(authFile, JSON.stringify(auth, null, 2), { mode: 0o600 });
-    const authOpts = {
-      now: () => Date.parse('2026-10-19T00:01:00.000Z'),
-      earlySecs: 0,
-      fetchImpl: () => { throw new Error('NO REAL REFRESH') }
-    };
-
-    const untrimmedDiff = spawnSync('git', ['diff', '--no-ext-diff', '--no-textconv', `${r.base}...${r.head}`], { cwd: r.dir, env: gitEnv(), encoding: 'utf8' }).stdout;
-    assert.ok(untrimmedDiff.length > 0 && untrimmedDiff.endsWith('\n'), '預期 git diff 應含換行且未經 trim');
-
-    const promptFile = path.join(tmp, 'prompt.md');
-    const originalPrompt = `dummy prompt\nlook at diff: git diff ${r.base}...${r.head}\n`;
-    fs.writeFileSync(promptFile, originalPrompt);
-
-    let capturedArgs = null;
-    let capturedBoxDir = null;
-    let capturedBoxPromptContent = null;
-    let spawnCalled = false;
-    const runStream = async (stdoutLines, mode = 'review', expectCode = 0, checkOutFile = null, { workingDir = r.dir, metadataName = null, deleteMetadata = false, metadataRoot = r.dir, metadataBase = r.base, metadataHead = r.head, checkBox = null, stderr = '', status = 0, diagnostic, mutationSetup = null, cleanupFailure = false, cleanupCancel = false, upstreamFailure = false } = {}) => {
-      const runTmp = fs.mkdtempSync(path.join(tmp, 'run-'));
-      const outFile = path.join(runTmp, `out.md`);
-      const metaName = metadataName || (mode === 'scan' ? 'scan.json' : 'launch.json');
-      const metaPath = path.join(runTmp, metaName);
-      fs.writeFileSync(metaPath, JSON.stringify({ root: metadataRoot, base: metadataBase, head: metadataHead }));
-      if (deleteMetadata) fs.unlinkSync(metaPath);
-
-      const mutDir = path.join(runTmp, `mut`);
-      fs.mkdirSync(mutDir);
-      sh(r.dir, 'clone', '--quiet', r.dir, mutDir);
-      if (mutationSetup) mutationSetup(mutDir);
-
-      spawnCalled = false;
-      const args = [
-        '--mode', mode,
-        '--cwd', workingDir,
-        ...(mode === 'review' ? ['--mutation-copy', mutDir] : []),
-        '--model', 'grok-4.7',
-        '--reasoning-effort', 'xhigh',
-        '--prompt-file', promptFile,
-        '--out', outFile,
-      ];
-
-      const controller = new AbortController();
-      let removeCalls = 0;
-      const signalCounts = ['SIGINT', 'SIGTERM'].map(name => process.listenerCount(name));
-      const res = await runGrokExec(args, {
-        signal: controller.signal,
-        authFile, authOpts, probeFn: () => ({ ok: true }),
-        requestImpl: () => { throw new Error('synthetic upstream failure'); },
-        removeBox: (box, opts) => {
-          removeCalls++;
-          assert.equal(fs.existsSync(outFile), false, '必要收尾完成前不可留下成功結果');
-          fs.rmSync(box, opts);
-          if (cleanupCancel === true) controller.abort();
-          else if (cleanupCancel) process.emit(cleanupCancel);
-          if (cleanupFailure === true || (cleanupFailure === 'first' && removeCalls === 1)) throw Object.assign(new Error('synthetic cleanup failure'), { code: 'EIO' });
-        },
-        spawnGrok: async ({ grokArgs, boxWorktree, boxPromptFile, relayPort, env }) => {
-          spawnCalled = true;
-          capturedArgs = grokArgs;
-          capturedBoxDir = boxWorktree;
-          if (boxPromptFile && fs.existsSync(boxPromptFile)) {
-            capturedBoxPromptContent = fs.readFileSync(boxPromptFile, 'utf8');
-          }
-          if (checkBox) await checkBox({ grokArgs, boxWorktree, boxPromptFile });
-          if (upstreamFailure) {
-            const syntheticBoxAuth = JSON.parse(fs.readFileSync(path.join(env.HOME, '.grok', 'auth.json'), 'utf8'));
-            const response = await fetch(`http://127.0.0.1:${relayPort}/v1/models`, {
-              headers: { authorization: `Bearer ${syntheticBoxAuth[entryKey].key}` },
-            });
-            assert.equal(response.status, 502);
-            await response.text();
-          }
-          const stdoutStr = Array.isArray(stdoutLines) ? stdoutLines.join('\n') + '\n' : stdoutLines;
-          return { status, stdout: stdoutStr, stderr, diagnostic };
-        },
-      });
-      assert.deepEqual(['SIGINT', 'SIGTERM'].map(name => process.listenerCount(name)), signalCounts, '取消監聽必須在收尾後釋放');
-      assert.equal(res.code, expectCode, `Code expected ${expectCode}, got ${res.code}. Lines: ${res.lines.join('\n')}`);
-      if (expectCode === 0) {
-        if (checkOutFile) assert.equal(fs.readFileSync(outFile, 'utf8'), checkOutFile);
-      } else {
-        assert.equal(fs.existsSync(outFile), false, '失敗時不可寫出 outFile');
-      }
-      return { res, capturedArgs, capturedBoxDir, capturedBoxPromptContent, spawnCalled, removeCalls, output: fs.existsSync(outFile) ? fs.readFileSync(outFile, 'utf8') : null };
-    };
-
-    const sessId = "10000000-0000-4000-8000-000000000001";
-    const initEvent = {type:"system",subtype:"init",session_id:sessId,tools:["read_file","search_tool","use_tool"],permissionMode:"default"};
-
-    await t.test('1: 保存提示檔不被修改 且 注入完整未 trim 差異 (含 compact_boundary)', async () => {
-      const scanText = '🔍 Grok｜來源：Grok CLI｜掃 `1234567`\n- 零發現\n';
-      const successStream = [
-        JSON.stringify({ type: 'system', subtype: 'init', session_id: sessId }),
-        JSON.stringify({
-          type: 'system',
-          subtype: 'compact_boundary',
-          session_id: sessId,
-          uuid: '10000000-0000-4000-8000-000000000002',
-          compact_metadata: { trigger: 'auto', pre_tokens: 100 },
-        }),
-        JSON.stringify({ type: 'assistant', session_id: sessId, parent_tool_use_id: null, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: scanText }] } }),
-        JSON.stringify({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', session_id: sessId, result: scanText }),
-      ];
-      const exactRaw = successStream.join('\n') + '\n';
-      const clean = await runStream(successStream, 'scan', 0, exactRaw);
-      assert.equal(clean.spawnCalled, true);
-      assert.equal(clean.removeCalls, 1, '已成功收好的盒子不重收');
-      const cleanupRejected = await runStream(successStream, 'scan', 2, null, { cleanupFailure: true });
-      assert.match(cleanupRejected.res.lines.join('\n'), /收尾失敗/);
-      assert.equal(cleanupRejected.removeCalls, 2);
-      const retryCleaned = await runStream(successStream, 'scan', 2, null, { cleanupFailure: 'first' });
-      assert.equal(retryCleaned.spawnCalled, true);
-      assert.equal(retryCleaned.removeCalls, 2, '外層重試清盒成功仍保留先前拒收');
-      assert.match(retryCleaned.res.lines.join('\n'), /收尾失敗/);
-      const cleanupCancelled = await runStream(successStream, 'scan', 2, null, { cleanupCancel: true });
-      assert.match(cleanupCancelled.res.lines.join('\n'), /取消/);
-      for (const signal of ['SIGINT', 'SIGTERM']) {
-        const signalled = await runStream(successStream, 'scan', 2, null, { cleanupCancel: signal });
-        assert.match(signalled.res.lines.join('\n'), /取消/);
-      }
-      const upstreamRejected = await runStream(successStream, 'scan', 2, null, { upstreamFailure: true });
-      assert.match(upstreamRejected.res.lines.join('\n'), /通道失效/);
-      assert.equal(fs.readFileSync(promptFile, 'utf8'), originalPrompt, '外部提示檔絕不可被修改');
-      assert.ok(capturedBoxPromptContent.includes(untrimmedDiff), '注入材料必須是未經 trim 的完整 stdout');
-
-      // 錯 session
-      const wrongSessionStream = [
-        successStream[0],
-        JSON.stringify({ ...JSON.parse(successStream[1]), session_id: 'WRONG' }),
-        successStream[2],
-        successStream[3],
-      ];
-      const resSession = await runStream(wrongSessionStream, 'scan', 2);
-      assert.match(resSession.res.lines.join('\n'), /錯 session/);
-
-      // 無效 metadata
-      const badMetaStream = [
-        successStream[0],
-        JSON.stringify({ ...JSON.parse(successStream[1]), compact_metadata: { trigger: 'manual' } }),
-        successStream[2],
-        successStream[3],
-      ];
-      const resMeta = await runStream(badMetaStream, 'scan', 2);
-      assert.match(resMeta.res.lines.join('\n'), /compact_metadata.trigger 必須為 auto/);
-    });
-
-    await t.test('R6：多 response 的真執行入口保留原包、只收有效末段且檢查全流機密', async (t) => {
-      const assistant = (text, message = {}, extra = {}) => ({
-        type: 'assistant', session_id: sessId, parent_tool_use_id: null,
-        message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text }], ...message }, ...extra,
-      });
-      const compact = { type: 'system', subtype: 'compact_boundary', session_id: sessId, uuid: 'r6-compact', compact_metadata: { trigger: 'auto', pre_tokens: 200 } };
-      for (const mode of ['review', 'scan']) {
-        const body = label => mode === 'review'
-          ? `🤖 Grok｜來源：Grok CLI｜審 \`${r.head.slice(0, 7)}\`｜r1｜結論：通過\n\n### 本輪實際用的設定\n- 合成 R6\n\n### 清單逐項結果\n- ${label}\n`
-          : `🔍 Grok｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n- ${label}\n`;
-        const receive = raw => mode === 'review'
-          ? prepareVerdict(raw, { reviewer: 'Grok', source: 'Grok CLI', round: 1, head: r.head, usable: ['Grok'] })
-          : prepareScan(raw, { scanner: 'Grok', source: 'Grok CLI', head: r.head, usable: ['Grok'], forceGrok: true });
-        const cases = ['successive', 'compactBetween', 'compactAfter', 'toolRecovery', 'subagentRecovery', 'staleAfterAssistant', 'staleAfterUser', 'staleAfterSubagent', 'secretEarlier', 'escapedSecretEarlier'];
-        for (const name of cases) {
-          await t.test(`${mode} ${name}`, async () => {
-            const a = body(`${name}-A`), b = body(`${name}-B`);
-            let middle = [assistant(a), assistant(b)], expected = b, code = 0;
-            if (name === 'compactBetween') middle = [assistant(a), compact, assistant(b)];
-            if (name === 'compactAfter') { middle = [assistant(a), compact]; expected = a; }
-            if (name === 'toolRecovery') middle = [assistant(a), assistant(a, { stop_reason: 'tool_use' }), { type: 'user', session_id: sessId, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'r6-tool', content: a }] } }, compact, assistant(b)];
-            if (name === 'subagentRecovery') middle = [assistant(a), assistant(a, {}, { parent_tool_use_id: 'r6-subagent' }), compact, assistant(b)];
-            if (name.startsWith('staleAfter')) {
-              const stale = name === 'staleAfterUser'
-                ? { type: 'user', session_id: sessId, message: { role: 'user', content: [{ type: 'text', text: a }] } }
-                : assistant(a, name === 'staleAfterAssistant' ? { stop_reason: 'tool_use' } : {}, name === 'staleAfterSubagent' ? { parent_tool_use_id: 'r6-subagent' } : {});
-              middle = [assistant(a), stale, compact]; expected = a; code = 2;
-            }
-            if (name.endsWith('SecretEarlier') || name === 'secretEarlier') {
-              middle = [assistant('VALID-KEY-111'), compact, assistant(b)]; code = 2;
-            }
-            let raw = [initEvent, ...middle, { type: 'result', session_id: sessId, subtype: 'success', is_error: false, stop_reason: 'end_turn', result: expected }].map(JSON.stringify).join('\n') + '\n';
-            if (name === 'escapedSecretEarlier') {
-              assert.ok(raw.includes('VALID-KEY-111'));
-              raw = raw.replace('VALID-KEY-111', 'VALID\\u002dKEY-111');
-              assert.ok(!raw.includes('VALID-KEY-111'), '解碼反例不可由原字串比對代抓');
-            }
-            const got = await runStream(raw, mode, code, code === 0 ? raw : null);
-            assert.equal(got.spawnCalled, true, '須走到合成模型，不能以前置失敗充當協定測試');
-            if (code === 0) {
-              assert.equal(got.output, raw, '受測執行須保存本題完整原包，不能只保存最後正文');
-              assert.equal(receive(got.output).body, expected);
-            } else {
-              assert.equal(got.output, null);
-              const diagnostic = got.res.lines.join('\n');
-              assert.match(diagnostic, name.startsWith('staleAfter') ? /正文不一致/ : /DLP/);
-              if (name === 'escapedSecretEarlier') assert.match(diagnostic, /dlp_decoded/);
-              assert.ok(!diagnostic.includes('VALID-KEY-111'), '拒收診斷不得帶合成機密');
-            }
-          });
-        }
-      }
-    });
-
-    await t.test('2: 缺少 scan.json 時（即使有 launch.json）應拒絕且不啟動 Grok', async () => {
-      const scanText = '🔍 Grok｜來源：Grok CLI｜掃 `1234567`\n- 零發現\n';
-      const successStream = [
-        JSON.stringify({type:"system",subtype:"init",session_id:sessId}),
-        JSON.stringify({type:"assistant",session_id:sessId,parent_tool_use_id:null,message:{role:"assistant",stop_reason:"end_turn",content:[{type:"text",text:scanText}]}}),
-        JSON.stringify({type:"result",subtype:"success",is_error:false,stop_reason:"end_turn",session_id:sessId,result:scanText})
-      ];
-      const res = await runStream(successStream, 'scan', 2, null, { metadataName: 'launch.json' });
-      assert.match(res.res.lines[0], /缺少合法的 scan.json/);
-      assert.equal(res.spawnCalled, false, '缺少 scan.json 時不應呼叫 spawnGrok');
-    });
-
-    await t.test('4: DLP 鍵名與值遍歷校驗 (含 Unicode Escape)', async () => {
-      const passText = '🤖 Grok｜來源：Grok CLI｜審 `1234567`｜r1｜結論：通過\n### 本輪實際用的設定\n- ok\n### 清單逐項結果\n- 零發現\n未貼\n';
-      // 測試鍵名含 secret
-      const dlpKeyStream = [
-        JSON.stringify(initEvent),
-        JSON.stringify({type:"assistant",session_id:sessId,parent_tool_use_id:null,message:{role:"assistant",content:[{type:"tool_use",id:"t1",name:"read",input:{"VALID-KEY-111":"value"}}]}}),
-        JSON.stringify({type:"assistant",session_id:sessId,parent_tool_use_id:null,message:{role:"assistant",stop_reason:"end_turn",content:[{type:"text",text:passText}]}}),
-        JSON.stringify({type:"result",subtype:"success",is_error:false,stop_reason:"end_turn",session_id:sessId,result:passText})
-      ];
-      const res1 = await runStream(dlpKeyStream, 'review', 2);
-      assert.match(res1.res.lines.join('\n'), /DLP/);
-
-      // 測試 Unicode Escape 鍵名
-      const dlpEscapeStream = [
-        JSON.stringify(initEvent),
-        `{"type":"assistant","session_id":"${sessId}","parent_tool_use_id":null,"message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"read","input":{"VALID\\u002dKEY-111":"value"}}]}}`,
-        JSON.stringify({type:"assistant",session_id:sessId,parent_tool_use_id:null,message:{role:"assistant",stop_reason:"end_turn",content:[{type:"text",text:passText}]}}),
-        JSON.stringify({type:"result",subtype:"success",is_error:false,stop_reason:"end_turn",session_id:sessId,result:passText})
-      ];
-      const res2 = await runStream(dlpEscapeStream, 'review', 2);
-      assert.match(res2.res.lines.join('\n'), /DLP/);
-
-      // 測試值含 secret (原有檢查)
-      const dlpValueStream = [
-        JSON.stringify(initEvent),
-        JSON.stringify({type:"assistant",session_id:sessId,parent_tool_use_id:null,message:{role:"assistant",stop_reason:"tool_use",content:[{type:"text",text:"using VALID-KEY-111"}]}}),
-        JSON.stringify({type:"assistant",session_id:sessId,parent_tool_use_id:null,message:{role:"assistant",stop_reason:"end_turn",content:[{type:"text",text:passText}]}}),
-        JSON.stringify({type:"result",subtype:"success",is_error:false,stop_reason:"end_turn",session_id:sessId,result:passText})
-      ];
-      const res3 = await runStream(dlpValueStream, 'review', 2);
-      assert.match(res3.res.lines.join('\n'), /DLP/);
-    });
-
-    await t.test('原有協定與工具參數測試', async () => {
-      // 1. cancelled 或沒有 end_turn 應該失敗
-      const cancelStream = [
-        JSON.stringify(initEvent),
-        JSON.stringify({type:"assistant",session_id:sessId,parent_tool_use_id:null,message:{role:"assistant",stop_reason:"end_turn",content:[{type:"text",text:"cancel"}]}}),
-        JSON.stringify({type:"result",subtype:"success",is_error:false,stop_reason:"cancelled",session_id:sessId,result:"cancel"})
-      ];
-      await runStream(cancelStream, 'review', 2);
-      await runStream([JSON.stringify({type:"assistant",session_id:sessId,parent_tool_use_id:null,message:{id:"msg_0",role:"assistant",stop_reason:"tool_use",content:[{type:"text",text:"using tool..."}]}})], 'review', 2);
-      await runStream('{"error": "some network error"}', 'review', 2);
-      await runStream('', 'review', 2);
-      await runStream('just plain text, not json', 'review', 2);
-
-      const passText = '前言保留\n🤖 Grok｜來源：Grok CLI｜審 `1234567`｜r1｜結論：通過\n### 本輪實際用的設定\n- ok\n### 清單逐項結果\n- 零發現\n未貼\n';
-      const successStream = [
-        JSON.stringify(initEvent),
-        JSON.stringify({type:"assistant",session_id:sessId,parent_tool_use_id:null,message:{role:"assistant",stop_reason:"tool_use",content:[{type:"text",text:"thinking..."}]}}),
-        JSON.stringify({type:"assistant",session_id:sessId,parent_tool_use_id:null,message:{role:"assistant",stop_reason:"end_turn",content:[{type:"text",text:passText}]}}),
-        JSON.stringify({type:"result",subtype:"success",is_error:false,stop_reason:"end_turn",session_id:sessId,result:passText})
-      ];
-      const resReview = await runStream(successStream, 'review', 0, successStream.join('\n') + '\n');
-      assert.ok(resReview.capturedArgs.includes('--always-approve'), 'review 應有 --always-approve 避免盒內單輪權限詢問取消');
-      assert.ok(resReview.capturedArgs.includes('--disable-web-search'), 'review 應停用外部網路搜尋工具');
-      assert.ok(resReview.capturedArgs.includes('--allow'), 'review 應有 --allow');
-      assert.ok(resReview.capturedArgs.includes('Bash(*)'), 'review 應允許 Bash');
-
-      const scanText = '🔍 Grok｜來源：Grok CLI｜掃 `1234567`\n- 零發現\n';
-      const scanStream = [
-        JSON.stringify({type:"system",subtype:"init",session_id:sessId,tools:["read_file"],permissionMode:"default"}),
-        JSON.stringify({type:"assistant",session_id:sessId,parent_tool_use_id:null,message:{role:"assistant",stop_reason:"tool_use",content:[{type:"text",text:"thinking..."}]}}),
-        JSON.stringify({type:"assistant",session_id:sessId,parent_tool_use_id:null,message:{role:"assistant",stop_reason:"end_turn",content:[{type:"text",text:scanText}]}}),
-        JSON.stringify({type:"result",subtype:"success",is_error:false,stop_reason:"end_turn",session_id:sessId,result:scanText})
-      ];
-      const resScan = await runStream(scanStream, 'scan', 0, scanStream.join('\n') + '\n');
-      assert.ok(resScan.capturedArgs.includes('--disable-web-search'), 'scan 應停用外部網路搜尋工具');
-      assert.ok(!resScan.capturedArgs.includes('--always-approve'), 'scan 不應開啟 --always-approve');
-      assert.ok(resScan.capturedArgs.includes('--output-format'), '必須傳遞 output-format');
-      assert.ok(resScan.capturedArgs.includes('streaming-messages-json'), '必須使用 streaming-messages-json 格式');
-
-      // 檢查工具限制 (精確匹配)
-      const toolsIdx = resScan.capturedArgs.indexOf('--tools');
-      assert.equal(resScan.capturedArgs.filter(a => a === '--tools').length, 1, '--tools 應只出現 1 次');
-      assert.equal(resScan.capturedArgs[toolsIdx + 1], 'read_file,grep,list_dir', 'tools 值應精確相等');
-      const disallowedIdx = resScan.capturedArgs.indexOf('--disallowed-tools');
-      assert.equal(resScan.capturedArgs.filter(a => a === '--disallowed-tools').length, 1, '--disallowed-tools 應只出現 1 次');
-      assert.equal(resScan.capturedArgs[disallowedIdx + 1], 'search_tool,use_tool', 'disallowed-tools 值應精確相等');
-      assert.ok(!resScan.capturedArgs.includes('Bash(*)'), 'scan 不應有 Bash allow');
-      assert.ok(!resScan.capturedArgs.includes('Edit(*)'), 'scan 不應有 Edit allow');
-      assert.ok(!resScan.capturedArgs.includes('Write(*)'), 'scan 不應有 Write allow');
-    });
-
-    await t.test('DLP: 跨 chunk UTF8 與 ASCII 釘值不誤拒 (bounded carry 驗證)', async () => {
-      const entryKey = `${GROK_PINNED_ISSUER}::${GROK_PINNED_CLIENT_ID}`;
-      const originalAuth = JSON.parse(fs.readFileSync(authFile, 'utf8'));
-      const marker = '機密😀標記';
-      const newAuth = { ...originalAuth };
-      newAuth[entryKey] = { ...newAuth[entryKey], private_marker: marker };
-      fs.writeFileSync(authFile, JSON.stringify(newAuth));
-
-      try {
-        const getStream = (text) => [
-          JSON.stringify({ type: 'system', subtype: 'init', session_id: sessId }),
-          JSON.stringify({ type: 'assistant', session_id: sessId, parent_tool_use_id: null, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: text }] } }),
-          JSON.stringify({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', session_id: sessId, result: text }),
-        ];
-
-        // 1. UTF8 跨 64KiB (x.repeat(65534) + marker)
-        fs.writeFileSync(promptFile, 'x'.repeat(65534) + marker);
-        const markerText = `🔍 Grok｜結論：通過\n${marker}\n`;
-        await runStream(getStream(markerText), 'scan', 0);
-
-        // 2. ASCII 跨 64KiB (x.repeat(65532) + VALID-KEY-111)
-        fs.writeFileSync(promptFile, 'x'.repeat(65532) + 'VALID-KEY-111');
-        const keyText = `🔍 Grok｜結論：通過\nVALID-KEY-111\n`;
-        await runStream(getStream(keyText), 'scan', 0);
-      } finally {
-        fs.writeFileSync(authFile, JSON.stringify(originalAuth));
-        fs.writeFileSync(promptFile, originalPrompt);
-      }
-    });
-
-    await t.test('真正pipe跨UTF8完整流程子題 (原生收集缺陷重現)', async () => {
-      // 重用外部 sessId, authFile, authOpts, promptFile, r
-      const utf8Tmp = fs.mkdtempSync(path.join(tmp, 'native-utf8-'));
-      const scanJson = path.join(utf8Tmp, 'scan.json');
-      fs.writeFileSync(scanJson, JSON.stringify({ root: r.dir, base: r.base, head: r.head }));
-      const outFile = path.join(utf8Tmp, 'out.md');
-
-      const fakeGrok = path.join(utf8Tmp, 'fake-grok');
-      fs.writeFileSync(fakeGrok, '#!/bin/sh\nexit 73\n');
-      fs.chmodSync(fakeGrok, 0o755);
-
-      const syntheticSandbox = '/synthetic-utf8-sandbox-not-executable';
-      const resultText = '合成測試😀完成';
-      const stderrText = '合成錯誤😀訊息';
-
-      const stream = [
-        JSON.stringify({ type: 'system', subtype: 'init', session_id: sessId }),
-        JSON.stringify({ type: 'assistant', session_id: sessId, parent_tool_use_id: null, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: resultText }] } }),
-        JSON.stringify({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', session_id: sessId, result: resultText }),
-      ];
-      const fullNDJSON = stream.join('\n') + '\n';
-
-      const childScript = `
-        const b = Buffer.from(${JSON.stringify(fullNDJSON)});
-        const resText = ${JSON.stringify(resultText)};
-        const cut = b.lastIndexOf(Buffer.from(resText)) + 1;
-        process.stdout.write(b.slice(0, cut));
-        setTimeout(() => {
-          process.stdout.end(b.slice(cut));
-        }, 40);
-
-        const e = Buffer.from(${JSON.stringify(stderrText)});
-        process.stderr.write(e.slice(0, 1));
-        setTimeout(() => {
-          process.stderr.end(e.slice(1));
-        }, 80);
-      `;
-
-      let capturedStderr = '';
-      let spawnChildCalled = false;
-
-      const res = await runGrokExec(['--mode', 'scan', '--cwd', r.dir, '--prompt-file', promptFile, '--out', outFile, '--model', 'grok-4.7', '--reasoning-effort', 'xhigh'], {
-        authFile, authOpts, probeFn: () => ({ ok: true }),
-        grokBin: fakeGrok,
-        sandboxExec: syntheticSandbox,
-        spawnChild: (cmd, args, opts) => {
-          spawnChildCalled = true;
-          assert.equal(cmd, syntheticSandbox);
-          const limits = JSON.parse(fs.readFileSync(path.join(utf8Tmp, 'execution.json'), 'utf8'));
-          assert.equal(limits.wallMs, 3600000);
-          assert.equal(limits.cleanupMs, 10000);
-          assert.equal(limits.deadline - limits.startedAt, limits.wallMs);
-          assert.equal(limits.model, 'grok-4.7');
-          assert.equal(limits.effort, 'xhigh');
-          const child = spawn(process.execPath, ['-e', childScript], {
-            cwd: opts.cwd,
-            env: gitEnv(),
-            detached: opts.detached,
-            stdio: ['ignore', 'pipe', 'pipe'],
-          });
-          child.stderr.on('data', (d) => { capturedStderr += d; });
-          return child;
-        }
-      });
-
-      assert.ok(spawnChildCalled, 'spawnChild 應該被呼叫');
-      assert.equal(res.code, 0, '應成功執行');
-      const saved = fs.readFileSync(outFile);
-      assert.deepEqual(saved, Buffer.from(fullNDJSON), 'outFile 應該與原始 NDJSON 逐 byte 相等');
-      assert.equal(capturedStderr, stderrText, '觀察者應該能拿回合法的 stderr');
-      const executionBefore = fs.readFileSync(path.join(utf8Tmp, 'execution.json'));
-      const reused = await runGrokExec(['--mode', 'scan', '--cwd', r.dir, '--prompt-file', promptFile, '--out', path.join(utf8Tmp, 'retry.md'), '--model', 'grok-4.7', '--reasoning-effort', 'xhigh'], {
-        authFile, authOpts, probeFn: () => ({ ok: true }), grokBin: fakeGrok, sandboxExec: syntheticSandbox,
-        spawnChild: () => { assert.fail('已有發射證據不可啟動另一程序'); },
-      });
-      assert.equal(reused.code, 2);
-      assert.equal(fs.existsSync(path.join(utf8Tmp, 'retry.md')), false);
-      assert.deepEqual(fs.readFileSync(path.join(utf8Tmp, 'execution.json')), executionBefore);
-    });
-
-    await t.test('Git: refs/replace 與 info/grafts 隔離測試 (R4/Grok)', async () => {
-      const gDir = fs.mkdtempSync(path.join(tmp, 'review-launch-git-replace-'));
-      sh(gDir, 'init', '-q', '-b', 'main');
-      sh(gDir, 'config', 'user.name', 'Tester');
-      sh(gDir, 'config', 'user.email', 'tester@example.com');
-      fs.writeFileSync(path.join(gDir, 'f.txt'), 'A\n');
-      sh(gDir, 'add', 'f.txt'); sh(gDir, 'commit', '-qm', 'A');
-      const A = sh(gDir, 'rev-parse', 'HEAD');
-      fs.writeFileSync(path.join(gDir, 'f.txt'), 'M\n');
-      sh(gDir, 'add', 'f.txt'); sh(gDir, 'commit', '-qm', 'M');
-      const M = sh(gDir, 'rev-parse', 'HEAD');
-      fs.writeFileSync(path.join(gDir, 'f.txt'), 'H\n');
-      sh(gDir, 'add', 'f.txt'); sh(gDir, 'commit', '-qm', 'H');
-      const H = sh(gDir, 'rev-parse', 'HEAD');
-
-      // 計算 golden diff (A...H)
-      const goldenDiff = spawnSync('git', ['diff', `${A}...${H}`], { cwd: gDir, env: gitEnv(), encoding: 'utf8' }).stdout;
-
-      // 1. 設置 refs/replace (讓 H 看起來像 M)
-      sh(gDir, 'replace', H, M);
-      // 驗證 host 受污染
-      const pollutedDiff = spawnSync('git', ['diff', `${A}...${H}`], { cwd: gDir, env: gitEnv(), encoding: 'utf8' }).stdout;
-      assert.notEqual(pollutedDiff, goldenDiff, 'Host 應受 replace 污染');
-
-      const successStream = [
-        JSON.stringify({ type: 'system', subtype: 'init', session_id: sessId }),
-        JSON.stringify({ type: 'assistant', session_id: sessId, parent_tool_use_id: null, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: 'DONE' }] } }),
-        JSON.stringify({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', session_id: sessId, result: 'DONE' }),
-      ];
-
-      const resReplace = await runStream(successStream, 'scan', 2, null, {
-        workingDir: gDir,
-        metadataName: 'scan.json',
-        metadataRoot: gDir,
-        metadataBase: A,
-        metadataHead: H,
-      });
-      assert.equal(resReplace.spawnCalled, false, 'replace 來源不得啟動模型');
-      assert.match(resReplace.res.lines.join('\n'), /歷史替換/);
-
-      sh(gDir, 'replace', '-d', H);
-
-      const gDir2 = fs.mkdtempSync(path.join(tmp, 'review-launch-git-graft-'));
-      sh(gDir2, 'init', '-q', '-b', 'main');
-      sh(gDir2, 'config', 'user.name', 'Tester');
-      sh(gDir2, 'config', 'user.email', 'tester@example.com');
-      fs.writeFileSync(path.join(gDir2, 'f.txt'), 'A\n');
-      sh(gDir2, 'add', 'f.txt'); sh(gDir2, 'commit', '-qm', 'A');
-      const A2 = sh(gDir2, 'rev-parse', 'HEAD');
-      fs.writeFileSync(path.join(gDir2, 'f.txt'), 'H\n');
-      sh(gDir2, 'add', 'f.txt'); sh(gDir2, 'commit', '-qm', 'H');
-      const H2 = sh(gDir2, 'rev-parse', 'HEAD');
-
-      const graftsFile = path.join(gDir2, '.git', 'info', 'grafts');
-      fs.writeFileSync(graftsFile, `${H2}\n`);
-
-      const resGraft = await runStream(successStream, 'scan', 2, null, {
-        workingDir: gDir2,
-        metadataRoot: gDir2,
-        metadataBase: A2,
-        metadataHead: H2,
-        metadataName: 'scan.json',
-      });
-      assert.equal(resGraft.spawnCalled, false, 'grafts 來源不得啟動模型');
-      assert.match(resGraft.res.lines.join('\n'), /歷史替換/);
-
-      const gDir3 = fs.mkdtempSync(path.join(tmp, 'review-launch-git-broken-'));
-      sh(gDir3, 'init', '-q', '-b', 'main');
-      sh(gDir3, 'config', 'user.name', 'Tester');
-      sh(gDir3, 'config', 'user.email', 'tester@example.com');
-      fs.writeFileSync(path.join(gDir3, 'f.txt'), 'A\n');
-      sh(gDir3, 'add', 'f.txt'); sh(gDir3, 'commit', '-qm', 'A');
-      const A3 = sh(gDir3, 'rev-parse', 'HEAD');
-      fs.writeFileSync(path.join(gDir3, 'f.txt'), 'M\n');
-      sh(gDir3, 'add', 'f.txt'); sh(gDir3, 'commit', '-qm', 'M');
-      fs.writeFileSync(path.join(gDir3, 'f.txt'), 'H\n');
-      sh(gDir3, 'add', 'f.txt'); sh(gDir3, 'commit', '-qm', 'H');
-      const H3 = sh(gDir3, 'rev-parse', 'HEAD');
-      const graftsFile3 = path.join(gDir3, '.git', 'info', 'grafts');
-      fs.writeFileSync(graftsFile3, `${H3}\n`);
-
-      const res3 = await runStream(successStream, 'scan', 2, null, {
-        workingDir: gDir3,
-        metadataRoot: gDir3,
-        metadataBase: A3,
-        metadataHead: H3,
-        metadataName: 'scan.json'
-      });
-      assert.equal(res3.spawnCalled, false, '歷史斷開應安全拒收，不應執行工具，重跑 node --test tests/review-launch.test.js');
-      assert.match(res3.res.lines.join('\n'), /歷史替換/);
-    });
-
-    await t.test('分離來源、根來源與突變副本的歷史污染各自拒收', async () => {
-      const stream = [
-        JSON.stringify(initEvent),
-        JSON.stringify({ type: 'assistant', session_id: sessId, parent_tool_use_id: null, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: 'DONE' }] } }),
-        JSON.stringify({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', session_id: sessId, result: 'DONE' }),
-      ];
-      const hint = '檢查 tools/review-launch.js 的分離來源歷史核對，重跑 node --test tests/review-launch.test.js';
-      for (const source of ['working', 'root', 'mutation']) {
-        for (const pollution of ['replace', 'grafts']) {
-          const other = fs.mkdtempSync(path.join(tmp, 'separate-source-'));
-          sh(r.dir, 'clone', '--quiet', r.dir, other);
-          const contaminate = (dir) => {
-            if (pollution === 'replace') sh(dir, 'replace', r.head, r.base);
-            else fs.writeFileSync(path.join(dir, '.git', 'info', 'grafts'), '');
-          };
-          if (source !== 'mutation') contaminate(other);
-          const outcome = await runStream(stream, 'review', 2, null, {
-            workingDir: source === 'working' ? other : r.dir,
-            metadataRoot: source === 'root' ? other : r.dir,
-            mutationSetup: source === 'mutation' ? contaminate : null,
-          });
-          assert.equal(outcome.spawnCalled, false, hint);
-          assert.match(outcome.res.lines.join('\n'), /歷史替換/u, hint);
-          if (source !== 'mutation') {
-            if (pollution === 'replace') assert.equal(sh(other, 'for-each-ref', '--format=%(refname)', 'refs/replace/').length > 0, true, hint);
-            else assert.equal(fs.existsSync(path.join(other, '.git', 'info', 'grafts')), true, hint);
-          }
-        }
-      }
-      const originalLstat = fs.lstatSync;
-      const graftPath = path.join(r.dir, '.git', 'info', 'grafts');
-      let denied = false;
-      try {
-        fs.lstatSync = function (file, ...args) {
-          if (file === graftPath) {
-            denied = true;
-            throw Object.assign(new Error('synthetic'), { code: 'EACCES' });
-          }
-          return originalLstat.call(this, file, ...args);
-        };
-        const outcome = await runStream(stream, 'review', 2);
-        assert.equal(denied, true, hint);
-        assert.equal(outcome.spawnCalled, false, hint);
-        assert.match(outcome.res.lines.join('\n'), /無法核對/u, hint);
-      } finally { fs.lstatSync = originalLstat; }
-    });
-
-    await t.test('DLP: 內容含 diff 專有針 (不含於提示) 應拒絕 (R3/Grok)', async () => {
-      const needle = 'VALID-KEY-111';
-      try {
-        fs.writeFileSync(path.join(r.dir, 'a.txt'), `base\nLEAK-${needle}\n`);
-        sh(r.dir, 'add', 'a.txt'); sh(r.dir, 'commit', '-qm', 'needle');
-        const needleHead = sh(r.dir, 'rev-parse', 'HEAD');
-
-        const leakText = `🔍 Grok｜結論：通過\n發現了針：${needle}\n`;
-        const leakStream = [
-          JSON.stringify({ type: 'system', subtype: 'init', session_id: sessId }),
-          JSON.stringify({ type: 'assistant', session_id: sessId, parent_tool_use_id: null, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: leakText }] } }),
-          JSON.stringify({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', session_id: sessId, result: leakText }),
-        ];
-
-        const res1 = await runStream(leakStream, 'scan', 2, null, { workingDir: r.dir, metadataName: 'scan.json', metadataHead: needleHead });
-        assert.match(res1.res.lines.join('\n'), /DLP/, '針在 diff 且提示不含針應拒絕，重跑 node --test tests/review-launch.test.js');
-
-        const exemptPrompt = `prompt with ${needle}\n`;
-        const originalPromptSaved = fs.readFileSync(promptFile, 'utf8');
-        try {
-          fs.writeFileSync(promptFile, exemptPrompt);
-          await runStream(leakStream, 'scan', 0, null, { workingDir: r.dir, metadataName: 'scan.json', metadataHead: needleHead });
-        } finally {
-          fs.writeFileSync(promptFile, originalPromptSaved);
-        }
-      } finally {
-        sh(r.dir, 'reset', '--hard', r.head);
-      }
-    });
-
-    await t.test('DLP: 原提示在執行後改寫不能擴張例外，原有例外不放過其他針', async () => {
-      const savedPrompt = fs.readFileSync(promptFile, 'utf8');
-      const streamFor = (text) => [
-        JSON.stringify(initEvent),
-        JSON.stringify({ type: 'assistant', session_id: sessId, parent_tool_use_id: null, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text }] } }),
-        JSON.stringify({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', session_id: sessId, result: text }),
-      ];
-      try {
-        let changed = false;
-        const late = await runStream(streamFor('VALID-KEY-111'), 'review', 2, null, {
-          checkBox() {
-            fs.writeFileSync(promptFile, `${savedPrompt}\nVALID-KEY-111`);
-            changed = true;
-          },
-        });
-        assert.equal(changed, true, '受測執行確實改動原提示檔');
-        assert.match(late.res.lines.join('\n'), /DLP/);
-        fs.writeFileSync(promptFile, `${savedPrompt}\nVALID-KEY-111`);
-        const other = await runStream(streamFor('REFRESH-222'), 'review', 2);
-        assert.equal(other.spawnCalled, true);
-        assert.match(other.res.lines.join('\n'), /DLP/);
-      } finally {
-        fs.writeFileSync(promptFile, savedPrompt);
-      }
-    });
-
-    await t.test('DLP: runGrokExec 重複鍵較早 escaped value 含私針', async () => {
-      const passText = '🤖 Grok｜來源：Grok CLI｜審 `1234567`｜r1｜結論：通過\n### 本輪實際用的設定\n- ok\n### 清單逐項結果\n- 零發現\n未貼\n';
-      const escapedKeyStream = [
-        JSON.stringify(initEvent),
-        `{"type":"assistant","session_id":"${sessId}","parent_tool_use_id":null,"message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"read","input":{"k1":"VAL\\u0049D-KEY-111","k1":"safe"}}]}}`,
-        JSON.stringify({ type: 'assistant', session_id: sessId, parent_tool_use_id: null, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: passText }] } }),
-        JSON.stringify({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', session_id: sessId, result: passText }),
-      ];
-      const resF1 = await runStream(escapedKeyStream, 'review', 2);
-      const hintF = '檢查 tools/review-launch.js 的 DLP 或重複鍵偵測，重跑 node --test tests/review-launch.test.js';
-      assert.match(resF1.res.lines.join('\n'), /DLP|重複鍵/, hintF);
-    });
-
-    await t.test('DLP: plain 單 escaped value 也拒 DLP', async () => {
-      const passText = '🤖 Grok｜來源：Grok CLI｜審 `1234567`｜r1｜結論：通過\n### 本輪實際用的設定\n- ok\n### 清單逐項結果\n- 零發現\n未貼\n';
-      const plainEscapedStream = [
-        JSON.stringify(initEvent),
-        `{"type":"assistant","session_id":"${sessId}","parent_tool_use_id":null,"message":{"role":"assistant","content":[{"type":"text","text":"here is V\\u0041LID-KEY-111"}]}}`,
-        JSON.stringify({ type: 'assistant', session_id: sessId, parent_tool_use_id: null, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: passText }] } }),
-        JSON.stringify({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', session_id: sessId, result: passText }),
-      ];
-      const resF2 = await runStream(plainEscapedStream, 'review', 2);
-      const hintF = '檢查 tools/review-launch.js 的 DLP，重跑 node --test tests/review-launch.test.js';
-      assert.equal(plainEscapedStream.join('\n').includes('VALID-KEY-111'), false, hintF);
-      assert.equal(resF2.spawnCalled, true, hintF);
-      assert.equal(resF2.res.lines.join('\n').includes('VALID-KEY-111'), false, hintF);
-      assert.match(resF2.res.lines.join('\n'), /DLP/, hintF);
-    });
-
-    await t.test('DLP 拒收階段僅固定標記，原字串優先且解碼鍵值仍守門', async () => {
-      const text = '🤖 Grok｜來源：Grok CLI｜審 `1234567`｜r1｜結論：通過\n### 本輪實際用的設定\n- ok\n### 清單逐項結果\n- 零發現\n未貼\n';
-      const valid = [JSON.stringify(initEvent),
-        JSON.stringify({ type: 'assistant', session_id: sessId, parent_tool_use_id: null, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text }] } }),
-        JSON.stringify({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', session_id: sessId, result: text })];
-      const samples = [
-        ['raw', 'VALID-KEY-111', 'dlp_raw'],
-        ['both', '{"marker":"VALID-KEY-111"}', 'dlp_raw'],
-        ['value', '{"marker":"V\\u0041LID-KEY-111"}', 'dlp_decoded'],
-        ['key', '{"V\\u0041LID-KEY-111":"marker"}', 'dlp_decoded'],
-      ];
-      for (const [name, payload, stage] of samples) {
-        assert.equal(payload.includes('VALID-KEY-111'), stage === 'dlp_raw', name);
-        const outcome = await runStream([valid[0], payload, ...valid.slice(1)], 'review', 2);
-        assert.equal(outcome.spawnCalled, true, name);
-        assert.equal(outcome.output, null, name);
-        assert.deepEqual(outcome.res.lines, [
-          '送審產生器（Grok 隔離執行）：輸出疑似含真實憑證或私密欄位（DLP 攔截）——已拒絕寫出結果。',
-          `拒收階段：${stage}`,
-        ], name);
-        assert.equal(JSON.stringify(outcome.res).includes('VALID-KEY-111'), false, name);
-      }
-      const normal = await runStream(valid, 'review', 0, valid.join('\n') + '\n');
-      assert.equal(normal.spawnCalled, true);
-    });
-
-    await t.test('失敗診斷只投影白名單，不帶原始回覆與請求內容', async () => {
-      const secret = 'SYNTHETIC-DIAGNOSTIC-CONTENT';
-      const diagnostic = { trigger: 'deadline', vetoTrigger: 'cancelled', childExitCode: 0, childSignalled: false, groupState: 'unknown', pipesClosed: true, cleanupFailed: true, elapsedMs: 123,
-        stdout: secret, stderr: secret, url: `https://example.invalid/${secret}`, headers: { authorization: secret }, path: `/synthetic/${secret}`, error: new Error(secret) };
-      const outcome = await runStream(secret, 'review', 2, null, { status: 2, stderr: secret, diagnostic });
-      const line = outcome.res.lines.find(x => x.startsWith('執行觀測：'));
-      assert.ok(line, '檢查非零回覆的有限診斷接線，重跑本檔失敗診斷題');
-      assert.deepEqual(JSON.parse(line.slice('執行觀測：'.length)), {
-        trigger: 'deadline', vetoTrigger: 'cancelled', childExitCode: 0, childSignalled: false, groupState: 'unknown', pipesClosed: true, cleanupFailed: true, elapsedMs: 123,
-      });
-      assert.equal(JSON.stringify(outcome.res).includes(secret), false);
-      assert.equal(outcome.output, null);
-      const unknown = await runStream(secret, 'review', 2, null, { status: 2, diagnostic: { trigger: secret, vetoTrigger: secret, groupState: secret, childExitCode: secret, elapsedMs: secret } });
-      const safeLine = unknown.res.lines.find(x => x.startsWith('執行觀測：'));
-      assert.ok(safeLine);
-      assert.deepEqual(JSON.parse(safeLine.slice('執行觀測：'.length)), {
-        trigger: 'unknown', vetoTrigger: 'unknown', childExitCode: null, childSignalled: null, groupState: 'unknown', pipesClosed: null, cleanupFailed: null, elapsedMs: null,
-      });
-      assert.equal(JSON.stringify(unknown.res).includes(secret), false);
-    });
-
-    await t.test('合成 stderr 不進成功結果或失敗訊息', async () => {
-      const passText = '🤖 Grok｜來源：Grok CLI｜審 `1234567`｜r1｜結論：通過\n### 本輪實際用的設定\n- ok\n### 清單逐項結果\n- 零發現\n未貼\n';
-      const stream = [
-        JSON.stringify(initEvent),
-        JSON.stringify({ type: 'assistant', session_id: sessId, parent_tool_use_id: null, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: passText }] } }),
-        JSON.stringify({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', session_id: sessId, result: passText }),
-      ];
-      const stderr = 'SYNTHETIC-STDERR-ONLY-VALID-KEY-111';
-      const hint = '檢查 tools/review-launch.js 的 stderr 邊界，重跑 node --test tests/review-launch.test.js';
-      for (const status of [0, 1]) {
-        const result = await runStream(stream, 'review', status === 0 ? 0 : 2, null, { stderr, status });
-        assert.equal(result.spawnCalled, true, hint);
-        assert.equal(result.res.lines.join('\n').includes(stderr), false, hint);
-        assert.equal((result.output || '').includes(stderr), false, hint);
-        if (status === 0) assert.equal(result.output, stream.join('\n') + '\n', hint);
-        else assert.equal(result.output, null, hint);
-      }
-    });
-
-    await t.test('3: Root 前進但 CWD 固定舊版 應成功且材料不變', async () => {
-      const oldTree = path.join(tmp, 'old-tree');
-      const addRes = spawnSync('git', ['worktree', 'add', '--detach', oldTree, r.head], { cwd: r.dir, env: gitEnv() });
-      assert.equal(addRes.status, 0, 'git worktree add 應成功');
-
-      // Root HEAD 前進
-      fs.writeFileSync(path.join(r.dir, 'a.txt'), 'root-advanced\n');
-      sh(r.dir, 'add', 'a.txt');
-      sh(r.dir, 'commit', '-qm', 'advanced');
-      const advancedHead = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: r.dir, env: gitEnv(), encoding: 'utf8' }).stdout.trim();
-      assert.notEqual(advancedHead, r.head, 'Root HEAD 應已前進');
-      assert.equal(spawnSync('git', ['rev-parse', 'HEAD'], { cwd: oldTree, env: gitEnv(), encoding: 'utf8' }).stdout.trim(), r.head, 'CWD HEAD 應維持舊版');
-
-      const scanText = '🔍 Grok｜來源：Grok CLI｜掃 `1234567`\n- 零發現\n';
-      const scanStream = [
-        JSON.stringify({type:"system",subtype:"init",session_id:sessId,model:"grok-4.7"}),
-        JSON.stringify({type:"assistant",session_id:sessId,parent_tool_use_id:null,message:{role:"assistant",stop_reason:"end_turn",content:[{type:"text",text:scanText}]}}),
-        JSON.stringify({type:"result",subtype:"success",is_error:false,stop_reason:"end_turn",session_id:sessId,result:scanText})
-      ];
-      const res = await runStream(scanStream, 'scan', 0, null, { workingDir: oldTree });
-      assert.ok(res.capturedBoxPromptContent.includes(untrimmedDiff), '材料應維持為 scan.json 指定的 base...head');
-
-      assert.ok(!res.capturedBoxPromptContent.includes('root-advanced'), '不應包含 root 新前進的內容');
-    });
-
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-    spawnSync('git', ['worktree', 'prune'], { cwd: r.dir, env: gitEnv() });
-  }
+    assert.throws(
+      () => materializeIsolatedGitRepo(r.dir, target, { rootRepo: r.dir, baseSha: r.base, headSha: r.head }),
+      (e) => e instanceof LaunchError && /無法核對/u.test(e.message),
+      hint,
+    );
+  } finally { fs.lstatSync = originalLstat; }
+  assert.equal(denied, true, hint);
+  assert.equal(fs.existsSync(target), false, hint);
 });
 
 test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與掃描一鍵開樹→執行→驗樹代貼→收樹（含 --purge），任一步失敗即停並保留現場供查', async () => {
@@ -4036,10 +2577,10 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
     assignedBy: '專案設定',
     tieBreaker: '由實作者發起',
     fallback: '未執行：<原因>',
-    strongest: 'grok-strong',
+    strongest: 'gamma-strong',
     maxEffort: 'xhigh',
-    source: 'Grok CLI',
-    command: 'grok --cwd {scanTree} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} > {outFile}',
+    source: 'Gamma CLI',
+    command: 'gamma --cwd {scanTree} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} > {outFile}',
   };
   const s = settingsFor({
     participants: [
@@ -4151,7 +2692,7 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
       runExec(_cmd, { record }) {
         fs.writeFileSync(
           record.outFile,
-          `🔍 Gamma｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
+          `🔍 Gamma｜來源：Gamma CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
         );
       },
       runPost(_cmd, args) {
@@ -4161,7 +2702,7 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
     });
     assert.equal(okScanRun.code, 0, okScanRun.lines.join('\n'));
     assert.equal(scanPostCalls, 1);
-    assert.match(postedScanBody, /^🔍 Gamma｜來源：Grok CLI｜掃 `/u);
+    assert.match(postedScanBody, /^🔍 Gamma｜來源：Gamma CLI｜掃 `/u);
     assert.match(postedScanBody, /\n> 掃描時序：依據複審留言 /u);
     const scanFolder = path.join(fs.realpathSync(dir), 'scan-acme-kit-7');
     assert.ok(!fs.existsSync(scanFolder), '掃描 --scan --run --purge 成功後掃描容器已自動清除');
@@ -4311,7 +2852,7 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
     assert.match(unvoidedBadOut.lines.join('\n'), /未作廢的壞標頭 🤖 留言.*不自動收尾/u);
     assert.equal(main(['--close', '7', '--purge', '--dir', dir], { settings: s, leftoverRoots: [] }).code, 0);
 
-    // R4: CLI JSON 輸出包裹（如 Grok/Claude）自行貼文題
+    // R4: CLI JSON 輸出包裹（如 Claude）自行貼文題
     // (a) 成功 JSON 同完整正文
     dynamicComments.length = 0;
     const jsonSelfSameOut = main(['7', '--reviewer', 'Beta', '--run', '--purge', '--dir', dir], {
@@ -4512,7 +3053,7 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
     // 交錯 3（r2 R1）：A 正在執行 --scan-post 的 runPost（持有 post.lock）時，B 嘗試 --scan-close --purge 或重跑 --scan 皆立即退 2，不可刪樹或覆寫 scan.json
     fs.writeFileSync(
       path.join(scanFolder, 'output.log'),
-      `🔍 Gamma｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
+      `🔍 Gamma｜來源：Gamma CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
     );
     let midCloseRes = null;
     let midLaunchRes = null;
@@ -4582,7 +3123,7 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
       runExec(_cmd, { record }) {
         fs.writeFileSync(
           record.outFile,
-          `🔍 Gamma｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
+          `🔍 Gamma｜來源：Gamma CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
         );
       },
       runPost() {},
@@ -4688,7 +3229,7 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
         runExec(_cmd, { record }) {
           fs.writeFileSync(
             record.outFile,
-            `🔍 Gamma｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
+            `🔍 Gamma｜來源：Gamma CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
           );
         },
         runPost() {
@@ -4752,7 +3293,7 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
     const oldDoneFile = path.join(raceCoord, 'old-done.json');
     fs.writeFileSync(
       path.join(scanFolder, 'output.log'),
-      `🔍 Gamma｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n### 本次實際用的設定\n- old-proc\n\n### 掃描結果\n- 零發現\n未貼\n`,
+      `🔍 Gamma｜來源：Gamma CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n### 本次實際用的設定\n- old-proc\n\n### 掃描結果\n- 零發現\n未貼\n`,
     );
     const oldWorkerScript = `
       const fs = require('node:fs');
@@ -4839,7 +3380,7 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
     assert.equal(newScanLaunchRes.code, 0, newScanLaunchRes.lines.join('\n'));
     fs.writeFileSync(
       path.join(scanFolder, 'output.log'),
-      `🔍 Gamma｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n### 本次實際用的設定\n- new-proc\n\n### 掃描結果\n- 零發現\n未貼\n`,
+      `🔍 Gamma｜來源：Gamma CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n### 本次實際用的設定\n- new-proc\n\n### 掃描結果\n- 零發現\n未貼\n`,
     );
     let newScanPostCalls = 0;
     const newScanPostRes = main(['--scan-post', '7', '--dir', dir], {
@@ -4920,7 +3461,7 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
       assert.equal(main(['--scan', '7', '--dir', dir], { settings: s, platform: fakePlatform(withPass), cwd: r.dir }).code, 0);
       fs.writeFileSync(
         path.join(scanFolder, 'output.log'),
-        `🔍 Gamma｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
+        `🔍 Gamma｜來源：Gamma CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
       );
       const wrongScanPost = main(['--scan-post', '7', '--expect-head', samePrefixWrongFull, '--dir', dir], {
         settings: s,
@@ -4999,7 +3540,7 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
         runExec(_cmd, { record }) {
           fs.writeFileSync(
             record.outFile,
-            `🔍 Gamma｜來源：Grok CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
+            `🔍 Gamma｜來源：Gamma CLI｜掃 \`${r.head.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
           );
         },
         runPost() {
@@ -5240,7 +3781,7 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
         }
         fs.writeFileSync(
           record.outFile,
-          `🔍 Gamma｜來源：Grok CLI｜掃 \`${wsHead.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
+          `🔍 Gamma｜來源：Gamma CLI｜掃 \`${wsHead.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
         );
       },
       runPost() { scanPostCount += 1; },
@@ -5311,7 +3852,7 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
           fs.writeFileSync(path.join(nm, 'scan-evidence.txt'), 'UNIQUE_SCAN_EVIDENCE=KEEP_ME\n');
           fs.writeFileSync(
             record.outFile,
-            `🔍 Gamma｜來源：Grok CLI｜掃 \`${wsHead.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
+            `🔍 Gamma｜來源：Gamma CLI｜掃 \`${wsHead.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
           );
         },
         runPost() { r1ScanPosts += 1; },
@@ -5861,7 +4402,7 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
             );
             fs.writeFileSync(
               record.outFile,
-              `🔍 Gamma｜來源：Grok CLI｜掃 \`${wsHead.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
+              `🔍 Gamma｜來源：Gamma CLI｜掃 \`${wsHead.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
             );
           },
           runPost() { okScanPosts += 1; },
@@ -5914,7 +4455,7 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
         fs.rmSync(path.join(r.dir, 'deep'), { recursive: true, force: true });
       }
 
-      // R4 與 BACKLOG.md 第 89 行：materializeIsolatedGitRepo 驗證 cp 退非零、啟動失敗、部分複製皆須拋錯並阻止 runGrokExec 啟動模型或代貼
+      // R4：materializeIsolatedGitRepo 驗證 cp 退非零、啟動失敗、部分複製皆須拋錯（原本另經 runGrokExec 核不啟動模型、不代貼；2026-12-17 Grok 退役拆掉）
       const isoScanLaunch = main(['--scan', '7', '--dir', dir], {
         settings: s,
         platform: fakePlatform(wsWithPass),
@@ -5941,27 +4482,7 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
       );
       assert.equal(isoProbe.status, 0, '盒內隔離工作樹應可正常載入一般依賴與工作區依賴');
 
-      // 驗證 cp 退 42（含已完整複製檔案但退 42）、啟動失敗（ENOENT）、部分複製（退 0 但漏拷檔案）時 materializeIsolatedGitRepo 與 runGrokExec 皆拒絕啟動模型且不代貼
-      const r4AuthFile = path.join(altTargetDir, 'r4-auth.json');
-      const r4EntryKey = `${GROK_PINNED_ISSUER}::${GROK_PINNED_CLIENT_ID}`;
-      fs.writeFileSync(
-        r4AuthFile,
-        JSON.stringify({
-          [r4EntryKey]: {
-            auth_mode: 'oidc',
-            user_id: '10000000-0000-4000-8000-000000000001',
-            create_time: '2026-10-19T00:00:00.000Z',
-            expires_at: '2026-10-19T02:00:00.000Z',
-            oidc_issuer: GROK_PINNED_ISSUER,
-            oidc_client_id: GROK_PINNED_CLIENT_ID,
-            key: 'R4-KEY-SECRET-9999',
-            refresh_token: 'R4-REFRESH-SECRET-9999',
-          },
-        }),
-        { mode: 0o600 },
-      );
-      const r4GrokBin = path.join(altTargetDir, 'fake-grok');
-      fs.writeFileSync(r4GrokBin, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+      // 驗證 cp 退 42（含已完整複製檔案但退 42）、啟動失敗（ENOENT）、部分複製（退 0 但漏拷檔案）時 materializeIsolatedGitRepo 都拋錯
       for (const [caseLabel, fakeCopySpawn] of [
         [
           'cp 退 42（已複製但狀態碼非零）',
@@ -5992,35 +4513,6 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
           /node_modules/u,
           `R4（${caseLabel}）：materializeIsolatedGitRepo 應拋出 LaunchError`,
         );
-        let childCalled = false;
-        let r4Posts = 0;
-        const grokFailRes = await runGrokExec([
-          '--mode', 'scan',
-          '--cwd', isoScanLaunch.record.tree,
-          '--model', 'grok-4.7',
-          '--reasoning-effort', 'xhigh',
-          '--prompt-file', isoScanLaunch.record.promptFile,
-          '--out', isoScanLaunch.record.outFile,
-        ], {
-          authFile: r4AuthFile,
-          authOpts: { now: () => Date.parse('2026-10-19T00:05:00.000Z') },
-          grokBin: r4GrokBin,
-          probeFn: () => ({ ok: true }),
-          copySpawn: fakeCopySpawn,
-          spawnGrok: async () => {
-            childCalled = true;
-            return { status: 0, stdout: `🔍 Gamma｜來源：Grok CLI｜掃 \`${wsHead.slice(0, 7)}\`\n\n- 零發現\n`, stderr: '' };
-          },
-        });
-        assert.equal(grokFailRes.code, 2, `R4（${caseLabel}）：runGrokExec 應退 2 拒絕啟動`);
-        assert.equal(childCalled, false, `R4（${caseLabel}）：不可啟動模型子程序`);
-        const postAfterFail = main(['--scan-post', '7', '--dir', dir], {
-          settings: s,
-          platform: fakePlatform(wsWithPass),
-          runPost() { r4Posts += 1; },
-        });
-        assert.notEqual(postAfterFail.code, 0, `R4（${caseLabel}）：未完成隔離準備時 --scan-post 不可代貼`);
-        assert.equal(r4Posts, 0, `R4（${caseLabel}）：代貼次數必須為 0`);
       }
       assert.equal(main(['--scan-close', '7', '--purge', '--dir', dir], { settings: s, leftoverRoots: [] }).code, 0);
 
@@ -6105,7 +4597,7 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
               assert.equal(p.status, 0, `${linkKind}（scanTree）：應載入相依與受審版工作區套件`);
               fs.writeFileSync(
                 record.outFile,
-                `🔍 Gamma｜來源：Grok CLI｜掃 \`${wsHead.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
+                `🔍 Gamma｜來源：Gamma CLI｜掃 \`${wsHead.slice(0, 7)}\`\n\n### 本次實際用的設定\n- ok\n\n### 掃描結果\n- 零發現\n未貼\n`,
               );
             },
             runPost() { linkedScanPosts += 1; },
@@ -6332,176 +4824,174 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
   }
 });
 
-test('⑬ runGrokExec 資源限制回歸 (R2)：1MiB 緩衝區與 OS argv 容量上限', async (t) => {
-  const { runGrokExec, GROK_PINNED_ISSUER, GROK_PINNED_CLIENT_ID } = require('../tools/review-launch.js');
-  const created = [];
-  const tmp = (prefix) => {
-    const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
-    created.push(d);
-    return d;
-  };
-  const r = repo();
-
-  try {
-    const rootTmp = tmp('ack-grok-r2-');
-    const authFile = path.join(rootTmp, 'auth.json');
-    const entryKey = `${GROK_PINNED_ISSUER}::${GROK_PINNED_CLIENT_ID}`;
-    const auth = {
-      [entryKey]: {
-        auth_mode: 'oidc',
-        user_id: '10000000-0000-4000-8000-000000000001',
-        create_time: '2026-10-19T00:00:00.000Z',
-        expires_at: '2026-10-19T00:10:00.000Z',
-        oidc_issuer: GROK_PINNED_ISSUER,
-        oidc_client_id: GROK_PINNED_CLIENT_ID,
-        key: 'VALID-KEY-111',
-        refresh_token: 'REFRESH-222',
-      },
-    };
-    fs.writeFileSync(authFile, JSON.stringify(auth), { mode: 0o600 });
-    const authOpts = {
-      now: () => new Date('2026-10-19T00:01:00Z').getTime(),
-      earlySecs: 0,
-      fetchImpl: () => { throw 'NO REAL REFRESH'; },
-    };
-    const sessId = 's-r2';
-    const initEvent = { type: 'system', subtype: 'init', session_id: sessId };
-
-    await t.test('1: diff > 1MiB 應成功執行 (R2 已解除 1MiB 限制)', async () => {
-      const subRepoDir = path.join(tmp('r2-repo-large-'), 'repo');
-      fs.mkdirSync(subRepoDir, { recursive: true });
-      sh(subRepoDir, 'init', '-q');
-      sh(subRepoDir, 'config', 'user.name', 'test');
-      sh(subRepoDir, 'config', 'user.email', 'test@example.com');
-      fs.writeFileSync(path.join(subRepoDir, 'f.txt'), 'base');
-      sh(subRepoDir, 'add', 'f.txt');
-      sh(subRepoDir, 'commit', '-qm', 'base');
-      const base = sh(subRepoDir, 'rev-parse', 'HEAD');
-
-      // 產生超過 1MiB 的差異
-      const largeContent = 'x'.repeat(1024 * 1024 + 1024);
-      fs.writeFileSync(path.join(subRepoDir, 'f.txt'), largeContent);
-      sh(subRepoDir, 'add', 'f.txt');
-      sh(subRepoDir, 'commit', '-qm', 'large');
-      const head = sh(subRepoDir, 'rev-parse', 'HEAD');
-
-      const metaDir = tmp('r2-meta-large-');
-      const scanJson = path.join(metaDir, 'scan.json');
-      fs.writeFileSync(scanJson, JSON.stringify({ root: subRepoDir, base, head }));
-
-      const promptFile = path.join(metaDir, 'prompt.md');
-      const rawPrompt = 'scan this';
-      fs.writeFileSync(promptFile, rawPrompt);
-      const outFile = path.join(metaDir, 'out.md');
-
-      const args = ['--mode', 'scan', '--cwd', subRepoDir, '--prompt-file', promptFile, '--out', outFile, '--model', 'grok-4.7', '--reasoning-effort', 'xhigh'];
-
-      const scanText = '🔍 Grok｜R2 LARGE DIFF OK';
-      const successStream = [
-        JSON.stringify(initEvent),
-        JSON.stringify({ type: 'assistant', session_id: sessId, parent_tool_use_id: null, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: scanText }] } }),
-        JSON.stringify({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', session_id: sessId, result: scanText }),
-      ];
-
-      let spawnCalled = false;
-      const res = await runGrokExec(args, {
-        authFile,
-        authOpts,
-        probeFn: () => ({ ok: true }),
-        spawnGrok: async ({ boxPromptFile, grokArgs }) => {
-          spawnCalled = true;
-          const prompt = fs.readFileSync(boxPromptFile);
-          // 使用 8MiB buffer 取得預期差異
-          const expectedDiff = spawnSync('git', ['diff', '--no-ext-diff', '--no-textconv', `${base}...${head}`], { cwd: subRepoDir, env: gitEnv(), maxBuffer: 8 * 1024 * 1024 }).stdout;
-          assert.deepEqual(prompt.slice(-expectedDiff.length), expectedDiff, '隔離提示檔應包含完整大差異位元組');
-          assert.ok(prompt.includes(Buffer.from(rawPrompt)), '應包含原 prompt');
-
-          assert.ok(grokArgs.at(-1).includes(boxPromptFile), '最後一個參數應為提示檔路徑');
-          assert.ok(grokArgs.join(' ').length < 4096, '指令長度應受控 (R2)');
-
-          const actualOSspawn = spawnSync(process.execPath, ['-e', 'process.exit(0)', '--', ...grokArgs], { env: gitEnv() });
-          assert.equal(actualOSspawn.status, 0);
-          return { status: 0, stdout: successStream.join('\n') + '\n', stderr: '' };
-        },
-      });
-      assert.equal(res.code, 0, '應成功執行 (舊碼因 1MiB 限制會退 2)');
-      assert.ok(spawnCalled, 'spawnGrok 應被呼叫');
-    });
-
-    await t.test('2: 超大 prompt/diff 導致 argv 接近 OS 上限 (R2 應正常執行)', async () => {
-      const subRepoDir = path.join(tmp('r2-repo-e2big-'), 'repo');
-      fs.mkdirSync(subRepoDir, { recursive: true });
-      sh(subRepoDir, 'init', '-q');
-      sh(subRepoDir, 'config', 'user.name', 'test');
-      sh(subRepoDir, 'config', 'user.email', 'test@example.com');
-      fs.writeFileSync(path.join(subRepoDir, 'f.txt'), 'base');
-      sh(subRepoDir, 'add', 'f.txt');
-      sh(subRepoDir, 'commit', '-qm', 'base');
-      const base = sh(subRepoDir, 'rev-parse', 'HEAD');
-
-      // 約 1MB 的 diff
-      const largeContent = 'y'.repeat(1040000);
-      fs.writeFileSync(path.join(subRepoDir, 'f.txt'), largeContent);
-      sh(subRepoDir, 'add', 'f.txt');
-      sh(subRepoDir, 'commit', '-qm', 'large');
-      const head = sh(subRepoDir, 'rev-parse', 'HEAD');
-
-      const metaDir = tmp('r2-meta-e2big-');
-      const scanJson = path.join(metaDir, 'scan.json');
-      fs.writeFileSync(scanJson, JSON.stringify({ root: subRepoDir, base, head }));
-
-      // 約 10KB 的 prompt
-      const promptFile = path.join(metaDir, 'prompt.md');
-      const rawPrompt = 'z'.repeat(10000);
-      fs.writeFileSync(promptFile, rawPrompt);
-      const outFile = path.join(metaDir, 'out.md');
-
-      const args = ['--mode', 'scan', '--cwd', subRepoDir, '--prompt-file', promptFile, '--out', outFile, '--model', 'grok-4.7', '--reasoning-effort', 'xhigh'];
-
-      const scanText = '🔍 Grok｜R2 E2BIG OK';
-      const successStream = [
-        JSON.stringify(initEvent),
-        JSON.stringify({ type: 'assistant', session_id: sessId, parent_tool_use_id: null, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: scanText }] } }),
-        JSON.stringify({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', session_id: sessId, result: scanText }),
-      ];
-
-      let spawnCalled = false;
-      const res = await runGrokExec(args, {
-        authFile,
-        authOpts,
-        probeFn: () => ({ ok: true }),
-        spawnGrok: async ({ boxPromptFile, grokArgs }) => {
-          spawnCalled = true;
-          const prompt = fs.readFileSync(boxPromptFile);
-          const expectedDiff = spawnSync('git', ['diff', '--no-ext-diff', '--no-textconv', `${base}...${head}`], { cwd: subRepoDir, env: gitEnv(), maxBuffer: 8 * 1024 * 1024 }).stdout;
-          assert.deepEqual(prompt.slice(-expectedDiff.length), expectedDiff, '隔離提示檔應包含完整大差異位元組');
-          assert.ok(prompt.includes(Buffer.from(rawPrompt)), '應包含原 prompt');
-
-          assert.ok(grokArgs.at(-1).includes(boxPromptFile), '最後一個參數應為提示檔路徑');
-          assert.ok(grokArgs.join(' ').length < 4096, '指令長度應受控 (R2)');
-
-          // 實際執行 spawnSync 驗證 OS argv 限制
-          const actualOSspawn = spawnSync(process.execPath, ['-e', 'process.exit(0)', '--', ...grokArgs], { env: gitEnv() });
-          if (actualOSspawn.error && actualOSspawn.error.code === 'E2BIG') throw actualOSspawn.error;
-          assert.equal(actualOSspawn.status, 0);
-
-          return { status: 0, stdout: successStream.join('\n') + '\n', stderr: '' };
-        },
-      });
-      assert.equal(res.code, 0, '應成功執行 (舊碼因 argv 太長可能觸發 E2BIG 退 2)');
-      assert.ok(spawnCalled, 'spawnGrok 應被呼叫');
-    });
-  } finally {
-    for (const d of created) {
-      try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) {}
-    }
-    try { fs.rmSync(r.dir, { recursive: true, force: true }); } catch (e) {}
+test('Grok 座位退役（擁有者 2026-12-16；停損線配套②）：Grok 的原生串流、來源是 Grok 的結論與掃描回覆一律不代貼；同樣形狀換成別的模型與來源照常解包；--grok-exec 不再認得', () => {
+  const head = '0123456789abcdef0123456789abcdef01234567';
+  const usable = ['Claude', 'Grok'];
+  const hint = '檢查 tools/review-launch.js 的 refuseRetiredSeat 與 unwrapScanOutput，重跑 node --test tests/review-launch.test.js';
+  const verdictText = '🤖 Claude｜來源：Claude CLI｜審 `0123456`｜r1｜結論：通過\n\n### 本輪實際用的設定\n- m\n\n### 清單逐項結果\n- 零發現\n';
+  const stream = (model, text) => [
+    JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1', model }),
+    JSON.stringify({ type: 'assistant', session_id: 's1', parent_tool_use_id: null, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text }] } }),
+    JSON.stringify({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', session_id: 's1', result: text }),
+  ].join('\n');
+  // 原生串流：第一個事件標的模型是 grok-，不論標頭寫誰都不收（嚴格解析拆掉了，不改走通用解包）
+  assert.throws(() => unwrapScanOutput(stream('grok-4.7', verdictText), '複審結論'), (e) => e instanceof LaunchError && /Grok 的原生串流：Grok 座位已退役/u.test(e.message), hint);
+  assert.throws(() => prepareVerdict(stream('grok-4.7', verdictText), { reviewer: 'Claude', source: 'Claude CLI', round: 1, head, usable }), /Grok 座位已退役/u, hint);
+  // 對照：同樣的串流形狀換成別的模型，照常取最後的 result
+  assert.match(prepareVerdict(stream('claude-opus-5-5', verdictText), { reviewer: 'Claude', source: 'Claude CLI', round: 1, head, usable }).body, /^🤖 Claude｜來源：Claude CLI/u, hint);
+  // 來源是 Grok：不論輸出是什麼形狀都不收（含沒有起始事件、只剩 result 的那種；退役前走嚴格解析會被擋）
+  const grokVerdict = '🤖 Grok｜來源：Grok CLI｜審 `0123456`｜r1｜結論：通過\n\n### 本輪實際用的設定\n- m\n\n### 清單逐項結果\n- 零發現\n';
+  for (const raw of [grokVerdict, JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: grokVerdict })]) {
+    assert.throws(() => prepareVerdict(raw, { reviewer: 'Grok', source: 'Grok CLI', round: 1, head, usable }), /結論的來源是「Grok CLI」：Grok 座位已退役/u, hint);
   }
+  assert.throws(() => prepareScan('🔍 Grok｜來源：Grok CLI｜掃 `0123456`\n\n- 零發現\n', { scanner: 'Grok', source: 'Grok CLI', head, usable }), /掃描回覆的來源是「Grok CLI」：Grok 座位已退役/u, hint);
+  // #162 掃描第 1 條：解析定案之後才認，JSON 陣列（單行、多行縮排）、起始事件不在第一幀、model 大寫開頭都擋得到
+  const initGrok = { type: 'system', subtype: 'init', session_id: 's1', model: 'grok-4.7' };
+  const resultOf = (text) => ({ type: 'result', subtype: 'success', is_error: false, session_id: 's1', result: text });
+  const bypasses = {
+    '單行 JSON 陣列': JSON.stringify([initGrok, resultOf(verdictText)]),
+    '多行縮排 JSON 陣列': JSON.stringify([initGrok, resultOf(verdictText)], null, 2),
+    '起始事件不在第一幀': [JSON.stringify({ type: 'system', subtype: 'hook', session_id: 's1' }), JSON.stringify(initGrok), JSON.stringify(resultOf(verdictText))].join('\n'),
+    'model 大寫開頭': stream('Grok-4.7', verdictText),
+  };
+  for (const [name, raw] of Object.entries(bypasses)) {
+    assert.throws(() => unwrapScanOutput(raw, '複審結論'), /Grok 的原生串流：Grok 座位已退役/u, `${name}；${hint}`);
+    // 對照：同樣形狀換成別的模型照常解包，證明擋下來的是 Grok 而不是形狀
+    const ok = raw.replace(/grok-4\.7|Grok-4\.7/gu, 'claude-opus-5-5');
+    assert.equal(unwrapScanOutput(ok, '複審結論'), verdictText, `${name} 對照；${hint}`);
+  }
+  // 每一行本身是陣列的 NDJSON：起始事件包在內層陣列裡也要攤開來認
+  assert.throws(() => unwrapScanOutput([JSON.stringify([initGrok]), JSON.stringify([resultOf(verdictText)])].join('\n'), '複審結論'), /Grok 的原生串流：Grok 座位已退役/u, `每一行是陣列；${hint}`);
+  // #162 掃描第 2 條：來源字串大小寫不同、或來源不像 Grok 但識別值是 Grok，一樣不代貼
+  assert.throws(() => prepareVerdict(verdictText, { reviewer: 'Claude', source: 'grok CLI', round: 1, head, usable }), /結論的來源是「grok CLI」：Grok 座位已退役/u, hint);
+  assert.throws(() => prepareVerdict(grokVerdict.replace('Grok CLI', 'xAI CLI'), { reviewer: 'Grok', source: 'xAI CLI', round: 1, head, usable }), /結論的識別值是「Grok」：Grok 座位已退役/u, hint);
+  assert.throws(() => prepareScan('🔍 Grok｜來源：xAI CLI｜掃 `0123456`\n\n- 零發現\n', { scanner: 'Grok', source: 'xAI CLI', head, usable }), /掃描回覆的識別值是「Grok」：Grok 座位已退役/u, hint);
+  // 入口直接拒：設定還留著一列走一般 CLI 的 Grok（例如使用專案還沒同步拿掉），指名它複審或掃描也在動到平台之前就停，不靠設定剛好拿掉那一列
+  const withGrok = {
+    participants: [{ id: 'Claude' }, { id: 'Grok' }],
+    scanner: { participant: '未設定' },
+    reviewers: [{ participant: 'Grok', strongest: 'grok-4.7', maxEffort: 'xhigh', source: 'xAI CLI', command: 'claude -p' }],
+  };
+  const noPlatform = { ask: () => { throw new Error('不該動到平台'); } };
+  for (const who of ['Grok', 'grok']) {
+    assert.throws(() => launch('1', who, { settings: withGrok, platform: noPlatform }), /--reviewer 給的「Grok」是已退役的 Grok 座位/u, `${who}；${hint}`);
+    assert.throws(() => resolveScannerSpec(withGrok, who, usable), /--scanner 給的「Grok」是已退役的 Grok 座位/u, `${who}；${hint}`);
+  }
+  const grokDefault = { ...withGrok, scanner: { participant: 'Grok', strongest: 'grok-4.7', maxEffort: 'xhigh', source: 'xAI CLI', command: 'claude -p' } };
+  assert.throws(() => resolveScannerSpec(grokDefault, undefined, usable), /專案設定的預設掃描者「Grok」是已退役的 Grok 座位/u, hint);
+  // 對照：同一份設定指名別人照常解析
+  const withClaude = { ...withGrok, reviewers: [...withGrok.reviewers, { participant: 'Claude', strongest: 'c', maxEffort: 'high', source: 'Claude CLI', command: 'claude -p', scanCommand: 'claude -p --scan' }] };
+  assert.equal(resolveScannerSpec(withClaude, 'Claude', usable).scanner, 'Claude', hint);
+  // 執行器拆掉了：--grok-exec 照不認得的參數退 2
+  const res = main(['--grok-exec', '--mode', 'scan']);
+  assert.equal(res.code, 2, hint);
+  assert.equal(res.lines[0], '不認得的參數：--grok-exec', hint);
+});
+
+test('Grok 座位退役：經實際代貼入口 --post，既有場次的複審者是 Grok、來源字串不像 Grok（設定還留著那一列）也不代貼；同一場次換回現役座位照常貼（#162 r3 R3-1）', () => {
+  const hint = '檢查 tools/review-launch.js 的 post() 呼叫 refuseRetiredSeat 時有沒有帶本輪複審者識別值，重跑 node --test tests/review-launch.test.js';
+  const r = repo();
+  const dir = tmp('review-launch-retired-post-');
+  const s = settingsFor();
+  const answers = answersFor(r);
+  const launched = launch('7', 'Beta', { settings: s, platform: fakePlatform(answers), cwd: r.dir, dir, template: TEMPLATE });
+  assert.equal(launched.code, 0, launched.lines.join('\n'));
+  const recFile = path.join(path.dirname(launched.record.tree), 'launch.json');
+  const recOrig = fs.readFileSync(recFile, 'utf8');
+  const rec = JSON.parse(recOrig);
+  const posted = [];
+  const runPost = (_cmd, args) => { posted.push(fs.readFileSync(args.at(-1), 'utf8')); return { status: 0, stdout: 'https://x.invalid/c', stderr: '' }; };
+  try {
+    // 殘留：紀錄標 Grok、設定還有一列走一般 CLI 的 Grok、來源字串是 xAI CLI——只有識別值認得出是退役座位
+    fs.writeFileSync(recFile, JSON.stringify({ ...rec, reviewer: 'Grok' }));
+    const residual = {
+      ...s,
+      participants: [...s.participants, { role: '舊座位', id: 'Grok', account: 'ai-acct' }],
+      reviewers: [...s.reviewers, { ...s.reviewers[0], participant: 'Grok', source: 'xAI CLI' }],
+    };
+    const stale = answersFor(r, { change: { ...answers.change, body: answers.change.body.replace('複審者**：Beta', '複審者**：Grok') } });
+    fs.writeFileSync(rec.outFile, `🤖 Grok｜來源：xAI CLI｜審 \`${r.head.slice(0, 7)}\`｜r1｜結論：通過\n\n### 本輪實際用的設定\n- synthetic\n\n### 清單逐項結果\n- synthetic\n`);
+    const refused = main(['--post', '7', '--dir', dir], { settings: residual, platform: fakePlatform(stale), runPost });
+    assert.equal(refused.code, 2, `${refused.lines.join('\n')}；${hint}`);
+    assert.match(refused.lines[0], /本輪複審者的識別值是「Grok」：Grok 座位已退役/u, hint);
+    assert.equal(posted.length, 0, `退役座位不可呼叫貼結論指令；${hint}`);
+
+    // 對照：同一場次換回現役的 Beta 與它自己的結論，照常代貼一次（證明擋下來的是識別值，不是場次或正文壞了）
+    fs.writeFileSync(recFile, recOrig);
+    const okBody = `🤖 Beta｜來源：beta CLI｜審 \`${r.head.slice(0, 7)}\`｜r1｜結論：通過\n\n### 本輪實際用的設定\n- m-strong / max\n\n### 清單逐項結果\n- 全過\n`;
+    fs.writeFileSync(rec.outFile, okBody);
+    const ok = main(['--post', '7', '--dir', dir], { settings: s, platform: fakePlatform(answers), runPost });
+    assert.equal(ok.code, 0, ok.lines.join('\n'));
+    assert.deepEqual(posted, [okBody], hint);
+  } finally {
+    close('7', { settings: s, dir, leftoverRoots: [] });
+  }
+});
+
+test('通用解包（Claude 等 CLI 的 JSON／NDJSON 輸出）：取最後的 result 正文、各種排版都收；過程裡出現 🤖 不算、最後正文有才擋；掃描提示範本的契約字句都在（原在 tests/grok-strict-regression.test.js，2026-12-17 Grok 退役時那份拆掉、這幾題搬來）', async (t) => {
+  const head = '1234567890abcdef1234567890abcdef12345678';
+  const head7 = head.slice(0, 7);
+  const sid = 's-claude';
+  await t.test('單一 JSON result、NDJSON（含 system.init 與 model）都取 result', () => {
+    assert.equal(unwrapScanOutput(JSON.stringify({ result: 'CLAUDE-RESULT', subtype: 'success' })), 'CLAUDE-RESULT');
+    assert.equal(unwrapScanOutput([
+      JSON.stringify({ type: 'message_start' }),
+      JSON.stringify({ type: 'content_block_delta', delta: { text: 'Part' } }),
+      JSON.stringify({ type: 'result', subtype: 'success', result: 'CLAUDE-NDJSON' }),
+    ].join('\n')), 'CLAUDE-NDJSON');
+    assert.equal(unwrapScanOutput([
+      JSON.stringify({ type: 'system', subtype: 'init', model: 'claude-3-5-sonnet' }),
+      JSON.stringify({ type: 'result', subtype: 'success', result: 'CLAUDE-INIT' }),
+    ].join('\n')), 'CLAUDE-INIT');
+  });
+  await t.test('Claude CLI 四種排版（單行、縮排、含 init 的陣列、NDJSON）：複審與掃描都收（R5）', () => {
+    const reviewBody = `🤖 Beta｜來源：Claude CLI｜審 \`${head7}\`｜r2｜結論：通過\n\n### 本輪實際用的設定\n- test\n\n### 清單逐項結果\n- test\n`;
+    const scanBody = `🔍 Beta｜來源：Claude CLI｜掃 \`${head7}\`\n\n- 零發現\n`;
+    const result = (body) => ({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', session_id: sid, result: body });
+    const init = { type: 'system', subtype: 'init', session_id: sid, model: 'claude-fable-5-1' };
+    const formats = (body) => ({
+      singleline: JSON.stringify(result(body)),
+      pretty: JSON.stringify(result(body), null, 2),
+      verbosearray: JSON.stringify([init, result(body)]),
+      ndjson: `${JSON.stringify(init)}\n${JSON.stringify(result(body))}`,
+    });
+    for (const [name, raw] of Object.entries(formats(reviewBody))) {
+      assert.equal(unwrapScanOutput(raw), reviewBody, name);
+      assert.equal(prepareVerdict(raw, { reviewer: 'Beta', source: 'Claude CLI', round: 2, head, usable: ['Beta'] }).body, reviewBody, name);
+    }
+    for (const [name, raw] of Object.entries(formats(scanBody))) {
+      assert.equal(unwrapScanOutput(raw), scanBody, name);
+      assert.equal(prepareScan(raw, { scanner: 'Beta', source: 'Claude CLI', head, usable: ['Beta'] }).body, scanBody, name);
+    }
+  });
+  await t.test('掃描：過程裡（工具呼叫、工具結果）出現 🤖 不算，最後正文有 🤖 才擋', () => {
+    const opts = { scanner: 'Beta', source: 'Claude CLI', head, usable: ['Beta'] };
+    const stream = (body, extra = []) => [
+      JSON.stringify({ type: 'system', subtype: 'init', session_id: sid, model: 'claude-opus-5-5' }),
+      ...extra,
+      JSON.stringify({ type: 'result', session_id: sid, subtype: 'success', is_error: false, stop_reason: 'end_turn', result: body }),
+    ].join('\n');
+    const clean = `🔍 Beta｜來源：Claude CLI｜掃 \`${head7}\`\n- 零發現\n`;
+    const ok = prepareScan(stream(clean, [
+      JSON.stringify({ type: 'assistant', session_id: sid, message: { role: 'assistant', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'call_1', name: 'grep', input: { pattern: '🤖' } }] } }),
+      JSON.stringify({ type: 'user', session_id: sid, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_1', content: 'found 🤖 in source' }] } }),
+    ]), opts);
+    assert.equal(ok.header.role, 'Beta');
+    assert.ok(!ok.body.includes('🤖'), '最終 body 不應包含 🤖');
+    assert.throws(() => prepareScan(stream(`🔍 Beta｜來源：Claude CLI｜掃 \`${head7}\`\n- 發現 🤖 標記\n`), opts), (e) => e instanceof LaunchError && e.message.includes('複審結論記號'));
+  });
+  await t.test('掃描提示範本的契約字句都在', () => {
+    const content = fs.readFileSync(path.join(__dirname, '..', 'templates', 'scan-record.md'), 'utf8');
+    const hint = '核對 templates/scan-record.md 的指示文字與契約要求，重跑 node --test tests/review-launch.test.js';
+    for (const phrase of ['未執行：<原因>', 'node --test', 'git diff', '未貼', '不要呼叫 `gh`／`curl`', '無法使用終端', '考題未執行']) {
+      assert.ok(content.includes(phrase), `${phrase}：${hint}`);
+    }
+  });
 });
 
 test('unwrapScanOutput / prepareVerdict / prepareScan：支援 agy --output-format json 封包（status === SUCCESS 解出 response，非 SUCCESS 或空 response 拒收）', () => {
   const head = '0123456789abcdef0123456789abcdef01234567';
-  const usable = ['Claude', 'Gemini', 'Codex', 'Grok'];
+  const usable = ['Claude', 'Gemini', 'Codex'];
   const verdictText = '🤖 Claude｜來源：Claude CLI｜審 `0123456`｜r1｜結論：通過\n\n### 本輪實際用的設定\n- claude-opus-5-5-high\n\n### 清單逐項結果\n- 零發現\n未貼\n';
   const agyVerdictJson = JSON.stringify({
     conversation_id: 'conv-1',
@@ -6763,8 +5253,8 @@ test('⑮「相依」一格（理財 FIN-067）：照開樹時實際做的寫—
   }
   const scannerCfg = {
     participant: 'Gamma', launch: '由掃描發射者執行 tools/review-launch.js --scan', assignedBy: '專案設定', tieBreaker: '由實作者發起',
-    fallback: '未執行：<原因>', strongest: 'grok-strong', maxEffort: 'xhigh', source: 'Grok CLI',
-    command: 'grok --cwd {scanTree} --model {model} --reasoning-effort {effort} --permission-mode plan --sandbox read-only --prompt-file {promptFile} > {outFile}',
+    fallback: '未執行：<原因>', strongest: 'gamma-strong', maxEffort: 'xhigh', source: 'Gamma CLI',
+    command: 'gamma --cwd {scanTree} --model {model} --reasoning-effort {effort} --permission-mode plan --sandbox read-only --prompt-file {promptFile} > {outFile}',
   };
   const s = settingsFor({ participants: [...settingsFor().participants, { role: 'AI 丙', id: 'Gamma', account: 'ai-acct' }], owner: 'Boss', scanner: scannerCfg });
   const pass = verdict('Beta', 1, head2, '通過', { id: 'pass15', createdAt: '2026-10-19T12:00:00Z' });
@@ -6885,8 +5375,8 @@ test('⑮「相依」一格：發射端自己的 package-lock.json 讀不到（�
     assert.ok(fs.existsSync(path.join(out.record.tree, 'node_modules', 'fake-dep', 'index.js')), '相依照舊複製進審查樹');
     const scannerCfg = {
       participant: 'Gamma', launch: '由掃描發射者執行 tools/review-launch.js --scan', assignedBy: '專案設定', tieBreaker: '由實作者發起',
-      fallback: '未執行：<原因>', strongest: 'grok-strong', maxEffort: 'xhigh', source: 'Grok CLI',
-      command: 'grok --cwd {scanTree} --model {model} --reasoning-effort {effort} --permission-mode plan --sandbox read-only --prompt-file {promptFile} > {outFile}',
+      fallback: '未執行：<原因>', strongest: 'gamma-strong', maxEffort: 'xhigh', source: 'Gamma CLI',
+      command: 'gamma --cwd {scanTree} --model {model} --reasoning-effort {effort} --permission-mode plan --sandbox read-only --prompt-file {promptFile} > {outFile}',
     };
     const s = settingsFor({ participants: [...settingsFor().participants, { role: 'AI 丙', id: 'Gamma', account: 'ai-acct' }], owner: 'Boss', scanner: scannerCfg });
     const pass = verdict('Beta', 1, head, '通過', { id: 'pass15u', createdAt: '2026-10-19T12:00:00Z' });
