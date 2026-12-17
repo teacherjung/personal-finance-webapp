@@ -66,6 +66,15 @@ async function openEditSubmit(fields, values, edits) {
   return got;
 }
 
+test('欄位小字｜畫在欄位下方，文字會跳脫；沒給小字就沒有那一行', async () => {
+  const a = await bootApp();
+  a.openForm({ title: '小字', fields: [{ key: 'country', label: '國家', type: 'text', note: '選<b>主要</b>做生意的國家' }, { key: 'plain', label: '說明', type: 'text' }], values: {}, onSubmit: async () => {} });
+  const notes = [...document.querySelectorAll('#modalForm .field-note')];
+  assert.deepEqual(notes.map(n => n.textContent), ['選<b>主要</b>做生意的國家']);
+  assert.ok(notes[0].parentElement?.querySelector('#f_country'), '小字要跟它說明的欄位在同一格');
+  /** @type {HTMLElement|null} */ (document.querySelector('#modal-root .x-close'))?.click();
+});
+
 const BALANCE = { key: 'balance', label: '目前餘額（原幣，負債請填負數）', type: 'number', required: true };
 
 test('數字欄｜原本的餘額帶小數，改成 0 送得出去，收到的是數字 0', async () => {

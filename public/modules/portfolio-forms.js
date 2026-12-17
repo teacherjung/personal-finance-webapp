@@ -2,12 +2,12 @@
 // 投資表單的純資料規格：欄位、預設值、持股送出前整理與凍結加碼原因。
 
 import { COMPOSITION, compOf } from './portfolio-exposure.js';
-import { COUNTRIES, MULTI_COUNTRY, UNLISTED_COUNTRY, knownCompany } from './portfolio-companies.js';
+import { COUNTRIES, MULTI_COUNTRY, UNLISTED_COUNTRY, isSingleCompany, knownCompany } from './portfolio-companies.js';
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
 
 export const PORTFOLIO_CURRENCIES = ['USD', 'TWD', 'GBP', 'JPY'];
 
-const COUNTRY_LABELS = { [UNLISTED_COUNTRY]: '其他國家（清單上沒有）', [MULTI_COUNTRY]: '多國 ETF／基金' };
+const COUNTRY_LABELS = { [UNLISTED_COUNTRY]: `${UNLISTED_COUNTRY}（這裡沒列的）`, [MULTI_COUNTRY]: '多國 ETF／基金' };
 const countryOptions = (blank) => [{ value: '', label: blank }, ...COUNTRIES.map(value => ({ value, label: COUNTRY_LABELS[value] || value }))];
 
 /** 系統自己答得出國家的代號（ETF 成分表或個股名單）：不給使用者改，也不留使用者填過的值。 @param {{symbol?: string, currency?: string}} h */
@@ -65,7 +65,7 @@ export function holdingFormModel(holding, layers, layerOrder) {
     fields: [
       { key: 'symbol', label: '代號', type: 'text', required: true, placeholder: '例：CSPX', note: company ? `${company.company}・${company.country}` : '' },
       { key: 'name', label: '說明（一眼看懂持有什麼）', type: 'text', placeholder: '例：美國指數' },
-      { key: 'layer', label: '層（核心–衛星）', type: 'select', options: layerOrder.map(key => ({ value: key, label: layers[key].label })), note: askCountry ? '一家公司選個股；ETF 或基金選核心、衛星或債券。' : '' },
+      { key: 'layer', label: '層（核心–衛星）', type: 'select', options: layerOrder.map(key => ({ value: key, label: layers[key].label })), note: askCountry ? '一家公司選個股；ETF 或基金選核心、衛星、債券或黃金。' : '' },
       ...(askCountry ? [{ key: 'country', label: '國家', type: 'select', options: countryOptions(holding ? '還沒選' : '自動（認不得再選）'), note: '選公司主要做生意的國家，不是掛牌地：在美國或香港掛牌的中國公司，選中國。' }] : []),
       { key: 'currency', label: '計價幣別', type: 'select', options: PORTFOLIO_CURRENCIES },
       { key: 'quantity', label: '股數', type: 'number', required: true },
@@ -85,18 +85,32 @@ export function holdingFormModel(holding, layers, layerOrder) {
 }
 
 /**
+ * 這次要存的國家。表單沒問到國家、代號又換了，就不沿用舊代號的答案；國家留空時，同代號同幣別的另一筆已經選過就用它的
+ * （否則分批買的第二筆會躲過那一國的上限）。系統認得的、以及債券與黃金一律空白：留著的話，日後換代號或換層會冒出舊答案。
+ * @param {any} holding @param {any} data @param {string} symbol @param {any[]} holdings
+ */
+function countryToSave(holding, data, symbol, holdings) {
+  if (data.layer === 'bond' || data.layer === 'gold' || countryIsKnown({ symbol, currency: data.currency })) return '';
+  const sameSymbol = Boolean(holding) && symbol === normalizePortfolioSymbol(holding.symbol);
+  const country = data.country ?? (sameSymbol ? holding.country : '');
+  if (country || sameSymbol) return country || '';
+  return holdings.find(h => h.id !== holding?.id && h.country && normalizePortfolioSymbol(h.symbol) === symbol && h.currency === data.currency)?.country || '';
+}
+
+/**
  * @param {any} holding
  * @param {any} data
  * @param {{symbols:Set<string>, regions:Set<string>, equity:boolean}} freeze
+ * @param {any[]} [holdings] 現有持股（查同代號的國家用）
  */
-export function holdingSubmission(holding, data, freeze) {
+export function holdingSubmission(holding, data, freeze, holdings = []) {
   const oldQty = holding ? Number(holding.quantity || 0) : 0;
   const newQty = Number(data.quantity || 0);
   const symbol = normalizePortfolioSymbol(data.symbol);
   /** @type {string[]} */
   const freezeReasons = [];
 
-  const country = data.country ?? holding?.country ?? '';
+  const country = countryToSave(holding, data, symbol, holdings);
   const composition = compOf({ symbol, layer: data.layer, currency: data.currency, country });
   const oldSymbol = normalizePortfolioSymbol(holding?.symbol);
   // 原本沒選國家、這次第一次補上，不是換了資產：拿補上的國家當舊值比，否則那一國凍結時會跳「凍結加碼」、按取消就沒存到分類。
@@ -109,7 +123,8 @@ export function holdingSubmission(holding, data, freeze) {
   );
 
   if (newQty > 0 && (newQty > oldQty || identityChanged)) {
-    if (freeze.symbols.has(symbol)) freezeReasons.push('單一個股上限');
+    // 凍結名單只記代號：存檔後這筆若不算個股（ETF 改回正確的層、別的交易所的同代號公司），就跟它無關。
+    if (freeze.symbols.has(symbol) && isSingleCompany({ symbol, layer: data.layer, currency: data.currency })) freezeReasons.push('單一個股上限');
     for (const region of Object.keys(composition.regions || {})) {
       if (freeze.regions.has(region)) freezeReasons.push(`${region}上限`);
     }
@@ -118,8 +133,7 @@ export function holdingSubmission(holding, data, freeze) {
 
   const body = { ...data };
   body.symbol = symbol;
-  // 換成系統認得的代號時清掉：留著的話，日後再換成別的代號會沿用上一檔的國家。
-  if (country && countryIsKnown({ symbol, currency: data.currency })) body.country = '';
+  if (country || data.country || holding?.country) body.country = country;
   body.avgCost = Math.round(Number(data.avgCost || 0) * 100) / 100;
   body.price = Math.round(Number(data.price || 0) * 100) / 100;
   body.cost = Math.round((body.avgCost * Number(data.quantity || 0)) * 100) / 100;

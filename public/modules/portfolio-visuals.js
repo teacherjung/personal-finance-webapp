@@ -6,6 +6,7 @@ import { marginCallDistance } from './portfolio-calculations.js';
 import { companyExposure, companyRegionOf, fxExposure, unclassifiedRows } from './portfolio-exposure.js';
 import { ETF_COUNTRIES } from './portfolio-companies.js';
 import { stockExposureBySymbol } from './portfolio-risk.js';
+import { normalizePortfolioSymbol } from './portfolio-symbol.js';
 
 /** @typedef {{ id?: string, symbol?: string, layer?: string, currency?: string, country?: string, valueTwd: number }} VisualRow */
 /** @typedef {{ type?: string, currency?: string, balance?: number }} VisualAccount */
@@ -91,7 +92,7 @@ export function disciplineSection(rows, regionMap, equityValue, netWorth, levera
   items.push(row('IB 融資槓桿', leverage, caps.lev, 'x', '停借'));
   const unclassified = unclassifiedRows(rows);
   // data-edit-h：與持股表的編輯鈕同一個入口，點代號直接開那一筆的編輯窗。
-  const unclassifiedHtml = unclassified.length ? `<p class="cap-unclassified"><b>還沒選國家</b>（佔淨資產 ${fmtPct(percentOfNetWorth(unclassified.reduce((sum, item) => sum + item.valueTwd, 0)))}，沒算進國家上限）：${unclassified
+  const unclassifiedHtml = unclassified.length ? `<p class="cap-unclassified"><b>${new Set(unclassified.map(item => normalizePortfolioSymbol(item.symbol))).size} 檔還沒選國家</b>（佔淨資產 ${fmtPct(percentOfNetWorth(unclassified.reduce((sum, item) => sum + item.valueTwd, 0)))}，沒算進國家上限）：${unclassified
     .map(item => `<button type="button" class="btn-link btn-sm" data-edit-h="${esc(item.id)}">${esc(item.symbol)}</button>`).join('')}</p>` : '';
   return `<div class="chart-card" style="margin-bottom:16px">
     <h3><button type="button" class="info-link" id="disciplineInfo">紀律檢查</button></h3>
@@ -174,7 +175,7 @@ export function companiesSection(rows, equityValue, formatters) {
       </div>`;
       }).join('')}
     </div>
-    <p class="muted small" style="margin-top:10px">直接持有的公司以全額計；ETF 只拆前十大成分（近似值），其餘不入列。
+    <p class="muted small" style="margin-top:10px">直接持有的公司以全額計（系統認不得的，層選「個股」才會列入）；ETF 只拆前十大成分（近似值），其餘不入列。
     Top 20 合計約佔股票部位 ${fmtPct(coveredPct)}。滑鼠移到列上可見「這家公司是透過哪幾筆持股持有」。</p>
   </div>`;
 }

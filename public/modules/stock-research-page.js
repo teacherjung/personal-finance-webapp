@@ -11,6 +11,7 @@ import {
   stockFundamentalsFailureState,
   stockFundamentalsInnerHtml
 } from './stock-research-fundamentals.js';
+import { isSingleCompany } from './portfolio-companies.js';
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
 import {
   STOCK_RESEARCH_INFO,
@@ -77,7 +78,7 @@ export function stockQuoteFromHoldings(symbol, holdings, settings) {
   const key = normalizePortfolioSymbol(symbol);
   const holding = holdings.find(item => (
     normalizePortfolioSymbol(item?.symbol) === key
-    && item?.layer === 'stock'
+    && isSingleCompany(item)   // 跟持股摘要同一支判斷，否則會一邊寫持有、一邊寫現價尚未取得
     && finiteOrNull(item?.price) != null
   ));
   if (!holding) return {};

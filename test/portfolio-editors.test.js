@@ -17,6 +17,7 @@ function setup(overrides = {}) {
     rerender: () => { renders += 1; },
     confirmFreeze: () => true,
     getFreeze: () => ({ symbols: new Set(), regions: new Set(), equity: false }),
+    getHoldings: () => [],
     layers: LAYERS,
     layerOrder: ORDER,
     ...overrides

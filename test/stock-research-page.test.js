@@ -168,6 +168,8 @@ test('個股研究頁報價｜只讀持股已保存現價，來源與日期不�
     source: 'Yahoo Finance',
     asOf: '2026-07-25'
   });
+  assert.equal(stockQuoteFromHoldings('NVDA', [{ symbol: 'NVDA', layer: 'satellite', price: 100, currency: 'USD' }], {}).price, 100, '登記過的公司放衛星也讀得到現價');
+  assert.deepEqual(stockQuoteFromHoldings('COST', [{ symbol: 'COST', layer: 'satellite', price: 100, currency: 'GBP' }], {}), {}, '別的交易所的同代號不是那一家');
   assert.deepEqual(stockQuoteFromHoldings('GOOGL', baseData().holdings, baseData().settings), {});
   assert.deepEqual(stockQuoteFromHoldings('AAPL', [{
     symbol: 'AAPL', layer: 'stock', price: null, currency: 'USD', quoteSymbol: 'AAPL'

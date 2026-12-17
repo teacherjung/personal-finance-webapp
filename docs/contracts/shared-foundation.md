@@ -35,7 +35,7 @@
 
 **改這裡**：`lib/services/ib-sync.js` `DEFAULT_LAYER` 新增代號
 
-**記得同步這裡**：ETF＝兩份 COMPOSITION 也要有該代號；單一公司＝加在 `public/modules/portfolio-companies.js`。都沒有就會列成「還沒選國家」。查不到的新代號一律先放 `stock`：ETF 被當成個股看得見、改一次層就好，公司被當成 ETF 則是靜靜逃過單一個股上限
+**記得同步這裡**：ETF＝兩份 COMPOSITION 也要有該代號，反過來 COMPOSITION 有的 ETF 這裡也要有（有考題比對，否則同步進來會先被當成個股）；單一公司＝加在 `public/modules/portfolio-companies.js`。都沒有就會列成「還沒選國家」。查不到的新代號一律先放 `stock`：ETF 被當成個股看得見、改一次層就好，公司被當成 ETF 則是靜靜逃過單一個股上限
 
 ## settings 新增欄位
 

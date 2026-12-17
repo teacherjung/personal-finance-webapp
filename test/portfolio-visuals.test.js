@@ -73,8 +73,11 @@ test('投資視覺｜區域曝險依金額排序，沒有專屬色的國家不�
   assert.ok(html.indexOf('美國') < html.indexOf('中國'));
   assert.ok(html.indexOf('中國') < html.indexOf('印度'));
   assert.match(html, /美國[\s\S]*60\.0%[\s\S]*60 元/);
-  const colorOf = (region) => regionSection({ [region]: 1 }, 1, formatters).match(/cat-dot" style="background:([^"]+)"/)?.[1];
-  assert.notEqual(colorOf('荷蘭'), colorOf('其他'));
+  assert.match(html, /還沒選國家的放在「其他」/);
+  const colorsOf = (region) => [...regionSection({ [region]: 1 }, 1, formatters).matchAll(/background:([^";]+)"/g)].map(m => m[1]);
+  assert.equal(colorsOf('荷蘭').length, 2, '圓點與長條各一個顏色');
+  assert.equal(new Set(colorsOf('荷蘭')).size, 1, '圓點與長條同色');
+  assert.notEqual(colorsOf('荷蘭')[0], colorsOf('其他')[0]);
 });
 
 test('投資視覺｜公司穿透維持來源、排行、涵蓋率與空狀態', () => {
