@@ -250,9 +250,11 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-120｜先新增帳戶暫填餘額、再匯入較舊的對帳單，餘額會被跳過**。位置：lib/services/manual-balance.js（新建也蓋手動章）、public/modules/assets.js 銀行帳戶頁空狀態的引導句。照 William 12/16 選 a，新建帳戶也算手動那天，所以參考日不比今天新的對帳單會在預覽標「跳過」；畫面看得到，但沒有清掉那個日期的按鈕，只能手動填對的數字。值得做：William 遇到這種情況、或下次動帳戶新增表單時；做法（例如餘額空白不蓋章的引導）要先給 William 看。來源：[#779 掃描][r779-scan] 第 4 條。
 
-## 12/17 個股算進國家上限時新增（1）
+## 12/17 個股算進國家上限時新增（2）
 
 - **FIN-129｜同一家公司有兩個代號時，個股上限分開算**。位置：public/modules/portfolio-risk.js 的 `stockExposureBySymbol`（以代號彙總）、public/modules/portfolio-companies.js。兩種股別（GOOG／GOOGL）或本國股加 ADR 各占 4% 時不會提醒，前 20 大則合併算。完成條件：改成以公司彙總，前後端、凍結名單與研究頁同一口徑，並補考題。值得做：有人同時持有同一家公司的兩個代號時。
+
+- **FIN-130｜兩家公司撞同一個代號時，研究內容、研究卡片、官方財報與交易紀錄仍只認代號**。位置：lib/schema.js 的 `researchSymbolExists`（一個代號一份研究）、public/modules/portfolio-research.js 的 `researchHoldings`（兩家都在個股層時併成一張卡）、lib/routes/stock-fundamentals.js、public/modules/stock-research-view.js 的 `stockResearchTrades`。例：倫敦的 COST 研究頁會讀到美國 Costco 的官方財報。持股、占比、現價與上限已照幣別分開。完成條件：研究、財報與交易也帶幣別，或撞名的那一家不顯示官方財報。值得做：有人把撞名的那一家放進個股層時。來源：[#784 Codex r1](https://github.com/teacherjung/personal-finance-webapp/pull/784#issuecomment-7804853726) 修正時盤到的同族。
 
 ## 停線、封存或其他擁有線（19）
 

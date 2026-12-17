@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  COUNTRIES, ETF_COUNTRIES, MULTI_COUNTRY, UNLISTED_COUNTRY, isSingleCompany, knownCompanies, knownCompany
+  COUNTRIES, ETF_COUNTRIES, MULTI_COUNTRY, UNLISTED_COUNTRY, isSingleCompany, knownCompanies, knownCompany, stockPageHash
 } from '../public/modules/portfolio-companies.js';
 import { COMPOSITION, companyExposure, compOf as feCompOf, unclassifiedRows } from '../public/modules/portfolio-exposure.js';
 import { COMPOSITION as BE_COMPOSITION, buildSummary, compOf as beCompOf } from '../lib/derive.js';
@@ -13,6 +13,10 @@ import { portfolioCaps, portfolioFreeze } from '../public/modules/portfolio-risk
 import { holdingFormModel, holdingSubmission } from '../public/modules/portfolio-forms.js';
 import { buildStockResearchModel } from '../public/modules/stock-research-model.js';
 import { LAYERS, LAYER_ORDER } from '../public/modules/portfolio-visuals.js';
+import { stockCurrencyFromHash, stockQuoteFromHoldings } from '../public/modules/stock-research-page.js';
+import { stockResearchViewHtml } from '../public/modules/stock-research-view.js';
+import { holdingsTableHtml } from '../public/modules/portfolio-tables.js';
+import { researchSectionHtml } from '../public/modules/portfolio-research.js';
 import { pickWritable } from '../lib/schema.js';
 import { DEFAULT_LAYER } from '../lib/services/ib-sync.js';
 
@@ -175,6 +179,60 @@ test('研究頁｜登記過的公司放在衛星，部位與占比講同一件�
   assert.deepEqual([other.position.held, other.allocation.valueTwd], [false, 0], '占比也要看幣別');
 });
 
+test('同代號的兩家公司｜上限、點名、Top 20、研究頁、現價都各算各的；同一家分批仍合併', () => {
+  const us = { id: 'us', symbol: 'COST', name: 'Costco', layer: 'core', currency: 'USD', quantity: 40, price: 40_000, valueTwd: 40_000 };
+  const uk = { id: 'uk', symbol: 'COST', name: 'Costain', layer: 'stock', currency: 'GBP', country: '英國', quantity: 400, price: 30_000, valueTwd: 30_000 };
+  for (const rows of [[us, uk], [uk, us]]) {
+    const page = (currency) => buildStockResearchModel({ symbol: 'COST', currency, rows, netWorth: 1_000_000, settings: {}, research: [] });
+    for (const [currency, own] of /** @type {[string, any][]} */ ([['GBP', uk], ['', us]])) {
+      const { position, allocation } = page(currency);
+      assert.deepEqual([position.name, position.currency, position.positionCount, position.quantity, position.valueTwd, allocation.valueTwd, allocation.frozen],
+        [own.name, own.currency, 1, own.quantity, own.valueTwd, own.valueTwd, false]);
+      const quote = stockQuoteFromHoldings('COST', rows, {}, currency);
+      assert.deepEqual([quote.price, quote.currency], [own.price, own.currency]);
+    }
+    assert.deepEqual(companyExposure(rows).top.map(([name, item]) => [name, item.v]), [['Costco', 40_000], ['COST（GBP）', 30_000]]);
+  }
+  const held = (usd, gbp) => [{ ...us, quantity: 1, price: usd }, { ...uk, quantity: 1, price: gbp }];
+  assert.deepEqual(keysOf(held(30_000, 30_000), { fxTwd: { USD: 1, GBP: 1 } }), [], '兩家各 3%，不可加成 6%');
+  assert.deepEqual(keysOf(held(30_000, 60_000), { fxTwd: { USD: 1, GBP: 1 } }), ['conc-stock-COST（GBP）']);
+  const { symbols } = freezeOf(held(30_000, 60_000));
+  assert.deepEqual([...symbols], ['COST（GBP）']);
+  const add = (currency) => holdingSubmission(null, { symbol: 'COST', layer: 'stock', currency, quantity: 1 }, { symbols, regions: new Set(), equity: false }).freezeReasons;
+  const toGbp = holdingSubmission({ id: 'x', symbol: 'COST', layer: 'stock', currency: 'USD', quantity: 1 },
+    { symbol: 'COST', layer: 'stock', currency: 'GBP', country: '美國', quantity: 1 }, { symbols, regions: new Set(), equity: false }).freezeReasons;
+  assert.deepEqual(toGbp, ['單一個股上限'], '股數沒變、只把幣別改成撞名的那一家，也是換了資產');
+  assert.deepEqual([add('GBP'), add('USD')], [['單一個股上限'], []], '只凍結超標的那一家');
+  assert.deepEqual(keysOf([{ ...uk, quantity: 1, price: 30_000 }, { ...uk, quantity: 1, price: 30_000 }], { fxTwd: { GBP: 1 } }), ['conc-stock-COST（GBP）'], '同一家分兩批要加總');
+  // 入口：撞名的那一家帶幣別，其他照舊只有代號；沒帶幣別的舊書籤，手上只有撞名那一家時仍看得到
+  assert.equal(stockPageHash(uk), '#stock?symbol=COST&currency=GBP');
+  assert.equal(stockPageHash(us), '#stock?symbol=COST');
+  assert.equal(stockPageHash({ symbol: 'zzz', currency: 'GBP' }), '#stock?symbol=ZZZ');
+  assert.equal(buildStockResearchModel({ symbol: 'COST', rows: [uk], netWorth: 1_000_000 }).position.name, 'Costain');
+  assert.equal(buildStockResearchModel({ symbol: 'COST', currency: 'GBP', rows: [us], netWorth: 1_000_000 }).position.held, false, '指名那一家卻沒有：不拿另一家頂替');
+  const table = holdingsTableHtml(/** @type {any} */ ([uk].map(r => ({ ...r, costTwd: 1, pnlTwd: 0 }))), 30_000, /** @type {any} */ ({ sortKey: 'value', sortDir: 'desc', formatters }));
+  assert.match(table, /#stock\?symbol=COST&amp;currency=GBP"/);
+  assert.match(researchSectionHtml([uk], [], formatters), /#stock\?symbol=COST&amp;currency=GBP"/);
+});
+
+test('還沒選國家｜撞名的那一家點名時帶幣別，看得出是哪一家', () => {
+  const uk = { id: 'uk', symbol: 'COST', layer: 'stock', currency: 'GBP', price: 30_000, valueTwd: 30_000 };
+  const hit = remindersOf([uk], { fxTwd: { USD: 1, GBP: 1 } }).find(r => r.key === 'holding-no-country');
+  assert.match(String(hit?.detail), /：COST（GBP）。$/);
+  const html = disciplineSection([uk], {}, 30_000, 1_000_000, 1, CAPS, 0, 0, formatters);
+  assert.match(html, /data-edit-h="uk">COST（GBP）<\/button>/);
+});
+
+test('研究頁網址｜幣別照網址讀；分頁連結把幣別帶著走', () => {
+  assert.equal(stockCurrencyFromHash('#stock?symbol=COST&currency=gbp&tab=trades'), 'GBP');
+  assert.equal(stockCurrencyFromHash('#stock?symbol=COST'), '');
+  assert.equal(stockCurrencyFromHash('#stock'), '');
+  const view = (currency) => stockResearchViewHtml({ activeTab: 'overview', model: buildStockResearchModel({ symbol: 'COST', currency,
+    rows: [{ symbol: 'COST', layer: 'stock', currency: currency || 'USD', quantity: 1, valueTwd: 1 }], netWorth: 10 }) }, { esc: formatters.escapeHtml });
+  assert.match(view('GBP'), /#stock\?symbol=COST&amp;currency=GBP&amp;tab=trades/);
+  assert.match(view(''), /#stock\?symbol=COST&amp;tab=trades/);
+});
+
 test('前 20 大｜兩種股別合併；名單外的個股用代號全額列入；多國 ETF、衛星層的未知代號不列', () => {
   const row = (symbol, over = {}) => ({ symbol, layer: 'stock', currency: 'USD', valueTwd: 100, ...over });
   const { top, countries } = companyExposure([
@@ -182,7 +240,7 @@ test('前 20 大｜兩種股別合併；名單外的個股用代號全額列入�
     row('zzz', { valueTwd: 70, country: '丹麥' }), row('YYY', { valueTwd: 60 }), row('COST', { valueTwd: 50, currency: 'GBP' }),
     row('MULTI', { country: MULTI_COUNTRY }), row('SATX', { layer: 'satellite' })
   ]);
-  assert.deepEqual(top.map(([name, item]) => [name, item.v]), [['Alphabet', 200], ['SpaceX', 90], ['阿里巴巴', 80], ['ZZZ', 70], ['YYY', 60], ['COST', 50]]);
+  assert.deepEqual(top.map(([name, item]) => [name, item.v]), [['Alphabet', 200], ['SpaceX', 90], ['阿里巴巴', 80], ['ZZZ', 70], ['YYY', 60], ['COST（GBP）', 50]]);
   assert.deepEqual({ ...countries }, { ZZZ: '丹麥' });
   const colors = [...companiesSection([row('ZZZ', { country: '中國' }), row('BABA')], 200, formatters).matchAll(/cat-dot" style="background:([^"]+)"/g)].map(m => m[1]);
   assert.equal(colors.length, 2);

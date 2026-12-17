@@ -4,9 +4,8 @@
 import { ACCENT, CHART, PALETTE } from './theme.js';
 import { marginCallDistance } from './portfolio-calculations.js';
 import { companyExposure, companyRegionOf, fxExposure, unclassifiedRows } from './portfolio-exposure.js';
-import { ETF_COUNTRIES } from './portfolio-companies.js';
+import { ETF_COUNTRIES, companyKey } from './portfolio-companies.js';
 import { stockExposureBySymbol } from './portfolio-risk.js';
-import { normalizePortfolioSymbol } from './portfolio-symbol.js';
 
 /** @typedef {{ id?: string, symbol?: string, layer?: string, currency?: string, country?: string, valueTwd: number }} VisualRow */
 /** @typedef {{ type?: string, currency?: string, balance?: number }} VisualAccount */
@@ -92,8 +91,8 @@ export function disciplineSection(rows, regionMap, equityValue, netWorth, levera
   items.push(row('IB 融資槓桿', leverage, caps.lev, 'x', '停借'));
   const unclassified = unclassifiedRows(rows);
   // data-edit-h：與持股表的編輯鈕同一個入口，點代號直接開那一筆的編輯窗。
-  const unclassifiedHtml = unclassified.length ? `<p class="cap-unclassified"><b>${new Set(unclassified.map(item => normalizePortfolioSymbol(item.symbol))).size} 檔還沒選國家</b>（佔淨資產 ${fmtPct(percentOfNetWorth(unclassified.reduce((sum, item) => sum + item.valueTwd, 0)))}，沒算進國家上限）：${unclassified
-    .map(item => `<button type="button" class="btn-link btn-sm" data-edit-h="${esc(item.id)}">${esc(item.symbol)}</button>`).join('')}</p>` : '';
+  const unclassifiedHtml = unclassified.length ? `<p class="cap-unclassified"><b>${new Set(unclassified.map(companyKey)).size} 檔還沒選國家</b>（佔淨資產 ${fmtPct(percentOfNetWorth(unclassified.reduce((sum, item) => sum + item.valueTwd, 0)))}，沒算進國家上限）：${unclassified
+    .map(item => `<button type="button" class="btn-link btn-sm" data-edit-h="${esc(item.id)}">${esc(companyKey(item))}</button>`).join('')}</p>` : '';
   return `<div class="chart-card" style="margin-bottom:16px">
     <h3><button type="button" class="info-link" id="disciplineInfo">紀律檢查</button></h3>
     <div class="region-rows" style="margin-top:12px">${items.join('')}</div>

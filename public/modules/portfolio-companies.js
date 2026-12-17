@@ -74,6 +74,36 @@ export function knownCompany(h) {
 }
 
 /**
+ * 把持股歸成「同一家公司」的鍵，也是畫面上的稱呼：平常就是代號；代號跟名單上的公司撞名、幣別卻對不上時
+ * 帶幣別（例：COST（GBP）），免得兩家公司的部位加在一起、或一家顯示另一家的價格。
+ * 兩邊都不在名單上的同代號分不出是不是同一家，照舊合併（寧可早一點提醒）。
+ * @param {CompanyHolding} h
+ */
+export function companyKey(h) {
+  const symbol = normalizePortfolioSymbol(h.symbol);
+  return BY_SYMBOL[symbol] && !knownCompany(h) ? `${symbol}（${String(h.currency || '').trim().toUpperCase()}）` : symbol;
+}
+
+/** 個股研究頁的網址；只有撞名的那一家才需要帶幣別。 @param {CompanyHolding} h */
+export function stockPageHash(h) {
+  const symbol = normalizePortfolioSymbol(h.symbol);
+  const currency = companyKey(h) === symbol ? '' : `&currency=${encodeURIComponent(String(h.currency).trim().toUpperCase())}`;
+  return `#stock?symbol=${encodeURIComponent(symbol)}${currency}`;
+}
+
+/**
+ * 研究頁要看哪一家：網址的代號＋幣別。網址沒帶幣別、手上又只有撞名的另一家（舊書籤）時，就看那一家。
+ * @param {CompanyHolding} wanted @param {CompanyHolding[]} rows @returns {CompanyHolding[]} 那一家的個股持股
+ */
+export function rowsOfCompany(wanted, rows) {
+  const symbol = normalizePortfolioSymbol(wanted.symbol);
+  const stocks = symbol ? rows.filter(row => row && isSingleCompany(row) && normalizePortfolioSymbol(row.symbol) === symbol) : [];
+  const same = stocks.filter(row => companyKey(row) === companyKey(wanted));
+  if (same.length || wanted.currency || !stocks.length) return same;
+  return stocks.filter(row => companyKey(row) === companyKey(stocks[0]));
+}
+
+/**
  * 單一個股上限管的是「一家公司出事會傷多重」，跟放在哪一層無關：層是個股、或代號是登記過的單一公司都算。
  * @param {CompanyHolding} h
  */

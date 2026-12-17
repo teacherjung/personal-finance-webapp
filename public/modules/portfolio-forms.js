@@ -2,7 +2,7 @@
 // 投資表單的純資料規格：欄位、預設值、持股送出前整理與凍結加碼原因。
 
 import { COMPOSITION, compOf } from './portfolio-exposure.js';
-import { COUNTRIES, MULTI_COUNTRY, UNLISTED_COUNTRY, isSingleCompany, knownCompany } from './portfolio-companies.js';
+import { COUNTRIES, MULTI_COUNTRY, UNLISTED_COUNTRY, companyKey, isSingleCompany, knownCompany } from './portfolio-companies.js';
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
 
 export const PORTFOLIO_CURRENCIES = ['USD', 'TWD', 'GBP', 'JPY'];
@@ -115,16 +115,17 @@ export function holdingSubmission(holding, data, freeze, holdings = []) {
   const oldSymbol = normalizePortfolioSymbol(holding?.symbol);
   // 原本沒選國家、這次第一次補上，不是換了資產：拿補上的國家當舊值比，否則那一國凍結時會跳「凍結加碼」、按取消就沒存到分類。
   const oldComposition = holding ? compOf({ symbol: oldSymbol, layer: holding.layer, currency: holding.currency, country: holding.country || country }) : null;
+  const saved = { symbol, layer: data.layer, currency: data.currency };
   const identityChanged = Boolean(holding) && (
-    symbol !== oldSymbol
+    companyKey(saved) !== companyKey({ symbol: oldSymbol, currency: holding.currency })   // 只改幣別也可能換成撞名的另一家
     || data.layer !== holding.layer
     || composition.type !== oldComposition?.type
     || JSON.stringify(composition.regions) !== JSON.stringify(oldComposition?.regions)
   );
 
   if (newQty > 0 && (newQty > oldQty || identityChanged)) {
-    // 凍結名單只記代號：存檔後這筆若不算個股（ETF 改回正確的層、別的交易所的同代號公司），就跟它無關。
-    if (freeze.symbols.has(symbol) && isSingleCompany({ symbol, layer: data.layer, currency: data.currency })) freezeReasons.push('單一個股上限');
+    // 存檔後這筆若不算個股（例如 ETF 改回正確的層），就跟個股凍結無關。
+    if (freeze.symbols.has(companyKey(saved)) && isSingleCompany(saved)) freezeReasons.push('單一個股上限');
     for (const region of Object.keys(composition.regions || {})) {
       if (freeze.regions.has(region)) freezeReasons.push(`${region}上限`);
     }

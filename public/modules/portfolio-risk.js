@@ -1,8 +1,7 @@
 // @ts-check
 // 投資原則的純風險規則：前端凍結加碼與後端提醒共用同一組上限口徑。
 
-import { normalizePortfolioSymbol } from './portfolio-symbol.js';
-import { isSingleCompany } from './portfolio-companies.js';
+import { companyKey, isSingleCompany } from './portfolio-companies.js';
 
 /** @typedef {{ ibConcentrationPct?: number|string, equityCapPct?: number|string, countryCapPct?: number|string, chinaCapPct?: number|string, levCapPct?: number|string, ibMaintenancePct?: number|string }} RiskSettings */
 /** @typedef {{ symbol?: string, layer?: string, currency?: string, valueTwd?: number|string }} RiskHolding */
@@ -24,7 +23,7 @@ export function portfolioCaps(settings) {
 
 /**
  * 個股部位依標準化代號彙總；紀律顯示、凍結判斷與後端提醒必須共用，不能讓拆單看起來各自安全。
- * 什麼算個股＝isSingleCompany（層是個股，或代號是登記過的單一公司）。
+ * 什麼算個股＝isSingleCompany（層是個股，或代號是登記過的單一公司）；同代號的另一家公司用 companyKey 分開。
  * @param {RiskHolding[]} rows
  */
 export function stockExposureBySymbol(rows) {
@@ -32,7 +31,7 @@ export function stockExposureBySymbol(rows) {
   const totals = Object.create(null);
   for (const row of rows) {
     if (!isSingleCompany(row)) continue;
-    const symbol = normalizePortfolioSymbol(row.symbol);
+    const symbol = companyKey(row);
     if (!symbol) continue;
     totals[symbol] = (totals[symbol] || 0) + Number(row.valueTwd || 0);
   }

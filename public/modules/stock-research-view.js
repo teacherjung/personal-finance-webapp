@@ -4,6 +4,7 @@
 
 import { icon } from './icons.js';
 import { formatPortfolioMoney } from './portfolio-format.js';
+import { stockPageHash } from './portfolio-companies.js';
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
 import { rowFees, rowNetSigned } from './securities-view.js';
 import { scorecardResult } from './stock-research-score.js';
@@ -178,6 +179,7 @@ export function buildStockResearchViewModel(input = {}) {
 
   return {
     symbol: normalizePortfolioSymbol(model.symbol),
+    currency: text(model.currency),
     name: text(model.name),
     status: objectOrEmpty(model.status),
     availability: objectOrEmpty(model.availability),
@@ -259,7 +261,7 @@ function tabsHtml(view, h) {
     activeKey: view.activeTab,
     ariaLabel: '個股研究分頁',
     idPrefix: 'stock-tab',
-    hrefFor: tab => `#stock?symbol=${encodeURIComponent(view.symbol)}&tab=${encodeURIComponent(tab.key)}`
+    hrefFor: tab => `${stockPageHash(view)}&tab=${encodeURIComponent(tab.key)}`
   }, { esc: h.e });
 }
 

@@ -2,7 +2,7 @@
 // 投資組合的曝險資料與純計算：不碰 DOM、API 或頁面狀態。
 
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
-import { COMPANY_REGION, MULTI_COUNTRY, compositionOutsideTable, knownCompany, needsCountry } from './portfolio-companies.js';
+import { COMPANY_REGION, MULTI_COUNTRY, companyKey, compositionOutsideTable, knownCompany, needsCountry } from './portfolio-companies.js';
 import { LIABILITY_TYPES } from './accounts-model.js';   // 負債型帳戶白名單的單一真相（見下方 fxExposure 上面那段）
 
 /** @typedef {{ type: 'equity'|'bond'|'gold', regions: Record<string, number> }} Composition */
@@ -152,8 +152,9 @@ export function companyExposure(rows, limit = 20) {
     if (known) { add(known.company, row.valueTwd, symbol); continue; }
     if (!Object.hasOwn(COMPOSITION, symbol)) {
       if (!symbol || row.layer !== 'stock' || row.country === MULTI_COUNTRY) continue;
-      add(symbol, row.valueTwd, symbol);
-      if (row.country) countries[symbol] = row.country;
+      const key = companyKey(row);
+      add(key, row.valueTwd, key);
+      if (row.country) countries[key] = row.country;
       continue;
     }
     const weights = COMPANY_WEIGHTS[symbol];
