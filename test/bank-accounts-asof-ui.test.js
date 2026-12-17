@@ -10,8 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { balanceAsOfNote } from '../public/modules/accounts-model.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -31,14 +30,14 @@ function namedFunction(source, name) {
 }
 
 /** 用真的 `bankAccRow` 產一列 HTML；`balanceAsOfNote` 也是真的那一支（兩者接不上就會在這裡爆） */
-function renderRow(account, ibLastSync) {
+function renderRow(account) {
   const source = read('public/modules/assets.js');
   const esc = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   const icon = name => `<svg data-icon="${name}"></svg>`;
   const moneyCur = (n, cur) => `${cur} ${Number(n).toLocaleString('en-US')}`;
   const row = Function('esc', 'icon', 'moneyCur', 'balanceAsOfNote',
     `${namedFunction(source, 'bankAccRow')}; return bankAccRow;`)(esc, icon, moneyCur, balanceAsOfNote);
-  return row(account, ibLastSync);
+  return row(account);
 }
 
 /** 餘額格的**完整可見文字**（剝掉所有標籤）。
@@ -88,24 +87,14 @@ function balanceCell(html) {
 }
 
 
-/** 在指定時區開一個子行程跑真的 `balanceAsOfNote`，回傳那行小字。
- *  ⚠️ 不能在本行程改 `process.env.TZ`——V8 會快取時區，改了不一定生效。 */
-function noteTextUnderTz(tz, iso) {
-  const url = pathToFileURL(join(ROOT, 'public/modules/accounts-model.js')).href;
-  const script = `import(${JSON.stringify(url)}).then(m => `
-    + `process.stdout.write(m.balanceAsOfNote({ ibCashCur: 'USD' }, ${JSON.stringify(iso)}).text));`;
-  return execFileSync(process.execPath, ['--input-type=module', '-e', script],
-    { env: { ...process.env, TZ: tz }, encoding: 'utf8' }).trim();
-}
-
 const ACCOUNT = Object.freeze({ id: 'a1', name: '測試銀行 活存', currency: 'TWD', balance: 12345, accountNoLast4: '1234' });
 
-test('有現值參考日：餘額格裡出現「對帳單更新至 <日期>」，金額本身還在', () => {
+test('有現值參考日：餘額格裡出現「由「對帳單」更新（<日期>）」，金額本身還在', () => {
   const html = renderRow({ ...ACCOUNT, balanceAsOf: '2026-05-31' });
   const cell = balanceCell(html);
   assert.match(cell, /TWD 12,345/, '金額不見了——旁註不可以擠掉主角');
-  assert.equal(asOfSmallText(html), '對帳單更新至 2026-05-31', '★整串逐字（同上：只驗「包含」補不完）');
-  assert.equal(balanceCellText(html), 'TWD 12,345對帳單更新至 2026-05-31',
+  assert.equal(asOfSmallText(html), '由「對帳單」更新（2026-05-31）', '★整串逐字（同上：只驗「包含」補不完）');
+  assert.equal(balanceCellText(html), 'TWD 12,345由「對帳單」更新（2026-05-31）',
     '★整格可見文字＝金額＋小字，一個字都不准多（r9：接在 </small> 後面的字 small 守衛看不到）');
   assert.doesNotMatch(cell, /餘額截至|正確到/u, '不可以宣稱成「餘額截至/正確到某日」——那天之後錢照樣會進出');
 });
@@ -138,7 +127,7 @@ test('髒日期不原樣印在餘額旁邊（顯示層不相信自己的輸入�
 
 test('純函式 balanceAsOfNote：真日曆才算數，回傳的 date 只在 has 為真時有值', () => {
   const good = balanceAsOfNote({ balanceAsOf: '2026-05-31' });
-  assert.deepEqual(good, { has: true, date: '2026-05-31', source: 'statement', text: '對帳單更新至 2026-05-31' });
+  assert.deepEqual(good, { has: true, date: '2026-05-31', source: 'statement', text: '由「對帳單」更新（2026-05-31）' });
   for (const bad of ['2026-02-30', '2026-13-01', '2026-00-10', '2026-05-32']) {
     assert.equal(balanceAsOfNote({ balanceAsOf: bad }).has, false, `${bad} 不是真實日期`);
     assert.equal(balanceAsOfNote({ balanceAsOf: bad }).date, '', `${bad} 不該回傳 date`);
@@ -147,19 +136,19 @@ test('純函式 balanceAsOfNote：真日曆才算數，回傳的 date 只在 has
   assert.equal(balanceAsOfNote({}).text, '未由對帳單更新過');
 });
 
-test('手動更新的餘額：餘額格裡出現「手動更新至 <日期>」，不可以說成對帳單更新的', () => {
+test('手動更新的餘額：餘額格裡出現「由「手動」更新（<日期>）」，不可以說成對帳單更新的', () => {
   const html = renderRow({ ...ACCOUNT, balanceAsOf: '2026-12-16', balanceSource: 'manual' });
-  assert.equal(asOfSmallText(html), '手動更新至 2026-12-16', '★整串逐字');
-  assert.equal(balanceCellText(html), 'TWD 12,345手動更新至 2026-12-16', '★整格可見文字＝金額＋小字');
+  assert.equal(asOfSmallText(html), '由「手動」更新（2026-12-16）', '★整串逐字');
+  assert.equal(balanceCellText(html), 'TWD 12,345由「手動」更新（2026-12-16）', '★整格可見文字＝金額＋小字');
   assert.doesNotMatch(balanceCell(html), /對帳單/u, '手動填的數字不可以講成對帳單更新的');
   assert.deepEqual(balanceAsOfNote({ balanceAsOf: '2026-12-16', balanceSource: 'manual' }),
-    { has: true, date: '2026-12-16', source: 'manual', text: '手動更新至 2026-12-16' });
-  assert.equal(balanceAsOfNote({ balanceAsOf: '2026-12-16', balanceSource: 'statement' }).text, '對帳單更新至 2026-12-16',
+    { has: true, date: '2026-12-16', source: 'manual', text: '由「手動」更新（2026-12-16）' });
+  assert.equal(balanceAsOfNote({ balanceAsOf: '2026-12-16', balanceSource: 'statement' }).text, '由「對帳單」更新（2026-12-16）',
     '對照組：明寫 statement 照舊講對帳單');
   assert.equal(balanceAsOfNote({ balanceAsOf: '2026-02-30', balanceSource: 'manual' }).text, '未由對帳單更新過',
     '手動的日期一樣要過真實日曆，壞日期不印');
-  assert.match(balanceAsOfNote({ ibCashCur: 'USD', balanceAsOf: '2026-12-16', balanceSource: 'manual' }, '2026-12-10T03:00:00Z').text,
-    /^上次 IB 同步 /u, 'IB 現金帳戶照舊講 IB 同步，不看手動章');
+  assert.equal(balanceAsOfNote({ ibCashCur: 'USD', balanceAsOf: '2026-12-16', balanceSource: 'manual' }).text, '由「手動」更新（2026-12-16）',
+    'IB 現金帳戶手動改過餘額：講手動，不可以講成同步來的');
 });
 
 test('就地解釋接上去了：說明按鈕存在、綁得到，而且文案講出兩種來源、不是保證、匯入時怎麼比新舊', () => {
@@ -170,102 +159,70 @@ test('就地解釋接上去了：說明按鈕存在、綁得到，而且文案�
   assert.match(body, /openInfo\(/u, '說明窗要走共用的 openInfo');
   assert.match(body, /<strong>不是<\/strong>「餘額今天一定是對的」：那天之後錢照樣會進出/u,
     '說明必須點破這一句：不寫，使用者會把它讀成「餘額正確到這天」——這正是這行小字最容易造成的誤解');
-  assert.match(body, /「對帳單更新至…」＝/u, '要講對帳單那一種');
-  assert.match(body, /「手動更新至…」＝最後一次是你在帳戶表單自己填餘額（新建帳戶也算），日期是填的那一天；只改名字不算/u, '要講手動那一種與它的界線');
+  assert.match(body, /「由『對帳單』更新（日期）」＝最後一次是匯入銀行對帳單，括號裡是那份帳單算到的那一天/u, '要講對帳單那一種與日期是哪一天');
+  assert.match(body, /「由『手動』更新（日期）」＝最後一次是你在帳戶表單自己填餘額（新建帳戶也算），括號裡是填的那一天；只改名字不算/u, '要講手動那一種與它的界線');
   assert.match(body, /只有帳單的日期比這行的日期新<\/strong>，才會用帳單的數字蓋掉/u, '要講之後匯入對帳單時誰算數（William 選 a）');
   assert.doesNotMatch(body, /這個日期不會跟著動|只有匯入對帳單會寫它/u, '舊的說法（手動改餘額不動日期）已不成立');
   assert.match(body, /現值參考日/u, '要交代「沒有日期」的另一個成因：帳單上讀不到現值參考日');
 });
 
-// ── IB 同步的現金帳戶（2026-08-14 預審抓到的阻擋級）─────────────────────────
-// `lib/services/ib-sync.js` 只寫 balance、不寫 balanceAsOf ⇒ **沒有 IB 分支的話**這些列
-// 會被打成「未由對帳單更新過」——那句對它們是錯的（它們根本不靠對帳單），而「去匯一份對帳單」
-// 這條路對 IBKR 永遠走不通。這一族考題釘住「它們要走另一條文案」。
+// ── IB 同步的現金帳戶 ─────────────────────────
+// 日期與來源讀帳戶自己的 `balanceAsOf`／`balanceSource`（`lib/services/ib-sync.js` 只在報表決定了餘額時寫）；
+// 不讀 `settings.ib.lastSync`——它在現金報表缺的時候也前進。哪幾條同步路會寫、哪幾條不寫由 test/ib-cash-freshness.test.js 守；
+// 這一族守的是畫面：有 IB 日期才講 IB 同步、手動改過講手動、其餘只講身分，而且不可以講成對帳單。
 const IB_ACCOUNT = Object.freeze({ ...ACCOUNT, name: 'IBKR 美元現金', currency: 'USD', ibCashCur: 'USD' });
 
-test('IB 現金帳戶：講「上次 IB 同步 <日期>」，不可以說成「未由對帳單更新過」', () => {
-  const html = renderRow(IB_ACCOUNT, '2026-08-14T03:21:00.000Z');
+test('IB 現金帳戶：同步寫過日期就講「由「IB同步」更新（<日期>）」，不可以說成對帳單', () => {
+  const html = renderRow({ ...IB_ACCOUNT, balanceAsOf: '2026-12-16', balanceSource: 'ib' });
   const cell = balanceCell(html);
-  assert.equal(balanceCellText(html), 'USD 12,345上次 IB 同步 2026-08-14',
-    '★整格可見文字（r9：他的刀就是把「—這筆餘額由 IB 同步」接在 </small> 後面）');
-  assert.equal(asOfSmallText(html), '上次 IB 同步 2026-08-14',
-    '★**整串逐字**：不可以只是「包含」這句——在後面接一句「這筆餘額由 IB 同步」就又把來源講死了，'
-    + '而 lastSync 是每次同步無條件寫的、現金報表缺失時餘額刻意沿用舊值');
-  assert.doesNotMatch(cell, /未由對帳單更新過/u,
-    '★這句對 IB 帳戶是錯的：它們根本不靠對帳單，IBKR 也不出這種對帳單'
-    + '（⚠️ 不可以寫成「它每次同步都在更新」——缺 Cash Report 時餘額刻意不動，見 ib-cash-freshness）');
-  assert.doesNotMatch(cell, /對帳單更新至/u, '也不可以講成對帳單更新的');
+  assert.equal(balanceCellText(html), 'USD 12,345由「IB同步」更新（2026-12-16）',
+    '★整格可見文字（r9：把一句話接在 </small> 後面，small 守衛看不到）');
+  assert.equal(asOfSmallText(html), '由「IB同步」更新（2026-12-16）', '★整串逐字');
+  assert.doesNotMatch(cell, /對帳單/u, '★IB 帳戶不靠對帳單，IBKR 也不出這種對帳單');
+  assert.deepEqual(balanceAsOfNote({ ...IB_ACCOUNT, balanceAsOf: '2026-12-16', balanceSource: 'ib' }),
+    { has: true, date: '2026-12-16', source: 'ib', text: '由「IB同步」更新（2026-12-16）' });
 });
 
-test('IB 現金帳戶：沒有同步時間時只講身分，不可以宣稱這個數字是同步來的', () => {
-  // ⚠️ r3 阻擋：舊文案「由 IB 同步更新（不是對帳單）」在**預設狀態下就是假的**——
-  //    `data/seed.json` 是 `ib.lastSync: null` 配兩個 IB 現金帳戶＝**還沒同步過**，
-  //    而餘額也可能是使用者自己填的。更糟的是我原本的考題把那句錯話釘住了。
-  for (const noSync of [undefined, null, '', 'not-a-date', 12345]) {
-    const html = renderRow(IB_ACCOUNT, /** @type {any} */ (noSync));
-    assert.equal(balanceCellText(html), 'USD 12,345IB 現金帳戶（尚無同步時間）',
-      `★${JSON.stringify(noSync)}：整格可見文字（r9）`);
-    assert.equal(asOfSmallText(html), 'IB 現金帳戶（尚無同步時間）',
-      `★${JSON.stringify(noSync)}：**整串逐字**＝只講身分＋時間未知。多接任何一句`
-      + '（例如「這筆餘額由 IB 同步」）都是把來源講死——可能從沒同步過、也可能是使用者自己填的');
+test('IB 現金帳戶：沒有 IB 寫的日期就只講身分，不編日期、不講成同步來的', () => {
+  // 來源不對（沒有／對帳單）、日期沒有或是假的：一律退回身分。這個欄位寫入以前同步的帳戶、從沒同步過的、
+  // `data/seed.json` 的預設都是這個樣子——餘額可能是使用者自己填的，時間不知道就說不知道。
+  const cases = [{}, { balanceAsOf: '2026-12-16' }, { balanceAsOf: '2026-12-16', balanceSource: 'statement' },
+    { balanceSource: 'ib' }, { balanceAsOf: '', balanceSource: 'ib' }, { balanceAsOf: '2026-02-30', balanceSource: 'ib' },
+    { balanceAsOf: '2026-13-01', balanceSource: 'ib' }, { balanceAsOf: 20261216, balanceSource: 'ib' }];
+  for (const extra of cases) {
+    const html = renderRow({ ...IB_ACCOUNT, ...extra });
+    assert.equal(balanceCellText(html), 'USD 12,345IB 現金帳戶（尚無更新日期）', `★${JSON.stringify(extra)}：整格可見文字（r9）`);
+    assert.equal(asOfSmallText(html), 'IB 現金帳戶（尚無更新日期）',
+      `★${JSON.stringify(extra)}：**整串逐字**＝只講身分。多接任何一句都是把來源或時間講死`);
   }
+  assert.match(balanceCell(renderRow({ ...IB_ACCOUNT })), /bank-balance-asof-none/u, '「沒有日期」要掛沒有日期的樣式');
 });
 
-test('IB 的時間戳不可以外溢到一般銀行帳戶', () => {
-  const cell = balanceCell(renderRow({ ...ACCOUNT }, '2026-08-14T03:21:00.000Z'));
+test('IB 的來源標記不可以外溢到一般銀行帳戶', () => {
+  const cell = balanceCell(renderRow({ ...ACCOUNT, balanceAsOf: '2026-12-16', balanceSource: 'ib' }));
   assert.match(cell, /未由對帳單更新過/u,
-    '★一般帳戶沒有 ibCashCur，就不能借 IB 的同步時間冒充自己的更新日');
-  assert.doesNotMatch(cell, /IB 同步/u);
+    '★是不是 IB 現金帳戶只看 ibCashCur；一般帳戶標著 ib 也不可以講成 IB 同步或對帳單');
+  assert.doesNotMatch(cell, /IB ?同步|由「對帳單」/u);
 });
 
-test('說明窗要交代 IB 那一種，否則使用者只會看到一句沒解釋的新文案', () => {
+test('說明窗要交代 IB 那一種：日期是同步真的拿到數字那天，沒拿到就停住', () => {
   const body = namedFunction(read('public/modules/assets.js'), 'openBalanceAsOfInfo');
-  assert.match(body, /上次 IB 同步/u, '說明窗要提到這種列長什麼樣');
-  assert.match(body, /不是這一筆餘額的時間/u,
-    '★說明窗必須點破「整次同步的時間 ≠ 這筆餘額的時間」——不寫的話這個日期一樣會被讀成保證');
-  assert.doesNotMatch(body, /上界|不會比它更新/u,
-    '★「上界」是被 r2 推翻的假宣稱：帳戶表單可以手動改餘額，改完數字反而**比那個日期新**');
-  assert.match(body, /比這個日期新/u, '★要講出「手動改過餘額會比它新」這個反方向');
-  assert.match(body, /不保證這個數字的新舊/u, '★要明說它只講同步時間、不保證餘額新舊');
+  assert.match(body, /由『IB同步』更新（日期）/u, '說明窗要提到這種列長什麼樣');
+  assert.match(body, /IB 同步真的拿到這個帳戶現金數字的那一天/u, '★要講日期是哪一天');
+  assert.match(body, /日期也停在上次真的更新的那天<\/strong>，不會因為又同步了一次就往前走/u,
+    '★要講沒拿到現金報表時日期不動（William 2026-12-17 要的）');
+  assert.match(body, /那行會變成「由『手動』更新」/u, '★要講手動改過 IB 帳戶的餘額會改講手動');
+  assert.match(body, /「IB 現金帳戶（尚無更新日期）」/u, '★要講沒有日期的那一種');
+  assert.match(body, /要等哪一次 IB 同步<strong>拿到它的現金數字<\/strong>才會出現日期，沒拿到現金報表的那幾次仍會寫這句/u,
+    '★日期什麼時候出現要講條件：沒拿到現金報表時同步完仍沒有日期（#780 r1#1 實測）');
+  assert.doesNotMatch(body, /跑一次 IB 同步就會有/u, '★無條件的承諾不成立：缺現金報表時跑完仍沒有日期（#780 r1#1）');
   assert.match(body, /IB 那幾個則是再跑一次 IB 同步/u,
-    '★結尾的「怎麼更新」要分流——一概叫使用者去匯對帳單，跟上面那段「IB 沒有對帳單可匯」自相矛盾');
+    '★結尾的「怎麼更新」要分流——一概叫使用者去匯對帳單，跟「IB 沒有對帳單可匯」自相矛盾');
   assert.doesNotMatch(body, /每次 IB 同步就會更新/u,
-    '★這句話不成立：同步沒拿到現金報表時餘額刻意不動，時間卻照樣前進');
-  assert.match(body, /不需要、也沒有對帳單可以匯|沒有對帳單/u,
+    '★這句話不成立：同步沒拿到現金報表時餘額與日期都不動');
+  assert.doesNotMatch(body, /上次『IB同步』|整次 IB 同步的時間/u, '舊的說法（日期是上次同步時間）已不成立');
+  assert.match(body, /沒有對帳單可以匯/u,
     '★要講明「這種帳戶沒有對帳單可匯」——不然使用者會照另一段去找一條不存在的路');
-});
-
-test('接線｜頁面要真的把 IB 同步時間傳給每一列（漏傳＝IB 列永遠沒有日期）', () => {
-  // ⚠️ 這一題是**接線形狀**，不是行為：上面那些題直接呼叫 bankAccRow、自己餵 ibLastSync，
-  //    所以看不到「渲染那一端有沒有傳」。漏傳的話 IB 列會退成「IB 現金帳戶（尚無同步時間）」
-  //    ——文案仍然誠實，但使用者失去他要的那個判斷依據（多久沒同步了）。
-  //    這種掃描守得住「參數被拿掉」，守不住等價改寫；能做到行為級要先把整頁渲染拉進可測範圍（待辦）。
-  const source = read('public/modules/assets.js');
-  assert.match(source, /bankAccRow\(a, db\.settings\?\.ib\?\.lastSync\)/u,
-    '★渲染時要把 settings.ib.lastSync 傳進每一列');
-  assert.match(source, /function bankAccRow\(x, ibLastSync\)/u,
-    '★bankAccRow 要收得下第二個參數（簽章被改回去＝上面那行等於白傳）');
-});
-
-test('IB 日期用**當地**日曆日，不是 UTC 日（#454 r1 阻擋②）', () => {
-  // ⚠️ **這題必須真的換時區跑**（r2 阻擋②）：第一版用跟實作同一組 local getter 算期望值，
-  //    那是恆真式；而正式 CI（GitHub Actions）跑在 UTC，兩邊剛好一致 ⇒ 就算實作切回 UTC 也全綠。
-  //    所以改成開子行程、把 TZ 釘死，斷言**兩個時區給出不同的日**——切 UTC 的實作做不到這件事。
-  const iso = '2026-08-13T17:30:00.000Z';          // 台北是 08-14 凌晨 01:30，UTC 還是 08-13
-  assert.equal(noteTextUnderTz('Asia/Taipei', iso), '上次 IB 同步 2026-08-14',
-    '★台北時區要顯示 08-14（切 UTC 的話會少一天）');
-  assert.equal(noteTextUnderTz('UTC', iso), '上次 IB 同步 2026-08-13',
-    '★UTC 時區顯示 08-13——兩個時區給出不同的日，才證明它真的看當地時間');
-});
-
-test('IB 的假瞬間不編出日期（2026-02-30T… 會被 new Date 悄悄滾成 3/2）', () => {
-  for (const bad of ['2026-02-30T10:00:00.000Z', '2026-13-01T10:00:00.000Z', '2026-08-14', 'x', '']) {
-    assert.equal(balanceCellText(renderRow(IB_ACCOUNT, bad)), 'USD 12,345IB 現金帳戶（尚無同步時間）',
-      `★${JSON.stringify(bad)}：整格可見文字（r9）`);
-    assert.equal(asOfSmallText(renderRow(IB_ACCOUNT, bad)), 'IB 現金帳戶（尚無同步時間）',
-      `★${JSON.stringify(bad)} 要整串退回「只講身分」——new Date 對不存在的日子不會回 NaN、會滾到下個月，`
-      + '印出來就是一個假日期');
-  }
 });
 
 test('畫面文字不可以住在 CSS：content 只准裝飾符號字串／attr／none／normal（r10–r12）', () => {

@@ -244,7 +244,7 @@ export async function renderBankAccounts() {
         </div>
         ${accounts.length ? `<div class="tbl-wrap bank-account-table-wrap">
           <table class="bank-acc-tbl bank-account-table"><thead><tr><th>銀行帳戶</th><th>帳戶末四碼</th><th>幣別</th><th class="num">餘額</th><th aria-label="動作"></th></tr></thead>
-          <tbody>${accounts.map(a => bankAccRow(a, db.settings?.ib?.lastSync)).join('')}</tbody></table>
+          <tbody>${accounts.map(a => bankAccRow(a)).join('')}</tbody></table>
         </div>` : `<div class="bank-account-empty">
           <span class="bank-empty-icon">${icon('bank', 28)}</span>
           <div><strong>尚無銀行帳戶</strong><p>先新增一個銀行帳戶，或由銀行收支匯入對帳單建立。</p></div>
@@ -277,21 +277,21 @@ export async function renderBankAccounts() {
 function openBalanceAsOfInfo() {
   openInfo('餘額下面的日期是什麼？', `
     <p>那行小字是：<strong>這個帳戶的餘額最後一次是哪一天、從哪裡更新的</strong>。</p>
-    <p>「對帳單更新至…」＝最後一次是匯入銀行對帳單，日期是那份帳單算到的那一天。「手動更新至…」＝最後一次是你在帳戶表單自己填餘額（新建帳戶也算），日期是填的那一天；只改名字不算。</p>
+    <p>「由『對帳單』更新（日期）」＝最後一次是匯入銀行對帳單，括號裡是那份帳單算到的那一天。「由『手動』更新（日期）」＝最後一次是你在帳戶表單自己填餘額（新建帳戶也算），括號裡是填的那一天；只改名字不算。</p>
     <p>它<strong>不是</strong>「餘額今天一定是對的」：那天之後錢照樣會進出。</p>
     <p>之後匯入對帳單時，<strong>只有帳單的日期比這行的日期新</strong>，才會用帳單的數字蓋掉；同一天或比較舊的帳單不會動它，所以你手動填的數字不會被舊帳單蓋回去。</p>
     <p>寫著「未由對帳單更新過」的帳戶，代表 app 不知道這個餘額是哪一天的：可能是很早以前手動建立、之後沒再改過餘額的，也可能是那份帳單上讀不到「現值參考日」（讀不到時 app 寧可不更新餘額，也不拿不知新舊的數字去蓋掉你的）。</p>
-    <p>寫著「上次 IB 同步…」的是<strong>券商同步來的現金帳戶</strong>（IBKR 不出這種對帳單，所以它們沒有對帳單可以匯）。</p>
-    <p>那個日期是<strong>整次 IB 同步的時間，不是這一筆餘額的時間</strong>，兩個方向都可能對不上：如果那次同步沒拿到現金報表（IBKR 沒給、或幣別不支援），app 會<strong>保留原本的餘額不動</strong>、同步時間卻照樣往前走；反過來，你自己手動改過餘額的話，畫面上的數字會<strong>比這個日期新</strong>，而這裡看不出來。<strong>它只告訴你「上次連線是什麼時候」，不保證這個數字的新舊。</strong></p>
+    <p>寫著「由『IB同步』更新（日期）」的是<strong>券商同步來的現金帳戶</strong>（IBKR 不出這種對帳單，所以它們沒有對帳單可以匯）。括號裡是<strong>IB 同步真的拿到這個帳戶現金數字的那一天</strong>。</p>
+    <p>如果那次同步沒拿到現金報表（IBKR 沒給、或幣別不支援），app 會保留原本的餘額，<strong>日期也停在上次真的更新的那天</strong>，不會因為又同步了一次就往前走。你自己在帳戶表單改過它的餘額，那行會變成「由『手動』更新」，等下次同步真的拿到數字再換回來。寫著「IB 現金帳戶（尚無更新日期）」的，代表 app 還沒記到它哪天由同步更新過；要等哪一次 IB 同步<strong>拿到它的現金數字</strong>才會出現日期，沒拿到現金報表的那幾次仍會寫這句。</p>
     <p>怎麼用它判斷：<strong>日期離今天越遠，這個餘額越可能已經跟實際數字對不上。</strong>對帳單類的帳戶，想更新就到「銀行收支」頁匯入一份最新的對帳單，或在帳戶表單直接改餘額；<strong>IB 那幾個則是再跑一次 IB 同步</strong>（叫它們去匯對帳單是白跑一趟）。</p>
   `, { size: 'md' });
 }
 
-function bankAccRow(x, ibLastSync) {
+function bankAccRow(x) {
   const cur = x.currency || 'TWD';
   const neg = Number(x.balance) < 0;
   const suffix = x.accountNoLast4 ? `•••• ${esc(x.accountNoLast4)}` : '<span class="bank-account-unset">尚未設定</span>';
-  const asOf = balanceAsOfNote(x, ibLastSync);
+  const asOf = balanceAsOfNote(x);
   return `<tr>
     <td class="bank-account-name-cell"><div class="bank-account-name"><span class="bank-account-mark">${icon('bank', 17)}</span><span><strong>${esc(x.name)}</strong>${x.class && x.class !== '現金' ? `<small>${esc(x.class)}</small>` : ''}</span></div></td>
     <td data-label="帳戶末四碼"><span class="bank-account-suffix">${suffix}</span></td>
