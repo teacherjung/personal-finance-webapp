@@ -248,6 +248,12 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-121｜`lib/schema.js` 帳戶欄位的尾註把餘額來源只列 statement／manual，同一行的枚舉已經有 ib**。位置：lib/schema.js 的 `FIELD_SCHEMA.accounts`（`balanceSource` 那一行的尾註）。維護的人讀註解會漏掉 IB 同步寫的來源；驗證、同步與畫面都照枚舉走，結果沒錯。值得做：下次動這個欄位的驗證或說明時，把尾註改成跟枚舉一致或拿掉重述。來源：[#780 r2 複審第 1 條](https://github.com/teacherjung/personal-finance-webapp/pull/780#issuecomment-7782592355)。
 
+## 12/17 #781 裁示新增（2）
+
+- **FIN-123｜讀繳款截止日的白名單有幾種寫明不保證的情況**。位置：lib/statement.js 的 `extractDueDate`（判準註解）、docs/contracts/income-expense.md 的繳款截止日那段。①期別字寫在別行、整段都是下一期的資訊，而全文讀不到這一期的完整結帳日：會被當成這一期；②「本期／本次」更前面的字不看；③日期後面不在括號裡的字不看；④超過 20 字或巢狀的括號不成一處，等於沒看到；⑤沒校準過的版面一律讀不到（截止日前面同一行有別的欄位、結帳日欄前面有別的字）。值得做：真實帳單的匯入紀錄「繳款截止日」顯示「—」時，帶那一行的長相回來補白名單；①真的發生時，下一步收緊是「讀不到完整結帳日就不收」（會改掉幾十條既有期待值，少讀多少沒量過）。來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7793888714)。
+
+- **FIN-124｜帳單期別把「下期帳單結帳日：115/11/04」「下期 結帳日：…」當成這一期的結帳日**。位置：lib/statement.js 的 `CLOSING_DATE_RES`（`extractStatementMonth` ①與截止日的結帳日天數檢查共用）。後果是帳單年月標成下一期；對截止日是安全方向（天數檢查會讓截止日讀不到，不會讀錯）。「下次結帳日」已經擋。值得做：真的有帳單表頭印「下期…結帳日」、帳單年月被標錯時。來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7793888714)答覆第五節第 1 點（主幹原有，不是本支造成）。
+
 ## 停線、封存或其他擁有線（19）
 
 - **FIN-034｜店名規則預覽與保存保護**。位置：原 #747 分支、程式、測試與既有證據；主幹對應入口＝public/modules/settings-store-rules.js 保存回呼（GS-F04 原落點）。繼續封存、不補驗、不重開、不另 PR 繞過正式阻擋。全部成果保留；只有本人新的明確指示才能重議，且仍須原生核收及正式放行。 來源：[#747 結案][close747]。

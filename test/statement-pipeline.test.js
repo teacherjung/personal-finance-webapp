@@ -139,6 +139,38 @@ test('繳款截止日｜PDF 同一列分格：「下期」跟標籤分在兩格�
   assert.equal(empty.statementDueDate, '', '截止日空著時不借旁邊格的日期');
 });
 
+test('繳款截止日｜Codex r2 兩種寫法（括號裡的「下期」、「下期（11月）」開頭）：PDF 與試算表都讀不到，時間軸寫「金額看帳單」；同一個日期寫成一般標籤照掛', async () => {
+  // 結帳日 115/10/25 → 截止日 115/11/20 只隔 26 天，結帳日天數檢查放行：這一題擋下來的只能是前文與括號的判準
+  const head = (/** @type {string} */ label) => [['帳單結帳日：115/10/25'], [label], ['本期應繳總金額：320']];
+  const pdf = (/** @type {string} */ label) => Buffer.from(cjkPdf([['台新國際商業銀行 信用卡消費明細'], ...head(label),
+    ['115/10/05', '115/10/07', '星巴克南港店', '320']], { fontSize: 8, colGap: 24 })).toString('base64');
+  const xlsx = (/** @type {string} */ label) => {
+    const aoa = [['台新銀行 2026/10 信用卡明細'], ...head(label), ['卡號末四碼 1234'], ['消費日', '入帳日', '說明', '', '金額', '', '', '外幣'],
+      ['2026/10/05', '2026/10/07', '星巴克', '', '320', '', '', '']];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Sheet1');
+    return Buffer.from(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }))).toString('base64');
+  };
+  const run = async (/** @type {string} */ b64) => {
+    store.save({ ...store.emptyDb(),
+      cards: [{ id: 'card1', name: '台新Richart卡', type: 'credit', issuer: '台新銀行', lastFour: '1234', dueDay: 20 }] });
+    const pre = await previewForCard('card1', b64);
+    await importRows('card1', pre.transactions, pre.statementMonth || '', pre.statementDue ?? null, { statementDueDate: pre.statementDueDate });
+    const card = computeUpcomingPayments(store.load(), new Date(2026, 10, 10)).items.find(i => i.kind === 'card');
+    return { dueDate: pre.statementDueDate, due: pre.statementDue, date: card?.date, amount: card?.amount };
+  };
+  for (const [name, build] of /** @type {const} */ ([['PDF', pdf], ['試算表', xlsx]])) {
+    const control = await run(build('繳款截止日：115/11/20'));
+    assert.deepEqual(control, { dueDate: '2026-11-20', due: 320, date: '2026-11-20', amount: 320 }, `${name}｜對照：一般標籤讀得到、時間軸掛上 320`);
+    for (const label of ['繳款截止日（下期）115/11/20', '下期（11月）繳款截止日：115/11/20']) {
+      const r = await run(build(label));
+      assert.equal(r.dueDate, '', `${name}｜${label}：預覽交空字串`);
+      assert.equal(r.date, '2026-11-20', `${name}｜${label}：卡片照樣排在 11/20`);
+      assert.equal(r.amount, null, `${name}｜${label}：金額看帳單`);
+    }
+  }
+});
+
 test('繳款截止日｜同一張卡先匯原版、再匯退款後的更正版（應繳變負數）：時間軸不可只剩舊的正數', async () => {
   const xlsx = (/** @type {string} */ due, /** @type {string[][]} */ rows) => {
     const aoa = [['台新銀行 2026/12 信用卡明細'], ['帳單結帳日：115/12/04', '', '繳款截止日：115/12/20'], ['本期應繳總金額', '', due],

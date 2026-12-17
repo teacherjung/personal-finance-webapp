@@ -3,6 +3,8 @@
 // 所以讀錯比讀不到糟：讀不到只是退回「金額看帳單」，讀錯會把錯的金額掛上去。
 // 整條管線（解析 → 預覽 → 匯入 → 批次列表）在 test/statement-pipeline.test.js；
 // AI 路與規則卡路在 test/ai-card-pipeline.test.js；時間軸怎麼用它在 test/upcoming-payments.test.js。
+// 判準照 Fable 裁示（#781 r2 之後換成白名單）：https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7793888714
+// 夾具裡的結帳日、截止日都是合成的；隔幾天（15、16 天）不是哪家銀行的實際天數。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { extractDueDate } from '../lib/statement.js';
@@ -29,7 +31,7 @@ test('截止日｜上期／前期／下期、上次／下次的截止日不收',
   assert.equal(extractDueDate('上期繳款截止日：115/01/20 本期繳款截止日：115/02/20'), '2026-02-20', '上期那個不算，本期那個照收');
 });
 
-test('截止日｜期別字跟標籤之間隔著空白、全形空白、PDF 分格或短字也認得；最近的期別字是「本期」才收', () => {
+test('截止日｜期別字跟標籤之間隔著空白、全形空白、PDF 分格或短字也認得；前面緊接「本期」才收', () => {
   for (const p of ['上期', '前期', '下期', '上次', '前次', '下次']) {
     assert.equal(extractDueDate(`${p} 繳款截止日：115/11/20`), null, `${p}＋半形空白`);
     assert.equal(extractDueDate(`${p}\u3000繳款截止日：115/11/20`), null, `${p}＋全形空白`);
@@ -37,8 +39,10 @@ test('截止日｜期別字跟標籤之間隔著空白、全形空白、PDF 分�
     assert.equal(extractDueDate(`${p}${' '.repeat(12)}繳款截止日：115/11/20`), null, `${p}＋對齊欄位用的一長串空白`);
     assert.equal(extractDueDate(`${[...p].join(' ')} 繳款截止日：115/11/20`), null, `${p}兩個字被拆開（PDF 逐字取字）`);
   }
-  assert.equal(extractDueDate('上期帳單 本期繳款截止日：115/02/20'), '2026-02-20', '最近的是「本期」');
-  assert.equal(extractDueDate('上期應繳 1,200 繳款截止日：115/02/20'), '2026-02-20', '「上期」屬於前一個欄位（中間隔著它的數字）');
+  assert.equal(extractDueDate('上期帳單 本期繳款截止日：115/02/20'), '2026-02-20', '前面緊接「本期」，更前面不看');
+  // 前面緊接的是前一個欄位的數字：跟「下期（11月）繳款截止日」同一個結構，只能一起收或一起不收（裁示選不收）
+  assert.equal(extractDueDate('上期應繳 1,200 繳款截止日：115/02/20'), null, '前面是別的欄位＝認不出，不能定日期');
+  assert.equal(extractDueDate('上期應繳 1,200 本期繳款截止日：115/02/20'), '2026-02-20', '對照：同一行加上「本期」就收');
 });
 
 test('截止日｜標籤跟日期中間只容許空白、冒號和一段括號說明：截止日空著時不借旁邊欄位的日期', () => {
@@ -74,4 +78,78 @@ test('截止日｜沒有任何截止日字樣、空輸入都回 null', () => {
   assert.equal(extractDueDate('帳單結帳日：115/01/04 本期應繳總金額 46,299'), null);
   assert.equal(extractDueDate(''), null);
   assert.equal(extractDueDate(/** @type {any} */ (undefined)), null);
+});
+
+test('截止日｜前文只認三種：行首、緊接「本期／本次」、整段恰好是結帳日欄；其他寫法一律認不出（單獨出現＝null）', () => {
+  // r2 兩例＋各種沒列在程式裡的字：證明是白名單（不是「看到某些字才擋」）
+  const others = [
+    '下期（11月）', '下期 2026/11', '下期（11）', '下期：結帳日 115/11/04', '下期帳單結帳日：115/11/04',
+    '次期', '下一期', '下月', '上月', 'Next', '信用卡', '您的', '甲乙丙', 'ABC 123', '蘋果', 'Zebra', '★', '預計下次結帳日',
+    '本期應繳總金額 46,299', '上期應繳 1,200'
+  ];
+  for (const p of others) {
+    assert.equal(extractDueDate(`${p} 繳款截止日：115/11/20`), null, p);
+    assert.equal(extractDueDate(`${p}繳款截止日：115/11/20`), null, `${p}（沒有空白）`);
+  }
+  assert.equal(extractDueDate('帳單結帳日：115/10/04\n下期（11月）繳款截止日：115/11/20'), null, 'Codex r2 重現二');
+  // 能定的三種，隔著各種空白
+  assert.equal(extractDueDate('繳款截止日：115/10/20'), '2026-10-20', '行首');
+  assert.equal(extractDueDate('   繳款截止日：115/10/20'), '2026-10-20', '行首前面只有空白');
+  assert.equal(extractDueDate('\u3000繳款截止日：115/10/20'), '2026-10-20', '行首前面只有全形空白');
+  assert.equal(extractDueDate('本期繳款截止日：115/10/20'), '2026-10-20');
+  assert.equal(extractDueDate('本 期 繳款截止日：115/10/20'), '2026-10-20', '「本期」被拆開');
+  assert.equal(extractDueDate(`本期${' '.repeat(12)}繳款截止日：115/10/20`), '2026-10-20', '一長串對齊空白');
+  assert.equal(extractDueDate('本次\u3000繳款截止日：115/10/20'), '2026-10-20', '「本次」＋全形空白');
+  assert.equal(extractDueDate('帳單結帳日：115/10/04 繳款截止日：115/10/20'), '2026-10-20', '帳單結帳日欄');
+  assert.equal(extractDueDate('帳單結帳日：115/10/04    繳款截止日：115/10/20'), '2026-10-20', '結帳日欄＋PDF 分格');
+  assert.equal(extractDueDate('結帳日期：2026/10/04 繳款截止日：2026/10/20'), '2026-10-20', '結帳日期欄');
+  assert.equal(extractDueDate('本期結帳日 115/10/04，繳款截止日 115/10/20'), '2026-10-20', '本期結帳日欄＋逗號');
+  assert.equal(extractDueDate('帳單結帳日：115年10月04日　繳款截止日：115年10月20日'), '2026-10-20', '年月日寫法');
+});
+
+test('截止日｜結帳日欄要整段恰好就是它：欄前、欄後多了別的字或另一個欄位都認不出', () => {
+  assert.equal(extractDueDate('下期帳單結帳日：115/11/04 繳款截止日：115/11/20'), null, '欄名前面多了「下期」');
+  assert.equal(extractDueDate('帳單結帳日：115/10/04 請注意 繳款截止日：115/10/20'), null, '結帳日欄後面夾了別的字');
+  assert.equal(extractDueDate('卡號末四碼 1234 帳單結帳日：115/10/04 繳款截止日：115/10/20'), null, '前面還有另一個欄位');
+  assert.equal(extractDueDate('台新 帳單結帳日：115/10/04 繳款截止日：115/10/20'), null, '結帳日欄前面有銀行名（代價：沒校準過的版面讀不到）');
+});
+
+test('截止日｜認不出的那一處不能定日期：日期跟定出來的相同照收、不同整份 null', () => {
+  assert.equal(extractDueDate('（繳款聯）繳款截止日 115/01/20'), null, '只有認不出的＝定不出來');
+  assert.equal(extractDueDate('繳款截止日：115/01/20\n（繳款聯）繳款截止日 2026/01/20'), '2026-01-20', '相同日期');
+  assert.equal(extractDueDate('繳款截止日：115/01/20\n（繳款聯）繳款截止日 115/01/21'), null, '不同日期');
+  assert.equal(extractDueDate('繳款截止日：115/01/20\n信用卡 繳款截止日：115/02/20'), null, '認不出的日期不同');
+  assert.equal(extractDueDate('下期繳款截止日：115/02/20\n繳款截止日：115/01/20'), '2026-01-20', '別期那一處跳過，不否決');
+});
+
+test('截止日｜括號只認假日順延（兩個位置）與星期（只在日期後面）；其他內容＝認不出', () => {
+  assert.equal(extractDueDate('繳款截止日（如遇假日順延）115/10/20'), '2026-10-20');
+  assert.equal(extractDueDate('繳款截止日(遇例假日順延) 115/10/20'), '2026-10-20');
+  assert.equal(extractDueDate('繳款截止日：115/10/20（星期二）'), '2026-10-20');
+  assert.equal(extractDueDate('繳款截止日：115/10/20 (週二)'), '2026-10-20');
+  assert.equal(extractDueDate('繳款截止日：115年10月20日（二）'), '2026-10-20', '只寫一個字的星期');
+  assert.equal(extractDueDate('繳款截止日：115/10/20（遇假日順延）'), '2026-10-20');
+  assert.equal(extractDueDate('帳單結帳日：115/10/04\n繳款截止日（下期）115/11/20'), null, 'Codex r2 重現一');
+  for (const c of ['（下期）', '(次期)', '（下期，遇假日順延）', '（11月）', '（請見繳款聯）', '（星期二）', '()']) {
+    assert.equal(extractDueDate(`繳款截止日${c}115/10/20`), null, `標籤與日期之間：${c}`);
+  }
+  for (const c of ['（下期）', '(次期)', '（11月帳單）', '（蘋果）']) {
+    assert.equal(extractDueDate(`繳款截止日：115/10/20${c}`), null, `日期後面：${c}`);
+    assert.equal(extractDueDate(`繳款截止日：115/10/20\n繳款截止日：115/10/20${c}`), '2026-10-20', `日期後面：${c}＋另一處能定的同日期＝不影響`);
+  }
+});
+
+test('截止日｜讀得到結帳日時，截止日要在結帳日之後 1 到 35 天（含兩端）；35 是推論，夾具日期是合成的', () => {
+  const at = (/** @type {string} */ due) => extractDueDate(`帳單結帳日：115/10/04\n繳款截止日：${due}`);
+  assert.equal(at('115/10/03'), null, '比結帳日早');
+  assert.equal(at('115/10/04'), null, '同一天（0 天）');
+  assert.equal(at('115/10/05'), '2026-10-05', '1 天');
+  assert.equal(at('115/11/08'), '2026-11-08', '35 天');
+  assert.equal(at('115/11/09'), null, '36 天');
+  assert.equal(extractDueDate('帳單結帳日：115/10/04\n繳款截止日：115/11/20'), null, '沒寫期別字的下一期日期，天數擋下');
+  assert.equal(extractDueDate('帳單結帳日：115/10/04\n下期\n繳款截止日：115/11/20'), null, '期別字在別行，天數擋下');
+  assert.equal(extractDueDate('結帳日 2026/10/04\n繳款截止日：2026/11/20'), null, '裸「結帳日」也讀得到');
+  assert.equal(extractDueDate('繳款截止日：115/11/20'), '2026-11-20', '讀不到結帳日＝不做這道');
+  assert.equal(extractDueDate('帳單結帳日：115/02/30\n繳款截止日：115/04/20'), '2026-04-20', '結帳日不是真的日子＝不做這道');
+  assert.equal(extractDueDate('下次結帳日：115/11/04\n繳款截止日：115/10/20'), '2026-10-20', '「下次結帳日」不算這一期的結帳日（同 extractStatementMonth）');
 });
