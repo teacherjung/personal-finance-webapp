@@ -56,6 +56,8 @@ const submit = async () => { el('#modalForm').dispatchEvent(new globalThis.Event
 test('總覽：融資槓桿格用槓桿那一則提醒與斷頭距離；跳檔說明用換過去的那一檔與那個市場', async () => {
   await boot();
   assert.match(text('#view'), /1\.89x/);
+  const tile = () => [...document.querySelectorAll('#view .kpi-v')].find(v => /1\.89x/.test(String(v.textContent)));
+  assert.ok(tile()?.classList.contains('warn'), '槓桿提醒是警告等級時要變色');
   assert.match(text('#view'), /斷頭距離只剩約 37%/);
   assert.doesNotMatch(text('#view'), /超過上限，停借新錢/, '沒有超過上限，而且別則提醒的字不可以算進來');
   el('.dins-info[data-tier="0"]').click();
@@ -68,6 +70,19 @@ test('總覽：融資槓桿格用槓桿那一則提醒與斷頭距離；跳檔�
   assert.match(text('#modal-root'), /加碼區——可依紀律把衛星部位往這裡傾斜/);
   el('#modal-root [data-close]').click();
   await settle();
+});
+
+test('總覽：槓桿提醒只是一般提示時，融資槓桿格不因為別則提醒的名字變色', async () => {
+  await boot();
+  const lev = SUMMARY.reminders[1];
+  lev.level = 'info';
+  try {
+    await app.router();
+    await settle();
+    const tile = [...document.querySelectorAll('#view .kpi-v')].find(v => /1\.89x/.test(String(v.textContent)));
+    assert.ok(tile && !tile.classList.contains('warn'));
+    assert.match(text('#view'), /斷頭距離約 37%/);
+  } finally { lev.level = 'danger'; }
 });
 
 test('設定頁：AI 卡片開關旁的字講清楚學版面那一次不另外問、雙讀只有銀行對帳單、信用卡帳單一發起跳', async () => {

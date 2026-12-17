@@ -292,17 +292,17 @@ export async function renderSettings(canCommit = () => true) {
 
     <h2 class="section-title">訂閱追蹤</h2>
     <div class="card" style="margin-bottom:18px">
-      <p class="muted" style="font-size:12px">續費日／停用日前 7 天內會在總覽提醒（固定值）。目前沒有其他可調整的設定——想把提醒天數開放成可調整，跟我說一聲。</p>
+      <p class="muted" style="font-size:12px">續費日／停用日前 7 天內會在總覽提醒（固定值）。目前沒有可調整的設定。</p>
     </div>
 
     <h2 class="section-title">卡片追蹤</h2>
     <div class="card" style="margin-bottom:18px">
-      <p class="muted" style="font-size:12px">繳款日前 7 天內會在總覽提醒、3 天內升級為警告（固定值）。目前沒有其他可調整的設定——想調整跟我說一聲。</p>
+      <p class="muted" style="font-size:12px">繳款日前 7 天內會在總覽提醒、3 天內升級為警告（固定值）。目前沒有可調整的設定。</p>
     </div>
 
     <h2 class="section-title">保險追蹤</h2>
     <div class="card" style="margin-bottom:18px">
-      <p class="muted" style="font-size:12px">保費繳費前 30 天內提醒（7 天內升級為警告）、保單保障到期前 90 天提醒（固定值）。目前沒有其他可調整的設定——想調整跟我說一聲。</p>
+      <p class="muted" style="font-size:12px">保費繳費前 30 天內提醒（7 天內升級為警告）、保單保障到期前 90 天提醒（固定值）。目前沒有可調整的設定。</p>
     </div>
 
     <h2 class="section-title">資料與備份</h2>

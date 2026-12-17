@@ -331,7 +331,7 @@ const AI_ADVICE = Object.freeze({
   ai_auth: '這把鑰匙可能被停用或打錯了，請到「設定」頁的「AI 解析鑰匙」卡片換一把。',
   ai_hosted_off: BANK_MANUAL_ADVICE,
   ai_unavailable: '等幾分鐘再上傳一次；如果訊息說的是連不上，請先看看網路有沒有通。',
-  ai_truncated: `想調整上限的話跟我說一聲。${BANK_MANUAL_ADVICE}`,
+  ai_truncated: BANK_MANUAL_ADVICE,
   ai_refusal: `換更強的模型也一樣。${BANK_MANUAL_ADVICE}`,
   ai_disagree: '如果訊息有列欄位，那就是幾份答案對不上的地方（只列欄位、不會回聲你的帳單數字）。',
 });
