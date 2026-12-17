@@ -707,6 +707,7 @@ const MANIFEST = {
       'test/ai-consent.test.js',
       'test/cashflow-reload.test.js',
       'test/daily-values.test.js',
+      'test/form-number-step.test.js',
       'test/goal-tracking-ui.test.js',
       'test/goal-tracking.test.js',
       'test/helpers/local-index-case.js',
