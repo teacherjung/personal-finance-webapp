@@ -6,6 +6,8 @@
 // 本檔用 JSDOM 載入真的 public/app.js，再呼叫 form.requestSubmit()：JSDOM 跟瀏覽器一樣先檢查欄位，
 // 不合格就不發 submit，所以 onSubmit 有沒有收到值就是答案。每題開頭先用一個沒寫 step 的對照欄位，
 // 證明這個環境真的會擋（不然考題永遠綠）。
+// 反方向也要守：只收整數的欄位（卡片的結帳日、繳款日）要自己給 step 1，不可跟著變成小數也收
+// （Codex #782 r1：繳款日 20.5 存得進去，付款時間軸卻認不得、整張卡消失）——「卡片的結帳日與繳款日」那題開的是真的卡片表單。
 // 本檔不守：有給 step 的欄位在原值比 step 更細時的同類問題（portfolio-forms.js 那幾欄，待辦 FIN-122）；
 // 也不驗真瀏覽器跳出來的提示框長相。
 /* global document */
@@ -99,4 +101,38 @@ test('數字欄｜有給 step 的照給的值；不是數字欄的不加 step', 
   assert.equal(stepOf('qty'), 'any', '沒給 step 的數字欄寫 any');
   assert.equal(stepOf('name'), null, '文字欄不加 step');
   /** @type {HTMLElement|null} */ (document.querySelector('#modal-root .x-close'))?.click();
+});
+
+test('數字欄｜卡片的結帳日與繳款日仍只收整數：小數日號送不出去、整數照存（開的是真的卡片表單）', async () => {
+  const a = await bootApp();
+  assertEnvironmentRejectsOffGrid();
+  const card = { id: 'c1', type: 'credit', name: '合成卡', statementDay: 5, dueDay: 20 };
+  /** @type {any[]} */
+  const puts = [];
+  const json = (/** @type {any} */ data) => new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (/** @type {any} */ url, /** @type {any} */ init = {}) => {
+    const u = String(url);
+    if (String(init.method || 'GET').toUpperCase() === 'PUT') { const body = JSON.parse(init.body); puts.push({ url: u, body }); return json({ ...card, ...body }); }
+    if (/\/api\/cards$/.test(u)) return json([card]);
+    return json({});
+  } });
+  globalThis.window.history.replaceState(null, '', '#cards');
+  await a.router();
+  await new Promise(resolve => setTimeout(resolve, 30));
+  const editAndSubmit = async (/** @type {string} */ key, /** @type {string} */ value) => {
+    /** @type {HTMLElement} */ (document.querySelector('[data-edit="c1"]')).click();
+    await Promise.resolve();
+    const input = /** @type {HTMLInputElement} */ (document.querySelector('#f_' + key));
+    assert.ok(input, '找不到卡片表單的欄位 ' + key);
+    input.value = value;
+    /** @type {HTMLFormElement} */ (document.querySelector('#modalForm')).requestSubmit();
+    await new Promise(resolve => setTimeout(resolve, 30));
+    /** @type {HTMLElement|null} */ (document.querySelector('#modal-root .x-close'))?.click();
+  };
+  await editAndSubmit('dueDay', '20.5');
+  await editAndSubmit('statementDay', '5.5');
+  assert.equal(puts.length, 0, '小數的繳款日、結帳日都不可送出去');
+  await editAndSubmit('dueDay', '21');
+  assert.equal(puts.length, 1, '對照：整數照存');
+  assert.equal(puts[0].body.dueDay, 21);
 });

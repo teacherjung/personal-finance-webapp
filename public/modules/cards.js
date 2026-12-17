@@ -372,8 +372,10 @@ function openCardForm(c, { defaultType = 'credit' } = {}) {
       { key: 'issuerOther', label: '其他發卡銀行 / 機構名稱', type: 'text', placeholder: '例：某某銀行、某某會員俱樂部' },
       { key: 'network', label: '卡片類別（信用卡）', type: 'select', options: NETWORKS, default: 'Mastercard' },
       { key: 'lastFour', label: '末四碼', type: 'text', placeholder: '1234' },
-      { key: 'statementDay', label: '結帳日（信用卡，幾號）', type: 'number', placeholder: '5' },
-      { key: 'dueDay', label: '繳款日（信用卡，幾號）', type: 'number', placeholder: '20' },
+      // 日號只收整數：openForm 的數字欄沒給 step 時寫 any（金額要能填小數），這兩欄要自己寫 step 1。
+      // 收了小數的繳款日（20.5）存得進去，付款時間軸卻認不得、整張卡從時間軸消失（Codex #782 r1）。
+      { key: 'statementDay', label: '結帳日（信用卡，幾號）', type: 'number', placeholder: '5', step: '1' },
+      { key: 'dueDay', label: '繳款日（信用卡，幾號）', type: 'number', placeholder: '20', step: '1' },
       { key: 'annualFee', label: '年費（信用卡）', type: 'number' },
       { key: 'pdfPassword', label: '帳單 PDF 密碼（只存這台電腦、永不上傳）', type: 'password', placeholder: c?.pdfPasswordSet ? '已設定，留空＝不變更' : '通常是身分證字號' },
       // 明確清除入口（Codex r10#10）：只在已設定時出現；勾了才真的清空（留空仍是「不變更」，避免誤刪）

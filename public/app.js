@@ -166,7 +166,7 @@ export function modalSizeClass(size = 'sm') {
  * @property {boolean} [full]       佔滿整列
  * @property {boolean} [required]
  * @property {string} [placeholder]
- * @property {string} [step]        number 專用
+ * @property {string} [step]        number 專用；沒給時 openForm 寫 any（小數也收），只收整數的欄位要給 '1'
  * @property {*} [default]
  */
 /**
