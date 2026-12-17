@@ -438,7 +438,11 @@ export function openForm({ title, fields, values = {}, onSubmit, onMount, size =
       // 會預設勾選，編輯單筆就默默整店改分類＋種品牌學習。opt-in 型旗標寧可預設關。
       input = `<select id="${id}" data-modal-initial><option value="true" ${v === true ? 'selected' : ''}>是</option><option value="false" ${v !== true ? 'selected' : ''}>否</option></select>`;
     } else {
-      input = `<input id="${id}" data-modal-initial type="${f.type || 'text'}" value="${esc(v)}" placeholder="${esc(f.placeholder || '')}" ${f.step ? `step="${f.step}"` : ''} />`;
+      // 數字欄沒給 step 時寫 any：瀏覽器把沒寫的 step 當成 1，而且從欄位原本的值起算——原值是 x.37 時
+      // 只收 …、-0.63、0.37、1.37…，把餘額改成 0 會被瀏覽器擋下、表單送不出去（William 12/17 在銀行帳戶頁碰到）。
+      // 有給 step 的欄位照它給的值：那幾欄在原值比 step 更細時一樣會擋，記在待辦 FIN-122。
+      const step = f.step || (f.type === 'number' ? 'any' : '');
+      input = `<input id="${id}" data-modal-initial type="${f.type || 'text'}" value="${esc(v)}" placeholder="${esc(f.placeholder || '')}" ${step ? `step="${step}"` : ''} />`;
     }
     return `<div class="${f.full ? 'full' : ''}"><label>${esc(f.label)}${f.required ? ' *' : ''}</label>${input}</div>`;
   }).join('');
