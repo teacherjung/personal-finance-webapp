@@ -182,7 +182,7 @@ function bankAccountLoadErrorHtml(message) {
       <div class="bank-error-copy">
         <span>載入未完成</span>
         <h2 id="bankAccountErrorTitle">銀行帳戶暫時載入失敗</h2>
-        <p>這次只讀取失敗，沒有修改任何帳戶資料。可以直接重新載入。</p>
+        <p>這次是讀取失敗。若你剛完成新增、修改或刪除，該操作可能已經成功；請先重新載入確認。</p>
       </div>
       <button class="btn-ghost" id="retryBankAccounts">${icon('refresh', 16)}重新載入</button>
       <details><summary>查看錯誤訊息</summary><code>${esc(message || '無法連線')}</code></details>

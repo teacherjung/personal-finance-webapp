@@ -18,10 +18,9 @@ const ISSUER_INFO_HTML = `
   另一件是「程式看不看得懂這家的帳單格式」。目前內建的格式只有<strong>台新</strong>和<strong>台北富邦</strong>兩家：</p>
   <ul>
     <li>帳單<strong>讀得懂、但認不出是哪張卡</strong> → 跳出清單請你選一次。</li>
-    <li>帳單<strong>整個讀不懂</strong>（多半是其他銀行的格式）→ 會停下來告訴你讀不動，<strong>不會</strong>跳出選卡、也不會硬記。
-    這種情況目前沒有別的辦法，只能等我們補上那家的格式。</li>
+    <li>帳單<strong>整個讀不懂</strong>（多半是其他銀行的格式）→ PDF 帳單會改請 AI 讀（要先在「設定」存好 AI 解析鑰匙；帳單上的文字會送到 AI 公司）。
+    讀成了，再請你選是哪張卡；讀不成就停下來告訴你，<strong>不會</strong>跳出選卡、也不會硬記。</li>
   </ul>
-  <p>這兩件事跟這次的清單無關，以前也是這樣。</p>
   <p><strong>清單裡沒有你的銀行怎麼辦？</strong>選最下面的「其他（自行輸入）」再自己打，跟以前一樣。
   自己打的名字，程式會先用舊的方式盡量認（像「台新國際商業銀行股份有限公司」還是認得出台新）；
   認不出來就會請你自己選是哪一張卡，多按一下而已。</p>
@@ -52,8 +51,7 @@ const ISSUER_INFO_HTML = `
   打開那張卡、從清單挑「台北富邦銀行」或「富邦銀行（香港）」，程式就<strong>分得出這是哪一家</strong>了。
   （挑<strong>台北富邦銀行</strong>：台北富邦的帳單就能自動對上這張卡。
   挑<strong>富邦銀行（香港）</strong>：程式從此知道「台北富邦的帳單不是它的」，所以不會誤記到它上面；
-  至於香港富邦自己寄來的帳單，程式目前<strong>讀不懂那個格式</strong>——那種情況會停下來告訴你讀不動，
-  不會跳出選卡，跟上面說的一樣。）</p>
+  至於香港富邦自己寄來的帳單，內建程式<strong>讀不懂那個格式</strong>，處理方式跟上面「整個讀不懂」那一條一樣。）</p>
 `;
 const TYPE_LABEL = { credit: '信用卡', membership: '會員卡', debit: '簽帳金融卡' };
 // 簽帳金融卡（Stage 5b）：刷卡直接從存款帳戶扣，**沒有結帳日、繳款日、年費**；它存在的理由是讓金融卡帳單的
@@ -182,7 +180,7 @@ function cardsLoadErrorHtml(message) {
       <div class="card-state-copy">
         <span>載入未完成</span>
         <h2 id="cardsErrorTitle">卡片資料暫時載入失敗</h2>
-        <p>這次只讀取失敗，沒有新增、刪除或修改任何卡片。可以直接重新載入。</p>
+        <p>這次是讀取失敗。若你剛完成新增、修改或刪除，該操作可能已經成功；請先重新載入確認。</p>
       </div>
       <button class="btn-ghost" id="retryCards">${icon('refresh', 16)}重新載入</button>
       <details><summary>查看錯誤訊息</summary><code>${esc(message || '無法連線')}</code></details>

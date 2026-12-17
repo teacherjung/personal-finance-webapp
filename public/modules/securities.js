@@ -260,7 +260,7 @@ function wireSecInfo() {
 function setSecuritiesSyncButtonsBusy(busy) {
   document.querySelectorAll('#secIbSync, #emptySecIbSync').forEach((/** @type {any} */ btn) => {
     btn.disabled = busy;
-    if (busy) btn.textContent = 'IBKR 同步中…（最多約 15 秒）';
+    if (busy) btn.textContent = 'IBKR 同步中…（有時要等一分鐘左右）';
     else btn.innerHTML = icon('download', 16) + '同步 IBKR 與投資組合';
   });
 }

@@ -756,7 +756,7 @@ function openBankUpload() {
   });
 }
 
-const ACTION_LABEL = { update: '更新餘額', create: '新建帳戶', 'skip-stale': '跳過（帳單同期或較舊）', unsupported: '跳過（不支援幣別）', blocked: '無法更新（讀不到參考日）', 'mature-zero': '定存已到期 → 餘額歸零', ambiguous: '不動（認不出是哪一個帳戶：同末碼有多個、或登記的遮罩帳號與帳單印的完整帳號對不起來——請到資產頁把帳號補完整再匯）' };
+const ACTION_LABEL = { update: '更新餘額', create: '新建帳戶', 'skip-stale': '跳過（帳單同期或較舊）', unsupported: '跳過（不支援幣別）', blocked: '無法更新（讀不到參考日）', 'mature-zero': '定存已到期 → 餘額歸零', ambiguous: '不動（認不出是哪一個帳戶：同末碼有多個、或登記的遮罩帳號與帳單印的完整帳號對不起來——請到「銀行帳戶」頁把帳號補完整再匯）' };
 /** @param {any} r 預覽結果 @param {string} b64 @param {string} pw */
 function showBankPreview(r, b64, pw, onPage = () => true) {
   const rows = r.rows || [];
@@ -1050,7 +1050,7 @@ async function openBankBatchManager(button) {
         <ul class="muted batch-help" style="font-size:12.5px;margin:0 0 12px 18px;line-height:1.9;padding:0">
           <li>每一列代表<b class="hl">「一次對帳單上傳」</b>匯入的現金流交易。</li>
           <li>分箱判斷不對、或想換一份帳單重來，可整批<b class="hl">「刪除」</b>後重新上傳。</li>
-          <li>刪除會移除這批<b class="hl">「收支交易」</b>，金融卡帳單那一批也會一起拿掉<b class="hl">連帶記到卡片的刷卡消費明細</b>（筆數格括號裡那個數字）；<b class="hl">帳戶餘額不動</b>（重新上傳同一份帳單會自動重設）。</li>
+          <li>刪除會移除這批<b class="hl">「收支交易」</b>，金融卡帳單那一批也會一起拿掉<b class="hl">連帶記到卡片的刷卡消費明細</b>（筆數格括號裡那個數字）；<b class="hl">帳戶餘額不動</b>（重新上傳時，帳單日期比帳戶餘額的日期新，才會更新餘額）。</li>
         </ul>
         <div class="hint" data-bank-batch-notice role="alert" hidden></div>
         <div data-bank-batch-content></div>

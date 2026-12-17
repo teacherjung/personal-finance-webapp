@@ -1337,9 +1337,9 @@ function drawBreakdown(activeThis, curMk) {
   const cardTable = byId('cardTotalsTable');
   if (!cardTable) return;
   cardTable.innerHTML = cardRows.length ? `<table class="summary-table">
-    <thead><tr><th>信用卡</th><th class="num">扣款金額</th></tr></thead>
+    <thead><tr><th>信用卡</th><th class="num">本月分攤費用</th></tr></thead>
     <tbody>${cardRows.map(([card, amount]) => `<tr><td>${esc(card)}</td><td class="num">${fmtFee(amount)}</td></tr>`).join('')}</tbody>
-  </table>` : '<p class="empty">本月尚無信用卡訂閱扣款。</p>';
+  </table>` : '<p class="empty">本月尚無信用卡訂閱費用。</p>';
 }
 
 function openSubForm(sub, creditCards = []) {

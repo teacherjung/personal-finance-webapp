@@ -500,7 +500,7 @@ function missingResearchHtml(view, h) {
   return `<section class="stock-research-empty">
     <img class="stock-empty-guide" src="assets/guide-return-neutral.webp" alt="" />
     <h2>${h.e(view.symbol)} 尚未撰寫研究</h2>
-    <p>目前可以先查持股與交易紀錄；建立研究後，這裡會顯示投資論點、評分、估值與檢查點。</p>
+    <p>目前可以先查持股與交易紀錄；建立研究後，「論點與追蹤」會顯示投資論點、主要風險與檢查點。</p>
     <button type="button" class="btn" data-stock-create>${icon('plus', 16)}建立研究</button>
   </section>`;
 }

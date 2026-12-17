@@ -2,7 +2,7 @@
 // 投資組合估值儀表：把五市場訊號與 CAPE 資料整理成 HTML，不碰 DOM、API 或頁面狀態。
 
 import { CHART } from './theme.js';
-import { ecyOf, regionTier, taiwanTier, TIER_LABELS, US_RATIO } from './signal-tiers.js';
+import { ecyOf, regionTier, taiwanTier, TIER_LABELS, TIER_RANGE_TEXT, US_RATIO } from './signal-tiers.js';
 
 /** @typedef {{escapeHtml:(value:any)=>string, formatPercent:(value:number, digits?:number)=>string}} ValuationFormatters */
 
@@ -53,12 +53,15 @@ export function fxGaugeHtml(fx, settings) {
   </div>`;
 }
 
+/** 門檻文字只從 signal-tiers.js 拿，不在這裡另抄數字。 @param {keyof typeof TIER_RANGE_TEXT} key */
+const tierRangeText = key => TIER_RANGE_TEXT[key].join('／');
+
 export const SIGNALS_INFO_HTML = `
   <p><b>這是什麼</b>：每月檢視五個市場的估值，換算成「檔位」——常態、加碼、重壓——據以動態調整配置。不是憑感覺，是指標換檔。</p>
   <p><b>美股（自動）</b>：ECY＝1/CAPE − 美 10 年期實質利率（FRED DFII10）。ECY 越高＝股票比安全資產多賺越多＝越值得加碼。<br>
-  <b>ECY &lt; 3%</b> 常態（股債 70:30）／<b>3–5%</b> 加碼（80:20）／<b>&gt; 5%</b> 重壓（90:10）。</p>
+  ECY ${TIER_RANGE_TEXT.us.map((text, tier) => `<b>${text}</b> ${TIER_LABELS[tier]}（股債 ${US_RATIO[tier]}）`).join('／')}。</p>
   <p><b>區域（每月手動更新）</b>：中股滬深300 本益比、日股與韓股整體 P/B、台股大盤本益比與殖利率——這些無穩定免費 API，請每月自行查一次填入（按右上「更新區域數值」）。</p>
-  <p class="muted">門檻：中股 PE &gt;13／10.5–11.5／&lt;10；日股 P/B &gt;1.3／1.1–1.2／&lt;1.0；韓股 P/B ~1.0／&lt;0.9／&lt;0.8；台股 PE 15–18／&lt;13 或殖利率&gt;4.5%／&lt;11 或&gt;5.5%。重壓訊號建議再等 VIX&gt;30 或信用利差擴大雙確認後才動手。</p>`;
+  <p class="muted">門檻（依序是${TIER_LABELS.join('／')}）：中股本益比 ${tierRangeText('china')}；日股 P/B ${tierRangeText('japan')}；韓股 P/B ${tierRangeText('korea')}；台股 ${tierRangeText('taiwan')}。重壓訊號建議再等 VIX&gt;30 或信用利差擴大雙確認後才動手。</p>`;
 
 const TIER_COLORS = ['var(--text-dim)', CHART.green, '#2E6B2A'];
 const TIER_META = TIER_LABELS.map((label, index) => ({ label, color: TIER_COLORS[index] }));
@@ -114,11 +117,11 @@ export function signalsBodyHtml(settings, cape, realYield, formatters) {
     ? `PE ${signals.taiwanPE ? esc(signals.taiwanPE) : '—'}・殖利率 ${signals.taiwanYield ? esc(signals.taiwanYield) + '%' : '—'}`
     : '—';
   const rows = [
-    signalRow('🇺🇸 美股（ECY）', usValueText, usTier, '&lt;3／3–5／&gt;5%', esc),
-    signalRow('🇨🇳 中股（滬深300 PE）', signals.china ? `PE <b>${esc(signals.china)}</b>` : '—', regionTier('china', signals.china), '&gt;13／10.5–11.5／&lt;10', esc),
-    signalRow('🇯🇵 日股（P/B）', signals.japan ? `P/B <b>${esc(signals.japan)}</b>` : '—', regionTier('japan', signals.japan), '&gt;1.3／1.1–1.2／&lt;1.0', esc),
-    signalRow('🇰🇷 韓股（P/B）', signals.korea ? `P/B <b>${esc(signals.korea)}</b>` : '—', regionTier('korea', signals.korea), '~1.0／&lt;0.9／&lt;0.8', esc),
-    signalRow('🇹🇼 台股（PE／殖利率）', taiwanValue, taiwanTierValue, 'PE&lt;13 或殖&gt;4.5%', esc)
+    signalRow('🇺🇸 美股（ECY）', usValueText, usTier, tierRangeText('us'), esc),
+    signalRow('🇨🇳 中股（滬深300 PE）', signals.china ? `PE <b>${esc(signals.china)}</b>` : '—', regionTier('china', signals.china), tierRangeText('china'), esc),
+    signalRow('🇯🇵 日股（P/B）', signals.japan ? `P/B <b>${esc(signals.japan)}</b>` : '—', regionTier('japan', signals.japan), tierRangeText('japan'), esc),
+    signalRow('🇰🇷 韓股（P/B）', signals.korea ? `P/B <b>${esc(signals.korea)}</b>` : '—', regionTier('korea', signals.korea), tierRangeText('korea'), esc),
+    signalRow('🇹🇼 台股（PE／殖利率）', taiwanValue, taiwanTierValue, tierRangeText('taiwan'), esc)
   ].join('');
 
   const tilts = [
@@ -134,10 +137,10 @@ export function signalsBodyHtml(settings, cape, realYield, formatters) {
        ${overweight.length ? `｜<span style="color:${TIER_META[2].color}">重壓：${overweight.join('、')}</span>` : ''}
        ${add.length ? `｜<span style="color:${TIER_META[1].color}">加碼：${add.join('、')}</span>` : ''}
        ${!add.length && !overweight.length ? '｜區域無加碼訊號' : ''}</div>`
-    : '<div class="rc-block muted" style="margin-bottom:12px">美股 ECY 暫時無法計算——CAPE 或實質利率抓取失敗，可在「更新區域數值」填入手動實質利率。</div>';
+    : '<div class="rc-block muted" style="margin-bottom:12px">美股 ECY 暫時無法計算：缺 CAPE 或實質利率。CAPE 在下方估值儀表按「手動設定」填；實質利率按「更新區域數值」填。</div>';
 
   return summary + `<div class="region-rows">${rows}</div>
-    <p class="muted small" style="margin-top:8px">美股自動（CAPE＋FRED 實質利率）；區域四市場為每月手動更新。加碼＝乘 1.5、重壓＝乘 2 的衛星傾斜（詳見標題說明）。</p>`;
+    <p class="muted small" style="margin-top:8px">美股自動（CAPE＋FRED 實質利率）；區域四市場為每月手動更新。加碼＝乘 1.5、重壓＝乘 2 的衛星傾斜（App 不會自動計算）。</p>`;
 }
 
 /** @param {any} cape */

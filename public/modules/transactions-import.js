@@ -14,7 +14,7 @@ import { fileToBase64 } from './file-util.js';
 import { openModalShell } from './modal-shell.js';
 import { importFeesHtml, previewFeeTagHtml } from './card-fees-view.js';   // 帳單費用點名（功能候選 6-6）：匯入完成窗點出這期的費用
 import { renderTransactions, expenseParents, setMonthFilter } from './transactions.js';
-import { gateSummaryHtml, unknownIssuerNoticeHtml, aiUnknownCardNoticeHtml } from './reconcile-summary.js';
+import { gateSummaryHtml, unknownIssuerNoticeHtml, aiUnknownCardNoticeHtml, recipeUnknownCardNoticeHtml } from './reconcile-summary.js';
 import { birthText } from './recipe-birth-text.js';   // 出生失敗原因的白話字典（單一住所）
 import { shouldOfferAi, shouldAskBeforeSend, runAiFallback, snapshotUpload, aiConsentBodyHtml, aiErrorText, aiCardPreviewBadgeHtml, recipePreviewBadgeHtml, AI_CONSENT_TITLE, AI_CONSENT_SUBMIT_LABEL, AI_CONSENT_BUSY_LABEL_CARD } from './ai-consent.js';   // 批二：卡片 AI 同意路線（判準與文案同一個家）
 // 密碼窗文案與開窗編排借銀行那套（單一住所 cashflow-model.js；P0.5＝兩條匯入線同一種體驗、同一份句子與時序防線）
@@ -172,10 +172,12 @@ function handlePreviewResult(r, b64, cards, typedPw = '', onPage = () => true) {
 function openCardChoice(r, b64, cards, typedPw = '', onPage = () => true) {
   const pick = (r.candidates && r.candidates.length) ? r.candidates : cards;
   // AI 路：抄回的機構名只當顯示（不參與歸卡——#518 的判準不給 AI 投票權），幫使用者辨認是哪家的帳單
-  const who = r.aiIssuer ? `AI 讀到「${esc(String(r.aiIssuer))}」的帳單` : (r.bank ? r.bank + '帳單' : '這份帳單');
+  // 規則卡（engine:'recipe'）這一次沒有請 AI：末四碼是程式照學過的版面讀的，不可說成 AI 讀到／AI 抄的。
+  const byRecipe = r.engine === 'recipe';
+  const who = r.aiIssuer ? `${byRecipe ? '這份看起來是' : 'AI 讀到'}「${esc(String(r.aiIssuer))}」的帳單` : (r.bank ? r.bank + '帳單' : '這份帳單');
   // AI 路（Grok 掃#2）：機構名與末四碼**都是 AI 抄的、都可能有誤**——候選清單是照這組末四碼篩的，
   // 抄錯會把使用者往錯的卡推一把；就地講清楚，選卡的最後把關是人。
-  const detail = `${who}${r.lastFour ? `（末四碼 ${esc(r.lastFour)}）` : ''}${r.aiIssuer ? '——機構名與末四碼都是 AI 抄的、可能有誤，請對照帳單原本選卡' : ''}`;
+  const detail = `${who}${r.lastFour ? `（末四碼 ${esc(r.lastFour)}）` : ''}${r.aiIssuer ? `——${byRecipe ? '這是用學過的版面讀的' : '機構名與末四碼都是 AI 抄的'}、可能有誤，請對照帳單原本選卡` : ''}`;
   openForm({
     title: '選擇要記到哪張卡片',
     size: 'sm',
@@ -203,7 +205,7 @@ function openStatementPreview(cardId, r, b64, cards, typedPw = '', onPage = () =
   let busy = false, finished = false;
   const hash = window.location.hash, nav = currentNavSeq();
   const samePage = () => onPage() && currentNavSeq() === nav && window.location.hash === hash;
-  const detected = `${curR.bank ? curR.bank : (curR.aiIssuer ? `AI 讀到「${curR.aiIssuer}」` : '未知')}${curR.lastFour ? ` · 末四碼 ${curR.lastFour}` : ''}`;   // 原文即可——標題由外殼負責 esc（防雙重跳脫）
+  const detected = `${curR.bank ? curR.bank : (curR.aiIssuer ? `${curR.engine === 'recipe' ? '看起來是' : 'AI 讀到'}「${curR.aiIssuer}」` : '未知')}${curR.lastFour ? ` · 末四碼 ${curR.lastFour}` : ''}`;   // 原文即可——標題由外殼負責 esc（防雙重跳脫）
   // 重繪前把目前的勾選與分類選擇存回資料，排序後不遺失
   const syncEdits = () => curR.transactions.forEach((t, i) => {
     const cb = root.querySelector(`input[data-row="${i}"]`);
@@ -311,7 +313,7 @@ function openStatementPreview(cardId, r, b64, cards, typedPw = '', onPage = () =
           <span class="muted" style="font-size:12.5px">共 ${curR.transactions.length} 筆。判斷錯了可在此改卡片；分類可逐筆改；「已存在」＝之前匯過（預設不重記）；真正繳款不匯入，退款會保留為消費抵減。</span>
         </div>
         ${curR.engine === 'recipe' ? recipePreviewBadgeHtml(curR) : aiCardPreviewBadgeHtml(curR)}
-        ${curR.engine === 'ai' ? aiUnknownCardNoticeHtml() : unknownIssuerNoticeHtml(curR.bankEvidence)}
+        ${curR.engine === 'ai' ? aiUnknownCardNoticeHtml() : curR.engine === 'recipe' ? recipeUnknownCardNoticeHtml() : unknownIssuerNoticeHtml(curR.bankEvidence)}
         ${gateSummaryHtml(curR.reconcile, 'card')}
         <div class="tbl-wrap" style="max-height:48vh;overflow-y:auto">
           <table><thead><tr><th></th><th>消費日</th><th id="pvSortNote" style="cursor:pointer;user-select:none" title="依店名排序">說明 <span class="muted">${sortInd}</span></th><th>分類</th><th class="num">金額</th><th>狀態</th></tr></thead>
@@ -366,7 +368,7 @@ function importSummaryHtml(out) {
   return `<div class="hint" style="margin:10px 0 0">
     ${news.length ? `<div>🆕 第一次見到 <b>${news.length}</b> 家店：${shown}${news.length > 6 ? ` 等${news.length}家` : ''}<br>
       <span style="font-size:11.5px">名字或分類不對的話，到「設定 → 帳單說明／分類學習」改一次，以後就記住了。</span></div>` : ''}
-    ${un ? `<div style="${news.length ? 'margin-top:8px' : ''}">📂 有 <b>${un}</b> 筆落在「其他／未分類」——在收支列表點該筆編輯，勾「同時套用到這家店的其他筆」一次搞定。</div>` : ''}
+    ${un ? `<div style="${news.length ? 'margin-top:8px' : ''}">📂 有 <b>${un}</b> 筆落在「其他／未分類」——在「信用卡費」點該筆的編輯改分類；同一家店還有其他筆時，「同時套用「分類」「子分類」到其他相同的店家」選「是」就會一起改。</div>` : ''}
   </div>`;
 }
 

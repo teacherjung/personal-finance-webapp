@@ -311,7 +311,11 @@ test('仲裁者服務錯｜Fable ai_unavailable＝照實丟（可重試的故障
     (/** @type {any} */ e) => e.code === 'ai_unavailable');
   await assert.rejects(
     () => aiBankRoute('QUFBQQ==', undefined, db, { engineFactory: () => engineOf({ [S]: a, [O]: b, [F]: badAnswer }), extract: extractA }),
-    (/** @type {any} */ e) => e.code === 'ai_disagree');
+    (/** @type {any} */ e) => e.code === 'ai_disagree' && /各自讀出了不同的內容（不一致的欄位：/.test(e.message));
+  // 只有一份讀得出來、沒有第二份可比：列不出欄位，也不可說「各自讀出了不同的內容」
+  await assert.rejects(
+    () => aiBankRoute('QUFBQQ==', undefined, db, { engineFactory: () => engineOf({ [S]: badAnswer, [O]: b, [F]: badAnswer }), extract: extractA }),
+    (/** @type {any} */ e) => e.code === 'ai_disagree' && /沒能讀出一致的內容/.test(e.message) && !/不同的內容|不一致的欄位/.test(e.message));
 });
 
 test('一讀掛掉｜另一讀有效＝沒有兩份互證→仍走仲裁：Fable 一致＝採用；兩讀都掛＝服務錯優先照實丟', async () => {

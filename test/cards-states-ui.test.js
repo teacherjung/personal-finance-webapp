@@ -48,7 +48,7 @@ function assertStateBehavior(source) {
   const errorHtml = error('<script>alert(1)</script>');
   assert.match(errorHtml, /role="alert"/);
   assert.match(errorHtml, /id="retryCards"/);
-  assert.match(errorHtml, /沒有新增、刪除或修改任何卡片/);
+  assert.match(errorHtml, /該操作可能已經成功；請先重新載入確認/, '讀取失敗時分不出剛才的寫入成功了沒，不可保證「沒有改到」');
   assert.match(errorHtml, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.doesNotMatch(errorHtml, /<script>alert/);
 

@@ -163,7 +163,7 @@ export function buildPortfolioReport(data, options) {
       </header>
       <div class="summary">
         <div class="metric"><span>總市值</span><b>${big(total)}</b><small>投入成本 ${big(totalCost)}</small></div>
-        <div class="metric"><span>損益</span><b>${totalPnl >= 0 ? '+' : ''}${big(totalPnl)}</b><small>累積報酬率 ${totalCost ? fmtPct(totalPnl / totalCost * 100) : '—'}</small></div>
+        <div class="metric"><span>未實現損益</span><b>${totalPnl >= 0 ? '+' : ''}${big(totalPnl)}</b><small>未實現報酬率 ${totalCost ? fmtPct(totalPnl / totalCost * 100) : '—'}</small></div>
         <div class="metric"><span>IB 淨值</span><b>${big(netEquity)}</b><small>IB 融資 ${big(loanTwd)}・IB 融資槓桿 ${isFinite(leverage) ? leverage.toFixed(2) + 'x' : '∞'}</small></div>
         <div class="metric"><span>股 / 債 / 金</span><b>${[eqV, bondV, goldAll].map(value => base3 ? Math.round(value / base3 * 100) : 0).join(' / ')}</b><small>含黃金存摺，不含現金</small></div>
       </div>
@@ -182,7 +182,7 @@ export function buildPortfolioReport(data, options) {
       ${incomeHtml}
       ${tradesHtml}
       ${capeHtml}
-      <footer>口徑說明：持股成本為 FIFO 成本基礎（與 IBKR 一致，含手續費）；IBKR 部位與現金來自 Flex Query（前一交易日）；報價來自 Yahoo Finance（可能延遲 15–20 分鐘）；融資借款列為負債，淨值＝總部位−融資；區域權重為近似值。本報表僅供個人記錄，非投資建議。</footer>
+      <footer>口徑說明：IBKR 同步的持股成本與 IBKR 一致（FIFO，含手續費），手動新增的用你填的均價；IBKR 部位與現金來自 Flex Query（前一交易日）；現價來自 Yahoo Finance（可能延遲）、IBKR 報表或手動填寫；IB 淨值＝IB 持股市值−IB 融資；區域權重為近似值。本報表僅供個人記錄，非投資建議。</footer>
     </article></main>`;
 
   return { title: `投資組合報表 ${generated}`, extraCss, html };

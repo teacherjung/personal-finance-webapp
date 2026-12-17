@@ -1,7 +1,57 @@
 // 估值訊號檔位單一真相（D3 抽出，前後端共用）——門檻鎖在這裡（改門檻＝改一處，這些考題跟著動）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { regionTier, taiwanTier, ecyOf, computeSignalTiers, TIER_LABELS, US_RATIO } from '../public/modules/signal-tiers.js';
+import { regionTier, taiwanTier, ecyOf, computeSignalTiers, TIER_LABELS, TIER_RANGE_TEXT, US_RATIO } from '../public/modules/signal-tiers.js';
+
+/** 把門檻文字讀回判斷式；認不得的寫法直接丟錯，免得換了寫法之後題目什麼都沒比。 @param {string} text @returns {(v:number) => boolean} */
+function rangeOf(text) {
+  const num = String.raw`(\d+(?:\.\d+)?)%?`;
+  /** @type {[string, (a:number, b:number) => (v:number) => boolean][]} */
+  const forms = [
+    [`低於 ${num}`, a => v => v < a],
+    [`高於 ${num}`, a => v => v > a],
+    [`${num} 以上`, a => v => v >= a],
+    [`${num} 以下`, a => v => v <= a],
+    [`${num} 以上、未滿 ${num}`, (a, b) => v => v >= a && v < b],
+    [`${num}–${num}`, (a, b) => v => v >= a && v <= b],
+  ];
+  for (const [pattern, make] of forms) {
+    const m = text.match(new RegExp(`^${pattern}$`));
+    if (m) return make(Number(m[1]), Number(m[2]));
+  }
+  throw new Error(`認不得的門檻寫法：${text}`);
+}
+
+test('TIER_RANGE_TEXT｜美中日韓：畫面門檻文字與 regionTier 逐值相同，每個值剛好落在一檔', () => {
+  for (const key of /** @type {const} */ (['us', 'china', 'japan', 'korea'])) {
+    const ranges = TIER_RANGE_TEXT[key].map(rangeOf);
+    const seen = new Set();
+    for (let i = 0; i <= 2000; i++) {
+      const v = i / 100;
+      const hit = ranges.flatMap((inRange, tier) => inRange(v) ? [tier] : []);
+      assert.deepEqual(hit, [regionTier(key, v)], `${key} ${v}`);
+      seen.add(hit[0]);
+    }
+    assert.equal(seen.size, 3, `${key} 三檔都要掃到`);
+  }
+});
+
+test('TIER_RANGE_TEXT｜台股：本益比與殖利率兩個條件的文字與 taiwanTier 逐值相同（重疊取重壓）', () => {
+  const ranges = TIER_RANGE_TEXT.taiwan.map(text => {
+    const m = text.match(/^本益比(.+?)(且|或)殖利率(.+)$/);
+    assert.ok(m, `認不得的台股寫法：${text}`);
+    const pe = rangeOf(m[1].trim()), yld = rangeOf(m[3].trim());
+    return (/** @type {number} */ p, /** @type {number} */ y) => m[2] === '且' ? pe(p) && yld(y) : pe(p) || yld(y);
+  });
+  const seen = new Set();
+  for (let p = 50; p <= 200; p++) for (let y = 10; y <= 80; y++) {
+    const hit = ranges.flatMap((inRange, tier) => inRange(p / 10, y / 10) ? [tier] : []);
+    assert.equal(Math.max(...hit), taiwanTier(p / 10, y / 10), `本益比 ${p / 10}、殖利率 ${y / 10}`);
+    assert.equal(hit.includes(0), hit.length === 1 && hit[0] === 0, '常態不可與加碼、重壓同時成立');
+    seen.add(Math.max(...hit));
+  }
+  assert.equal(seen.size, 3);
+});
 
 test('regionTier｜美股 ECY：<3 常態(0)、3–5 加碼(1)、>5 重壓(2)', () => {
   assert.equal(regionTier('us', 2.9), 0);

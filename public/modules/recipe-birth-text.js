@@ -18,7 +18,7 @@ const CODES = Object.freeze(['ok', 'recipe_engine_missing', 'recipe_gen_failed',
 const TEXT = Object.freeze({
   ok: '已經學會這個版面（下次同版面會先用這張規則卡讀，讀得過就不花 AI 費用；讀不過會自動退回 AI）',
   recipe_engine_missing: '沒有去學（沒設定 AI 鑰匙，或這次沒走 AI 讀取）',
-  recipe_gen_failed: '學習過程本身失敗了（模型出錯或這張票沒有原文）',
+  recipe_gen_failed: '學習過程本身失敗了（例如 AI 出錯、連不上，或已經用到你設的發數上限）',
   recipe_birth_strict: '學出來的規則不合格（欄位太長、混進數字之類）',
   recipe_birth_match: '學出來的規則對不上這份帳單的版面（找不到它說的定位詞）',
   recipe_birth_parse: '用學到的規則回頭讀這份帳單時讀不動',

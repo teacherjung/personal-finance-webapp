@@ -248,6 +248,10 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-132｜同一檔沒加碼、只改層或更正國家，仍會問「凍結加碼」**。位置：public/modules/portfolio-forms.js 的 `holdingSubmission`（`identityChanged` 一個開關同時管個股、國家、股票總曝險三條）。例：把 ETF 從個股改回衛星時，若股票總曝險已超標就會跳確認；按確定照樣存得進去，數字不受影響。完成條件：先裁「同一檔、股數沒增加時，原本就算在那條上限裡的要不要再問」（會動到 test/portfolio-forms.test.js「改進個股層仍要重新檢查」那題的預期），再改。值得做：總曝險或某國超標期間要整理一批持股的層時。來源：[#784 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/784#issuecomment-7807184557) 第 3 條。
 
+## 12/18 登記（1）
+
+- **FIN-133｜statement-pipeline 的架構題自己遞迴列檔**。位置：test/statement-pipeline.test.js「架構題｜會把交易明細拿掉的地方寫死」用 `readdirSync` 遞迴列 lib 的 .js；docs/contracts/cloud-security.md「修法兩層」那一段要求架構掃描題的檔案清單一律用 `git ls-files --cached --others --exclude-standard`（經 `lib/git-env.js` 的 `gitEnv()`）。後果是推論、沒有重現：lib 內若有被 Git 忽略的副本，可能假紅。完成條件：改用契約那種列法，題目範圍不變。值得做：擴大掃描根、增加忽略目錄，或本機真的假紅時。來源：[#781 Codex r7](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7809112744)（P3、非阻擋）。
+
 ## 12/17 Grok 退役新增（2）
 
 - **FIN-127｜理財的 Grok 腳本與考題座位已退，只剩當 Gemini 那一族的相依**。位置：scripts 底下 grok 開頭的各檔與 audit-grok-scan.js、test 底下 grok 開頭的各題與它們的夾具，以及引用它們的 gemini 各檔、test/ignore-positions.test.js（引用 grok-bump.js）；另有設定的風險表與忽略清單、驗收表考題、package.json 的 `grok:bump`。要清就把共用函式搬到中性名稱、刪 Grok 專用部分，或連 Gemini 那一族整族一起退；這一支（[#783](https://github.com/teacherjung/personal-finance-webapp/pull/783)）照 [Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)不刪、不搬、不改名、不擴充，停損線試行期間也不主動修補。值得做的時候：本人決定 Gemini 那一族也退役（整族一次刪，不必搬函式）；為了別的理由本來就要改這些檔；它們的考題在不同場正式執行裡第二次擋住推送或合併（那時先把「Gemini 那一族留不留」列給本人，不為它另開重構）；停損線 2027-02-11 到期檢討時還沒動，就把 Gemini 那一族留不留列給本人。 來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)。

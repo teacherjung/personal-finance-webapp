@@ -89,8 +89,8 @@ export function cashflowTextKey(transaction, part) {
 // 伺服器端對密碼的規矩：解析當下只在記憶體使用；**預設用完即丟，只有使用者勾「記住」才持久化**
 //（P0.5，使用者 2026-08-11 拍板；完整規矩見收支契約「匯入密碼池」節）。#438 埋的「不會儲存」絆線在此兌現——
 // 句子改講真話：勾「記住」才儲存（LOCAL 存這台電腦／HOSTED 加密存雲端）、不勾＝只用這一次。
-export const BANK_PW_NOTICE_LOCAL = '對帳單密碼（只在這台電腦解密，不會傳上網路；勾選「記住」才會儲存在這台電腦，下次自動嘗試）';
-export const BANK_PW_NOTICE_HOSTED = '對帳單密碼（會跟 PDF 一起上傳到雲端伺服器解密；勾選「記住」會加密儲存在雲端，下次自動嘗試）';
+export const BANK_PW_NOTICE_LOCAL = '對帳單密碼（只在這台電腦解密，不會傳上網路；「記住這組密碼」選「是」才會儲存在這台電腦，下次自動嘗試）';
+export const BANK_PW_NOTICE_HOSTED = '對帳單密碼（會跟 PDF 一起上傳到雲端伺服器解密；「記住這組密碼」選「是」會加密儲存在雲端，下次自動嘗試）';
 /** 「記住這組密碼」勾選的標籤（**預設不勾**＝使用者拍板；密碼窗文案單一住所＝本檔）。 */
 export const REMEMBER_PW_LABEL = '記住這組密碼（下次匯入自動嘗試；可到設定頁清除）';
 
@@ -215,7 +215,7 @@ export const BANK_UPLOAD_BUSY_LABEL = '正在上傳…請稍候';
  * @param {number} n
  */
 export function bankSimilarWarningHtml(n) {
-  return `<p style="margin:0 0 10px;padding:10px 12px;border-radius:8px;background:color-mix(in srgb, var(--warn) 10%, transparent);border:1px solid color-mix(in srgb, var(--warn) 45%, transparent);font-size:13px;line-height:1.8">⚠️ 有 <b>${n}</b> 筆的「同一個帳戶＋同一天＋同金額＋同方向」在你的資料裡<b>已經有一筆</b>了（下表標「疑似重複」）。<br>常見原因：<b>同一期間的帳單匯入了兩種版面</b>——兩份對同一筆交易的文字寫法不同，系統的防重複認不出來。真的是兩筆不同的交易也可能（同一家店刷兩次）。<br>不確定就先按「了解」關掉，到收支頁看看那幾天是不是已經有了。</p>`;
+  return `<p style="margin:0 0 10px;padding:10px 12px;border-radius:8px;background:color-mix(in srgb, var(--warn) 10%, transparent);border:1px solid color-mix(in srgb, var(--warn) 45%, transparent);font-size:13px;line-height:1.8">⚠️ 有 <b>${n}</b> 筆的「同一個帳戶＋同一天＋同金額＋同方向」在你的資料裡<b>已經有一筆</b>了（下表標「疑似重複」）。<br>常見原因：<b>同一期間的帳單匯入了兩種版面</b>——兩份對同一筆交易的文字寫法不同，系統的防重複認不出來。真的是兩筆不同的交易也可能（同一家店刷兩次）。<br>不確定就先按「了解」關掉，到「銀行收支」頁看看那幾天是不是已經有了。</p>`;
 }
 
 /** 疑似重複的逐列標記（同上，作者內容）。 */

@@ -21,7 +21,7 @@ export function createPortfolioRemoteActions(deps) {
   async function syncIb(btn) {
     const seqAtStart = deps.getRouteSeq();
     btn.disabled = true;
-    btn.textContent = 'IBKR 同步中…（最多約 15 秒）';
+    btn.textContent = 'IBKR 同步中…（有時要等一分鐘左右）';
     try {
       const result = await deps.api('/ib/sync', { method: 'POST' });
       for (const feedback of ibSyncFeedback(result, deps.formatOriginalMoney)) {
@@ -67,7 +67,7 @@ export function createPortfolioRemoteActions(deps) {
       for (const write of plan.watchWrites) {
         await deps.api('/watchlist/' + write.id, { method: 'PUT', body: { ...write.body, lastAt: deps.today() } });
       }
-      deps.toast(`已更新 ${plan.updatedHoldings} 檔報價與匯率${plan.skippedHoldings ? `，${plan.skippedHoldings} 檔略過（無資料或幣別不符）` : ''}`);
+      deps.toast(`已更新 ${plan.updatedHoldings} 檔報價${plan.saveFx ? '與匯率' : '，匯率沒有抓到'}${plan.skippedHoldings ? `，${plan.skippedHoldings} 檔略過（無資料或幣別不符）` : ''}`);
       if (seqAtStart === deps.getRouteSeq()) deps.rerender();
     } catch (error) {
       deps.toast('更新失敗：' + error.message, true);

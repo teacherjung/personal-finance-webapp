@@ -457,7 +457,8 @@ function openTxForm(tx, accounts = [], cards = [], all = []) {
         if (r.appliedNote) toast(`已儲存消費說明，並更新其他 ${r.appliedNote.changed} 筆${fields.note ? (r.appliedNote.learned ? '；未來相同帳單原文也會套用' : '') : '；已回到自動名稱，並取消這次原文的自訂名稱規則'}${r.applied ? '；分類也已同步' : ''}`);
         else if (r.applied) toast(`已儲存，並把「${sk}」的其他 ${r.applied.changed} 筆一起改成 ${body.category}${body.subcategory ? `·${body.subcategory}` : ''}`);
         // 學習是隱形的＝使用者不知道系統記住了什麼（今天「改一筆以為修好了」的一半原因）→ 說出來
-        else if (sk) toast(`已儲存。以後「${sk}」的消費會自動歸到 ${body.category}${body.subcategory ? `·${body.subcategory}` : ''}`);
+        // 服務費的分類跟著所屬消費走、後端不學，所以不可承諾「以後會自動歸到」
+        else if (sk && !isFeeKey) toast(`已儲存。以後「${sk}」的消費會自動歸到 ${body.category}${body.subcategory ? `·${body.subcategory}` : ''}`);
         else toast('已儲存');
       } else {
         await api('/transactions', { method: 'POST', body });

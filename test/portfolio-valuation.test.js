@@ -8,6 +8,7 @@ import {
   signalsBodyHtml,
   SIGNALS_INFO_HTML
 } from '../public/modules/portfolio-valuation.js';
+import { TIER_RANGE_TEXT, US_RATIO } from '../public/modules/signal-tiers.js';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -70,10 +71,19 @@ test('投資估值｜缺 CAPE/利率誠實顯示退路，手動訊號不可注�
   } }, null, null, formatters);
 
   assert.match(html, /美股 ECY 暫時無法計算/);
+  assert.match(html, /CAPE 在下方估值儀表按「手動設定」填；實質利率按「更新區域數值」填/, '兩個缺的值要各指到填得到的地方');
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.doesNotMatch(html, /<img /);
   assert.match(html, /未輸入/);
-  assert.match(SIGNALS_INFO_HTML, /ECY &lt; 3%/);
+});
+
+test('投資估值｜說明窗與儀表印出五個市場的三檔門檻，數字都來自 TIER_RANGE_TEXT', () => {
+  const gauge = signalsBodyHtml({ signals: {} }, null, null, formatters);
+  for (const [key, texts] of Object.entries(TIER_RANGE_TEXT)) {
+    assert.ok(gauge.includes(`門檻 ${texts.join('／')}`), `${key} 儀表`);
+    for (const text of texts) assert.ok(SIGNALS_INFO_HTML.includes(text), `${key} 說明窗：${text}`);
+  }
+  US_RATIO.forEach(ratio => assert.ok(SIGNALS_INFO_HTML.includes(`股債 ${ratio}`), ratio));
 });
 
 test('投資估值｜CAPE 儀表維持分位、標記位置、QQQM 超限與來源消毒', () => {

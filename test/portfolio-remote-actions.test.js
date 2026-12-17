@@ -77,6 +77,19 @@ test('投資遠端操作｜更新報價期間切頁仍完成寫入，但不把�
   assert.deepEqual(state.notices, [{ message: '已更新 0 檔報價與匯率', error: false }]);
 });
 
+test('投資遠端操作｜三個匯率都沒抓到時，成功訊息要說匯率沒有抓到，也不寫匯率', async () => {
+  /** @type {string[]} */
+  const paths = [];
+  const state = setup({ api: async (path) => {
+    paths.push(path);
+    return path.startsWith('/quotes?') ? { AAPL: { price: 200, currency: 'USD' } } : {};
+  } });
+  await state.actions.refreshQuotes({ disabled: false, textContent: '', innerHTML: '' },
+    [{ id: 'h1', quoteSymbol: 'AAPL', currency: 'USD' }], [], {});
+  assert.ok(!paths.includes('/settings'));
+  assert.deepEqual(state.notices, [{ message: '已更新 1 檔報價，匯率沒有抓到', error: false }]);
+});
+
 test('投資遠端操作｜更新報價失敗會復原按鈕並顯示錯誤，不重畫', async () => {
   const state = setup({ api: async () => { throw new Error('網路中斷'); } });
   const button = { disabled: false, textContent: '', innerHTML: '' };

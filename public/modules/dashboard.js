@@ -13,6 +13,8 @@ import {
   dashboardMonthLabel,
   dashboardNetWorthChange,
   dashboardSnapshotSeries,
+  leverageNote,
+  tierZoneHtml,
 } from './dashboard-forest.js';
 import { bootStatusHtml, createBootStatusWatcher, BOOT_REQUEST_TIMEOUT_MS } from './boot-sequence.js';   // 「開 App 自動更新檢查」那一塊（格式出處＝#653 留言 5905965930）
 
@@ -152,9 +154,7 @@ function lastSeenText(ins) {
 function tierExplainHtml(market, from, to) {
   const name = MARKET_NAMES[market] || market;
   const dir = to > from ? '更便宜了（估值下降＝往後預期報酬變高）' : '更貴了（估值上升＝往後預期報酬變低）';
-  const zone = to === 2 ? '<b>重壓區</b>——但軟上限只放行新資金與現金、不舉新債（生存優先）'
-    : to === 1 ? '<b>加碼區</b>——可依紀律把衛星部位往這裡傾斜'
-      : '<b>常態區</b>——回到基準配置，不特別加減';
+  const zone = tierZoneHtml(market, to);
   return `<p>${name} 的估值檔位從「${TIER_LABELS[from] ?? from}」變成「${TIER_LABELS[to] ?? to}」。</p>
     <p>規則說：這代表 ${name} ${dir}，目前落在 ${zone}。</p>
     <p class="muted small">檔位是「指標換檔」不是憑感覺——門檻與五市場詳情見投資組合頁的估值訊號儀表。</p>`;
@@ -307,7 +307,7 @@ export async function renderDashboard() {
   } else {
     levVal = `${Number(lev.leverage).toFixed(2)}x`;
     levCls = levOver ? 'warn' : '';
-    levSub = levOver ? '超過上限，停借新錢' : `斷頭距離約 ${Math.round(lev.mcDist)}%`;
+    levSub = leverageNote(s.reminders, lev.mcDist);
   }
 
   view().innerHTML = `

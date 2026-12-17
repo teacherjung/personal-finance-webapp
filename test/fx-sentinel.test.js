@@ -100,13 +100,13 @@ test(`哨兵｜${label}｜derive.buildSummary 提醒：融資利息、閒置現�
   });
   const by = Object.fromEntries(buildSummary(db).reminders.map(r => [r.key, r]));
   assert.ok(by['ib-leverage'], '槓桿 2x ≥ 1.1 應有提醒');
-  assert.ok(by['ib-leverage'].detail.includes(`近一年融資利息 ${fmtTwd(4 * USD)}`), `利息 4 USD × 哨兵：${by['ib-leverage'].detail}`);
+  assert.ok(by['ib-leverage'].detail.includes(`最近一次 IBKR 報表期間的融資利息 ${fmtTwd(4 * USD)}`), `利息 4 USD × 哨兵：${by['ib-leverage'].detail}`);
   assert.ok(by['ib-idle-cash'], '閒置現金超過門檻應有提醒');
   assert.equal(by['ib-idle-cash'].title, `IB 閒置現金約 ${(4 * GBP).toLocaleString('en-US')} USD`, 'GBP 餘額 4×USD × GBP 哨兵 ÷ USD 哨兵＝4×GBP USD（×與÷各吃一個哨兵）');
-  // 換匯區間：高組 ≥ 預設門檻 32 走「已達」、低組 ≤ 28 走「已低於」——兩支都要吃到哨兵（來源是「抓到的」才會判）
+  // 換匯區間：高組 ≥ 預設門檻 32 走「已達」、低組 ≤ 28 走「已到…以下」——兩支都要吃到哨兵（來源是「抓到的」才會判）
   const fxKey = USD >= 32 ? 'fx-usd-high' : 'fx-usd-low';
   assert.ok(by[fxKey], `${fxKey} 應出現（哨兵 ${USD}）`);
-  assert.equal(by[fxKey].title, USD >= 32 ? `美元/台幣 ${USD} 已達 32 以上` : `美元/台幣 ${USD} 已低於 28`);
+  assert.equal(by[fxKey].title, USD >= 32 ? `美元/台幣 ${USD} 已達 32 以上` : `美元/台幣 ${USD} 已到 28 以下`);
 });
 
 test(`哨兵｜${label}｜snapshot.recordDailyValue：日線記的三個匯率與投組市值都是設定裡的值`, async () => {

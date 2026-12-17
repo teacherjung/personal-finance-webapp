@@ -113,7 +113,7 @@ test('時間軸｜保費逾期 60 天內提醒牆會提醒、超過就不提醒�
     assert.equal(s.upcomingPayments.items.length, 0, '過期的不畫在時間軸');
   }
   assert.match(UPCOMING_INFO.html, /逾期 60 天內的保費/);
-  assert.match(UPCOMING_INFO.html, /保費逾期超過 60 天就不再提醒，請到保險頁核對/);
+  assert.match(UPCOMING_INFO.html, /保費逾期超過 60 天就不再提醒，請到「保險追蹤」頁核對/);
 });
 
 test('時間軸｜訂閱、保單沒填金額算 0 元，「金額看帳單」與「另有幾筆卡費」只留給卡費', () => {

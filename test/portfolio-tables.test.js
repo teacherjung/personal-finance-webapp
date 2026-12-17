@@ -87,13 +87,16 @@ test('投資願望清單｜到價、距離、缺報價、價格格式、空狀�
   const html = watchlistSectionHtml([
     { id: 'w1', symbol: 'READY', name: 'Ready', targetPrice: 100, lastPrice: 95, currency: 'USD', note: '到價' },
     { id: 'w2', symbol: 'WAIT', name: 'Wait', targetPrice: 100, lastPrice: 120, currency: 'USD', note: '再等等' },
-    { id: 'w3', symbol: '<img src=x>', name: '<script>x</script>', targetPrice: 5.4, lastPrice: 0, currency: 'USD', note: '<b>note</b>' }
+    { id: 'w3', symbol: '<img src=x>', name: '<script>x</script>', targetPrice: 5.4, lastPrice: 0, currency: 'USD', note: '<b>note</b>' },
+    { id: 'w4', symbol: 'CODED', name: 'Coded', targetPrice: 100, lastPrice: 0, currency: 'USD', quoteSymbol: 'CODED' }
   ], formatters);
 
   assert.match(html, /READY[\s\S]*到價！可依紀律買進/);
   assert.match(html, /WAIT[\s\S]*還差 20\.0%/);
   assert.match(html, /5\.4 USD/);
-  assert.match(html, /按「更新報價」/);
+  assert.match(html, /CODED[\s\S]*按「更新報價」/);
+  assert.match(html.split('CODED')[0], /先填 Yahoo 報價代號/, '沒有報價代號的項目，更新報價會跳過它');
+  assert.doesNotMatch(html.split('CODED')[0], /按「更新報價」/);
   assert.match(html, /&lt;img src=x&gt;/);
   assert.match(html, /&lt;script&gt;x&lt;\/script&gt;/);
   assert.match(html, /&lt;b&gt;note&lt;\/b&gt;/);
