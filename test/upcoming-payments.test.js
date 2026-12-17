@@ -195,7 +195,7 @@ test('卡費金額｜同一張卡、同一個截止日讀到兩個不同的應�
   assert.equal(two(-500, -500), null, '只有負數（兩份一樣）也不掛');
 });
 
-test('卡費金額｜stmtDueAlt（一筆都沒新增的再匯入記下的另一個金額）算進「不同金額」；只收數字型別，壞值不拋錯也不採用', () => {
+test('卡費金額｜stmtDueAlt（另一份帳單的明細被系統丟掉時記下的另一個金額）算進「不同金額」；只收數字型別，壞值不拋錯也不採用', () => {
   const card = { id: 'c1', name: '台新卡', type: 'credit', dueDay: 20 };
   const withAlt = (/** @type {any} */ alt) => run({ cards: [card], transactions: [billTx('c1', { stmtDueAlt: alt })] });
   const r = withAlt(33456);
