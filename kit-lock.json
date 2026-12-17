@@ -1,6 +1,6 @@
 {
   "repo": "teacherjung/ai-collab-kit",
-  "version": "7c289af6df8d4c13f2d50a17f9e659022ef6dbbd",
+  "version": "eaa7e61368da5e1f6073459884c1ee69f7e3fc5b",
   "syncedAt": "2026-12-17",
   "entries": [
     {
@@ -520,7 +520,7 @@
     },
     {
       "mode": "100644",
-      "blob": "21353f53d5e05186b29093192ac5b9a7cd31ed55",
+      "blob": "df7a59e0a37407c67066c83870d30b02b7833964",
       "path": "tools/review-launch.js"
     },
     {

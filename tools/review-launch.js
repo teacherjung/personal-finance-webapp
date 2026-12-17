@@ -1527,7 +1527,9 @@ function freshEntries(roots, folder, since, re) {
 
 // Grok 座位 2026-12-16 起退役（擁有者「不要Grok這個座位了」；BACKLOG 停損線配套②）：它的執行器與嚴格解析一起拆掉，
 // 這裡改成一律不收——不然 Grok 的原生串流、或暫存區還留著的舊 Grok 紀錄，會改走下面比較寬的通用解包而被代貼。
-// 判準只有這一個（不分大小寫）：識別值與來源字串都比，送審、掃描的入口與開工體檢也用它，不靠專案設定剛好拿掉那一列（#162 掃描第 2 條）。
+// 判準只有這一個（不分大小寫），不靠專案設定剛好拿掉那一列（#162 掃描第 2 條）。代貼時識別值與來源字串都比；
+// 送審、掃描的入口與開工體檢只拿識別值比，所以識別值不是 Grok、來源卻寫 Grok CLI 的列，要到代貼才擋
+// （兩倉現在都沒有這種列；BACKLOG「退役座位的判準在入口與代貼不對稱」那一條）。
 const RETIRED_SEAT = /grok/iu;
 function isRetiredSeat(value) {
   return RETIRED_SEAT.test(String(value ?? ''));
