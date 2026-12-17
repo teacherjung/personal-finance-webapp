@@ -36,21 +36,27 @@ test('TIER_RANGE_TEXT｜美中日韓：畫面門檻文字與 regionTier 逐值�
   }
 });
 
-test('TIER_RANGE_TEXT｜台股：本益比與殖利率兩個條件的文字與 taiwanTier 逐值相同（重疊取重壓）', () => {
-  const ranges = TIER_RANGE_TEXT.taiwan.map(text => {
-    const m = text.match(/^本益比(.+?)(且|或)殖利率(.+)$/);
+test('TIER_RANGE_TEXT｜台股：兩個數字都填、只填一個、都沒填，文字與 taiwanTier 逐值相同（重疊取重壓）', () => {
+  const [normal, ...rest] = TIER_RANGE_TEXT.taiwan;
+  assert.equal(normal, '有填的數字都沒到加碼', '常態要涵蓋只填一項的情況');
+  /** 沒填的那一項不成立任何條件。 @type {((p:number|null, y:number|null) => boolean)[]} */
+  const ranges = rest.map(text => {
+    const m = text.match(/^本益比(.+?)或殖利率(.+)$/);
     assert.ok(m, `認不得的台股寫法：${text}`);
-    const pe = rangeOf(m[1].trim()), yld = rangeOf(m[3].trim());
-    return (/** @type {number} */ p, /** @type {number} */ y) => m[2] === '且' ? pe(p) && yld(y) : pe(p) || yld(y);
+    const pe = rangeOf(m[1].trim()), yld = rangeOf(m[2].trim());
+    return (p, y) => (p != null && pe(p)) || (y != null && yld(y));
   });
   const seen = new Set();
-  for (let p = 50; p <= 200; p++) for (let y = 10; y <= 80; y++) {
-    const hit = ranges.flatMap((inRange, tier) => inRange(p / 10, y / 10) ? [tier] : []);
-    assert.equal(Math.max(...hit), taiwanTier(p / 10, y / 10), `本益比 ${p / 10}、殖利率 ${y / 10}`);
-    assert.equal(hit.includes(0), hit.length === 1 && hit[0] === 0, '常態不可與加碼、重壓同時成立');
-    seen.add(Math.max(...hit));
+  /** @type {(number|null)[]} */
+  const pes = [null], yields = [null];
+  for (let p = 50; p <= 200; p++) pes.push(p / 10);
+  for (let y = 10; y <= 80; y++) yields.push(y / 10);
+  for (const p of pes) for (const y of yields) {
+    const expected = p == null && y == null ? null : ranges[1](p, y) ? 2 : ranges[0](p, y) ? 1 : 0;
+    assert.equal(taiwanTier(p ?? '', y ?? ''), expected, `本益比 ${p}、殖利率 ${y}`);
+    seen.add(expected);
   }
-  assert.equal(seen.size, 3);
+  assert.equal(seen.size, 4, '沒填與三檔都要掃到');
 });
 
 test('regionTier｜美股 ECY：<3 常態(0)、3–5 加碼(1)、>5 重壓(2)', () => {

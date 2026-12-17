@@ -91,6 +91,15 @@ test('投資估值｜說明窗與儀表印出五個市場的三檔門檻，數�
   assert.ok(SIGNALS_INFO_HTML.includes(`依序是${TIER_LABELS.join('／')}`));
 });
 
+test('投資估值｜台股只填一項也判得出常態，旁邊的門檻不可要求兩項都有', () => {
+  for (const signals of [{ taiwanPE: null, taiwanYield: 4 }, { taiwanPE: 17, taiwanYield: null }]) {
+    const row = signalsBodyHtml({ signals }, null, null, formatters).split('<div class="rrow').find(part => part.includes('台股（')) || '';
+    assert.match(row, /常態/);
+    assert.match(row, /門檻 有填的數字都沒到加碼／/);
+    assert.doesNotMatch(row, /以上且/);
+  }
+});
+
 test('投資估值｜CAPE 儀表維持分位、標記位置、QQQM 超限與來源消毒', () => {
   const html = capeBodyHtml({ value: 30, source: '<img src=x onerror=alert(1)>' }, 31, 30, formatters);
 
