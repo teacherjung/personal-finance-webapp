@@ -29,6 +29,26 @@ test('截止日｜上期／前期／下期、上次／下次的截止日不收',
   assert.equal(extractDueDate('上期繳款截止日：115/01/20 本期繳款截止日：115/02/20'), '2026-02-20', '上期那個不算，本期那個照收');
 });
 
+test('截止日｜期別字跟標籤之間隔著空白、全形空白、PDF 分格或短字也認得；最近的期別字是「本期」才收', () => {
+  for (const p of ['上期', '前期', '下期', '上次', '前次', '下次']) {
+    assert.equal(extractDueDate(`${p} 繳款截止日：115/11/20`), null, `${p}＋半形空白`);
+    assert.equal(extractDueDate(`${p}\u3000繳款截止日：115/11/20`), null, `${p}＋全形空白`);
+    assert.equal(extractDueDate(`帳單結帳日：115/10/04 ${p}帳單 繳款截止日：115/11/20`), null, `${p}帳單＋空白`);
+    assert.equal(extractDueDate(`${p}${' '.repeat(12)}繳款截止日：115/11/20`), null, `${p}＋對齊欄位用的一長串空白`);
+    assert.equal(extractDueDate(`${[...p].join(' ')} 繳款截止日：115/11/20`), null, `${p}兩個字被拆開（PDF 逐字取字）`);
+  }
+  assert.equal(extractDueDate('上期帳單 本期繳款截止日：115/02/20'), '2026-02-20', '最近的是「本期」');
+  assert.equal(extractDueDate('上期應繳 1,200 繳款截止日：115/02/20'), '2026-02-20', '「上期」屬於前一個欄位（中間隔著它的數字）');
+});
+
+test('截止日｜標籤跟日期中間只容許空白、冒號和一段括號說明：截止日空著時不借旁邊欄位的日期', () => {
+  assert.equal(extractDueDate('繳款截止日：-- 結帳日 115/10/20'), null, '截止日欄空著、後面是結帳日');
+  assert.equal(extractDueDate('繳款截止日： 帳單結帳日：115/10/04'), null);
+  assert.equal(extractDueDate('繳款截止日 請見繳款聯 115/10/20'), null, '夾了別的字');
+  assert.equal(extractDueDate('繳款截止日 : 115/01/20'), '2026-01-20', '空白加半形冒號');
+  assert.equal(extractDueDate('繳款截止日：民國115年01月20日'), '2026-01-20', '日期前面寫「民國」');
+});
+
 test('截止日｜同一份帳單出現兩個不同的截止日＝不知道哪個對，回 null；同一個日期印兩次照收', () => {
   assert.equal(extractDueDate('繳款截止日：115/01/20\n（繳款聯）繳款截止日 115/01/21'), null);
   assert.equal(extractDueDate('繳款截止日：115/01/20\n（繳款聯）繳款截止日 2026/01/20'), '2026-01-20');

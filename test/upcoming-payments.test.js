@@ -184,11 +184,15 @@ test('卡費金額｜哪張卡看 stmtRef 第一段的卡片 id：別張卡的�
   assert.equal(r.items.find(i => i.id === 'c2').amount, 777, 'c2 的帳單掛在 c2（帳上卡名寫的是別的名字也一樣）');
 });
 
-test('卡費金額｜同一張卡、同一個截止日讀到兩個不同的應繳金額＝不知道哪個對，不掛；兩份一樣照掛', () => {
+test('卡費金額｜同一張卡、同一個截止日讀到兩個不同的應繳金額＝不知道哪個對，不掛（負數也算進「不同」）；兩份一樣照掛', () => {
   const two = (a, b) => run({ cards: [{ id: 'c1', name: '台新卡', type: 'credit', dueDay: 20 }],
     transactions: [billTx('c1', { stmtDue: a, importBatch: 'b1' }), billTx('c1', { stmtDue: b, importBatch: 'b2', stmtRef: 'c1|2026-11-23|100|某店' })] }).items[0].amount;
   assert.equal(two(23456, 99999), null);
   assert.equal(two(23456, 23456), 23456);
+  assert.equal(two(23456, -500), null, '舊的正數＋更正版的負數＝衝突，不可只剩舊的正數');
+  assert.equal(two(-500, 23456), null, '順序反過來也一樣');
+  assert.equal(two(0, -500), null, '零＋負數＝衝突');
+  assert.equal(two(-500, -500), null, '只有負數（兩份一樣）也不掛');
 });
 
 test('卡費金額｜不提供金額的帳單交易不算數：讀不到應繳金額、溢繳（負數）、不是卡片帳本、不是帳單匯入、截止日不是真的日子', () => {

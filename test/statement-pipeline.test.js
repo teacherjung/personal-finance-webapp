@@ -21,6 +21,7 @@ process.env.STORE_FILE = TEST_STORE;
 const store = await import('../lib/store.js');
 const { previewAuto, previewForCard, importRows, listBatches, setBatchMonth, cardMatchesBank } = await import('../lib/services/statement-import.js');
 const { cjkPdf } = await import('./helpers/build-pdf.js');
+const { computeUpcomingPayments } = await import('../lib/derive.js');
 
 after(() => {
   for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
@@ -125,6 +126,43 @@ test('繳款截止日｜PDF 那條路（parseStatementFromLines）也交得出�
   await importRows('card1', noDue.transactions, noDue.statementMonth || '', noDue.statementDue ?? null, { statementDueDate: noDue.statementDueDate });
   const t = (store.load().transactions || [])[0];
   assert.ok(t && !('stmtDueDate' in t), '讀不到就不寫欄位，不要塞空字串進資料');
+});
+
+test('繳款截止日｜PDF 同一列分格：「下期」跟標籤分在兩格、截止日空著旁邊格是結帳日，預覽都交空字串', async () => {
+  const pdf = (/** @type {string[][]} */ head) => Buffer.from(cjkPdf([['台新國際商業銀行 信用卡消費明細'], ...head,
+    ['115/10/05', '115/10/07', '星巴克南港店', '320']], { fontSize: 8, colGap: 24 })).toString('base64');
+  const control = await previewForCard('card1', pdf([['帳單結帳日：115/10/04', '繳款截止日：115/10/20']]));
+  assert.equal(control.statementDueDate, '2026-10-20', '對照：同一列分兩格、本期的截止日照讀');
+  const nextPeriod = await previewForCard('card1', pdf([['帳單結帳日：115/10/04', '下期', '繳款截止日：115/11/20']]));
+  assert.equal(nextPeriod.statementDueDate, '', '「下期」在另一格也要認得');
+  const empty = await previewForCard('card1', pdf([['繳款截止日：--', '結帳日 115/10/20']]));
+  assert.equal(empty.statementDueDate, '', '截止日空著時不借旁邊格的日期');
+});
+
+test('繳款截止日｜同一張卡先匯原版、再匯退款後的更正版（應繳變負數）：時間軸不可只剩舊的正數', async () => {
+  const xlsx = (/** @type {string} */ due, /** @type {string[][]} */ rows) => {
+    const aoa = [['台新銀行 2026/12 信用卡明細'], ['帳單結帳日：115/12/04', '', '繳款截止日：115/12/20'], ['本期應繳總金額', '', due],
+      ['卡號末四碼 1234'], ['消費日', '入帳日', '說明', '', '金額', '', '', '外幣'], ...rows];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Sheet1');
+    return Buffer.from(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }))).toString('base64');
+  };
+  const buys = [['2026/11/22', '2026/11/23', '家電行', '', '10000', '', '', ''], ['2026/11/25', '2026/11/26', '電腦行', '', '13456', '', '', '']];
+  store.save({ ...store.emptyDb(),
+    cards: [{ id: 'card1', name: '台新Richart卡', type: 'credit', issuer: '台新銀行', lastFour: '1234', dueDay: 20 }] });
+  const send = async (/** @type {string} */ b64) => {
+    const pre = await previewForCard('card1', b64);
+    assert.equal(pre.statementDueDate, '2026-12-20');
+    return importRows('card1', pre.transactions, pre.statementMonth || '', pre.statementDue ?? null, { statementDueDate: pre.statementDueDate });
+  };
+  await send(xlsx('NT$23,456', buys));
+  const now = new Date(2026, 11, 10);
+  assert.equal(computeUpcomingPayments(store.load(), now).items.find(i => i.kind === 'card')?.amount, 23456, '對照：只有原版時掛上原版的應繳金額');
+  await send(xlsx('-500', [...buys, ['2026/12/01', '2026/12/02', '電腦行退款', '', '-23956', '', '', '']]));
+  const dues = new Set((store.load().transactions || []).map(t => t.stmtDue));
+  assert.ok(dues.has(23456) && dues.has(-500), '對照：原版的列被當成重複跳過，帳上同時留著兩份應繳金額');
+  const card = computeUpcomingPayments(store.load(), now).items.find(i => i.kind === 'card');
+  assert.equal(card?.amount, null, '兩份應繳金額不同（一正一負）＝不知道哪個對，寫「金額看帳單」');
 });
 
 test('繳款截止日｜匯入端只收真的日子：前端送來的值長得不對＝不寫（不毒整批、其他欄位照存）', async () => {
