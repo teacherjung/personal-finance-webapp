@@ -3,7 +3,7 @@
 
 import { tradeSummary } from './portfolio-calculations.js';
 import { incomePeriodLabel } from './ib-income-period.js';
-import { fxExposure } from './portfolio-exposure.js';
+import { fxExposure, unclassifiedRows } from './portfolio-exposure.js';
 import { formatPercent as fmtPct, formatPortfolioMoney } from './portfolio-format.js';
 
 /** @typedef {Record<string, any> & { valueTwd:number }} ReportRow */
@@ -100,6 +100,9 @@ export function buildPortfolioReport(data, options) {
   const regionRows = Object.entries(regionMap).sort((a, b) => b[1] - a[1]).map(([region, value]) =>
     `<tr><td>${esc(region)}</td><td class="num">${val(value)}</td><td class="num">${fmtPct(eqV > 0 ? value / eqV * 100 : 0)}</td></tr>`).join('');
 
+  const unclassified = unclassifiedRows(rows);
+  const unclassifiedNote = unclassified.length ? `<p class="muted">註：${unclassified.map(row => esc(row.symbol)).join('、')} 還沒選國家，先放在「其他」。</p>` : '';
+
   const income = settings.ib?.income;
   const divTotal = income ? (income.dividends || 0) + (income.paymentInLieu || 0) : 0;
   const netFlow = income ? divTotal + (income.withholdingTax || 0) + (income.interestPaid || 0) + (income.interestReceived || 0) : 0;
@@ -174,7 +177,7 @@ export function buildPortfolioReport(data, options) {
         <tbody>${curRows}</tbody></table></section>
       <section><h2>持股曝險 <span>佔股票部位 %（已合併 ETF 內含成分）</span></h2>
         <table><thead><tr><th>區域</th><th class="num">金額</th><th class="num">佔股票部位</th></tr></thead>
-        <tbody>${regionRows}</tbody></table></section>
+        <tbody>${regionRows}</tbody></table>${unclassifiedNote}</section>
       ${incomeHtml}
       ${tradesHtml}
       ${capeHtml}

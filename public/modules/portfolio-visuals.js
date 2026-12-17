@@ -1,12 +1,13 @@
 // @ts-check
 // 投資組合視覺區塊：把已算好的紀律、曝險、分層與持股資料格式化成 HTML。
 
-import { ACCENT, CHART } from './theme.js';
+import { ACCENT, CHART, PALETTE } from './theme.js';
 import { marginCallDistance } from './portfolio-calculations.js';
-import { companyExposure, companyRegionOf, fxExposure } from './portfolio-exposure.js';
+import { companyExposure, companyRegionOf, fxExposure, unclassifiedRows } from './portfolio-exposure.js';
+import { ETF_COUNTRIES } from './portfolio-companies.js';
 import { stockExposureBySymbol } from './portfolio-risk.js';
 
-/** @typedef {{ symbol?: string, layer?: string, currency?: string, valueTwd: number }} VisualRow */
+/** @typedef {{ id?: string, symbol?: string, layer?: string, currency?: string, country?: string, valueTwd: number }} VisualRow */
 /** @typedef {{ type?: string, currency?: string, balance?: number }} VisualAccount */
 /** @typedef {{ escapeHtml:(value:any)=>string, formatMoney:(value:number)=>string, formatPercent:(value:number, digits?:number)=>string }} VisualFormatters */
 
@@ -22,6 +23,8 @@ export const LAYER_ORDER = ['core', 'satellite', 'stock', 'bond', 'gold'];
 
 const CUR_COLOR = { USD: CHART.blue, TWD: CHART.green, GBP: CHART.brown, JPY: CHART.yellow };
 const REGION_COLOR = { '美國': CHART.blue, '中國': CHART.red, '日本': CHART.yellow, '韓國': CHART.brown, '台灣': CHART.green, '印度': CHART.orange, '其他': CHART.gray };
+// 沒有專屬色的國家共用一色，跟「其他」的灰分開。
+const regionColor = (/** @type {string|undefined} */ region) => region ? REGION_COLOR[region] || PALETTE[7] : CHART.gray;
 
 // 上限黑線固定在每條 bar 的同一位置（CAP_X%），讓各列黑線上下對齊；
 // 綠/紅長度照「值 ÷ 上限」等比縮放，超過的部分往右畫紅。
@@ -84,11 +87,16 @@ export function disciplineSection(rows, regionMap, equityValue, netWorth, levera
     .forEach(([symbol, value]) => items.push(row(esc(symbol), percentOfNetWorth(value), caps.stock)));
   Object.entries(regionMap).filter(([region]) => region !== '美國' && region !== '其他')
     .sort((a, b) => b[1] - a[1])
-    .forEach(([region, value]) => items.push(row(`${esc(region)}（穿透）`, percentOfNetWorth(value), region === '中國' ? caps.china : caps.country)));
+    .forEach(([region, value]) => items.push(row(`${esc(region)}（${ETF_COUNTRIES.includes(region) ? '穿透' : '直接持有'}）`, percentOfNetWorth(value), region === '中國' ? caps.china : caps.country)));
   items.push(row('IB 融資槓桿', leverage, caps.lev, 'x', '停借'));
+  const unclassified = unclassifiedRows(rows);
+  // data-edit-h：與持股表的編輯鈕同一個入口，點代號直接開那一筆的編輯窗。
+  const unclassifiedHtml = unclassified.length ? `<p class="cap-unclassified"><b>還沒選國家</b>（佔淨資產 ${fmtPct(percentOfNetWorth(unclassified.reduce((sum, item) => sum + item.valueTwd, 0)))}，沒算進國家上限）：${unclassified
+    .map(item => `<button type="button" class="btn-link btn-sm" data-edit-h="${esc(item.id)}">${esc(item.symbol)}</button>`).join('')}</p>` : '';
   return `<div class="chart-card" style="margin-bottom:16px">
     <h3><button type="button" class="info-link" id="disciplineInfo">紀律檢查</button></h3>
     <div class="region-rows" style="margin-top:12px">${items.join('')}</div>
+    ${unclassifiedHtml}
     ${marginDistanceBlock(ibValueTwd, loanTwd, caps)}
   </div>`;
 }
@@ -132,19 +140,16 @@ export function regionSection(regionMap, equityValue, formatters) {
   const { escapeHtml: esc, formatMoney, formatPercent: fmtPct } = formatters;
   const regions = Object.entries(regionMap).sort((a, b) => b[1] - a[1]);
   const maxValue = regions[0]?.[1] || 1;
-  const india = equityValue > 0 ? (regionMap['印度'] || 0) / equityValue * 100 : 0;
-  const china = equityValue > 0 ? (regionMap['中國'] || 0) / equityValue * 100 : 0;
   return `<div class="chart-card" style="margin-bottom:16px">
     <h3>持股曝險 <span class="stat-sub" style="font-weight:400;margin:0">（已合併 ETF 內含成分，佔股票部位 %）</span></h3>
     <div class="region-rows">
       ${regions.map(([region, value]) => `<div class="rrow">
-        <span class="rlabel"><span class="cat-dot" style="background:${REGION_COLOR[region] || CHART.gray}"></span>${esc(region)}</span>
-        <div class="rbar"><div style="width:${(value / maxValue * 100).toFixed(1)}%;background:${REGION_COLOR[region] || CHART.gray}"></div></div>
+        <span class="rlabel"><span class="cat-dot" style="background:${regionColor(region)}"></span>${esc(region)}</span>
+        <div class="rbar"><div style="width:${(value / maxValue * 100).toFixed(1)}%;background:${regionColor(region)}"></div></div>
         <span class="rval">${fmtPct(equityValue > 0 ? value / equityValue * 100 : 0)} <span class="muted">${formatMoney(value)}</span></span>
       </div>`).join('')}
     </div>
-    <p class="muted small" style="margin-top:10px">EIMI 內含的中國／印度／台灣／韓國權重已拆入各區域（近似值，可隨年報更新）。
-    你真實的中國曝險 ${fmtPct(china)}＝ICHN＋KWEB＋EIMI 的中國成分；不看好的印度目前實佔 ${fmtPct(india)}。</p>
+    <p class="muted small" style="margin-top:10px">直接持有的公司算在它的國家，ETF 依內含成分拆開（近似值）；拆不出來的與還沒選國家的放在「其他」。</p>
   </div>`;
 }
 
@@ -152,7 +157,7 @@ export function regionSection(regionMap, equityValue, formatters) {
 export function companiesSection(rows, equityValue, formatters) {
   if (!(equityValue > 0)) return '';
   const { escapeHtml: esc, formatMoney, formatPercent: fmtPct } = formatters;
-  const { top, coveredValue } = companyExposure(rows);
+  const { top, coveredValue, countries } = companyExposure(rows);
   if (!top.length) return '';
   const maxValue = top[0][1].v;
   const coveredPct = coveredValue / equityValue * 100;
@@ -160,8 +165,7 @@ export function companiesSection(rows, equityValue, formatters) {
     <h3>持股公司 Top 20 <span class="stat-sub" style="font-weight:400;margin:0">（穿透 ETF 成分，佔股票部位 %；顏色＝公司所屬國家）</span></h3>
     <div class="region-rows">
       ${top.map(([company, aggregate], index) => {
-        const region = companyRegionOf(company);
-        const color = (region && REGION_COLOR[region]) || CHART.gray;
+        const color = regionColor(companyRegionOf(company) || countries[company]);
         const sources = Object.entries(aggregate.src).sort((a, b) => b[1] - a[1]).map(([symbol, value]) => `${symbol} ${formatMoney(value)}`).join('、');
         return `<div class="rrow" title="${esc(company)} ＝ ${esc(sources)}">
         <span class="rlabel nowrap"><span class="muted" style="font-size:10.5px;display:inline-block;width:16px">${index + 1}</span><span class="cat-dot" style="background:${color}"></span>${esc(company)}</span>
@@ -170,7 +174,7 @@ export function companiesSection(rows, equityValue, formatters) {
       </div>`;
       }).join('')}
     </div>
-    <p class="muted small" style="margin-top:10px">ETF 只拆前十大成分（近似權重，可隨年報更新），其餘部分不入列；直接持股（AAPL、GOOGL…）以全額計。
+    <p class="muted small" style="margin-top:10px">直接持有的公司以全額計；ETF 只拆前十大成分（近似值），其餘不入列。
     Top 20 合計約佔股票部位 ${fmtPct(coveredPct)}。滑鼠移到列上可見「這家公司是透過哪幾筆持股持有」。</p>
   </div>`;
 }

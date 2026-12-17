@@ -22,11 +22,12 @@ test('投資風險｜同代號多筆且大小寫不同要合併，不能拆單�
   const rows = [
     { symbol: 'TSLA', layer: 'stock', valueTwd: 3 },
     { symbol: ' tsla ', layer: 'stock', valueTwd: 3 },
-    { symbol: 'TSLA', layer: 'core', valueTwd: 99 }
+    { symbol: 'TSLA', layer: 'core', valueTwd: 4 },
+    { symbol: 'CSPX', layer: 'satellite', valueTwd: 99 }
   ];
   const freeze = portfolioFreeze(rows, {}, 6, 100, caps);
 
-  assert.deepEqual({ ...stockExposureBySymbol(rows) }, { TSLA: 6 });
+  assert.deepEqual({ ...stockExposureBySymbol(rows) }, { TSLA: 10 }, '登記過的單一公司放在哪一層都算；ETF 不算');
   assert.deepEqual([...freeze.symbols], ['TSLA']);
 });
 

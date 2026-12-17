@@ -59,6 +59,7 @@
 - `lib/types.js`
 - `public/modules/accounts-model.js`
 - `public/modules/form-options.js`
+- `public/modules/portfolio-companies.js`
 - `public/modules/portfolio-exposure.js`
 - `test/exposure-sync-integrity.test.js`
 - `test/input-guard.test.js`
@@ -286,6 +287,7 @@
 - `public/modules/portfolio-activity.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
 - `public/modules/portfolio-calculations.js`
 - `public/modules/portfolio-chart.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
+- `public/modules/portfolio-companies.js`（個股名單、什麼算單一公司、國家選項）
 - `public/modules/portfolio-details.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
 - `public/modules/portfolio-dividend-actions.js`
 - `public/modules/portfolio-dividend.js`
@@ -340,6 +342,7 @@
 - `test/portfolio-activity.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔模組分工節點名的 17 支同名考題〕
 - `test/portfolio-calculations.test.js`
 - `test/portfolio-chart.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔模組分工節點名的 17 支同名考題〕
+- `test/portfolio-companies.test.js`
 - `test/portfolio-details.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔模組分工節點名的 17 支同名考題〕
 - `test/portfolio-dividend-actions.test.js`
 - `test/portfolio-dividend.test.js`

@@ -1,6 +1,7 @@
 // @ts-check
 // 個股研究頁的純資料模型：組持股、研究、占比與顯示狀態，不碰 DOM、API 或資料庫。
 
+import { isSingleCompany } from './portfolio-companies.js';
 import { portfolioCaps, portfolioFreeze, stockExposureBySymbol } from './portfolio-risk.js';
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
 
@@ -57,7 +58,7 @@ export function findStockResearch(symbol, research) {
 }
 
 /**
- * 合併同代號的個股層持股。金額使用 portfolio-model 已算好的台幣欄位，
+ * 合併同代號的個股持股（什麼算個股＝isSingleCompany）。金額使用 portfolio-model 已算好的台幣欄位，
  * 不在研究頁另抄匯率或成本公式。
  * @param {unknown} symbol
  * @param {unknown} rows
@@ -78,7 +79,7 @@ export function summarizeStockPosition(symbol, rows) {
   if (!key || !Array.isArray(rows)) return summary;
 
   for (const row of /** @type {StockRow[]} */ (rows)) {
-    if (!row || row.layer !== 'stock') continue;
+    if (!row || !isSingleCompany(/** @type {any} */ (row))) continue;   // 與個股上限同一支判斷，否則同一張卡會一邊寫未持有、一邊寫凍結
     if (normalizePortfolioSymbol(row.symbol) !== key) continue;
     summary.positionCount += 1;
     summary.quantity += finiteNumber(row.quantity);
@@ -106,6 +107,7 @@ export function stockAllocationForSymbol(symbol, rows, netWorth, settings = {}) 
   const safeRows = sourceRows.map(row => ({
     symbol: normalizePortfolioSymbol(row?.symbol),
     layer: row?.layer === 'stock' ? 'stock' : String(row?.layer || ''),
+    currency: usefulText(row?.currency),
     valueTwd: finiteNumber(row?.valueTwd)
   }));
   const safeSettings = settings && typeof settings === 'object' ? settings : {};

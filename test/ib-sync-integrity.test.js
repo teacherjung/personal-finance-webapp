@@ -454,6 +454,24 @@ test('收入來源｜多帳戶、不同期、同期間 bundle 與末份無收入
   }
 });
 
+test('IB 同步｜內建表認不得的新代號先放個股（寧可多一條提醒，不可靜靜逃過個股上限），認得的 ETF 照舊', async () => {
+  store.save(store.emptyDb());
+  await syncIb(/** @type {any} */ (fakeParsed({
+    positions: ['ZZUNKNOWN', 'BABA', 'KWEB'].map(symbol => ({ symbol, description: symbol, currency: 'USD', quantity: 1, marketPrice: 10, avgCost: 10 })),
+  })));
+  assert.deepEqual(Object.fromEntries((store.load().holdings ?? []).map(h => [h.symbol, h.layer])),
+    { ZZUNKNOWN: 'stock', BABA: 'stock', KWEB: 'satellite' });
+});
+
+test('IB 同步｜重新同步不會洗掉使用者選的國家', async () => {
+  const db = store.emptyDb();
+  db.holdings = [{ id: 'h1', symbol: 'ZZUNKNOWN', layer: 'stock', currency: 'USD', quantity: 1, price: 10, country: '丹麥', source: 'ib' }];
+  store.save(db);
+  await syncIb(/** @type {any} */ (fakeParsed({ positions: [{ symbol: 'ZZUNKNOWN', currency: 'USD', quantity: 5, marketPrice: 11, avgCost: 10 }] })));
+  const h = (store.load().holdings ?? [])[0];
+  assert.deepEqual([h.quantity, h.country], [5, '丹麥']);
+});
+
 test('IB 同步｜新同步 SMSN 預設歸個股層，既有持股重同步時保留原層', async () => {
   store.save(store.emptyDb());
   const r1 = await syncIb(/** @type {any} */ (fakeParsed({

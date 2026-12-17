@@ -23,7 +23,7 @@
 
 **改這裡**：`public/modules/portfolio-exposure.js` 的 `COMPOSITION` 穿透表
 
-**記得同步這裡**：`lib/derive.js` 的同名複本
+**記得同步這裡**：`lib/derive.js` 的同名複本。表上沒有的代號，兩邊都交給 `public/modules/portfolio-companies.js`（只有一份，不要再抄複本；規則見投資契約「投資代號與原則上限」）
 
 ## LIABILITY_TYPES 的三份複本
 
@@ -35,7 +35,7 @@
 
 **改這裡**：`lib/services/ib-sync.js` `DEFAULT_LAYER` 新增代號
 
-**記得同步這裡**：兩份 COMPOSITION 也要有該代號，否則穿透 fallback「其他」、國家上限提醒偏掉
+**記得同步這裡**：ETF＝兩份 COMPOSITION 也要有該代號；單一公司＝加在 `public/modules/portfolio-companies.js`。都沒有就會列成「還沒選國家」。查不到的新代號一律先放 `stock`：ETF 被當成個股看得見、改一次層就好，公司被當成 ETF 則是靜靜逃過單一個股上限
 
 ## settings 新增欄位
 

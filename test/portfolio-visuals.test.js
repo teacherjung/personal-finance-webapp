@@ -67,14 +67,14 @@ test('投資視覺｜幣別曝險維持底層資產拆解、負債方向與排�
   assert.match(html, /註解：換算匯率＝上次抓到的（Yahoo，抓不到退備援 API）或預設值/);
 });
 
-test('投資視覺｜區域曝險依金額排序並維持中國、印度說明', () => {
+test('投資視覺｜區域曝險依金額排序，沒有專屬色的國家不跟「其他」同色', () => {
   const html = regionSection({ 美國: 60, 中國: 25, 印度: 15 }, 100, formatters);
 
   assert.ok(html.indexOf('美國') < html.indexOf('中國'));
   assert.ok(html.indexOf('中國') < html.indexOf('印度'));
   assert.match(html, /美國[\s\S]*60\.0%[\s\S]*60 元/);
-  assert.match(html, /真實的中國曝險 25\.0%/);
-  assert.match(html, /印度目前實佔 15\.0%/);
+  const colorOf = (region) => regionSection({ [region]: 1 }, 1, formatters).match(/cat-dot" style="background:([^"]+)"/)?.[1];
+  assert.notEqual(colorOf('荷蘭'), colorOf('其他'));
 });
 
 test('投資視覺｜公司穿透維持來源、排行、涵蓋率與空狀態', () => {
