@@ -11,7 +11,8 @@
 import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
-import { join, dirname, relative } from 'node:path';
+import { join, relative } from 'node:path';
+import { ROOT } from './helpers/repo-root.js';
 import { rmSync, readdirSync, readFileSync } from 'node:fs';
 import * as XLSX from 'xlsx';
 
@@ -169,6 +170,34 @@ test('繳款截止日｜Codex r2 兩種寫法（括號裡的「下期」、「�
       assert.equal(r.date, '2026-11-20', `${name}｜${label}：卡片照樣排在 11/20`);
       assert.equal(r.amount, null, `${name}｜${label}：金額看帳單`);
     }
+  }
+});
+
+test('繳款截止日｜日期後面另一格是巢狀括號（Antigravity #781 掃描第 2 條）：PDF 與試算表都讀不到，時間軸寫「金額看帳單」', async () => {
+  // 日期一格、括號另一格：併成同一行時兩格之間多出空白，判準要跳過空白再看括號。結帳日 115/10/04 → 10/20 在天數窗口內
+  const pdf = (/** @type {string[][]} */ head) => Buffer.from(cjkPdf([['台新國際商業銀行 信用卡消費明細'], ['帳單結帳日：115/10/04'], ...head,
+    ['本期應繳總金額：320'], ['115/10/05', '115/10/07', '星巴克南港店', '320']], { fontSize: 8, colGap: 24 })).toString('base64');
+  const xlsx = (/** @type {string[][]} */ head) => {
+    const aoa = [['台新銀行 2026/10 信用卡明細'], ['帳單結帳日：115/10/04'], ...head, ['本期應繳總金額：320'], ['卡號末四碼 1234'],
+      ['消費日', '入帳日', '說明', '', '金額', '', '', '外幣'], ['2026/10/05', '2026/10/07', '星巴克', '', '320', '', '', '']];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Sheet1');
+    return Buffer.from(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }))).toString('base64');
+  };
+  const run = async (/** @type {string} */ b64) => {
+    store.save({ ...store.emptyDb(),
+      cards: [{ id: 'card1', name: '台新Richart卡', type: 'credit', issuer: '台新銀行', lastFour: '1234', dueDay: 20 }] });
+    const pre = await previewForCard('card1', b64);
+    await importRows('card1', pre.transactions, pre.statementMonth || '', pre.statementDue ?? null, { statementDueDate: pre.statementDueDate });
+    const r = computeUpcomingPayments(store.load(), new Date(2026, 9, 10));
+    const card = r.items.find(i => i.kind === 'card');
+    return { dueDate: pre.statementDueDate, due: pre.statementDue, date: card?.date, amount: card?.amount, total: r.total };
+  };
+  for (const [name, build] of /** @type {const} */ ([['PDF', pdf], ['試算表', xlsx]])) {
+    assert.deepEqual(await run(build([['繳款截止日：115/10/20', '（星期二）']])), { dueDate: '2026-10-20', due: 320, date: '2026-10-20', amount: 320, total: 320 },
+      `${name}｜對照：另一格是星期照掛`);
+    assert.deepEqual(await run(build([['繳款截止日：115/10/20', '（下期（11月））']])), { dueDate: '', due: 320, date: '2026-10-20', amount: null, total: 0 },
+      `${name}｜另一格是巢狀括號：預覽交空字串、金額看帳單`);
   }
 });
 
@@ -476,6 +505,20 @@ test('繳款截止日｜界線：被丟掉的那幾筆讀不出應繳金額（�
   }
 });
 
+test('繳款截止日｜界線：兩邊的截止日都是空字串（schema 的「未設」，備份還原帶得進來），整批改卡撞重複不記', async () => {
+  // Antigravity #781 掃描第 4 條：空字串彼此相等，沒擋的話目標卡所有沒有截止日的明細（不分期別）都會被記上 stmtDueAlt
+  resetCards();
+  seedRows([billRow('card1', '2026-10-22', 500, '書店', { stmtDueDate: '', stmtMonth: '2026-10' }),
+    billRow('card1', '2026-11-22', 10000, '家電行', { stmtDueDate: '' }),
+    billRow('card2', '2026-11-22', 10000, '家電行', { importBatch: 'bX', stmtDueDate: '', stmtDue: 33456 })]);
+  const saved = store.load().transactions || [];
+  assert.deepEqual(saved.map(t => t.stmtDueDate), ['', '', ''], '前提：空字串存得進去、沒被剝掉');
+  const r = await reassignBatch('bX', 'card1');
+  assert.deepEqual([r.moved, r.dropped], [0, 1], '前提：撞重複、丟掉一筆');
+  assert.equal(txsOf('card1').length, 2, '前提：目標卡兩筆都在');
+  assert.ok(txsOf('card1').every(t => !('stmtDueAlt' in t)), '不記');
+});
+
 test('繳款截止日｜整批改卡只記目標卡同截止日的明細：目標卡別的截止日、別張卡同截止日、來源卡留下的其他批都不動', async () => {
   resetCards();
   await sendDue(dueXlsx('NT$23,456'));
@@ -517,7 +560,7 @@ test('架構題｜會把交易明細拿掉的地方寫死：對 .transactions �
       if (e.isDirectory()) walk(f); else if (e.name.endsWith('.js')) files.push(f);
     }
   };
-  const root = join(dirname(new URL(import.meta.url).pathname), '..');
+  const root = ROOT;   // 不可用 import.meta.url 的 .pathname：專案目錄有空白與中文時留著 %20 而 ENOENT（Antigravity #781 掃描第 1 條）
   walk(join(root, 'lib'));
   files.push(join(root, 'server.js'));
   /** @type {string[]} */ const assigns = [];

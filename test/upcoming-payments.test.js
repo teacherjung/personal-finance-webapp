@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { computeUpcomingPayments, buildSummary } from '../lib/derive.js';
+import { computeUpcomingPayments, buildSummary, billDueOf } from '../lib/derive.js';
 import { upcomingPaymentsHtml, upcomingDateLabel, upcomingDaysLabel, UPCOMING_INFO } from '../public/modules/upcoming-payments.js';
 import { esc } from '../public/modules/html-escape.js';
 import { rolledNextCharge } from '../public/modules/subscriptions-model.js';
@@ -342,4 +342,11 @@ test('時間軸｜說明窗講「只列最近的下一次」，合計與卡費�
   assert.match(UPCOMING_INFO.html, /只列<b>最近的下一次<\/b>/);
   assert.match(UPCOMING_INFO.html, /同一項在 30 天內如果會付兩次/);
   assert.match(UPCOMING_INFO.html, /後面那一次不會先列出來，上面的合計和「另有幾筆卡費」也只算列出來的這幾筆/);
+});
+
+test('卡費金額｜billDueOf 只認真日子的截止日：空字串（schema 的「未設」）、不存在的日子、亂字都不算（Antigravity #781 掃描第 4 條）', () => {
+  const row = (/** @type {any} */ stmtDueDate) => ({ date: '2026-11-22', type: 'expense', amount: 100, account: 'card1', ledger: 'card', source: 'stmt',
+    stmtRef: 'card1|2026-11-22|100|店', stmtDue: 23456, stmtDueDate });
+  for (const d of ['', '2026-02-30', 'abc']) assert.equal(billDueOf(row(d)), null, JSON.stringify(d));
+  assert.deepEqual(billDueOf(row('2026-12-20')), { cardId: 'card1', dueDate: '2026-12-20', amounts: [23456] }, '對照：真日子照收');
 });

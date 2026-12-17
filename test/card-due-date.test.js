@@ -154,7 +154,7 @@ test('截止日｜認不出的那一處不能定日期：日期跟定出來的�
   assert.equal(extractDueDate('下期繳款截止日：115/02/20\n繳款截止日：115/01/20'), '2026-01-20', '別期那一處跳過，不否決');
 });
 
-test('截止日｜括號只認假日順延（兩個位置）與星期（只在日期後面）；其他內容＝認不出', () => {
+test('截止日｜括號只認假日順延（兩個位置）與星期（只在日期後面）；20 字以內的其他內容＝認不出', () => {
   assert.equal(extractDueDate('繳款截止日（如遇假日順延）115/10/20'), '2026-10-20');
   assert.equal(extractDueDate('繳款截止日(遇例假日順延) 115/10/20'), '2026-10-20');
   assert.equal(extractDueDate('繳款截止日：115/10/20（星期二）'), '2026-10-20');
@@ -183,5 +183,74 @@ test('截止日｜讀得到結帳日時，截止日要在結帳日之後 1 到 3
   assert.equal(extractDueDate('結帳日 2026/10/04\n繳款截止日：2026/11/20'), null, '裸「結帳日」也讀得到');
   assert.equal(extractDueDate('繳款截止日：115/11/20'), '2026-11-20', '讀不到結帳日＝不做這道');
   assert.equal(extractDueDate('帳單結帳日：115/02/30\n繳款截止日：115/04/20'), '2026-04-20', '結帳日不是真的日子＝不做這道');
+  assert.equal(extractDueDate('帳單結帳日：115年10月04日\n繳款截止日：115年11月20日'), '2026-11-20',
+    '界線（待辦 FIN-123 ①）：結帳日印成年月日讀不到、天數檢查不做，47 天後的日期照收');
   assert.equal(extractDueDate('下次結帳日：115/11/04\n繳款截止日：115/10/20'), '2026-10-20', '「下次結帳日」不算這一期的結帳日（同 extractStatementMonth）');
+});
+
+// 以下照 Fable 裁示 https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7805787839（Antigravity #781 複審後掃描第 2 條與 4.1）
+const D_1120 = '繳款截止日：115/11/20';
+
+test('截止日｜日期後面同一行還緊接一段沒比進來的圓括號＝認不出：太長、巢狀、沒收尾、第二段', () => {
+  // 略過括號的話，括號裡寫「下期」也會把下一期的日期收下
+  const nbsp = String.fromCharCode(0xa0);
+  const paren = (/** @type {number} */ n) => `（下期${'帳'.repeat(n - 2)}）`;
+  for (const [label, text] of /** @type {const} */ ([
+    ['巢狀', `${D_1120}（下期（11月））`],
+    ['超過 20 字', `${D_1120}（下期帳單預計繳款期限，實際日期以次月帳單公告為準）`],
+    ['沒收尾', `${D_1120}（下期`],
+    ['白名單括號後面還有第二段', `${D_1120}（週二）（下期）`],
+    ['半形括號巢狀', `${D_1120}(下期(11月))`],
+    ['隔一個半形空白', `${D_1120} （下期（11月））`],
+    ['隔一個不換行空白', `${D_1120}${nbsp}（下期）`],
+    ['括號裡 21 個字', `${D_1120}${paren(21)}`],
+    ['年月日寫法', '繳款截止日：115年11月20日（下期（11月））'],
+  ])) {
+    assert.equal(extractDueDate(text), null, label);
+  }
+  assert.equal(extractDueDate(`${D_1120}${paren(20)}`), null, '對照：括號裡 20 個字、不在白名單（比進來了，照舊認不出）');
+  assert.equal(extractDueDate(`繳款截止日：115/10/20\n${D_1120}（下期（11月））`), null, '認不出、不是沒看到：日期不同整份 null');
+  assert.equal(extractDueDate(`${D_1120}\n${D_1120}（下期（11月））`), '2026-11-20', '認不出的那一處日期相同照收');
+});
+
+test('截止日｜日期後面只看同一行：換行後的括號、白名單括號、括號以外的欄位照收', () => {
+  assert.equal(extractDueDate(`${D_1120}\n（下期帳單預計繳款期限，實際日期以次月帳單公告為準）`), '2026-11-20', '換行後才是括號');
+  assert.equal(extractDueDate(`${D_1120}\r\n（下期（11月））`), '2026-11-20', 'CRLF 換行後才是括號');
+  assert.equal(extractDueDate(`${D_1120}（星期五）`), '2026-11-20', '白名單括號');
+  assert.equal(extractDueDate(`${D_1120}${String.fromCharCode(0x3000)}應繳總金額：46,299`), '2026-11-20', '全形空白後面是別的欄位');
+});
+
+test('截止日｜代價：日期後面的括號不是恰好一段白名單說明就讀不到（太長的假日順延說明、兩段、折到下一行）', () => {
+  assert.equal(extractDueDate(`${D_1120}（如遇例假日或國定假日則順延至次一銀行營業日，敬請留意）`), null, '超過 20 字的假日順延說明');
+  assert.equal(extractDueDate(`${D_1120}（五）（遇假日順延）`), null, '星期與假日順延兩段');
+  assert.equal(extractDueDate(`${D_1120}（遇假日順延至\n次一營業日）`), null, '括號折到下一行');
+});
+
+test('截止日｜標籤與日期之間太長或巢狀的括號＝不成一處（等於沒看到），不否決別處', () => {
+  for (const c of ['（如遇例假日或國定假日則順延至次一銀行營業日辦理）', '（下期（11月））']) {
+    assert.equal(extractDueDate(`繳款截止日${c}115/11/20`), null, `單獨出現：${c}`);
+    assert.equal(extractDueDate(`本期繳款截止日：115/10/20\n繳款截止日${c}115/11/20`), '2026-10-20', `不否決別處：${c}`);
+  }
+});
+
+test('截止日｜前文只看最靠近標籤的 22 個非空白字：最長的結帳日欄照收、欄前多一個字認不出；空白不算字數', () => {
+  // 22 的來由見 lib/statement.js 的 DUE_PREFIX_MAX
+  assert.equal(extractDueDate('本期結帳日期：民國2026年10月04日；繳款截止日：2026/10/20'), '2026-10-20', '21 個字的結帳日欄');
+  assert.equal(extractDueDate('台本期結帳日期：民國2026年10月04日；繳款截止日：2026/10/20'), null, '欄前多一個字');
+  const sp = ' '.repeat(5000);
+  assert.equal(extractDueDate(`下期${sp}${D_1120}`), null, '下期隔 5,000 個空白仍是別期');
+  assert.equal(extractDueDate(`本期${sp}${D_1120}`), '2026-11-20', '本期隔 5,000 個空白仍能定');
+  assert.equal(extractDueDate(`${sp}${D_1120}`), '2026-11-20', '行首 5,000 個空白＝標籤在行首');
+});
+
+test('截止日｜同一行很多處：不是平方時間（同一行 32,000 處在 3 秒 CPU 時間內做完）', () => {
+  // 守的是「不是平方」，不是「多快」。#781 掃描後修正時在開發機量到：切到行首再去空白的舊寫法在這個輸入花 33 秒 CPU 時間，
+  // 一個字一個字走的寫法 0.08 秒；3 秒兩邊都留了十倍以上。
+  // 量 CPU 時間（process.cpuUsage），別的考題同時在跑時比牆上時間穩。
+  const text = `${D_1120} `.repeat(32000);
+  const t0 = process.cpuUsage();
+  const got = extractDueDate(text);
+  const { user, system } = process.cpuUsage(t0);
+  assert.equal(got, '2026-11-20');
+  assert.ok((user + system) / 1e6 < 3, `花了 ${((user + system) / 1e6).toFixed(2)} 秒 CPU 時間`);
 });
