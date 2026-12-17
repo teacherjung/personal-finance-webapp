@@ -245,6 +245,7 @@ test('前 20 大｜兩種股別合併；名單外的個股用代號全額列入�
   const colors = [...companiesSection([row('ZZZ', { country: '中國' }), row('BABA')], 200, formatters).matchAll(/cat-dot" style="background:([^"]+)"/g)].map(m => m[1]);
   assert.equal(colors.length, 2);
   assert.equal(colors[0], colors[1], '使用者選的國家也要有國家顏色');
+  assert.doesNotMatch(companiesSection([row('ZZZ', { country: 'toString' })], 100, formatters), /function|native code/, '國家是使用者文字，不可查到物件自帶的名字');
 });
 
 test('紀律檢查｜還沒選國家的逐筆點名，按了開那一筆的編輯窗；都選好就不出現', () => {
@@ -332,12 +333,19 @@ test('持股表單｜分批新增同一檔：國家留空就沿用已選過的�
   assert.equal(clear.body.country, '', '編輯時退回「還沒選」要退得回去');
   // 編輯窗沒問國家（名單認得、或債券），只改幣別或層之後變成要選國家的：也沿用另一筆選過的
   const british = { symbols: new Set(), regions: new Set(['英國']), equity: false };
-  for (const [before, after] of [[{ symbol: 'COST', currency: 'USD', layer: 'stock' }, { currency: 'GBP' }], [{ symbol: 'XYZ', currency: 'USD', layer: 'bond' }, { layer: 'stock' }]]) {
+  // （庫裡留著畫面看不到的舊國家時，不可靜靜拿來用；有問國家、只是留空又改了幣別的，也一樣往下找）
+  for (const [before, after] of /** @type {[any, any][]} */ ([[{ symbol: 'COST', currency: 'USD', layer: 'stock' }, { currency: 'GBP' }], [{ symbol: 'XYZ', currency: 'USD', layer: 'bond' }, { layer: 'stock' }],
+    [{ symbol: 'COST', currency: 'USD', layer: 'stock', country: '美國' }, { currency: 'GBP' }], [{ symbol: 'XYZ', currency: 'USD', layer: 'bond', country: '日本' }, { layer: 'stock' }],
+    [{ symbol: 'XYZ', currency: 'GBP', layer: 'stock', country: '' }, { currency: 'USD', country: '' }]])) {
     const mine = { id: 'mine', quantity: 5, ...before };
     const changed = { symbol: mine.symbol, currency: mine.currency, layer: mine.layer, quantity: 5, ...after };
     const result = holdingSubmission(mine, changed, british, [mine, { ...changed, id: 'other', country: '英國' }]);
-    assert.deepEqual([result.body.country, result.freezeReasons], ['英國', ['英國上限']]);
+    const firstFill = before.country === '';   // 第一次補上國家是分類、不是加碼，不跳
+    assert.deepEqual([result.body.country, result.freezeReasons], ['英國', firstFill ? [] : ['英國上限']]);
   }
+  const inherits = (other, currency = 'TWD') => holdingSubmission(null, { symbol: 'XYZ', layer: 'stock', currency, country: '', quantity: 1 }, british, [{ id: 'o', symbol: 'XYZ', layer: 'stock', country: '英國', ...other }]).body.country || '';
+  assert.deepEqual([inherits({}), inherits({}, 'USD'), inherits({ currency: 'TWD', layer: 'bond' }), inherits({ currency: 'TWD', country: '火星' })], ['英國', '', '', ''],
+    '沒記幣別的舊持股當台幣；別的幣別、債券層、清單外的舊值都不沿用');
 });
 
 test('持股表單｜個股凍結只管存檔後仍算個股的那一筆', () => {

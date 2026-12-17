@@ -781,7 +781,7 @@ th.sortable:hover .sort-tri { color: var(--text-dim); }
 .cap-row .rv-cap { text-align: right; color: var(--muted); }
 .cap-row .rv-tag { text-align: right; }
 /* 紀律檢查卡：現值 vs 上限 進度條（黑刻度＝上限、紅＝超標溢出） */
-.cap-row { grid-template-columns: 110px 1fr 190px; }
+.cap-row { grid-template-columns: 140px 1fr 190px; }
 .cap-unclassified { margin: 10px 0 0; font-size: 13px; line-height: 1.8; color: var(--warn); }
 .cap-bar { position: relative; display: flex; height: 8px; background: var(--card-2); border-radius: 6px; }
 /* 條的填色用分類色盤「色塊亮版」（=theme.js CHART.green/red），與其他圖表條一致；深色 token 只給文字 */

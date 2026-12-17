@@ -24,7 +24,7 @@ export const LAYER_ORDER = ['core', 'satellite', 'stock', 'bond', 'gold'];
 const CUR_COLOR = { USD: CHART.blue, TWD: CHART.green, GBP: CHART.brown, JPY: CHART.yellow };
 const REGION_COLOR = { '美國': CHART.blue, '中國': CHART.red, '日本': CHART.yellow, '韓國': CHART.brown, '台灣': CHART.green, '印度': CHART.orange, '其他': CHART.gray };
 // 沒有專屬色的國家共用一色，跟「其他」的灰分開。
-const regionColor = (/** @type {string|undefined} */ region) => region ? REGION_COLOR[region] || PALETTE[7] : CHART.gray;
+const regionColor = (/** @type {string|undefined} */ region) => region ? (Object.hasOwn(REGION_COLOR, region) ? /** @type {any} */ (REGION_COLOR)[region] : PALETTE[7]) : CHART.gray;
 
 // 上限黑線固定在每條 bar 的同一位置（CAP_X%），讓各列黑線上下對齊；
 // 綠/紅長度照「值 ÷ 上限」等比縮放，超過的部分往右畫紅。

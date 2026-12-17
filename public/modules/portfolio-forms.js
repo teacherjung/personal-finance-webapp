@@ -85,16 +85,15 @@ export function holdingFormModel(holding, layers, layerOrder) {
 }
 
 /**
- * 這次要存的國家。表單沒問到國家、代號又換了，就不沿用舊代號的答案；國家留空時，同代號同幣別的另一筆已經選過就用它的
- * （否則分批買的第二筆會躲過那一國的上限）。系統認得的、以及債券與黃金一律空白：留著的話，日後換代號或換層會冒出舊答案。
+ * 這次要存的國家。只認這次表單上選的：畫面沒問、庫裡卻留著的舊國家不沿用。國家留空時，同代號同幣別的另一筆已經選過就用它的
+ * （否則分批買的第二筆會躲過那一國的上限）；同一筆只是把國家退回「還沒選」則照使用者的。系統認得的、以及債券與黃金一律空白。
  * @param {any} holding @param {any} data @param {string} symbol @param {any[]} holdings
  */
 function countryToSave(holding, data, symbol, holdings) {
   if (data.layer === 'bond' || data.layer === 'gold' || countryIsKnown({ symbol, currency: data.currency })) return '';
-  const sameSymbol = Boolean(holding) && symbol === normalizePortfolioSymbol(holding.symbol);
-  const country = data.country ?? (sameSymbol ? holding.country : '');
-  if (country || (sameSymbol && data.country !== undefined)) return country || '';   // 問過、使用者留空的照他的；沒問到的（只改幣別或層）才往下找
-  return holdings.find(h => h.id !== holding?.id && h.country && normalizePortfolioSymbol(h.symbol) === symbol && h.currency === data.currency)?.country || '';
+  const sameStock = (/** @type {any} */ h) => normalizePortfolioSymbol(h.symbol) === symbol && (h.currency || 'TWD') === (data.currency || 'TWD');
+  if (data.country || (holding && sameStock(holding) && data.country !== undefined)) return data.country || '';
+  return holdings.find(h => h.id !== holding?.id && sameStock(h) && h.layer !== 'bond' && h.layer !== 'gold' && COUNTRIES.includes(h.country))?.country || '';
 }
 
 /**
