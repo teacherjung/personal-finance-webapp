@@ -195,6 +195,25 @@ test('卡費金額｜同一張卡、同一個截止日讀到兩個不同的應�
   assert.equal(two(-500, -500), null, '只有負數（兩份一樣）也不掛');
 });
 
+test('卡費金額｜stmtDueAlt（一筆都沒新增的再匯入記下的另一個金額）算進「不同金額」；只收數字型別，壞值不拋錯也不採用', () => {
+  const card = { id: 'c1', name: '台新卡', type: 'credit', dueDay: 20 };
+  const withAlt = (/** @type {any} */ alt) => run({ cards: [card], transactions: [billTx('c1', { stmtDueAlt: alt })] });
+  const r = withAlt(33456);
+  assert.equal(r.items[0].amount, null, '另一次匯入的金額不同＝衝突，金額看帳單');
+  assert.equal(r.unknownAmountCount, 1);
+  assert.equal(r.total, 0, '合計不含它');
+  assert.equal(withAlt(-500).items[0].amount, null, '另一個金額是負數也算衝突');
+  assert.equal(withAlt(23456).items[0].amount, 23456, '跟 stmtDue 一樣＝不衝突');
+  for (const bad of [JSON.parse('{"toString":null}'), '33456', NaN, Infinity, null, true, [33456]]) {
+    assert.equal(withAlt(bad).items[0].amount, 23456, `不是有限的數字型別＝當沒有：${String(typeof bad)}`);
+  }
+  // 只有 stmtDueAlt、沒有有效 stmtDue 的明細不進集合：不然「另一個金額」會被當成唯一金額
+  const onlyAlt = run({ cards: [card], transactions: [billTx('c1', { stmtDue: undefined, stmtDueAlt: 33456 })] });
+  assert.equal(onlyAlt.items[0].amount, null, '單獨一筆只有 stmtDueAlt＝不提供金額');
+  const mixed = run({ cards: [card], transactions: [billTx('c1', { stmtDue: undefined, stmtDueAlt: 33456 }), billTx('c1', { stmtRef: 'c1|2026-11-23|100|某店' })] });
+  assert.equal(mixed.items[0].amount, 23456, '沒有有效 stmtDue 的那筆，它的 stmtDueAlt 不拿來比');
+});
+
 test('卡費金額｜不提供金額的帳單交易不算數：讀不到應繳金額、溢繳（負數）、不是卡片帳本、不是帳單匯入、截止日不是真的日子', () => {
   const amountWith = (over) => run({ cards: [{ id: 'c1', name: '台新卡', type: 'credit', dueDay: 20 }], transactions: [billTx('c1', over)] }).items[0].amount;
   assert.equal(amountWith({}), 23456, '對照：同一筆沒改任何欄位時會掛上');

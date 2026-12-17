@@ -19,7 +19,8 @@ const TEST_STORE = join(tmpdir(), `finance-pipeline-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
 
 const store = await import('../lib/store.js');
-const { previewAuto, previewForCard, importRows, listBatches, setBatchMonth, cardMatchesBank } = await import('../lib/services/statement-import.js');
+const { previewAuto, previewForCard, importRows, importRowsToDb, listBatches, setBatchMonth, cardMatchesBank, deleteBatch } = await import('../lib/services/statement-import.js');
+const { validateImportItem } = await import('../lib/schema.js');
 const { cjkPdf } = await import('./helpers/build-pdf.js');
 const { computeUpcomingPayments } = await import('../lib/derive.js');
 
@@ -195,6 +196,143 @@ test('繳款截止日｜同一張卡先匯原版、再匯退款後的更正版�
   assert.ok(dues.has(23456) && dues.has(-500), '對照：原版的列被當成重複跳過，帳上同時留著兩份應繳金額');
   const card = computeUpcomingPayments(store.load(), now).items.find(i => i.kind === 'card');
   assert.equal(card?.amount, null, '兩份應繳金額不同（一正一負）＝不知道哪個對，寫「金額看帳單」');
+});
+
+// 更正版帳單（stmtDueAlt）：Fable 裁示 https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7793888046
+// 夾具＝合成的台新官網 XLSX，同卡同一個截止日，明細兩筆（10000＋13456），應繳金額依題目換。
+const BUYS = [['2026/11/22', '2026/11/23', '家電行', '', '10000', '', '', ''], ['2026/11/25', '2026/11/26', '電腦行', '', '13456', '', '', '']];
+const dueXlsx = (/** @type {string} */ due, /** @type {string[][]} */ rows = BUYS, /** @type {string} */ dueDate = '115/12/20') => {
+  const aoa = [['台新銀行 2026/12 信用卡明細'], ['帳單結帳日：115/12/04', '', `繳款截止日：${dueDate}`], ['本期應繳總金額', '', due],
+    ['卡號末四碼 1234'], ['消費日', '入帳日', '說明', '', '金額', '', '', '外幣'], ...rows];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Sheet1');
+  return Buffer.from(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }))).toString('base64');
+};
+const NOW_DEC = new Date(2026, 11, 10);
+const resetCards = () => store.save({ ...store.emptyDb(), cards: [
+  { id: 'card1', name: '台新Richart卡', type: 'credit', issuer: '台新銀行', lastFour: '1234', dueDay: 20 },
+  { id: 'card2', name: '另一張卡', type: 'credit', issuer: '台新銀行', lastFour: '5678', dueDay: 20 }] });
+/** 照前端的做法：預覽 → 把預覽的列（含已存在的列，等於使用者手動勾了）送去匯入。 */
+const sendDue = async (/** @type {string} */ b64, /** @type {string} */ cardId = 'card1', /** @type {any} */ over = {}) => {
+  const pre = await previewForCard('card1', b64);
+  return importRows(cardId, pre.transactions, pre.statementMonth || '', 'statementDue' in over ? over.statementDue : (pre.statementDue ?? null),
+    { statementDueDate: 'statementDueDate' in over ? over.statementDueDate : pre.statementDueDate });
+};
+const cardItem = () => computeUpcomingPayments(store.load(), NOW_DEC).items.find(i => i.kind === 'card' && i.id === 'card1');
+const txsOf = (/** @type {string} */ cardId) => (store.load().transactions || []).filter(t => String(t.stmtRef || '').startsWith(`${cardId}|`));
+
+test('繳款截止日｜更正版的明細全部重複（0 筆寫入）、應繳金額不同：既有明細記下 stmtDueAlt，時間軸寫「金額看帳單」；stmtDue 與匯入紀錄不變', async () => {
+  for (const [label, corrected, value] of /** @type {const} */ ([['正數', 'NT$33,456', 33456], ['負數', '-500', -500]])) {
+    resetCards();
+    const first = await sendDue(dueXlsx('NT$23,456'));
+    assert.equal(first.imported, 2);
+    assert.equal(cardItem()?.amount, 23456, `${label}｜對照：只有原版時掛上原版的應繳金額`);
+    const batchesBefore = JSON.stringify(await listBatches());
+    const before = computeUpcomingPayments(store.load(), NOW_DEC);
+    const again = await sendDue(dueXlsx(corrected));
+    assert.deepEqual([again.imported, again.skipped], [0, 2], `${label}｜明細全部判成重複`);
+    assert.ok(txsOf('card1').every(t => t.stmtDue === 23456 && t.stmtDueAlt === value), `${label}｜每一筆都記下新金額、stmtDue 不動`);
+    const r = computeUpcomingPayments(store.load(), NOW_DEC);
+    assert.equal(cardItem()?.amount, null, `${label}｜金額看帳單`);
+    assert.equal(r.unknownAmountCount, before.unknownAmountCount + 1, `${label}｜多一筆「金額看帳單」`);
+    assert.equal(r.total, before.total - 23456, `${label}｜合計不含它`);
+    assert.equal(JSON.stringify(await listBatches()), batchesBefore, `${label}｜匯入紀錄照舊顯示原金額`);
+  }
+});
+
+test('繳款截止日｜順序反過來（先 33456 再 23456）一樣金額看帳單；同金額重匯不記、照掛', async () => {
+  resetCards();
+  await sendDue(dueXlsx('NT$33,456'));
+  await sendDue(dueXlsx('NT$23,456'));
+  assert.ok(txsOf('card1').every(t => t.stmtDue === 33456 && t.stmtDueAlt === 23456));
+  assert.equal(cardItem()?.amount, null);
+  resetCards();
+  await sendDue(dueXlsx('NT$23,456'));
+  const again = await sendDue(dueXlsx('NT$23,456'));
+  assert.equal(again.imported, 0);
+  assert.ok(txsOf('card1').every(t => !('stmtDueAlt' in t)), '同金額重匯不記');
+  assert.equal(cardItem()?.amount, 23456, '對照：照掛');
+});
+
+test('繳款截止日｜界線：這次沒帶應繳金額、截止日不是真日子、截止日跟原來不同，都不記（時間軸照舊顯示原金額）；更正版有新增明細但截止日沒讀到也照舊；一筆明細都沒有的帳單應繳金額沒地方存', async () => {
+  for (const [label, xlsx, over] of /** @type {const} */ ([
+    ['沒帶應繳金額', dueXlsx('NT$33,456'), { statementDue: null }],
+    ['截止日不是真日子', dueXlsx('NT$33,456'), { statementDueDate: '2026-12-32' }],
+    ['截止日跟原來不同', dueXlsx('NT$33,456', BUYS, '115/12/21'), {}],
+  ])) {
+    resetCards();
+    await sendDue(dueXlsx('NT$23,456'));
+    const r = await sendDue(xlsx, 'card1', over);
+    assert.equal(r.imported, 0, `${label}｜前提：明細全部重複`);
+    assert.ok(txsOf('card1').every(t => !('stmtDueAlt' in t)), `${label}｜不記`);
+    assert.equal(cardItem()?.amount, 23456, `${label}｜時間軸照舊顯示原金額（界線，寫在契約）`);
+  }
+  // 更正版有新增明細、但截止日沒讀到：新明細不參與時間軸，照舊顯示原金額
+  resetCards();
+  await sendDue(dueXlsx('NT$23,456'));
+  const withNew = await sendDue(dueXlsx('NT$33,456', [...BUYS, ['2026/12/01', '2026/12/02', '雜貨店', '', '10000', '', '', '']]), 'card1', { statementDueDate: '' });
+  assert.equal(withNew.imported, 1, '前提：有新增明細');
+  assert.equal(cardItem()?.amount, 23456, '更正版截止日沒讀到＝照舊顯示原金額（界線）');
+  // 一筆明細都沒有、卡上也沒有同截止日明細：應繳金額沒有地方存（界線）
+  resetCards();
+  const empty = await importRows('card1', [], '2026-11', 23456, { statementDueDate: '2026-12-20' });
+  assert.equal(empty.imported, 0);
+  assert.equal(cardItem()?.amount, null, '沒有明細可帶應繳金額＝金額看帳單');
+});
+
+test('繳款截止日｜只記同一張卡、同一個截止日的明細：別張卡、同卡別的截止日都不動', async () => {
+  resetCards();
+  await sendDue(dueXlsx('NT$23,456'));
+  const other = [['2026/10/22', '2026/10/23', '書店', '', '500', '', '', '']];
+  await sendDue(dueXlsx('NT$23,456', other, '115/11/20'));   // 同卡、上一期（截止日 11/20）
+  await sendDue(dueXlsx('NT$23,456'), 'card2');               // 別張卡、同一個截止日
+  const r = await sendDue(dueXlsx('NT$33,456'));
+  assert.equal(r.imported, 0);
+  const all = store.load().transactions || [];
+  assert.ok(all.filter(t => String(t.stmtRef).startsWith('card1|') && t.stmtDueDate === '2026-12-20').every(t => t.stmtDueAlt === 33456), '前提：這一期記了');
+  assert.ok(all.filter(t => String(t.stmtRef).startsWith('card1|') && t.stmtDueDate === '2026-11-20').every(t => !('stmtDueAlt' in t)), '同卡別的截止日不動');
+  assert.ok(all.filter(t => String(t.stmtRef).startsWith('card2|')).length === 2 && all.filter(t => String(t.stmtRef).startsWith('card2|')).every(t => !('stmtDueAlt' in t)), '別張卡不動');
+});
+
+test('繳款截止日｜這次有新增明細時不記 stmtDueAlt（衝突由新明細自己的應繳金額帶著）；刪掉原批再重匯更正版＝顯示更正後的金額', async () => {
+  resetCards();
+  await sendDue(dueXlsx('NT$23,456'));
+  const withNew = await sendDue(dueXlsx('NT$33,456', [...BUYS, ['2026/12/01', '2026/12/02', '雜貨店', '', '10000', '', '', '']]));
+  assert.equal(withNew.imported, 1);
+  assert.ok((store.load().transactions || []).every(t => !('stmtDueAlt' in t)), '有新增明細＝不記');
+  assert.equal(cardItem()?.amount, null, '對照：兩批應繳金額不同照樣衝突');
+  // 復原路：原版的那份匯入紀錄刪掉、再把更正版匯一次
+  resetCards();
+  const orig = await sendDue(dueXlsx('NT$23,456'));
+  await sendDue(dueXlsx('NT$33,456'));
+  assert.equal(cardItem()?.amount, null, '前提：記號留著時金額看帳單');
+  await deleteBatch(orig.batchId);
+  const redo = await sendDue(dueXlsx('NT$33,456'));
+  assert.equal(redo.imported, 2);
+  assert.equal(cardItem()?.amount, 33456, '刪掉原批再重匯＝顯示更正後的金額');
+  assert.ok(txsOf('card1').every(t => !('stmtDueAlt' in t)));
+});
+
+test('繳款截止日｜stmtDueAlt 備份還原時只留數字：轉不成數字的值剝掉', () => {
+  const base = { id: 't1', date: '2026-11-22', type: 'expense', category: '購物', amount: 10000, stmtDue: 23456 };
+  assert.equal(validateImportItem('transactions', { ...base, stmtDueAlt: 33456 }).item.stmtDueAlt, 33456);
+  assert.equal(validateImportItem('transactions', { ...base, stmtDueAlt: '33456' }).item.stmtDueAlt, 33456, '數字字串照其他數字欄的規矩轉成數字');
+  for (const bad of ['x', { toString: '1' }, true, [1]]) {
+    assert.ok(!('stmtDueAlt' in validateImportItem('transactions', { ...base, stmtDueAlt: bad }).item), `${typeof bad} 剝掉`);
+  }
+});
+
+test('繳款截止日｜匯入端的應繳金額只收數字型別：空字串、false、空陣列、true 都當沒帶（轉型會變成 0 或 1 被當成確定金額）', () => {
+  const card = { id: 'card1', name: '台新Richart卡', type: 'credit' };
+  const row = { date: '2026-11-22', amount: 100, desc: '某店', stmtRef: 'card1|2026-11-22|100|某店', category: '購物' };
+  for (const bad of ['', false, [], true, '46299', null]) {
+    const db = { ...store.emptyDb(), cards: [card] };
+    importRowsToDb(db, card, [row], '2026-11', /** @type {any} */ (bad), '2026-12-20');
+    assert.ok(!('stmtDue' in db.transactions[0]), `${JSON.stringify(bad)} 不寫應繳金額`);
+  }
+  const db = { ...store.emptyDb(), cards: [card] };
+  importRowsToDb(db, card, [row], '2026-11', 46299, '2026-12-20');
+  assert.equal(db.transactions[0].stmtDue, 46299, '對照：數字照寫');
 });
 
 test('繳款截止日｜匯入端只收真的日子：前端送來的值長得不對＝不寫（不毒整批、其他欄位照存）', async () => {
