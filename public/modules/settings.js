@@ -76,9 +76,8 @@ function showSavedUsd(saved) {
  * @param {HTMLButtonElement} btn @param {number} seq
  */
 async function refreshFxNow(btn, seq) {
-  btn.disabled = true;
   btn.textContent = '更新中…';
-  try {
+  return fxCardBusy(async () => { try {
     const quotes = await api('/quotes?symbols=' + encodeURIComponent(portfolioQuoteSymbols([], []).join(',')));
     const plan = portfolioQuoteWritePlan([], [], {}, quotes);   // 舊設定給空的＝fxTwd 只含這次抓到的
     const body = /** @type {any} */ ({});
@@ -91,9 +90,18 @@ async function refreshFxNow(btn, seq) {
   } catch (err) {
     toast('更新失敗：' + (/** @type {any} */ (err).message || ''), true);
   } finally {
-    btn.disabled = false;
     btn.textContent = '立即更新';
-  }
+  } });
+}
+/**
+ * 匯率卡的「儲存」與「立即更新」都會照自己的回應換「現在用」那行字；同時跑的話，先送出卻晚回來的那個
+ * 會把字改回舊值（Codex #790 r2#1）。所以兩顆在任一個跑完前都停用，一次只有一個在路上。
+ * @template T @param {() => Promise<T>} run @returns {Promise<T>}
+ */
+async function fxCardBusy(run) {
+  const btns = ['refreshFx', 'saveFxCash'].map(id => byId(id)).filter(Boolean);
+  for (const b of btns) b.disabled = true;
+  try { return await run(); } finally { for (const b of btns) b.disabled = false; }
 }
 
 /** @param {()=>boolean} [canCommit] */
@@ -397,7 +405,7 @@ export async function renderSettings(canCommit = () => true) {
   byId('saveEfund').onclick = () => saveSettings({ emergencyFundMonths: Number(val('emergencyFundMonths')) }, '已儲存');
   byId('saveAlloc').onclick = () => saveSettings({ allocationDriftPct: Number(val('allocationDriftPct')) }, '已儲存');
   byId('refreshFx').onclick = () => refreshFxNow(/** @type {HTMLButtonElement} */ (byId('refreshFx')), seq);
-  byId('saveFxCash').onclick = async () => {
+  byId('saveFxCash').onclick = () => fxCardBusy(async () => {
     const saved = await saveSettings({
       // 匯率只有存檔裡還沒有時才有手填欄，而且空白不送：送 null 會把上次抓到的清掉、立刻改用預設 31 算淨資產（全盤評估實跑）
       ...(byId('usdTwd') && val('usdTwd') !== '' ? { usdTwd: Number(val('usdTwd')) } : {}),
@@ -406,7 +414,7 @@ export async function renderSettings(canCommit = () => true) {
       fxLow: Number(val('fxLow'))
     }, '已儲存');
     if (seq === currentRouteSeq()) showSavedUsd(saved);
-  };
+  });
   byId('saveIb').onclick = () => {
     // flexToken 留空＝不變更（後端 ib 是巢狀合併，不送就保留舊 token，自主體檢 Q3）
     const ib = /** @type {any} */ ({ flexQueryId: val('flexQueryId') });

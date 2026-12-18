@@ -422,7 +422,7 @@ function syncPresentedDelete(id) {
       const empty = document.createElement('div');
       empty.innerHTML = subscriptionsEmptyHtml('');
       p.page.querySelector('#printSubs')?.remove();
-      p.page.querySelectorAll('.subscriptions-attention:not([data-delete-reload]):not([data-form-reload]),.subscriptions-summary,.subscriptions-section').forEach(node => node.remove());
+      p.page.querySelectorAll('.subscriptions-attention:not([data-delete-reload]):not([data-form-reload]),.subscriptions-summary,.subscriptions-section:not(.legacy-record-section)').forEach(node => node.remove());   // 頁底的舊記帳清單不屬於訂閱本身，刪到全空也要留著（Codex #790 r2#2）
       p.page.querySelector('#historySection').before(empty.querySelector('.subscriptions-empty-state'));
       p.page.querySelector('#emptyAddSub').onclick = () => openSubForm(null, p.creditCards);
       return;

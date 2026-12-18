@@ -29,6 +29,8 @@ const API = {
 const SETTINGS0 = () => ({ usdTwd: 32.5, fxTwd: { GBP: 40.1, JPY: 0.21 } });
 // 設定用一份會被 PUT 改到的假存檔，合併規則同 lib/repo.js updateSettings（頂層蓋、fxTwd 逐幣別合併），回傳存後的設定。
 /** @type {any} */ let settingsStore = SETTINGS0();
+/** 設了就讓 PUT /api/settings 存好之後等它放行才回應（模擬晚到的回應）。 @type {Promise<void>|null} */
+let holdSettingsPut = null;
 /** @type {{method:string, path:string, body:any}[]} */
 const calls = [];
 
@@ -51,6 +53,7 @@ async function boot() {
       const patch = init?.body ? JSON.parse(String(init.body)) : {};
       if (method === 'PUT') settingsStore = { ...settingsStore, ...patch, fxTwd: { ...settingsStore.fxTwd, ...(patch.fxTwd || {}) } };
       body = structuredClone(settingsStore);
+      if (method === 'PUT' && holdSettingsPut) await holdSettingsPut;
     }
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   } });
@@ -117,6 +120,29 @@ test('設定頁：「立即更新」只送這次抓到的幣別，別處剛存�
     assert.match(text('#usdTwdNow'), /現在用 29\.876/);
     assert.equal(el('#refreshFx').disabled, false);
   } finally { settingsStore = SETTINGS0(); }
+});
+
+test('設定頁：匯率卡的儲存還沒回來前不能按立即更新，反過來也一樣（晚到的回應會把字改回舊值）', async () => {
+  await boot();
+  await go('#settings');
+  let release = () => {};
+  try {
+    holdSettingsPut = new Promise(r => { release = r; });
+    el('#saveFxCash').click();
+    await settle();
+    assert.equal(el('#refreshFx').disabled, true, '儲存在路上時立即更新要停用');
+    assert.equal(el('#saveFxCash').disabled, true);
+    release(); await settle();
+    assert.equal(el('#refreshFx').disabled, false);
+    assert.equal(el('#saveFxCash').disabled, false);
+    holdSettingsPut = new Promise(r => { release = r; });
+    el('#refreshFx').click();
+    await settle();
+    assert.equal(el('#saveFxCash').disabled, true, '立即更新在路上時儲存要停用');
+    release(); await settle();
+    assert.equal(el('#saveFxCash').disabled, false);
+    assert.equal(el('#refreshFx').disabled, false);
+  } finally { holdSettingsPut = null; release(); settingsStore = SETTINGS0(); }
 });
 
 test('設定頁：從沒抓到過匯率才給手填欄；空白儲存不送 null', async () => {
