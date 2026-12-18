@@ -42,6 +42,10 @@ args = ["<專案根目錄的絕對路徑>/tools/canary-server.js"]
 
 專案不會一直停在同一個位置（例如常切到別的分支、或路徑會搬）的話，改成把 `tools/canary-server.js` 複製到家目錄底下一個固定的地方（例如 `~/.local/share/ai-collab-kit/canary/`）再指過去；代價是複本不會跟著套件更新——它本來就什麼都不做，所以舊複本照樣能用。
 
+## ②之二 Antigravity 側登記
+
+家目錄的 `.gemini/config/mcp_config.json`（空檔或沒有就新建）：`mcpServers` 底下加 `guard_canary`，`command` 寫 `node`、`args` 寫這一支的絕對路徑（跟 Codex 側同一個）。裝攔截器的順序、為什麼要兩層＝`tools/antigravity-guard.js` 檔頭。第二層的 `mcp(*)` 會一起擋這顆鈕，但先回答的是第一層：2026-12-18 量到兩層都在時看到的是第一層的理由。所以照樣看「在拒絕清單上」那一句；看到的是「Matches user-configured deny rule」＝第一層沒在跑。
+
 ## ③ 名字加進禁區清單
 
 `settings.json` 的 `forbidden.deny` 加上 `mcp__guard_canary__ping`，**永久留著**（每次改清單、換複本、重按信任都要再按一次這顆鈕）。

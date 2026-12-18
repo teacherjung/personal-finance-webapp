@@ -25,7 +25,7 @@
 //   重跑同步預演、核主幹那份清單記的版本在受審這份之前（只往前），照平台給的原始檔名印一行走法：輕量一輪／分段／一般流程／不適用；證明不了退 1。
 //   雲端那一步在 templates/collab-fields-github.yml：排在跑這支PR自己程式的步驟前面、不跑受審那一支自己的 tools/，
 //   改檔清單向平台問同一對 base／head、套件從哪取照主幹那份清單（#168 r1 R1-1、R1-2）。
-//   --sync、--write 每次都印一行固定提醒：攔截器相關的 5 樣，動到任一樣合併後要換複本、重按信任；
+//   --sync、--write 每次都印一行固定提醒：攔截器相關的 6 樣，動到任一樣合併後要換複本、重按信任；
 //   --sync 另在有命中時印三種非阻擋預檢提醒（只提醒不擋）：①同一倉庫其他工作樹有未提交改動或尚未併入目前 HEAD 的提交、
 //   ②套件這一版刪掉的共用檔仍被專案自己的追蹤檔引用、③套件這一版改動的範本在專案裡有對應抄出去的檔案（COPIED_TEMPLATES）。
 // 為什麼攔截器提醒是固定的一行、不判斷這次動到沒有（擁有者 2026-09-29 裁 a）：複審 r1〜r4 連四輪在「自動判斷動到沒有」這一族抓到問題
@@ -66,6 +66,7 @@ const SELF_REL = 'tools/kit-lock.js';
 const FINGERPRINT_SHARED = COPY_FILES.filter((p) => underShared(p));
 /** Codex 全域層的接線範本：改了要照 guard-copy.js 檔頭⓪〜⑥重抽、重按信任（它不進指紋，所以另列）；跟 guard-copy.js 的 TEMPLATE_REL 同一個，考題釘著。 */
 const CODEX_TEMPLATE = 'templates/hook-codex-global.json';
+const ANTIGRAVITY_TEMPLATE = 'templates/hook-antigravity-global.json';
 const HEX40 = /^[0-9a-f]{40}$/u;
 const REPO = /^[^\s/]+\/[^\s/]+$/u;
 const MODES = new Set(['100644', '100755', '120000']);
@@ -462,8 +463,8 @@ function precheck(root, prev, prevSha, kit, target) {
 }
 
 const WRITE_KIND = { 多出來: '套件這一版新加', 少掉: '套件這一版刪掉', 內容不同: '內容不同', 權限不同: '權限不同' };
-const STEP3 = '照 README「搬進一個專案」第 3 步：Claude 側＝④（同一支PR重印釘指紋那一行，合併後每台機器補複本、按測試鈕）；Codex 全域層＝⓪〜⑥（先關掉所有 Codex、重抽、按信任、按測試鈕）';
-const FIXED = `提醒（固定）：這支同步若動到 ${[...FINGERPRINT_SHARED, 'settings.json 的 forbidden 那一塊', CODEX_TEMPLATE].join('、')} 任一樣，合併後要換複本、重按信任——${STEP3}；這次有沒有動到，看這支 PR 對主幹的 git diff`;
+const STEP3 = '照 README「搬進一個專案」第 3 步：Claude 側＝④（同一支PR重印釘指紋那一行，合併後每台機器補複本、按測試鈕）；Codex 全域層＝⓪〜⑥（先關掉所有 Codex、重抽、按信任、按測試鈕）；Antigravity 側＝〔五〕（重印那一行、跑 --check、按測試鈕）';
+const FIXED = `提醒（固定）：這支同步若動到 ${[...FINGERPRINT_SHARED, 'settings.json 的 forbidden 那一塊', CODEX_TEMPLATE, ANTIGRAVITY_TEMPLATE].join('、')} 任一樣，合併後要換複本、重按信任——${STEP3}；這次有沒有動到，看這支 PR 對主幹的 git diff`;
 const SYNC_STOP = '同步停下來了，一個檔都沒動、清單也沒動：上面這些會被整批換檔蓋掉、刪掉，或讓換檔停在半路（規矩 D5）。專案自己的改動先告訴擁有者：要留的先搬到協作套件、合併後再同步，不要的改回清單那一版（要刪東西照專案自己的刪除授權（指示檔的常設指示），沒有另外授權就先問擁有者）；沒追蹤或被忽略的檔先移出共用路徑；連結、大小寫、標記、忽略規則照上面那一行說的改。改完重跑同一行 --sync';
 
 /** 換到一半失敗時的還原：已提交的版本有的共用路徑從 HEAD 取回（git checkout 遇到 HEAD 沒有的路徑會退非零，所以只列有的），再清掉共用路徑底下多出來的。 */
@@ -687,10 +688,10 @@ const rawPathOk = (p) => typeof p === 'string' && p !== '' && ![...p].some((c) =
 
 /**
  * 動到就照一般流程的共用檔（Fable 裁示：「同步指令固定提醒的那 5 樣，加上專案設定 A5 那一列列的檔」；#168 r1 R1-3）：
- * 進錢的攔截器指紋的那幾個、Codex 全域層的接線範本、抽複本的 guard-copy.js、四份鉤子範本、測試鈕、空白範本（禁區清單的地板）。
+ * 進錢的攔截器指紋的那幾個、Codex 全域層的接線範本、抽複本的 guard-copy.js、templates/ 底下每一份鉤子範本、測試鈕、空白範本（禁區清單的地板）。
  * 專案設定 A5 那一列點名的共用檔要都在這裡：考題拿這棵樹的設定核（套件與使用專案各跑一次）。
  */
-const GUARD_SHARED = [...new Set([...FINGERPRINT_SHARED, CODEX_TEMPLATE, 'tools/guard-copy.js', 'tools/claude-pin.js', 'tools/canary-server.js', 'tests/helpers/unfilled-settings.json'])];
+const GUARD_SHARED = [...new Set([...FINGERPRINT_SHARED, CODEX_TEMPLATE, 'tools/guard-copy.js', 'tools/claude-pin.js', 'tools/antigravity-guard.js', 'tools/canary-server.js', 'tests/helpers/unfilled-settings.json'])];
 const GUARD_PATTERN = /^templates\/hook-[^/]*\.json$/iu;
 const guarded = (p) => GUARD_PATTERN.test(p) || GUARD_SHARED.some((g) => g.toLowerCase() === p.toLowerCase());
 const A5_MARK = '改到禁區清單';
@@ -783,7 +784,7 @@ function forbiddenBlock(text) {
  * 機器判法：①受審版本（--root 那棵樹的 HEAD，要等於 --head）上重跑同步預演、目標＝清單自己記的那一版（＝證明共用段跟套件主幹那一版逐檔相同、清單出自套件）要過；
  *   ②只往前：主幹那份清單（--base 那一版的 kit-lock.json）記的版本在受審這份之前；③改了哪些檔由呼叫的那一邊向平台問同一對 base／head 來（--files，不看 PR 說明）。
  * 走法：整支只有共用段＝輕量一輪；另有專案自己的檔＝分段（只審那些）；動到錢的攔截器的檔、專案自己的檔裡有 .github/（印這一行的雲端被這支改過）＝一般流程。
- *   錢的攔截器的檔＝同步固定提醒的 5 樣（settings.json 只算 forbidden 那一塊）加主幹那一版設定 A5 那一列「改到禁區清單」點名的檔；那一列沒寫＝判不出。
+ *   錢的攔截器的檔＝同步固定提醒的 6 樣（settings.json 只算 forbidden 那一塊）加主幹那一版設定 A5 那一列「改到禁區清單」點名的檔；那一列沒寫＝判不出。
  *   點到＝這一支的路徑整條寫在那一段裡、它的上層資料夾寫到名字結尾、或配得到那一段帶 * 的寫法（拿路徑去比，不拆那一段字；#168 r4〜r6）；
  *   帶 * 的那一串讀不全、或那一段有 * 而這一支有含空白或非半形字元的路徑＝判不出（Fable 2026-12-18 裁示，#168 r7）。
  * 退出碼：0＝印出走法（含不適用、判不出＝一般流程）；1＝證明不了（預演查到不一樣、往回同步、清單或環境對不上）——雲端那一步紅；參數錯＝2。
@@ -989,4 +990,4 @@ if (require.main === module) {
   process.exit(r.code);
 }
 
-module.exports = { LOCK_FILE, route, parseRouteFiles, GUARD_SHARED, GUARD_PATTERN, guarded, a5Named, a5Text, a5Globs, a5Covers, namedMatch, forbiddenBlock, rawPathOk, MACHINE, SHARED_PATHS, SELF_REL, COPIED_TEMPLATES, underShared, underSharedFolded, touchesShared, normalizeTouch, touch, sharedPathsIn, FINGERPRINT_SHARED, CODEX_TEMPLATE, FIXED, LockError, entries, headEntries, uncommitted, parentHazards, caseTwins, hiddenFlags, kitEntries, kitVersion, readLock, validateLock, compare, check, precheck, worktreeWarnings, retiredRefWarnings, copiedTemplateWarnings, syncWarnings, restoreCommands, restoreLines, nestedGit, gitLikeName, sync, write, declaration, parseArgs, main };
+module.exports = { LOCK_FILE, ANTIGRAVITY_TEMPLATE, route, parseRouteFiles, GUARD_SHARED, GUARD_PATTERN, guarded, a5Named, a5Text, a5Globs, a5Covers, namedMatch, forbiddenBlock, rawPathOk, MACHINE, SHARED_PATHS, SELF_REL, COPIED_TEMPLATES, underShared, underSharedFolded, touchesShared, normalizeTouch, touch, sharedPathsIn, FINGERPRINT_SHARED, CODEX_TEMPLATE, FIXED, LockError, entries, headEntries, uncommitted, parentHazards, caseTwins, hiddenFlags, kitEntries, kitVersion, readLock, validateLock, compare, check, precheck, worktreeWarnings, retiredRefWarnings, copiedTemplateWarnings, syncWarnings, restoreCommands, restoreLines, nestedGit, gitLikeName, sync, write, declaration, parseArgs, main };

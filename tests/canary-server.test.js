@@ -150,7 +150,8 @@ test('②的另一半：回覆的 id 原樣回（0 與字串都是；通知沒�
  */
 const INLINE_CODE_SPANS = (server, live) => [
   'tools/canary-server.js', '.mcp.json', server, 'mcpServers', '"args": ["tools/canary-server.js"]', '.mcp.json', 'GIT_',
-  '~/.codex/config.toml', 'tools/canary-server.js', '~/.local/share/ai-collab-kit/canary/', 'settings.json', 'forbidden.deny',
+  '~/.codex/config.toml', 'tools/canary-server.js', '~/.local/share/ai-collab-kit/canary/',
+  '.gemini/config/mcp_config.json', 'mcpServers', server, 'command', 'node', 'args', 'tools/antigravity-guard.js', 'mcp(*)', 'settings.json', 'forbidden.deny',
   live, 'permissions.deny', 'tools/guard-copy.js', 'tests/canary-server.test.js',
 ];
 

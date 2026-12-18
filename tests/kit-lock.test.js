@@ -137,7 +137,7 @@ function snapshot(dir) {
   return out;
 }
 
-const FIXED = `提醒（固定）：這支同步若動到 ${[...lock.FINGERPRINT_SHARED, 'settings.json 的 forbidden 那一塊', lock.CODEX_TEMPLATE].join('、')} 任一樣，合併後要換複本、重按信任——照 README「搬進一個專案」第 3 步：Claude 側＝④（同一支PR重印釘指紋那一行，合併後每台機器補複本、按測試鈕）；Codex 全域層＝⓪〜⑥（先關掉所有 Codex、重抽、按信任、按測試鈕）；這次有沒有動到，看這支 PR 對主幹的 git diff`;
+const FIXED = `提醒（固定）：這支同步若動到 ${[...lock.FINGERPRINT_SHARED, 'settings.json 的 forbidden 那一塊', lock.CODEX_TEMPLATE, lock.ANTIGRAVITY_TEMPLATE].join('、')} 任一樣，合併後要換複本、重按信任——照 README「搬進一個專案」第 3 步：Claude 側＝④（同一支PR重印釘指紋那一行，合併後每台機器補複本、按測試鈕）；Codex 全域層＝⓪〜⑥（先關掉所有 Codex、重抽、按信任、按測試鈕）；Antigravity 側＝〔五〕（重印那一行、跑 --check、按測試鈕）；這次有沒有動到，看這支 PR 對主幹的 git diff`;
 const PASSED = '同步前檢查：清單出自套件那一版，已提交、暫存區、工作樹都跟清單一樣，共用路徑底下沒有沒追蹤或被忽略的檔';
 const lsTree = (r, v) => r.kgit('ls-tree', '-r', v, '--', ...lock.SHARED_PATHS).trim().split('\n').map((l) => {
   const [meta, p] = l.split('\t'); const [mode, , blob] = meta.split(' '); return { mode, blob, path: p };
@@ -634,7 +634,7 @@ test('--sync：套件舊版的共用範圍比新版小（新版才把舊版就�
 });
 
 // 擁有者 2026-09-29 裁 a：不判斷這次動到沒有，每次都印同一行固定提醒；有沒有動到由實作者看 PR 對主幹的差異告訴擁有者。
-test('--sync 的提醒是固定的一行：不論這次改了什麼（一般檔、指紋檔、Codex 範本、刪檔），都印同一句、點名那 5 樣、不說「沒動到」', (t) => {
+test('--sync 的提醒是固定的一行：不論這次改了什麼（一般檔、指紋檔、Codex 範本、刪檔），都印同一句、點名那 6 樣、不說「沒動到」', (t) => {
   const r = makeRepos(t);
   const outs = [r.write().lines];
   r.commit('清單');
@@ -654,7 +654,7 @@ test('--sync 的提醒是固定的一行：不論這次改了什麼（一般檔�
     assert.equal(out.filter((l) => l === FIXED).length, 1, `每一次都剛好一行固定提醒：\n${out.join('\n')}`);
     assert.ok(!out.some((l) => /沒動到|不用換|這支 PR 對 /u.test(l)), `不做判斷：\n${out.join('\n')}`);
   }
-  for (const item of [...lock.FINGERPRINT_SHARED, 'settings.json 的 forbidden 那一塊', lock.CODEX_TEMPLATE]) assert.ok(FIXED.includes(item), item);
+  for (const item of [...lock.FINGERPRINT_SHARED, 'settings.json 的 forbidden 那一塊', lock.CODEX_TEMPLATE, lock.ANTIGRAVITY_TEMPLATE]) assert.ok(FIXED.includes(item), item);
 });
 
 test('--sync 非阻擋預檢提醒：①同一倉庫其他工作樹有未提交改動或未合併提交、②退場共用檔仍被專案自己的追蹤檔引用、③改動範本在專案裡有對應抄出去的檔案；都沒命中時不印', (t) => {
@@ -918,7 +918,7 @@ test('--route 的指令入口：--files 是平台給的原始檔名 JSON（照�
 });
 
 test('--route 的一般流程名單：這棵樹的設定 A5 那一列「改到禁區清單」點名的共用檔都在名單上（Fable 裁示：固定提醒的 5 樣加 A5 那一列列的檔；套件與使用專案各跑一次）', (t) => {
-  for (const p of [...lock.FINGERPRINT_SHARED, lock.CODEX_TEMPLATE]) assert.ok(lock.guarded(p), `${p}：同步那一行固定提醒點名的`);
+  for (const p of [...lock.FINGERPRINT_SHARED, lock.CODEX_TEMPLATE, lock.ANTIGRAVITY_TEMPLATE]) assert.ok(lock.guarded(p), `${p}：同步那一行固定提醒點名的`);
   assert.equal(lock.namedMatch('templates/hook-*.json', 'templates/hook-a.json'), true);
   assert.equal(lock.namedMatch('templates/hook-*.json', 'templates/hook-a/b.json'), false, '* 只配一層');
   assert.equal(lock.namedMatch('.mcp.json', 'xmcp.json'), false, '點照字面');
