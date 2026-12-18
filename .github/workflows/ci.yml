@@ -15,17 +15,23 @@
 # ⚠️ **協作欄位閘在隔壁檔** `.github/workflows/collab-fields.yml`，不在這裡。
 #    原因是觸發條件不同：這裡的三關看**程式碼**（commit 一動才要重跑），
 #    那道閘看**PR 說明**，所以它必須額外訂閱 `edited` 事件。
-#    合在一起＝改幾個字的說明就重跑 1300+ 題兩輪（#382 r1 抓到的 High 的副作用）。
+#    合在一起＝改幾個字的說明就把整份考卷重跑兩輪（#382 r1 抓到的 High 的副作用）。
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
-    # ready_for_review 留著＝保險：2026-08-29 起草稿的每次推送已照跑真 CI（opened/synchronize
-    # 對草稿也會發），轉正式那次通常是同一顆 head 的重複場次（免費、無害）；
-    # 萬一某場次沒跑成，轉正式仍會補考一次。
-    types: [opened, synchronize, reopened, ready_for_review]
+    # 不訂 ready_for_review（轉正式不重考）：轉正式那一刻這支的版本沒有變，草稿期的推送（opened／synchronize 對草稿也會發）
+    # 考的就是這一版；訂了它，先開草稿再轉正式的那一支，合併前要再等一場整卷。
+    # 不訂之後，下面的事靠合併指令的閘：
+    #   主幹在這支分岔之後又前進：跨PR試合併閘（tools/gates/check-cross-merge.js）在本機把「這支＋最新主幹」合起來跑三關。
+    #   這一版沒有成功的必過檢查（沒跑、跳過、還在跑）：真考卷閘（tools/gates/check-checks-really-ran.js）不放行。
+    # 要補考同一版：在 GitHub 上重跑那一場；沒有場次可重跑，就把 PR 關掉再重開（所以 reopened 要留著）。
+    #   不要推空提交（版本一變，舊的「通過」就失效）。
+    # 來源：擁有者 2026-10-20 對協作套件裁「方案 A＋B納入」（https://github.com/teacherjung/ai-collab-kit/pull/115#issuecomment-6283199590）。
+    #   這一份是專案自己的檔，套件同步帶不到它，要自己跟範本 templates/ci-github.yml。
+    types: [opened, synchronize, reopened]
 
 # 省額度①（2026-08-15，Actions 額度月中爆掉的直接教訓）：同一支 PR 連續推時，
 # 自動取消還在跑的舊那次——審查 29 輪＝中間 28 次的結果沒人看，白改的考卷不必改完。

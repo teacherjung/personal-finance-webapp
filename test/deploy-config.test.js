@@ -140,7 +140,7 @@ test('CI 對草稿也要跑：ci.yml 生效行不准出現 draft（2026-08-29 �
   // ⚠️ 本題的身分＝**防「不小心加回去」的絆線，不是防惡意 YAML 的安全閘**（Codex #526
   //    r1 中①→r2 中① 兩輪釐清出來的劃界）：安全不變量「能合併的 head 一定跑過真考卷」
   //    住在 tools/gates/check-checks-really-ran.js（RULES H3；settings.json gates 登記的真考卷閘）——就算有人把跳過加回來，合併頭仍要有真 success
-  //    才合得了；本題丟的只是「草稿期的早期訊號」（macOS/Linux 盲點回到 ready 才現形），
+  //    才合得了；本題丟的只是「草稿期的早期訊號」（ready_for_review 沒訂，跳過加回來的那一版轉正式也不會有新場次，只會卡在真考卷閘），
   //    是流程品質、不是安全。對手是「未來在成本壓力下順手加回 if 的自己人」，不是 YAML
   //    寫法高手——所以用正則收攏**常見拼法**（`if:`／`if :`／`"if":`／`'if':`，r2 抓到
   //    後兩種），不引入 YAML 解析器去追殺 flow-map、explicit-key、跳脫鍵這些沒人會
@@ -156,13 +156,70 @@ test('CI 對草稿也要跑：ci.yml 生效行不准出現 draft（2026-08-29 �
       + '只是註解宣稱。2026-08-15〜08-29 的草稿跳過正是一條 job 級 if；等價寫法'
       + '（event_name/action 判斷）不含 draft 字也一樣跳過草稿場次。真有正當理由加條件，'
       + '請連本題、ci.yml 註解、RULES E3 與 docs/project-collaboration.md 附則「自動守門的現況」一起改。');
-  // 「草稿也跑」的前提是 pull_request 事件本身有訂閱（opened/synchronize 對草稿也會發）；
-  // ready_for_review 留著＝補考保險。types 列表變動＝這個前提可能被抽走，要人來看。
+  // 「草稿也跑」的前提是 pull_request 事件本身有訂閱（opened/synchronize 對草稿也會發）。
+  // types 列表變動＝這個前提可能被抽走，要人來看；少了 reopened，關掉重開就不會補考。
   // ⚠️ 只對**生效行**斷言（預審抓到）：掃全文的話，types 行被改掉、而某條註解引用舊字面
   //    （本 repo 註解慣常逐字引用退役設定，ci.yml 檔頭就有一例）＝斷言靜靜通過。
-  assert.match(active.join('\n'), /types: \[opened, synchronize, reopened, ready_for_review\]/,
-    'pull_request 的 types 變了——草稿期照跑靠 opened/synchronize 事件，'
-      + 'ready_for_review 是「萬一沒跑成，轉正式補考一次」的保險；動這行要連同上一題的前提一起想');
+  // 連「掛在誰底下」一起比，而且連縮排一起比（只去行尾空白）：把 pull_request: 改成別的事件或刪掉、把 types 退成跟它同一層、
+  // 把這兩行搬到 on: 以外的鍵底下，types 這一行的字面一個字都沒變，PR 卻不再照這份清單觸發。
+  // 判法是區塊寫法的縮排：types 的上一個生效行要是比它淺一層的 pull_request:，再往上第一個頂格的鍵要是 on:。
+  // 不解析 YAML：流式寫法（on: { pull_request: … }）、引號鍵、Tab 縮排這題認不得，會紅，不會靜靜放過。
+  const typesWithParents = active.flatMap((l, i) => (/^\s*types\s*:/.test(l)
+    ? [[(active.slice(0, i).reverse().find((x) => /^\S/.test(x)) || '').trimEnd(), (active[i - 1] || '').trimEnd(), l.trimEnd()]]
+    : []));
+  assert.deepEqual(typesWithParents, [['on:', '  pull_request:', '    types: [opened, synchronize, reopened]']],
+    'pull_request 的 types 變了——草稿期照跑靠 opened／synchronize，關掉重開的補考靠 reopened；'
+      + 'types 只能有這一行、照這個寫法與縮排、緊接在 on: 底下的 pull_request: 底下（換成多行清單或流式寫法這題認不得，會紅）。'
+      + '去哪改：.github/workflows/ci.yml 的 on.pull_request.types；改完重跑：node --test test/deploy-config.test.js');
+});
+
+test('轉正式不重考：ci.yml 的生效行不可出現 ready_for_review', () => {
+  // 只掃生效行：註解裡提到這個字是在講理由，不是訂閱。
+  // 身分同題名關鍵字「CI 對草稿也要跑」那一題＝防順手加回去的絆線，只認字面：用 YAML 跳脫字元拼出同一個事件名、
+  // 或訂在間接層，這題認不得；反過來，步驟名稱裡寫到這串字也會紅。
+  // 本題不守「不訂之後由誰接手」：兩道閘有沒有登記成會跑，由題名關鍵字「接手的閘在 settings.json 登記為已啟用」守；
+  // 閘自己判得對不對，由 tests/check-cross-merge.test.js 與 tests/check-checks-really-ran.test.js 守。
+  const active = uncommented(read('.github/workflows/ci.yml')).split('\n');
+  assert.deepEqual(active.filter((l) => /ready_for_review/.test(l)), [],
+    'ci.yml 的生效行出現 ready_for_review——轉正式那一刻版本沒變，訂了它，合併前要多等一場整卷。'
+      + '真要訂回來，連 ci.yml 的 types 上方那段、docs/github-branch-protection-setup.md、'
+      + 'docs/project-collaboration.md 附則「自動守門的現況」與同檔「CI 對草稿也要跑」的 types 斷言一起改；'
+      + '改完重跑：node --test test/deploy-config.test.js');
+});
+
+// 為什麼要釘登記：tools/merge.js 只跑 settings.json 裡登記成「已啟用」的閘，登記還在但改成別的狀態，
+// 合併指令只印一行提醒就略過。ci.yml 不訂 ready_for_review 的理由（types 上方那段）是這兩道閘會跑。
+const TAKEOVER_GATES = ['tools/gates/check-cross-merge.js', 'tools/gates/check-checks-really-ran.js'];
+/** 接手的閘登記有沒有問題；沒問題回空陣列。 @param {{ gates?: unknown }} settings */
+function takeoverGateProblems(settings) {
+  /** @type {Array<{ args?: unknown, state?: unknown }>} */
+  const gates = Array.isArray(settings.gates) ? settings.gates : [];
+  return TAKEOVER_GATES.flatMap((file) => {
+    const hit = gates.filter((g) => Array.isArray(g.args) && g.args.includes(file));
+    if (hit.length !== 1) return [`${file} 在 gates 要恰好登記一筆（現在 ${hit.length} 筆）`];
+    return hit[0].state === '已啟用' ? [] : [`${file} 登記成「${String(hit[0].state)}」`];
+  });
+}
+
+test('轉正式不重考的前提：接手的閘在 settings.json 登記為已啟用', () => {
+  // 本題只守登記；閘在某一支上實際有沒有被跑到，要看那一次合併指令的輸出。
+  assert.deepEqual(takeoverGateProblems(JSON.parse(read('settings.json'))), [],
+    'ci.yml 不訂 ready_for_review 靠這兩道閘接手——停用或拿掉其中一道，就要把 ready_for_review 訂回來'
+      + '（連同檔「轉正式不重考」與「CI 對草稿也要跑」一起改）。'
+      + '去哪改：settings.json 的 gates，改完跑 node tools/build-settings.js；重跑：node --test test/deploy-config.test.js');
+});
+
+test('對照：接手的閘任一道改成未啟用或拿掉，同一個判斷要報問題', () => {
+  // 餵改過的物件給同一個判斷（RULES E8）：證明上一句斷言綁的是「已啟用」這個值與「恰好一筆」，不是恆真。
+  const settings = JSON.parse(read('settings.json'));
+  for (const file of TAKEOVER_GATES) {
+    const off = structuredClone(settings);
+    off.gates.find((/** @type {{ args?: string[] }} */ g) => Array.isArray(g.args) && g.args.includes(file)).state = '已安裝未啟用';
+    assert.deepEqual(takeoverGateProblems(off), [`${file} 登記成「已安裝未啟用」`], `${file} 停用了，判斷卻沒報`);
+    const gone = structuredClone(settings);
+    gone.gates = gone.gates.filter((/** @type {{ args?: string[] }} */ g) => !(Array.isArray(g.args) && g.args.includes(file)));
+    assert.deepEqual(takeoverGateProblems(gone), [`${file} 在 gates 要恰好登記一筆（現在 0 筆）`], `${file} 拿掉了，判斷卻沒報`);
+  }
 });
 
 // ---- 搬家第 4 步（2026-09-17）：三關改由協作套件的執行器跑；原本沒有任何題釘「換掉之後 audit 與探照燈還在」 ----
