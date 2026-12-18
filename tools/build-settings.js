@@ -242,6 +242,12 @@ function build(data) {
   // 送審產生器（tools/review-launch.js）讀這兩格與下面那一塊；記號的意思跟著它的檔頭，這裡只排版
   out.push('', '| 複審者 | 結論標頭的來源字串 | 啟動指令樣板（送審產生器替換記號後印出） |', '|---|---|---|');
   for (const r of reviewers) out.push(`| ${rv(r, 'participant', '識別值')} | ${rv(r, 'source', '來源字串')} | ${rv(r, 'command', '啟動指令樣板')} |`);
+  // 有自己掃描指令的列另印一張：換預設掃描者之後，指名那一位掃描時用的就是這一份，人讀的這一頁也要看得到
+  const scanRows = reviewers.filter((r) => r.scanCommand !== undefined && r.scanCommand !== '未設定');
+  if (scanRows.length) {
+    out.push('', '| 複審者 | 它當掃描者時的啟動指令樣板（--scanner 指名它時用；是預設掃描者時跟 scanner 那一份逐字相同） |', '|---|---|');
+    for (const r of scanRows) out.push(`| ${rv(r, 'participant', '識別值')} | ${rv(r, 'scanCommand', '掃描指令樣板')} |`);
+  }
   const rl = data.reviewLaunch || {};
   const rlv = (k, what) => plain(rl[k] === undefined ? '未設定' : rl[k], `送審產生器的${what}`);
   out.push('', `送審產生器另外要的：PR 網址樣板 ${rlv('changeLink', 'PR 網址樣板')}；留言網址樣板 ${rlv('commentLink', '留言網址樣板')}；`

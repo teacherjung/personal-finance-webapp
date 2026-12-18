@@ -2,6 +2,7 @@
   "acceptance-tier.test.js",
   "agents-entry.test.js",
   "agy-box.test.js",
+  "antigravity-guard.test.js",
   "backlog-touch.test.js",
   "canary-server.test.js",
   "casebook.test.js",

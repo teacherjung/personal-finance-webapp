@@ -1,7 +1,7 @@
 {
   "repo": "teacherjung/ai-collab-kit",
-  "version": "a69027c26cb0230ea56b6f44caea6e35e9e81604",
-  "syncedAt": "2026-12-18",
+  "version": "ce346fa61d7f7d031819729e3cd2446ab76e7fb7",
+  "syncedAt": "2026-12-19",
   "entries": [
     {
       "mode": "100644",
@@ -10,7 +10,7 @@
     },
     {
       "mode": "100644",
-      "blob": "51294924cb5ba46152a9f584e2e364b208fe4e78",
+      "blob": "2b5ddc554ba371deb25a43deb9ffd6a9a981e143",
       "path": "MACHINES.md"
     },
     {
@@ -35,7 +35,7 @@
     },
     {
       "mode": "100644",
-      "blob": "fb5afdd19a6baea38b5d5b418276fe7d4ca85a20",
+      "blob": "fd4835d4fdf736519372309806d64f313732b25e",
       "path": "templates/canary-install.md"
     },
     {
@@ -52,6 +52,11 @@
       "mode": "100644",
       "blob": "69164ebce7d964b470503191ae807a538f082635",
       "path": "templates/collab-fields-github.yml"
+    },
+    {
+      "mode": "100644",
+      "blob": "d580b9323b2b5b2abad1b85333a20fca67de2c77",
+      "path": "templates/hook-antigravity-global.json"
     },
     {
       "mode": "100644",
@@ -155,12 +160,17 @@
     },
     {
       "mode": "100644",
+      "blob": "c7cb8608867c41aa4ca3defa6aac36d7c76aa73d",
+      "path": "tests/antigravity-guard.test.js"
+    },
+    {
+      "mode": "100644",
       "blob": "37d75e81ace8cc99d7cb75693420b97a974810bc",
       "path": "tests/backlog-touch.test.js"
     },
     {
       "mode": "100644",
-      "blob": "3769de05e01905e9a263e9cf0e75aeae74de3035",
+      "blob": "39050894569fc248fe391e359fa41d9d751eab1d",
       "path": "tests/canary-server.test.js"
     },
     {
@@ -285,12 +295,12 @@
     },
     {
       "mode": "100644",
-      "blob": "9b25cb11b6d68929d795a1115326066dce1fa07c",
+      "blob": "f963d22b1e856078002b6fb5ab9fcd713ca166ba",
       "path": "tests/kit-lock.test.js"
     },
     {
       "mode": "100644",
-      "blob": "250122b867acadc313e35e34965af98d6fe85d7e",
+      "blob": "02e6d57d2638278206baf6e5dc98ab6aaad92569",
       "path": "tests/manifest.json"
     },
     {
@@ -365,7 +375,7 @@
     },
     {
       "mode": "100644",
-      "blob": "65b0f7b1a88916ba1031e0ab96f0bdc1c29d0ca3",
+      "blob": "589b4f583d1f2c2f98f108edad3d6769c26a5944",
       "path": "tests/settings.test.js"
     },
     {
@@ -400,6 +410,11 @@
     },
     {
       "mode": "100644",
+      "blob": "e8b26b9c5228bab4173a0b06c869d202aae8580b",
+      "path": "tools/antigravity-guard.js"
+    },
+    {
+      "mode": "100644",
       "blob": "f14d6cbe29fa8a21dc9f1fd1ec3db8a3f6dcf6b3",
       "path": "tools/backlog-touch.js"
     },
@@ -415,7 +430,7 @@
     },
     {
       "mode": "100644",
-      "blob": "42a9c31d20bc8810379c422c0442b0e669edb969",
+      "blob": "d733fc3eae30207e3321bf172c6c12a0aacdc485",
       "path": "tools/build-settings.js"
     },
     {
@@ -485,7 +500,7 @@
     },
     {
       "mode": "100644",
-      "blob": "8637ac5960493dfd6b56f18e20efdf9b8f7d1f51",
+      "blob": "97e92478a6707613babf4b311f82ec74f98a5ab4",
       "path": "tools/kit-lock.js"
     },
     {

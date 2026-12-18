@@ -1,0 +1,17 @@
+{
+  "_說明": "禁區攔截器的 Antigravity 側接線範例（規矩 B1）。**不要手填**：在禁區清單填好的專案裡跑 node tools/antigravity-guard.js --line，它算出這棵樹四個檔的指紋、印出換好 {files}、{fingerprint} 的內容，放進家目錄的 .gemini/config/hooks.json（這個說明鍵不會印出來）。判斷跟 Claude、Codex 兩側同一支（tools/forbidden-tools.js），讀的是 Claude 側釘指紋那一份固定複本（node tools/guard-copy.js --claude 補的）：這一行只把 Antigravity 的輸入換成同一種工具名、把拒絕換成它認得的形狀。跟另外兩側不同的地方：Antigravity 的鉤子自己出錯（退非零、逾時、印壞 JSON）＝放行，所以這一行不管哪裡壞都印拒絕、退 0；逾時那一種這一行救不了，要靠第二層（Antigravity CLI 設定的 permissions.deny 加上 mcp(*)）。裝的順序、第二層、驗收與守不到＝tools/antigravity-guard.js 檔頭。",
+  "forbidden-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "call_mcp_tool|mcp_.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "fp='{fingerprint}'; out=\"$(cd \"$HOME/.local/share/ai-collab-kit/guard/$fp\" >/dev/null 2>&1 && odd=\"$(/usr/bin/env -i /usr/bin/find . ! -path . ! \\( -path ./tools -type d \\) ! \\( -path ./settings.json -type f -size -1048576c \\) ! \\( -path './tools/*' -type f -size -1048576c \\( -name forbidden-tools.js -o -name package.json -o -name settings-data.js \\) \\) 2>/dev/null)\" && case \"$odd\" in (\"\") case \"$(/usr/bin/env -i /usr/bin/shasum -a 256 {files} 2>/dev/null | /usr/bin/env -i /usr/bin/shasum -a 256)\" in (\"$fp  -\") /usr/bin/env -i PATH=\"$PATH\" node --preserve-symlinks --preserve-symlinks-main -e 'let t=\"\";const say=(o)=>process.stdout.write(JSON.stringify(o)+\"\\n\"),no=(r)=>say({decision:\"deny\",reason:typeof r===\"string\"&&r?r:\"禁區攔截器沒說理由：一律當成拒絕\"});process.stdin.setEncoding(\"utf8\").on(\"data\",(c)=>{t+=c}).on(\"end\",()=>{try{const c=JSON.parse(t).toolCall,a=c.args||{};if(c.name!==\"call_mcp_tool\")return no(\"禁區攔截器：從「\"+c.name+\"」分不出是哪個連接器（預先載入的連接器工具一律這樣）：一律當成拒絕\");if([a.ServerName,a.ToolName].some((n)=>typeof n!==\"string\"||/^_|__|_$|^$/.test(n)))return no(\"禁區攔截器：連接器名或工具名缺了、頭尾是底線、或夾著連續底線（接起來會認錯連接器）：一律當成拒絕\");const r=require(process.cwd()+\"/tools/forbidden-tools.js\").cli(JSON.stringify({tool_name:\"mcp__\"+a.ServerName+\"__\"+a.ToolName}));if(r.code!==0)return no(\"禁區攔截器退非零：一律當成拒絕\");if(r.output===\"\")return say({});no(JSON.parse(r.output).hookSpecificOutput.permissionDecisionReason)}catch(e){no(\"禁區攔截器自己出錯：一律當成拒絕\")}})' 2>/dev/null;; esac;; esac)\"; case \"$out\" in '{}'|'{\"decision\":\"deny\",'*) printf '%s\\n' \"$out\";; *) printf '%s\\n' '{\"decision\":\"deny\",\"reason\":\"禁區攔截器的固定複本不在這台機器上、被改過（指紋對不上）、或起不來（沒有 node、載入就崩）：一律當成拒絕。不要手工造複本、不要自己改那一行，原句轉給擁有者\"}';; esac; exit 0",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

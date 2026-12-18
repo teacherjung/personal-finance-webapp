@@ -376,3 +376,15 @@ test('選填裁示者指派列入設定說明；缺省維持原產物、壞形�
   data.rulingAssignments = null; assert.throws(() => build(data), /裁示指派設定/u);
   delete data.rulingAssignments; assert.ok(!build(data).includes('### 裁示者指派（A1）'));
 });
+
+test('複審者自己的掃描指令另列一張表：沒這一格與「未設定」的列不印，都沒有就整張不印', () => {
+  const TITLE = '它當掃描者時的啟動指令樣板';
+  const base = unfilled();
+  const row = (participant, scanCommand) => ({ ...base.reviewers[0], participant, ...(scanCommand === undefined ? {} : { scanCommand }) });
+  const participants = [...base.participants, ...['甲', '乙', '丙', '丁'].map((id) => ({ ...base.participants[0], id }))];
+  const tableOf = (reviewers) => build({ ...base, participants, reviewers }).split('\n\n').find((part) => part.includes(TITLE));
+  const lines = tableOf([row('甲', 'scan-a {scanTree}'), row('乙'), row('丙', '未設定'), row('丁', 'scan-d | {outFile}')]).split('\n').slice(2);
+  assert.deepEqual(lines.map((l) => l.split(' | ')[0]), ['| 甲', '| 丁']);
+  assert.match(lines[0], /scan/u);
+  assert.equal(tableOf([row('乙'), row('丙', '未設定')]), undefined);
+});
