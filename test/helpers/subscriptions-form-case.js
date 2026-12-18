@@ -64,7 +64,9 @@ async function runCase() {
     const boot = new Map([
       ['POST /api/quotes/refresh-auto', { refreshed: false }], ['POST /api/snapshot/auto', { recorded: false, subsRolled: [] }],
       ['POST /api/backup/daily', {}], ['POST /api/accounts/reconcile-names', { changed: 0 }],
-      ['POST /api/statement/normalize-auto', { ran: false }], ['GET /api/settings', {}], ['GET /api/mode', { hosted: false }]
+      ['POST /api/statement/normalize-auto', { ran: false }], ['GET /api/settings', {}], ['GET /api/mode', { hosted: false }],
+      // 訂閱頁底下的「舊記帳清單」會唯讀讀一次收支；本題不測它，回空陣列。
+      ['GET /api/transactions', []]
     ]);
     let failNext = spec.mode === 'retry';
     globalThis.fetch = (url, init = {}) => {

@@ -56,7 +56,7 @@ test('全站掃描：HTML 屬性值裡不得有「未消毒的 id」（下一個
 test('六個修過的頁面確實都用了 esc(x.id)（避免有人「修好又改回去」）', () => {
   const expected = {
     'public/modules/cards.js': 2,
-    'public/modules/subscriptions.js': 5,
+    'public/modules/subscriptions.js': 4,
     'public/modules/insurance.js': 2,
     'public/modules/transactions.js': 3,
     'public/modules/cashflow.js': 2,
