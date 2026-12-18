@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import {
@@ -28,12 +29,57 @@ const tipsOf = (html) => {
   const { document } = new JSDOM(html).window;
   return Object.fromEntries([...document.querySelectorAll('.rrow')].map(row => {
     assert.equal(row.getAttribute('tabindex'), '0', '鍵盤也要停得到');
-    assert.ok(row.classList.contains('tip-row'), '樣式靠這個 class 才會在滑過時打開');
+    assert.ok(row.classList.contains('tip-row'), '樣式靠這個 class 認出是哪一列的明細');
     assert.ok(!row.hasAttribute('title'), '不跟瀏覽器自己的提示疊在一起');
     const name = row.querySelector('.rlabel, .nowrap').textContent.trim();
     return [name, row.querySelector('.bar-tip') && [...row.querySelectorAll('.bar-tip > *')].map(node => [...node.children].map(c => c.textContent).join('＝') || node.textContent)];
   }));
 };
+
+const cssRules = [...new JSDOM(`<style>${readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8')}</style>`).window.document.styleSheets[0].cssRules];
+/**
+ * 拿 styles.css 裡真正的選擇器算：滑鼠停在 target 上（或鍵盤停在它上面）時，那一列的明細開不開。
+ * jsdom 沒有滑鼠位置，所以把 `:hover`／`:focus-visible` 換成記號屬性；真瀏覽器裡 `:hover` 會連祖先一起算，這裡照做。
+ * @param {Element} row @param {Element} target @param {'hover'|'focus-visible'} how
+ */
+const tipOpens = (row, target, how) => {
+  const doc = row.ownerDocument;
+  const openers = cssRules.filter(rule => rule.style?.display && rule.style.display !== 'none' && /\.bar-tip(?![\w-])/.test(rule.selectorText));
+  assert.ok(openers.length, '樣式裡找得到打開明細的規則');
+  for (let node = target; node; node = how === 'hover' ? node.parentElement : null) node.setAttribute(`data-${how}`, '');
+  const open = openers.some(rule => [...doc.querySelectorAll(rule.selectorText.replace(/:(hover|focus-visible)/g, '[data-$1]'))].includes(row.querySelector('.bar-tip')));
+  doc.querySelectorAll(`[data-${how}]`).forEach(node => node.removeAttribute(`data-${how}`));
+  return open;
+};
+
+test('投資視覺｜明細只在滑鼠停在長條填色的那一段才跳出；文字、數字、沒填色的底都不跳，鍵盤停在那一列照樣看得到', () => {
+  const caps = { equity: 50, stock: 5, china: 0, country: 15, lev: 1.3, maint: 25 };
+  const rows = [{ symbol: 'AAPL', layer: 'stock', currency: 'USD', valueTwd: 60 }, { symbol: 'CSPX', layer: 'core', currency: 'USD', valueTwd: 300 }];
+  const regions = { 美國: { v: 300, src: { CSPX: 300 } }, 中國: { v: 60, src: { AAPL: 60 } } };
+  const cards = {
+    紀律檢查: disciplineSection(rows, regions, 360, 600, 1.4, caps, 500, 80, formatters),
+    幣別曝險: fxSection(rows, [{ name: '貸款', type: 'loan', currency: 'TWD', balance: 90 }], { USD: 1, TWD: 1 }, formatters),
+    持股曝險: regionSection(regions, 360, formatters),
+    持股公司: companiesSection(rows, 360, formatters)
+  };
+  for (const [card, html] of Object.entries(cards)) {
+    const { document } = new JSDOM(html).window;
+    const list = [...document.querySelectorAll('.tip-row')];
+    assert.ok(list.length >= 2, `${card}有列可以測`);
+    for (const row of list) {
+      const where = `${card}｜${row.firstElementChild.textContent.trim()}`;
+      const bar = row.querySelector('.rbar, .cap-bar');
+      const filled = [...bar.children].filter(node => !node.classList.contains('cb-mark'));
+      assert.ok(filled.length && filled.every(node => parseFloat(node.style.width) > 0), `${where}：有填色的段落`);
+      filled.forEach(node => assert.equal(tipOpens(row, node, 'hover'), true, `${where}：停在填色上要跳`));
+      [row, ...row.querySelectorAll('*')].filter(node => !filled.includes(node) && !node.closest('.bar-tip'))
+        .forEach(node => assert.equal(tipOpens(row, node, 'hover'), false, `${where}：停在「${node.className || node.tagName}」不該跳`));
+      assert.equal(tipOpens(row, row, 'focus-visible'), true, `${where}：鍵盤停在那一列要看得到`);
+    }
+  }
+  // 滑鼠實際打到哪個元素，jsdom 算不出來：超過上限時黑線疊在顏色上，要靠這一條讓滑鼠穿過去。
+  assert.equal(cssRules.find(rule => rule.selectorText === '.cap-bar .cb-mark')?.style.getPropertyValue('pointer-events'), 'none');
+});
 
 test('投資視覺｜紀律檢查鎖住上限、斷頭距離、零上限與文字消毒', () => {
   const rows = [

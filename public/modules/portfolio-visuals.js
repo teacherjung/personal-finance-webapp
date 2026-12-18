@@ -27,8 +27,8 @@ const REGION_COLOR = { '美國': CHART.blue, '中國': CHART.red, '日本': CHAR
 const regionColor = (/** @type {string|undefined} */ region) => region ? (Object.hasOwn(REGION_COLOR, region) ? /** @type {any} */ (REGION_COLOR)[region] : PALETTE[7]) : CHART.gray;
 
 /**
- * 滑鼠移到長條那一列才出現的明細：一組一個小標題，底下「哪一檔（或哪個帳戶）、多少錢」。空的組不畫。
- * 那一列要帶 class `tip-row` 與 tabindex="0"（鍵盤也停得到）。
+ * 滑鼠移到長條的填色上才出現的明細：一組一個小標題，底下「哪一檔（或哪個帳戶）、多少錢」。空的組不畫。
+ * 那一列要帶 class `tip-row` 與 tabindex="0"（鍵盤也停得到），填色的那一段要帶 class `tip-fill`。
  * @param {[title: string, lines: [label: string, value: number, from?: string][]][]} groups @param {VisualFormatters} formatters
  */
 function barTip(groups, { escapeHtml: esc, formatMoney }) {
@@ -43,12 +43,12 @@ function barTip(groups, { escapeHtml: esc, formatMoney }) {
 function capBar(value, cap) {
   const CAP_X = 70;
   if (!(cap > 0) && value > 0) {
-    return `<div class="cap-bar"><div class="cb-over" style="width:${100 - CAP_X}%;margin-left:${CAP_X}%"></div><div class="cb-mark" style="left:${CAP_X}%"></div></div>`;
+    return `<div class="cap-bar"><div class="cb-over tip-fill" style="width:${100 - CAP_X}%;margin-left:${CAP_X}%"></div><div class="cb-mark" style="left:${CAP_X}%"></div></div>`;
   }
   const ratio = cap > 0 ? value / cap : 0;
   const okW = Math.max(0, Math.min(ratio, 1)) * CAP_X;
   const overW = ratio > 1 ? Math.min((ratio - 1) * CAP_X, 100 - CAP_X) : 0;
-  return `<div class="cap-bar"><div class="cb-ok" style="width:${okW.toFixed(1)}%"></div>${overW > 0 ? `<div class="cb-over" style="width:${overW.toFixed(1)}%"></div>` : ''}<div class="cb-mark" style="left:${CAP_X}%"></div></div>`;
+  return `<div class="cap-bar"><div class="cb-ok tip-fill" style="width:${okW.toFixed(1)}%"></div>${overW > 0 ? `<div class="cb-over tip-fill" style="width:${overW.toFixed(1)}%"></div>` : ''}<div class="cb-mark" style="left:${CAP_X}%"></div></div>`;
 }
 
 /** @param {number} ibValTwd @param {number} loanTwd @param {{maint:number}} caps */
@@ -141,7 +141,7 @@ export function fxSection(rows, accounts, fx, formatters) {
         return `<div class="rrow fx-row tip-row" tabindex="0">
         <span class="rlabel"><span class="cat-dot" style="background:${color}"></span>${esc(currency)}</span>
         <div>
-          <div class="rbar"><div style="width:${(Math.abs(value.netTwd) / maxTwd * 100).toFixed(1)}%;background:${value.netTwd < 0 ? CHART.red : color}"></div></div>
+          <div class="rbar"><div class="tip-fill" style="width:${(Math.abs(value.netTwd) / maxTwd * 100).toFixed(1)}%;background:${value.netTwd < 0 ? CHART.red : color}"></div></div>
           <div class="fx-amt muted">${formatMoney(value.netTwd)}${parts ? ` ＝ ${parts}` : ''}</div>
         </div>
         <span class="rval ${value.netTwd < 0 ? 'neg' : ''}">${fmtPct(totalTwd ? value.netTwd / totalTwd * 100 : 0)}</span>
@@ -164,12 +164,12 @@ export function regionSection(regionSources, equityValue, formatters) {
     <div class="region-rows">
       ${regions.map(({ region, value, src, small }) => `<div class="rrow tip-row" tabindex="0">
         <span class="rlabel"><span class="cat-dot" style="background:${regionColor(region)}"></span>${esc(region)}</span>
-        <div class="rbar"><div style="width:${(Math.abs(value) / maxValue * 100).toFixed(1)}%;background:${value < 0 ? CHART.red : regionColor(region)}"></div></div>
+        <div class="rbar"><div class="tip-fill" style="width:${(Math.abs(value) / maxValue * 100).toFixed(1)}%;background:${value < 0 ? CHART.red : regionColor(region)}"></div></div>
         <span class="rval ${value < 0 ? 'neg' : ''}">${fmtPct(equityValue > 0 ? value / equityValue * 100 : 0)} <span class="muted">${formatMoney(value)}</span></span>
         ${barTip([[`不到 ${REGION_MIN_PCT}% 的國家`, small.map(([name, amount]) => [name, amount, from(name)])], [region === MULTI_COUNTRY ? '沒拆出國家的部分' : `${region}來自`, src]], formatters)}
       </div>`).join('')}
     </div>
-    <p class="muted small" style="margin-top:10px">滑鼠移到國家上，看是哪幾檔、各多少錢。不到 ${REGION_MIN_PCT}% 的國家、拆不出國家的與還沒選國家的放在「其他」。</p>
+    <p class="muted small" style="margin-top:10px">滑鼠移到長條有顏色的部分，看是哪幾檔、各多少錢。不到 ${REGION_MIN_PCT}% 的國家、拆不出國家的與還沒選國家的放在「其他」。</p>
   </div>`;
 }
 
@@ -188,14 +188,14 @@ export function companiesSection(rows, equityValue, formatters) {
         const color = regionColor(companyRegionOf(company) || countries[company]);
         return `<div class="rrow tip-row" tabindex="0">
         <span class="rlabel nowrap"><span class="muted" style="font-size:10.5px;display:inline-block;width:16px">${index + 1}</span><span class="cat-dot" style="background:${color}"></span>${esc(company)}</span>
-        <div class="rbar"><div style="width:${(aggregate.v / maxValue * 100).toFixed(1)}%;background:${color}"></div></div>
+        <div class="rbar"><div class="tip-fill" style="width:${(aggregate.v / maxValue * 100).toFixed(1)}%;background:${color}"></div></div>
         <span class="rval">${fmtPct(aggregate.v / equityValue * 100)} <span class="muted">${formatMoney(aggregate.v)}</span></span>
         ${barTip([[`${company}來自`, bySize(aggregate.src)]], formatters)}
       </div>`;
       }).join('')}
     </div>
     <p class="muted small" style="margin-top:10px">直接持有的公司以全額計（系統認不得的，層選「個股」才會列入）；有成分資料的 ETF 只拆最大的幾家（近似值），其餘不入列；沒有成分資料的 ETF 不拆。
-    Top 20 合計約佔股票部位 ${fmtPct(coveredPct)}。滑鼠移到公司上，看是哪幾檔、各多少錢。</p>
+    Top 20 合計約佔股票部位 ${fmtPct(coveredPct)}。滑鼠移到長條有顏色的部分，看是哪幾檔、各多少錢。</p>
   </div>`;
 }
 

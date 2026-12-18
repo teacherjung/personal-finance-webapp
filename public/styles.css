@@ -780,7 +780,8 @@ th.sortable:hover .sort-tri { color: var(--text-dim); }
 .rbar { height: 8px; background: var(--card-2); border-radius: 6px; overflow: hidden; }
 .rbar > div { height: 100%; border-radius: 6px; }
 .rval { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* 長條圖那一列：滑鼠移上去（或用鍵盤停在那一列）才出現的明細。字級比內文大，這一塊是拿來讀數字的。
+/* 長條圖的明細：滑鼠停在填色的那一段（`.tip-fill`）才出現，文字、空白、沒填色的底都不算，免得滑過去就一直跳。
+   鍵盤停不到那一段，所以停在那一列就顯示。字級比內文大，這一塊是拿來讀數字的。
    不接滑鼠（pointer-events）：它會蓋住下面幾列，接了滑鼠就沒辦法直接往下移到下一列。
    左邊對齊長條的起點：`--tip-left`＝那種列的名稱欄寬＋欄距。 */
 .tip-row { position: relative; --tip-left: 108px; }
@@ -788,7 +789,7 @@ th.sortable:hover .sort-tri { color: var(--text-dim); }
   display: none; pointer-events: none; position: absolute; z-index: 5; top: 100%; left: var(--tip-left); min-width: 250px; max-width: min(380px, calc(100% - var(--tip-left)));
   padding: 10px 14px; background: var(--card); border: 2px solid var(--frame); border-radius: var(--radius); box-shadow: var(--shadow); font-size: 14px; line-height: 1.8;
 }
-.tip-row:hover .bar-tip, .tip-row:focus-visible .bar-tip { display: block; }
+.tip-row:has(.tip-fill:hover) .bar-tip, .tip-row:focus-visible .bar-tip { display: block; }
 .bar-tip-title { display: block; color: var(--text-dim); font-size: 12.5px; }
 .bar-tip-line + .bar-tip-title { margin-top: 6px; }
 .bar-tip-line { display: flex; justify-content: space-between; gap: 20px; font-variant-numeric: tabular-nums; }
@@ -806,7 +807,7 @@ th.sortable:hover .sort-tri { color: var(--text-dim); }
 /* 條的填色用分類色盤「色塊亮版」（=theme.js CHART.green/red），與其他圖表條一致；深色 token 只給文字 */
 .cap-bar .cb-ok { height: 100%; background: #6FA75F; border-radius: 6px; }
 .cap-bar .cb-over { height: 100%; background: #D96352; border-radius: 0 6px 6px 0; margin-left: -2px; }
-.cap-bar .cb-mark { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--text); border-radius: 1px; }
+.cap-bar .cb-mark { pointer-events: none; position: absolute; top: -3px; width: 2px; height: 14px; background: var(--text); border-radius: 1px; }
 /* 幣別曝險：百分比在長條右邊、金額在長條下方（避免超出卡片） */
 .fx-row { grid-template-columns: 96px 1fr 64px; align-items: start; }
 .fx-row .rbar { margin-top: 4px; }

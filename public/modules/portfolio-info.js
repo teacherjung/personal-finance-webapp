@@ -32,7 +32,7 @@ export function regionInfoHtml(splits, minPct, { escapeHtml: esc }) {
     `<li><b>${esc(symbol)}</b>${note ? `（${esc(note)}）` : ''}：${esc(split)}${asOf ? `<span class="muted">（${esc(asOf.replaceAll('-', '/'))} 的資料）</span>` : ''}</li>`).join('');
   return `
     <p><b>這張圖在看什麼</b>：你的股票錢，實際壓在哪些國家。直接買的公司算在它的國家；ETF 裡有好幾國的公司，就照比重拆開。例如一檔 10 萬的 ETF，裡面 20% 是日本公司，就算 2 萬在日本。</p>
-    <p><b>哪些國家有自己的一行</b>：佔股票部位 ${minPct}% 以上的；中國有自己的上限，再少也會列。其餘放在「其他」，滑鼠移上去看得到是哪些國家。</p>
+    <p><b>哪些國家有自己的一行</b>：佔股票部位 ${minPct}% 以上的；中國有自己的上限，再少也會列。其餘放在「其他」，滑鼠移到它的長條上看得到是哪些國家。</p>
     <p><b>數字會差一點，是正常的</b>：比重抄自基金或指數公布的資料，每天會小幅變動，這裡不會跟著天天變。</p>
     ${list ? `<p><b>你手上的 ETF 怎麼拆</b></p><ul>${list}</ul>` : ''}`;
 }
