@@ -17,7 +17,7 @@ test('幣別曝險｜原型名稱聚合保留金額且不改共用原型或輸�
     assert.equal(Object.getPrototypeOf(result), null);
     for (const currency of currencies) {
       assert.equal(Object.hasOwn(result, currency), true);
-      assert.deepEqual(result[currency], { stockTwd: 18, bondTwd: 0, goldTwd: 0, cashTwd: 0, netTwd: 18 });
+      assert.deepEqual(result[currency], { stockTwd: 18, bondTwd: 0, goldTwd: 0, cashTwd: 0, netTwd: 18, holdings: Object.assign(Object.create(null), { SYNTH: 18 }), accounts: [] });
     }
     targets.forEach((target, i) => assert.deepEqual(Object.getOwnPropertyDescriptors(target), before[i]));
     assert.deepEqual(rows, original);
@@ -138,6 +138,8 @@ test('投資曝險｜公司所屬區域維持既有顏色查表依據', () => {
   assert.equal(companyRegionOf('不存在公司'), undefined);
 });
 
+const src = (/** @type {Record<string, number>} */ map = {}) => Object.assign(Object.create(null), map);
+
 test('投資曝險｜幣別曝險維持美債 ETF、黃金與缺省幣別口徑', () => {
   assert.deepEqual(fxExposure([
     { symbol: 'CSPX', layer: 'core', currency: 'USD', valueTwd: 1_000 },
@@ -145,24 +147,24 @@ test('投資曝險｜幣別曝險維持美債 ETF、黃金與缺省幣別口徑'
     { symbol: 'IAU', layer: 'gold', currency: 'USD', valueTwd: 3_000 },
     { symbol: 'UNKNOWN', layer: 'satellite', valueTwd: 4_000 }
   ], [], { TWD: 1, USD: 32 }), Object.assign(Object.create(null), {
-    USD: { stockTwd: 1_000, bondTwd: 2_000, goldTwd: 0, cashTwd: 0, netTwd: 3_000 },
-    黃金: { stockTwd: 0, bondTwd: 0, goldTwd: 3_000, cashTwd: 0, netTwd: 3_000 },
-    TWD: { stockTwd: 4_000, bondTwd: 0, goldTwd: 0, cashTwd: 0, netTwd: 4_000 }
+    USD: { stockTwd: 1_000, bondTwd: 2_000, goldTwd: 0, cashTwd: 0, netTwd: 3_000, holdings: src({ CSPX: 1_000, '00719B': 2_000 }), accounts: [] },
+    黃金: { stockTwd: 0, bondTwd: 0, goldTwd: 3_000, cashTwd: 0, netTwd: 3_000, holdings: src({ IAU: 3_000 }), accounts: [] },
+    TWD: { stockTwd: 4_000, bondTwd: 0, goldTwd: 0, cashTwd: 0, netTwd: 4_000, holdings: src({ UNKNOWN: 4_000 }), accounts: [] }
   }));
 });
 
 test('投資曝險｜現金依匯率換算且正數負債反向計入', () => {
   assert.deepEqual(fxExposure([], [
-    { type: 'cash', currency: 'TWD', balance: 100 },
+    { name: '活存', type: 'cash', currency: 'TWD', balance: 100 },
     { type: 'mortgage', currency: 'TWD', balance: 500 },
     { type: 'cash', currency: 'GBP', balance: 10 },
     { type: 'loan', currency: 'USD', balance: -20 },
     { type: 'cash', balance: 50 },
     { type: 'cash', currency: 'JPY', balance: 0 }
   ], { TWD: 1, USD: 32, GBP: 40 }), Object.assign(Object.create(null), {
-    TWD: { stockTwd: 0, bondTwd: 0, goldTwd: 0, cashTwd: -350, netTwd: -350 },
-    GBP: { stockTwd: 0, bondTwd: 0, goldTwd: 0, cashTwd: 400, netTwd: 400 },
-    USD: { stockTwd: 0, bondTwd: 0, goldTwd: 0, cashTwd: -640, netTwd: -640 }
+    TWD: { stockTwd: 0, bondTwd: 0, goldTwd: 0, cashTwd: -350, netTwd: -350, holdings: src(), accounts: [['活存', 100], ['沒有名稱的帳戶', -500], ['沒有名稱的帳戶', 50]] },
+    GBP: { stockTwd: 0, bondTwd: 0, goldTwd: 0, cashTwd: 400, netTwd: 400, holdings: src(), accounts: [['沒有名稱的帳戶', 400]] },
+    USD: { stockTwd: 0, bondTwd: 0, goldTwd: 0, cashTwd: -640, netTwd: -640, holdings: src(), accounts: [['沒有名稱的帳戶', -640]] }
   }));
 });
 

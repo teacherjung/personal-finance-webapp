@@ -253,7 +253,7 @@ test('紀律檢查｜還沒選國家的逐筆印出按鈕、各自指到那一�
   const rows = [{ id: 'a1', symbol: '<ZZ>', layer: 'satellite', valueTwd: 30 }, { id: 'a2', symbol: 'YY', layer: 'stock', valueTwd: 30 }, { id: 'a3', symbol: 'CSPX', layer: 'core', valueTwd: 40 },
     { id: 'a4', symbol: 'ZERO', layer: 'stock', valueTwd: 0 }];
   assert.deepEqual(unclassifiedRows(rows).map(r => r.id), ['a1', 'a2'], '有市值的才點名');
-  const html = disciplineSection(rows, { 美國: 40, 丹麥: 5, 中國: 5 }, 100, 1000, 1, CAPS, 0, 0, formatters);
+  const html = disciplineSection(rows, Object.fromEntries(Object.entries({ 美國: 40, 丹麥: 5, 中國: 5 }).map(([region, v]) => [region, { v, src: { CSPX: v } }])), 100, 1000, 1, CAPS, 0, 0, formatters);
   assert.match(html, />2 檔還沒選國家<[\s\S]*6\.0%[\s\S]*data-edit-h="a1">&lt;ZZ&gt;<[\s\S]*data-edit-h="a2">YY</);
   assert.match(disciplineSection([rows[1], { ...rows[1], id: 'a5' }], {}, 60, 1000, 1, CAPS, 0, 0, formatters), />1 檔還沒選國家</, '同一檔拆兩筆只算一檔');
   assert.match(html, /丹麥（直接持有）/);

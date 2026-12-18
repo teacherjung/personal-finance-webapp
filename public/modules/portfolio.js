@@ -133,7 +133,7 @@ export async function renderPortfolio() {
     ${portfolioHeaderHtml(viewCur)}
     ${portfolioSummaryHtml({ total, totalCost, totalPnl, eqV, bondV, cashV, goldAll, allBase, leverage, netEquity, loanTwd, levCap: CAPS.lev, missingFx, defaultFx }, { escapeHtml: esc, formatMoney: MONEY })}
 
-    ${disciplineSection(rows, regionMap, eqV, netWorth, leverage, CAPS, ibValTwd, loanTwd, visualFormatters())}
+    ${disciplineSection(rows, regionSources, eqV, netWorth, leverage, CAPS, ibValTwd, loanTwd, visualFormatters())}
     ${fxSection(rows, accounts, fx, visualFormatters())}
     ${incomeActivityHtml(settings, activityOptions())}
     ${dividendActivityHtml(settings, { escapeHtml: esc, formatCurrency: moneyCur })}

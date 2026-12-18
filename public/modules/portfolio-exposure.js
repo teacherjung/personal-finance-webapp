@@ -9,8 +9,8 @@ import { LIABILITY_TYPES } from './accounts-model.js';   // 負債型帳戶白�
 /** @typedef {{ id?: string, symbol?: string, layer?: string, currency?: string, country?: string, valueTwd: number }} ExposureRow */
 /** @typedef {{ v: number, src: Record<string, number> }} CompanyExposure */
 /** @typedef {{ v: number, src: Record<string, number> }} RegionExposure */
-/** @typedef {{ type?: string, currency?: string, balance?: number }} ExposureAccount */
-/** @typedef {{ stockTwd: number, bondTwd: number, goldTwd: number, cashTwd: number, netTwd: number }} CurrencyExposure */
+/** @typedef {{ name?: string, type?: string, currency?: string, balance?: number }} ExposureAccount */
+/** holdings／accounts＝這個幣別是哪幾檔、哪幾個帳戶帶來的。 @typedef {{ stockTwd: number, bondTwd: number, goldTwd: number, cashTwd: number, netTwd: number, holdings: Record<string, number>, accounts: [string, number][] }} CurrencyExposure */
 
 // ETF 成分穿透（近似權重）。比重怎麼填、來源怎麼挑＝docs/contracts/investment-sec.md「新增 ETF 持股」。
 // 與 lib/derive.js 的同名複本是刻意同步點。
@@ -161,6 +161,21 @@ export const regionTotals = (sources) => Object.fromEntries(Object.entries(sourc
 /** @param {ExposureRow[]} rows @returns {Record<string, number>} */
 export const regionExposure = (rows) => regionTotals(regionSources(rows));
 
+/** 股票部位裡每一檔各多少錢，分批買的併成一檔。 @param {ExposureRow[]} rows @returns {Record<string, number>} */
+export function equitySources(rows) {
+  /** @type {Record<string, number>} */
+  const src = Object.create(null);
+  for (const row of rows) {
+    if (compOf(row).type !== 'equity') continue;
+    const symbol = companyKey(row);
+    src[symbol] = (src[symbol] || 0) + row.valueTwd;
+  }
+  return src;
+}
+
+/** 明細的列法：金額大的在前，沒有金額的不列。 @param {Record<string, number>|[string, number][]} src @returns {[string, number][]} */
+export const bySize = (src) => (Array.isArray(src) ? [...src] : Object.entries(src)).filter(([, value]) => value).sort((a, b) => b[1] - a[1]);
+
 /** 佔股票部位未滿這個百分比的國家，不單獨列一行。 */
 export const REGION_MIN_PCT = 5;
 /** 這一國要不要單獨列：中國有自己的上限，再小也列。 @param {string} region @param {number} value @param {number} equityValue */
@@ -173,16 +188,15 @@ export const showsRegionAlone = (region, value, equityValue) => region === '中�
  * @returns {{ region: string, value: number, src: [string, number][], small: [string, number][] }[]}
  */
 export function regionDisplayRows(sources, equityValue) {
-  const bySize = (/** @type {[string, number]} */ a, /** @type {[string, number]} */ b) => b[1] - a[1];
   const entries = Object.entries(sources).filter(([, item]) => item.v > 0);
   const alone = entries.filter(([region, item]) => region !== MULTI_COUNTRY && showsRegionAlone(region, item.v, equityValue));
-  const small = entries.filter(([region, item]) => region !== MULTI_COUNTRY && !showsRegionAlone(region, item.v, equityValue))
-    .map(([region, item]) => /** @type {[string, number]} */ ([region, item.v])).sort(bySize);
+  const small = bySize(entries.filter(([region, item]) => region !== MULTI_COUNTRY && !showsRegionAlone(region, item.v, equityValue))
+    .map(([region, item]) => /** @type {[string, number]} */ ([region, item.v])));
   const rest = sources[MULTI_COUNTRY];
-  const rows = alone.map(([region, item]) => ({ region, value: item.v, src: Object.entries(item.src).sort(bySize), small: /** @type {[string, number][]} */ ([]) }))
+  const rows = alone.map(([region, item]) => ({ region, value: item.v, src: bySize(item.src), small: /** @type {[string, number][]} */ ([]) }))
     .sort((a, b) => b.value - a.value);
   const restValue = (rest?.v || 0) + small.reduce((sum, [, value]) => sum + value, 0);
-  if (restValue > 0) rows.push({ region: MULTI_COUNTRY, value: restValue, src: Object.entries(rest?.src || {}).filter(([, value]) => value > 0).sort(bySize), small });
+  if (restValue > 0) rows.push({ region: MULTI_COUNTRY, value: restValue, src: bySize(rest?.src || {}), small });
   return rows;
 }
 
@@ -209,13 +223,15 @@ export function fxExposure(rows, accounts, fx) {
   };
   /** @type {Record<string, CurrencyExposure>} */
   const byCur = Object.create(null);
-  const bucket = (cur) => byCur[cur] = byCur[cur] || /** @type {CurrencyExposure} */ ({ stockTwd: 0, bondTwd: 0, goldTwd: 0, cashTwd: 0 });
+  const bucket = (cur) => byCur[cur] = byCur[cur] || /** @type {CurrencyExposure} */ ({ stockTwd: 0, bondTwd: 0, goldTwd: 0, cashTwd: 0, netTwd: 0, holdings: Object.create(null), accounts: [] });
   for (const r of rows) {
     const c = bucket(exposureCurrency(r));
     const type = compOf(r).type;
     if (type === 'bond') c.bondTwd += r.valueTwd;
     else if (type === 'gold') c.goldTwd += r.valueTwd;
     else c.stockTwd += r.valueTwd;
+    const symbol = companyKey(r);
+    c.holdings[symbol] = (c.holdings[symbol] || 0) + r.valueTwd;
   }
   for (const a of accounts || []) {
     let bal = Number(a.balance || 0);
@@ -226,7 +242,9 @@ export function fxExposure(rows, accounts, fx) {
     const cur = a.currency || 'TWD';
     const rate = cur === 'TWD' ? 1 : (Object.hasOwn(fx, cur) ? fx[cur] : null);   // 台幣不需要匯率
     if (!(typeof rate === 'number' && rate > 0)) continue;   // 不支援的幣別＝不計入（丙③）；預設匯率已在表裡、照算
-    bucket(cur).cashTwd += bal * rate;
+    const c = bucket(cur);
+    c.cashTwd += bal * rate;
+    c.accounts.push([a.name || '沒有名稱的帳戶', bal * rate]);
   }
   for (const c of Object.values(byCur)) c.netTwd = c.stockTwd + c.bondTwd + c.goldTwd + c.cashTwd;
   return byCur;

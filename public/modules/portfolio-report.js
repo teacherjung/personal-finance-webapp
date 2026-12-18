@@ -20,7 +20,7 @@ const fmtPrice0 = (p, cur) => {
 };
 
 /**
- * @param {Record<string, number>} v
+ * @param {{ stockTwd:number, bondTwd:number, goldTwd:number, cashTwd:number }} v
  * @param {(n:number)=>string} fmt
  */
 const fxParts = (v, fmt) => {
