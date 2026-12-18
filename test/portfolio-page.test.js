@@ -1,0 +1,141 @@
+// @ts-check
+// 投資組合頁整條路：帳上的持股與帳戶 → 模型 → 持股曝險、紀律檢查、幣別曝險、持股公司 Top 20 四張卡與列印報表。
+// 各函式自己的考題直接餵手造的中間資料，守不到「中間那一段沒交過去」；這裡載入真的 app.js，只給假櫃檯。
+// 做法同 test/daily-numbers-ui.test.js；不可與別的考題合檔。守不到：真瀏覽器的排版、滑鼠停留時明細有沒有浮出來。
+/* global document, location */   // boot() 把 jsdom 的 document 定到 globalThis（node --test 每檔一個行程）
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+import { COMPOSITION } from '../public/modules/portfolio-exposure.js';
+
+const etf = (/** @type {string} */ symbol) => ({ id: symbol, symbol, layer: 'core', currency: 'USD', quantity: 100, price: 100, cost: 10_000 });
+// 匯率 32：每檔 32 萬台幣。SMH 拆成美 71.1%、台 10.6%、荷 9.3%、韓 8.5%、瑞士 0.5%。
+const HOLDINGS = () => [etf('CSPX'), etf('SMH'), etf('SJPA'), { ...etf('AAPL'), layer: 'stock' }];
+const SETTINGS = { usdTwd: 32, fxTwd: {}, ibConcentrationPct: 5, equityCapPct: 90, countryCapPct: 15, chinaCapPct: 15, levCapPct: 1.3, ibMaintenancePct: 25 };
+/** @type {Record<string, any>} */
+const API = {
+  '/api/holdings': HOLDINGS(), '/api/settings': SETTINGS,
+  '/api/accounts': [{ id: 'a1', name: '合成美元戶', type: 'bank', class: '現金', currency: 'USD', balance: 1000 }],
+  '/api/watchlist': [], '/api/research': [], '/api/portfolioSnapshots': [], '/api/ibTrades': [],
+  '/api/summary': { netWorth: 2_000_000, reminders: [], defaultFx: [], missingFx: [] },
+};
+
+/** @type {any} */ let app;
+/** 列印視窗收到的 HTML。 */ let printed = '';
+async function boot() {
+  if (app) return;
+  const dom = new JSDOM('<!doctype html><html><body><nav id="nav"></nav><button id="snapshotBtn"></button><main id="view"></main><div id="modal-root"></div><div id="toast-root"></div></body></html>',
+    { url: 'http://localhost/#ib', pretendToBeVisual: true });
+  const win = /** @type {any} */ (dom.window);
+  for (const k of ['document', 'window', 'location', 'localStorage', 'HTMLElement', 'Element', 'Node', 'Event', 'CustomEvent', 'MutationObserver', 'requestAnimationFrame', 'getComputedStyle']) {
+    Object.defineProperty(globalThis, k, { value: k === 'window' ? win : win[k], configurable: true, writable: true });
+  }
+  Object.defineProperty(globalThis, 'Chart', { configurable: true, writable: true, value: class { destroy() {} } });
+  Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (/** @type {string} */ url) =>
+    new Response(JSON.stringify(API[String(url).split('?')[0]] ?? {}), { status: 200, headers: { 'Content-Type': 'application/json' } }) });
+  win.open = () => ({ document: { open() { printed = ''; }, write(/** @type {string} */ html) { printed += html; }, close() {} } });
+  app = await import('../public/app.js');
+  await app.bootSettled;
+  await settle();
+}
+const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setTimeout(r, 1)); };
+/** 改假帳本、重開投資組合頁。 @param {Record<string, any>} [patch] */
+async function open(patch = {}) {
+  await boot();
+  Object.assign(API, { '/api/holdings': HOLDINGS(), '/api/settings': SETTINGS }, patch);
+  location.hash = '#ib';
+  await app.router();
+  await settle();
+}
+/** 一張卡的每一列：{ 列名: { 右邊的數字, 長條寬, 明細 } }。 @param {string} title */
+function card(title) {
+  const found = [...document.querySelectorAll('.chart-card')].find(el => el.querySelector('h3')?.textContent?.trim().startsWith(title));
+  assert.ok(found, `頁面上要有「${title}」`);
+  return Object.fromEntries([...found.querySelectorAll('.tip-row')].map(row => {
+    const text = (/** @type {Element|null|undefined} */ el) => String(el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const tip = [...row.querySelectorAll('.bar-tip > *')].map(line => line.classList.contains('bar-tip-title') ? text(line) : [...line.children].map(text).join('＝'));
+    return [text(row.firstElementChild), { value: text(row.querySelector('.rval')), width: /** @type {any} */ (row.querySelector('.rbar > div'))?.style.width, tip }];
+  }));
+}
+/** 列印報表「持股曝險」那一節：每列與下面的註。 @returns {Promise<{ rows: string[][], note: string }>} */
+async function printedRegions() {
+  /** @type {any} */ (document.querySelector('#printPortfolio')).click();
+  await settle();
+  const section = [...new JSDOM(printed).window.document.querySelectorAll('section')].find(el => el.querySelector('h2')?.textContent?.startsWith('持股曝險'));
+  assert.ok(section, '報表要有「持股曝險」');
+  return { rows: [...section.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(td => String(td.textContent))), note: String(section.querySelector('p.muted')?.textContent ?? '') };
+}
+
+// 期望值由比重表算出，不寫死：表以後會更新，這裡守的是「有沒有照表交到畫面上」。
+const smh = (/** @type {string} */ region) => COMPOSITION.SMH.regions[region] * 320_000;
+const SMALL = ['台灣', '荷蘭', '韓國', '瑞士'];
+const wan = (/** @type {number} */ n) => { const v = n / 10_000; return `${Math.abs(v) >= 10 ? Math.round(v) : v.toFixed(1)} 萬`; };
+const int = (/** @type {number} */ n) => Math.round(n).toLocaleString('en-US');
+const us = 640_000 + smh('美國');
+const other = SMALL.reduce((sum, region) => sum + smh(region), 0);
+
+test('投資組合頁：帳上的持股走到四張卡，每一列都有國家、金額與來源', async () => {
+  await open();
+  const regions = card('持股曝險');
+  assert.deepEqual(Object.keys(regions), ['美國', '日本', '其他']);
+  assert.equal(regions.美國.value, `${(us / 12_800).toFixed(1)}% ${wan(us)}`);
+  assert.deepEqual(regions.美國.tip, ['美國來自', 'CSPX＝32 萬', 'AAPL＝32 萬', `SMH＝${wan(smh('美國'))}`]);
+  assert.deepEqual(regions.日本, { value: '25.0% 32 萬', width: `${Number((320_000 / us * 100).toFixed(1))}%`, tip: ['日本來自', 'SJPA＝32 萬'] });
+  assert.deepEqual(regions.其他.tip, ['不到 5% 的國家', ...SMALL.map(region => `${region} SMH＝${wan(smh(region))}`)]);
+
+  const caps = card('紀律檢查');
+  assert.deepEqual(Object.keys(caps), ['股票總曝險', 'AAPL', '日本（穿透）', 'IB 融資槓桿'], '佔比小的國家收成一句');
+  assert.deepEqual(caps['日本（穿透）'].tip, ['日本來自', 'SJPA＝32 萬']);
+  assert.match(caps['日本（穿透）'].value, /^16\.0%\/15%凍結$/);
+  assert.deepEqual(caps.股票總曝險.tip, ['股票來自', 'CSPX＝32 萬', 'SMH＝32 萬', 'SJPA＝32 萬', 'AAPL＝32 萬']);
+
+  assert.deepEqual(card('幣別曝險').USD.tip, ['持股', 'CSPX＝32 萬', 'SMH＝32 萬', 'SJPA＝32 萬', 'AAPL＝32 萬', '帳戶', '合成美元戶＝3.2 萬']);
+  assert.deepEqual(card('持股公司')['1蘋果'].tip.slice(0, 2), ['蘋果來自', 'AAPL＝32 萬']);
+});
+
+test('投資組合頁：國家上限設 0 時，佔比再小的國家也各有一行、標凍結', async () => {
+  await open({ '/api/settings': { ...SETTINGS, countryCapPct: 0 } });
+  const caps = card('紀律檢查');
+  for (const region of SMALL) {
+    assert.match(caps[`${region}（穿透）`]?.value ?? '', /\/0%凍結$/, region);
+    assert.deepEqual(caps[`${region}（穿透）`].tip, [`${region}來自`, `SMH＝${wan(smh(region))}`]);
+  }
+});
+
+test('投資組合頁：列印報表的國家跟畫面同一套，小國註記的金額與單位跟著計價走', async () => {
+  await open();
+  /** @param {number} rate @param {string} unit */
+  const expected = (rate, unit) => {
+    const amount = (/** @type {number} */ twd) => `${int(twd / rate)} ${unit}`;
+    return {
+      rows: [['美國', us], ['日本', 320_000], ['其他', other]].map(([region, twd]) => [String(region), amount(Number(twd)), `${(Number(twd) / 12_800).toFixed(1)}%`]),
+      note: `註：「其他」含不到 5% 的國家：${SMALL.map(region => `${region} ${amount(smh(region))}`).join('、')}。`,
+    };
+  };
+  assert.deepEqual(await printedRegions(), expected(1, '元'));
+  try {
+    /** @type {any} */ (document.querySelector('.fee-tog[data-cur="USD"]')).click();
+    await settle();
+    assert.deepEqual(await printedRegions(), expected(32, 'USD'));
+  } finally {
+    /** @type {any} */ (document.querySelector('.fee-tog[data-cur="TWD"]')).click();
+    await settle();
+  }
+});
+
+test('投資組合頁：放空的持股讓某一國變負的，卡片與報表都要列出來，各列加起來才等於股票部位', async () => {
+  // TSM −16 萬：台灣＝SMH 帶來的減掉它，佔股票部位超過 5%；荷、韓、瑞士仍在「其他」。
+  await open({ '/api/holdings': [...HOLDINGS(), { ...etf('TSM'), layer: 'stock', quantity: -50, cost: -5000 }] });
+  const taiwan = smh('台灣') - 160_000, total = 1_120_000;
+  const regions = card('持股曝險');
+  assert.deepEqual(Object.keys(regions), ['美國', '日本', '台灣', '其他']);
+  assert.equal(regions.台灣.value.replace('−', '-'), `${(taiwan / total * 100).toFixed(1)}% ${wan(taiwan)}`);
+  assert.equal(regions.台灣.width, `${Number((-taiwan / us * 100).toFixed(1))}%`, '長條照大小畫，負的寬度瀏覽器會當沒寫');
+  assert.deepEqual(regions.台灣.tip.map(line => line.replace('−', '-')), ['台灣來自', `SMH＝${wan(smh('台灣'))}`, 'TSM＝-16 萬']);
+  assert.ok(Object.hasOwn(card('紀律檢查'), '台灣（穿透）'), '負的也不算「佔比小」');
+
+  const report = await printedRegions();
+  const amounts = report.rows.map(row => Number(row[1].replace('−', '-').replace(/[^\d-]/g, '')));
+  assert.deepEqual(report.rows.map(row => row[0]), ['美國', '日本', '台灣', '其他']);
+  assert.equal(amounts.reduce((sum, n) => sum + n, 0), total);
+});

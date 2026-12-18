@@ -206,7 +206,7 @@ test('區域表｜帶中國曝險的代號與權重釘死（中國軟上限的�
   //    ICHN 與 EIMI 的中國權重原本不在任何斷言裡。實測把 ICHN 的 { 中國: 1 } **前後端同步**改成
   //    { 美國: 1 }（＝維護註解教的「兩處一起改」正確做法，所以上面每一條「兩邊相等」都照樣綠），
   //    全套 1496 題全綠——而「美國」是國家上限的豁免區，中國曝險與中國軟上限
-  //    （投資原則 v1 預設 15%：超標＝提醒凍結加碼、不強制賣）就此無聲蒸發。EIMI 的 中國:0.25 改 0 同理。
+  //    （投資原則 v1 預設 15%：超標＝提醒凍結加碼、不強制賣）就此無聲蒸發。EIMI 的中國改 0 同理。
   //    分工同「債與金清單」那題：這裡走後端取值，前端由「兩份 COMPOSITION 逐一相等」那題連坐。
   /** @type {Record<string, number>} */
   const china = {};
@@ -214,7 +214,7 @@ test('區域表｜帶中國曝險的代號與權重釘死（中國軟上限的�
     const weight = beCompOf({ symbol, layer: 'core' }).regions['中國'] || 0;
     if (weight > 0) china[symbol] = weight;
   }
-  assert.deepEqual(china, { EIMI: 0.25, ICHN: 1, KWEB: 1 },
+  assert.deepEqual(china, { VWRA: 0.023, VT: 0.026, VXUS: 0.069, EIMI: 0.189, IEMG: 0.189, VWO: 0.26, ICHN: 1, KWEB: 1, MCHI: 1, FLXC: 1 },
     '帶中國曝險的代號或權重改了＝中國軟上限跟著變（權重歸零或改到豁免區＝上限無聲失效），要一起改這條考題');
 });
 

@@ -1,7 +1,7 @@
 // @ts-check
 // 投資表單的純資料規格：欄位、預設值、持股送出前整理與凍結加碼原因。
 
-import { COMPOSITION, compOf } from './portfolio-exposure.js';
+import { COMPOSITION, SAME_CODE_NOTE, compOf, splitText } from './portfolio-exposure.js';
 import { COUNTRIES, MULTI_COUNTRY, UNLISTED_COUNTRY, companyKey, isSingleCompany, knownCompany } from './portfolio-companies.js';
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
 
@@ -12,6 +12,13 @@ const countryOptions = (blank) => [{ value: '', label: blank }, ...COUNTRIES.map
 
 /** 系統自己答得出國家的代號（ETF 成分表或個股名單）：不給使用者改，也不留使用者填過的值。 @param {{symbol?: string, currency?: string}} h */
 const countryIsKnown = (h) => Object.hasOwn(COMPOSITION, normalizePortfolioSymbol(h.symbol)) || knownCompany(h) !== null;
+
+/** 代號下面那一行：系統認得的就寫出國家，免得使用者以為漏填。債券與黃金不看國家、認不得的改用選的，都不寫。 @param {any} h */
+function knownCountryNote(h) {
+  if (!countryIsKnown(h) || compOf(h).type !== 'equity') return '';
+  const which = knownCompany(h)?.company || SAME_CODE_NOTE[normalizePortfolioSymbol(h.symbol)];
+  return `國家：${splitText(compOf(h).regions)}（系統認得${which ? `：${which}` : ''}）`;
+}
 
 /** @param {any} settings */
 export function fxBandsFormModel(settings) {
@@ -57,13 +64,12 @@ export function capeFormModel(settings) {
  * @param {string[]} layerOrder
  */
 export function holdingFormModel(holding, layers, layerOrder) {
-  const company = holding ? knownCompany(holding) : null;
   // 債券、黃金不看國家；系統認得的只顯示答案。新增時還不知道代號，所以先給「自動」。
   const askCountry = !holding || (!countryIsKnown(holding) && holding.layer !== 'bond' && holding.layer !== 'gold');
   return {
     title: holding ? '編輯持股' : '新增持股',
     fields: [
-      { key: 'symbol', label: '代號', type: 'text', required: true, placeholder: '例：CSPX', note: company ? `${company.company}・${company.country}` : '' },
+      { key: 'symbol', label: '代號', type: 'text', required: true, placeholder: '例：CSPX', note: holding ? knownCountryNote(holding) : '' },
       { key: 'name', label: '說明（一眼看懂持有什麼）', type: 'text', placeholder: '例：美國指數' },
       { key: 'layer', label: '層（核心–衛星）', type: 'select', options: layerOrder.map(key => ({ value: key, label: layers[key].label })), note: askCountry ? '一家公司選個股；ETF 或基金選核心、衛星、債券或黃金。' : '' },
       ...(askCountry ? [{ key: 'country', label: '國家', type: 'select', options: countryOptions(holding ? '還沒選' : '自動（認不得再選）'), note: '選公司主要做生意的國家，不是掛牌地：在美國或香港掛牌的中國公司，選中國。' }] : []),

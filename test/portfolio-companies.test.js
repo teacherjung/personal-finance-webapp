@@ -56,13 +56,13 @@ test('個股名單｜每一國有哪些代號、對到哪家公司都釘死（�
   for (const { symbol, company, country } of knownCompanies()) (byCountry[country] ||= []).push(`${symbol} ${company}`);
   for (const list of Object.values(byCountry)) list.sort();
   assert.deepEqual(byCountry, {
-    台灣: ['2303 聯電', '2308 台達電', '2317 鴻海', '2330 台積電', '2382 廣達', '2454 聯發科', '2881 富邦金', '2882 國泰金', '2891 中信金', '3711 日月光', 'ASX 日月光', 'TSM 台積電', 'UMC 聯電'],
-    美國: ['AAPL 蘋果', 'AMAT 應用材料', 'AMD 超微', 'AMZN 亞馬遜', 'AVGO 博通', 'BRK A 波克夏', 'BRK B 波克夏', 'BRK-A 波克夏', 'BRK-B 波克夏', 'BRK.A 波克夏', 'BRK.B 波克夏', 'COST Costco', 'GOOG Alphabet', 'GOOGL Alphabet', 'LLY 禮來', 'LRCX 科林研發', 'META Meta', 'MSFT 微軟', 'MU 美光', 'NFLX Netflix', 'NVDA 輝達', 'QCOM 高通', 'SPACEX SpaceX', 'SPCX SpaceX', 'TSLA 特斯拉', 'TXN 德儀'],
+    台灣: ['1303 南亞', '2303 聯電', '2308 台達電', '2317 鴻海', '2330 台積電', '2382 廣達', '2383 台光電', '2454 聯發科', '2881 富邦金', '2882 國泰金', '2891 中信金', '3711 日月光', 'ASX 日月光', 'TSM 台積電', 'UMC 聯電'],
+    美國: ['AAPL 蘋果', 'AMAT 應用材料', 'AMD 超微', 'AMZN 亞馬遜', 'AVGO 博通', 'BRK A 波克夏', 'BRK B 波克夏', 'BRK-A 波克夏', 'BRK-B 波克夏', 'BRK.A 波克夏', 'BRK.B 波克夏', 'COST Costco', 'GOOG Alphabet', 'GOOGL Alphabet', 'INTC 英特爾', 'LLY 禮來', 'LRCX 科林研發', 'META Meta', 'MSFT 微軟', 'MU 美光', 'NFLX Netflix', 'NVDA 輝達', 'QCOM 高通', 'SPACEX SpaceX', 'SPCX SpaceX', 'TSLA 特斯拉', 'TXN 德儀'],
     韓國: ['KB KB金融', 'SHG 新韓金融', 'SMSN 三星電子'],
     荷蘭: ['ASML 艾司摩爾'],
     中國: ['BABA 阿里巴巴', 'BEKE 貝殼', 'BIDU 百度', 'BYDDY 比亞迪', 'JD 京東', 'MPNGY 美團', 'NTES 網易', 'PDD 拼多多', 'TCEHY 騰訊', 'TCOM 攜程', 'XIACY 小米'],
-    日本: ['FRCOY 迅銷', 'HTHIY 日立', 'KYCCF Keyence', 'MUFG 三菱UFJ', 'NTDOY 任天堂', 'SFTBY 軟銀集團', 'SMFG 三井住友金融', 'SONY Sony', 'TELWY 東京威力科創', 'TM 豐田', 'TOELY 東京威力科創'],
-    印度: ['HDB HDFC銀行']
+    日本: ['FRCOY 迅銷', 'HTHIY 日立', 'KYCCF Keyence', 'MFG 瑞穗金融', 'MUFG 三菱UFJ', 'NTDOY 任天堂', 'SFTBY 軟銀集團', 'SMFG 三井住友金融', 'SONY Sony', 'TELWY 東京威力科創', 'TM 豐田', 'TOELY 東京威力科創'],
+    印度: ['HDB HDFC銀行', 'IBN ICICI銀行']
   });
 });
 
@@ -253,7 +253,7 @@ test('紀律檢查｜還沒選國家的逐筆印出按鈕、各自指到那一�
   const rows = [{ id: 'a1', symbol: '<ZZ>', layer: 'satellite', valueTwd: 30 }, { id: 'a2', symbol: 'YY', layer: 'stock', valueTwd: 30 }, { id: 'a3', symbol: 'CSPX', layer: 'core', valueTwd: 40 },
     { id: 'a4', symbol: 'ZERO', layer: 'stock', valueTwd: 0 }];
   assert.deepEqual(unclassifiedRows(rows).map(r => r.id), ['a1', 'a2'], '有市值的才點名');
-  const html = disciplineSection(rows, { 美國: 40, 丹麥: 5, 中國: 5 }, 100, 1000, 1, CAPS, 0, 0, formatters);
+  const html = disciplineSection(rows, Object.fromEntries(Object.entries({ 美國: 40, 丹麥: 5, 中國: 5 }).map(([region, v]) => [region, { v, src: { CSPX: v } }])), 100, 1000, 1, CAPS, 0, 0, formatters);
   assert.match(html, />2 檔還沒選國家<[\s\S]*6\.0%[\s\S]*data-edit-h="a1">&lt;ZZ&gt;<[\s\S]*data-edit-h="a2">YY</);
   assert.match(disciplineSection([rows[1], { ...rows[1], id: 'a5' }], {}, 60, 1000, 1, CAPS, 0, 0, formatters), />1 檔還沒選國家</, '同一檔拆兩筆只算一檔');
   assert.match(html, /丹麥（直接持有）/);
@@ -290,7 +290,12 @@ test('持股表單｜認不得的才問國家；系統認得的只顯示答案',
   for (const h of [{ symbol: 'KWEB', layer: 'satellite' }, { symbol: 'BABA', layer: 'stock', currency: 'USD' }, { symbol: 'ZZZ', layer: 'bond' }, { symbol: 'ZZZ', layer: 'gold' }]) {
     assert.equal(field(form({ quantity: 1, ...h }), 'country'), undefined, JSON.stringify(h));
   }
-  assert.equal(field(form({ symbol: 'BABA', currency: 'USD', layer: 'stock', quantity: 1 }), 'symbol').note, '阿里巴巴・中國');
+  assert.equal(field(form({ symbol: 'BABA', currency: 'USD', layer: 'stock', quantity: 1 }), 'symbol').note, '國家：中國（系統認得：阿里巴巴）');
+  assert.equal(field(form({ symbol: 'kweb', currency: 'USD', layer: 'satellite', quantity: 1 }), 'symbol').note, '國家：中國（系統認得）');
+  assert.match(field(form({ symbol: 'SMH', currency: 'USD', layer: 'satellite', quantity: 1 }), 'symbol').note, /^國家：美國 71\.1%、台灣 10\.6%、.*（系統認得：倫敦掛牌那檔）$/);
+  for (const h of [{ symbol: 'IAU', layer: 'gold' }, { symbol: '00719B', layer: 'bond' }, { symbol: 'ZZZ', layer: 'stock' }]) {
+    assert.equal(field(form({ quantity: 1, ...h }), 'symbol').note, '', `${h.symbol}：不看國家或還沒選的，不可以說系統認得`);
+  }
   assert.ok(field(form({ symbol: 'COST', currency: 'GBP', layer: 'stock', quantity: 1 }), 'country'), '幣別不符＝認不得，要問');
 });
 

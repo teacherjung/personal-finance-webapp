@@ -2,7 +2,7 @@
 // 投資組合頁的純資料模型：把 API 原始資料換算成畫面共用的台幣金額與資產分組。
 
 import { resolveFxTable, fxFor, fxUsageTracker, holdingCost } from './portfolio-calculations.js';
-import { compOf, regionExposure } from './portfolio-exposure.js';
+import { compOf, regionSources, regionTotals } from './portfolio-exposure.js';
 import { LIABILITY_TYPES } from './accounts-model.js';   // 負債型帳戶白名單（缺匯率的負債要另計：方向最危險）
 
 /** @typedef {{ symbol?: string, layer?: string, currency?: string, country?: string, price?: number|string, quantity?: number|string, avgCost?: number|string, cost?: number|string, source?: string }} ModelHolding */
@@ -81,6 +81,8 @@ export function buildPortfolioModel(holdings, accounts, settings) {
     .filter(account => Number(account.balance) > 0 && account.class === '黃金')
     .map(account => ({ ...account, valueTwd: accTwd(account) }));
 
+  const regions = regionSources(rows);
+
   return {
     fx,
     fxSources: table.sources,   // 各幣別是「抓到的」還是「預設值」（丙-2：台幣換算的標註用）
@@ -103,7 +105,8 @@ export function buildPortfolioModel(holdings, accounts, settings) {
     goldRows,
     cashAccounts,
     goldAccounts,
-    regionMap: regionExposure(rows),
+    regionSources: regions,
+    regionMap: regionTotals(regions),
     defaultFx: usage.defaultFx(),
     missingFx: usage.missingFx()
   };

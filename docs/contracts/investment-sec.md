@@ -82,7 +82,16 @@ unref 之後撐不住事件迴圈，迴圈一跑乾就是
 
 **改這裡**：新增 ETF 持股
 
-**記得同步這裡**：`portfolio-exposure.js` `COMPANY_WEIGHTS`（前十大成分近似權重，持股公司 Top 20 用）＋`COMPOSITION` 區域表（前端 exposure 與後端 derive 兩檔案）。若帶進新的國家，同步 `portfolio-companies.js` 的 `ETF_COUNTRIES`（畫面據此標「穿透／直接持有」）。直接持有的單一公司不加在這裡，加在 `portfolio-companies.js`。**例外（刻意）**：XUSE/EXUS 只做區域穿透、不列 COMPANY_WEIGHTS（成分極分散，前十大各僅 1–2%）
+**記得同步這裡**：
+- `COMPOSITION` 國家表（前端 `portfolio-exposure.js` 與後端 `lib/derive.js` 兩份）＋前端的 `COMPOSITION_AS_OF`（比重是哪一天的，說明視窗會顯示）。
+- `COMPANY_WEIGHTS`（前十大公司近似權重，持股公司 Top 20 用）；帶進新公司時，`portfolio-companies.js` 的 `COMPANY_REGION` 也要有它。**例外（刻意）**：「美國以外」的世界型 ETF 不列（成分極分散，僅做區域穿透）。
+- `lib/services/ib-sync.js` 的 `DEFAULT_LAYER`。
+- 帶進新國家時，`portfolio-companies.js` 的 `ETF_COUNTRIES`（畫面據此標「穿透／直接持有」）與 `COUNTRIES`。
+- 直接持有的單一公司不加在這裡，加在 `portfolio-companies.js`。
+
+**比重怎麼填**：抄基金、指數公司或資料網站公布的數字，不憑印象。佔那一檔 5% 以上的國家都要寫；不到 5% 的，中國一定寫，表上別檔也拆得出來的國家也寫，其餘併進「其他」。資料網站依註冊地歸類時（中國公司掛在香港、愛爾蘭、新加坡名下），改依公司主要做生意的國家。來源沒有單獨列的國家不自己估，留在「其他」：`VT`、`VXUS` 的來源只列前十國；那斯達克 100 的來源沒有單列中國，裡面的中國公司因此不計入中國上限。
+
+**持股曝險怎麼列**：哪些國家單獨一行由 `portfolio-exposure.js` 的 `showsRegionAlone()` 決定，頁面卡片、列印報表與紀律檢查共用。收進「其他」的國家照樣受國家上限管：上限看的是 `regionMap`（每一國都在），不是畫面上的列。
 
 ## 台幣掛牌美債 ETF 清單
 
