@@ -84,14 +84,15 @@ test('投資視覺｜明細只在滑鼠停在長條填色的那一段才跳出�
 test('投資視覺｜很短的長條至少畫成小圓點（滑鼠才對得準），金額是零的不畫', () => {
   const caps = { equity: 90, stock: 5, china: 15, country: 15, lev: 1.3, maint: 25 };
   const rows = [{ symbol: 'CSPX', layer: 'core', currency: 'USD', valueTwd: 1e7 }, { symbol: 'SMALLCO', layer: 'stock', currency: 'USD', valueTwd: 30 },   // ETF 成分表沒有的代號，加總後才真的是小金額
-    { symbol: 'NVO', layer: 'stock', currency: 'USD', valueTwd: 50 }, { symbol: 'NVO', layer: 'stock', currency: 'USD', valueTwd: -50 }];
+    ...[0.1, 0.2, -0.3].map(valueTwd => ({ symbol: 'NVO', layer: 'stock', currency: 'USD', valueTwd })), { symbol: 'OVERCO', layer: 'stock', currency: 'USD', valueTwd: 510000 }];   // NVO 加起來是極小的浮點尾差，不是剛好零
   const region = (/** @type {number} */ v) => ({ v, src: { CSPX: v } });
-  const accounts = [{ name: '英鎊戶', type: 'cash', currency: 'GBP', balance: 30 }, { name: '日圓戶', type: 'cash', currency: 'JPY', balance: 50 }, { name: '日圓借款', type: 'loan', currency: 'JPY', balance: 50 }];
-  const fillOf = (/** @type {string} */ html, /** @type {string} */ name) => {
+  const accounts = [{ name: '英鎊戶', type: 'cash', currency: 'GBP', balance: 30 }, { name: '日圓戶', type: 'cash', currency: 'JPY', balance: 0.1 }, { name: '日圓戶二', type: 'cash', currency: 'JPY', balance: 0.2 }, { name: '日圓借款', type: 'loan', currency: 'JPY', balance: 0.3 }];
+  assert.notEqual(0.1 + 0.2 - 0.3, 0, '對照：這組數字相抵後真的留下尾差');
+  const fillOf = (/** @type {string} */ html, /** @type {string} */ name, selector = '.tip-fill') => {
     const { document } = new JSDOM(html).window;
     const row = [...document.querySelectorAll('.tip-row')].find(item => item.firstElementChild.textContent.replace(/^\d+/, '').trim() === name);
     assert.ok(row, `找得到「${name}」那一列`);
-    const fill = row.querySelector('.tip-fill');
+    const fill = row.querySelector(selector);
     return fill && cssRules.filter(rule => rule.style?.getPropertyValue('min-width') && [...document.querySelectorAll(rule.selectorText)].includes(fill)).map(rule => rule.style.getPropertyValue('min-width')).join();
   };
   const fxCard = fxSection(rows, accounts, { USD: 1, GBP: 1, JPY: 1, TWD: 1 }, formatters);
@@ -101,7 +102,8 @@ test('投資視覺｜很短的長條至少畫成小圓點（滑鼠才對得準�
   assert.equal(fillOf(regionSection({ 美國: region(1e7), 中國: region(30) }, 1e7, formatters), '中國'), '8px');
   assert.equal(fillOf(companiesSection(rows, 1e7, formatters), 'SMALLCO'), '8px');
   assert.equal(fillOf(discipline, 'SMALLCO'), '8px');
-  assert.equal(fillOf(discipline, 'NVO'), null, '一買一放空相抵成零');
+  assert.equal(fillOf(discipline, 'NVO'), null, '買進跟放空相抵成零');
+  assert.equal(fillOf(discipline, 'OVERCO', '.cb-over'), '', '超過上限的紅段不給最短寬度：撐寬會把超過多少畫大');
 });
 
 test('投資視覺｜紀律檢查鎖住上限、斷頭距離、零上限與文字消毒', () => {
