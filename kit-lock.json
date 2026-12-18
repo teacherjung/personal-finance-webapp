@@ -1,6 +1,6 @@
 {
   "repo": "teacherjung/ai-collab-kit",
-  "version": "982fa31e886784b094f37979c818278d2fea5da8",
+  "version": "a69027c26cb0230ea56b6f44caea6e35e9e81604",
   "syncedAt": "2026-12-18",
   "entries": [
     {
@@ -10,17 +10,17 @@
     },
     {
       "mode": "100644",
-      "blob": "a2b7ea9623eab5d35b2fd62d0d7813d60eb89ab7",
+      "blob": "51294924cb5ba46152a9f584e2e364b208fe4e78",
       "path": "MACHINES.md"
     },
     {
       "mode": "100644",
-      "blob": "dfda907d3ddd09ddf935d2748899997ff1cb595e",
+      "blob": "e2701bf21fed4c8507fa7ac5811da9fa0275221d",
       "path": "RULES.md"
     },
     {
       "mode": "100644",
-      "blob": "ff85eac256ba795908f5f95fd554751b0eaf9d3d",
+      "blob": "05385d79bd8432ff4ae94043600c527633a326bd",
       "path": "cases/DIGEST.md"
     },
     {
@@ -30,7 +30,7 @@
     },
     {
       "mode": "100644",
-      "blob": "8a8db0e78d15a249fdd19e4dec93bf8ccbfffccc",
+      "blob": "b78712e6b863bd68b6b502e6dcd1106278101205",
       "path": "rules.json"
     },
     {
@@ -40,7 +40,7 @@
     },
     {
       "mode": "100644",
-      "blob": "8de6a071d854bc42560cf88275bb8201769caa0a",
+      "blob": "eef6becf0373999277bfaa1cb73cf08512983335",
       "path": "templates/ci-github.yml"
     },
     {
@@ -180,7 +180,7 @@
     },
     {
       "mode": "100644",
-      "blob": "106cc9d5fa3ed16f72582022159d5078dec89ce9",
+      "blob": "38f36e1318af53f7d9f6b831e5194da0c95d2eed",
       "path": "tests/check-cross-merge.test.js"
     },
     {
@@ -275,7 +275,7 @@
     },
     {
       "mode": "100644",
-      "blob": "12e1a3ab937dd0b081533dca6eb05db4969d20d9",
+      "blob": "932b6030361ae60e20670b795991691676837080",
       "path": "tests/helpers/unfilled-settings.json"
     },
     {
@@ -340,7 +340,7 @@
     },
     {
       "mode": "100644",
-      "blob": "723373b05db8b2cb0a29a3a5cf9cd220c9e81492",
+      "blob": "e7a7bb2b48760601beae022d44a6681478d262e4",
       "path": "tests/review-launch.test.js"
     },
     {
@@ -455,7 +455,7 @@
     },
     {
       "mode": "100644",
-      "blob": "7f8b0a644ba18b6694e50e39ea75f93823f03426",
+      "blob": "e2828c6ab62a86d0f1dc29219957d7b58405498c",
       "path": "tools/gates/check-cross-merge.js"
     },
     {
@@ -495,7 +495,7 @@
     },
     {
       "mode": "100644",
-      "blob": "3ef067c5b3017fe30376bd21ee1c1c256c78c34d",
+      "blob": "5a187714177b8fd677d899107988b2b5f3734459",
       "path": "tools/merge.js"
     },
     {

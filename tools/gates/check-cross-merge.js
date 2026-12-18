@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// 跨PR試合併閘（規矩 H4）：把每一支以主幹為底、開著的PR（以及分支切出後若已前進的最新主幹），真的跟這一支合起來跑三關。
+// 跨PR試合併閘（規矩 H4）：主幹在這一支接上之後又前進，就把最新主幹真的跟這一支合起來跑三關。
+//
+// 不跟別支開著的PR試（擁有者 2026-12-17 裁「只跟主線試」）：先合的那支一進主幹，後合的那支跑到這裡就會跟它試到，
+// 相撞由後合的那支解。名字沿用舊的（設定、合併清單、使用專案都登記這個名字）。
 //
 // 為什麼：「兩支各自全綠」不等於「合起來全綠」。原專案一個晚上撞了兩次，形狀一樣——一支加的規則
 // 禁止了另一支的內容；兩支沒改到同一行，平台不顯示衝突、各自的檢查都綠，合併第二支的當下主幹就紅了。
 // 「記得合併前做試合併」跟「記得填欄位」是同一種規則：被忘記的那一次不會有任何徵兆，所以做成閘。
-//
-// 它讓裁示者不必自己想「這支跟那支會不會撞」。
 //
 // 三種結果，分類只看結構化的死法（kind），不嗅文字（原專案實測：測試輸出裡剛好出現「衝突」兩字就被分錯類）：
 //   conflict＝文字衝突（平台自己看得到）；red＝合起來三關紅（平台看不到，這道閘存在的理由）；
@@ -20,7 +21,7 @@
 // 所有外部指令走同一個入口、環境先清掉版本控制那一族變數（規矩 E4）：這支不是唯讀的，它會建立
 // 與移除工作樹，繼承來的 GIT_DIR 會讓這些動作落在別的倉庫上。
 //
-// 退出碼：0＝沒有其他開著的PR、或每一支合起來都綠／1＝有一支合起來會壞／2＝查不清楚（一律不放行）。
+// 退出碼：0＝主幹沒再前進、或合起來是綠的／1＝合起來會壞／2＝查不清楚、或試的途中主幹又前進（一律不放行）。
 'use strict';
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -75,18 +76,18 @@ function evaluate(results) {
     return {
       code: 2,
       message: '跨變更試合併：查不清楚——有步驟執行不起來（試合併失敗卻沒有未合併的檔案、三關起不來、被訊號殺掉、126／127），這一輪下不了定論\n'
-        + list(bad) + '\n  成因這裡不推定：可能是臨時樹的環境、可能是兩支合出來弄壞了指令會用到的檔、也可能是指令自己以 126／127 收場。先從主目錄重跑一次對照。'
+        + list(bad) + '\n  成因這裡不推定：可能是臨時樹的環境、可能是合出來弄壞了指令會用到的檔、也可能是指令自己以 126／127 收場。先從主目錄重跑一次對照。'
         + (confirmed.length ? `\n  ⚠️ 上列另有本輪已確定的阻擋（${[...new Set(confirmed.map((r) => (r.kind === 'conflict' ? '文字衝突' : '三關紅')))].join('、')}），不因下不了定論而失效。` : ''),
     };
   }
   if (!bad.length) {
-    return { code: 0, message: results.length ? `跨變更試合併：與 ${results.length} 支開著的變更合起來都是綠的（${results.map((r) => r.id).join('、')}）。` : '跨變更試合併：目前沒有其他以主幹為底的開著變更，不需要試。' };
+    return { code: 0, message: results.length ? `跨變更試合併：跟最新主幹合起來是綠的（${results.map((r) => r.id).join('、')}）。` : '跨變更試合併：主幹從這支接上之後沒有再前進，不需要試。' };
   }
   return {
     code: 1,
     message: '跨變更試合併：合起來會壞\n' + list(bad)
       + (bad.some((r) => r.kind === 'conflict') ? '\n  ⚠️ 文字衝突：平台自己看得到；這道閘的價值是現在就告訴你。' : '')
-      + (bad.some((r) => r.kind === 'red') ? '\n  ⚠️ 合起來三關紅：平台看不到——各自的檢查都綠、也沒有檔案衝突，合併第二支的當下主幹就紅了。通常是一支的護欄擋掉了另一支的內容。量時間或記憶體的考題在機器忙時會假紅：紅了只准重跑一次（規矩 H4）。' : ''),
+      + (bad.some((r) => r.kind === 'red') ? '\n  ⚠️ 合起來三關紅：平台看不到——這支跟主幹各自都綠、也沒有檔案衝突，合進去的當下主幹就紅了。通常是一邊的護欄擋掉了另一邊的內容。量時間或記憶體的考題在機器忙時會假紅：紅了只准重跑一次（規矩 H4）。' : ''),
   };
 }
 
@@ -95,13 +96,6 @@ function realRepo(run) {
   return {
     root: (cwd) => { const r = run(['git', 'rev-parse', '--show-toplevel'], cwd); return r.status === 0 ? r.stdout.trim() : null; },
     has: (root, sha) => run(['git', 'cat-file', '-e', `${sha}^{commit}`], root).status === 0,
-    branchSha: (root, branch) => {
-      for (const ref of [`refs/remotes/origin/${branch}^{commit}`, `refs/heads/${branch}^{commit}`]) {
-        const r = run(['git', 'rev-parse', '--verify', '--quiet', ref], root);
-        if (r.status === 0 && r.stdout.trim()) return r.stdout.trim();
-      }
-      return null;
-    },
     isAncestor: (root, ancestor, descendant) => run(['git', 'merge-base', '--is-ancestor', ancestor, descendant], root).status === 0,
     worktreeAdd: (root, dir, sha) => run(['git', 'worktree', 'add', '--detach', '-q', dir, sha], root),
     /** 回 { ok } 或 { ok:false, unmerged:[…] } 或 { ok:false, unmerged:null, detail }（失敗卻沒有未合併檔案） */
@@ -159,52 +153,36 @@ function checksOf(settings) {
 function gateRun(changeId, { settings = readSettings(), platform = { ask }, run = runCommand, repo = realRepo(run), cwd = process.cwd() } = {}) {
   if (!changeId) return { code: 2, lines: ['用法：node tools/gates/check-cross-merge.js <變更編號>'] };
   const mainBranch = settings.mainBranch;
-  if (!mainBranch || mainBranch === UNSET) return { code: 2, lines: [`專案設定裡的主幹分支名還是「${UNSET}」：不知道哪些變更算以主幹為底，不放行。`] };
+  if (!mainBranch || mainBranch === UNSET) return { code: 2, lines: [`專案設定裡的主幹分支名還是「${UNSET}」：不知道要跟哪一條試合併，不放行。`] };
   const checks = checksOf(settings);
   if (!checks) return { code: 2, lines: ['專案設定裡沒有登記三關指令：什麼都沒跑就說合起來是綠的，比不跑更危險，不放行。'] };
+  // 主幹的版本只認平台回報的：本機的主幹參照可能忘了抓、停在舊版，拿它當最新的會誤放行（#171 掃描第 1、3 條）
+  const askMain = () => {
+    const b = platform.ask('branchSha', { branch: mainBranch }, { settings });
+    if (!b || typeof b.sha !== 'string' || !b.sha) throw new PlatformError(`平台沒有回報主幹 ${mainBranch} 的版本`);
+    return b.sha;
+  };
+  const cantAsk = (e, what) => {
+    if (e instanceof PlatformError || (e && e.name === 'PlatformError')) return { code: 2, lines: [`跨變更試合併閘：${what}（${e.message}）——查不到一律當未通過。`] };
+    throw e;
+  };
   let self;
-  let open;
-  let remoteMainSha = null;
-  const hasPlatformBranchSha = Boolean(settings.platform && settings.platform.operations && settings.platform.operations.branchSha);
+  let mainSha;
   try {
     self = platform.ask('change', { change: String(changeId) }, { settings });
-    open = platform.ask('openChanges', {}, { settings });
-    if (hasPlatformBranchSha || platform.ask !== ask) {
-      try {
-        const b = platform.ask('branchSha', { branch: mainBranch }, { settings });
-        if (b && !Array.isArray(b) && typeof b.sha === 'string') remoteMainSha = b.sha;
-      } catch (e) {
-        if (hasPlatformBranchSha) throw e;
-      }
-    }
-  } catch (e) {
-    if (e instanceof PlatformError || (e && e.name === 'PlatformError')) return { code: 2, lines: [`跨變更試合併閘：問不到平台（${e.message}）——查不到一律當未通過。`] };
-    throw e;
-  }
-  const others = open.filter((c) => c.id !== self.id && c.baseBranch === mainBranch).sort((a, b) => a.id.localeCompare(b.id));
-  const checkMainMoved = typeof repo.branchSha === 'function' && typeof repo.isAncestor === 'function';
-  if (!others.length && !checkMainMoved) return { code: 0, lines: [evaluate([]).message] };
+    mainSha = askMain();
+  } catch (e) { return cantAsk(e, '問不到平台'); }
   const root = repo.root(cwd);
   if (!root) return { code: 2, lines: ['這裡不是版本控制的工作樹：不知道要在哪棵樹上試合併，不放行。'] };
-  let mainSha = null;
-  if (checkMainMoved) {
-    mainSha = remoteMainSha || repo.branchSha(root, mainBranch);
-    if (!mainSha || !repo.has(root, mainSha)) {
-      return {
-        code: 2,
-        lines: [`本機找不到主幹 ${mainBranch} 的最新版本${remoteMainSha ? `（${remoteMainSha}）` : ''}：請先 git fetch origin ${mainBranch} 抓下來再跑，查不到不放行。`],
-      };
-    }
+  if (!repo.has(root, mainSha)) return { code: 2, lines: [`本機找不到主幹 ${mainBranch} 的最新版本（${mainSha}）：請先 git fetch origin ${mainBranch} 抓下來再跑，查不到不放行。`] };
+  if (!repo.has(root, self.headSha)) return { code: 2, lines: [`本機沒有這一支的版本（${self.id}）：先抓下來再跑，查不到不放行。`] };
+  if (repo.isAncestor(root, mainSha, self.headSha)) return { code: 0, lines: [evaluate([]).message] };
+  const v = evaluate([tryMerge({ repo, run, root, selfSha: self.headSha, otherSha: mainSha, otherId: `主幹-${mainBranch}`, prepare: checks.prepare, commands: checks.commands })]);
+  if (v.code === 0) { // 試合併要跑好幾分鐘：綠的才再問一次主幹，途中又前進＝剛才試的已經不是最新的，不放行
+    let mainNow;
+    try { mainNow = askMain(); } catch (e) { return cantAsk(e, '合起來是綠的，但試完再問主幹時問不到平台'); }
+    if (mainNow !== mainSha) return { code: 2, lines: [`試合併途中主幹 ${mainBranch} 又前進了：先 git fetch，再從頭重跑。`] };
   }
-  const missing = [self, ...others].filter((c) => !repo.has(root, c.headSha));
-  if (missing.length) return { code: 2, lines: [`本機沒有這幾支的版本（${missing.map((c) => c.id).join('、')}）：先把它們抓下來再跑，查不到不放行。`] };
-  const mainTarget = checkMainMoved && !repo.isAncestor(root, mainSha, self.headSha)
-    ? [{ id: `主幹-${mainBranch}`, headSha: mainSha, baseBranch: mainBranch }]
-    : [];
-  const targets = [...mainTarget, ...others];
-  if (!targets.length) return { code: 0, lines: [evaluate([]).message] };
-  const results = targets.map((o) => tryMerge({ repo, run, root, selfSha: self.headSha, otherSha: o.headSha, otherId: o.id, prepare: checks.prepare, commands: checks.commands }));
-  const v = evaluate(results);
   return { code: v.code, lines: v.message.split('\n') };
 }
 

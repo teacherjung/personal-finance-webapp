@@ -295,7 +295,7 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 | 3 | 複審結論聯集（有沒有未撤銷的阻擋、有沒有對目前版本的通過） | A2、F4、F5 | node tools\/gates\/check\-review\-verdicts\.js | 已啟用 |
 | 4 | 真考卷（必要檢查最新場次真的跑過且成功） | H3 | node tools\/gates\/check\-checks\-really\-ran\.js | 已啟用 |
 | 5 | 堆疊（底是主幹、上面沒有疊別支） | H2 | node tools\/gates\/check\-stacked\.js | 已啟用 |
-| 6 | 跨PR試合併（與每支以主幹為底的開著PR真合起來跑三關） | H4 | node tools\/gates\/check\-cross\-merge\.js | 已啟用 |
+| 6 | 跨PR試合併（主幹又前進時，與最新主幹真合起來跑三關） | H4 | node tools\/gates\/check\-cross\-merge\.js | 已啟用 |
 
 全綠之後執行的合併指令：gh pr merge \{change\} \-R \{project\} \-\-squash \-\-delete\-branch \-\-match\-head\-commit \{sha\} \-\-body \"Reviewed\-By\: \{reviewer\}\\nMerged\-By\: \{merger\}\"
 
@@ -321,7 +321,7 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 | 合併閘登記對帳題（磁碟上的閘 vs 設定登記的閘） | H1 | 已啟用 | 2026\-09\-15 |
 | 堆疊閘（底必須是主幹、不可以有別支疊在上面） | H2 | 已啟用 | 2026\-09\-14 |
 | 真考卷閘（必過檢查在那顆版本上真的跑過且成功） | H3 | 已啟用 | 2026\-09\-14 |
-| 跨PR試合併閘（與每支以主幹為底的開著PR真合起來跑三關） | H4 | 已啟用 | 2026\-09\-18 |
+| 跨PR試合併閘（主幹又前進時，與最新主幹真合起來跑三關） | H4 | 已啟用 | 2026\-09\-18 |
 | 驗收分級工具（路徑家族表住設定；只算不擋） | H6 | 已啟用 | 2026\-09\-17 |
 | 本文長度考題 | K2 | 已啟用 | 2026\-09\-15 |
 | 案例簿考題＋索引產生器 | K1、K2 | 未移植 |  |
