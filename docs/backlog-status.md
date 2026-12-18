@@ -264,9 +264,15 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-138｜認不得的 Excel 卡片帳單也會走到「改請 AI 讀」**。位置：lib/services/statement-import.js 的 `previewAuto` 與 `aiCardRoute`、public/modules/transactions-import.js 的上傳流程。最後以 PDF 讀取或鑰匙的錯誤收場，蓋掉原本的「認不得這份帳單」；不會寫進帳本，也到不了模型。完成條件：先看檔案種類再決定要不要問 AI，Excel 保留原本的訊息，補考題。值得做：下次動卡片匯入時。來源：[#786 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/786#issuecomment-7818295870) 第 5 條。
 
-## 12/18 轉正式不重考時新增（1）
+## 12/18 轉正式不重考時新增（2）
 
 - **FIN-139｜雲端兩個 job 沒有設時間上限**。位置：.github/workflows/ci.yml 的 `deploy-runtime` 與 `dev-machine`（套件範本 templates/ci-github.yml 有 `timeout-minutes`）。某一場卡住時要等到平台預設的上限才結束。必過的 `deploy-runtime` 卡住時，合併指令等不到會不放行，不會誤放；`dev-machine` 不是必過檢查，卡住不擋合併。完成條件：兩個 job 各加 `timeout-minutes`，值要高過量到的最長一場並留餘裕，補一題釘住。值得做：真的遇到卡住不結束的場次時。來源：實作者依 12/17 全盤評估登記（評估報告不在倉庫裡，沒有公開連結）；登記它的那一支只做轉正式不重考，沒有一起做。
+- **FIN-140｜ci.yml 沒寫「本機試合」跟雲端那一場差在哪**。位置：.github/workflows/ci.yml 的 `types` 上方那段、
+  docs/github-branch-protection-setup.md 講 `ready_for_review` 不訂的那一句。現象：主幹前進時接手的跨PR試合併閘在開發機上跑，
+  系統與 Node 版本跟雲端必過的那一場不同，也不跑依賴安全通報；這個差別只寫在那一支的 PR 說明，檔案裡沒有。
+  值得做的時候：下次有人改那段註解，或真的發生「合併前都綠、合進主幹那一場才紅」。
+  完成條件：那段註解補一句劃界，只寫量得到的差別，不寫「以前轉正式那一場會考到最新主幹」（查過場次紀錄，多數沒有）。
+  來源：登記它的那一支的掃描第 3 條。
 
 ## 12/17 Grok 退役新增（2）
 
