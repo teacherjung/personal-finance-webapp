@@ -23,7 +23,7 @@ test('專案設定產出的分工為 Claude 實作與 Codex 複審（Grok 座位
   const spec = reviewLaunch.resolveScannerSpec(settings, 'Claude', usable);
   assert.equal(spec.scanner, 'Claude');
   assert.match(spec.command, /^cd \{scanTree\} && claude -p "\$\(cat \{promptFile\}\)" --model \{model\} --effort \{effort\} --permission-mode dontAsk --setting-sources user,project /u);
-  assert.doesNotMatch(spec.command, /reviewTree|review-tree|mutationCopy|mutation-copy|gh pr comment|--dangerously-skip-permissions/u);
+  assert.doesNotMatch(spec.command, /reviewTree|review-tree|mutationCopy|mutation-copy|--dangerously-skip-permissions/u);
   assert.ok(!Object.hasOwn(settings.scanner, 'nativeSources'));
   assert.match(settings.scanner.assignedBy, /7257511571/u);
   assert.match(settings.scanner.assignedBy, /G1/u);
@@ -62,7 +62,23 @@ test('Gemini 與官方 Claude／Codex CLI 設定符合契約', () => {
   assert.equal(claude.autoMode, 'Ultracode');
   assert.equal(claude.source, 'Claude CLI');
   assert.doesNotMatch(claude.command, /--dangerously-skip-permissions/u);
-  assert.doesNotMatch(claude.scanCommand, /--dangerously-skip-permissions|reviewTree|mutationCopy|gh pr comment/u);
+  assert.doesNotMatch(claude.scanCommand, /--dangerously-skip-permissions|reviewTree|mutationCopy/u);
+  // 兩份清單拆開逐項釘：放行少一項、拒絕少一項都要紅（#789 r1 與掃描第 1、3 條）。結論與掃描回覆都由外殼代貼，貼留言只准出現在拒絕清單
+  const lists = (cmd) => {
+    const m = /--allowedTools '([^']*)' --disallowedTools '([^']*)'/u.exec(cmd);
+    assert.ok(m, '讀不到兩份清單');
+    return { allow: m[1].split(','), deny: m[2].split(',') };
+  };
+  const DENY_COMMON = ['Bash(gh pr comment *)', 'Bash(gh pr merge *)', 'Bash(gh pr edit *)', 'Bash(gh pr close *)', 'Bash(gh pr review *)', 'Bash(gh pr ready *)', 'Bash(git push *)', 'Bash(git commit *)', 'Bash(git checkout *)', 'Bash(git switch *)', 'Bash(git stash *)', 'Bash(git worktree *)', 'Bash(git fetch *)', 'Bash(npm install *)', 'Bash(npm ci *)', 'Bash(npx *)', 'Bash(node -e *)'];
+  const READS = ['Bash(gh pr view *)', 'Bash(gh pr diff *)', 'Bash(gh pr checks *)', 'Bash(gh run view *)', 'Bash(gh run list *)'];
+  assert.deepEqual(lists(claude.command), {
+    allow: ['Read', 'Grep', 'Glob', 'Bash(node --test *)', 'Bash(npm --prefix {mutationCopy} test *)', 'Bash(git diff *)', 'Bash(git log *)', 'Bash(git show *)', 'Bash(git rev-parse HEAD)', 'Bash(git -C {mutationCopy} rev-parse HEAD)', 'Bash(git -C {mutationCopy} status --porcelain)', 'Bash(git -C {mutationCopy} diff *)', 'Bash(git -C {mutationCopy} checkout -- *)', ...READS, 'Edit(/{mutationCopy}/**)'],
+    deny: ['Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Workflow', 'Edit(/{reviewTree}/**)', ...DENY_COMMON],
+  });
+  assert.deepEqual(lists(claude.scanCommand), {
+    allow: ['Read', 'Grep', 'Glob', 'Bash(node --test *)', 'Bash(git diff *)', 'Bash(git log *)', 'Bash(git show *)', 'Bash(git rev-parse HEAD)', ...READS, 'Workflow'],
+    deny: ['Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Edit(/{scanTree}/**)', ...DENY_COMMON],
+  });
   assert.deepEqual(reviewLaunch.templateProblems(settings), []);
   const { text: claudeCmd } = reviewLaunch.substitute(claude.command, {
     model: claude.strongest,

@@ -139,7 +139,7 @@
 
 跨 PR 指示當下寫入（UTC；見[協作附則](docs/project-collaboration.md#本次分工更新)）。
 
-- **2026-12-18**：「a（只開 Claude 和 Codex 對調）」「看不出差別的由 AI 代驗」等（Claude 轉述對話；全部原話與做法見協作附則「本次分工更新」第一則）。
+- **2026-12-17 UTC**：「a（只開 Claude 和 Codex 對調）」、「照扣，扣到你說停」、「看不出差別的由 AI 代驗」、「適用antigravity調用gemini的方式不能刪除」（Claude 轉述；附則「座位、額度、舊程式與驗收」）。
 - **2026-12-16 UTC**：「Grok 在教學影片那邊還有三個職務也全部停掉」（Claude 轉述對話；留痕見協作附則）。
 - **2026-12-16 UTC**：「不要Grok這個座位了」（Claude 轉述對話；留痕見協作附則）。
 - **2026-12-14 UTC**：「如果你說的 Gemini 是要用 API，那就先不要用。」「Gemini要加值，所以不要用，就用Antigravity的Gemini 4 Neon模型的Extra推理能力。」（Claude 轉述對話；留痕見協作附則）。
