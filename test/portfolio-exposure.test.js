@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compOf, regionExposure, companyExposure, companyRegionOf, fxExposure } from '../public/modules/portfolio-exposure.js';
+import { COMPOSITION, COMPOSITION_AS_OF, compOf, regionDisplayRows, regionExposure, regionSources, companyExposure, companyRegionOf, fxExposure } from '../public/modules/portfolio-exposure.js';
+import { knownCompany } from '../public/modules/portfolio-companies.js';
 
 test('幣別曝險｜原型名稱聚合保留金額且不改共用原型或輸入', () => {
   const currencies = ['__proto__', 'constructor', 'toString'];
@@ -32,7 +33,7 @@ test('幣別曝險｜原型名稱聚合保留金額且不改共用原型或輸�
 test('投資曝險｜已知代號走成分表，未知代號依 layer 退回', () => {
   assert.deepEqual(compOf({ symbol: ' eimi ', layer: 'core' }), {
     type: 'equity',
-    regions: { 中國: 0.25, 印度: 0.22, 台灣: 0.19, 韓國: 0.09, 其他: 0.25 }
+    regions: { 台灣: 0.267, 中國: 0.189, 韓國: 0.177, 印度: 0.151, 其他: 0.216 }
   });
   assert.deepEqual(compOf({ symbol: 'UNKNOWN', layer: 'bond' }), { type: 'bond', regions: { 其他: 1 } });
   assert.deepEqual(compOf({ symbol: 'UNKNOWN', layer: 'gold' }), { type: 'gold', regions: { 其他: 1 } });
@@ -47,12 +48,66 @@ test('投資曝險｜區域穿透依 ETF 權重加總並排除債券與黃金', 
     { symbol: 'IAU', layer: 'gold', valueTwd: 5_000 }
   ]), {
     美國: 1_000,
-    中國: 250,
-    印度: 220,
-    台灣: 190,
-    韓國: 90,
-    其他: 250
+    中國: 189,
+    印度: 151,
+    台灣: 267,
+    韓國: 177,
+    其他: 216
   });
+});
+
+test('ETF 成分表｜每一檔的國家比重加起來是 100%、有資料日期；前十大公司的國家不跟那一檔打架', () => {
+  const etfs = Object.entries(COMPOSITION).filter(([symbol, c]) => c.type === 'equity' && !knownCompany({ symbol }));
+  assert.ok(etfs.length >= 30, `只剩 ${etfs.length} 檔，下面的比對會變成空轉`);
+  assert.deepEqual(Object.keys(COMPOSITION_AS_OF).sort(), etfs.map(([symbol]) => symbol).sort(), '說明視窗要講得出每一檔是哪一天的資料');
+  let companies = 0;
+  for (const [symbol, { regions }] of etfs) {
+    const sum = Object.values(regions).reduce((total, weight) => total + weight, 0);
+    assert.ok(Math.abs(sum - 1) < 1e-9, `${symbol} 的國家比重加起來是 ${sum}，有錢會憑空多出來或不見`);
+    assert.match(COMPOSITION_AS_OF[symbol], /^20\d{2}-\d{2}-\d{2}$/);
+    const byCountry = /** @type {Record<string, number>} */ ({});
+    for (const [company, item] of companyExposure([{ symbol, valueTwd: 1 }], 99).top) {
+      const country = companyRegionOf(company);
+      assert.ok(country, `${symbol} 的前十大「${company}」沒有登記國家，Top 20 會畫成灰色`);
+      byCountry[country] = (byCountry[country] || 0) + item.v;
+      companies++;
+    }
+    for (const [country, weight] of Object.entries(byCountry)) {
+      assert.ok(weight <= (regions[country] || 0) + 1e-9, `${symbol} 光前十大就有 ${weight} 在${country}，國家表卻只寫 ${regions[country] || 0}`);
+    }
+  }
+  assert.ok(companies >= 200, `只比到 ${companies} 家公司`);
+});
+
+test('投資曝險｜每一國記得是哪幾檔帶來的：分批買的併成一檔，代號撞到原型名也不漏', () => {
+  const rows = [
+    { symbol: 'CSKR', layer: 'satellite', valueTwd: 100 },
+    { symbol: ' cskr ', layer: 'satellite', valueTwd: 50 },
+    { symbol: '0050', layer: 'satellite', valueTwd: 70 },
+    { symbol: '__proto__', layer: 'stock', country: '韓國', valueTwd: 30 },
+    { symbol: 'IAU', layer: 'gold', valueTwd: 500 }
+  ];
+  const sources = regionSources(rows);
+  assert.deepEqual(Object.keys(sources).sort(), ['台灣', '韓國'].sort(), '黃金不算國家');
+  assert.equal(sources.韓國.v, 180);
+  assert.deepEqual(Object.entries(sources.韓國.src), [['CSKR', 150], ['__PROTO__', 30]]);
+  assert.deepEqual(regionExposure(rows), { 韓國: 180, 台灣: 70 }, '金額與來源出自同一次計算');
+  const bad = regionSources([{ symbol: 'Z', layer: 'stock', country: '__proto__', valueTwd: 1 }]);
+  assert.deepEqual(Object.keys(bad), ['其他'], '不合法的國家不當成國家');
+});
+
+test('投資曝險｜剛好 5% 就單獨列；不到 5% 的併進「其他」，中國再小也單獨列，合計不變', () => {
+  const item = (v, src = { ETF: v }) => ({ v, src });
+  const sources = { 其他: item(60, { XX: 10, YY: 50 }), 英國: item(49.9), 日本: item(50), 中國: item(1), 美國: item(819.1), 丹麥: item(20), 巴西: item(0) };
+  const rows = regionDisplayRows(sources, 1000);
+  assert.deepEqual(rows.map(r => r.region), ['美國', '日本', '中國', '其他'], '「其他」放最後，不跟國家排大小');
+  const rest = rows.at(-1);
+  assert.deepEqual(rest.small, [['英國', 49.9], ['丹麥', 20]]);
+  assert.deepEqual(rest.src, [['YY', 50], ['XX', 10]], '拆不出國家的部分另外列，不跟併進來的國家混在一起');
+  assert.equal(Math.round(rest.value * 10) / 10, 129.9);
+  assert.equal(Math.round(rows.reduce((sum, r) => sum + r.value, 0) * 10) / 10, 1000, '併列不可讓錢消失');
+  assert.deepEqual(regionDisplayRows({ 美國: item(100) }, 100).map(r => r.region), ['美國'], '沒有東西就不畫「其他」');
+  assert.deepEqual(regionDisplayRows({ 美國: item(96), 荷蘭: item(4) }, 100).at(-1), { region: '其他', value: 4, src: [], small: [['荷蘭', 4]] });
 });
 
 test('投資曝險｜公司穿透合併直接持股與 ETF 來源並維持排行', () => {
@@ -65,11 +120,11 @@ test('投資曝險｜公司穿透合併直接持股與 ETF 來源並維持排行
   ], 3);
 
   assert.deepEqual(top, [
-    ['蘋果', { v: 165, src: { AAPL: 100, CSPX: 65 } }],
-    ['輝達', { v: 75, src: { CSPX: 75 } }],
-    ['微軟', { v: 65, src: { CSPX: 65 } }]
+    ['蘋果', { v: 177, src: { AAPL: 100, CSPX: 77 } }],
+    ['輝達', { v: 54, src: { CSPX: 54 } }],
+    ['微軟', { v: 52, src: { CSPX: 52 } }]
   ]);
-  assert.equal(coveredValue, 305);
+  assert.equal(coveredValue, 283);
 });
 
 test('投資曝險｜公司所屬區域維持既有顏色查表依據', () => {
@@ -138,9 +193,9 @@ test('投資曝險｜SMSN（含非正規形）在公司穿透與 CSKR 合併進�
     { symbol: 'CSKR', layer: 'satellite', valueTwd: 1_000 }
   ], 2);
   assert.deepEqual(top, [
-    ['三星電子', { v: 480, src: { SMSN: 200, CSKR: 280 } }],
-    ['SK海力士', { v: 130, src: { CSKR: 130 } }]
+    ['三星電子', { v: 517, src: { SMSN: 200, CSKR: 317 } }],
+    ['SK海力士', { v: 171, src: { CSKR: 171 } }]
   ], 'companyExposure 未將 SMSN 與 CSKR 合併進三星電子：請核對 public/modules/portfolio-companies.js 的個股名單 並重跑 node --test test/portfolio-exposure.test.js');
-  assert.equal(coveredValue, 610);
+  assert.equal(coveredValue, 688);
   assert.equal(companyRegionOf('三星電子'), '韓國');
 });

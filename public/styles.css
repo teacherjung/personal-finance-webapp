@@ -780,6 +780,17 @@ th.sortable:hover .sort-tri { color: var(--text-dim); }
 .rbar { height: 8px; background: var(--card-2); border-radius: 6px; overflow: hidden; }
 .rbar > div { height: 100%; border-radius: 6px; }
 .rval { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 持股曝險：滑鼠移到那一列（或用鍵盤停在那一列）才出現的明細。字級比內文大，這一塊是拿來讀數字的。
+   不接滑鼠（pointer-events）：它會蓋住下面幾列，接了滑鼠就沒辦法直接往下移到下一國。 */
+.region-row { position: relative; }
+.region-tip {
+  display: none; pointer-events: none; position: absolute; z-index: 5; top: 100%; left: 108px; min-width: 250px; max-width: min(380px, calc(100% - 108px));
+  padding: 10px 14px; background: var(--card); border: 2px solid var(--frame); border-radius: var(--radius); box-shadow: var(--shadow); font-size: 14px; line-height: 1.8;
+}
+.region-row:hover .region-tip, .region-row:focus-visible .region-tip { display: block; }
+.region-tip-title { display: block; color: var(--text-dim); font-size: 12.5px; }
+.region-tip-line + .region-tip-title { margin-top: 6px; }
+.region-tip-line { display: flex; justify-content: space-between; gap: 20px; font-variant-numeric: tabular-nums; }
 /* 紀律檢查右側：值｜/｜上限｜狀態 各占固定欄位，右對齊 → 上下對齊 */
 .cap-row .rval { display: grid; grid-template-columns: 52px 8px 40px 40px; gap: 4px; align-items: baseline; justify-self: end; }
 .cap-row .rv-val { text-align: right; }

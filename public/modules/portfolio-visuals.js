@@ -3,8 +3,8 @@
 
 import { ACCENT, CHART, PALETTE } from './theme.js';
 import { marginCallDistance } from './portfolio-calculations.js';
-import { companyExposure, companyRegionOf, fxExposure, unclassifiedRows } from './portfolio-exposure.js';
-import { ETF_COUNTRIES, companyKey } from './portfolio-companies.js';
+import { companyExposure, companyRegionOf, fxExposure, REGION_MIN_PCT, regionDisplayRows, showsRegionAlone, unclassifiedRows } from './portfolio-exposure.js';
+import { ETF_COUNTRIES, MULTI_COUNTRY, companyKey } from './portfolio-companies.js';
 import { stockExposureBySymbol } from './portfolio-risk.js';
 
 /** @typedef {{ id?: string, symbol?: string, layer?: string, currency?: string, country?: string, valueTwd: number }} VisualRow */
@@ -86,9 +86,12 @@ export function disciplineSection(rows, regionMap, equityValue, netWorth, levera
   items.push(row('股票總曝險', percentOfNetWorth(equityValue), caps.equity));
   Object.entries(stockExposureBySymbol(rows)).sort((a, b) => b[1] - a[1])
     .forEach(([symbol, value]) => items.push(row(esc(symbol), percentOfNetWorth(value), caps.stock)));
-  Object.entries(regionMap).filter(([region]) => region !== '美國' && region !== '其他')
-    .sort((a, b) => b[1] - a[1])
-    .forEach(([region, value]) => items.push(row(`${esc(region)}（${ETF_COUNTRIES.includes(region) ? '穿透' : '直接持有'}）`, percentOfNetWorth(value), region === '中國' ? caps.china : caps.country)));
+  const capOf = (/** @type {string} */ region) => region === '中國' ? caps.china : caps.country;
+  const capped = Object.entries(regionMap).filter(([region, value]) => region !== '美國' && region !== '其他' && value > 0).sort((a, b) => b[1] - a[1]);
+  // 佔比小的國家收成一句，免得這張卡變成一長串；超過上限的再小也要列（上限可以設成 0）。
+  const listed = capped.filter(([region, value]) => showsRegionAlone(region, value, equityValue) || percentOfNetWorth(value) > capOf(region));
+  const quiet = capped.filter(entry => !listed.includes(entry));
+  listed.forEach(([region, value]) => items.push(row(`${esc(region)}（${ETF_COUNTRIES.includes(region) ? '穿透' : '直接持有'}）`, percentOfNetWorth(value), capOf(region))));
   items.push(row('IB 融資槓桿', leverage, caps.lev, 'x', '停借'));
   const unclassified = unclassifiedRows(rows);
   // data-edit-h：與持股表的編輯鈕同一個入口，點代號直接開那一筆的編輯窗。
@@ -97,6 +100,7 @@ export function disciplineSection(rows, regionMap, equityValue, netWorth, levera
   return `<div class="chart-card" style="margin-bottom:16px">
     <h3><button type="button" class="info-link" id="disciplineInfo">紀律檢查</button></h3>
     <div class="region-rows" style="margin-top:12px">${items.join('')}</div>
+    ${quiet.length ? `<p class="muted small" style="margin-top:10px">${quiet.map(([region, value]) => `${esc(region)} ${fmtPct(percentOfNetWorth(value))}`).join('、')}：佔比小，都在上限內。</p>` : ''}
     ${unclassifiedHtml}
     ${marginDistanceBlock(ibValueTwd, loanTwd, caps)}
   </div>`;
@@ -136,21 +140,25 @@ export function fxSection(rows, accounts, fx, formatters) {
   </div>`;
 }
 
-/** @param {Record<string, number>} regionMap @param {number} equityValue @param {VisualFormatters} formatters */
-export function regionSection(regionMap, equityValue, formatters) {
+/** @param {Record<string, import('./portfolio-exposure.js').RegionExposure>} regionSources @param {number} equityValue @param {VisualFormatters} formatters */
+export function regionSection(regionSources, equityValue, formatters) {
   const { escapeHtml: esc, formatMoney, formatPercent: fmtPct } = formatters;
-  const regions = Object.entries(regionMap).sort((a, b) => b[1] - a[1]);
-  const maxValue = regions[0]?.[1] || 1;
+  const regions = regionDisplayRows(regionSources, equityValue);
+  const maxValue = Math.max(...regions.map(item => item.value), 1);
+  const from = (/** @type {string} */ region) => Object.entries(regionSources[region].src).sort((a, b) => b[1] - a[1]).map(([symbol]) => symbol).join('、');
+  const lines = (/** @type {[string, number, string?][]} */ list) => list.map(([label, value, symbols]) => `<span class="region-tip-line"><span>${esc(label)}${symbols ? ` <span class="muted">${esc(symbols)}</span>` : ''}</span><span class="nowrap">${formatMoney(value)}</span></span>`).join('');
+  const group = (/** @type {string} */ title, /** @type {[string, number, string?][]} */ list) => list.length ? `<span class="region-tip-title">${title}</span>${lines(list)}` : '';
   return `<div class="chart-card" style="margin-bottom:16px">
-    <h3>持股曝險 <span class="stat-sub" style="font-weight:400;margin:0">（已合併 ETF 內含成分，佔股票部位 %）</span></h3>
+    <h3><button type="button" class="info-link" id="regionInfo">持股曝險</button> <span class="stat-sub" style="font-weight:400;margin:0">（已合併 ETF 內含成分，佔股票部位 %）</span></h3>
     <div class="region-rows">
-      ${regions.map(([region, value]) => `<div class="rrow">
+      ${regions.map(({ region, value, src, small }) => `<div class="rrow region-row" tabindex="0">
         <span class="rlabel"><span class="cat-dot" style="background:${regionColor(region)}"></span>${esc(region)}</span>
         <div class="rbar"><div style="width:${(value / maxValue * 100).toFixed(1)}%;background:${regionColor(region)}"></div></div>
         <span class="rval">${fmtPct(equityValue > 0 ? value / equityValue * 100 : 0)} <span class="muted">${formatMoney(value)}</span></span>
+        <span class="region-tip" role="tooltip">${group(`不到 ${REGION_MIN_PCT}% 的國家`, small.map(([name, amount]) => [name, amount, from(name)]))}${group(region === MULTI_COUNTRY ? '沒拆出國家的部分' : `${esc(region)}來自`, src)}</span>
       </div>`).join('')}
     </div>
-    <p class="muted small" style="margin-top:10px">直接持有的公司算在它的國家，ETF 依內含成分拆開（近似值）；拆不出來的與還沒選國家的放在「其他」。</p>
+    <p class="muted small" style="margin-top:10px">滑鼠移到國家上，看是哪幾檔、各多少錢。不到 ${REGION_MIN_PCT}% 的國家、拆不出國家的與還沒選國家的放在「其他」。</p>
   </div>`;
 }
 

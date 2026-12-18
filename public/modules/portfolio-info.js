@@ -22,11 +22,27 @@ export const FX_INFO_HTML = `<p>匯率的來源依序是：<b>Yahoo 報價</b> �
 <p>只有<b>系統不支援的幣別</b>（表單裡選不到的）才真的算不出來：那幾筆不會計入，頁面會分開標示，請把它改成支援的幣別。</p>`;
 
 /**
+ * 持股曝險的說明：怎麼拆、哪些國家會單獨列、比重是哪一天的。
+ * @param {{ symbol:string, note:string, split:string, asOf:string }[]} splits 手上持有的 ETF
+ * @param {number} minPct 單獨列一行的門檻（%）
+ * @param {{ escapeHtml:(value:any)=>string }} formatters
+ */
+export function regionInfoHtml(splits, minPct, { escapeHtml: esc }) {
+  const list = splits.map(({ symbol, note, split, asOf }) =>
+    `<li><b>${esc(symbol)}</b>${note ? `（${esc(note)}）` : ''}：${esc(split)}${asOf ? `<span class="muted">（${esc(asOf.replaceAll('-', '/'))} 的資料）</span>` : ''}</li>`).join('');
+  return `
+    <p><b>這張圖在看什麼</b>：你的股票錢，實際壓在哪些國家。直接買的公司算在它的國家；ETF 裡有好幾國的公司，就照比重拆開。例如一檔 10 萬的 ETF，裡面 20% 是日本公司，就算 2 萬在日本。</p>
+    <p><b>哪些國家有自己的一行</b>：佔股票部位 ${minPct}% 以上的；中國有自己的上限，再少也會列。其餘放在「其他」，滑鼠移上去看得到是哪些國家。</p>
+    <p><b>數字會差一點，是正常的</b>：比重抄自基金或指數公布的資料，每天會小幅變動，這裡不會跟著天天變。</p>
+    ${list ? `<p><b>你手上的 ETF 怎麼拆</b></p><ul>${list}</ul>` : ''}`;
+}
+
+/**
  * @param {{ stock:number, equity:number, country:number, china:number, lev:number, maint:number }} caps
  */
 export function disciplineInfoHtml(caps) {
   return `
-    <p><b>口徑</b>：所有上限以「<b>% 淨資產</b>」衡量（不是投組市值——有融資時淨資產較小，規則自動更嚴格）。國家曝險採<b>穿透</b>計算：ETF 內含成分（如 EIMI 裡的中國、台灣）都拆進對應國家一起計，直接持有的公司算在它的國家。ETF 只拆得出美國、中國、日本、韓國、台灣、印度，其他國家只算直接持有的；<b>還沒選國家的持股沒算進去</b>，下方會點名。</p>
+    <p><b>口徑</b>：所有上限以「<b>% 淨資產</b>」衡量（不是投組市值——有融資時淨資產較小，規則自動更嚴格）。國家曝險採<b>穿透</b>計算：ETF 內含成分（如 EIMI 裡的中國、台灣）都拆進對應國家一起計，直接持有的公司算在它的國家。ETF 裡比重小的國家沒有拆出來，放在「其他」、不設上限；<b>還沒選國家的持股沒算進去</b>，下方會點名。</p>
     <p><b>單一個股</b>：系統認得的公司（例如台積電）放哪一層都算；認不得的公司，層要選「個股」才算。</p>
     <p><b>軟上限</b>：超標＝<b>凍結加碼</b>（禁止再買進），但不強制賣出，讓部位隨時間自然稀釋。在「編輯持股」把凍結中的標的加碼時，會跳出確認提醒。</p>
     <p><b>怎麼看圖</b>：黑色刻度＝上限位置；長條＝目前部位，<span style="color:var(--pos)">綠色</span>＝上限內、<span style="color:var(--neg)">紅色</span>＝超出上限的部分。</p>

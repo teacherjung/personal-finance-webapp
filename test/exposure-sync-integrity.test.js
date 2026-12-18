@@ -214,7 +214,7 @@ test('區域表｜帶中國曝險的代號與權重釘死（中國軟上限的�
     const weight = beCompOf({ symbol, layer: 'core' }).regions['中國'] || 0;
     if (weight > 0) china[symbol] = weight;
   }
-  assert.deepEqual(china, { EIMI: 0.25, ICHN: 1, KWEB: 1 },
+  assert.deepEqual(china, { VWRA: 0.023, VT: 0.026, VXUS: 0.069, EIMI: 0.189, IEMG: 0.189, VWO: 0.26, ICHN: 1, KWEB: 1, MCHI: 1, FLXC: 1 },
     '帶中國曝險的代號或權重改了＝中國軟上限跟著變（權重歸零或改到豁免區＝上限無聲失效），要一起改這條考題');
 });
 

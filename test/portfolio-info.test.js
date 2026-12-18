@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { disciplineInfoHtml, totalValueInfoHtml } from '../public/modules/portfolio-info.js';
+import { disciplineInfoHtml, regionInfoHtml, totalValueInfoHtml } from '../public/modules/portfolio-info.js';
 
 const formatMoney = value => `${value / 10_000} 萬`;
 
@@ -15,6 +15,15 @@ test('投資說明｜總市值列出股債金，並明說不含現金與融資',
   assert.match(html, /總市值 ＝ 股票市值 \+ 債券市值 \+ 黃金市值/);
   assert.match(html, /400 萬 ＝ 股票 200 萬 \+ 債券 150 萬 \+ 黃金 50 萬/);
   assert.match(html, /不包含現金，也不扣除融資/);
+});
+
+test('投資說明｜持股曝險講得出怎麼拆、門檻、資料日期；沒有 ETF 就不放空清單', () => {
+  const escapeHtml = (/** @type {any} */ value) => String(value).replaceAll('<', '&lt;');
+  const html = regionInfoHtml([{ symbol: 'A<B', note: '', split: '美國 71.1%、其他 28.9%', asOf: '2026-10-30' }, { symbol: 'CC', note: '倫敦', split: '日本', asOf: '' }], 5, { escapeHtml });
+  assert.match(html, /佔股票部位 5% 以上的/);
+  assert.match(html, /<b>A&lt;B<\/b>：美國 71\.1%、其他 28\.9%<span class="muted">（2026\/10\/30 的資料）/);
+  assert.match(html, /<b>CC<\/b>（倫敦）：日本<\/li>/, '沒有日期就不寫日期，不留空括號；同代號的講明是哪一檔');
+  assert.doesNotMatch(regionInfoHtml([], 5, { escapeHtml }), /你手上的 ETF 怎麼拆/);
 });
 
 test('投資說明｜紀律檢查維持淨資產、穿透、軟上限與生存優先口徑', () => {

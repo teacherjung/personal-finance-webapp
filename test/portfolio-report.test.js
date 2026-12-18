@@ -26,7 +26,7 @@ const baseData = {
   totalCost: 2_560,
   totalPnl: 640,
   layerV: { stock: 3_200 },
-  regionMap: { 美國: 3_200 },
+  regionSources: { 美國: { v: 3_200, src: { '<TSLA>': 3_200 } } },
   eqV: 3_200,
   bondV: 0,
   goldAll: 0,
@@ -57,6 +57,17 @@ test('投資報表｜原型分層不漏列且均價現價幣別只是文字', ()
     assert.equal(doc.querySelectorAll('[data-currency-probe]').length, 0);
     assert.deepEqual(rows, original);
   } finally { dom.window.close(); }
+});
+
+test('投資報表｜持股曝險跟畫面同一套列法：小國併進「其他」，並在下面寫出是哪些國家', () => {
+  const build = (/** @type {any} */ regionSources) => buildPortfolioReport({ ...baseData, eqV: 1_000_000, regionSources }, {
+    viewCurrency: 'TWD', generated: '2026-12-18', sortKey: 'value', sortDir: 'desc', layers, layerOrder, escapeHtml
+  }).html;
+  const html = build({ 荷蘭: { v: 30_000, src: { XUSE: 30_000 } }, 美國: { v: 950_000, src: { CSPX: 950_000 } }, 其他: { v: 20_000, src: { XUSE: 20_000 } } });
+  assert.match(html, /<td>美國<\/td>.*?95\.0%.*?<td>其他<\/td>.*?5\.0%/s);
+  assert.doesNotMatch(html, /<td>荷蘭<\/td>/);
+  assert.match(html, /註：「其他」含不到 5% 的國家：荷蘭 [^。]+。/);
+  assert.doesNotMatch(build({ 美國: { v: 1_000_000, src: { CSPX: 1_000_000 } } }), /不到 5% 的國家/);
 });
 
 test('投資報表｜台幣口徑、分層狀態與 CAPE 維持原本內容', () => {

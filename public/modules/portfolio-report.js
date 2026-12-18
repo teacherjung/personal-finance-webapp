@@ -4,7 +4,7 @@
 import { tradeSummary } from './portfolio-calculations.js';
 import { incomePeriodLabel } from './ib-income-period.js';
 import { companyKey } from './portfolio-companies.js';
-import { fxExposure, unclassifiedRows } from './portfolio-exposure.js';
+import { fxExposure, REGION_MIN_PCT, regionDisplayRows, unclassifiedRows } from './portfolio-exposure.js';
 import { formatPercent as fmtPct, formatPortfolioMoney } from './portfolio-format.js';
 
 /** @typedef {Record<string, any> & { valueTwd:number }} ReportRow */
@@ -34,7 +34,7 @@ const fxParts = (v, fmt) => {
 /**
  * @param {{
  *   rows:ReportRow[], accounts:ReportAccount[], fx:Record<string,number>, fxSources?:Record<string,string>, settings:Record<string,any>, ibTrades:ReportRow[],
- *   total:number, totalCost:number, totalPnl:number, layerV:Record<string,number>, regionMap:Record<string,number>,
+ *   total:number, totalCost:number, totalPnl:number, layerV:Record<string,number>, regionSources:Record<string, import('./portfolio-exposure.js').RegionExposure>,
  *   eqV:number, bondV:number, goldAll:number, loanTwd:number, netEquity:number, leverage:number, capeInfo?:CapeInfo
  * }} data
  * @param {{
@@ -44,7 +44,7 @@ const fxParts = (v, fmt) => {
  */
 export function buildPortfolioReport(data, options) {
   const { rows, accounts, fx, fxSources = {}, settings, ibTrades, total, totalCost, totalPnl,
-    layerV, regionMap, eqV, bondV, goldAll, loanTwd, netEquity, leverage, capeInfo = null } = data;
+    layerV, regionSources, eqV, bondV, goldAll, loanTwd, netEquity, leverage, capeInfo = null } = data;
   const { viewCurrency, generated, sortKey, sortDir, layers, layerOrder, escapeHtml: esc } = options;
   const rate = fx.USD;
   const isUS = viewCurrency === 'USD';
@@ -98,7 +98,10 @@ export function buildPortfolioReport(data, options) {
   const lo = Number(settings.fxLow || 28), hi = Number(settings.fxHigh || 32);
   const fxZone = fx.USD >= hi ? `已進入「美元→台幣」分批區（≥${hi}）` : fx.USD <= lo ? `已進入「台幣→美元」分批區（≤${lo}）` : `中間區（${lo}–${hi}），不動作`;
 
-  const regionRows = Object.entries(regionMap).sort((a, b) => b[1] - a[1]).map(([region, value]) =>
+  const regions = regionDisplayRows(regionSources, eqV);
+  const smallRegions = regions.flatMap(item => item.small);
+  const smallNote = smallRegions.length ? `<p class="muted">註：「其他」含不到 ${REGION_MIN_PCT}% 的國家：${smallRegions.map(([region, value]) => `${esc(region)} ${val(value)}`).join('、')}。</p>` : '';
+  const regionRows = regions.map(({ region, value }) =>
     `<tr><td>${esc(region)}</td><td class="num">${val(value)}</td><td class="num">${fmtPct(eqV > 0 ? value / eqV * 100 : 0)}</td></tr>`).join('');
 
   const unclassified = unclassifiedRows(rows);
@@ -178,7 +181,7 @@ export function buildPortfolioReport(data, options) {
         <tbody>${curRows}</tbody></table></section>
       <section><h2>持股曝險 <span>佔股票部位 %（已合併 ETF 內含成分）</span></h2>
         <table><thead><tr><th>區域</th><th class="num">金額</th><th class="num">佔股票部位</th></tr></thead>
-        <tbody>${regionRows}</tbody></table>${unclassifiedNote}</section>
+        <tbody>${regionRows}</tbody></table>${smallNote}${unclassifiedNote}</section>
       ${incomeHtml}
       ${tradesHtml}
       ${capeHtml}

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
 import {
   companiesSection,
   disciplineSection,
@@ -79,16 +80,45 @@ test('投資視覺｜幣別曝險維持底層資產拆解、負債方向與排�
 });
 
 test('投資視覺｜區域曝險依金額排序，沒有專屬色的國家不跟「其他」同色', () => {
-  const html = regionSection({ 美國: 60, 中國: 25, 印度: 15 }, 100, formatters);
+  const of = (/** @type {Record<string, number>} */ map) => Object.fromEntries(Object.entries(map).map(([region, v]) => [region, { v, src: { ETF: v } }]));
+  const html = regionSection(of({ 美國: 60, 中國: 25, 印度: 15 }), 100, formatters);
 
   assert.ok(html.indexOf('美國') < html.indexOf('中國'));
   assert.ok(html.indexOf('中國') < html.indexOf('印度'));
   assert.match(html, /美國[\s\S]*60\.0%[\s\S]*60 元/);
   assert.match(html, /還沒選國家的放在「其他」/);
-  const colorsOf = (region) => [...regionSection({ [region]: 1 }, 1, formatters).matchAll(/background:([^";]+)"/g)].map(m => m[1]);
+  const colorsOf = (region) => [...regionSection(of({ [region]: 1 }), 1, formatters).matchAll(/background:([^";]+)"/g)].map(m => m[1]);
   assert.equal(colorsOf('荷蘭').length, 2, '圓點與長條各一個顏色');
   assert.equal(new Set(colorsOf('荷蘭')).size, 1, '圓點與長條同色');
   assert.notEqual(colorsOf('荷蘭')[0], colorsOf('其他')[0]);
+});
+
+test('投資視覺｜每一國的那一列帶著「哪幾檔、各多少錢」；「其他」講得出裡面有哪些國家', () => {
+  const dom = new JSDOM(regionSection({
+    美國: { v: 900, src: { CSPX: 700, '<b>X</b>': 200 } },
+    荷蘭: { v: 30, src: { '<i>Y</i>': 10, XUSE: 20 } },
+    其他: { v: 70, src: { EIMI: 70 } }
+  }, 1000, formatters));
+  const rows = [...dom.window.document.querySelectorAll('.region-row')];
+  const tipOf = (/** @type {Element} */ row) => [...row.querySelectorAll('.region-tip > *')].map(node => [...node.children].map(c => c.textContent).join('＝') || node.textContent);
+  assert.deepEqual(rows.map(row => row.querySelector('.rlabel').textContent.trim()), ['美國', '其他']);
+  assert.deepEqual(tipOf(rows[0]), ['美國來自', 'CSPX＝700 元', '<b>X</b>＝200 元'], '代號是使用者打的字，只能當文字顯示');
+  assert.deepEqual(tipOf(rows[1]), ['不到 5% 的國家', '荷蘭 XUSE、<i>Y</i>＝30 元', '沒拆出國家的部分', 'EIMI＝70 元'], '小國也寫得出是哪幾檔，金額大的在前');
+  assert.match(rows[1].querySelector('.rval').textContent, /10\.0%/);
+  assert.ok(rows.every(row => row.querySelector('.rbar') && row.getAttribute('tabindex') === '0'), '滑鼠移到國名或長條都在同一列裡；鍵盤也停得到');
+  dom.window.close();
+});
+
+test('投資視覺｜紀律檢查：小國收成一句；超過上限的再小也有自己的一行，中國固定有一行', () => {
+  const caps = { equity: 90, stock: 50, china: 15, country: 15, lev: 1.3, maint: 25 };
+  const map = { 美國: 900, 日本: 60, 中國: 3, 英國: 22, 丹麥: 15 };
+  const labels = (/** @type {string} */ html) => [...new JSDOM(html).window.document.querySelectorAll('.cap-row .nowrap')].map(n => n.textContent.trim()).filter(t => t.includes('（'));
+  const html = disciplineSection([], map, 1000, 1000, 1, caps, 0, 0, formatters);
+  assert.deepEqual(labels(html).map(t => t.split('（')[0]), ['日本', '中國']);
+  assert.match(html, /英國 2\.2%、丹麥 1\.5%：佔比小，都在上限內。/);
+  const tight = disciplineSection([], map, 1000, 1000, 1, { ...caps, country: 2 }, 0, 0, formatters);
+  assert.deepEqual(labels(tight).map(t => t.split('（')[0]), ['日本', '英國', '中國'], '2.2% 超過 2% 的上限，不可以收進「都在上限內」');
+  assert.doesNotMatch(disciplineSection([], { 美國: 900, 日本: 60 }, 960, 1000, 1, caps, 0, 0, formatters), /都在上限內/);
 });
 
 test('投資視覺｜公司穿透維持來源、排行、涵蓋率與空狀態', () => {
@@ -100,8 +130,8 @@ test('投資視覺｜公司穿透維持來源、排行、涵蓋率與空狀態',
 
   assert.match(html, /持股公司 Top 20/);
   assert.ok(html.indexOf('蘋果') < html.indexOf('輝達'));
-  assert.match(html, /title="蘋果 ＝ AAPL 100 元、CSPX 7 元"/);
-  assert.match(html, /Top 20 合計約佔股票部位 69\.2%/);
+  assert.match(html, /title="蘋果 ＝ AAPL 100 元、CSPX 8 元"/);
+  assert.match(html, /Top 20 合計約佔股票部位 68\.0%/);
   assert.equal(companiesSection(rows, 0, formatters), '');
   assert.equal(companiesSection([{ symbol: 'XUSE', valueTwd: 100 }], 100, formatters), '');
 });

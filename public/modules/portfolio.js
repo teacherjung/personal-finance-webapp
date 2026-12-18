@@ -69,7 +69,7 @@ export async function renderPortfolio() {
     fx, rows, total, totalCost, totalPnl,
     bondV, goldV, eqV, ibValTwd, loanTwd, netEquity, leverage,
     goldAll, cashV, allBase, stockRows, bondRows, goldRows,
-    cashAccounts, goldAccounts, regionMap, missingFx, defaultFx, fxSources
+    cashAccounts, goldAccounts, regionMap, regionSources, missingFx, defaultFx, fxSources
   } = buildPortfolioModel(holdings, accounts, settings);
   usdRate = fx.USD; usdRateSource = fxSources?.USD === 'live' ? 'live' : 'default';
   const {
@@ -138,7 +138,7 @@ export async function renderPortfolio() {
     ${incomeActivityHtml(settings, activityOptions())}
     ${dividendActivityHtml(settings, { escapeHtml: esc, formatCurrency: moneyCur })}
     ${tradesActivityHtml(ibTrades, settings, activityOptions())}
-    ${regionSection(regionMap, eqV, visualFormatters())}
+    ${regionSection(regionSources, eqV, visualFormatters())}
     ${companiesSection(rows, eqV, visualFormatters())}
     ${layerSection(layerV, total, visualFormatters())}
     ${holdingsDonut(rows, total, visualFormatters())}
@@ -158,7 +158,7 @@ export async function renderPortfolio() {
   byId('refreshQuotes').onclick = (e) => remoteActions.refreshQuotes(e.currentTarget, holdings, watchlist, settings);   // currentTarget＝按鈕本身（e.target 可能是內層圖示，disabled 會設錯對象，自主體檢）
   byId('printPortfolio').onclick = () => printPortfolioReport({
     rows, accounts, fx, fxSources, settings, ibTrades, total, totalCost, totalPnl,
-    layerV, regionMap, eqV, bondV, goldAll,
+    layerV, regionSources, eqV, bondV, goldAll,
     loanTwd, netEquity, leverage
   });
   byId('ibSync').onclick = (/** @type {any} */ e) => remoteActions.syncIb(e.currentTarget);

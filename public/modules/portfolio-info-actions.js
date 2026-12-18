@@ -10,7 +10,8 @@ import {
 } from './portfolio-details.js';
 import { INCOME_INFO } from './portfolio-activity.js';
 import { XIRR_INFO_HTML } from './portfolio-overview.js';
-import { disciplineInfoHtml, totalValueInfoHtml } from './portfolio-info.js';
+import { REGION_MIN_PCT, heldEtfSplits } from './portfolio-exposure.js';
+import { disciplineInfoHtml, regionInfoHtml, totalValueInfoHtml } from './portfolio-info.js';
 
 /**
  * @param {{
@@ -76,6 +77,8 @@ export function createPortfolioInfoActions(deps) {
     );
     const xirr = deps.getElement('xirrInfo');
     if (xirr) xirr.onclick = () => deps.openInfo('年化報酬（XIRR）', XIRR_INFO_HTML, { size: 'md' });
+    const region = deps.getElement('regionInfo');
+    if (region) region.onclick = () => deps.openInfo('持股曝險', regionInfoHtml(heldEtfSplits(data.rows), REGION_MIN_PCT, deps), { size: 'md' });
     const discipline = deps.getElement('disciplineInfo');
     if (discipline) discipline.onclick = () => deps.openInfo('紀律檢查', disciplineInfoHtml(data.caps));
   }
