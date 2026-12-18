@@ -274,10 +274,6 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
   完成條件：那段註解補一句劃界，只寫量得到的差別，不寫「以前轉正式那一場會考到最新主幹」（查過場次紀錄，多數沒有）。
   來源：登記它的那一支的掃描第 3 條。
 
-## 12/18 刪 Gemini、Grok 協作程式時新增（1）
-
-- **FIN-141｜只講已刪程式的幾份計畫檔還留在 docs/**。位置：docs/runner-source-output-plan.md、docs/fixture-lifecycle-plan.md、docs/lifecycle-failure-evidence-plan.md、docs/test-temp-cleanup-plan.md（四份講的 Grok 複審與掃描腳本、暫存生命週期考題與夾具都在 2026-12-18 刪了），以及 docs/kit-review-sync-plan.md（套件同步與已刪腳本混在一起）。2026-12-18 刪的是檔名帶 gemini、grok 的計畫檔，這幾份檔名不帶、沒有一起刪。它們是當時施工的紀錄，沒有現行流程照著它們做。值得做的時候：下次整理 docs/ 的計畫檔，或有人照這幾份找不到程式。完成條件：決定搬進 docs/archive/ 或刪掉（刪檔照常設指示先問），連到它們的 docs/archive/backlog-history.md 一起改。來源：[#791 掃描第 3 條](https://github.com/teacherjung/personal-finance-webapp/pull/791#issuecomment-7838424719)。
-
 ## 12/17 Grok 退役新增（2）
 
 - **FIN-127｜理財的 Grok 腳本與考題座位已退，只剩當 Gemini 那一族的相依**。位置：scripts 底下 grok 開頭的各檔與 audit-grok-scan.js、test 底下 grok 開頭的各題與它們的夾具，以及引用它們的 gemini 各檔、test/ignore-positions.test.js（引用 grok-bump.js）；另有設定的風險表與忽略清單、驗收表考題、package.json 的 `grok:bump`。要清就把共用函式搬到中性名稱、刪 Grok 專用部分，或連 Gemini 那一族整族一起退；這一支（[#783](https://github.com/teacherjung/personal-finance-webapp/pull/783)）照 [Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)不刪、不搬、不改名、不擴充，停損線試行期間也不主動修補。值得做的時候：本人決定 Gemini 那一族也退役（整族一次刪，不必搬函式）；為了別的理由本來就要改這些檔；它們的考題在不同場正式執行裡第二次擋住推送或合併（那時先把「Gemini 那一族留不留」列給本人，不為它另開重構）；停損線 2027-02-11 到期檢討時還沒動，就把 Gemini 那一族留不留列給本人。 來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。
@@ -303,6 +299,10 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 - **FIN-125｜更正版帳單的應繳金額：帳單層級摘要、沒勾任何列也送出、衝突時畫面提示**。位置：public/modules/transactions-import.js 的 `doImport`（沒勾任何列時只跳「沒有勾選任何項目」、不送請求）、lib/services/statement-import.js 的 `importRowsToDb`（伺服器已接得住空的列清單，回 `ok:true, imported:0`）。現在只有使用者手動勾「已存在」的列再匯入，才會在既有明細記下 `stmtDueAlt`、時間軸改寫「金額看帳單」；照預設按法不會留記號，畫面也不說明為什麼變成「金額看帳單」。整批改卡撞重複時也會記（[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7795739881)）：照預設按法就走得到（匯入完成窗的「改到其他卡片」），改卡完成的提示照舊只說幾筆重複已略過，不說明時間軸為什麼變成「金額看帳單」。不守的（前端功能契約「未來付款時間軸」界線①〜⑦）：使用者自己拿掉的、卡上沒地方記的、讀不到截止日或應繳金額的、記號跟著明細被改到別張卡多出一次「金額看帳單」、手改資料的怪形狀。做法候選：帳單層級摘要（一份帳單一筆紀錄，選項 a）、沒勾任何列也把摘要送到伺服器、衝突時給提示、改卡時先問。值得做：William 實際遇到更正版或重讀金額不同而時間軸沒反應，或想在畫面看到原因時（畫面流程屬畫面驗收）；或複審再抓到同族、而且要再加寫入條件或寫入口才守得住時，照裁示改做帳單層級摘要（會有新畫面，要他驗收）。整批改卡記 `stmtDueAlt` 的次數是被丟掉的筆數乘帳上筆數：[掃描後的 Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7805787839) 4.3 用原型量到 2,000 筆乘 20,000 筆約 12 秒，一般大小是幾十到一百多毫秒；同一組截止日與金額只記一次可降到幾毫秒，做帳單層級摘要時一起消掉。來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7793888046)。
 
 - **FIN-126｜考題在系統暫存區留下 `*.db.pre-ledger-migration.bak`**。位置：test/statement-pipeline.test.js、test/ai-card-pipeline.test.js 收尾的清理清單（只列空字串、`.bak`、`-wal`、`-shm`、`.json` 幾種尾碼）。考題建的測試資料庫跑過帳本遷移時會多一份這種備份，清理清單沒有它，留在系統暫存區越積越多（12/17 Fable 只看檔名數到兩千多個，沒有開檔）。不影響考題結果，主幹原有。值得做：下次動到這兩支考題的收尾、或系統暫存區占空間時。來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7795739881)第五節第 1 點。
+
+## 12/18 刪 Gemini、Grok 協作程式時新增（1）
+
+- **FIN-142｜只講已刪程式的幾份計畫檔還留在 docs/**。位置：docs/runner-source-output-plan.md、docs/fixture-lifecycle-plan.md、docs/lifecycle-failure-evidence-plan.md、docs/test-temp-cleanup-plan.md（四份講的 Grok 複審與掃描腳本、暫存生命週期考題與夾具都在 2026-12-18 刪了），以及 docs/kit-review-sync-plan.md（套件同步與已刪腳本混在一起）。2026-12-18 刪的是檔名帶 gemini、grok 的計畫檔，這幾份檔名不帶、沒有一起刪。它們是當時施工的紀錄，沒有現行流程照著它們做。值得做的時候：下次整理 docs/ 的計畫檔，或有人照這幾份找不到程式。完成條件：決定搬進 docs/archive/ 或刪掉（刪檔照常設指示先問），連到它們的 docs/archive/backlog-history.md 一起改。來源：[#791 掃描第 3 條](https://github.com/teacherjung/personal-finance-webapp/pull/791#issuecomment-7838424719)。
 
 ## 停線、封存或其他擁有線（19）
 
