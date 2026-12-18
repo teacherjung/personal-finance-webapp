@@ -254,7 +254,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/18 #786 掃描新增（5）
 
-- **FIN-134｜更新報價時，「要不要存匯率」和「哪個幣別沒抓到」是兩個判準**。位置：public/modules/portfolio-quotes.js 的 `saveFx` 與 `fxFailed`。英鎊或日圓的報價物件在、但四捨五入後無效時，畫面說匯率沒抓到，卻仍送出一次匯率儲存；送出去的是畫面上原本的值。完成條件：`saveFx` 跟 `fxFailed` 用同一個判準，補「報價物件在、數值無效」的考題。值得做：下次改報價寫入時。來源：[#786 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/786#issuecomment-7818295870) 第 1 條。
+- **FIN-134｜更新報價時，「要不要存匯率」和「哪個幣別沒抓到」是兩個判準**。位置：public/modules/portfolio-quotes.js 的 `saveFx` 與 `fxFailed`。英鎊或日圓的報價物件在、但四捨五入後無效時，畫面說匯率沒抓到，卻仍送出一次匯率儲存；送出去的是畫面上原本的值，別的分頁或背景更新若剛存了較新的匯率，會被蓋回舊值（函式層重現過，瀏覽器的實際時序沒量）。完成條件：`saveFx` 跟 `fxFailed` 用同一個判準，補「報價物件在、數值無效」的考題。值得做：下次改報價寫入時。來源：[#786 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/786#issuecomment-7818295870) 第 1 條。
 
 - **FIN-135｜編輯卡費存檔後的「以後會自動歸到」，在後端不學或不套用的另外三種情況仍會出現**。位置：public/modules/transactions.js 的存檔提示、lib/services/learning.js 的 `learnFromStmtEdit` 與 `applyLearned`。三種：消費說明改成含「國外交易服務費」；帳單原文是服務費、被自訂店名規則改了名；店名落在保留字。完成條件：後端回報這次有沒有學，前端照回報講；不在前端再抄一份判斷式。值得做：下次動這條提示或學習規則時。來源：[#786 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/786#issuecomment-7818295870) 第 2 條。
 
@@ -266,7 +266,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/18 轉正式不重考時新增（1）
 
-- **FIN-139｜雲端兩個 job 沒有設時間上限**。位置：.github/workflows/ci.yml 的 `deploy-runtime` 與 `dev-machine`（套件範本 templates/ci-github.yml 有 `timeout-minutes`）。某一場卡住時要等到平台預設的上限才結束；合併指令等不到會直接不放行，不會誤放。完成條件：兩個 job 各加 `timeout-minutes`，值要高過量到的最長一場並留餘裕，補一題釘住。值得做：真的遇到卡住不結束的場次時。來源：12/17 全盤評估的建議；登記它的那一支只做轉正式不重考，沒有一起做。
+- **FIN-139｜雲端兩個 job 沒有設時間上限**。位置：.github/workflows/ci.yml 的 `deploy-runtime` 與 `dev-machine`（套件範本 templates/ci-github.yml 有 `timeout-minutes`）。某一場卡住時要等到平台預設的上限才結束。必過的 `deploy-runtime` 卡住時，合併指令等不到會不放行，不會誤放；`dev-machine` 不是必過檢查，卡住不擋合併。完成條件：兩個 job 各加 `timeout-minutes`，值要高過量到的最長一場並留餘裕，補一題釘住。值得做：真的遇到卡住不結束的場次時。來源：實作者依 12/17 全盤評估登記（評估報告不在倉庫裡，沒有公開連結）；登記它的那一支只做轉正式不重考，沒有一起做。
 
 ## 12/17 Grok 退役新增（2）
 

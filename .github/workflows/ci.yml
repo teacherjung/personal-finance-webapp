@@ -22,14 +22,15 @@ on:
   push:
     branches: [main]
   pull_request:
-    # 不訂 ready_for_review（轉正式不重考）：轉正式那一刻版本沒有變，草稿期的推送（opened／synchronize 對草稿也會發）
-    # 考的就是這一版；訂了它，每一支在合併前都要再等一場整卷，考的還是同一版。
-    # 原本留著它有兩個用途，各由合併指令的一道閘接手：
-    #   ①主幹在這支分岔之後又前進：跨PR試合併閘（tools/gates/check-cross-merge.js）在本機把「這支＋最新主幹」合起來跑三關。
-    #   ②某一場沒跑成：真考卷閘（tools/gates/check-checks-really-ran.js）要必過檢查在目前這一版真的成功，沒跑、跳過、還在跑都不放行。
-    # 要補考同一版時在 GitHub 上重跑那一場；不要推空提交（版本一變，舊的「通過」就失效）。
-    # 來源：擁有者 2026-10-20 對協作套件裁「方案 A＋B納入」（https://github.com/teacherjung/ai-collab-kit/pull/115#issuecomment-6283199590），
-    #   範本 templates/ci-github.yml 的同一段照它改了；這一份是專案自己的檔，套件同步改不到它，要自己跟。
+    # 不訂 ready_for_review（轉正式不重考）：轉正式那一刻這支的版本沒有變，草稿期的推送（opened／synchronize 對草稿也會發）
+    # 考的就是這一版；訂了它，先開草稿再轉正式的那一支，合併前要再等一場整卷。
+    # 不訂之後，下面的事靠合併指令的閘：
+    #   主幹在這支分岔之後又前進：跨PR試合併閘（tools/gates/check-cross-merge.js）在本機把「這支＋最新主幹」合起來跑三關。
+    #   這一版沒有成功的必過檢查（沒跑、跳過、還在跑）：真考卷閘（tools/gates/check-checks-really-ran.js）不放行。
+    # 要補考同一版：在 GitHub 上重跑那一場；沒有場次可重跑，就把 PR 關掉再重開（所以 reopened 要留著）。
+    #   不要推空提交（版本一變，舊的「通過」就失效）。
+    # 來源：擁有者 2026-10-20 對協作套件裁「方案 A＋B納入」（https://github.com/teacherjung/ai-collab-kit/pull/115#issuecomment-6283199590）。
+    #   這一份是專案自己的檔，套件同步帶不到它，要自己跟範本 templates/ci-github.yml。
     types: [opened, synchronize, reopened]
 
 # 省額度①（2026-08-15，Actions 額度月中爆掉的直接教訓）：同一支 PR 連續推時，

@@ -179,6 +179,7 @@ Settings → Branches → 編輯 `main` 的規則：
 另兩點：①Actions 帳務爆掉時 run 仍建立並以 failure 收場（2026-08-15 實測、job 0 steps；repo 轉回
 私有才可能再遇到）＝不會留 skipped 綠燈頂著 ②**協作欄位閘從頭到尾不曾跳過**——它的形狀被
 test/workflow-files.test.js「與 templates/ 逐字相等」焊死（安裝版必須逐字等於套件範本；job 級 if 正是列名繞法），守自審自合底線。
-`ready_for_review` 不訂（轉正式不重考；理由與由哪兩道閘接手，寫在 ci.yml 的 `types` 上方）。
-若未來要把 draft 跳過**加回來**、或把 `ready_for_review` 訂回來——先回來讀這節與 RULES E3，並讓 test/deploy-config.test.js「CI 對草稿也要跑」與「轉正式不重考」兩題跟著改；**別留兩種相反
+`ready_for_review` 不訂（轉正式不重考；理由與由哪些閘接手，寫在 ci.yml 的 `types` 上方）。
+若未來要把 draft 跳過**加回來**、或把 `ready_for_review` 訂回來——先回來讀這節與 RULES E3，並讓 test/deploy-config.test.js「CI 對草稿也要跑」與「轉正式不重考」跟著改；
+只把 draft 跳過加回來、不訂 `ready_for_review` 的話，草稿期被跳過的那一版轉正式也不會有新場次，會卡在真考卷閘，這兩件要一起想；**別留兩種相反
 答案並存**（本節 2026-08-29 就是被預審抓到殘留才改的——絆線寫了、踩了、沒回來，考題才是真的）。
