@@ -84,8 +84,8 @@ async function refreshFxNow(btn, seq) {
     if (plan.fxBody.usdTwd) body.usdTwd = plan.fxBody.usdTwd;
     if (Object.keys(plan.fxBody.fxTwd).length) body.fxTwd = plan.fxBody.fxTwd;
     const saved = Object.keys(body).length ? await api('/settings', { method: 'PUT', body }) : null;
-    if (seq !== currentRouteSeq() || !btn.isConnected) return;
-    showSavedUsd(saved);
+    if (seq !== currentRouteSeq()) return;
+    showSavedUsd(saved);   // 同頁重畫過也照寫：一次只有一個匯率操作在路上，它的回應就是這頁最新存下的
     toast(!plan.fxFailed.length ? '匯率已更新' : plan.fxFailed.length === 3 ? '這次抓不到匯率，沿用原本的' : `部分匯率沒有抓到（${plan.fxFailed.join('、')}），沿用原本的`, plan.fxFailed.length === 3);
   } catch (err) {
     toast('更新失敗：' + (/** @type {any} */ (err).message || ''), true);
@@ -95,13 +95,22 @@ async function refreshFxNow(btn, seq) {
 }
 /**
  * 匯率卡的「儲存」與「立即更新」都會照自己的回應換「現在用」那行字；同時跑的話，先送出卻晚回來的那個
- * 會把字改回舊值（Codex #790 r2#1）。所以兩顆在任一個跑完前都停用，一次只有一個在路上。
- * @template T @param {() => Promise<T>} run @returns {Promise<T>}
+ * 會把字改回舊值（Codex #790 r2#1）。所以一次只准一個在路上。
+ * 鎖放在模組裡、不放在按鈕上：設定頁別的操作會整頁重畫、換一組新按鈕，只鎖舊按鈕就漏了（r3#1）；
+ * 重畫完由 renderSettings 照這個旗標把新按鈕也停用，跑完再解開當下畫面上的那兩顆。
+ * 劃界：別的分頁或裝置改的匯率，這行字要重新打開設定頁才會看到。
+ * @template T @param {() => Promise<T>} run @returns {Promise<T|undefined>}
  */
+let fxOpInFlight = false;
 async function fxCardBusy(run) {
-  const btns = ['refreshFx', 'saveFxCash'].map(id => byId(id)).filter(Boolean);
-  for (const b of btns) b.disabled = true;
-  try { return await run(); } finally { for (const b of btns) b.disabled = false; }
+  if (fxOpInFlight) return undefined;
+  fxOpInFlight = true;
+  setFxButtonsDisabled(true);
+  try { return await run(); } finally { fxOpInFlight = false; setFxButtonsDisabled(false); }
+}
+/** @param {boolean} on */
+function setFxButtonsDisabled(on) {
+  for (const id of ['refreshFx', 'saveFxCash']) { const b = byId(id); if (b) b.disabled = on; }
 }
 
 /** @param {()=>boolean} [canCommit] */
@@ -405,6 +414,7 @@ export async function renderSettings(canCommit = () => true) {
   byId('saveEfund').onclick = () => saveSettings({ emergencyFundMonths: Number(val('emergencyFundMonths')) }, '已儲存');
   byId('saveAlloc').onclick = () => saveSettings({ allocationDriftPct: Number(val('allocationDriftPct')) }, '已儲存');
   byId('refreshFx').onclick = () => refreshFxNow(/** @type {HTMLButtonElement} */ (byId('refreshFx')), seq);
+  setFxButtonsDisabled(fxOpInFlight);   // 匯率操作還在路上時整頁重畫：新按鈕也要鎖住
   byId('saveFxCash').onclick = () => fxCardBusy(async () => {
     const saved = await saveSettings({
       // 匯率只有存檔裡還沒有時才有手填欄，而且空白不送：送 null 會把上次抓到的清掉、立刻改用預設 31 算淨資產（全盤評估實跑）

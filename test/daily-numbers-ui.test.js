@@ -31,6 +31,8 @@ const SETTINGS0 = () => ({ usdTwd: 32.5, fxTwd: { GBP: 40.1, JPY: 0.21 } });
 /** @type {any} */ let settingsStore = SETTINGS0();
 /** 設了就讓 PUT /api/settings 存好之後等它放行才回應（模擬晚到的回應）。 @type {Promise<void>|null} */
 let holdSettingsPut = null;
+/** 設了就讓報價請求等它放行才回應（讓整頁重畫比寫回先發生）。 @type {Promise<void>|null} */
+let holdQuotes = null;
 /** @type {{method:string, path:string, body:any}[]} */
 const calls = [];
 
@@ -48,6 +50,7 @@ async function boot() {
     const path = String(url).split('?')[0];
     const method = init?.method || 'GET';
     calls.push({ method, path: String(url), body: init?.body ? JSON.parse(String(init.body)) : null });
+    if (path === '/api/quotes' && holdQuotes) await holdQuotes;
     let body = method === 'GET' && Object.hasOwn(API, path) ? API[path] : {};
     if (path === '/api/settings') {
       const patch = init?.body ? JSON.parse(String(init.body)) : {};
@@ -143,6 +146,37 @@ test('設定頁：匯率卡的儲存還沒回來前不能按立即更新，反�
     assert.equal(el('#saveFxCash').disabled, false);
     assert.equal(el('#refreshFx').disabled, false);
   } finally { holdSettingsPut = null; release(); settingsStore = SETTINGS0(); }
+});
+
+test('設定頁：匯率儲存還在路上時整頁重畫，新按鈕也鎖住；舊回應回來後畫面跟存檔一致', async () => {
+  await boot();
+  await go('#settings');
+  let release = () => {};
+  try {
+    holdSettingsPut = new Promise(r => { release = r; });
+    el('#saveFxCash').click();
+    await settle();
+    const oldBtn = el('#refreshFx');
+    calls.length = 0;
+    const { renderSettings } = await import('../public/modules/settings.js');
+    await renderSettings(); await settle();
+    assert.notEqual(el('#refreshFx'), oldBtn, '前提：真的換了一組新按鈕');
+    assert.equal(el('#refreshFx').disabled, true, '重畫後立即更新仍要鎖住');
+    assert.equal(el('#saveFxCash').disabled, true, '重畫後儲存仍要鎖住');
+    el('#refreshFx').click(); await settle();
+    await el('#refreshFx').onclick(); await settle();   // 停用的鈕點不到；直接叫處理函式驗模組裡的鎖
+    assert.equal(calls.filter(c => c.path.startsWith('/api/quotes')).length, 0, '鎖住時點了也不抓');
+    release(); await settle();
+    assert.equal(el('#refreshFx').disabled, false, '跑完要解開新畫面上的按鈕');
+    assert.equal(el('#saveFxCash').disabled, false);
+    holdQuotes = new Promise(r => { release = r; });
+    el('#refreshFx').click(); await settle();
+    await renderSettings(); await settle();   // 重畫時還沒寫回，畫面讀到的是舊的 32.5
+    assert.equal(text('#usdTwdNow').trim(), '現在用 32.5', '前提：重畫時讀到的是寫回前的值');
+    release(); await settle();
+    assert.equal(settingsStore.usdTwd, 29.876);
+    assert.equal(text('#usdTwdNow').trim(), '現在用 29.876', '畫面要跟存檔一致');
+  } finally { holdSettingsPut = null; holdQuotes = null; release(); settingsStore = SETTINGS0(); }
 });
 
 test('設定頁：從沒抓到過匯率才給手填欄；空白儲存不送 null', async () => {
