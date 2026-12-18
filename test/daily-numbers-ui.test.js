@@ -22,11 +22,13 @@ const API = {
   '/api/categories': { 飲食: ['超市'], 其他: [] }, '/api/income-categories': {}, '/api/transfer-subcategories': [],
   '/api/transactions': [],
   '/api/statement/health': { items: [], dismissed: 0 }, '/api/statement/rules': { rules: null }, '/api/statement/learned/orphans': { items: [], total: 0 },
-  '/api/settings': { usdTwd: 32.5, fxTwd: { GBP: 40.1, JPY: 0.21 } },
   '/api/quotes': { 'TWD=X': { price: 29.876, currency: 'TWD' }, 'GBPTWD=X': null, 'JPYTWD=X': { price: 0.2034, currency: 'TWD' } },
   '/api/subscriptions': [{ id: 's1', name: '合成影音', category: '娛樂', amount: 390, cycle: 'monthly', card: '甲卡', status: 'active', active: true, since: '2026-06', nextCharge: '2099-12-01' }],
   '/api/history': [],
 };
+const SETTINGS0 = () => ({ usdTwd: 32.5, fxTwd: { GBP: 40.1, JPY: 0.21 } });
+// 設定用一份會被 PUT 改到的假存檔，合併規則同 lib/repo.js updateSettings（頂層蓋、fxTwd 逐幣別合併），回傳存後的設定。
+/** @type {any} */ let settingsStore = SETTINGS0();
 /** @type {{method:string, path:string, body:any}[]} */
 const calls = [];
 
@@ -44,7 +46,12 @@ async function boot() {
     const path = String(url).split('?')[0];
     const method = init?.method || 'GET';
     calls.push({ method, path: String(url), body: init?.body ? JSON.parse(String(init.body)) : null });
-    const body = method === 'GET' && Object.hasOwn(API, path) ? API[path] : {};
+    let body = method === 'GET' && Object.hasOwn(API, path) ? API[path] : {};
+    if (path === '/api/settings') {
+      const patch = init?.body ? JSON.parse(String(init.body)) : {};
+      if (method === 'PUT') settingsStore = { ...settingsStore, ...patch, fxTwd: { ...settingsStore.fxTwd, ...(patch.fxTwd || {}) } };
+      body = structuredClone(settingsStore);
+    }
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   } });
   app = await import('../public/app.js');
@@ -80,7 +87,8 @@ test('總覽：持續中的只有一般提示時，照舊寫一切正常、收�
 test('設定頁：抓到過匯率時那一格只給看，儲存那張卡不送匯率（送 null 會改用預設 31）', async () => {
   await boot();
   await go('#settings');
-  assert.match(text('#usdTwdNow'), /現在用 32\.5（自動抓的）/);
+  assert.match(text('#usdTwdNow'), /現在用 32\.5/);
+  assert.doesNotMatch(text('#usdTwdNow'), /自動/, '存檔分不出手填或抓到的，不可講來源');
   assert.equal(el('#usdTwd'), null, '抓到過就不給手填欄');
   calls.length = 0;
   el('#saveFxCash').click();
@@ -90,30 +98,30 @@ test('設定頁：抓到過匯率時那一格只給看，儲存那張卡不送�
   assert.equal(Object.hasOwn(put.body, 'usdTwd'), false, `不可送匯率（實際 ${JSON.stringify(put.body)}）`);
 });
 
-test('設定頁：「立即更新」只抓三種匯率、讀最新設定再寫回，就地換掉那一行字', async () => {
+test('設定頁：「立即更新」只送這次抓到的幣別，別處剛存的英鎊不被蓋回舊值', async () => {
   await boot();
   await go('#settings');
   calls.length = 0;
-  API['/api/settings'] = { usdTwd: 32.5, fxTwd: { GBP: 40.9, JPY: 0.21 } };   // 開頁之後別處更新了英鎊
+  settingsStore.fxTwd.GBP = 42.2;   // 開頁之後別的分頁存了新的英鎊；這次報價抓不到英鎊
   try {
     el('#refreshFx').click();
     await settle();
     const quote = calls.find(c => c.path.startsWith('/api/quotes'));
     assert.ok(quote, '要抓報價');
     assert.deepEqual(decodeURIComponent(quote.path.split('symbols=')[1]).split(','), ['TWD=X', 'GBPTWD=X', 'JPYTWD=X']);
-    const quoteAt = calls.indexOf(quote);
-    const readAt = calls.findIndex((c, i) => i > quoteAt && c.method === 'GET' && c.path === '/api/settings');
     const put = calls.find(c => c.method === 'PUT' && c.path === '/api/settings');
-    assert.ok(readAt > quoteAt && put && calls.indexOf(put) > readAt, '抓完報價之後才讀最新設定、再寫回');
-    assert.deepEqual(put.body, { usdTwd: 29.876, fxTwd: { GBP: 40.9, JPY: 0.2034 } }, '英鎊沒抓到要沿用最新那一份');
-    assert.match(text('#usdTwdNow'), /現在用 29\.876（自動抓的）/);
+    assert.ok(put && calls.indexOf(put) > calls.indexOf(quote), '抓完報價才寫回');
+    assert.deepEqual(put.body, { usdTwd: 29.876, fxTwd: { JPY: 0.2034 } }, '沒抓到的英鎊不可放進寫回內容');
+    assert.equal(settingsStore.fxTwd.GBP, 42.2, '別處存的英鎊要還在');
+    assert.equal(settingsStore.usdTwd, 29.876, '抓到的美元要寫進去');
+    assert.match(text('#usdTwdNow'), /現在用 29\.876/);
     assert.equal(el('#refreshFx').disabled, false);
-  } finally { API['/api/settings'] = { usdTwd: 32.5, fxTwd: { GBP: 40.1, JPY: 0.21 } }; }
+  } finally { settingsStore = SETTINGS0(); }
 });
 
 test('設定頁：從沒抓到過匯率才給手填欄；空白儲存不送 null', async () => {
   await boot();
-  API['/api/settings'] = { fxTwd: {} };
+  settingsStore = { fxTwd: {} };
   try {
     await go('#settings');
     assert.match(text('#usdTwdNow'), /還沒抓到，暫用預設 31/);
@@ -129,7 +137,11 @@ test('設定頁：從沒抓到過匯率才給手填欄；空白儲存不送 null
     await settle();
     put = calls.find(c => c.method === 'PUT' && c.path === '/api/settings');
     assert.equal(put.body.usdTwd, 30.2);
-  } finally { API['/api/settings'] = { usdTwd: 32.5, fxTwd: { GBP: 40.1, JPY: 0.21 } }; }
+    assert.equal(text('#usdTwdNow').trim(), '現在用 30.2', '存好後那一行字要照存進去的數字換，不可還寫暫用預設');
+    assert.equal(el('#usdTwd'), null, '存進匯率後手填欄收起來');
+    await go('#settings');
+    assert.equal(text('#usdTwdNow').trim(), '現在用 30.2', '重新打開也不可說成自動抓的');
+  } finally { settingsStore = SETTINGS0(); }
 });
 
 test('訂閱頁：沒有「記一筆」；以前用它記的列出來、不動資料，匯入的與別的手記不列', async () => {

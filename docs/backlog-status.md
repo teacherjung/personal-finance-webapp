@@ -274,6 +274,10 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
   完成條件：那段註解補一句劃界，只寫量得到的差別，不寫「以前轉正式那一場會考到最新主幹」（查過場次紀錄，多數沒有）。
   來源：登記它的那一支的掃描第 3 條。
 
+## 12/18 日常數字不誤導時新增（1）
+
+- **FIN-141｜投資組合「更新報價」會把沒抓到的英鎊、日圓舊值寫回**。位置：public/modules/portfolio-quotes.js 的 `portfolioQuoteWritePlan`（`fxTwd` 先複製畫面上那份設定再蓋上抓到的）與投資組合頁的呼叫點。某一種沒抓到時，送出的 `fxTwd` 仍帶開頁時的舊值；別的分頁在這中間存了新值，會被蓋回舊的。設定頁的「立即更新」已改成只送抓到的幣別。完成條件：投資組合頁也只送抓到的幣別，補一題「中間有別處存新值、按完仍在」。值得做：下次動投資組合報價更新時。來源：[#790 r1](https://github.com/teacherjung/personal-finance-webapp/pull/790#issuecomment-7835793223) 第 2 條。
+
 ## 12/17 Grok 退役新增（2）
 
 - **FIN-127｜理財的 Grok 腳本與考題座位已退，只剩當 Gemini 那一族的相依**。位置：scripts 底下 grok 開頭的各檔與 audit-grok-scan.js、test 底下 grok 開頭的各題與它們的夾具，以及引用它們的 gemini 各檔、test/ignore-positions.test.js（引用 grok-bump.js）；另有設定的風險表與忽略清單、驗收表考題、package.json 的 `grok:bump`。要清就把共用函式搬到中性名稱、刪 Grok 專用部分，或連 Gemini 那一族整族一起退；這一支（[#783](https://github.com/teacherjung/personal-finance-webapp/pull/783)）照 [Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)不刪、不搬、不改名、不擴充，停損線試行期間也不主動修補。值得做的時候：本人決定 Gemini 那一族也退役（整族一次刪，不必搬函式）；為了別的理由本來就要改這些檔；它們的考題在不同場正式執行裡第二次擋住推送或合併（那時先把「Gemini 那一族留不留」列給本人，不為它另開重構）；停損線 2027-02-11 到期檢討時還沒動，就把 Gemini 那一族留不留列給本人。 來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)。

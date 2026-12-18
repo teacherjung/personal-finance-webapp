@@ -48,24 +48,31 @@ const BACKUP_CARD_NOTE = '可以把你的資料匯出成一個檔案（JSON 檔�
 
 /**
  * 匯率那一格只給看、不給改：手填的數字下次自動更新就被蓋掉，清空又會讓淨資產立刻改用預設 31 算
- * （全盤評估實跑：示範帳本淨資產多 2.9%）。只有從來沒抓到過的時候才給手填欄，抓到後就換成抓到的。
+ * （全盤評估實跑：示範帳本淨資產多 2.9%）。存檔裡還沒有匯率時才給手填欄。
  * @param {any} s
  */
 function usdTwdFieldHtml(s) {
-  const fx = resolveFxTable(s);
-  const live = fx.sources.USD === 'live';
   return `<div class="fx-now"><span id="usdTwdNow">${usdTwdNowText(s)}</span>
       <button type="button" class="btn-ghost btn-sm" id="refreshFx">立即更新</button></div>
-    ${live ? '' : '<input id="usdTwd" type="number" step="0.01" placeholder="抓不到時可先手填，抓到後會換成抓到的" />'}`;
+    ${hasStoredUsd(s) ? '' : '<input id="usdTwd" type="number" step="0.01" placeholder="抓不到時可先手填，抓到後會換成抓到的" />'}`;
 }
+/** sources.USD 'live' 只代表存檔裡有正數，手填與抓到的存法一樣，所以這行字不講來源（Codex #790 r1#1）。 @param {any} s */
+const hasStoredUsd = (s) => resolveFxTable(s).sources.USD === 'live';
 /** @param {any} s */
 function usdTwdNowText(s) {
   const fx = resolveFxTable(s);
-  return fx.sources.USD === 'live' ? `現在用 ${esc(fx.rates.USD)}（自動抓的）` : `還沒抓到，暫用預設 ${esc(fx.rates.USD)}`;
+  return hasStoredUsd(s) ? `現在用 ${esc(fx.rates.USD)}` : `還沒抓到，暫用預設 ${esc(fx.rates.USD)}`;
+}
+/** 存檔成功後照後端回的設定換掉那一行字；存進匯率後手填欄就收起來。 @param {any} saved */
+function showSavedUsd(saved) {
+  if (!saved || typeof saved !== 'object' || !byId('usdTwdNow')) return;
+  byId('usdTwdNow').innerHTML = usdTwdNowText(saved);
+  if (hasStoredUsd(saved)) byId('usdTwd')?.remove();
 }
 /**
  * 只抓三種匯率，寫回後就地換掉那一行字；不重畫整頁，免得洗掉其他格子正在打的字。
- * 先抓完報價、再讀最新設定組寫回內容（英鎊、日圓沒抓到時沿用的是存檔裡最新的值，不是開頁時那一份）。
+ * 只送這次真的抓到的幣別：後端 fxTwd 是逐幣別合併，沒送的就留著存檔裡最新的值。
+ * 把沒抓到的舊值一起送回去，會蓋掉別的分頁在這中間存的新值（Codex #790 r1#2）。
  * @param {HTMLButtonElement} btn @param {number} seq
  */
 async function refreshFxNow(btn, seq) {
@@ -73,13 +80,13 @@ async function refreshFxNow(btn, seq) {
   btn.textContent = '更新中…';
   try {
     const quotes = await api('/quotes?symbols=' + encodeURIComponent(portfolioQuoteSymbols([], []).join(',')));
-    const latest = await api('/settings');
-    const plan = portfolioQuoteWritePlan([], [], latest, quotes);
-    if (plan.saveFx) await api('/settings', { method: 'PUT', body: plan.fxBody });
+    const plan = portfolioQuoteWritePlan([], [], {}, quotes);   // 舊設定給空的＝fxTwd 只含這次抓到的
+    const body = /** @type {any} */ ({});
+    if (plan.fxBody.usdTwd) body.usdTwd = plan.fxBody.usdTwd;
+    if (Object.keys(plan.fxBody.fxTwd).length) body.fxTwd = plan.fxBody.fxTwd;
+    const saved = Object.keys(body).length ? await api('/settings', { method: 'PUT', body }) : null;
     if (seq !== currentRouteSeq() || !btn.isConnected) return;
-    const now = plan.saveFx ? { ...latest, ...plan.fxBody } : latest;
-    byId('usdTwdNow').innerHTML = usdTwdNowText(now);
-    if (resolveFxTable(now).sources.USD === 'live') byId('usdTwd')?.remove();
+    showSavedUsd(saved);
     toast(!plan.fxFailed.length ? '匯率已更新' : plan.fxFailed.length === 3 ? '這次抓不到匯率，沿用原本的' : `部分匯率沒有抓到（${plan.fxFailed.join('、')}），沿用原本的`, plan.fxFailed.length === 3);
   } catch (err) {
     toast('更新失敗：' + (/** @type {any} */ (err).message || ''), true);
@@ -365,8 +372,8 @@ export async function renderSettings(canCommit = () => true) {
 
   // 小工具（自主體檢 #13）：儲存失敗別假報「已儲存」——包 try/catch，錯誤讓使用者看得見
   const saveSettings = async (/** @type {any} */ body, /** @type {string} */ okMsg) => {
-    try { await api('/settings', { method: 'PUT', body }); toast(okMsg); }
-    catch (err) { toast('儲存失敗：' + (/** @type {any} */ (err).message || ''), true); }
+    try { const saved = await api('/settings', { method: 'PUT', body }); toast(okMsg); return saved; }
+    catch (err) { toast('儲存失敗：' + (/** @type {any} */ (err).message || ''), true); return null; }
   };
   const goalInput = /** @type {HTMLInputElement} */ (byId('netWorthTargetWan'));
   const updateGoalPreview = () => {
@@ -390,13 +397,16 @@ export async function renderSettings(canCommit = () => true) {
   byId('saveEfund').onclick = () => saveSettings({ emergencyFundMonths: Number(val('emergencyFundMonths')) }, '已儲存');
   byId('saveAlloc').onclick = () => saveSettings({ allocationDriftPct: Number(val('allocationDriftPct')) }, '已儲存');
   byId('refreshFx').onclick = () => refreshFxNow(/** @type {HTMLButtonElement} */ (byId('refreshFx')), seq);
-  byId('saveFxCash').onclick = () => saveSettings({
-    // 匯率只有「還沒抓到過」時才有手填欄，而且空白不送：送 null 會把上次抓到的清掉、立刻改用預設 31 算淨資產（全盤評估實跑）
-    ...(byId('usdTwd') && val('usdTwd') !== '' ? { usdTwd: Number(val('usdTwd')) } : {}),
-    ibIdleCashAlert: Number(val('ibIdleCashAlert')),
-    fxHigh: Number(val('fxHigh')),
-    fxLow: Number(val('fxLow'))
-  }, '已儲存');
+  byId('saveFxCash').onclick = async () => {
+    const saved = await saveSettings({
+      // 匯率只有存檔裡還沒有時才有手填欄，而且空白不送：送 null 會把上次抓到的清掉、立刻改用預設 31 算淨資產（全盤評估實跑）
+      ...(byId('usdTwd') && val('usdTwd') !== '' ? { usdTwd: Number(val('usdTwd')) } : {}),
+      ibIdleCashAlert: Number(val('ibIdleCashAlert')),
+      fxHigh: Number(val('fxHigh')),
+      fxLow: Number(val('fxLow'))
+    }, '已儲存');
+    if (seq === currentRouteSeq()) showSavedUsd(saved);
+  };
   byId('saveIb').onclick = () => {
     // flexToken 留空＝不變更（後端 ib 是巢狀合併，不送就保留舊 token，自主體檢 Q3）
     const ib = /** @type {any} */ ({ flexQueryId: val('flexQueryId') });
