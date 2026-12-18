@@ -280,6 +280,10 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 - **FIN-143｜設定頁較早發出的整頁重畫晚回來，會把剛存好的格子畫回舊值，再按儲存就寫回去**。位置：public/modules/settings.js 的 `renderSettings`（讀取序號只擋更晚發出的讀取，不擋讀取期間有別的寫入）與各卡的儲存。某一格存好之前發出的重畫在存好之後才回來，那格顯示舊值；之後再按同一張卡的儲存，舊值會寫回存檔（Fable 實跑：預備金月數、換匯區間上緣都重現）。匯率那一行已在 #790 用「存好時記下回應與讀取序號」處理，同一張卡另外三格與其他卡沒有。完成條件：`PUT /settings` 本來就回整份設定，照同一個判準整頁套用，補各卡「重畫先發出、儲存先回來」的考題。值得做：下次動設定頁的儲存或重畫，或有人回報設定自己變回去。來源：[#790 Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/790#issuecomment-7839934259) 待辦甲。
 - **FIN-144｜設定頁匯率那一行對這一頁以外的寫入不保證當場對**。位置：public/modules/settings.js 的 `fxSaved` 與 `fxCardBusy` 那段界線。別的分頁或裝置、開機自動更新、投資組合頁更新報價還在路上時切過來，以及「存檔已寫入但回應沒回來」那一次，那行字要重新打開設定頁才會對。這是保留責任，沒有重現。完成條件：失敗時照同檔 `aiDualRead` 的做法重讀核對，補考題。值得做：有人回報「按了說失敗、重開卻變了」。來源：[#790 Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/790#issuecomment-7839934259) 待辦乙。
 
+## 12/19 滑過明細只認填色時新增（1）
+
+- **FIN-145｜長條沒有填色的列，滑鼠打不開明細**。位置：public/modules/portfolio-visuals.js 的 `capBar`、`barFill`；public/styles.css 的 `.tip-row:has(.tip-fill:hover)`。三種列有明細、沒有填色：紀律檢查淨額是負的（放空）；幣別、國家正負相抵成零；IB 淨值不是正的、槓桿上限又設成 0。只剩鍵盤停在那一列看得到。這是照本人 12/19 的要求來的：「能不能滑鼠只有滑到有填色的長條才顯示，滑鼠滑到文字、空白、長條沒有填色的地方，都不要跳出。」完成條件：先問本人這幾種列要怎麼打開，再照做並補題。值得做的時機：帳本開始有放空部位，或本人看到有一列滑不出明細。 來源：[#794 掃描第 1 條](https://github.com/teacherjung/personal-finance-webapp/pull/794#issuecomment-7851194937)。
+
 ## 12/17 Grok 退役新增（2）
 
 - **FIN-127｜理財的 Grok 腳本與考題座位已退，只剩當 Gemini 那一族的相依**。位置：scripts 底下 grok 開頭的各檔與 audit-grok-scan.js、test 底下 grok 開頭的各題與它們的夾具，以及引用它們的 gemini 各檔、test/ignore-positions.test.js（引用 grok-bump.js）；另有設定的風險表與忽略清單、驗收表考題、package.json 的 `grok:bump`。要清就把共用函式搬到中性名稱、刪 Grok 專用部分，或連 Gemini 那一族整族一起退；這一支（[#783](https://github.com/teacherjung/personal-finance-webapp/pull/783)）照 [Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)不刪、不搬、不改名、不擴充，停損線試行期間也不主動修補。值得做的時候：本人決定 Gemini 那一族也退役（整族一次刪，不必搬函式）；為了別的理由本來就要改這些檔；它們的考題在不同場正式執行裡第二次擋住推送或合併（那時先把「Gemini 那一族留不留」列給本人，不為它另開重構）；停損線 2027-02-11 到期檢討時還沒動，就把 Gemini 那一族留不留列給本人。 來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。
