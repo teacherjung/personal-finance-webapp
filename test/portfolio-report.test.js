@@ -66,7 +66,7 @@ test('投資報表｜持股曝險跟畫面同一套列法：小國併進「其�
   const html = build({ 荷蘭: { v: 30_000, src: { XUSE: 30_000 } }, 美國: { v: 950_000, src: { CSPX: 950_000 } }, 其他: { v: 20_000, src: { XUSE: 20_000 } } });
   assert.match(html, /<td>美國<\/td>.*?95\.0%.*?<td>其他<\/td>.*?5\.0%/s);
   assert.doesNotMatch(html, /<td>荷蘭<\/td>/);
-  assert.match(html, /註：「其他」含不到 5% 的國家：荷蘭 [^。]+。/);
+  assert.match(html, /註：「其他」含不到 5% 的國家：荷蘭 30,000 元。/);
   assert.doesNotMatch(build({ 美國: { v: 1_000_000, src: { CSPX: 1_000_000 } } }), /不到 5% 的國家/);
 });
 

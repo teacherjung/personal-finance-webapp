@@ -157,15 +157,15 @@ export function fxSection(rows, accounts, fx, formatters) {
 export function regionSection(regionSources, equityValue, formatters) {
   const { escapeHtml: esc, formatMoney, formatPercent: fmtPct } = formatters;
   const regions = regionDisplayRows(regionSources, equityValue);
-  const maxValue = Math.max(...regions.map(item => item.value), 1);
+  const maxValue = Math.max(...regions.map(item => Math.abs(item.value)), 1);
   const from = (/** @type {string} */ region) => bySize(regionSources[region].src).map(([symbol]) => symbol).join('、');
   return `<div class="chart-card" style="margin-bottom:16px">
     <h3><button type="button" class="info-link" id="regionInfo">持股曝險</button> <span class="stat-sub" style="font-weight:400;margin:0">（已合併 ETF 內含成分，佔股票部位 %）</span></h3>
     <div class="region-rows">
       ${regions.map(({ region, value, src, small }) => `<div class="rrow tip-row" tabindex="0">
         <span class="rlabel"><span class="cat-dot" style="background:${regionColor(region)}"></span>${esc(region)}</span>
-        <div class="rbar"><div style="width:${(value / maxValue * 100).toFixed(1)}%;background:${regionColor(region)}"></div></div>
-        <span class="rval">${fmtPct(equityValue > 0 ? value / equityValue * 100 : 0)} <span class="muted">${formatMoney(value)}</span></span>
+        <div class="rbar"><div style="width:${(Math.abs(value) / maxValue * 100).toFixed(1)}%;background:${value < 0 ? CHART.red : regionColor(region)}"></div></div>
+        <span class="rval ${value < 0 ? 'neg' : ''}">${fmtPct(equityValue > 0 ? value / equityValue * 100 : 0)} <span class="muted">${formatMoney(value)}</span></span>
         ${barTip([[`不到 ${REGION_MIN_PCT}% 的國家`, small.map(([name, amount]) => [name, amount, from(name)])], [region === MULTI_COUNTRY ? '沒拆出國家的部分' : `${region}來自`, src]], formatters)}
       </div>`).join('')}
     </div>

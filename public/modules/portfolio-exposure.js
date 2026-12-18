@@ -99,7 +99,7 @@ export function splitText(regions) {
  * @param {ExposureRow[]} rows @returns {{ symbol: string, note: string, split: string, asOf: string }[]}
  */
 export function heldEtfSplits(rows) {
-  const symbols = new Set(rows.filter(row => row.valueTwd > 0 && !knownCompany(row)).map(row => normalizePortfolioSymbol(row.symbol)));
+  const symbols = new Set(rows.filter(row => row.valueTwd && !knownCompany(row)).map(row => normalizePortfolioSymbol(row.symbol)));
   return [...symbols].filter(symbol => Object.hasOwn(COMPOSITION, symbol) && COMPOSITION[symbol].type === 'equity').sort()
     .map(symbol => ({ symbol, note: SAME_CODE_NOTE[symbol] || '', split: splitText(COMPOSITION[symbol].regions), asOf: COMPOSITION_AS_OF[symbol] || '' }));
 }
@@ -179,7 +179,7 @@ export const bySize = (src) => (Array.isArray(src) ? [...src] : Object.entries(s
 /** 佔股票部位未滿這個百分比的國家，不單獨列一行。 */
 export const REGION_MIN_PCT = 5;
 /** 這一國要不要單獨列：中國有自己的上限，再小也列。 @param {string} region @param {number} value @param {number} equityValue */
-export const showsRegionAlone = (region, value, equityValue) => region === '中國' || !(equityValue > 0) || value / equityValue * 100 >= REGION_MIN_PCT;
+export const showsRegionAlone = (region, value, equityValue) => region === '中國' || !(equityValue > 0) || Math.abs(value) / equityValue * 100 >= REGION_MIN_PCT;
 
 /**
  * 持股曝險卡與列印報表的列：要單獨列的國家由大到小，其餘國家跟拆不出國家的併成最後一列「其他」。
@@ -188,7 +188,7 @@ export const showsRegionAlone = (region, value, equityValue) => region === '中�
  * @returns {{ region: string, value: number, src: [string, number][], small: [string, number][] }[]}
  */
 export function regionDisplayRows(sources, equityValue) {
-  const entries = Object.entries(sources).filter(([, item]) => item.v > 0);
+  const entries = Object.entries(sources).filter(([, item]) => item.v);   // 放空的持股會讓某一國是負的，也要列：各列加起來才等於股票部位
   const alone = entries.filter(([region, item]) => region !== MULTI_COUNTRY && showsRegionAlone(region, item.v, equityValue));
   const small = bySize(entries.filter(([region, item]) => region !== MULTI_COUNTRY && !showsRegionAlone(region, item.v, equityValue))
     .map(([region, item]) => /** @type {[string, number]} */ ([region, item.v])));
@@ -196,7 +196,8 @@ export function regionDisplayRows(sources, equityValue) {
   const rows = alone.map(([region, item]) => ({ region, value: item.v, src: bySize(item.src), small: /** @type {[string, number][]} */ ([]) }))
     .sort((a, b) => b.value - a.value);
   const restValue = (rest?.v || 0) + small.reduce((sum, [, value]) => sum + value, 0);
-  if (restValue > 0) rows.push({ region: MULTI_COUNTRY, value: restValue, src: bySize(rest?.src || {}), small });
+  const restSrc = bySize(rest?.src || {});
+  if (small.length || restSrc.length) rows.push({ region: MULTI_COUNTRY, value: restValue, src: restSrc, small });
   return rows;
 }
 
