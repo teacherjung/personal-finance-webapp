@@ -84,6 +84,18 @@ test('總覽：還有高優先提醒沒處理時，沒有新變化也不寫「�
   assert.match(text('#insightBlock .dins-ongoing'), /合成保單/);
 });
 
+test('總覽：持續中的是 warn 級提醒時，同樣不寫一切正常、要攤開', async () => {
+  await boot();
+  const r = SUMMARY.reminders[0];
+  r.level = 'warn';
+  try {
+    await go('#dashboard');
+    assert.doesNotMatch(text('#insightBlock'), /一切正常/);
+    assert.match(text('#insightBlock'), /沒有新變化，還有 1 件要處理/);
+    assert.ok(el('#insightBlock .dins-ongoing')?.open);
+  } finally { r.level = 'danger'; }
+});
+
 test('總覽：持續中的只有一般提示時，照舊寫一切正常、收合', async () => {
   await boot();
   const r = SUMMARY.reminders[0];
@@ -173,6 +185,7 @@ test('設定頁：匯率儲存還在路上時整頁重畫，新按鈕也鎖住�
     await el('#refreshFx').onclick(); await settle();   // 停用的鈕點不到；直接叫處理函式驗模組裡的鎖
     assert.equal(calls.filter(c => c.path.startsWith('/api/quotes')).length, 0, '鎖住時點了也不抓');
     release(); await settle();
+    assert.equal(el('#refreshFx').textContent.trim(), '立即更新', '鎖住時被叫到不可留下「更新中…」');
     assert.equal(el('#refreshFx').disabled, false, '跑完要解開新畫面上的按鈕');
     assert.equal(el('#saveFxCash').disabled, false);
     holdQuotes = new Promise(r => { release = r; });
@@ -183,6 +196,25 @@ test('設定頁：匯率儲存還在路上時整頁重畫，新按鈕也鎖住�
     assert.equal(settingsStore.usdTwd, 29.876);
     assert.equal(text('#usdTwdNow').trim(), '現在用 29.876', '畫面要跟存檔一致');
   } finally { holdSettingsPut = null; holdQuotes = null; release(); settingsStore = SETTINGS0(); }
+});
+
+test('設定頁：手填 0 或負數不送出，直接說要填大於 0 的數字', async () => {
+  await boot();
+  settingsStore = { fxTwd: {} };
+  try {
+    await go('#settings');
+    for (const bad of ['0', '-30']) {
+      el('#usdTwd').value = bad;
+      calls.length = 0;
+      el('#toast-root').replaceChildren();
+      el('#saveFxCash').click();
+      await settle();
+      assert.equal(calls.filter(c => c.method === 'PUT').length, 0, `${bad} 不可送出`);
+      assert.match(text('#toast-root'), /大於 0/);
+      assert.equal(text('#usdTwdNow').trim(), '還沒抓到，暫用預設 31');
+      assert.equal(el('#saveFxCash').disabled, false);
+    }
+  } finally { settingsStore = SETTINGS0(); }
 });
 
 test('設定頁：從沒抓到過匯率才給手填欄；空白儲存不送 null', async () => {
@@ -219,6 +251,9 @@ test('訂閱頁：沒有「記一筆」；以前用它記的列出來、不動�
     { id: 't4', date: '2026-07-06', type: 'expense', amount: 390, account: '丙帳戶', note: '合成影音（訂閱月費）', bankRef: 'b1' },
     { id: 't5', date: '2026-07-07', type: 'expense', amount: 50, account: '甲卡', note: '午餐' },
     { id: 't6', date: '2026-07-08', type: 'income', amount: 390, account: '甲卡', note: '退款（訂閱月費）' },
+    // 信用卡帳本的列在「銀行收支」看不到，叫人去那裡刪會找不到
+    { id: 't7', date: '2026-07-09', type: 'expense', amount: 390, account: '甲卡', note: '合成影音（訂閱月費）', ledger: 'card' },
+    { id: 't8', date: '2026-07-10', type: 'expense', amount: 390, account: '甲卡', note: '合成影音（訂閱月費）', source: 'stmt' },
   ];
   try {
     calls.length = 0;
@@ -239,6 +274,19 @@ test('訂閱頁：沒有舊紀錄時那一塊是空的', async () => {
   await boot();
   await go('#subscriptions');
   assert.equal(el('#legacyRecordSection')?.innerHTML.trim(), '');
+});
+
+test('訂閱頁：舊紀錄清單在歷史區之後；空狀態卡緊接歷史區（subscriptions.css 的相鄰間距靠這個）', async () => {
+  await boot();
+  const subs = API['/api/subscriptions'];
+  try {
+    await go('#subscriptions');
+    assert.ok(el('#historySection').compareDocumentPosition(el('#legacyRecordSection')) & 4, '有訂閱時：舊紀錄在歷史區之後');
+    API['/api/subscriptions'] = [];
+    await go('#subscriptions');
+    assert.ok(el('.subscriptions-empty-state + #historySection'), '空狀態時：空狀態卡緊接歷史區');
+    assert.ok(el('#historySection').compareDocumentPosition(el('#legacyRecordSection')) & 4, '空狀態時：舊紀錄在歷史區之後');
+  } finally { API['/api/subscriptions'] = subs; }
 });
 
 // 十二格＝兩種匯率操作 × 三種整頁重畫 × 兩種先後（Fable 裁示 #790 ⚖️ 7839934259 的那張表）。

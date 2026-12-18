@@ -13,7 +13,7 @@ import { aiKeyPatch, aiCapDisplay, AI_KEY_INFO, AI_KEY_CARD_TITLE, AI_KEY_CARD_N
 import { thBuilder, bindSortClicks } from './tx-sort.js';   // 表頭三角形與點擊綁定＝與收支頁／訂閱頁同一套
 import { runExport, exportNotice, defaultWithTimeout, MODE_TIMEOUT_MS } from './backup-export.js';   // 匯出備份「按下去會說話」（先驗再存，見 exportBtn 的 onclick）
 import { subcategoryOptionsHtml } from './form-options.js';   // 子類下拉「保留清單外的現值」的單一實作（#409）
-import { resolveFxTable } from './fx-rates.js';
+import { resolveFxTable, positiveRate } from './fx-rates.js';
 import { portfolioQuoteSymbols, portfolioQuoteWritePlan } from './portfolio-quotes.js';   // 「立即更新」只抓匯率，跟投資頁「更新報價」用同一套代號與寫回精度
 
 /** 店家表的排序狀態（模組級：切走再回來仍記得剛才排哪一欄）。 @type {{key:string, dir:string}} */
@@ -93,8 +93,8 @@ function showSavedUsd(saved) {
  */
 async function refreshFxNow(btn) {
   const nav = currentNavSeq();   // 提示只問使用者還在不在這一頁：同頁重繪照樣跳，真的離頁才不跳
-  btn.textContent = '更新中…';
   return fxCardBusy(async () => { try {
+    btn.textContent = '更新中…';   // 在鎖裡才改：鎖住時直接回來，改了就沒人改回去
     const quotes = await api('/quotes?symbols=' + encodeURIComponent(portfolioQuoteSymbols([], []).join(',')));
     const plan = portfolioQuoteWritePlan([], [], {}, quotes);   // 舊設定給空的＝fxTwd 只含這次抓到的
     const body = /** @type {any} */ ({});
@@ -433,15 +433,18 @@ export async function renderSettings(canCommit = () => true) {
   byId('saveAlloc').onclick = () => saveSettings({ allocationDriftPct: Number(val('allocationDriftPct')) }, '已儲存');
   byId('refreshFx').onclick = () => refreshFxNow(/** @type {HTMLButtonElement} */ (byId('refreshFx')));
   setFxButtonsDisabled(fxOpInFlight);   // 匯率操作還在路上時整頁重畫：新按鈕也要鎖住
-  byId('saveFxCash').onclick = () => fxCardBusy(async () => {
-    fxSavedNow(await saveSettings({
-      // 匯率只有存檔裡還沒有時才有手填欄，而且空白不送：送 null 會把上次抓到的清掉、立刻改用預設 31 算淨資產（全盤評估實跑）
-      ...(byId('usdTwd') && val('usdTwd') !== '' ? { usdTwd: Number(val('usdTwd')) } : {}),
+  byId('saveFxCash').onclick = () => {
+    // 匯率只有存檔裡還沒有時才有手填欄，而且空白不送：送 null 會把上次抓到的清掉、立刻改用預設 31 算淨資產（全盤評估實跑）。
+    // 0、負數後端會靜靜丟掉卻照樣回成功，所以先擋下來說清楚（#790 掃描第 1 條）。
+    const typed = byId('usdTwd') ? val('usdTwd') : '';
+    if (typed !== '' && positiveRate(typed) == null) return toast('美元匯率請填大於 0 的數字，或留空', true);
+    return fxCardBusy(async () => fxSavedNow(await saveSettings({
+      ...(typed !== '' ? { usdTwd: Number(typed) } : {}),
       ibIdleCashAlert: Number(val('ibIdleCashAlert')),
       fxHigh: Number(val('fxHigh')),
       fxLow: Number(val('fxLow'))
-    }, '已儲存'));
-  });
+    }, '已儲存')));
+  };
   byId('saveIb').onclick = () => {
     // flexToken 留空＝不變更（後端 ib 是巢狀合併，不送就保留舊 token，自主體檢 Q3）
     const ib = /** @type {any} */ ({ flexQueryId: val('flexQueryId') });

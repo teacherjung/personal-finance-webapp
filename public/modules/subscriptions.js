@@ -6,6 +6,7 @@ import { api, view, byId, esc, money, daysUntil, monthKey, openForm, openInfo, t
 import { CHART, AXIS, GRID } from './theme.js';
 import { icon } from './icons.js';
 import { renderHistorySection } from './history.js';
+import { isCardTx } from './categories.js';   // 舊記帳清單只列銀行收支看得到的那幾筆
 import {
   RECORD_START, CYCLE_LABELS, isLifetimeSub, feeMonthVal, feeYearVal,
   addMonths, costForMonth, activeInMonth, amortizedForMonth, costDetailRows,
@@ -157,8 +158,8 @@ function subscriptionsEmptyHtml(notice) {
         <button class="btn" id="emptyAddSub">${icon('plus', 16)}新增第一筆訂閱</button>
       </div>
     </section>
-    <div id="legacyRecordSection"></div>
     <div id="historySection"></div>
+    <div id="legacyRecordSection"></div>
   </div>`;
 }
 
@@ -838,8 +839,8 @@ async function renderSubscriptionsPage({ showLoading = true, formReload = null }
     <div class="chart-card card-total-card"><h3>本月各信用卡訂閱總額</h3><div id="cardTotalsTable"></div></div>
     </section>
 
-    <div id="legacyRecordSection"></div>
     <div id="historySection"></div>
+    <div id="legacyRecordSection"></div>
     </div>
   `;
 
@@ -1191,7 +1192,7 @@ const LEGACY_RECORD_NOTE = /（訂閱(?:月費|季費|半年費|年費|終身)�
 /** @param {any[]} txs */
 function legacyRecordRows(txs) {
   return (Array.isArray(txs) ? txs : [])
-    .filter(t => t && t.type === 'expense' && !t.stmtRef && !t.bankRef && LEGACY_RECORD_NOTE.test(String(t.note || '')))
+    .filter(t => t && t.type === 'expense' && !isCardTx(t) && !t.stmtRef && !t.bankRef && LEGACY_RECORD_NOTE.test(String(t.note || '')))
     .sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')));
 }
 

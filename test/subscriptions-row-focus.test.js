@@ -426,6 +426,7 @@ test('刪除順序：刪到全空時，頁底「記一筆」舊紀錄清單不�
   const count=subscriptionReads().length;wait.resolve();await settle();deleted(a);
   assert.ok(el('#emptyAddSub'),'要走到全空');assert.equal(subscriptionReads().length,count,'要是局部同步、不是整頁重讀');
   assert.equal(legacy(),1,'舊紀錄清單要還在');
+  assert.ok(el('.subscriptions-empty-state + #historySection'),'空狀態卡要緊接歷史區');assert.ok(el('#historySection').compareDocumentPosition(el('#legacyRecordSection'))&4,'舊紀錄清單在歷史區之後');
   assert.equal(calls.filter(c=>c.path.startsWith('/api/transactions')&&c.method!=='GET').length,0);
 });
 test('刪除順序：已確認後的新GET可呈現同ID，沒有永久遮罩',async()=>{
