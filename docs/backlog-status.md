@@ -252,6 +252,22 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-133｜statement-pipeline 的架構題自己遞迴列檔**。位置：test/statement-pipeline.test.js「架構題｜會把交易明細拿掉的地方寫死」用 `readdirSync` 遞迴列 lib 的 .js；docs/contracts/cloud-security.md「修法兩層」那一段要求架構掃描題的檔案清單一律用 `git ls-files --cached --others --exclude-standard`（經 `lib/git-env.js` 的 `gitEnv()`）。後果是推論、沒有重現：lib 內若有被 Git 忽略的副本，可能假紅。完成條件：改用契約那種列法，題目範圍不變。值得做：擴大掃描根、增加忽略目錄，或本機真的假紅時。來源：[#781 Codex r7](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7809112744)（P3、非阻擋）。
 
+## 12/18 #786 掃描新增（5）
+
+- **FIN-134｜更新報價時，「要不要存匯率」和「哪個幣別沒抓到」是兩個判準**。位置：public/modules/portfolio-quotes.js 的 `saveFx` 與 `fxFailed`。英鎊或日圓的報價物件在、但四捨五入後無效時，畫面說匯率沒抓到，卻仍送出一次匯率儲存；送出去的是畫面上原本的值。完成條件：`saveFx` 跟 `fxFailed` 用同一個判準，補「報價物件在、數值無效」的考題。值得做：下次改報價寫入時。來源：[#786 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/786#issuecomment-7818295870) 第 1 條。
+
+- **FIN-135｜編輯卡費存檔後的「以後會自動歸到」，在後端不學或不套用的另外三種情況仍會出現**。位置：public/modules/transactions.js 的存檔提示、lib/services/learning.js 的 `learnFromStmtEdit` 與 `applyLearned`。三種：消費說明改成含「國外交易服務費」；帳單原文是服務費、被自訂店名規則改了名；店名落在保留字。完成條件：後端回報這次有沒有學，前端照回報講；不在前端再抄一份判斷式。值得做：下次動這條提示或學習規則時。來源：[#786 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/786#issuecomment-7818295870) 第 2 條。
+
+- **FIN-136｜選卡窗的機構名與末四碼跳脫了兩次**。位置：public/modules/transactions-import.js 的 `openCardChoice`（public/app.js 的 `openForm` 已經會跳脫欄位標籤）。名稱含 `&`、引號或角括號時，畫面印出跳脫碼；沒有少跳脫。完成條件：標籤交給外殼跳脫一次，補含特殊字元的考題。值得做：下次動選卡窗時。來源：[#786 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/786#issuecomment-7818295870) 第 3 條。
+
+- **FIN-137｜槓桿在 1 與 1.1 之間不產生融資提醒**。位置：lib/derive.js 的 `ib-leverage`（`lev >= 1.1`）；總覽的融資槓桿格靠這則提醒變色（public/modules/dashboard.js、public/modules/dashboard-forest.js 的 `leverageNote`）。把槓桿上限設在 1.1 以下、或維持率設得很高時，投資組合頁會標紅，總覽不會示警；預設上限 1.3 遇不到。完成條件：先裁提醒門檻要不要跟著上限與斷頭距離走（判準），再改並補考題。值得做：調整融資提醒條件或上限設定範圍時。來源：[#786 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/786#issuecomment-7818295870) 第 4 條。
+
+- **FIN-138｜認不得的 Excel 卡片帳單也會走到「改請 AI 讀」**。位置：lib/services/statement-import.js 的 `previewAuto` 與 `aiCardRoute`、public/modules/transactions-import.js 的上傳流程。最後以 PDF 讀取或鑰匙的錯誤收場，蓋掉原本的「認不得這份帳單」；不會寫進帳本，也到不了模型。完成條件：先看檔案種類再決定要不要問 AI，Excel 保留原本的訊息，補考題。值得做：下次動卡片匯入時。來源：[#786 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/786#issuecomment-7818295870) 第 5 條。
+
+## 12/18 轉正式不重考時新增（1）
+
+- **FIN-139｜雲端兩個 job 沒有設時間上限**。位置：.github/workflows/ci.yml 的 `deploy-runtime` 與 `dev-machine`（套件範本 templates/ci-github.yml 有 `timeout-minutes`）。某一場卡住時要等到平台預設的上限才結束；合併指令等不到會直接不放行，不會誤放。完成條件：兩個 job 各加 `timeout-minutes`，值要高過量到的最長一場並留餘裕，補一題釘住。值得做：真的遇到卡住不結束的場次時。來源：12/17 全盤評估的建議；登記它的那一支只做轉正式不重考，沒有一起做。
+
 ## 12/17 Grok 退役新增（2）
 
 - **FIN-127｜理財的 Grok 腳本與考題座位已退，只剩當 Gemini 那一族的相依**。位置：scripts 底下 grok 開頭的各檔與 audit-grok-scan.js、test 底下 grok 開頭的各題與它們的夾具，以及引用它們的 gemini 各檔、test/ignore-positions.test.js（引用 grok-bump.js）；另有設定的風險表與忽略清單、驗收表考題、package.json 的 `grok:bump`。要清就把共用函式搬到中性名稱、刪 Grok 專用部分，或連 Gemini 那一族整族一起退；這一支（[#783](https://github.com/teacherjung/personal-finance-webapp/pull/783)）照 [Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)不刪、不搬、不改名、不擴充，停損線試行期間也不主動修補。值得做的時候：本人決定 Gemini 那一族也退役（整族一次刪，不必搬函式）；為了別的理由本來就要改這些檔；它們的考題在不同場正式執行裡第二次擋住推送或合併（那時先把「Gemini 那一族留不留」列給本人，不為它另開重構）；停損線 2027-02-11 到期檢討時還沒動，就把 Gemini 那一族留不留列給本人。 來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)。

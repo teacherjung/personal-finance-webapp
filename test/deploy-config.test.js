@@ -156,13 +156,23 @@ test('CI 對草稿也要跑：ci.yml 生效行不准出現 draft（2026-08-29 �
       + '只是註解宣稱。2026-08-15〜08-29 的草稿跳過正是一條 job 級 if；等價寫法'
       + '（event_name/action 判斷）不含 draft 字也一樣跳過草稿場次。真有正當理由加條件，'
       + '請連本題、ci.yml 註解、RULES E3 與 docs/project-collaboration.md 附則「自動守門的現況」一起改。');
-  // 「草稿也跑」的前提是 pull_request 事件本身有訂閱（opened/synchronize 對草稿也會發）；
-  // ready_for_review 留著＝補考保險。types 列表變動＝這個前提可能被抽走，要人來看。
+  // 「草稿也跑」的前提是 pull_request 事件本身有訂閱（opened/synchronize 對草稿也會發）。
+  // types 列表變動＝這個前提可能被抽走，要人來看；少了 reopened，關掉重開就不會補考。
   // ⚠️ 只對**生效行**斷言（預審抓到）：掃全文的話，types 行被改掉、而某條註解引用舊字面
   //    （本 repo 註解慣常逐字引用退役設定，ci.yml 檔頭就有一例）＝斷言靜靜通過。
-  assert.match(active.join('\n'), /types: \[opened, synchronize, reopened, ready_for_review\]/,
-    'pull_request 的 types 變了——草稿期照跑靠 opened/synchronize 事件，'
-      + 'ready_for_review 是「萬一沒跑成，轉正式補考一次」的保險；動這行要連同上一題的前提一起想');
+  assert.deepEqual(active.filter((l) => /^\s*types\s*:/.test(l)).map((l) => l.trim()), ['types: [opened, synchronize, reopened]'],
+    'pull_request 的 types 變了——草稿期照跑靠 opened／synchronize，關掉重開的補考靠 reopened；'
+      + 'types 只能有這一行、照這個寫法（換成多行清單這題認不得，會紅）');
+});
+
+test('轉正式不重考：ci.yml 生效行不訂 ready_for_review', () => {
+  // 只掃生效行：這個字在 ci.yml 的註解裡本來就有（在講為什麼不訂）。
+  // 本題不守「不訂之後由誰接手」：主幹前進由 tools/gates/check-cross-merge.js 試合，
+  // 必過檢查真的跑過由 tools/gates/check-checks-really-ran.js 守，兩道的考題都在 tests/。
+  const active = uncommented(read('.github/workflows/ci.yml')).split('\n');
+  assert.deepEqual(active.filter((l) => /ready_for_review/.test(l)), [],
+    'ci.yml 又訂了 ready_for_review——轉正式那一刻版本沒變，訂了它每一支合併前都要多等一場整卷。'
+      + '真要訂回來，連 ci.yml 的 types 上方那段與 docs/github-branch-protection-setup.md 一起改');
 });
 
 // ---- 搬家第 4 步（2026-09-17）：三關改由協作套件的執行器跑；原本沒有任何題釘「換掉之後 audit 與探照燈還在」 ----
