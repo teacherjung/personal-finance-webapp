@@ -33,6 +33,10 @@ const SETTINGS0 = () => ({ usdTwd: 32.5, fxTwd: { GBP: 40.1, JPY: 0.21 } });
 let holdSettingsPut = null;
 /** 設了就讓報價請求等它放行才回應（讓整頁重畫比寫回先發生）。 @type {Promise<void>|null} */
 let holdQuotes = null;
+/** 設了就讓 PUT /api/settings 在寫入之前等它放行（手填那條路排得出「匯率後到」）。 @type {Promise<void>|null} */
+let holdPutBefore = null;
+/** 設了就讓下一次 GET /api/settings 先取存檔值、再等它放行才回應（只扣一次）。 @type {Promise<void>|null} */
+let holdGetOnce = null;
 /** @type {{method:string, path:string, body:any}[]} */
 const calls = [];
 
@@ -54,9 +58,11 @@ async function boot() {
     let body = method === 'GET' && Object.hasOwn(API, path) ? API[path] : {};
     if (path === '/api/settings') {
       const patch = init?.body ? JSON.parse(String(init.body)) : {};
+      if (method === 'PUT' && holdPutBefore) await holdPutBefore;
       if (method === 'PUT') settingsStore = { ...settingsStore, ...patch, fxTwd: { ...settingsStore.fxTwd, ...(patch.fxTwd || {}) } };
       body = structuredClone(settingsStore);
       if (method === 'PUT' && holdSettingsPut) await holdSettingsPut;
+      if (method === 'GET' && holdGetOnce) { const h = holdGetOnce; holdGetOnce = null; await h; }
     }
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   } });
@@ -233,4 +239,94 @@ test('訂閱頁：沒有舊紀錄時那一塊是空的', async () => {
   await boot();
   await go('#subscriptions');
   assert.equal(el('#legacyRecordSection')?.innerHTML.trim(), '');
+});
+
+// 十二格＝兩種匯率操作 × 三種整頁重畫 × 兩種先後（Fable 裁示 #790 ⚖️ 7839934259 的那張表）。
+// 每格用自己專屬的匯率數字：模組裡記下的那一份跨格還在，數字相同會假綠。
+const deferred = () => { let release = () => {}; const promise = new Promise(r => { release = () => r(undefined); }); return { promise, release }; };
+/** 發出整頁重畫；hold 有給時，重畫那次設定讀取先取存檔值、再扣住回應。不等重畫完成。 @param {string} way @param {Promise<void>|null} hold */
+async function startRerender(way, hold) {
+  if (way === 'away-back') {
+    location.hash = '#dashboard'; await app.router(); await settle();
+    holdGetOnce = hold;
+    location.hash = '#settings';   // 交給 hashchange 那一次 router，只發一次設定讀取
+  } else {
+    holdGetOnce = hold;
+    if (way === 'direct') { const { renderSettings } = await import('../public/modules/settings.js'); renderSettings(); }
+    else app.router();
+  }
+  await settle();
+}
+const WAY_NAME = /** @type {Record<string,string>} */ ({ direct: '直接重畫', router: 'router 同頁重繪', 'away-back': '離頁再回來' });
+let cellNo = 0;
+for (const op of ['refresh', 'save']) for (const way of ['direct', 'router', 'away-back']) for (const order of ['render-first', 'fx-first']) {
+  test(`設定頁匯率十二格｜${op === 'refresh' ? '立即更新' : '手填後儲存'}×${WAY_NAME[way]}×${order === 'render-first' ? '重畫先回來' : '匯率先回來'}`, async () => {
+    await boot();
+    const n = ++cellNo;
+    const v0 = Math.round((30 + n / 10) * 1000) / 1000, v1 = Math.round((33 + n / 100) * 1000) / 1000;
+    const before = op === 'refresh' ? `現在用 ${v0}` : '還沒抓到，暫用預設 31';
+    const quotes0 = API['/api/quotes'];
+    const fx = deferred(), get = deferred();
+    settingsStore = op === 'refresh' ? { usdTwd: v0, fxTwd: { GBP: 40.1, JPY: 0.21 } } : { fxTwd: {} };
+    API['/api/quotes'] = { 'TWD=X': { price: v1, currency: 'TWD' }, 'GBPTWD=X': { price: 41.2, currency: 'TWD' }, 'JPYTWD=X': { price: 0.205, currency: 'TWD' } };
+    try {
+      await go('#settings');
+      assert.equal(text('#usdTwdNow').trim(), before, '起始畫面');
+      const firstBtn = el('#refreshFx');
+      if (op === 'refresh') { holdQuotes = fx.promise; el('#refreshFx').click(); }
+      else { el('#usdTwd').value = String(v1); holdPutBefore = fx.promise; el('#saveFxCash').click(); }
+      await settle();
+      await startRerender(way, order === 'fx-first' ? get.promise : null);
+      if (order === 'render-first') assert.equal(text('#usdTwdNow').trim(), before, '前提：重畫先回來，畫的是舊值');
+      el('#toast-root').replaceChildren();
+      fx.release(); await settle();
+      assert.equal(settingsStore.usdTwd, v1, '前提：存檔已是新值');
+      if (order === 'fx-first') { get.release(); await settle(); }
+      assert.notEqual(el('#refreshFx'), firstBtn, '前提：真的整頁重畫過');
+      assert.equal(text('#usdTwdNow').trim(), `現在用 ${v1}`, '最後那行字要等於存檔');
+      assert.equal(el('#usdTwd'), null, '存檔有匯率，手填欄不在');
+      assert.equal(el('#refreshFx').disabled, false, '立即更新要解開');
+      assert.equal(el('#saveFxCash').disabled, false, '儲存要解開');
+      if (op === 'refresh' && way !== 'away-back') assert.match(text('#toast-root'), /匯率已更新/, '還在這一頁就要跳提示');
+    } finally {
+      holdQuotes = null; holdPutBefore = null; holdGetOnce = null; fx.release(); get.release();
+      API['/api/quotes'] = quotes0; settingsStore = SETTINGS0();
+    }
+  });
+}
+
+for (const way of ['direct', 'away-back']) test(`設定頁匯率｜對照：存好之後存檔又被別處改了，之後才發出的${WAY_NAME[way]}要顯示新讀到的`, async () => {
+  await boot();
+  const quotes0 = API['/api/quotes'];
+  const v1 = way === 'direct' ? 34.567 : 34.678, v2 = way === 'direct' ? 35.789 : 35.891;
+  settingsStore = { usdTwd: 31.9, fxTwd: {} };
+  API['/api/quotes'] = { 'TWD=X': { price: v1, currency: 'TWD' }, 'GBPTWD=X': null, 'JPYTWD=X': null };
+  try {
+    await go('#settings');
+    el('#refreshFx').click(); await settle();
+    assert.equal(text('#usdTwdNow').trim(), `現在用 ${v1}`, '前提：立即更新存好了');
+    settingsStore.usdTwd = v2;
+    await startRerender(way, null); await settle();
+    assert.equal(text('#usdTwdNow').trim(), `現在用 ${v2}`, '之後發出的讀取讀到較新的，要照它畫');
+  } finally { API['/api/quotes'] = quotes0; settingsStore = SETTINGS0(); }
+});
+
+test('設定頁匯率｜離頁不回來時立即更新的回應才到：別頁不動、不跳提示', async () => {
+  await boot();
+  const quotes0 = API['/api/quotes'];
+  const fx = deferred();
+  settingsStore = { usdTwd: 31.7, fxTwd: {} };
+  API['/api/quotes'] = { 'TWD=X': { price: 36.912, currency: 'TWD' }, 'GBPTWD=X': null, 'JPYTWD=X': null };
+  try {
+    await go('#settings');
+    holdQuotes = fx.promise;
+    el('#refreshFx').click(); await settle();
+    await go('#dashboard');
+    const html = el('#view').innerHTML;
+    el('#toast-root').replaceChildren();
+    fx.release(); await settle();
+    assert.equal(settingsStore.usdTwd, 36.912, '前提：存檔已寫入');
+    assert.equal(el('#view').innerHTML, html, '別頁不動');
+    assert.doesNotMatch(text('#toast-root'), /匯率/, '離頁後不跳提示');
+  } finally { holdQuotes = null; fx.release(); API['/api/quotes'] = quotes0; settingsStore = SETTINGS0(); }
 });

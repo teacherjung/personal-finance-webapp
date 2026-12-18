@@ -63,6 +63,22 @@ function usdTwdNowText(s) {
   const fx = resolveFxTable(s);
   return hasStoredUsd(s) ? `現在用 ${esc(fx.rates.USD)}` : `還沒抓到，暫用預設 ${esc(fx.rates.USD)}`;
 }
+/**
+ * 這一頁自己的匯率操作（儲存、立即更新）存好時記下的那一份：存檔回應＋當時的讀取序號 settingsRead。
+ * 整頁重畫的讀取序號不大於它＝那次讀取在存檔回應回來之前就發出，讀到的匯率可能較舊，那一格改用這一份；
+ * 序號比較大的重畫照自己讀到的畫。不讓在途的重畫作廢：同一次重畫還帶著別的新資料（例如清除密碼後的組數）。
+ * 判準與只保證的十二種先後見 Fable 裁示（#790 ⚖️ 7839934259）。
+ * 劃界：這一頁以外的寫入（別的分頁或裝置、開機自動更新、投資組合頁更新報價），以及存檔寫入了但回應
+ * 沒回來的那一次，這行字不保證當場對，要重新打開設定頁（FIN-144）；同一張卡另外三格與其他卡的同類情形見 FIN-143。
+ * @type {{ read: number, saved: any } | null}
+ */
+let fxSaved = null;
+/** 拿到存檔回應就記下並換字；不看重繪序號（畫面不是設定頁時那一行找不到，本來就不會動）。 @param {any} saved */
+function fxSavedNow(saved) {
+  if (!saved || typeof saved !== 'object') return;
+  fxSaved = { read: settingsRead, saved };
+  showSavedUsd(saved);
+}
 /** 存檔成功後照後端回的設定換掉那一行字；存進匯率後手填欄就收起來。 @param {any} saved */
 function showSavedUsd(saved) {
   if (!saved || typeof saved !== 'object' || !byId('usdTwdNow')) return;
@@ -73,9 +89,10 @@ function showSavedUsd(saved) {
  * 只抓三種匯率，寫回後就地換掉那一行字；不重畫整頁，免得洗掉其他格子正在打的字。
  * 只送這次真的抓到的幣別：後端 fxTwd 是逐幣別合併，沒送的就留著存檔裡最新的值。
  * 把沒抓到的舊值一起送回去，會蓋掉別的分頁在這中間存的新值（Codex #790 r1#2）。
- * @param {HTMLButtonElement} btn @param {number} seq
+ * @param {HTMLButtonElement} btn
  */
-async function refreshFxNow(btn, seq) {
+async function refreshFxNow(btn) {
+  const nav = currentNavSeq();   // 提示只問使用者還在不在這一頁：同頁重繪照樣跳，真的離頁才不跳
   btn.textContent = '更新中…';
   return fxCardBusy(async () => { try {
     const quotes = await api('/quotes?symbols=' + encodeURIComponent(portfolioQuoteSymbols([], []).join(',')));
@@ -84,10 +101,11 @@ async function refreshFxNow(btn, seq) {
     if (plan.fxBody.usdTwd) body.usdTwd = plan.fxBody.usdTwd;
     if (Object.keys(plan.fxBody.fxTwd).length) body.fxTwd = plan.fxBody.fxTwd;
     const saved = Object.keys(body).length ? await api('/settings', { method: 'PUT', body }) : null;
-    if (seq !== currentRouteSeq()) return;
-    showSavedUsd(saved);   // 同頁重畫過也照寫：一次只有一個匯率操作在路上，它的回應就是這頁最新存下的
+    fxSavedNow(saved);
+    if (nav !== currentNavSeq()) return;
     toast(!plan.fxFailed.length ? '匯率已更新' : plan.fxFailed.length === 3 ? '這次抓不到匯率，沿用原本的' : `部分匯率沒有抓到（${plan.fxFailed.join('、')}），沿用原本的`, plan.fxFailed.length === 3);
   } catch (err) {
+    if (nav !== currentNavSeq()) return;
     toast('更新失敗：' + (/** @type {any} */ (err).message || ''), true);
   } finally {
     btn.textContent = '立即更新';
@@ -98,7 +116,7 @@ async function refreshFxNow(btn, seq) {
  * 會把字改回舊值（Codex #790 r2#1）。所以一次只准一個在路上。
  * 鎖放在模組裡、不放在按鈕上：設定頁別的操作會整頁重畫、換一組新按鈕，只鎖舊按鈕就漏了（r3#1）；
  * 重畫完由 renderSettings 照這個旗標把新按鈕也停用，跑完再解開當下畫面上的那兩顆。
- * 劃界：別的分頁或裝置改的匯率，這行字要重新打開設定頁才會看到。
+ * 回應晚於整頁重畫回來的先後由 fxSaved 處理。
  * @template T @param {() => Promise<T>} run @returns {Promise<T|undefined>}
  */
 let fxOpInFlight = false;
@@ -275,7 +293,7 @@ export async function renderSettings(canCommit = () => true) {
     <div class="card" style="margin-bottom:18px">
       <h3 style="margin-bottom:14px">匯率與現金提醒</h3>
       <div class="form-grid">
-        <div><label>美元兌台幣匯率 (USD→TWD)</label>${usdTwdFieldHtml(s)}</div>
+        <div><label>美元兌台幣匯率 (USD→TWD)</label>${usdTwdFieldHtml(fxSaved && read <= fxSaved.read ? fxSaved.saved : s)}</div>
         <div><label>IB 閒置現金提醒門檻（美元 USD）</label><input id="ibIdleCashAlert" type="number" value="${esc(s.ibIdleCashAlert)}" /></div>
         <div><label>換匯區間：美元→台幣（≥ 此值提醒分批換台幣）</label><input id="fxHigh" type="number" step="0.1" value="${esc(s.fxHigh ?? 32)}" /></div>
         <div><label>換匯區間：台幣→美元（≤ 此值提醒分批換美元）</label><input id="fxLow" type="number" step="0.1" value="${esc(s.fxLow ?? 28)}" /></div>
@@ -413,17 +431,16 @@ export async function renderSettings(canCommit = () => true) {
   // 提醒門檻已依分頁拆成三張卡（收支／資產配置／投資組合），各自儲存自己的欄位（PUT /settings 為部分更新）
   byId('saveEfund').onclick = () => saveSettings({ emergencyFundMonths: Number(val('emergencyFundMonths')) }, '已儲存');
   byId('saveAlloc').onclick = () => saveSettings({ allocationDriftPct: Number(val('allocationDriftPct')) }, '已儲存');
-  byId('refreshFx').onclick = () => refreshFxNow(/** @type {HTMLButtonElement} */ (byId('refreshFx')), seq);
+  byId('refreshFx').onclick = () => refreshFxNow(/** @type {HTMLButtonElement} */ (byId('refreshFx')));
   setFxButtonsDisabled(fxOpInFlight);   // 匯率操作還在路上時整頁重畫：新按鈕也要鎖住
   byId('saveFxCash').onclick = () => fxCardBusy(async () => {
-    const saved = await saveSettings({
+    fxSavedNow(await saveSettings({
       // 匯率只有存檔裡還沒有時才有手填欄，而且空白不送：送 null 會把上次抓到的清掉、立刻改用預設 31 算淨資產（全盤評估實跑）
       ...(byId('usdTwd') && val('usdTwd') !== '' ? { usdTwd: Number(val('usdTwd')) } : {}),
       ibIdleCashAlert: Number(val('ibIdleCashAlert')),
       fxHigh: Number(val('fxHigh')),
       fxLow: Number(val('fxLow'))
-    }, '已儲存');
-    if (seq === currentRouteSeq()) showSavedUsd(saved);
+    }, '已儲存'));
   });
   byId('saveIb').onclick = () => {
     // flexToken 留空＝不變更（後端 ib 是巢狀合併，不送就保留舊 token，自主體檢 Q3）
