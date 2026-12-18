@@ -41,13 +41,11 @@ test('⭐ 每一條家族的級別逐條釘住：多一條、少一條、或把�
     ['A', 'db/supabase-schema.sql'],
     ['B', 'package-lock.json'],
     ['C', 'lib/store.js'], ['C', 'server.js'], ['C', 'start.command'], ['C', '.node-version'], ['C', 'render.yaml'], ['C', 'scripts/check-node-version.js'],
-    ['C', 'scripts/gemini-native-runner.js'],
-    ['C', 'scripts/gemini-browser-runner.js'],
     ['D', 'public/app.js'], ['D', 'public-site/index.html'],
     ['P', 'prototype/forest-ui-lab/index.html'],
     ['E', 'test/x.test.js'], ['E', 'test-doubles/x.js'], ['E', 'docs/contracts/README.md'], ['E', 'AGENTS.md'], ['E', '.github/workflows/ci.yml'],
     ['E', 'data/seed.json'],   // 只在空庫首次啟動時種進去，重啟驗不到（Grok #573 掃後）
-    ['E', 'scripts/grok-scan.js'], ['E', 'scripts/grok-sandbox.sb'], ['E', 'scripts/git-hooks/pre-push'], ['E', 'eslint.config.js'], ['E', '.claude/launch.json'],
+    ['E', 'scripts/c6-adversarial.js'], ['E', 'scripts/git-hooks/pre-push'], ['E', 'eslint.config.js'], ['E', '.claude/launch.json'],
     ['E', 'tools/merge.js'], ['E', 'tests/merge.test.js'], ['E', 'templates/pre-push'], ['E', 'rules.json'],
     ['E', 'kit-lock.json'], ['E', 'cases/DIGEST.md'],   // 2026-10-10 整批同步：共用檔清單（套件 README 第 1 步要歸級）與每條規矩「為什麼」的摘要（同步清單第五節第 1 條）
   ];
@@ -63,44 +61,13 @@ test('⭐ 每一條家族的級別逐條釘住：多一條、少一條、或把�
   assert.equal(tierOf('package.json').tier, tierId('B'));
   // E 的腳本必須是明確名單：scripts/ 裡沒點名的新腳本＝沒列到（當 unknownTier）——寬鬆的 check-* 會把未來被啟動流程掛上的新腳本靜靜當成不需驗收（#573 r3）
   assert.equal(tierOf('scripts/check-node-version.js').tier, tierId('C'), 'start.command 每次啟動都跑它，壞了 App 起不來');
-  assert.equal(tierOf('scripts/grok-review.js').tier, tierId('E'), '正式複審入口不在 App 啟動路徑；同族工具依程序與考題驗證');
-  assert.deepEqual(tierOf('scripts/grok-final-reply.js'), { path: 'scripts/grok-final-reply.js', tier: tierId('E'), known: true }, '完整結論接線依程序與考題驗證；不在 App 啟動路徑');
-  for (const name of ['gemini-auth', 'gemini-client', 'gemini-relay', 'gemini-scan']) {
-    assert.deepEqual(tierOf(`scripts/${name}.js`), { path: `scripts/${name}.js`, tier: tierId('E'), known: true }, '隔離掃描腳本依程序與考題驗證；不在 App 啟動路徑');
-  }
-  for (const name of ['runner', 'protocol', 'transport']) {
-    const path = `scripts/gemini-native-${name}.js`;
-    assert.deepEqual(tierOf(path), { path, tier: tierId('C'), known: true }, '原生接線準備沿未登記路徑的較重驗收級別，不因入口關閉降級');
-  }
-  assert.deepEqual(tierOf('scripts/gemini-native-future.js'), { path: 'scripts/gemini-native-future.js', tier: tierId('C'), known: false });
-  for (const file of ['protocol.js', 'client.js', 'runner.js', 'cua.js', 'files.js', 'canary.js', 'sandbox.sb']) {
-    const path = `scripts/gemini-browser-${file}`;
-    assert.deepEqual(tierOf(path), { path, tier: tierId('C'), known: true });
-  }
-  assert.equal(tierOf('scripts/gemini-browser-future.js').known, false);
+  // 2026-12-18 刪掉的 Gemini、Grok 協作腳本：舊名字不留在名單上，重建時照沒列到的算
+  for (const gone of ['scripts/gemini-scan.js', 'scripts/gemini-native-runner.js', 'scripts/grok-scan.js', 'scripts/grok-sandbox.sb']) assert.equal(tierOf(gone).known, false, gone);
   // 不讓已刪腳本的歷史名字成為新檔免驗收入口；舊刪除的分類須配合當時設定查核。
   // 工具安全設定保留 F，避免同名設定重建時落回一般程式的 C。
   assert.equal(tierOf('.codex/hooks.json').tier, tierId('F'), '已刪的 .codex/hooks.json 要仍歸 F（刪它的那一支才不會落到 C）');
   assert.equal(tierOf('templates/hook-claude-pinned.json').tier, tierId('F'), 'Claude 側釘指紋那份範本（2026-09-19 從套件同步進來）要歸 F：它的指令就是換上之後那一行');
   assert.deepEqual(tierOf('scripts/check-runtime-health.js'), { path: 'scripts/check-runtime-health.js', tier: settings.acceptance.unknownTier, known: false });
-});
-
-test('Gemini 正式入口精確登記 E，近名維持未知 C', () => {
-  for (const path of ['scripts/gemini-review.js', 'scripts/gemini-runtime-observer.js', 'scripts/gemini-review-evidence.js', 'scripts/gemini-scan-native.js']) assert.deepEqual(tierOf(path), { path, tier: tierId('E'), known: true }, '核 settings.json 後重產 PROJECT-SETTINGS.md，跑 node --test test/acceptance-table.test.js');
-  for (const path of ['scripts/gemini-review-future.js', 'scripts/gemini-review.mjs', 'scripts/gemini-review.js.bak', 'other/scripts/gemini-review.js', 'scripts/gemini-scan-native-future.js', 'scripts/gemini-scan-native.mjs', 'scripts/gemini-scan-native.js.bak', 'other/scripts/gemini-scan-native.js']) {
-    assert.deepEqual(tierOf(path), { path, tier: tierId('C'), known: false });
-  }
-});
-
-test('來源帳 helper：精確新檔登記為 E', () => {
-  const path = 'scripts/grok-disk-snapshots.js';
-  assert.deepEqual(tierOf(path), { path, tier: tierId('E'), known: true }, '核對 settings.json 的 acceptance 精確名稱；執行 node tools/build-settings.js 重產，再跑 node --test test/acceptance-table.test.js');
-});
-
-test('來源帳 helper：近名路徑仍回退未知 C', () => {
-  for (const path of ['scripts/grok-disk-snapshots-future.js', 'scripts/grok-disk-snapshots.mjs', 'scripts/grok-disk-snapshots.js.bak', 'other/scripts/grok-disk-snapshots.js']) {
-    assert.deepEqual(tierOf(path), { path, tier: tierId('C'), known: false }, '收窄 settings.json 的 acceptance 至精確檔名；執行 node tools/build-settings.js 重產，再跑 node --test test/acceptance-table.test.js');
-  }
 });
 
 test('⭐ 級別順序照 William 裁示：F（工具安全設定）排第一（搬家第 3 題 a：錢的邊界不可以排在最後被略過）；沒列到的路徑當 C；B 的動作含 C 全文', () => {
@@ -310,13 +277,9 @@ for (const name of ['check-ci-really-ran', 'check-cross-pr-merge', 'check-pr-col
 }
 
 test('舊驗收名單｜保留其餘明確腳本的 E 分級', () => {
-  for (const name of ['audit-grok-scan', 'grok-scan', 'grok-review', 'grok-final-reply', 'grok-bump',
-    'grok-relay', 'grok-auth-refresh', 'grok-sandbox-canary', 'gemini-auth', 'gemini-client', 'gemini-relay',
-    'gemini-scan', 'c6-adversarial']) {
-    const path = `scripts/${name}.js`;
-    assert.deepEqual(tierOf(path), { path, tier: tierId('E'), known: true },
-      '檢查 settings.json 的明確腳本 E 名單；用 node tools/build-settings.js 重產，再跑 node --test test/acceptance-table.test.js');
-  }
+  const path = 'scripts/c6-adversarial.js';
+  assert.deepEqual(tierOf(path), { path, tier: tierId('E'), known: true },
+    '檢查 settings.json 的明確腳本 E 名單；用 node tools/build-settings.js 重產，再跑 node --test test/acceptance-table.test.js');
 });
 
 // 安裝指路若落回單次裁示，會把當次取捨誤讀為後續義務；只釘本節明列的文件契約。

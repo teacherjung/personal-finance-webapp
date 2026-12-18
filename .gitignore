@@ -51,9 +51,6 @@ node_modules
 /meeting.sh
 /meeting_0724_1414.md
 
-# grok 升版助手寫檔時的同目錄暫存檔（正常情況下自己會清掉；清不掉時它會印出位置）
-/scripts/grok-scan.js.[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].grok-bump-tmp
-/test/grok-scan-flow-preflight.test.js.[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].grok-bump-tmp
 
 # PDF 考題必須在這些位置放探針才能驗糾察；硬中止留下的目錄不應被誤提交。
 # 目錄內的探針仍要經 ESLint，這裡只限制 Git 收檔的範圍。
