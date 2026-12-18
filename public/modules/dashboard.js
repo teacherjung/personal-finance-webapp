@@ -130,18 +130,6 @@ function actionList(reminders) {
 // ---- 每日洞察引擎（D4）：把 /api/insights 的差異渲染成「總覽新聞牆」 ----
 const MARKET_NAMES = { us: '美股', china: '中股', japan: '日股', korea: '韓股', taiwan: '台股' };
 
-/** Δ chip（百分比；null 不顯示）。淨值向上是好事用低調 up/down，不做盯盤式紅綠轟炸（呼應原則1解讀優先）。 */
-function pctChip(label, p) {
-  if (p == null || !isFinite(Number(p))) return '';
-  const up = Number(p) >= 0;
-  return `<span class="dh-delta ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${label} ${up ? '+' : ''}${Number(p).toFixed(1)}%</span>`;
-}
-/** 自上次 Δ（金額 chip；0 或缺不顯示）。 */
-function sinceChip(ins) {
-  const v = ins && ins.sinceLast ? Number(ins.sinceLast.netWorth) : 0;
-  if (!v || !isFinite(v)) return '';
-  return `<span class="dh-delta ${v >= 0 ? 'up' : 'down'}">自上次 ${v >= 0 ? '+' : ''}${wan(v)}</span>`;
-}
 /** 上次開啟 N 天前（首次/無 prevSeenAt 不顯示）。 */
 function lastSeenText(ins) {
   if (!ins || ins.firstRun || !ins.prevSeenAt) return '';
@@ -212,11 +200,9 @@ function wireTierButtons(ins) {
   });
 }
 
-// 洞察抓到後**就地補上**（不阻塞首屏）：hero Δ chips／上次開啟／投組自上次 Δ／動態三段。seq 過期＝已切頁，不動 DOM。
+// 洞察抓到後**就地補上**（不阻塞首屏）：上次開啟／投組自上次 Δ／動態三段。seq 過期＝已切頁，不動 DOM。
 function patchInsights(ins, s, seq) {
   if (seq !== currentRouteSeq()) return;
-  const deltas = byId('dhDeltas');
-  if (deltas) deltas.innerHTML = pctChip('今天', ins?.windows?.today?.pct) + pctChip('本週', ins?.windows?.week?.pct) + sinceChip(ins);
   const last = byId('dhLastSeen'), lastSeen = lastSeenText(ins);
   if (last) last.innerHTML = lastSeen ? `<span class="dchip subtle">${lastSeen}</span>` : '';
   const pfDelta = ins && ins.sinceLast ? Number(ins.sinceLast.pfValue) : NaN;
@@ -323,7 +309,6 @@ export async function renderDashboard() {
         <div class="forest-networth">
           <span>淨資產</span>
           <strong>${wan(s.netWorth)}</strong>
-          <div class="dh-deltas" id="dhDeltas"></div>
         </div>
         <div class="forest-month-change">
           <span>本月淨資產變動</span>

@@ -17,7 +17,8 @@ const SUMMARY = {
 const API = {
   '/api/summary': SUMMARY,
   // 那則提醒不是新的（第二次打開起），差異引擎就判平靜
-  '/api/insights': { seenAt: '2026-08-02T00:00:00.000Z', calm: true, reminders: { new: [], ongoing: [], cleared: [] }, tierChanges: [] },
+  '/api/insights': { seenAt: '2026-08-02T00:00:00.000Z', calm: true, reminders: { new: [], ongoing: [], cleared: [] }, tierChanges: [],
+    windows: { today: { delta: 111, pct: 1.1 }, week: { delta: 222, pct: 2.2 } }, sinceLast: { netWorth: 333, pfValue: 444 } },
   '/api/accounts': [], '/api/cards': [{ id: 'k1', name: '甲卡', type: 'credit', lastFour: '1234' }],
   '/api/categories': { 飲食: ['超市'], 其他: [] }, '/api/income-categories': {}, '/api/transfer-subcategories': [],
   '/api/transactions': [],
@@ -82,6 +83,15 @@ test('總覽：還有高優先提醒沒處理時，沒有新變化也不寫「�
   assert.match(text('#insightBlock'), /沒有新變化，還有 1 件要處理/);
   assert.ok(el('#insightBlock .dins-ongoing')?.open, '持續中的那幾件要攤開');
   assert.match(text('#insightBlock .dins-ongoing'), /合成保單/);
+});
+
+test('總覽：淨資產那一塊只有標題與數字，洞察帶回今天、本週、自上次的變動也不顯示', async () => {
+  await boot();
+  await go('#dashboard');
+  assert.match(text('#kpiPfDelta'), /自上次/, '對照：洞察的變動資料真的到了這一頁');
+  assert.deepEqual([...el('.forest-networth').children].map((/** @type {any} */ c) => c.tagName), ['SPAN', 'STRONG']);
+  assert.equal(text('.forest-networth > span'), '淨資產');
+  assert.doesNotMatch(text('.forest-networth'), /今天|本週|自上次|%/);
 });
 
 test('總覽：持續中的是 warn 級提醒時，同樣不寫一切正常、要攤開', async () => {
