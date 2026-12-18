@@ -4,6 +4,8 @@
 // 複審那一行少了沙箱、放行多一條、拒絕少一條，也沒有別的考題會紅；版本改了卻沒記實測，放行範圍就對著沒量過的版本。
 // 本檔不守的：隔離箱本身的行為由共用檔 tests/agy-box.test.js 守；agy 在執行期是否照設定擋、網路搜尋，
 // 是實測與已登記的限制，記在 settings.json 的 reviewers「Antigravity」列 verified／promptOnly，不是考題。
+// ⚠️ 安全宣告（AGENTS 鐵則 11）：複審那一行的考題會 `git init` 兩個暫存倉庫（在 os.tmpdir() 底下、跑完刪掉），環境從零組，
+//    只給 PATH 與暫存的 HOME，不是 process.env 扣掉幾個；不碰任何真倉庫、不讀家目錄設定。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,10 +14,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import reviewLaunch from '../tools/review-launch.js';
-import gitEnvTool from '../tools/git-env.js';
 import preflight from '../tools/preflight.js';
 
-const { gitEnv } = gitEnvTool;
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const settings = JSON.parse(fs.readFileSync(path.join(ROOT, 'settings.json'), 'utf8'));
 const row = (settings.reviewers || []).find((r) => r && r.participant === 'Antigravity');
@@ -80,7 +80,7 @@ function runReview({ ver, rc = 0, pinned = 0o755, say, git = ['tree', 'mutation'
   const daily = path.join(box, 'daily', 'agy');
   try {
     for (const d of [path.dirname(bin), path.dirname(daily), at('tree'), at('mutation')]) fs.mkdirSync(d, { recursive: true });
-    for (const d of git) assert.equal(spawnSync('git', ['init', '-q', at(d)], { env: gitEnv() }).status, 0);
+    for (const d of git) assert.equal(spawnSync('git', ['init', '-q', at(d)], { env: { PATH: before.PATH ?? '', HOME: box } }).status, 0);
     fs.writeFileSync(at('prompt.md'), '提示');
     fs.writeFileSync(at('say.txt'), say);
     const fake = `#!/bin/sh\nif [ "$1" = --version ]; then ${ver}; exit; fi\n{ pwd; echo "$0"; } > '${at('started')}'\nwhile [ $# -gt 0 ]; do if [ "$1" = --settings ]; then printf %s "$2" > '${at('settings.json')}'; fi; shift; done\ncat '${at('say.txt')}'\nexit ${rc}\n`;

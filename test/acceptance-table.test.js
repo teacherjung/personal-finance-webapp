@@ -296,7 +296,8 @@ const F_GENERAL_TITLE = '通用安裝驗收完成條件';
 const F_DATE_TITLE = '本次安裝與平台量測的界線（2026-10-14）';
 const F_GENERAL_LINK = '[通用安裝驗收完成條件](#通用安裝驗收完成條件)';
 const F_NEEDED_SENTENCES = [
-  "Claude 與 Codex 各自適用的安裝及驗收證據分列，一側成功或合成考題不代替另一側實機證據。",
+  "Claude、Codex 與 Antigravity 各自適用的安裝及驗收證據分列，一側成功或合成考題不代替另一側實機證據。",
+  "`node tools/antigravity-guard.js --check` 要退 0，最後一樣按測試鈕。",
   "運行中的 Codex 不能自證全停，也不能先換組再關。",
   "本人須在實際使用客戶端審閱並信任，不能以寫入信任雜湊或另一個客戶端的信任代替。",
   "須看見該組拒絕理由含「在拒絕清單上」，且沒有 pong。",
