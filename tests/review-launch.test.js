@@ -2504,12 +2504,17 @@ test('隔離箱共用的隔離 git 複本與樹快照：只帶要的提交（沒
   const tree = path.join(work, 'tree');
   fs.mkdirSync(decoy);
   sh(decoy, 'init', '-q', '-b', 'main');
+  // 誘餌與來源樹都關掉自動整理：提交後的背景整理可能在前後兩次快照之間改到誘餌的 .git（跟 tests/git-env.test.js 的誘餌同一個理由）
+  sh(decoy, 'config', 'maintenance.auto', 'false');
+  sh(decoy, 'config', 'gc.auto', '0');
   sh(decoy, 'config', 'user.name', 'DECOY_ORIGINAL_NAME');
   fs.writeFileSync(path.join(decoy, 'decoy.txt'), 'decoy\n');
   sh(decoy, 'add', 'decoy.txt'); sh(decoy, 'commit', '-q', '-m', 'decoy');
   const decoyBefore = snapshotTreeState(decoy);
   assert.ok(decoyBefore, hint);
   sh(work, 'init', '-q', '-b', 'main', tree);
+  sh(tree, 'config', 'maintenance.auto', 'false');
+  sh(tree, 'config', 'gc.auto', '0');
   fs.writeFileSync(path.join(tree, 'a.txt'), 'hello\n');
   sh(tree, 'add', 'a.txt'); sh(tree, 'commit', '-q', '-m', 'init');
   const base = sh(tree, 'rev-parse', 'HEAD');
