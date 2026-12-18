@@ -37,6 +37,13 @@ function barTip(groups, { escapeHtml: esc, formatMoney }) {
   return html && `<span class="bar-tip" role="tooltip">${html}</span>`;
 }
 
+/**
+ * 長條的填色。不到一元不畫：樣式給了 `.tip-fill` 最短寬度，零也畫成一點會像是有部位。
+ * @param {number} value @param {number} maxValue @param {string} color
+ */
+const barFill = (value, maxValue, color) => Math.round(Math.abs(value)) > 0
+  ? `<div class="tip-fill" style="width:${(Math.abs(value) / maxValue * 100).toFixed(1)}%;background:${color}"></div>` : '';
+
 // 上限黑線固定在每條 bar 的同一位置（CAP_X%），讓各列黑線上下對齊；
 // 綠/紅長度照「值 ÷ 上限」等比縮放，超過的部分往右畫紅。
 /** @param {number} value @param {number} cap */
@@ -48,7 +55,8 @@ function capBar(value, cap) {
   const ratio = cap > 0 ? value / cap : 0;
   const okW = Math.max(0, Math.min(ratio, 1)) * CAP_X;
   const overW = ratio > 1 ? Math.min((ratio - 1) * CAP_X, 100 - CAP_X) : 0;
-  return `<div class="cap-bar"><div class="cb-ok tip-fill" style="width:${okW.toFixed(1)}%"></div>${overW > 0 ? `<div class="cb-over tip-fill" style="width:${overW.toFixed(1)}%"></div>` : ''}<div class="cb-mark" style="left:${CAP_X}%"></div></div>`;
+  // 1e-6：擋掉相抵後的浮點尾差，理由同 barFill 的「不到一元不畫」。
+  return `<div class="cap-bar">${okW > 1e-6 ? `<div class="cb-ok tip-fill" style="width:${okW.toFixed(1)}%"></div>` : ''}${overW > 0 ? `<div class="cb-over tip-fill" style="width:${overW.toFixed(1)}%"></div>` : ''}<div class="cb-mark" style="left:${CAP_X}%"></div></div>`;
 }
 
 /** @param {number} ibValTwd @param {number} loanTwd @param {{maint:number}} caps */
@@ -141,7 +149,7 @@ export function fxSection(rows, accounts, fx, formatters) {
         return `<div class="rrow fx-row tip-row" tabindex="0">
         <span class="rlabel"><span class="cat-dot" style="background:${color}"></span>${esc(currency)}</span>
         <div>
-          <div class="rbar"><div class="tip-fill" style="width:${(Math.abs(value.netTwd) / maxTwd * 100).toFixed(1)}%;background:${value.netTwd < 0 ? CHART.red : color}"></div></div>
+          <div class="rbar">${barFill(value.netTwd, maxTwd, value.netTwd < 0 ? CHART.red : color)}</div>
           <div class="fx-amt muted">${formatMoney(value.netTwd)}${parts ? ` ＝ ${parts}` : ''}</div>
         </div>
         <span class="rval ${value.netTwd < 0 ? 'neg' : ''}">${fmtPct(totalTwd ? value.netTwd / totalTwd * 100 : 0)}</span>
@@ -164,7 +172,7 @@ export function regionSection(regionSources, equityValue, formatters) {
     <div class="region-rows">
       ${regions.map(({ region, value, src, small }) => `<div class="rrow tip-row" tabindex="0">
         <span class="rlabel"><span class="cat-dot" style="background:${regionColor(region)}"></span>${esc(region)}</span>
-        <div class="rbar"><div class="tip-fill" style="width:${(Math.abs(value) / maxValue * 100).toFixed(1)}%;background:${value < 0 ? CHART.red : regionColor(region)}"></div></div>
+        <div class="rbar">${barFill(value, maxValue, value < 0 ? CHART.red : regionColor(region))}</div>
         <span class="rval ${value < 0 ? 'neg' : ''}">${fmtPct(equityValue > 0 ? value / equityValue * 100 : 0)} <span class="muted">${formatMoney(value)}</span></span>
         ${barTip([[`不到 ${REGION_MIN_PCT}% 的國家`, small.map(([name, amount]) => [name, amount, from(name)])], [region === MULTI_COUNTRY ? '沒拆出國家的部分' : `${region}來自`, src]], formatters)}
       </div>`).join('')}
@@ -188,7 +196,7 @@ export function companiesSection(rows, equityValue, formatters) {
         const color = regionColor(companyRegionOf(company) || countries[company]);
         return `<div class="rrow tip-row" tabindex="0">
         <span class="rlabel nowrap"><span class="muted" style="font-size:10.5px;display:inline-block;width:16px">${index + 1}</span><span class="cat-dot" style="background:${color}"></span>${esc(company)}</span>
-        <div class="rbar"><div class="tip-fill" style="width:${(aggregate.v / maxValue * 100).toFixed(1)}%;background:${color}"></div></div>
+        <div class="rbar">${barFill(aggregate.v, maxValue, color)}</div>
         <span class="rval">${fmtPct(aggregate.v / equityValue * 100)} <span class="muted">${formatMoney(aggregate.v)}</span></span>
         ${barTip([[`${company}來自`, bySize(aggregate.src)]], formatters)}
       </div>`;

@@ -779,6 +779,8 @@ th.sortable:hover .sort-tri { color: var(--text-dim); }
 .rrow { display: grid; grid-template-columns: 96px 1fr 170px; gap: 12px; align-items: center; font-size: 12.5px; }
 .rbar { height: 8px; background: var(--card-2); border-radius: 6px; overflow: hidden; }
 .rbar > div { height: 100%; border-radius: 6px; }
+/* 很短的長條至少畫成一個小圓點，滑鼠才對得準。超過上限的紅段不給：它接在綠段後面，撐寬會把「超過多少」畫大。 */
+.rbar > .tip-fill, .cap-bar .cb-ok { min-width: 8px; }
 .rval { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* 長條圖的明細：滑鼠停在填色的那一段（`.tip-fill`）才出現，文字、空白、沒填色的底都不算，免得滑過去就一直跳。
    鍵盤停不到那一段，所以停在那一列就顯示。字級比內文大，這一塊是拿來讀數字的。
