@@ -172,7 +172,7 @@ test('標準來源字串表（settings.json 的 sources）與標頭範本的「�
     ['Claude 桌面 session', 'Claude 桌面'],
     ['William 本人（畫面驗收／產品裁決）', 'William 本人'],
     ['Grok CLI 隔離盒起的正式複審（Grok 座位已退役；留著只為認歷史留言的來源字串）', 'Grok CLI'],
-    ['Gemini 原生 CLI 正式複審', 'Gemini CLI'],
+    ['Gemini 原生 CLI 正式複審（Gemini 自己那套程式已刪；留著只為認歷史留言的來源字串）', 'Gemini CLI'],
     ['Antigravity CLI 起的唯讀掃描', 'Antigravity CLI'],
   ];
   assert.deepEqual(sources.map((s) => [s.tool, s.string]), want,

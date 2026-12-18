@@ -1,5 +1,7 @@
 # 忽略清單位置整理（交接原第 12 項）
 
+〔後話〕2026-12-18：下文講的 grok 升版暫存兩條樣式、升版產名與 nonce 的考題、暫存回報器與生命週期考題，都隨 Gemini、Grok 協作程式刪了（本人「一次刪掉」）。現行樣式以 .gitignore 為準，這份只留當時的經過。
+
 範圍依 [本次授權的 GPT-6.1 Sol 代裁](https://github.com/teacherjung/personal-finance-webapp/pull/679#issuecomment-6129379236)，不是 William 本人原話。忽略樣式的正本是 .gitignore；settings.json 的 ignoreLists 與 test/no-hiding-places.test.js 同序登記，PROJECT-SETTINGS.md 由 build-settings 產生。
 
 審查殘留、tmp、output 只匹配根目錄的目錄；grok 升版暫存只匹配 scripts/grok-scan.js 及 test/grok-scan-flow-preflight.test.js 的同目錄暫存檔，尾碼依正式產名的十二個小寫十六進位字元。PDF 探針只匹配 /test-doubles/_probe_*/、/test-doubles-evil-*/、/lib/_seam_probe_*/、/public/_seam_probe_*/ 的目錄。一般檔與根部捷徑不因目錄樣式被忽略；被忽略的實體目錄內含捷徑仍由祖先目錄樣式忽略。

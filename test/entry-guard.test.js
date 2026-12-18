@@ -133,7 +133,7 @@ const NO_OBSERVABLE_OUTPUT = [
  *    **兩種病要分開講，混在一起的訊息會把人帶去修錯的地方。**
  *
  * ⚠️ 子行程 env 只給 PATH／每題自有空 HOME，避免載入登入設定或讓本機安裝檔影響輸入。
- *    同題三次共用 HOME，讓含路徑的診斷仍能逐字比較；升版功能另由 grok-bump 專項卷守。
+ *    同題三次共用 HOME，讓含路徑的診斷仍能逐字比較。
  */
 function runThrice(rel, sourceRoot = ROOT) {
   return withSymlinkedTemp((dir) => {

@@ -79,7 +79,7 @@
    "string": "Grok CLI"
   },
   {
-   "tool": "Gemini 原生 CLI 正式複審",
+   "tool": "Gemini 原生 CLI 正式複審（Gemini 自己那套程式已刪；留著只為認歷史留言的來源字串）",
    "string": "Gemini CLI"
   },
   {
@@ -1136,7 +1136,7 @@
    {
     "pattern": "^scripts/",
     "scan": "掃",
-    "why": "腳本：資料搬移、對外抓資料、舊的複審與掃描腳本"
+    "why": "腳本：啟動前檢查、推送前鉤子、對部署好的服務跑的對抗審查；以後加的資料搬移、對外抓資料腳本也照掃"
    },
    {
     "pattern": "^(public|public-site|prototype)/.*\\.(js|mjs|cjs|ts|html|json|svg)$",

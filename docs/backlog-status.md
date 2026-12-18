@@ -30,11 +30,11 @@
 
 - **FIN-009｜型別射程註解的過時 PDF 例子**。位置：test/ts-check-coverage.test.js 的 trackedJs 註解。下次修改該註解／題目或實際誤導診斷時移除例子或標歷史；保留正確追蹤檔判準。既有裁示不另開純註解 PR。 來源：[型別射程註解待辦][p]；[#719][pr719]。
 
-- **FIN-010｜生命週期舊斷言的修法指路**。位置：test/scan-fixture-cleanup.test.js。下次實改指定斷言或依其失敗輸出排障時，只補核對位置與重跑指路；不改判斷、不另開純訊息 PR。 來源：[生命週期斷言指路待辦][p]；[#718][pr718]。
+- **FIN-010｜生命週期舊斷言的修法指路**。位置：test/scan-fixture-cleanup.test.js。下次實改指定斷言或依其失敗輸出排障時，只補核對位置與重跑指路；不改判斷、不另開純訊息 PR。 來源：[生命週期斷言指路待辦][p]；[#718][pr718]。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。
 
-- **FIN-011｜暫存觀察器擴及新的建立方式**。位置：test/helpers/temp-root-lifecycle-observer.js、相關生命週期題。新增 async mkdtemp、mkdir 自建獨立根，或 child 在既有 contained 父根外另建根時，才對實際路徑擴觀察及有效反控；既有有限 contained 交付不重開。 來源：[暫存觀察器射程][p]；[#718][pr718]。
+- **FIN-011｜暫存觀察器擴及新的建立方式**。位置：test/helpers/temp-root-lifecycle-observer.js、相關生命週期題。新增 async mkdtemp、mkdir 自建獨立根，或 child 在既有 contained 父根外另建根時，才對實際路徑擴觀察及有效反控；既有有限 contained 交付不重開。 來源：[暫存觀察器射程][p]；[#718][pr718]。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。
 
-- **FIN-012｜reporter 區分整個 suite 的 skip**。位置：test/helpers/temp-root-lifecycle-reporter.js、scan-fixture-cleanup.test.js。FILES 任一受觀察考題開始用 describe 時，帶 details.type 並分 suite／個別題，補真行為及反控；現有缺口向安全方向拒收，不是已證假綠。 來源：[暫存整組跳過待辦][p]；[#683][pr683]。
+- **FIN-012｜reporter 區分整個 suite 的 skip**。位置：test/helpers/temp-root-lifecycle-reporter.js、scan-fixture-cleanup.test.js。FILES 任一受觀察考題開始用 describe 時，帶 details.type 並分 suite／個別題，補真行為及反控；現有缺口向安全方向拒收，不是已證假綠。 來源：[暫存整組跳過待辦][p]；[#683][pr683]。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。
 
 - **FIN-013｜CI 支援版本判斷的直接反例**。位置：test/deploy-config.test.js。調整 CI 前瞻版本或 HOSTED 復工時，採既有支援判斷補不支援版本反例；現行支援版本不能當作已修此題。 來源：[CI 版本靜態覆蓋待辦][p]。
 
@@ -112,7 +112,7 @@
 
 - **FIN-061｜資料檔讀寫權限不對時，啟動前不擋**。位置：start.command 的資料檔檢查、lib/store.js 的 `open()`。資料檔權限被設成不可讀或唯讀時，啟動器照常啟動，到第一次開資料庫才回 500（不會開成示範帳本）。完成條件：啟動前就拒絕並說明（位置只印在本機終端）；不放寬既有檢查。**12/12 施工**：[#770][pr770] 啟動檔在「資料檔在、不是空的」之後加一道「只有 1 位元組也不行」（[#769 掃描第 4 條][r769-scan]；只看檔案資訊、不讀檔，排在權限那一道之前，跟網頁同序，[#770 掃描第 1 條][r770-scan]），再加一道「要能讀也要能寫」；網頁開始監聽前的檢查與經櫃檯開庫加同一道權限檢查，權限拒絕的結尾不叫人換個方式啟動，改成請查看位置與權限、交給協作者檢查。只核資料檔本身，資料夾能不能寫不在這一道。考題：`test/start-store-file.test.js`（唯讀、只能寫、讀不到三種，1 位元組，與 1 位元組又讀不到）、`test/store-binding.test.js`（同三種權限，與 1 位元組又讀不到）；啟動檔的權限與 1 位元組拒絕、網頁的權限拒絕，都補核本機終端有印出位置（[#770 掃描第 3 條][r770-scan]）；`startServer()` 改等 `close`（[#769 掃描第 2 條][r769-scan]）。 來源：[#755 掃描第 3 條][r755-scan]、[對帳][r755-g3]。
 
-- **FIN-062｜Grok 入盒禁帶清單與 B4 說明補 `.store-file.local`**。位置：scripts/grok-scan.js 的兩份入盒禁帶清單（正式複審快照、掃描建盒後檢查）、settings.json 的 B4 那一列（重產 PROJECT-SETTINGS.md）。這個檔已被 `.gitignore` 擋住、也有不准藏檔的考題，只有強制提交才會進盒。完成條件：兩份清單與 B4 都列入、考題釘住；Grok 恢復使用前做。 來源：[#755 掃描第 4 條][r755-scan]、[對帳][r755-g3]。 **12/18 結案**：盒子的程式已刪，B4 那一列補上這個檔。
+- **FIN-062｜Grok 入盒禁帶清單與 B4 說明補 `.store-file.local`**。位置：scripts/grok-scan.js 的兩份入盒禁帶清單（正式複審快照、掃描建盒後檢查）、settings.json 的 B4 那一列（重產 PROJECT-SETTINGS.md）。這個檔已被 `.gitignore` 擋住、也有不准藏檔的考題，只有強制提交才會進盒。完成條件：兩份清單與 B4 都列入、考題釘住；Grok 恢復使用前做。 來源：[#755 掃描第 4 條][r755-scan]、[對帳][r755-g3]。 **12/18 結案**：盒子的程式已刪，兩份入盒清單跟著不在了，沒有東西可以補。settings.json 的 B4 那一列只在括號裡補寫「AGENTS.md 鐵則那一條沒列這個檔」，是說明文字、沒有另外補考題釘住；這個檔照舊由 `.gitignore` 與不准藏檔的考題擋。
 
 - **FIN-063｜座位體檢認得只掃不審的座位（套件檔）**。位置：tools/preflight.js、tools/review-launch.js（套件檔：依 RULES D5 先在協作套件改、合併後整批同步回來，本專案不直接改）。座位體檢只看 reviewers 各列的 `command`、不看 `scanCommand`：Antigravity 列會顯示「執行檔 node 就緒」、試點火必紅，量不到 agy 有沒有裝好；誤用 `--reviewer Antigravity` 會先開審查樹才退 2。完成條件：體檢認得 `scanCommand`；只掃不審的座位不開審查樹。**12/11 施工**：套件 #141 合併後由 [#766][pr766] 同步回來，Antigravity 列的複審指令改「未設定」＝只做掃描的座位：開工體檢認得隔離箱並查箱子專用登入、點火只跑掃描那一份；`--reviewer Antigravity` 在開樹、問平台之前就退 2（test/antigravity-scan-settings.test.js 用本專案的真設定核）。完成條件前半「體檢認得 `scanCommand`」沒做到：體檢認得的是預設掃描者的 `scanner.command`，`tools/preflight.js` 不讀任何一列的 `scanCommand`，Claude、Gemini、Grok 的掃描入口都不在體檢與點火裡；所以本項還開著，只剩這一半（[#766 掃描第 3 條][r766-scan]）。**12/13 施工**：後半在套件 [#149][kit149] 做，由 [#772][pr772] 同步回來：開工體檢與點火也收各列自己的 `scanCommand`（角色多一個「掃描候選」），跟預設掃描者同指令、同模型、同推理、同來源字串的那一份不重跑；Grok 那一列經 `--grok-exec` 的掃描入口，掃描者是別人或停掃時體檢照樣驗它的憑證。 來源：[#757 掃描第 3 條][r757-scan]、[對帳][r757-g3]。
 
@@ -273,6 +273,10 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
   值得做的時候：下次有人改那段註解，或真的發生「合併前都綠、合進主幹那一場才紅」。
   完成條件：那段註解補一句劃界，只寫量得到的差別，不寫「以前轉正式那一場會考到最新主幹」（查過場次紀錄，多數沒有）。
   來源：登記它的那一支的掃描第 3 條。
+
+## 12/18 刪 Gemini、Grok 協作程式時新增（1）
+
+- **FIN-141｜只講已刪程式的幾份計畫檔還留在 docs/**。位置：docs/runner-source-output-plan.md、docs/fixture-lifecycle-plan.md、docs/lifecycle-failure-evidence-plan.md、docs/test-temp-cleanup-plan.md（四份講的 Grok 複審與掃描腳本、暫存生命週期考題與夾具都在 2026-12-18 刪了），以及 docs/kit-review-sync-plan.md（套件同步與已刪腳本混在一起）。2026-12-18 刪的是檔名帶 gemini、grok 的計畫檔，這幾份檔名不帶、沒有一起刪。它們是當時施工的紀錄，沒有現行流程照著它們做。值得做的時候：下次整理 docs/ 的計畫檔，或有人照這幾份找不到程式。完成條件：決定搬進 docs/archive/ 或刪掉（刪檔照常設指示先問），連到它們的 docs/archive/backlog-history.md 一起改。來源：[#791 掃描第 3 條](https://github.com/teacherjung/personal-finance-webapp/pull/791#issuecomment-7838424719)。
 
 ## 12/17 Grok 退役新增（2）
 

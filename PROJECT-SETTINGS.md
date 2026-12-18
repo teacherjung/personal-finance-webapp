@@ -57,7 +57,7 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 | Claude 桌面 session | Claude 桌面 |
 | William 本人（畫面驗收／產品裁決） | William 本人 |
 | Grok CLI 隔離盒起的正式複審（Grok 座位已退役；留著只為認歷史留言的來源字串） | Grok CLI |
-| Gemini 原生 CLI 正式複審 | Gemini CLI |
+| Gemini 原生 CLI 正式複審（Gemini 自己那套程式已刪；留著只為認歷史留言的來源字串） | Gemini CLI |
 | Antigravity CLI 起的唯讀掃描 | Antigravity CLI |
 
 ## 三、清單與正本的位置
@@ -243,7 +243,7 @@ default 是全專案預設路由；其餘識別值只供明列範圍。依裁示
 | \^\(tools\|tests\)\/\(build\-casebook\-index\|backlog\-touch\|stale\-text\|tidy\-list\|casebook\|signposts\)\(\\\.test\)\?\\\.js\$ | 不掃 | 只讀本機、只列不擋的工具與案例簿索引的產生器：不碰權限、資料、閘，也不對外連線（照套件 fa6308c 的掃描表） |
 | \^\(\\\.claude\/\|\\\.mcp\\\.json\$\|scripts\/git\-hooks\/\|render\\\.yaml\$\|start\\\.command\$\|mutate\\\.sh\$\|eslint\\\.config\\\.js\$\|jsconfig\\\.json\$\|\(\.\+\/\)\?\\\.gitignore\$\) | 掃 | 權限、對外連線設定、推送前鉤子、部署與啟動、檢查設定、忽略規則 |
 | \^\(server\\\.js\$\|lib\/\|db\/\|data\/\) | 掃 | 後端：財務資料讀寫、匯出、日誌、對外連線、登入；資料庫結構與種子資料 |
-| \^scripts\/ | 掃 | 腳本：資料搬移、對外抓資料、舊的複審與掃描腳本 |
+| \^scripts\/ | 掃 | 腳本：啟動前檢查、推送前鉤子、對部署好的服務跑的對抗審查；以後加的資料搬移、對外抓資料腳本也照掃 |
 | \^\(public\|public\-site\|prototype\)\/\.\*\\\.\(js\|mjs\|cjs\|ts\|html\|json\|svg\)\$ | 掃 | 前端與原型的程式：呼叫後端讀寫財務資料、匯出、登入與註冊頁、原型自己的伺服器；\.svg 也算（同源送出、能帶腳本） |
 | \^docs\/\(contracts\/\|project\-collaboration\\\.md\$\|github\-branch\-protection\-setup\\\.md\$\|development\-workflow\\\.md\$\|field\-ownership\\\.md\$\|sync\-index\\\.md\$\|learning\-hub\-contract\\\.md\$\|c6\-deploy\-and\-adversarial\-review\-runbook\\\.md\$\) | 掃 | 契約（資料存取、雲端安全、跟教學影片倉庫的交付契約）、協作附則與指示檔路由過去的正本（驗證與三關、欄位所有權、同步點）、分支保護（合併門檻）、部署手冊 |
 | \^\(test\/\|test\-doubles\/\) | 掃 | 考題、考題共用的夾具與資料、外部服務的替身：考題跟著它考的東西走（理財的考題考後端、前端程式、腳本與協作工具，那些都要掃；跟套件同一套），夾具與替身可能夾帶真資料或連線設定 |

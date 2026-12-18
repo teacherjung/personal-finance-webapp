@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import settingsBuilder from '../tools/build-settings.js';
 import reviewLaunch from '../tools/review-launch.js';
 import collabFields from '../tools/gates/check-collab-fields.js';
@@ -30,7 +32,7 @@ test('專案設定產出的分工為 Claude 實作與 Codex 複審（Grok 座位
   assert.match(settings.scanner.assignedBy, /額度用完/u);
 
   // Gemini 自己那套程式 2026-12-18 起退役（本人「一次刪掉」）；Antigravity 呼叫 Gemini 4 Neon 的掃描不受影響
-  assert.throws(() => reviewLaunch.resolveScannerSpec(settings, 'Gemini', usable), /Gemini/u);
+  assert.throws(() => reviewLaunch.resolveScannerSpec(settings, 'Gemini', usable), /--scanner 給的「Gemini」既不是專案設定的預設掃描者，也不在 reviewers 清單裡/u);
 });
 
 test('專案停用掃描設定讓掃描啟動入口在外部命令前拒絕', () => {
@@ -47,6 +49,19 @@ test('Gemini 座位已退役、官方 Claude／Codex CLI 設定符合契約', ()
   assert.equal(settings.reviewers.find(item => item.participant === 'Gemini'), undefined, 'Gemini 座位已退役');
   assert.ok(settings.participants.some(item => item.id === 'Gemini'), '參與者留著，只為認歷史留言');
   assert.ok(settings.sources.some(item => item.string === 'Gemini CLI'), '來源字串留著，只為認歷史留言');
+  // 指名 Gemini 複審：reviewers 沒有它那一列，送審產生器開樹、問平台之前就拒絕（附則「Gemini 自己那套程式（已刪）」寫的「會被拒」）
+  const dir = mkdtempSync(path.join(tmpdir(), 'gemini-review-refuse-'));
+  try {
+    const asked = [];
+    assert.throws(
+      () => reviewLaunch.launch('1', 'Gemini', { settings, dir, platform: { ask: (op) => { asked.push(op); throw new Error('不該問平台'); } } }),
+      (e) => e instanceof reviewLaunch.LaunchError && /reviewers 沒有「Gemini」那一列/u.test(e.message),
+    );
+    assert.deepEqual(asked, [], '拒絕要在問平台之前');
+    assert.deepEqual(readdirSync(dir), [], '拒絕要在開任何樹、寫任何檔之前');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 
   const claude = settings.reviewers.find(item => item.participant === 'Claude');
   assert.equal(claude.strongest, 'claude-opus-5-5');
