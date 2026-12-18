@@ -67,6 +67,15 @@ test('⭐ 每一條家族的級別逐條釘住：多一條、少一條、或把�
   // 工具安全設定保留 F，避免同名設定重建時落回一般程式的 C。
   assert.equal(tierOf('.codex/hooks.json').tier, tierId('F'), '已刪的 .codex/hooks.json 要仍歸 F（刪它的那一支才不會落到 C）');
   assert.equal(tierOf('templates/hook-claude-pinned.json').tier, tierId('F'), 'Claude 側釘指紋那份範本（2026-09-19 從套件同步進來）要歸 F：它的指令就是換上之後那一行');
+  // 只同步 Antigravity 那份範本時，不能因為範本資料夾平常免驗收就印「不需驗收」：已裝的那一行要跟著換（#795 r1 R1）
+  for (const guard of ['templates/hook-antigravity-global.json', 'tools/antigravity-guard.js']) {
+    const only = classify([guard, 'kit-lock.json'], table);
+    assert.ok(only.level.includes(tierId('F')), `只同步 ${guard} 與清單時算成「${only.level}」：要含 F`);
+  }
+  const fAction = settings.acceptance.tiers.find((t) => t.id === tierId('F')).action;
+  for (const step of ['hook-antigravity-global.json 已裝在', 'tools/antigravity-guard.js 檔頭「裝的順序」', 'node tools/antigravity-guard.js --check 退 0']) {
+    assert.ok(fAction.includes(step), `F 級動作少了 Antigravity 側的重裝步驟：${step}`);
+  }
   assert.deepEqual(tierOf('scripts/check-runtime-health.js'), { path: 'scripts/check-runtime-health.js', tier: settings.acceptance.unknownTier, known: false });
 });
 
