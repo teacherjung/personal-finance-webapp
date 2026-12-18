@@ -38,7 +38,8 @@ function barTip(groups, { escapeHtml: esc, formatMoney }) {
 }
 
 /**
- * 長條的填色。不到一元不畫：樣式給了 `.tip-fill` 最短寬度，零也畫成一點會像是有部位。
+ * 長條的填色。零不畫：樣式給了 `.tip-fill` 最短寬度，零也畫成一點會像是有部位。
+ * 先四捨五入到元再比，是為了擋掉正負相抵後的浮點尾差。
  * @param {number} value @param {number} maxValue @param {string} color
  */
 const barFill = (value, maxValue, color) => Math.round(Math.abs(value)) > 0
@@ -55,7 +56,7 @@ function capBar(value, cap) {
   const ratio = cap > 0 ? value / cap : 0;
   const okW = Math.max(0, Math.min(ratio, 1)) * CAP_X;
   const overW = ratio > 1 ? Math.min((ratio - 1) * CAP_X, 100 - CAP_X) : 0;
-  // 1e-6：擋掉相抵後的浮點尾差，理由同 barFill 的「不到一元不畫」。
+  // okW 是長度（%），不是金額；跟 1e-6 比只為了擋掉正負相抵後的浮點尾差，免得零被最短寬度撐成一點。
   return `<div class="cap-bar">${okW > 1e-6 ? `<div class="cb-ok tip-fill" style="width:${okW.toFixed(1)}%"></div>` : ''}${overW > 0 ? `<div class="cb-over tip-fill" style="width:${overW.toFixed(1)}%"></div>` : ''}<div class="cb-mark" style="left:${CAP_X}%"></div></div>`;
 }
 
