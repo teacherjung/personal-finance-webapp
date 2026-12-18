@@ -29,7 +29,7 @@
 
 ## 重要決定（已拍板，勿重議）
 
-- **S4 有限手動首版（2026-10-19 UTC，Sol 技術裁示）**：依[施工順序與模組收斂裁示](https://github.com/teacherjung/personal-finance-webapp/pull/718#issuecomment-6276040989)，在前置工作合併後製作單筆手填參考數量比對。用途、未知日期與非對帳界線依[計畫](docs/portfolio-reconciliation-plan.md)；不擴張為自動期末來源或新增資料保存，原生及全功能狀態依 #722 實際證據記錄。
+- **參考數量比對已拿掉（2026-12-18）**：2026-10-19 依 [Sol 技術裁示](https://github.com/teacherjung/personal-finance-webapp/pull/718#issuecomment-6276040989) 做的單筆手填比對（#722）。本人 2026-12-17 看過全盤評估後，在對話中選「兩個都拿掉（建議）」（Claude 轉述；另一個是訂閱頁的「記一筆」）。它不存任何資料，所以沒有舊紀錄要處理；程式、考題與計畫檔都在 git 歷史裡。要真的對帳，等有可靠的期末持股來源再做自動核對（FIN-023）。
 
 - **訂閱可空資訊保存（2026-10-19 UTC，Sol 技術裁示）**：依[實際裁示](https://github.com/teacherjung/personal-finance-webapp/pull/713#issuecomment-6259440487)，已由 [#713](https://github.com/teacherjung/personal-finance-webapp/pull/713) 合併限定修復表單 category/card/email 的空項與未操作 PUT 省略；保留原缺席、null、空字串及信箱顯示投影前原文，新增仍為娛樂／Gmail／未指定卡片。詳見[計畫](docs/subscription-form-preservation-plan.md)；不改週期、日期、攤提、全域表單或實際付款，不以此結清原第 24 項其他列操作。
 

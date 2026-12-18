@@ -13,6 +13,8 @@ import { aiKeyPatch, aiCapDisplay, AI_KEY_INFO, AI_KEY_CARD_TITLE, AI_KEY_CARD_N
 import { thBuilder, bindSortClicks } from './tx-sort.js';   // 表頭三角形與點擊綁定＝與收支頁／訂閱頁同一套
 import { runExport, exportNotice, defaultWithTimeout, MODE_TIMEOUT_MS } from './backup-export.js';   // 匯出備份「按下去會說話」（先驗再存，見 exportBtn 的 onclick）
 import { subcategoryOptionsHtml } from './form-options.js';   // 子類下拉「保留清單外的現值」的單一實作（#409）
+import { resolveFxTable } from './fx-rates.js';
+import { portfolioQuoteSymbols, portfolioQuoteWritePlan } from './portfolio-quotes.js';   // 「立即更新」只抓匯率，跟投資頁「更新報價」用同一套代號與寫回精度
 
 /** 店家表的排序狀態（模組級：切走再回來仍記得剛才排哪一欄）。 @type {{key:string, dir:string}} */
 const storeSort = { ...STORE_SORT_DEFAULT };
@@ -43,6 +45,49 @@ let settingsPresentation = null;
  */
 const BACKUP_CARD_NOTE = '可以把你的資料匯出成一個檔案（JSON 檔）存起來。'
   + '建議定期匯一份、放到你自己找得到的地方——要還原的時候用「匯入備份」讀回來。';
+
+/**
+ * 匯率那一格只給看、不給改：手填的數字下次自動更新就被蓋掉，清空又會讓淨資產立刻改用預設 31 算
+ * （全盤評估實跑：示範帳本淨資產多 2.9%）。只有從來沒抓到過的時候才給手填欄，抓到後就換成抓到的。
+ * @param {any} s
+ */
+function usdTwdFieldHtml(s) {
+  const fx = resolveFxTable(s);
+  const live = fx.sources.USD === 'live';
+  return `<div class="fx-now"><span id="usdTwdNow">${usdTwdNowText(s)}</span>
+      <button type="button" class="btn-ghost btn-sm" id="refreshFx">立即更新</button></div>
+    ${live ? '' : '<input id="usdTwd" type="number" step="0.01" placeholder="抓不到時可先手填，抓到後會換成抓到的" />'}`;
+}
+/** @param {any} s */
+function usdTwdNowText(s) {
+  const fx = resolveFxTable(s);
+  return fx.sources.USD === 'live' ? `現在用 ${esc(fx.rates.USD)}（自動抓的）` : `還沒抓到，暫用預設 ${esc(fx.rates.USD)}`;
+}
+/**
+ * 只抓三種匯率，寫回後就地換掉那一行字；不重畫整頁，免得洗掉其他格子正在打的字。
+ * 先抓完報價、再讀最新設定組寫回內容（英鎊、日圓沒抓到時沿用的是存檔裡最新的值，不是開頁時那一份）。
+ * @param {HTMLButtonElement} btn @param {number} seq
+ */
+async function refreshFxNow(btn, seq) {
+  btn.disabled = true;
+  btn.textContent = '更新中…';
+  try {
+    const quotes = await api('/quotes?symbols=' + encodeURIComponent(portfolioQuoteSymbols([], []).join(',')));
+    const latest = await api('/settings');
+    const plan = portfolioQuoteWritePlan([], [], latest, quotes);
+    if (plan.saveFx) await api('/settings', { method: 'PUT', body: plan.fxBody });
+    if (seq !== currentRouteSeq() || !btn.isConnected) return;
+    const now = plan.saveFx ? { ...latest, ...plan.fxBody } : latest;
+    byId('usdTwdNow').innerHTML = usdTwdNowText(now);
+    if (resolveFxTable(now).sources.USD === 'live') byId('usdTwd')?.remove();
+    toast(!plan.fxFailed.length ? '匯率已更新' : plan.fxFailed.length === 3 ? '這次抓不到匯率，沿用原本的' : `部分匯率沒有抓到（${plan.fxFailed.join('、')}），沿用原本的`, plan.fxFailed.length === 3);
+  } catch (err) {
+    toast('更新失敗：' + (/** @type {any} */ (err).message || ''), true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '立即更新';
+  }
+}
 
 /** @param {()=>boolean} [canCommit] */
 export async function renderSettings(canCommit = () => true) {
@@ -206,7 +251,7 @@ export async function renderSettings(canCommit = () => true) {
     <div class="card" style="margin-bottom:18px">
       <h3 style="margin-bottom:14px">匯率與現金提醒</h3>
       <div class="form-grid">
-        <div><label>美元兌台幣匯率 (USD→TWD)</label><input id="usdTwd" type="number" step="0.01" value="${esc(s.usdTwd ?? '')}" placeholder="空白＝用自動抓到的匯率（沒抓到時用預設 31）" /></div>
+        <div><label>美元兌台幣匯率 (USD→TWD)</label>${usdTwdFieldHtml(s)}</div>
         <div><label>IB 閒置現金提醒門檻（美元 USD）</label><input id="ibIdleCashAlert" type="number" value="${esc(s.ibIdleCashAlert)}" /></div>
         <div><label>換匯區間：美元→台幣（≥ 此值提醒分批換台幣）</label><input id="fxHigh" type="number" step="0.1" value="${esc(s.fxHigh ?? 32)}" /></div>
         <div><label>換匯區間：台幣→美元（≤ 此值提醒分批換美元）</label><input id="fxLow" type="number" step="0.1" value="${esc(s.fxLow ?? 28)}" /></div>
@@ -344,8 +389,10 @@ export async function renderSettings(canCommit = () => true) {
   // 提醒門檻已依分頁拆成三張卡（收支／資產配置／投資組合），各自儲存自己的欄位（PUT /settings 為部分更新）
   byId('saveEfund').onclick = () => saveSettings({ emergencyFundMonths: Number(val('emergencyFundMonths')) }, '已儲存');
   byId('saveAlloc').onclick = () => saveSettings({ allocationDriftPct: Number(val('allocationDriftPct')) }, '已儲存');
+  byId('refreshFx').onclick = () => refreshFxNow(/** @type {HTMLButtonElement} */ (byId('refreshFx')), seq);
   byId('saveFxCash').onclick = () => saveSettings({
-    usdTwd: val('usdTwd') === '' ? null : Number(val('usdTwd')),   // 空白＝明確清除（送 null；部分合併若省略會留舊值＝假清除）
+    // 匯率只有「還沒抓到過」時才有手填欄，而且空白不送：送 null 會把上次抓到的清掉、立刻改用預設 31 算淨資產（全盤評估實跑）
+    ...(byId('usdTwd') && val('usdTwd') !== '' ? { usdTwd: Number(val('usdTwd')) } : {}),
     ibIdleCashAlert: Number(val('ibIdleCashAlert')),
     fxHigh: Number(val('fxHigh')),
     fxLow: Number(val('fxLow'))

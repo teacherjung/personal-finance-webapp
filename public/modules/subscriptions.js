@@ -2,12 +2,12 @@
 // 訂閱追蹤頁（頁面協調層）：攤提數學已歸戶 subscriptions-model.js（系統優化階段二②，零依賴純函式＋
 // 前後端對照考題）；A4 列印報表已歸戶 subscriptions-report.js（階段二③）。本檔留 DOM/圖表/表單。
 // subStatus 留此（吃 daysUntil＝依「今天」而變）；帶 export 的常數/函式＝報表模組的接縫（呼叫時取用、TDZ 安全）。
-import { api, view, byId, esc, money, daysUntil, monthKey, todayStr, openForm, openInfo, toast, currentRouteSeq, currentNavSeq, watchModalRoot } from '../app.js';
+import { api, view, byId, esc, money, daysUntil, monthKey, openForm, openInfo, toast, currentRouteSeq, currentNavSeq, watchModalRoot } from '../app.js';
 import { CHART, AXIS, GRID } from './theme.js';
 import { icon } from './icons.js';
 import { renderHistorySection } from './history.js';
 import {
-  RECORD_START, CYCLE_LABELS, CYCLE_FEE_LABELS, isLifetimeSub, feeMonthVal, feeYearVal,
+  RECORD_START, CYCLE_LABELS, isLifetimeSub, feeMonthVal, feeYearVal,
   addMonths, costForMonth, activeInMonth, amortizedForMonth, costDetailRows,
 } from './subscriptions-model.js';
 import { printSubscriptionReport } from './subscriptions-report.js';
@@ -157,6 +157,7 @@ function subscriptionsEmptyHtml(notice) {
         <button class="btn" id="emptyAddSub">${icon('plus', 16)}新增第一筆訂閱</button>
       </div>
     </section>
+    <div id="legacyRecordSection"></div>
     <div id="historySection"></div>
   </div>`;
 }
@@ -776,6 +777,7 @@ async function renderSubscriptionsPage({ showLoading = true, formReload = null }
     byId('addSub').onclick = () => openSubForm(null, creditCards);
     byId('emptyAddSub').onclick = () => openSubForm(null, creditCards);
     renderHistorySection(byId('historySection'));
+    renderLegacyRecordSection(byId('legacyRecordSection'));
     registerSubscriptionsPresentation(activeChain, [], creditCards);
     formConfirmedRevision = Math.max(formConfirmedRevision, formCovered);
     restoreFormReloadFocus(activeChain.formFocus);
@@ -807,7 +809,7 @@ async function renderSubscriptionsPage({ showLoading = true, formReload = null }
     </div>
 
     <section class="subscriptions-section subscriptions-workspace">
-      <div class="subscriptions-section-head"><div><span>使用中</span><h2>訂閱與近期扣款</h2></div><p>排序、記帳與停用標記都在這裡處理</p></div>
+      <div class="subscriptions-section-head"><div><span>使用中</span><h2>訂閱與近期扣款</h2></div><p>排序與停用標記都在這裡處理</p></div>
     <div class="active-subscription-group">
       ${subscriptionsTableHtml(mainSubs, validSet, { listKey: 'active', whenHeader: '續費日', emptyText: '尚無使用中的訂閱' })}
       ${chargeTimelineHtml(subs)}
@@ -836,6 +838,7 @@ async function renderSubscriptionsPage({ showLoading = true, formReload = null }
     <div class="chart-card card-total-card"><h3>本月各信用卡訂閱總額</h3><div id="cardTotalsTable"></div></div>
     </section>
 
+    <div id="legacyRecordSection"></div>
     <div id="historySection"></div>
     </div>
   `;
@@ -858,13 +861,13 @@ async function renderSubscriptionsPage({ showLoading = true, formReload = null }
     const s = subs.find(x => x.id === b.dataset.del);
     deleteSubscription(s, b);
   });
-  view().querySelectorAll('[data-record]').forEach(b => b.onclick = () => recordToAccounting(subs.find(s => s.id === b.dataset.record)));
   view().querySelectorAll('[data-flag]').forEach(b => b.onclick = () => toggleCancel(subs.find(s => s.id === b.dataset.flag), b));
   wireDragAndDrop();
   syncSubscriptionColumnWidths();
 
   drawBreakdown(activeThis, curMk);
   renderHistorySection(byId('historySection'));
+  renderLegacyRecordSection(byId('legacyRecordSection'));
   registerSubscriptionsPresentation(activeChain, subs, creditCards);
   formConfirmedRevision = Math.max(formConfirmedRevision, formCovered);
   restoreFormReloadFocus(activeChain.formFocus);
@@ -1170,7 +1173,6 @@ function subRow(s, validSet) {
     <td class="muted nowrap">${esc(cardLabel(s.card))}${staleCard ? ' <span class="tag amber">卡片已失效</span>' : ''}</td>
     <td class="muted nowrap">${esc(email || '—')}</td>
     <td><div class="row-actions">
-      <button class="btn-link btn-sm" data-record="${esc(s.id)}" title="記一筆到銀行收支">${icon('record', 15)}</button>
       <button class="btn-link btn-sm flag-action${s.considerCancel ? ' flag-on' : ''}" data-flag="${esc(s.id)}" title="${s.considerCancel ? '已標記考慮停用' : '標記考慮停用'}">${icon(s.considerCancel ? 'box-x' : 'box', 15)}</button>
       <button class="btn-link btn-sm" data-edit="${esc(s.id)}" title="編輯">${icon('edit', 15)}</button>
       <button class="btn-danger btn-sm" data-del="${esc(s.id)}" title="刪除">${icon('trash', 15)}</button>
@@ -1178,26 +1180,38 @@ function subRow(s, validSet) {
   </tr>`;
 }
 
-// 訂閱自身類別 → 銀行收支的兩層分類（新分類已無「訂閱」分類）
-const SUB_CAT_TO_EXPENSE = {
-  '娛樂': ['娛樂', 'Netflix及影音串流'],
-  '學習': ['學習', '學習型訂閱服務'],
-  '工具': ['工作', '其他工作成本'],
-  '生活': ['生活', '其他生活雜支'],
-  '健康': ['健康', '運動課程']
-};
-async function recordToAccounting(s) {
-  const amt = Number(s.amount || 0);
-  const cycleLbl = CYCLE_FEE_LABELS[s.cycle] || '月費';
-  if (!confirm(`要把這筆記入「銀行收支」嗎？\n\n${s.name}（${cycleLbl}） ${fmtFee(amt)}\n續費卡：${cardLabel(s.card)}\n日期：${todayStr()}`)) return;
-  const [cat, subcat] = (Object.hasOwn(SUB_CAT_TO_EXPENSE, s.category) && SUB_CAT_TO_EXPENSE[s.category]) || ['生活', '其他生活雜支'];   // hasOwn（Codex r7#4）：舊資料分類叫 toString 會解構到原型函式而 TypeError
-  try {
-    await api('/transactions', { method: 'POST', body: {
-      date: todayStr(), type: 'expense', category: cat, subcategory: subcat, amount: amt,
-      account: s.card || '', note: `${s.name}（訂閱${cycleLbl}）`
-    }});
-    toast(`已記入銀行收支：${fmtFee(amt)} ✅`);
-  } catch (e) { toast(e.message, true); }
+// 訂閱頁原本每列有一顆「記一筆到銀行收支」，2026-12 拿掉：刷卡或從帳戶扣款的訂閱，匯入信用卡帳單或
+// 銀行對帳單時會再記一次，同一筆錢算兩次（全盤評估實跑 390 元變 780 元）。以前按過留下的那幾筆，
+// 本人選的是「列給你看、不自動刪」，所以這裡只讀不寫。
+// 認法＝那顆鈕寫進備註的結尾（名稱＋「（訂閱月費）」這一族），而且不是匯入進來的（沒有帳單編號 stmtRef、
+// 對帳單編號 bankRef）。週期字樣刻意寫死成那顆鈕當年寫的五種，不跟著 CYCLE_FEE_LABELS 走：要認的是已經寫進去的舊資料。
+// 守不到：本人事後改過備註的那幾筆認不出來。
+const LEGACY_RECORD_NOTE = /（訂閱(?:月費|季費|半年費|年費|終身)）$/;
+
+/** @param {any[]} txs */
+function legacyRecordRows(txs) {
+  return (Array.isArray(txs) ? txs : [])
+    .filter(t => t && t.type === 'expense' && !t.stmtRef && !t.bankRef && LEGACY_RECORD_NOTE.test(String(t.note || '')))
+    .sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')));
+}
+
+/** @param {HTMLElement|null} root */
+async function renderLegacyRecordSection(root) {
+  if (!root) return;
+  const seq = currentRouteSeq();
+  let txs;
+  try { txs = await api('/transactions'); } catch { return; }   // 讀不到就不顯示這一塊：它只是提醒，不擋訂閱頁
+  if (seq !== currentRouteSeq() || !root.isConnected) return;
+  const rows = legacyRecordRows(txs);
+  if (!rows.length) { root.innerHTML = ''; return; }
+  root.innerHTML = `<section class="subscriptions-section legacy-record-section">
+    <div class="subscriptions-section-head"><div><span>以前記的</span><h2>用「記一筆」記進銀行收支的 ${rows.length} 筆</h2></div>
+      <p>這顆按鈕已拿掉，因為匯入帳單時同一筆會再記一次。哪一筆跟帳單重複，請到「銀行收支」刪掉；這裡不會自動刪。</p></div>
+    <div class="tbl-wrap"><table class="subs-table legacy-record-table">
+      <thead><tr><th>日期</th><th>備註</th><th class="num">金額</th><th>帳戶</th></tr></thead>
+      <tbody>${rows.map(t => `<tr><td class="nowrap">${esc(t.date || '')}</td><td>${esc(t.note || '')}</td><td class="num">${money(t.amount)}</td><td class="muted nowrap">${esc(t.account || '—')}</td></tr>`).join('')}</tbody>
+    </table></div>
+  </section>`;
 }
 
 async function toggleCancel(s, button) {

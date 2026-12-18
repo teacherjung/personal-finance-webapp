@@ -116,6 +116,7 @@
 - `server.js`
 - `test/ai-consent.test.js`（`openInfo({actionsHtml})` 的固定動作列考題——**與收支、雲端多重命中**）〔籃C 補搬點名檔〕
 - `test/cashflow-reload.test.js`（銀行收支重讀失敗、唯讀重試與跨頁競態）
+- `test/daily-numbers-ui.test.js`（總覽一切正常、設定頁匯率格、訂閱頁舊記帳清單）
 - `test/daily-values.test.js`
 - `test/form-number-step.test.js`（`openForm` 數字欄的 step：原值帶小數改成整數要送得出去）
 - `test/goal-tracking-ui.test.js`（頁面模組＝**與各自領域多重命中**）〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
@@ -302,9 +303,6 @@
 - `public/modules/portfolio-model.js`（門檻單一真相）
 - `public/modules/portfolio-overview.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
 - `public/modules/portfolio-quotes.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
-- `public/modules/portfolio-reconciliation-actions.js`
-- `public/modules/portfolio-reconciliation-view.js`
-- `public/modules/portfolio-reconciliation.js`
 - `public/modules/portfolio-remote-actions.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
 - `public/modules/portfolio-report.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
 - `public/modules/portfolio-research-actions.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
@@ -357,9 +355,6 @@
 - `test/portfolio-model.test.js`
 - `test/portfolio-overview.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔模組分工節點名的 17 支同名考題〕
 - `test/portfolio-quotes.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔模組分工節點名的 17 支同名考題〕
-- `test/portfolio-reconciliation-actions.test.js`
-- `test/portfolio-reconciliation-view.test.js`
-- `test/portfolio-reconciliation.test.js`
 - `test/portfolio-remote-actions.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔模組分工節點名的 17 支同名考題〕
 - `test/portfolio-report.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔模組分工節點名的 17 支同名考題〕
 - `test/portfolio-research-actions.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔模組分工節點名的 17 支同名考題〕
