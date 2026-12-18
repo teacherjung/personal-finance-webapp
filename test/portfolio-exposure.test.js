@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COMPOSITION, COMPOSITION_AS_OF, compOf, regionDisplayRows, regionExposure, regionSources, companyExposure, companyRegionOf, fxExposure } from '../public/modules/portfolio-exposure.js';
+import { COMPOSITION, COMPOSITION_AS_OF, compOf, heldEtfSplits, regionDisplayRows, regionExposure, regionSources, companyExposure, companyRegionOf, fxExposure } from '../public/modules/portfolio-exposure.js';
 import { knownCompany } from '../public/modules/portfolio-companies.js';
 
 test('幣別曝險｜原型名稱聚合保留金額且不改共用原型或輸入', () => {
@@ -77,6 +77,11 @@ test('ETF 成分表｜每一檔的國家比重加起來是 100%、有資料日�
     }
   }
   assert.ok(companies >= 200, `只比到 ${companies} 家公司`);
+});
+
+test('ETF 成分表｜同一個代號有兩檔基金時，說明視窗講明用的是哪一檔', () => {
+  const [smh, other] = heldEtfSplits([{ symbol: 'smh', layer: 'satellite', valueTwd: 1 }, { symbol: 'VT', layer: 'core', valueTwd: 1 }]);
+  assert.deepEqual([smh.symbol, smh.note, other.symbol, other.note], ['SMH', '倫敦掛牌那檔', 'VT', '']);
 });
 
 test('投資曝險｜每一國記得是哪幾檔帶來的：分批買的併成一檔，代號撞到原型名也不漏', () => {
