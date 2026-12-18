@@ -5,7 +5,7 @@ import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
-let app, renderSubscriptions, serial = 0, rows, calls, reads, putWait, putFail, putPlans, errors, deletePlans, chartDraws;
+let app, renderSubscriptions, serial = 0, rows, txRows = [], calls, reads, putWait, putFail, putPlans, errors, deletePlans, chartDraws;
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 const defer = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 0)); };
@@ -49,7 +49,8 @@ async function boot() {
       return json(hist);
     }
     if (path === '/api/mode') return json({ hosted: false });
-    if (['/api/cards','/api/accounts','/api/insurance','/api/transactions'].includes(path)) return json([]);
+    if (path === '/api/transactions') return json(structuredClone(txRows));
+    if (['/api/cards','/api/accounts','/api/insurance'].includes(path)) return json([]);
     return json({});
   };
   app = await import('../public/app.js'); await app.bootSettled;
@@ -57,7 +58,7 @@ async function boot() {
   await settle();
 }
 beforeEach(async () => {
-  serial++; deletePlans=[];chartDraws=[]; calls=[]; reads=[]; putWait=null; putFail=false;putPlans=[]; errors=[];
+  serial++; txRows=[]; deletePlans=[];chartDraws=[]; calls=[]; reads=[]; putWait=null; putFail=false;putPlans=[]; errors=[];
   rows = ['a','b'].map((x,i)=>({ id:`${serial}-${x}`,name:'本題合成'+x,amount:100+i,cycle:'monthly',since:'2026-06',nextCharge:'2099-12-01',status:'active',active:true,considerCancel:false }));
   await boot();
   window.confirm=()=>true;
@@ -416,6 +417,17 @@ test('刪除順序：不同列逆序確認至全空，保留頁首歷史並且�
   const a=rows[0].id,b=rows[1].id,wait=defer();deletePlans.push(async remove=>{await wait.promise;remove();return json({ok:true});});await startDelete(a);await startDelete(b);deleted(b);
   const page=el('.subscriptions-page'),head=el('.subscriptions-page-head'),add=el('#addSub'),history=el('#historySection'),notice=el('.subscriptions-notice');el('#outside').focus();const count=subscriptionReads().length;
   wait.resolve();await settle();deleted(a);assert.equal(deletes().length,2);assert.equal(subscriptionReads().length,count);assert.equal(el('.subscriptions-page'),page);assert.equal(el('.subscriptions-page-head'),head);assert.equal(el('#addSub'),add);assert.equal(el('#historySection'),history);assert.equal(el('.subscriptions-notice'),notice);assert.ok(el('#emptyAddSub'));assert.equal(el('#printSubs'),null);assert.equal(document.activeElement,el('#outside'));assert.equal(el('.subscriptions-summary'),null);
+});
+test('刪除順序：刪到全空時，頁底「記一筆」舊紀錄清單不跟著被清掉',async()=>{
+  txRows=[{id:'tx-legacy',type:'expense',date:'2026-07-03',note:'本題合成a（訂閱月費）',amount:100,account:'本題帳戶'}];
+  await renderSubscriptions({showLoading:false});await settle();
+  const legacy=()=>document.querySelectorAll('.legacy-record-table tbody tr').length;assert.equal(legacy(),1,'前提：舊紀錄清單有畫出來');
+  const a=rows[0].id,b=rows[1].id,wait=defer();deletePlans.push(async remove=>{await wait.promise;remove();return json({ok:true});});await startDelete(a);await startDelete(b);deleted(b);
+  const count=subscriptionReads().length;wait.resolve();await settle();deleted(a);
+  assert.ok(el('#emptyAddSub'),'要走到全空');assert.equal(subscriptionReads().length,count,'要是局部同步、不是整頁重讀');
+  assert.equal(legacy(),1,'舊紀錄清單要還在');
+  assert.ok(el('.subscriptions-empty-state + #historySection'),'空狀態卡要緊接歷史區');assert.ok(el('#historySection').compareDocumentPosition(el('#legacyRecordSection'))&4,'舊紀錄清單在歷史區之後');
+  assert.equal(calls.filter(c=>c.path.startsWith('/api/transactions')&&c.method!=='GET').length,0);
 });
 test('刪除順序：已確認後的新GET可呈現同ID，沒有永久遮罩',async()=>{
   const saved=structuredClone(rows[0]),id=saved.id;await startDelete(id);deleted(id);rows.push({...saved,name:'本題確認後新資料'});await renderSubscriptions({showLoading:false});await settle();assert.ok(deleteButton(id));assert.match(el('.subscriptions-page').textContent,/本題確認後新資料/);assert.equal(deletes().length,1);

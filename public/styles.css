@@ -568,6 +568,10 @@ input:focus, select:focus, textarea:focus {
 .dins-ongoing > summary:hover { color: var(--text); }
 .dins-ongoing .dact-list { margin-top: 10px; }
 .dcalm { display: flex; align-items: center; gap: 8px; color: var(--pos); font-size: 13.5px; padding: 10px 2px; }
+/* 還有高、中級提醒沒處理時那一行不是好消息，不用綠色。 */
+.dcalm.pending { color: var(--warn); }
+/* 設定頁匯率那一格：只給看，旁邊一顆「立即更新」。 */
+.fx-now { display: flex; align-items: center; gap: 10px; min-height: 38px; }
 /* 資產配置長條 */
 .dalloc-bar { display: flex; height: 26px; border-radius: 7px; overflow: hidden; margin-bottom: 14px; }
 .dalloc-bar i { display: block; }
@@ -683,6 +687,8 @@ th.sortable:hover { color: var(--text); }
 .subs-table td { vertical-align: middle; padding-top: 10px; padding-bottom: 10px; }
 .subs-table { min-width: 980px; table-layout: auto; }
 .subs-table th, .subs-table td { padding-left: 14px; padding-right: 14px; }
+/* 訂閱頁「以前用記一筆記的」那張只有四欄，不吃主表的 980px 下限，否則金額、帳戶兩欄要橫捲才看得到。 */
+.subs-table.legacy-record-table { min-width: 0; width: 100%; }
 .active-subscription-group { margin-bottom: 16px; }
 .active-subscription-group .tbl-wrap {
   border-bottom-left-radius: 0;
@@ -1331,9 +1337,4 @@ tr.sec-detail > td { background: var(--card-2); font-size: 12.5px; }
 .portfolio-dividend-equivalence { display: none; }
 @media screen and (min-width: 901px) {
   .portfolio-dividend-equivalence { display: block; }
-}
-
-.portfolio-reconciliation-entry { display: none; }
-@media screen and (min-width: 901px) {
-  .portfolio-reconciliation-entry { display: block; margin-bottom: 12px; }
 }

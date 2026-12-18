@@ -106,19 +106,10 @@ test('投資願望清單｜到價、距離、缺報價、價格格式、空狀�
   assert.match(empty, /尚無項目/);
 });
 
-test('投資主表｜參考數量入口獨立於持股欄位且不攜帶資料', () => {
+// 「參考數量比對」2026-12 拿掉（本人在全盤評估選「兩個都拿掉」）；這題擋它被抄回主表。
+test('投資主表｜不再有參考數量比對入口', () => {
   for (const rows of [[], [holding()]]) {
-    const dom = new JSDOM(holdingsTableHtml(rows, 120, { sortKey: 'value', sortDir: 'desc', formatters }));
-    try {
-      const doc = dom.window.document;
-      const entry = doc.getElementById('compareReferenceQuantity');
-      assert.equal(entry?.textContent, '參考數量比對');
-      assert.equal(entry.type, 'button');
-      assert.equal(entry.closest('table'), null);
-      assert.equal(entry.parentElement.className, 'portfolio-reconciliation-entry');
-      assert.equal(entry.parentElement.children.length, 1);
-      assert.deepEqual(Object.keys(entry.dataset), []);
-      assert.equal(doc.querySelectorAll('#compareReferenceQuantity').length, 1);
-    } finally { dom.window.close(); }
+    const html = holdingsTableHtml(rows, 120, { sortKey: 'value', sortDir: 'desc', formatters });
+    assert.doesNotMatch(html, /參考數量|compareReferenceQuantity|portfolio-reconciliation/);
   }
 });

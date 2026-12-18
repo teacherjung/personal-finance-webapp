@@ -1668,8 +1668,9 @@ test('2A｜POST /statement/normalize-auto：會併學習表時不帶 force → n
   }
 });
 
-// 丙（William 2026-09-04）：美元匯率欄空白＝明確清除（送 null）。部分合併若只是省略欄位會留舊值＝假清除（Codex #556 r2）。
-test('丙｜設定頁清除美元匯率：先存 33 → 送 null → 讀回不是 33（未設定），/summary 對美元資產改標「用預設值（fx-rates 的常數）」', async () => {
+// 丙（William 2026-09-04）：送 null＝明確清除美元匯率。部分合併若只是省略欄位會留舊值＝假清除（Codex #556 r2）。
+// 設定頁的匯率格 2026-12 起只給看、空白不送（test/daily-numbers-ui.test.js 守）；這題守的是櫃檯收到 null 時的口徑。
+test('丙｜送 null 清除美元匯率：先存 33 → 送 null → 讀回不是 33（未設定），/summary 對美元資產改標「用預設值（fx-rates 的常數）」', async () => {
   const snapshot = JSON.parse(JSON.stringify(await getDb()));
   try {
     assert.equal((await PUT('/settings', { usdTwd: 33 })).status, 200);

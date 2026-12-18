@@ -177,13 +177,19 @@ function insightSection(ins, summaryReminders) {
   const cleared = ins.reminders?.cleared || [];
   const tiers = ins.tierChanges || [];
   const hasNews = newR.length || cleared.length || tiers.length;
+  // 「平靜」只看有沒有新變化：一件沒處理的高、中級提醒從第二次打開起就不算新（全盤評估實跑：逾期保單隔天就變一切正常）。
+  // 所以還有 warn／danger 時不寫「一切正常」，那幾件也直接攤開，不收在「持續中」裡。
+  const pending = ongoing.filter(r => r.level === 'warn' || r.level === 'danger').length;
   const ongoingBlock = ongoing.length
-    ? `<details class="dins-ongoing"><summary>持續中 ${ongoing.length} 項</summary><div class="dact-list">${actionList(ongoing)}</div></details>`
+    ? `<details class="dins-ongoing"${pending ? ' open' : ''}><summary>持續中 ${ongoing.length} 項</summary><div class="dact-list">${actionList(ongoing)}</div></details>`
     : '';
 
-  if (ins.calm && !hasNews) {   // 平靜日：一行安心，持續中收合
+  if (ins.calm && !hasNews) {
+    const line = pending
+      ? `<div class="dcalm pending">沒有新變化，還有 ${pending} 件要處理</div>`
+      : `<div class="dcalm">${icon('check', 16)} 今天市場平靜，一切正常 ✓</div>`;
     return `<div class="dash-h">今日洞察</div>
-      <div class="dcalm">${icon('check', 16)} 今天市場平靜，一切正常 ✓</div>
+      ${line}
       ${ongoingBlock}`;
   }
   const newHtml = newR.map(r => `<div class="dins-item new">🆕 <div class="dins-body"><div class="dins-t">${esc(r.title)}</div>${r.detail ? `<div class="dins-d">${esc(r.detail)}</div>` : ''}</div></div>`).join('');
