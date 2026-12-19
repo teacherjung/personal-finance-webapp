@@ -273,7 +273,8 @@ export async function renderDashboard() {
   const netWorthChange = dashboardNetWorthChange(s.snapshots, month);
   const guide = dashboardGuideState(s.reminders);
   const goalHtml = goalTrackingHtml(s.goalTrack, { wan, pct });
-  const hasCashflow = Boolean(cf.income || cf.expense);
+  // 合計是 0 不等於沒記帳：同月一筆支出、一筆等額退回就會互抵，所以再看逐月清單有沒有這個月。
+  const hasCashflow = Boolean(cf.income || cf.expense) || cashflowRows.some(row => row.month === month && row.net !== null);
   const pnl = s.ib.totalPnl;
   const attention = s.reminders.filter(r => r.level === 'warn' || r.level === 'danger');
   const fxFacts = fxFactHtml(s.defaultFx, s.missingFx);

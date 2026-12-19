@@ -119,7 +119,7 @@ export function dashboardNetWorthChange(snapshots, currentMonth) {
 export const NET_WORTH_CHANGE_INFO = Object.freeze({
   title: '本月淨資產變動怎麼算？',
   html: '<p>拿<b>這個月最新一次</b>的淨資產快照，減掉<b>上個月最後一次</b>的快照。快照就是某一天記下來的淨資產數字。</p>'
-    + '<p><b>這不是投資報酬</b>：存下薪水、花錢、還款、匯率變動，都會讓淨資產變多或變少。</p>',
+    + '<p><b>這不是投資報酬</b>：存下薪水、花錢、付利息、匯率變動，都會讓淨資產變多或變少。還貸款的本金不會，因為現金和負債一起變少。</p>',
 });
 
 /** @param {string} month */

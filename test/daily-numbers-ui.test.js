@@ -144,18 +144,25 @@ test('總覽「負債占資產」：沒有資產時除不出比例，整條不�
 
 test('總覽「本月現金流」：沒有收支就寫尚未記帳、給到銀行收支的連結；有收支才寫數字', async () => {
   await boot();
-  const before = SUMMARY.cashflow;
+  const before = SUMMARY.cashflow, history = /** @type {any} */ (SUMMARY).cashflowHistory;
   const tile = () => /** @type {any} */ (document.querySelector('.kpi-row .kpi'));
   const said = () => tile().textContent.replace(/\s+/g, ' ').trim();
   try {
     await go('#dashboard');
     assert.equal(said(), '本月現金流 尚未記帳前往銀行收支');
     assert.equal(tile().querySelector('a').getAttribute('href'), '#cashflow');
-    SUMMARY.cashflow = { ...before, income: 120000, expense: 150000, net: -30000 };
+    SUMMARY.cashflow = { ...before, income: 120000, expense: 150000, net: -30000 };   // 逐月清單沒有這個月（日期不完整的紀錄只算進合計）也要寫數字
     await go('#dashboard');
     assert.equal(said(), '本月現金流 −3.0 萬收入 12 萬・支出 15 萬');
     assert.equal(tile().querySelector('a'), null);
-  } finally { SUMMARY.cashflow = before; }
+    SUMMARY.cashflow = before;
+    /** @type {any} */ (SUMMARY).cashflowHistory = [{ ...before, income: 0, expense: 0, net: 0 }];
+    await go('#dashboard');
+    assert.match(said(), /^本月現金流 \+0\.0 萬收入 .*・支出 /, '同月收支互抵成 0 也算記過帳');
+    /** @type {any} */ (SUMMARY).cashflowHistory = [{ ...before, month: '2026-07', income: 5, net: 5 }];
+    await go('#dashboard');
+    assert.match(said(), /尚未記帳/, '只有上個月有紀錄，這個月還是沒記帳');
+  } finally { SUMMARY.cashflow = before; /** @type {any} */ (SUMMARY).cashflowHistory = history; }
 });
 
 test('總覽「投資組合」用「萬」，單位縮小一號；未實現損益寫在下面', async () => {
