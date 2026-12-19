@@ -120,6 +120,22 @@ test('這個月有一次性收支才多一行，收入、支出分開寫；沒�
   assert.doesNotMatch(note(undefined), /一次性/);
 });
 
+test('現金流那一排：沒有透支是三格排三欄，有透支才四欄（多出來的空格會露出底色）', () => {
+  const row = (/** @type {any} */ cashflow) => {
+    const html = monthlyReviewCardHtml({ ...review, selected: { ...review.selected, cashflow } }, fmt);
+    const [, cls, cells] = /<div class="(mr-cf-values[^"]*)">([\s\S]*?)<\/b><\/div><\/div>/.exec(html) || [];
+    return { cls, cells: (`${cells}</b>`.match(/<span>/g) || []).length };
+  };
+  assert.deepEqual(row({ income: 82000, expense: 48390, net: 33610 }), { cls: 'mr-cf-values mr-cf-three', cells: 3 });
+  assert.deepEqual(row(review.selected.cashflow), { cls: 'mr-cf-values', cells: 4 });
+  const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const at = (/** @type {string} */ rule) => { const i = css.indexOf(rule); assert.ok(i >= 0, `樣式裡找不到 ${rule}`); return i; };
+  const four = at('.mr-cf-values { display: grid; grid-template-columns: repeat(4,');
+  const three = at('.mr-cf-three { grid-template-columns: repeat(3,');
+  const phone = at('.mr-cf-values { grid-template-columns: repeat(2,');
+  assert.ok(four < three && three < phone, '三欄那條要蓋過四欄、又不能蓋過窄螢幕的兩欄');
+});
+
 test('總覽的 ⓘ 接線：cashback 這把鑰匙必須走 rewardInfoHtml，不能只吐 info.html', () => {
   // ⚠️ **這是原始碼形狀掃描，不是行為考題**——`public/modules/dashboard.js` 頂層 import `app.js`，
   //    node 載不動整頁模組（本 repo 既有劃界，同款先例＝test/dashboard-forest.test.js 的接線題）。

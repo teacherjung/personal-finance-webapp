@@ -614,6 +614,8 @@ summary.boot-status-line:hover em { color: var(--accent-ink); }
 .mr-cashflow { padding-top: 17px; }
 .mr-cashflow .mr-section-head { justify-content: flex-start; }
 .mr-cf-values { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); overflow: hidden; }
+/* 沒有透支就只有三格。照四欄排會剩一格空的，露出底下當格線用的底色。要放在窄螢幕那條規則前面，那邊照舊兩欄。 */
+.mr-cf-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .mr-cf-values > div { background: var(--card); padding: 11px 13px; display: flex; flex-direction: column; gap: 5px; }
 .mr-cf-values span { color: var(--text-dim); font-size: 10.5px; }
 .mr-cf-values b { font-size: 13px; font-variant-numeric: tabular-nums; }
