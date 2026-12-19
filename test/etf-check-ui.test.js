@@ -18,7 +18,7 @@ const SUMMARY = {
 /** @type {Record<string, any>} */
 const API = {
   '/api/summary': SUMMARY, '/api/accounts': [], '/api/cards': [], '/api/transactions': [], '/api/subscriptions': [], '/api/history': [], '/api/settings': {},
-  '/api/insights': { seenAt: '2026-12-19T00:00:00.000Z', prevSeenAt: '2026-12-18T00:00:00.000Z', calm: false, tierChanges: [], reminders: { new: [{ key: 'etf-weights-blocked:EIMI' }, { key: 'alloc-x' }], ongoing: [], cleared: [] } },
+  '/api/insights': { seenAt: '2026-12-19T00:00:00.000Z', prevSeenAt: '2026-12-18T00:00:00.000Z', calm: false, tierChanges: [], reminders: { new: [{ key: 'etf-weights-blocked:EIMI' }, { key: 'alloc-x' }], ongoing: [], cleared: [{ key: 'old', title: '合成的舊提醒' }] } },
 };
 /** 送出的決定；每一次都等 release 放行才回應。 @type {{ body: any, release: (status: number, reply: any) => void }[]} */
 const sent = [];
@@ -75,7 +75,7 @@ test('那一檔畫成卡片，在「投資提醒」裡；洞察還沒到之前�
   insightsArrive();
   await settle();
   assert.equal(document.activeElement, el('[data-rb-open="invest"]'), '洞察到了會重畫那張卡，焦點不可以掉');
-  assert.match(text('#insightBlock'), /投資提醒 1 項 新 1持續追蹤 1 項 新 1$/);
+  assert.match(text('#insightBlock'), /投資提醒 1 項 新 1持續追蹤 1 項 新 1已解除 1 項$/);
   el('[data-rb-open="track"]').click();
   assert.match(text('#modal-root .rb-row'), /股票偏離目標 新/);
   el('#modal-root .x-close').click();
@@ -139,7 +139,7 @@ test('決定好了：關窗、說一聲、總覽重畫；那張卡不在了', as
     assert.equal(text('#modal-root'), '');
     assert.equal(text('#toast-root'), said);
     assert.equal(listed(), '');
-    assert.equal(text('#insightBlock .ov-guide-foot'), '目前沒有要追蹤的');
+    assert.equal(text('#insightBlock .ov-guide-foot'), '目前沒有要追蹤的已解除 1 項');
   }
 });
 
@@ -199,4 +199,15 @@ test('存到一半離開總覽：回來的結果不可以把別頁蓋掉', async
   await settle();
   assert.equal(el('#insightBlock'), null);
   assert.equal(text('#view'), page);
+});
+
+test('全部解除那天：卡上只剩「已解除」可以點，視窗標題照實寫，不寫「持續追蹤 0 項」', async () => {
+  await open([]);
+  insightsArrive();
+  await settle();
+  assert.equal(document.querySelectorAll('[data-rb-open]').length, 1);
+  el('[data-rb-open="cleared"]').click();
+  assert.equal(text('#modal-root h2'), '已解除的提醒');
+  assert.equal(text('#modal-root .rb-done'), '已解除：合成的舊提醒');
+  el('#modal-root .x-close').click();
 });

@@ -52,7 +52,7 @@ export function openOverviewInfo(key, summary, onLedgerChange) {
     try {
       const fresh = await api('/summary');
       if (read === reads) { s = { ...fresh, change: s.change }; info = overviewInfo(key, s, deps()); draw(); }   // 又標了一筆：交給後面那次
-    } catch { if (box.isConnected) toast('已經存好，但數字沒有更新，請關掉視窗重新打開。', true); }
+    } catch { if (box.isConnected) toast('已經存好，但數字沒有更新，請重新整理頁面。', true); }   // 不說「重新打開視窗」：視窗用的是總覽手上那一份，總覽也沒讀到時，重開還是舊的
     finally { saving.delete(id); }
   };
 

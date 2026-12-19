@@ -208,7 +208,7 @@ test('存的時候關了窗、換了頁、或另外開了別的窗：不會把�
   assert.equal(text('#view'), page);
 });
 
-test('存好了但讀不到新數字：說已經存好、請重新打開', async () => {
+test('存好了但讀不到新數字：說已經存好、要重新整理；照做就看得到新的', async () => {
   await start();
   el('[data-ov="flow"]').click();
   item('car').click();
@@ -216,8 +216,18 @@ test('存好了但讀不到新數字：說已經存好、請重新打開', async
   try {
     puts[0].release();
     await settle();
-    assert.match(text('#toast-root'), /已經存好，但數字沒有更新/);
+    const said = text('#toast-root');
+    assert.match(said, /已經存好，但數字沒有更新，請重新整理頁面/);
     assert.equal(item('car').getAttribute('aria-checked'), 'true');
+    summaryFails = false;
+    el('#modal-root .x-close').click();
+    el('[data-ov="flow"]').click();
+    assert.equal(text('#modal-root .oi-value'), '+53萬', '對照：只重開視窗，看到的還是舊數字');
+    assert.doesNotMatch(said, /重新打開|重開/, '所以不可以叫人重開視窗');
+    el('#modal-root .x-close').click();
+    await app.router(); await settle();   // 重新整理會做的事：整頁重讀
+    el('[data-ov="flow"]').click();
+    assert.deepEqual([text('#modal-root .oi-value'), item('car').getAttribute('aria-checked')], ['+3.0萬', 'false']);
   } finally { summaryFails = false; }
 });
 
