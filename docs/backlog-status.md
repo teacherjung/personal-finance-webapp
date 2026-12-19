@@ -286,7 +286,11 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/19 總覽上半部改版時新增（1）
 
-- **FIN-146｜洞察後端還在算畫面已經不顯示的數字**。位置：lib/services/insights.js 的 `computeWindows`（本週那一窗）、`sinceLast`、`prevSeenAt`，與書籤 `insightState` 裡對應的 `netWorth`、`pfValue`、`prevSeenAt`（lib/schema.js、lib/types.js）。總覽拿掉今天／本週／自上次與上次開啟之後，只剩「今天」那一窗用來判斷平靜。留著不影響數字，只是多算、多存。完成條件：確認沒有別的讀取端後，連同 test/insights.test.js 對應的題一起拿掉；書籤欄位要照資料與儲存契約處理舊資料。值得做的時機：下一支動到 lib/services/insights.js 的 PR。 來源：總覽上半部改版（2026-12-19）。
+- **FIN-146｜洞察後端還在算畫面已經不顯示的數字**。位置：lib/services/insights.js 的 `computeWindows`（本週那一窗）、`sinceLast`、`prevSeenAt`、`calm`，與書籤 `insightState` 裡對應的 `netWorth`、`pfValue`、`prevSeenAt`（lib/schema.js、lib/types.js）。總覽拿掉今天／本週／自上次與上次開啟之後，「今天」那一窗只用來算 `calm`；提醒區重做時平靜那一行也拿掉，`calm` 就沒有畫面在讀了。留著不影響數字，只是多算、多存。完成條件：確認沒有別的讀取端後，連同 test/insights.test.js 對應的題一起拿掉；書籤欄位要照資料與儲存契約處理舊資料。值得做的時機：下一支動到 lib/services/insights.js 的 PR。 來源：總覽上半部改版（2026-12-19）。
+
+## 12/19 ETF 比重自動更新時新增（1）
+
+- **FIN-147｜SEC 沒有資料的 ETF，提醒本人丟檔案進來更新比重（本人說先暫停）**。位置：lib/etf-weights.js 的 `currentWeights`（`files` 那一格的順序與考題已有，還沒有匯入入口，所以永遠是空的）。範圍：SMH、VWRA 這類自動更新沒有涵蓋的；隔一段時間在總覽提醒、本人在網頁丟基金公司的檔、列新舊差異、確認了才換。做法已由 Fable 裁過（同一支 PR 的裁示留言）。完成條件：照那份裁示做完，並先跟本人各要一個樣本檔認格式。值得做的時機：本人說繼續。 來源：本人 2026-12-19 在對話中（Claude 轉述）：「合併後先暫停繼續做「提醒我丟 ETF 檔案」那一支」。
 
 ## 12/17 Grok 退役新增（2）
 
