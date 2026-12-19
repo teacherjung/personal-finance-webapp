@@ -19,10 +19,11 @@ function changeHtml(before, now, key) {
 const partsHtml = (version, before, esc) => PARTS.filter(([key]) => version[key] || before?.[key]).map(([key, label]) =>
   `<div><dt>${label}${changeHtml(before, version, key)}</dt><dd>${version[key] ? esc(version[key]) : `<s>${esc(before?.[key])}</s>`}</dd></div>`).join('');
 
-/** 頁面上的那一塊。 @param {Topic[]} topics 最近更新的在前 @param {Deps} deps */
-export function philosophySectionHtml(topics, deps) {
-  const { esc, icon } = deps;
-  const rows = topics.map(({ id, title, versions: [now, ...old] }, i) => `<details class="ph-topic" data-ph="${esc(id)}"${i ? '' : ' open'}>
+/** 頁面上的那一塊：最近更新的排前面，同一天的後加的在前。 @param {Topic[]} topics @param {Deps} deps @param {string} [openId] 要攤開哪一則；找不到就第一則 */
+export function philosophySectionHtml(topics, { esc, icon }, openId) {
+  const sorted = [...topics].reverse().sort((a, b) => b.versions[0].date.localeCompare(a.versions[0].date));
+  const opened = sorted.find(({ id }) => id === openId) ?? sorted[0];
+  const rows = sorted.map(({ id, title, versions: [now, ...old] }) => `<details class="ph-topic" data-ph="${esc(id)}"${id === opened.id ? ' open' : ''}>
       <summary>${icon('chevron-right', 17)}<b>${esc(title)}</b><time>${esc(slashed(now.date))}</time><span class="ph-say"><img src="assets/guide-return-positive.webp" alt=""><span class="ph-view">${esc(now.view)}</span></span></summary>
       <dl class="ph-parts">${partsHtml(now, undefined, esc)}</dl>
       <div class="ph-actions"><button type="button" class="btn-ghost" data-ph-edit="${esc(id)}">${icon('edit', 15)}更新想法</button>${old.length ? `<button type="button" class="rb-side" data-ph-old="${esc(id)}">${icon('history', 16)}以前的想法 ${old.length} 則</button>` : ''}<button type="button" class="btn-icon danger" data-ph-del="${esc(id)}" title="刪除這一則" aria-label="刪除「${esc(title)}」">${icon('trash', 15)}</button></div>
@@ -48,10 +49,10 @@ export function philosophyHistoryHtml({ versions }, { esc }) {
 export function philosophyFormHtml(topic, today, { esc, icon }) {
   const now = topic?.versions[0];
   const area = (/** @type {string} */ key, /** @type {string} */ label, /** @type {string} */ hint, /** @type {string|undefined} */ value, rows = 2) =>
-    `<label class="ph-field"><b>${label}</b><textarea name="${key}" rows="${rows}" placeholder="${hint}">${esc(value || '')}</textarea></label>`;
+    `<label class="ph-field"><b>${label}</b><textarea name="${key}" rows="${rows}" placeholder="${hint}"${key === 'view' ? ' required' : ''}>${esc(value || '')}</textarea></label>`;
   return `<form class="ph-form">
-      <div class="ph-top"><label class="ph-field"><b>主題</b><input name="title" value="${esc(topic?.title || '')}" placeholder="例如：美國股市"></label>
-        <label class="ph-field"><b>日期</b><input name="date" type="date" value="${esc(today)}"></label></div>
+      <div class="ph-top"><label class="ph-field"><b>主題</b><input name="title" value="${esc(topic?.title || '')}" placeholder="例如：美國股市" required></label>
+        <label class="ph-field"><b>日期</b><input name="date" type="date" value="${esc(today)}" required></label></div>
       ${area('view', '看法', '一句話：你怎麼看？', now?.view)}
       ${area('why', '理由', '為什麼這樣想？', now?.why)}
       <div class="ph-two">${area('how', '做法', '所以你打算怎麼做？', now?.how)}${area('goal', '長期目標', '例如：10 年內佔比多少', now?.goal)}</div>

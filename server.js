@@ -13,6 +13,7 @@ import { statementRoutes } from './lib/routes/statement.js';
 import { securitiesRoutes } from './lib/routes/securities.js';
 import { stockFundamentalsRoutes } from './lib/routes/stock-fundamentals.js';
 import { etfWeightsRoutes } from './lib/routes/etf-weights.js';
+import { philosophyRoutes } from './lib/routes/philosophy.js';
 import { installJsonBodyParsers, AUTH_JSON_LIMIT, STATEMENT_JSON_POST_ROUTES } from './lib/http-body.js';
 import { installHeavyAdmission } from './lib/heavy-admission.js';
 import { rateLimit, ipKeyOf } from './lib/rate-limit.js';
@@ -278,6 +279,7 @@ app.use(statementRoutes);   // /statement/* /cards/:id/statement/* /learned*
 app.use(securitiesRoutes);  // /securities* 證券交易（S2：查詢/台新對帳單匯入/匯入紀錄）
 app.use(stockFundamentalsRoutes); // /stock-fundamentals/:symbol（SEC 快取讀取／手動更新）
 app.use(etfWeightsRoutes);       // /etf-weights/refresh-auto（開 App 時查 ETF 比重有沒有新資料，背景進行）
+app.use(philosophyRoutes);       // /philosophy 新增、更新、刪除（讀清單在 crudRoutes）
 
 // 不存在的 API 路徑 → 明確 JSON 404（而非 Express 預設 HTML「Cannot GET…」）；前端打錯 URL 時看得懂
 app.use('/api', (req, res) => res.status(404).json({ error: '不存在的 API 路徑' }));

@@ -113,6 +113,7 @@ function seedTenant(uid, mark) {
   db.ibTrades = [{ id: `${mark}-ibTrades`, symbol: 'IBT' }];
   db.dailyValues = [{ id: `${mark}-dailyValues`, date: '2026-07-01', netWorth: 1 }];
   db.securityTrades = [];   // 合約 11 欄必填，這裡不塞（隔離另有 /api/securities 的空清單驗收）
+  db.philosophy = [{ id: `${mark}-philosophy`, title: `${mark}-philosophy`, versions: [{ date: '2026-07-01', view: 'x' }] }];
   db.snapshots = [{ id: `${mark}-snapshots`, month: '2026-07', netWorth: 1 }];
   db.learnedCategories = { [`${mark}-learnedCategories`]: { category: '其他', subcategory: '' } };
   db.learnedBank = { [`${mark}-learnedBank`]: { type: 'expense', category: '其他', subcategory: '' } };
@@ -217,10 +218,11 @@ test('A/B 並發更新同一代號：公開 SEC 請求只抓一輪，兩人的�
 
 test('A/B 隔離：A 拿 B 的 id 做 PUT／DELETE，B 的資料一筆都不能少（逐集合列舉）', async () => {
   const COLS = ['accounts', 'assetTargets', 'transactions', 'subscriptions', 'insurance',
-    'cards', 'history', 'holdings', 'watchlist', 'research'];
+    'cards', 'history', 'holdings', 'watchlist', 'research', 'philosophy'];
   for (const col of COLS) {
     const victim = `MARKB-${col}`;
-    const put = await as('tokA', `/api/${col}/${victim}`, { method: 'PUT', body: JSON.stringify({ name: '被劫持' }) });
+    // title、version 只有 philosophy 會看：它先檢查內容、再找那一則
+    const put = await as('tokA', `/api/${col}/${victim}`, { method: 'PUT', body: JSON.stringify({ name: '被劫持', title: '被劫持', version: { date: '2026-07-01', view: 'x' } }) });
     assert.equal(put.status, 404, `PUT /api/${col}/${victim} 必須找不到（不可改到 B 的列）`);
     const del = await as('tokA', `/api/${col}/${victim}`, { method: 'DELETE' });
     assert.ok(del.status === 200 || del.status === 404, `DELETE /api/${col}/${victim} 回應碼異常`);
@@ -521,7 +523,8 @@ test('架構：kv 的鍵只有一份真相（store.js 的 KV_KEYS），adapter �
     'KV_KEYS 必須從 store.js 拿；各抄一份＝新增鍵時只改一邊，那個鍵在雲端版永遠寫不進去且不報錯');
   // 2026-08-15 P2-2：+parseRecipes（配方快取）＝22。schema.sql 的 kv 表是通用鍵值（無逐鍵 DDL）、
   // RLS 政策不因新鍵而變——本次同步檢查完畢。2026-12-19：+etfWeights（ETF 比重自動更新）＝23，同理；這個數字是「新增集合必須路過這裡」的絆線，照舊手動改。
-  assert.equal(KV_KEYS.length, 23, 'kv 鍵數變了就要同步檢查 db/supabase-schema.sql 與本檔');
+  // 2026-12-19：+philosophy（投資哲學）＝24，同理。
+  assert.equal(KV_KEYS.length, 24, 'kv 鍵數變了就要同步檢查 db/supabase-schema.sql 與本檔');
 });
 
 // ============================================================================

@@ -66,6 +66,7 @@
 | **多幣別損益**（缺幣別與缺匯率是兩種病） | ——完整契約 → [契約：投資與 SEC・多幣別損益](contracts/investment-sec.md#多幣別損益) |
 | **XIRR（資金加權年化，台幣）** | ——完整契約 → [契約：投資與 SEC・XIRR 資金加權年化](contracts/investment-sec.md#xirr-資金加權年化) |
 | `securityTrades`（READONLY，前端只 GET） | ——完整契約 → [契約：投資與 SEC・securityTrades 欄位所有權與去重](contracts/investment-sec.md#securitytrades-欄位所有權與去重) |
+| `lib/philosophy.js`（一則的形狀）、`lib/routes/philosophy.js`（寫入口）、`public/modules/investment-philosophy.js`（怎麼畫）、`public/modules/philosophy-actions.js`（按鈕與存檔） | ——完整契約 → [契約：投資與 SEC・投資哲學](contracts/investment-sec.md#投資哲學) |
 | 投資代號與投資原則上限／凍結加碼 | ——完整契約 → [契約：投資與 SEC・投資代號與原則上限](contracts/investment-sec.md#投資代號與原則上限) |
 | **訂閱續費日自動推進**（使用者定 2026-07-26） | ——完整契約 → [契約：前端功能・訂閱續費日自動推進](contracts/frontend-features.md#訂閱續費日自動推進) |
 | 訂閱本月攤提（停用當月月繳不計、季/年繳按天數比例） | ——完整契約 → [契約：前端功能・訂閱本月攤提](contracts/frontend-features.md#訂閱本月攤提) |

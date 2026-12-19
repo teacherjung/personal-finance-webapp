@@ -16,7 +16,7 @@ const SETTINGS = { usdTwd: 32, fxTwd: {}, ibConcentrationPct: 5, equityCapPct: 9
 const API = {
   '/api/holdings': HOLDINGS(), '/api/settings': SETTINGS,
   '/api/accounts': [{ id: 'a1', name: '合成美元戶', type: 'bank', class: '現金', currency: 'USD', balance: 1000 }],
-  '/api/watchlist': [], '/api/research': [], '/api/portfolioSnapshots': [], '/api/ibTrades': [],
+  '/api/watchlist': [], '/api/research': [], '/api/philosophy': [], '/api/portfolioSnapshots': [], '/api/ibTrades': [],
   '/api/summary': { netWorth: 2_000_000, reminders: [], defaultFx: [], missingFx: [] },
 };
 

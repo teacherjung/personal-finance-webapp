@@ -73,7 +73,7 @@ const COLLECTIONS = ['accounts', 'assetTargets', 'transactions', 'subscriptions'
   'cards', 'history', 'holdings', 'watchlist', 'research'];
 const READ_ENDPOINTS = [
   ...COLLECTIONS.map(c => `/api/${c}`),
-  '/api/portfolioSnapshots', '/api/ibTrades', '/api/dailyValues',
+  '/api/portfolioSnapshots', '/api/ibTrades', '/api/dailyValues', '/api/philosophy',
   '/api/securities', '/api/securities/batches',
   '/api/stock-fundamentals/CAL',
   '/api/db', '/api/summary', '/api/settings', '/api/export',

@@ -18,6 +18,7 @@
 | `securityTrades` | —（READONLY，前端只 GET） | **IB 同步雙寫＋台新對帳單匯入**；細節見`docs/sync-index.md` 同步點清單「securityTrades 欄位所有權與去重」列 | — |
 | `assetTargets` | class, targetPct | — | 資產配置目標（使用者自訂） |
 | `portfolioSnapshots` / `ibTrades` / `dailyValues` / `stockFundamentals` / `snapshots` | —（`READONLY_COLLECTIONS`＋snapshots，前端只 GET；securityTrades 同屬 READONLY、見上列） | portfolioSnapshots・ibTrades＝IB 同步；dailyValues＝`snapshot.js recordDailyValue`（D0）；stockFundamentals＝SEC 官方資料快取（stock-fundamentals 服務）；snapshots＝`snapshot.js`（月快照） | 純服務寫、前端唯讀 |
+| `philosophy` | —（`READONLY_COLLECTIONS`，通用入口只有 GET） | `lib/routes/philosophy.js`（投資哲學的新增、更新、刪除） | 內容全由使用者寫；版本由後端接，不收前端送回來的舊版本 |
 | `etfWeights`（頂層物件） | —（前端從 `/summary` 讀換過的那幾檔） | `lib/services/etf-weights.js`（ETF 國家比重自動更新） | 純服務寫；壞掉的格子由 `cleanEtfWeights` 丟掉，等於還沒更新過 |
 
 **改欄位所有權時**：搬進/搬出白名單都要想「這個值可信嗎」——使用者能捏造的值不可決定財務判準（槓桿/方向/帳本/學習鑰匙）。新增服務欄位一律補 `FIELD_SCHEMA` 型別、**不要**加進 `WRITABLE_FIELDS`（測試種假資料走 repo 直寫＝`server.test.js seedTx`，不可為了種資料把白名單加回去）。
