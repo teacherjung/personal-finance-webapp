@@ -1,5 +1,5 @@
 // @ts-check
-import { api, view, byId, wan, money, pct, esc, currentRouteSeq, currentNavSeq, watchModalRoot, openInfo, toast, todayStr, bootSettled } from '../app.js';
+import { api, view, byId, wan, money, pct, esc, currentRouteSeq, watchModalRoot, openInfo, toast, todayStr, bootSettled } from '../app.js';
 import { CHART, PALETTE, AXIS, GRID, ACCENT, ACCENT_SOFT } from './theme.js';
 import { icon } from './icons.js';
 import { TIER_LABELS } from './signal-tiers.js';   // 估值檔位標籤（跳檔說明顯示「常態→加碼」用）
@@ -170,13 +170,13 @@ function openEtfCheck(check) {
   later.onclick = close;
   for (const choice of choices) choice.onchange = () => { confirm.disabled = false; };
   confirm.onclick = async () => {
-    const use = choices.find(c => c.checked)?.value === 'true', nav = currentNavSeq();
+    const use = choices.find(c => c.checked)?.value === 'true';
     for (const each of [confirm, ...choices]) each.disabled = true;   // 防連按、防送出後又改選
     try {
       await api('/etf-weights/decide', { method: 'POST', body: { symbol: check.symbol, asOf: check.asOf, use } });
       close();
       toast(use ? `${check.symbol} 已改用 ${check.asOf.replaceAll('-', '/')} 的國家比重` : `${check.symbol} 保留目前的國家比重`);
-      redrawOverview(nav);
+      redrawOverview();
     } catch (err) {
       for (const each of [confirm, ...choices]) each.disabled = false;
       toast('沒有存成：' + /** @type {any} */ (err).message, true);
@@ -410,9 +410,8 @@ async function openUpcomingEdit(kind, id) {
   }
   if (!wanted()) return;
   const item = list.find((/** @type {any} */ x) => x.id === id);
-  const nav = currentNavSeq();
-  const onSaved = (/** @type {string} */ message) => { toast(message); redrawAfterUpcomingEdit(nav, kind, id); };
-  if (!item) { toast('這一筆已經不在了，正在重新整理總覽', true); redrawAfterUpcomingEdit(nav, kind, id); return; }
+  const onSaved = (/** @type {string} */ message) => { toast(message); redrawAfterUpcomingEdit(kind, id); };
+  if (!item) { toast('這一筆已經不在了，正在重新整理總覽', true); redrawAfterUpcomingEdit(kind, id); return; }
   if (kind === 'card') {
     openCardForm(item, { bodyHtml: CARD_AMOUNT_NOTE, onSaved });
     // 換頁不會自己關窗：先按掉「取消」再走，免得編輯窗蓋在信用卡費頁上
@@ -427,12 +426,13 @@ async function openUpcomingEdit(kind, id) {
 }
 
 /**
- * 在總覽的視窗裡存好之後整頁重畫（日期、金額、比重會牽動合計與提醒）。已經換頁就不畫。
+ * 在總覽的視窗裡存好之後整頁重畫（日期、金額、比重會牽動合計與提醒）。
+ * 換頁不會關窗，所以看的是「存好的這一刻人在不在總覽」，不是開窗或按確認時在哪：在別頁就不畫，離開過又回來的要畫。
  * 回傳「畫好了，而且後面沒有又存一筆」；又存了一筆的話，失敗提示與焦點都交給那一次。
- * @param {number} nav @param {() => void} [beforeDraw] @returns {Promise<boolean>}
+ * @param {() => void} [beforeDraw] @returns {Promise<boolean>}
  */
-async function redrawOverview(nav, beforeDraw) {
-  if (nav !== currentNavSeq()) return false;
+async function redrawOverview(beforeDraw) {
+  if (!['', '#dashboard'].includes(location.hash)) return false;
   const drawing = renderDashboard(beforeDraw), generation = renderGeneration;
   try { await drawing; }
   catch (e) {   // 會丟到這裡的一定還是最後一次：被後面取代的，renderDashboard 自己就停了
@@ -441,15 +441,15 @@ async function redrawOverview(nav, beforeDraw) {
     if (!view().querySelector('.forest-overview')) view().innerHTML = `<div class="hint">載入失敗：${esc(/** @type {any} */ (e).message)}</div>`;
     return false;
   }
-  return nav === currentNavSeq() && generation === renderGeneration;
+  return generation === renderGeneration;   // 離開過又回來的也會多畫一次，所以不用另外看換頁
 }
 
-/** 改好時間軸的一筆：重畫後焦點放回同一列，那一列不在了就不動。 @param {number} nav @param {string} kind @param {string} id */
-async function redrawAfterUpcomingEdit(nav, kind, id) {
+/** 改好時間軸的一筆：重畫後焦點放回同一列，那一列不在了就不動。 @param {string} kind @param {string} id */
+async function redrawAfterUpcomingEdit(kind, id) {
   const edited = () => upcomingRows().find(row => row.dataset.upcKind === kind && row.dataset.upcId === id);
   // 使用者移到別處、或又開了別的窗就不搶焦點。要在換掉舊畫面之前看：換完之後，總覽裡的按鈕都不見了、焦點掉回 body，會以為沒移過。
   let moved = false;
-  const drawn = await redrawOverview(nav, () => {
+  const drawn = await redrawOverview(() => {
     const at = document.activeElement;
     moved = Boolean(at && at !== document.body && at !== edited() && !at.matches('#view h1'));
   });

@@ -55,6 +55,12 @@ test('持續追蹤：外面只列要注意的，最急那一件不重複列；�
   assert.equal(words(reminderBoardHtml([insurance], seen, deps)), '', '只有一件而且已經在最上面');
 });
 
+test('明細的「超出」跟同一列看到的兩個數字對得起來：先進位再相減', () => {
+  const row = (/** @type {number} */ pct, /** @type {number} */ cap) => words(/<tbody>(.*?)<\/tbody>/s.exec(reminderDetailHtml([make('conc-stock-X', 'warn', '投資', { limit: limit('stock', 'X', pct, cap) })], '2026-12-19', deps))?.[1] ?? '');
+  assert.match(row(5.14, 5.05), /X 5\.1% 5\.1% 不到 0\.1$/);
+  assert.match(row(5.26, 5.04), /X 5\.3% 5\.0% \+0\.3$/);
+});
+
 test('剛出現的標「新」並且列出來，一般提示也列；洞察還沒到、抓不到、第一次打開時不標，也不說沒有新提醒', () => {
   const list = [drift, card, etf, ...caps];
   assert.deepEqual(rowsOf(reminderBoardHtml(list, withNew('alloc-drift', 'conc-stock-AAPL'), deps)).map(r => [/ 新 /.test(r), r.split(' ')[0]]),

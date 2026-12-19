@@ -346,6 +346,18 @@ test('付款時間軸｜存檔還沒回來就換到別頁：總覽不會畫到�
   assert.equal(summaryReads(), 0);
 });
 
+test('付款時間軸｜編輯窗開著時離開過、又回到總覽才存：總覽要更新', async () => {
+  await openRow('insurance');
+  await go('#settings');
+  assert.ok(el('#f_premium'), '對照：換頁不會關窗');
+  await go('#dashboard');
+  calls.length = 0;
+  el('#f_premium').value = '5000';
+  await submit();
+  assert.equal(puts().length, 1);
+  assert.equal(summaryReads(), 1);
+});
+
 test('付款時間軸｜連點兩列：只開後點的那一列；先點的先回來、晚回來或失敗都不算數', async () => {
   const cards = API['/api/cards'], policies = API['/api/insurance'];
   for (const order of ['先回來', '晚回來', '失敗']) {

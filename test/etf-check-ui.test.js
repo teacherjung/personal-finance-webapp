@@ -153,6 +153,25 @@ test('存好了但總覽讀不到新資料：要說沒有更新成功，原本�
   } finally { summaryFails = false; }
 });
 
+test('視窗開著時先換頁再確認：不可以把總覽畫到別頁上；離開過又回到總覽才確認的，總覽要更新', async () => {
+  for (const back of [false, true]) {
+    await open([check('EIMI')]);
+    el('[data-etf-check="EIMI"]').click();
+    location.hash = '#subscriptions';
+    await app.router(); await settle();
+    if (back) { location.hash = '#dashboard'; await app.router(); await settle(); assert.ok(el('.etfck'), '對照：回來時還沒決定'); }
+    const page = text('#view');
+    assert.ok(confirm(), '對照：換頁不會關窗');
+    press('true');
+    SUMMARY.reminders = [];
+    sent.at(-1)?.release(200, { ok: true });
+    await settle();
+    if (back) assert.equal(el('.etfck'), null);
+    else assert.equal(text('#view'), page);
+    assert.equal(Boolean(el('.forest-overview')), back);
+  }
+});
+
 test('存到一半離開總覽：回來的結果不可以把別頁蓋掉', async () => {
   await open([check('EIMI')]);
   el('[data-etf-check="EIMI"]').click();
