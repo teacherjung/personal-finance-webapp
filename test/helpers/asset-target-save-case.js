@@ -50,7 +50,7 @@ async function runCase() {
     const bootReplies = new Map([
       ['POST /api/quotes/refresh-auto', { refreshed: false }], ['POST /api/snapshot/auto', { recorded: false, subsRolled: [] }],
       ['POST /api/backup/daily', {}], ['POST /api/accounts/reconcile-names', { changed: 0 }],
-      ['POST /api/statement/normalize-auto', { ran: false }]
+      ['POST /api/statement/normalize-auto', { ran: false }], ['POST /api/etf-weights/refresh-auto', { started: false }]
     ]);
     globalThis.fetch = (url, init = {}) => {
       const path = String(url), method = init.method || 'GET', key = method + ' ' + path;

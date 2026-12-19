@@ -312,7 +312,7 @@ test('createBootStatusWatcher：洞察回了錯誤（帶 error）或直接失敗
 
 const SETTLE_MARKER = '// 開機序列落定信號（每日洞察引擎 D3/D4';
 const BOOT_MARKER = '// 開機自動更新（裁示者 2026-09-29 裁「乙」';
-const STEPS = ['/quotes/refresh-auto', '/snapshot/auto', '/backup/daily', '/accounts/reconcile-names', '/statement/normalize-auto'];
+const STEPS = ['/quotes/refresh-auto', '/snapshot/auto', '/backup/daily', '/accounts/reconcile-names', '/statement/normalize-auto', '/etf-weights/refresh-auto'];
 const ENDPOINTS = [...STEPS, '/settings'];
 
 /** 從 app.js 抽出 bootSettled 的宣告＋開機那一段（檔案最後一段）；找不到標記＝直接紅，不靜靜跳過。 */
@@ -366,12 +366,13 @@ const quiet = {
   '/backup/daily': (/** @type {any} */ d) => d.resolve({}),
   '/accounts/reconcile-names': (/** @type {any} */ d) => d.resolve({ changed: 0 }),
   '/statement/normalize-auto': (/** @type {any} */ d) => d.resolve({ ran: false }),
+  '/etf-weights/refresh-auto': (/** @type {any} */ d) => d.resolve({ started: true }),
   '/settings': (/** @type {any} */ d) => d.resolve({ ...SETTINGS_STAMPS, usdTwd: 32 }),
 };
 
-test('app.js：每個請求都等前一個結束才送；五步都用 POST；bootSettled 等到最後一個請求結束才落定，帶著各步結果', async () => {
+test('app.js：每個請求都等前一個結束才送；每一步都用 POST；bootSettled 等到最後一個請求結束才落定，帶著各步結果', async () => {
   const replies = [{ refreshed: false, reason: 'fresh' }, { recorded: false, snap: null, daily: null, subsRolled: [] },
-    {}, { changed: 0 }, { ran: false }, { quotesLastAt: null }];
+    {}, { changed: 0 }, { ran: false }, { started: true }, { quotesLastAt: null }];
   const boot = startBoot();
   for (let k = 0; k < ENDPOINTS.length; k++) {
     await flush();
@@ -382,9 +383,9 @@ test('app.js：每個請求都等前一個結束才送；五步都用 POST；boo
   }
   const report = await boot.settled;
   await boot.done;
-  assert.deepEqual(boot.calls.slice(0, 5).map((c) => c.opts?.method), ['POST', 'POST', 'POST', 'POST', 'POST']);
-  assert.equal(boot.calls[5].opts?.method, undefined, '讀報價時間是 GET');
-  assert.deepEqual(Object.keys(report.results), ['quotes', 'snapshot', 'backup', 'accounts', 'storeNames']);
+  assert.deepEqual(boot.calls.slice(0, 6).map((c) => c.opts?.method), ['POST', 'POST', 'POST', 'POST', 'POST', 'POST']);
+  assert.equal(boot.calls[6].opts?.method, undefined, '讀報價時間是 GET');
+  assert.deepEqual(Object.keys(report.results), ['quotes', 'snapshot', 'backup', 'accounts', 'storeNames', 'etfWeights']);
   assert.equal(typeof report.at, 'string');
   assert.deepEqual(plain(report.stamps), plain(pickStamps(null)), '/settings 沒有那幾個時間＝四個都是 null');
 });
@@ -422,7 +423,7 @@ test('app.js：出錯也不跳提示；每一步的錯各自記在結果裡；�
   assert.deepEqual(boot.toasts, []);
   assert.deepEqual(boot.routerAt, [2], '快照失敗、報價更新過 → 照樣重繪');
   assert.deepEqual(Object.fromEntries(Object.entries(report.results).map(([k, r]) => [k, r.ok])),
-    { quotes: true, snapshot: false, backup: true, accounts: false, storeNames: false });
+    { quotes: true, snapshot: false, backup: true, accounts: false, storeNames: false, etfWeights: true });
   assert.deepEqual(plain(report.stamps), plain(pickStamps(null)), '讀不到 /settings＝四個時間都是 null，不是整段失敗');
 });
 

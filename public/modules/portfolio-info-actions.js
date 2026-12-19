@@ -78,7 +78,7 @@ export function createPortfolioInfoActions(deps) {
     const xirr = deps.getElement('xirrInfo');
     if (xirr) xirr.onclick = () => deps.openInfo('年化報酬（XIRR）', XIRR_INFO_HTML, { size: 'md' });
     const region = deps.getElement('regionInfo');
-    if (region) region.onclick = () => deps.openInfo('持股曝險', regionInfoHtml(heldEtfSplits(data.rows), REGION_MIN_PCT, deps), { size: 'md' });
+    if (region) region.onclick = () => deps.openInfo('持股曝險', regionInfoHtml(heldEtfSplits(data.rows), REGION_MIN_PCT, { ...deps, checkedAt: data.etfWeightsCheckedAt }), { size: 'md' });
     const discipline = deps.getElement('disciplineInfo');
     if (discipline) discipline.onclick = () => deps.openInfo('紀律檢查', disciplineInfoHtml(data.caps));
   }

@@ -51,7 +51,7 @@ try {
   const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
   const boot = new Map([
     ['POST /api/quotes/refresh-auto', { refreshed: false }], ['POST /api/snapshot/auto', { recorded: false, subsRolled: [] }],
-    ['POST /api/backup/daily', {}], ['POST /api/accounts/reconcile-names', { changed: 0 }], ['POST /api/statement/normalize-auto', { ran: false }],
+    ['POST /api/backup/daily', {}], ['POST /api/accounts/reconcile-names', { changed: 0 }], ['POST /api/statement/normalize-auto', { ran: false }], ['POST /api/etf-weights/refresh-auto', { started: false }],
   ]);
   let batchCalls = 0, postCalls = 0, postReached = false, pageReadsAfterPost = 0;
   let holdPage = false, pageReserved = false, pageReached = false, requestCount = 0;

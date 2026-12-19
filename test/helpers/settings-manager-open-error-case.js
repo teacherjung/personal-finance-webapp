@@ -38,7 +38,7 @@ async function runCase() {
     ['POST /api/quotes/refresh-auto', { refreshed: false }],
     ['POST /api/snapshot/auto', { recorded: false, subsRolled: [] }],
     ['POST /api/backup/daily', {}], ['POST /api/accounts/reconcile-names', { changed: 0 }],
-    ['POST /api/statement/normalize-auto', { ran: false }],
+    ['POST /api/statement/normalize-auto', { ran: false }], ['POST /api/etf-weights/refresh-auto', { started: false }],
   ]);
   const requests = [], unexpected = [], timers = new Set();
   const originalFetch = globalThis.fetch, originalTimer = globalThis.setTimeout;

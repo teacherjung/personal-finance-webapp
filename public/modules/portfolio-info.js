@@ -23,17 +23,22 @@ export const FX_INFO_HTML = `<p>匯率的來源依序是：<b>Yahoo 報價</b> �
 
 /**
  * 持股曝險的說明：怎麼拆、哪些國家會單獨列、比重是哪一天的。
- * @param {{ symbol:string, note:string, split:string, asOf:string }[]} splits 手上持有的 ETF
+ * @param {{ symbol:string, note:string, split:string, asOf:string, fromSec?:boolean }[]} splits 手上持有的 ETF
  * @param {number} minPct 單獨列一行的門檻（%）
- * @param {{ escapeHtml:(value:any)=>string }} formatters
+ * @param {{ escapeHtml:(value:any)=>string, checkedAt?:string|null }} options checkedAt＝上次向 SEC 查成功的時間
  */
-export function regionInfoHtml(splits, minPct, { escapeHtml: esc }) {
-  const list = splits.map(({ symbol, note, split, asOf }) =>
-    `<li><b>${esc(symbol)}</b>${note ? `（${esc(note)}）` : ''}：${esc(split)}${asOf ? `<span class="muted">（${esc(asOf.replaceAll('-', '/'))} 的資料）</span>` : ''}</li>`).join('');
+export function regionInfoHtml(splits, minPct, { escapeHtml: esc, checkedAt }) {
+  const checked = checkedAt ? new Date(checkedAt) : null;
+  const checkedText = checked ? `上次查是 ${checked.getMonth() + 1}/${checked.getDate()}。` : '';
+  const list = splits.map(({ symbol, note, split, asOf, fromSec }) => {
+    const source = `（${esc(asOf.replaceAll('-', '/'))} 的資料${fromSec ? '，自動更新' : ''}）`;
+    return `<li><b>${esc(symbol)}</b>${note ? `（${esc(note)}）` : ''}：${esc(split)}${asOf ? `<span class="muted">${source}</span>` : ''}</li>`;
+  }).join('');
   return `
     <p><b>這張圖在看什麼</b>：你的股票錢，實際壓在哪些國家。直接買的公司算在它的國家；ETF 裡有好幾國的公司，就照比重拆開。例如一檔 10 萬的 ETF，裡面 20% 是日本公司，就算 2 萬在日本。</p>
     <p><b>哪些國家有自己的一行</b>：佔股票部位 ${minPct}% 以上的；中國有自己的上限，再少也會列。其餘放在「其他」，滑鼠移到它的長條有顏色的部分，看得到是哪些國家。</p>
     <p><b>數字會差一點，是正常的</b>：比重抄自基金或指數公布的資料，每天會小幅變動，這裡不會跟著天天變。</p>
+    <p><b>比重怎麼更新</b>：VT、VWO、EIMI、IWDA、XUSE、XNAS 這類 ETF，網頁每週查一次美國證管會（SEC）公開的基金持股，有比較新的就自動換上。基金每季公布一次，而且大約晚兩個月，所以日期看起來會比較舊。跟原本差太多時不會自己換，會先在總覽提醒你。${checkedText}</p>
     ${list ? `<p><b>你手上的 ETF 怎麼拆</b></p><ul>${list}</ul>` : ''}`;
 }
 

@@ -78,8 +78,19 @@ export const COMPOSITION_AS_OF = Object.fromEntries(Object.entries({
   '2026-12-18': ['0050', '006208']
 }).flatMap(([date, symbols]) => symbols.map(symbol => [symbol, date])));
 
+/** @typedef {{ asOf: string, regions: Record<string, number>, source: string }} UpdatedWeights */
+/** 不用內建表的那幾檔（GET /summary 的 etfWeights.updated；source 是 sec＝自動更新的）。要不要換由伺服器決定，這裡照用。 @type {Record<string, UpdatedWeights>} */
+let updatedWeights = {};
+/** @param {Record<string, UpdatedWeights>|undefined} updated */
+export function useUpdatedWeights(updated) { updatedWeights = updated || {}; }
+const updatedFor = (/** @type {string} */ symbol) => Object.hasOwn(updatedWeights, symbol) ? updatedWeights[symbol] : null;
+
 /** ETF/持股 → 成分（型別、區域穿透）；表上沒有的走個股名單與使用者選的國家。 @param {{symbol?: string, layer?: string, currency?: string, country?: string}} h @returns {Composition} */
-export const compOf = (h) => COMPOSITION[normalizePortfolioSymbol(h.symbol)] || compositionOutsideTable(h);
+export function compOf(h) {
+  const symbol = normalizePortfolioSymbol(h.symbol);
+  const known = COMPOSITION[symbol], updated = updatedFor(symbol);
+  return known && updated ? { type: known.type, regions: updated.regions } : known || compositionOutsideTable(h);
+}
 
 /**
  * 同一個代號其實有兩檔不同的基金、這裡又分不出是哪一檔時，畫面要講明用的是哪一檔的比重。
@@ -96,12 +107,13 @@ export function splitText(regions) {
 
 /**
  * 持有的股票 ETF 各自怎麼拆成國家、資料是哪一天的（說明視窗用；單一公司與認不得的不列）。
- * @param {ExposureRow[]} rows @returns {{ symbol: string, note: string, split: string, asOf: string }[]}
+ * @param {ExposureRow[]} rows @returns {{ symbol: string, note: string, split: string, asOf: string, fromSec: boolean }[]}
  */
 export function heldEtfSplits(rows) {
   const symbols = new Set(rows.filter(row => row.valueTwd && !knownCompany(row)).map(row => normalizePortfolioSymbol(row.symbol)));
   return [...symbols].filter(symbol => Object.hasOwn(COMPOSITION, symbol) && COMPOSITION[symbol].type === 'equity').sort()
-    .map(symbol => ({ symbol, note: SAME_CODE_NOTE[symbol] || '', split: splitText(COMPOSITION[symbol].regions), asOf: COMPOSITION_AS_OF[symbol] || '' }));
+    .map(symbol => ({ symbol, note: SAME_CODE_NOTE[symbol] || '', split: splitText(compOf({ symbol }).regions),
+      asOf: updatedFor(symbol)?.asOf || COMPOSITION_AS_OF[symbol] || '', fromSec: updatedFor(symbol)?.source === 'sec' }));
 }
 
 /** 還沒選國家的持股（零市值不列）。 @param {ExposureRow[]} rows */

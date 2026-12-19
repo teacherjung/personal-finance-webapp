@@ -261,6 +261,7 @@
 契約：[investment-sec.md](investment-sec.md)
 
 - `lib/derive.js`（computeLeverage／COMPOSITION 複本——**與前端、收支多重命中**）
+- `lib/etf-weights.js`（ETF 國家比重怎麼算、換不換）
 - `lib/heavy-admission.js`（HTTP 入場管制＝佇列外面那一層）
 - `lib/http-body.js`（重型端點全集＋解析上限）
 - `lib/ib.js`（IB Flex 解析——現金幣別歸零／缺幣別旗標）
@@ -268,10 +269,12 @@
 - `lib/pdf-isolate-child.js`（子行程本體）
 - `lib/routes/auth.js`（`authGate`——名額要在它之後才拿）
 - `lib/routes/core.js`（估值訊號 `settings.signals` 的讀寫端點）
+- `lib/routes/etf-weights.js`（開 App 叫一次的入口）
 - `lib/routes/market.js`（`/api/quotes`／`/api/cape`／`/api/realyield`）
 - `lib/routes/securities.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔securityTrades 的 API／UI／資料形狀與直接考題〕
 - `lib/schema.js`（`sanitizeDbForWrite`——**多領域命中**）
 - `lib/secret-fields.js`（`projectSecurityTrade` 機密投影——**與收支、雲端多重命中**）〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
+- `lib/services/etf-weights.js`（向 SEC 抓基金申報）
 - `lib/services/ib-sync.js`
 - `lib/services/insights.js`（估值跳檔）
 - `lib/services/market-data.js`（CAPE／實質殖利率取數）
@@ -329,6 +332,7 @@
 - `test/codex-r11.test.js`
 - `test/derive-reminders.test.js`
 - `test/derive.test.js`
+- `test/etf-weights.test.js`
 - `test/fx-sentinel.test.js`（哨兵匯率：三個檔每一處換算都吃設定裡的匯率）
 - `test/heavy-admission.test.js`
 - `test/helpers/market-routes-case.js`
