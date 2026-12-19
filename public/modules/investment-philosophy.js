@@ -19,6 +19,22 @@ function changeHtml(before, now, key) {
 const partsHtml = (version, before, esc) => PARTS.filter(([key]) => version[key] || before?.[key]).map(([key, label]) =>
   `<div><dt>${label}${changeHtml(before, version, key)}</dt><dd>${version[key] ? esc(version[key]) : `<s>${esc(before?.[key])}</s>`}</dd></div>`).join('');
 
+/**
+ * 一則的指紋：主題與每一版都算進去，改任何一處就不一樣。更新時只送這個，
+ * 把以前的版本整份送回去比對的話，長文存幾版就超過一般請求的 1 MB、再也存不進去。
+ * 只用來發現「別的視窗改過了」，不是防偽造。
+ * @param {Pick<Topic, 'title'|'versions'>} topic
+ */
+export function philosophyMark({ title, versions }) {
+  const text = JSON.stringify([title, versions.map(version => Object.entries(version).sort())]);   // 排過序：格子的先後不算不同
+  let a = 0, b = 1;
+  for (let i = 0; i < text.length; i++) {
+    a = Math.imul(a ^ text.charCodeAt(i), 2654435761);
+    b = Math.imul(b ^ text.charCodeAt(i), 1597334677);
+  }
+  return [versions.length, text.length, a >>> 0, b >>> 0].join('-');
+}
+
 /** 頁面上的那一塊：最近更新的排前面，同一天的後加的在前。 @param {Topic[]} topics @param {Deps} deps @param {string} [openId] 要攤開哪一則；找不到就第一則 */
 export function philosophySectionHtml(topics, { esc, icon }, openId) {
   const sorted = [...topics].reverse().sort((a, b) => b.versions[0].date.localeCompare(a.versions[0].date));

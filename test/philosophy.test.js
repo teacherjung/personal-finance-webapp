@@ -16,10 +16,14 @@ const { cleanPhilosophy } = await import('../lib/philosophy.js');
 const { philosophyRoutes } = await import('../lib/routes/philosophy.js');
 const { crudRoutes } = await import('../lib/routes/crud.js');
 const { getDb, replaceCollection } = await import('../lib/repo.js');
+const { philosophyMark } = await import('../public/modules/investment-philosophy.js');
 const { sanitizeDbForWrite, validateImportItem } = await import('../lib/schema.js');
+const { installJsonBodyParsers } = await import('../lib/http-body.js');
 
 const realFetch = globalThis.fetch;
-const server = express().use(express.json()).use(crudRoutes).use(philosophyRoutes).listen(0);
+const host = express();
+installJsonBodyParsers(host);   // 用正式的請求大小上限：太長的存不進去要在這裡看得到
+const server = host.use(crudRoutes).use(philosophyRoutes).listen(0);
 after(() => server.close());
 /** @returns {Promise<[number, any]>} */
 const send = async (/** @type {string} */ method, /** @type {string} */ path, /** @type {any} */ body) => {
@@ -45,11 +49,15 @@ test('還原備份與寫進帳本：壞的那一版點名或拿掉，好的留�
   const long = topic('a', { ...V1, why: '字'.repeat(30_000) });
   assert.deepEqual(validateImportItem('philosophy', long), { item: long, errors: [] });
   assert.match(validateImportItem('philosophy', topic('a', { view: '沒有日期' })).errors.join(), /日期不對/);
+  // 編號不是文字：畫面轉字串時會丟錯，整個投資組合頁都打不開
+  for (const id of [{ toString: 17 }, 7, null, '', undefined]) {
+    assert.match(validateImportItem('philosophy', { ...topic('a', V1), id }).errors.join(), /id/, JSON.stringify(id));
+  }
   const save = (/** @type {any} */ item, /** @type {'throw'|'strip'} */ mode) => sanitizeDbForWrite({ settings: {}, philosophy: [item] }, { mode }).philosophy;
   assert.deepEqual(save(topic('a', V2, V1), 'throw'), [topic('a', V2, V1)]);
   assert.throws(() => save(topic('a', V2, { view: '沒有日期' }), 'throw'), /philosophy\[0\].*日期不對/);
   assert.deepEqual(save(topic('a', V2, { view: '沒有日期' }), 'strip'), [topic('a', V2)]);
-  for (const broken of [topic('a'), { ...topic('a', V1), title: '' }]) assert.deepEqual(save(broken, 'strip'), []);
+  for (const broken of [topic('a'), { ...topic('a', V1), title: '' }, { ...topic('a', V1), id: { toString: 17 } }]) assert.deepEqual(save(broken, 'strip'), []);
 });
 
 test('入口：新增、更新留著舊的、改錯字不多留、刪除，都真的寫進帳本', async () => {
@@ -57,15 +65,15 @@ test('入口：新增、更新留著舊的、改錯字不多留、刪除，都�
   const [status, first] = await send('POST', '', { title: '日本股市', version: V1 });
   assert.equal(status, 200);
   assert.deepEqual(await send('GET', '', undefined), [200, [{ id: first.id, title: '日本股市', versions: [V1] }]]);
-  const [, second] = await send('PUT', `/${first.id}`, { title: '日股', version: V2, seen: first });
+  const [, second] = await send('PUT', `/${first.id}`, { title: '日股', version: V2, seen: philosophyMark(first) });
   assert.deepEqual(second, { id: first.id, title: '日股', versions: [V2, V1] });
-  const [, fixed] = await send('PUT', `/${first.id}`, { title: '日股', version: { ...V2, view: '慢慢買進' }, fix: true, seen: second });
+  const [, fixed] = await send('PUT', `/${first.id}`, { title: '日股', version: { ...V2, view: '慢慢買進' }, fix: true, seen: philosophyMark(second) });
   assert.deepEqual(fixed.versions, [{ ...V2, view: '慢慢買進' }, V1]);
   assert.deepEqual(await ledger(), [fixed]);
   // 開關只認 true：'false'、1 當成要改掉的話，原本那一版就不見了
   let seen = fixed;
   for (const fix of ['false', 'true', 1, {}]) {
-    const [, more] = await send('PUT', `/${first.id}`, { title: '日股', version: V2, fix, seen });
+    const [, more] = await send('PUT', `/${first.id}`, { title: '日股', version: V2, fix, seen: philosophyMark(seen) });
     assert.deepEqual(more.versions, [V2, ...seen.versions]);
     seen = more;
   }
@@ -78,14 +86,22 @@ test('入口：看到的不是最新的就不存、講清楚；缺欄位、找�
   await replaceCollection('philosophy', [now]);
   const put = (/** @type {any} */ body, id = 'a') => send('PUT', `/${id}`, { title: '新', version: V2, ...body });
   // 只看到舊的那一版時新增：長得跟「改錯字」一樣，V2 會不見
-  for (const seen of [topic('a', V1), { ...now, title: '舊主題' }, undefined]) for (const fix of [false, true]) {
+  for (const seen of [...[topic('a', V1), { ...now, title: '舊主題' }, topic('a', V2, { ...V1, why: '還看不憧' })].map(philosophyMark), now, undefined]) for (const fix of [false, true]) {
     assert.deepEqual(await put({ seen, fix }), [409, { error: '這一則在別的視窗改過了。請先複製打好的字，重新整理後再改一次' }]);
   }
-  assert.deepEqual(await put({ seen: now, version: { date: '2026-09-01' } }), [400, { error: '看法沒有填' }]);
-  assert.deepEqual(await put({ seen: now, title: '' }), [400, { error: '主題沒有填' }]);
-  assert.deepEqual(await put({ seen: now }, 'b'), [404, { error: '這一則已經刪掉了，請重新整理' }]);
+  assert.deepEqual(await put({ seen: philosophyMark(now), version: { date: '2026-09-01' } }), [400, { error: '看法沒有填' }]);
+  assert.deepEqual(await put({ seen: philosophyMark(now), title: '' }), [400, { error: '主題沒有填' }]);
+  assert.deepEqual(await put({ seen: philosophyMark(now) }, 'b'), [404, { error: '這一則已經刪掉了，請重新整理' }]);
   for (const bad of [{}, { title: '甲' }, { version: V1 }, { title: '字'.repeat(201), version: V1 }]) assert.equal((await send('POST', '', bad))[0], 400);
   assert.deepEqual(await ledger(), [now]);
+});
+
+test('指紋：格子的先後不算不同；少一版、動到任何一格、換主題都不同', () => {
+  const now = topic('a', V2, V1), same = topic('a', Object.fromEntries(Object.entries(V2).reverse()), V1);
+  assert.equal(philosophyMark(/** @type {any} */ (same)), philosophyMark(now));
+  const others = [topic('a', V2), topic('a', V1, V2), { ...now, title: '主題b' }, topic('a', { ...V2, note: '' }, V1),
+    ...Object.keys(V2).map(key => topic('a', { ...V2, [key]: '換' }, V1)), ...Object.keys(V1).map(key => topic('a', V2, { ...V1, [key]: '換' }))];
+  assert.equal(new Set([now, ...others].map(philosophyMark)).size, others.length + 1);
 });
 
 // ---- 畫面 ----
@@ -263,6 +279,34 @@ test('視窗開著換到別頁再存：存得進去，不會畫到那一頁上',
   assert.match(text('.ph-topic'), /換頁之後存的/);
 });
 
+test('每一格都寫到上限、已經存了很多版：照樣能更新、能改錯字', async () => {
+  const full = '字'.repeat(20_000), long = (/** @type {number} */ year) => ({ date: `${year}-01-01`, view: full, why: full, how: full, goal: full, note: full });
+  await open(topic('a', long(2025), long(2024), long(2023), long(2022)));
+  for (const [button, key] of [['button[type="submit"]', 'view'], ['[data-ph-fix]', 'why']]) {
+    el('[data-ph-edit]').click();
+    type({ [key]: `改${full.slice(1)}`, note: full });
+    el(`.ph-form ${button}`).click(); await settle();
+    assert.doesNotMatch(toast(), /沒有存成/);
+    const { versions } = (await ledger())[0];
+    assert.deepEqual([versions.length, versions[0][key][0]], [5, '改']);
+  }
+});
+
+test('整頁還在重新載入時存好一則：先發的那一份晚回來，畫面還是剛存的', async () => {
+  for (const order of [[1, 0], [0, 1]]) {
+    await open(topic('a', V1));
+    el('[data-ph-edit]').click();
+    held = [];
+    const loading = app.router(); await settle();
+    type({ view: '剛存的' }); await submit();
+    const waiting = held; held = null;
+    assert.equal(waiting.length, 2);
+    for (const i of order) { waiting[i](); await settle(); }
+    await loading;
+    assert.match(text('.ph-topic'), /剛存的/, `回來的順序 ${order}`);
+  }
+});
+
 test('連存兩則：先存的那次重讀比較晚回來，不會把畫面蓋回舊的；重讀失敗要說', async () => {
   await open(topic('a', V1), topic('b', V2));
   const save = async (/** @type {string} */ id, /** @type {string} */ view) => { el(`[data-ph-edit="${id}"]`).click(); type({ view }); await submit(); };
@@ -278,6 +322,13 @@ test('連存兩則：先存的那次重讀比較晚回來，不會把畫面蓋�
   held[0]('fail'); held = null; await settle();
   assert.match(toast(), /已經更新.*存好了，但畫面沒有更新，請重新整理：合成的讀取失敗/);
   assert.match(text('.ph'), /第二次/, '原本的畫面留著');
+  await go('#ib');   // 上一次沒有重畫成功，要先重讀才能再改同一則
+  el('#toast-root').replaceChildren(); held = [];
+  await save('a', '第四次'); await save('b', '第五次');
+  const [broken, good] = held; held = null;
+  broken('fail'); await settle(); good(); await settle();
+  assert.doesNotMatch(toast(), /畫面沒有更新/, '比較新的那一次還在路上，會畫');
+  assert.match(text('.ph'), /第五次/);
 });
 
 test('存好正在重讀時，開了別的視窗或移到頁面別處：重讀回來不搶焦點', async () => {

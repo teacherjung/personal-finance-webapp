@@ -4,7 +4,7 @@
 import { api, view, byId, esc, moneyCur, todayStr, parseLocalDate, openForm, openInfo, openPrintWindow, confirmDelete, toast, currentRouteSeq } from '../app.js';
 import { buildPortfolioModel } from './portfolio-model.js';
 import { useUpdatedWeights } from './portfolio-exposure.js';
-import { paintPhilosophy } from './philosophy-actions.js';
+import { paintPhilosophy, readPhilosophy } from './philosophy-actions.js';
 import { buildPortfolioPageState } from './portfolio-state.js';
 import { buildPortfolioReport } from './portfolio-report.js';
 import { incomeActivityHtml, tradesActivityHtml, dividendActivityHtml } from './portfolio-activity.js';
@@ -62,8 +62,8 @@ export async function renderPortfolio() {
   const isCurrentRoute = () => seq === currentRouteSeq();
   const isCurrentRender = () => isCurrentRoute() && generation === portfolioRenderGeneration;
   const rerenderIfCurrentRoute = () => { if (isCurrentRoute()) renderPortfolio(); };
-  const [holdings, watchlist, research, settings, psnaps, accounts, ibTrades, summary, philosophy] = await Promise.all([
-    api('/holdings'), api('/watchlist'), api('/research'), api('/settings'), api('/portfolioSnapshots'), api('/accounts'), api('/ibTrades'), api('/summary'), api('/philosophy')
+  const [holdings, watchlist, research, settings, psnaps, accounts, ibTrades, summary] = await Promise.all([
+    api('/holdings'), api('/watchlist'), api('/research'), api('/settings'), api('/portfolioSnapshots'), api('/accounts'), api('/ibTrades'), api('/summary'), readPhilosophy()
   ]);
   if (!isCurrentRender()) return;   // 切頁或同頁已有更新一代 render：舊請求都不可再動 DOM／圖表。
   if (lineChart) { lineChart.destroy(); lineChart = null; }
@@ -155,7 +155,7 @@ export async function renderPortfolio() {
     ${researchSectionHtml(rows, research, { escapeHtml: esc, formatPercent })}
   `;
 
-  paintPhilosophy(philosophy);
+  paintPhilosophy();
   bindDividendActions({ income: settings.ib?.income, getElement: byId, isCurrentRender });
 
   // ---- handlers ----
