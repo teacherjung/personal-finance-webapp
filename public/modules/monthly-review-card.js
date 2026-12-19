@@ -87,6 +87,7 @@ export function monthlyReviewCardHtml(review, fmt) {
   const unmatched = review.unmatchedRefunds || { count: 0, total: 0, items: [] };
   // 與 unmatched 同為**全庫不分月**（口徑理由見 lib/derive.js 的 buildMonthlyReview 回傳處）
   const cashback = review.rewards || { count: 0, total: 0, items: [] };
+  const oneOff = review.selected?.oneOff || { count: 0, income: 0, expense: 0 };
   const hasIncomplete = months.some((/** @type {any} */ row) => row.possiblyIncomplete);
 
   return `<section class="monthly-review dash-block">
@@ -108,6 +109,7 @@ export function monthlyReviewCardHtml(review, fmt) {
       <div class="mr-section-head"><h3>現金流</h3>${cf.overdraft ? '<button type="button" class="info-link" data-mr-info="overdraft">透支是什麼？</button>' : '<button type="button" class="info-link" data-mr-info="lens">和消費有何不同？</button>'}</div>
       <div class="mr-cf-values"><div><span>收入</span><b>${fmt.money(cf.income)}</b></div><div><span>支出</span><b>${fmt.money(cf.expense)}</b></div><div><span>淨額</span><b class="${net < 0 ? 'neg' : 'pos'}">${net >= 0 ? '+' : ''}${fmt.money(net)}</b></div>${cf.overdraft ? `<div class="mr-overdraft"><span>當月透支</span><b class="neg">${fmt.money(-Number(cf.overdraftAmount || 0))}</b></div>` : ''}</div>
     </div>
+    ${Number(oneOff.count || 0) > 0 ? `<div class="mr-refund-note">另有 ${Number(oneOff.count)} 筆一次性收支（收入 ${fmt.money(oneOff.income)}、支出 ${fmt.money(oneOff.expense)}），不算在上面的消費與現金流裡。</div>` : ''}
     ${Number(unmatched.count || 0) > 0 ? `<div class="mr-refund-note">另有 ${Number(unmatched.count)} 筆退款（共 ${fmt.money(unmatched.total)}）找不到對應消費、未計入。 <button type="button" class="info-link" data-mr-info="refund">查看與說明</button></div>` : ''}
     ${Number(cashback.count || 0) > 0 ? `<div class="mr-refund-note">另有 ${Number(cashback.count)} 筆回饋（共 ${fmt.money(cashback.total)}）是點數折抵帳單、不列入消費。 <button type="button" class="info-link" data-mr-info="cashback">查看與說明</button></div>` : ''}
   </section>`;

@@ -7,7 +7,7 @@
 import { api, apiStream, view, byId, wan, money, esc, monthKey, todayStr, openForm, openInfo, toast, currentRouteSeq, currentNavSeq, watchModalRoot } from '../app.js';
 import { progressText } from './progress-text.js';   // 上傳進度：後端推代碼、句子住這支純模組（可行為測）
 import { icon } from './icons.js';
-import { isCardTx } from './categories.js';
+import { isCardTx, isOneOff } from './categories.js';
 import { sortRows, thBuilder, bindSortClicks } from './tx-sort.js';
 import { fileToBase64 } from './file-util.js';
 import { deriveMonths, deriveYears, fallbackMonth, monthNumbersForYear, monthNumberOptionsHtml, yearOptionsHtml } from './month-select.js';
@@ -266,7 +266,7 @@ function pendingCashflowMessage(/** @type {CashflowWorkspace} */ state) {
 /** 回應到達即淘汰舊快照；欄位核對失敗也可能已存入其他值。 @param {any} result @param {Record<string, any>} expected */
 function registerCashflowWrite(result, expected) {
   editRevision++;
-  const confirmed = !['summary', 'remark'].some(key => Object.hasOwn(expected, key) && result?.[key] !== expected[key]);
+  const confirmed = !['summary', 'remark', 'oneOff'].some(key => Object.hasOwn(expected, key) && result?.[key] !== expected[key]);
   if (!confirmed) unconfirmedRevision = editRevision;
   showPendingCashflowWrite();
   return confirmed;
@@ -419,7 +419,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
 
   const th = thBuilder(listSort);
   // 所選月份摘要（內轉不進收入/支出加總，只影響帳戶間流動——與後端 derive.computeCashflow 同口徑）
-  const { monthRows, income, expense, transfer, net } = cashflowMonthSummary(all, monthFilter, Array.isArray(transferRes) ? transferRes : []);
+  const { monthRows, income, expense, transfer, net, oneOff } = cashflowMonthSummary(all, monthFilter, Array.isArray(transferRes) ? transferRes : []);
   const netTone = net >= 0 ? 'pos' : 'neg';
   const periodLabel = cashflowPeriodLabel(monthFilter);
   // 篩選金流後再排序
@@ -471,6 +471,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
           <div class="cashflow-stat" data-kind="expense"><h3>支出</h3><div class="stat sm neg">${wan(expense)}</div>${statAction('expense', '支出')}</div>
           <div class="cashflow-stat" data-kind="transfer"><h3>內轉 <small class="cashflow-mobile-only">只計轉出</small></h3><div class="stat sm">${wan(transfer)}</div>${statAction('transfer', '內轉')}</div>
         </div>
+        ${oneOff.count ? `<p class="cashflow-oneoff">另有一次性 ${oneOff.count} 筆，合計 <b>${oneOff.net > 0 ? '+' : ''}${wan(oneOff.net)}</b>，不算在上面的數字裡</p>` : ''}
       </section>
 
       <section class="cashflow-ledger-section" aria-label="銀行收支列表">
@@ -568,7 +569,7 @@ function rowHtml(t) {
     <td class="muted cashflow-description-cell"><div class="cf-note" title="${esc(descriptionTitle)}"><span class="cf-note-summary">${esc(description.summary || '—')}</span><span class="cf-note-remark">${esc(description.note || '—')}</span></div></td>
     <td>${esc(t.category || '—')}</td>
     <td class="muted">${esc(t.subcategory || '—')}</td>
-    <td class="num nowrap ${f.cls}">${f.sign}${money(t.amount)}</td>
+    <td class="num nowrap ${f.cls}">${f.sign}${money(t.amount)}${isOneOff(t) ? '<span class="cf-oneoff">一次性</span>' : ''}</td>
     <td><div class="row-actions"><button class="btn-link btn-sm" data-edit="${esc(t.id)}" title="編輯">${icon('edit', 15)}</button><button class="btn-danger btn-sm" data-del="${esc(t.id)}" title="刪除">${icon('trash', 15)}</button></div></td>
   </tr>`;
 }
@@ -1140,13 +1141,14 @@ function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevisi
   const sameSummaryCount = tx ? sameTextCount('summary', summaryKey) : 0;
   const sameRemarkCount = tx ? sameTextCount('remark', remarkKey) : 0;
   // 基準取選項初始化後的實際值，避免舊列後備顯示或預設選項被當成使用者修改。
-  const editableKeys = ['date', 'account', 'amount', 'summary', 'remark'];
+  const editableKeys = ['date', 'account', 'amount', 'summary', 'remark', 'oneOff'];
   const classificationKeys = ['type', 'category', 'subcategory'];
   const payloadValues = data => ({
     type: data.flow === 'income' ? 'income' : data.flow === 'transfer' ? 'transfer' : 'expense',
     date: data.date, account: data.account || '', amount: data.amount,
     category: data.flow === 'transfer' ? '內轉' : (data.category || ''), subcategory: data.subcategory || '',
     summary: data.summary || '', remark: data.remark || '',
+    oneOff: data.flow !== 'transfer' && data.oneOff === true,
   });
   /** @type {Record<string, any>|null} */ let initialValues = null;
   /** @type {HTMLFormElement|null} */ let mountedForm = null;
@@ -1164,12 +1166,13 @@ function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevisi
       ...(summaryKey.trim() ? [{ key: 'applySameSummary', label: `相同摘要是否一起修改（目前 ${sameSummaryCount} 筆）`, type: 'checkbox', full: true }] : []),
       { key: 'remark', label: '備註', type: 'text', full: true, placeholder: '可留空' },
       ...(remarkKey.trim() ? [{ key: 'applySameRemark', label: `相同備註是否一起修改（目前 ${sameRemarkCount} 筆）`, type: 'checkbox', full: true }] : []),
+      { key: 'oneOff', label: '一次性嗎？選「是」就不算進平常的收入、支出和平均（例如賣掉大東西、整修房子）', type: 'checkbox', full: true },
       ...(propagable ? [{ key: 'applyAll', label: `將金流與分類套用到其他 ${propagable} 筆同類（摘要、備註不包含）`, type: 'checkbox', full: true }] : []),
     ],
     values: tx ? { ...tx, flow: initFlow, summary: description.summary, remark: description.note } : {},
     onMount: (/** @type {any} */ root) => {
       guardCashflowFormPage(root, nav);
-      for (const key of ['summary', 'remark']) {
+      for (const key of ['summary', 'remark', 'oneOff']) {
         root.querySelector('#f_' + key)?.parentElement?.classList.add('cashflow-text-divider');
       }
       for (const select of root.querySelectorAll('#modalForm select')) {
@@ -1193,8 +1196,12 @@ function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevisi
         catSel.value = chosen;
         subSel.innerHTML = subOptionsFor(flow, chosen, curSub);
       };
+      // 內轉本來就不算收支，標一次性沒有意義
+      const oneOffBox = root.querySelector('#f_oneOff').closest('.full');
+      const showOneOff = () => { oneOffBox.hidden = flowSel.value === 'transfer'; };
+      showOneOff();
       fillCats(flowSel.value, tx?.category || '', tx?.subcategory || '');
-      flowSel.onchange = () => fillCats(flowSel.value, '', '');
+      flowSel.onchange = () => { fillCats(flowSel.value, '', ''); showOneOff(); };
       catSel.onchange = () => { subSel.innerHTML = subOptionsFor(flowSel.value, catSel.value, ''); };
       if (tx) {
         mountedForm = root.querySelector('#modalForm');
@@ -1204,7 +1211,7 @@ function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevisi
           const element = mountedForm?.querySelector('#f_' + key);
           if (!element || !['INPUT', 'SELECT'].includes(element.tagName)) return;
           const field = /** @type {HTMLInputElement|HTMLSelectElement} */ (element);
-          values[key] = key === 'amount' ? (field.value === '' ? null : Number(field.value)) : field.value;
+          values[key] = key === 'amount' ? (field.value === '' ? null : Number(field.value)) : key === 'oneOff' ? field.value === 'true' : field.value;
         }
         initialValues = payloadValues(values);
       }
@@ -1232,9 +1239,9 @@ function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevisi
         if (data.applySameSummary === true && Object.hasOwn(body, 'summary')) body.applySameSummary = true;
         if (data.applySameRemark === true && Object.hasOwn(body, 'remark')) body.applySameRemark = true;
         const r = await api('/transactions/' + tx.id, { method: 'PUT', body });   // PUT 會觸發 learnFromBankEdit（銀行交易）＋同鑰匙傳播
-        // 舊版服務會靜默略過新欄位；HTTP 200 不代表摘要與備註真的存進去。
+        // 舊版服務會靜默略過新欄位；HTTP 200 不代表摘要、備註與一次性真的存進去。
         if (!registerCashflowWrite(r, body)) {
-          throw new Error('摘要或備註未儲存；目前可能仍在使用舊版預覽，請開啟新版網址。');
+          throw new Error('摘要、備註或一次性未儲存；目前可能仍在使用舊版預覽，請開啟新版網址。');
         }
         const changes = [];
         if (r.applied) changes.push(`分類同步 ${r.applied.changed} 筆${r.applied.skipped ? `（${r.applied.skipped} 筆方向不符）` : ''}`);
@@ -1244,6 +1251,7 @@ function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevisi
         if (nav !== currentNavSeq()) return;
         toast(changes.length ? `已儲存；${changes.join('；')}` : '已儲存');
       } else {
+        if (!body.oneOff) delete body.oneOff;   // 沒標就不送：平常的新紀錄不必多一格
         const r = await api('/transactions', { method: 'POST', body });
         registerCashflowWrite(r, {});
         if (nav !== currentNavSeq()) return;

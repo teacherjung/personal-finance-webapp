@@ -474,7 +474,7 @@ for (const part of ['summary', 'remark']) test(`回音缺少 ${part}：寫入金
   assert.notEqual(rows.find(x => x.id === `${serial}-a`)[part], '本題未確認文字');
   assert.deepEqual(snapshot(), before); assert.equal(reads(), 0);
   assert.equal(el('#modal-root form'), first); assert.equal(document.getElementById('f_' + part).value, '本題未確認文字');
-  assert.match(text('#toast-root'), /摘要或備註未儲存/); assert.doesNotMatch(text('#toast-root'), /已儲存/);
+  assert.match(text('#toast-root'), /摘要、備註或一次性未儲存/); assert.doesNotMatch(text('#toast-root'), /已儲存/);
   assert.match(text('#cashflowReadError'), /尚未確認.*重新讀取/); assert.doesNotMatch(text('#cashflowReadError'), /資料已儲存/);
   first.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
   assert.equal(writes().length, 1);

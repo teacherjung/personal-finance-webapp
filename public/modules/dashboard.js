@@ -338,7 +338,7 @@ export async function renderDashboard(beforeDraw) {
         <div class="forest-chart-box"><canvas id="trendChart" role="img" aria-label="近 12 月淨資產趨勢圖">近 12 月淨資產趨勢</canvas></div>
       </section>
       <section class="dash-block forest-chart-panel">
-        <div class="forest-panel-head"><div><span>收支軌跡</span><h2>近 12 月收入、支出與淨現金流</h2></div><p>銀行收支帳本</p></div>
+        <div class="forest-panel-head"><div><span>收支軌跡</span><h2>近 12 月收入、支出與淨現金流</h2></div><p>銀行收支帳本${Number(s.oneOffCount) > 0 ? `，不含一次性 ${Number(s.oneOffCount)} 筆` : ''}</p></div>
         <div class="forest-chart-box"><canvas id="cashflowTrendChart" role="img" aria-label="近 12 月收入支出與淨現金流趨勢圖">近 12 月收入支出與淨現金流趨勢</canvas></div>
       </section>
     </div>

@@ -91,7 +91,7 @@ test('現金流｜信用卡帳本不進本月收入/支出；手動與內轉的�
   assert.equal(cf.net, 3000);
 });
 
-// ---- 緊急預備金：台幣現金（含定存、排除外幣）÷ 六個月平均支出 ----
+// ---- 緊急預備金：所有現金（含定存、外幣換成台幣）÷ 六個月平均支出 ----
 // 過去 N 個月前的月份鍵（測試可用 new Date；工作流腳本才禁）
 function monthsAgoKey(n) {
   const now = new Date();
@@ -99,25 +99,25 @@ function monthsAgoKey(n) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
-test('緊急預備金｜分子只算台幣現金（活存＋定存、排除外幣、排除透支）＋六個月窗口', () => {
+test('緊急預備金｜分子算所有現金（活存＋定存＋外幣換台幣、排除透支）＋六個月窗口', () => {
   // 近 4 個月各一筆現金流支出 30000 → avgExp=30000（若窗口誤縮成 3 也是 30000，故另放第 5 月一筆
   // 90000 讓「窗口 6」與「窗口 3」算出不同平均：窗口 6 → (30000×4+90000)/5=42000；窗口 3 → 30000）。
   const txs = [];
   for (let i = 1; i <= 4; i++) txs.push({ id: 'e' + i, date: `${monthsAgoKey(i)}-10`, type: 'expense', category: '居住', amount: 30000, ledger: 'cashflow' });
   txs.push({ id: 'e5', date: `${monthsAgoKey(5)}-10`, type: 'expense', category: '居住', amount: 90000, ledger: 'cashflow' });
   const db = {
-    settings: { emergencyFundMonths: 6 }, holdings: [], subscriptions: [], insurance: [], snapshots: [],
+    settings: { emergencyFundMonths: 6, usdTwd: 30 }, holdings: [], subscriptions: [], insurance: [], snapshots: [],
     accounts: [
       { id: 'tw1', name: '台新活存', type: 'cash', class: '現金', currency: 'TWD', balance: 20000 },
       { id: 'tw2', name: '台新定存', type: 'cash', class: '現金', currency: 'TWD', balance: 40000 },   // 定存也算
-      { id: 'us1', name: 'IB USD', type: 'cash', class: '現金', currency: 'USD', balance: 100000 },    // 外幣不算
+      { id: 'us1', name: 'IB USD', type: 'cash', class: '現金', currency: 'USD', balance: 1000 },    // 外幣換成台幣一起算
       { id: 'od', name: '透支帳戶', type: 'cash', class: '現金', currency: 'TWD', balance: -500000 },  // 負餘額不灌進分子
     ],
     transactions: txs,
   };
   const r = buildSummary(db).reminders.find(x => x.title === '緊急預備金不足');
-  assert.ok(r, '台幣現金 6 萬 ÷ 六月平均 4.2 萬 ≈ 1.4 個月 < 6 → 示警（外幣/透支都沒混進來）');
-  assert.match(r.detail, /1\.4 個月/, `月數＝60000/42000=1.43，若窗口誤縮成3會變2.0，實得：${r?.detail}`);
+  assert.ok(r, '現金 6 萬＋1,000 美元×30＝9 萬 ÷ 六月平均 4.2 萬 ≈ 2.1 個月 < 6 → 示警（透支沒混進來）');
+  assert.match(r.detail, /2\.1 個月/, `月數＝90000/42000=2.14；漏掉外幣會是 1.4、窗口誤縮成 3 會是 3.0，實得：${r?.detail}`);
 });
 
 test('緊急預備金｜過渡期保險：支出全刷卡、現金流帳本無支出時，主動出聲「月數可能被高估」（生存優先）', () => {
