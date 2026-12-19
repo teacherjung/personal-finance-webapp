@@ -158,6 +158,18 @@ test('總覽「本月現金流」：沒有收支就寫尚未記帳、給到銀�
   } finally { SUMMARY.cashflow = before; }
 });
 
+test('總覽「投資組合」用「萬」，單位縮小一號；未實現損益寫在下面', async () => {
+  await boot();
+  const before = SUMMARY.ib;
+  SUMMARY.ib = { totalPnl: -123456, totalValue: 4567890, count: 3, hasLoan: false };
+  try {
+    await go('#dashboard');
+    const tile = /** @type {any} */ ([...document.querySelectorAll('.kpi')].find(k => k.querySelector('.kpi-lab')?.textContent === '投資組合'));
+    assert.equal(tile.textContent.replace(/\s+/g, ' ').trim(), '投資組合 457 萬 未實現 −12 萬・3 檔');
+    assert.equal(tile.querySelector('.kpi-v small')?.textContent, '萬');
+  } finally { SUMMARY.ib = before; }
+});
+
 test('總覽「每月固定訂閱」寫完整金額，不用「萬」', async () => {
   await boot();
   const before = SUMMARY.subscriptions;
@@ -166,6 +178,7 @@ test('總覽「每月固定訂閱」寫完整金額，不用「萬」', async ()
     await go('#dashboard');
     const tile = [...document.querySelectorAll('.kpi-row .kpi')].at(-1);
     assert.equal(String(tile?.textContent).replace(/\s+/g, ' ').trim(), '每月固定訂閱 1,338 元 4 項・年化 16,050 元');
+    assert.equal(tile?.querySelector('.kpi-v small')?.textContent, '元');
   } finally { SUMMARY.subscriptions = before; }
 });
 
