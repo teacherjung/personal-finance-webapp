@@ -8,6 +8,7 @@ import { GOAL_TRACKING_INFO, goalTrackingHtml } from './goal-tracking.js';
 import { UPCOMING_INFO, upcomingPaymentsHtml } from './upcoming-payments.js';
 import { FX_INFO_TITLE, FX_INFO_HTML } from './portfolio-info.js';   // 匯率說明（丙）與投資頁共用同一份
 import {
+  NET_WORTH_CHANGE_INFO,
   dashboardCashflowSeries,
   dashboardGuideState,
   dashboardMonthLabel,
@@ -59,26 +60,35 @@ function currentMonthKey() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 }
 
+/** 大數字：單位縮小，數字才好認。只收 wan()、money() 的輸出，不收使用者文字。 @param {string} text */
+const bigNumber = (text) => text.replace(/ ([萬元])$/, ' <small>$1</small>');
+
 /** @param {any} change */
 function netWorthChangeHtml(change) {
   if (change.status === 'missing-current') {
-    return `<div class="forest-change waiting">尚待本月快照</div>
-      <p>本月有快照後，才會與上月最後一次快照比較。</p>`;
+    return `<div class="kpi-v words dim">尚待本月快照</div>
+      <div class="kpi-d">本月有快照後，才會與上月最後一次快照比較。</div>`;
   }
   if (change.status === 'missing-previous') {
-    return `<div class="forest-change waiting">尚無上月基準</div>
-      <p>已記下 ${esc(snapshotLabel(change.current, change.currentMonth))}；上個月沒有可比快照。</p>`;
+    return `<div class="kpi-v words dim">尚無上月基準</div>
+      <div class="kpi-d">已記下 ${esc(snapshotLabel(change.current, change.currentMonth))}；上個月沒有可比快照。</div>`;
   }
   const amount = Number(change.amount || 0);
-  const direction = amount > 0 ? '增加' : amount < 0 ? '減少' : '持平';
   const cls = amount > 0 ? 'pos' : amount < 0 ? 'neg' : 'flat';
   const amountText = `${amount > 0 ? '+' : ''}${wan(amount)}`;
-  const pctText = change.pct == null ? '' : `（${change.pct > 0 ? '+' : ''}${pct(change.pct)}）`;
+  const pctText = change.pct == null ? '' : `<span>（${change.pct > 0 ? '+' : ''}${pct(change.pct)}）</span>`;
   const previousLabel = snapshotLabel(change.previous, change.previousMonth);
   const note = change.status === 'zero-base'
     ? `${previousLabel}的淨資產為 0，百分比沒有可解讀的基準，因此只顯示金額。`
-    : amount === 0 ? `與 ${previousLabel}相同。` : `相較 ${previousLabel}${direction} ${wan(Math.abs(amount))}。`;
-  return `<div class="forest-change ${cls}">${amountText}<span>${pctText}</span></div><p>${esc(note)}</p>`;
+    : `與 ${previousLabel}相比`;
+  return `<div class="kpi-v ${cls}">${bigNumber(amountText)}${pctText}</div><div class="kpi-d">${esc(note)}</div>`;
+}
+
+/** 負債占資產的長條；沒有資產時除不出比例，整條不畫。 @param {number} assets @param {number} liabilities */
+function debtShareHtml(assets, liabilities) {
+  if (!(assets > 0)) return '';
+  const share = liabilities / assets * 100;
+  return `<div class="forest-debt"><span>負債占資產</span><i aria-hidden="true"><b style="width:${Math.min(100, Math.max(0, share)).toFixed(1)}%"></b></i><strong>${pct(share)}</strong></div>`;
 }
 
 /** @param {any} row @param {string} month */
@@ -86,15 +96,6 @@ function snapshotLabel(row, month) {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(row?.date || ''))
     ? `${row.date} 快照`
     : `${dashboardMonthLabel(month)}的快照`;
-}
-
-/** @param {any} change @param {string} month */
-function netWorthChangeBasisText(change, month) {
-  if (change.current && change.previous) {
-    return `比較區間 ${snapshotLabel(change.previous, change.previousMonth)} → ${snapshotLabel(change.current, change.currentMonth)}；不等同投資報酬。`;
-  }
-  if (change.current) return `${snapshotLabel(change.current, change.currentMonth)}；上個月尚無快照基準，不等同投資報酬。`;
-  return `${dashboardMonthLabel(month)}尚無快照；不等同投資報酬。`;
 }
 
 // 資產配置長條＋圖例（取代原本的甜甜圈；類別走 byClass，顏色固定對應）
@@ -130,26 +131,6 @@ function actionList(reminders) {
 // ---- 每日洞察引擎（D4）：把 /api/insights 的差異渲染成「總覽新聞牆」 ----
 const MARKET_NAMES = { us: '美股', china: '中股', japan: '日股', korea: '韓股', taiwan: '台股' };
 
-/** Δ chip（百分比；null 不顯示）。淨值向上是好事用低調 up/down，不做盯盤式紅綠轟炸（呼應原則1解讀優先）。 */
-function pctChip(label, p) {
-  if (p == null || !isFinite(Number(p))) return '';
-  const up = Number(p) >= 0;
-  return `<span class="dh-delta ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${label} ${up ? '+' : ''}${Number(p).toFixed(1)}%</span>`;
-}
-/** 自上次 Δ（金額 chip；0 或缺不顯示）。 */
-function sinceChip(ins) {
-  const v = ins && ins.sinceLast ? Number(ins.sinceLast.netWorth) : 0;
-  if (!v || !isFinite(v)) return '';
-  return `<span class="dh-delta ${v >= 0 ? 'up' : 'down'}">自上次 ${v >= 0 ? '+' : ''}${wan(v)}</span>`;
-}
-/** 上次開啟 N 天前（首次/無 prevSeenAt 不顯示）。 */
-function lastSeenText(ins) {
-  if (!ins || ins.firstRun || !ins.prevSeenAt) return '';
-  const t = Date.parse(ins.prevSeenAt);
-  if (!t) return '';
-  const days = Math.max(0, Math.round((Date.now() - t) / 86400000));
-  return days === 0 ? '上次開啟：今天' : `上次開啟：${days} 天前`;
-}
 /** 跳檔白話解釋（openInfo 內容）。 @param {string} market @param {number} from @param {number} to */
 function tierExplainHtml(market, from, to) {
   const name = MARKET_NAMES[market] || market;
@@ -212,16 +193,9 @@ function wireTierButtons(ins) {
   });
 }
 
-// 洞察抓到後**就地補上**（不阻塞首屏）：hero Δ chips／上次開啟／投組自上次 Δ／動態三段。seq 過期＝已切頁，不動 DOM。
+// 洞察抓到後**就地補上**動態三段（不阻塞首屏）。seq 過期＝已切頁，不動 DOM。
 function patchInsights(ins, s, seq) {
   if (seq !== currentRouteSeq()) return;
-  const deltas = byId('dhDeltas');
-  if (deltas) deltas.innerHTML = pctChip('今天', ins?.windows?.today?.pct) + pctChip('本週', ins?.windows?.week?.pct) + sinceChip(ins);
-  const last = byId('dhLastSeen'), lastSeen = lastSeenText(ins);
-  if (last) last.innerHTML = lastSeen ? `<span class="dchip subtle">${lastSeen}</span>` : '';
-  const pfDelta = ins && ins.sinceLast ? Number(ins.sinceLast.pfValue) : NaN;
-  const kpiPf = byId('kpiPfDelta');
-  if (kpiPf) kpiPf.innerHTML = (isFinite(pfDelta) && pfDelta) ? `・<span class="${pfDelta >= 0 ? 'pos' : 'neg'}">自上次 ${pfDelta >= 0 ? '+' : ''}${wan(pfDelta)}</span>` : '';
   const block = byId('insightBlock');
   if (block) { block.innerHTML = insightSection(ins, s.reminders); wireTierButtons(ins); }
 }
@@ -299,17 +273,19 @@ export async function renderDashboard() {
   const netWorthChange = dashboardNetWorthChange(s.snapshots, month);
   const guide = dashboardGuideState(s.reminders);
   const goalHtml = goalTrackingHtml(s.goalTrack, { wan, pct });
-  const cfSub = (cf.income || cf.expense) ? `收入 ${wan(cf.income)}・支出 ${wan(cf.expense)}` : '本月尚未記帳';
+  // 合計是 0 不等於沒記帳：同月一筆支出、一筆等額退回就會互抵，所以再看逐月清單有沒有這個月。
+  const hasCashflow = Boolean(cf.income || cf.expense) || cashflowRows.some(row => row.month === month && row.net !== null);
   const pnl = s.ib.totalPnl;
-  const warnCount = s.reminders.filter(r => r.level === 'warn' || r.level === 'danger').length;
+  const attention = s.reminders.filter(r => r.level === 'warn' || r.level === 'danger');
+  const fxFacts = fxFactHtml(s.defaultFx, s.missingFx);
 
   // 融資槓桿 KPI（後端 summary 已提供 leverage / mcDist / hasLoan）
   const lev = s.ib || {};
   const levOver = s.reminders.some(r => r.key === 'ib-leverage' && (r.level === 'warn' || r.level === 'danger'));
-  let levVal, levSub, levCls = '';
+  let levVal, levSub, levCls = 'words';   // 沒有倍數、只有文字時字要小一點
   if (!lev.hasLoan) { levVal = '無融資'; levSub = '目前未使用槓桿'; }
   else if (lev.equityWiped || !Number.isFinite(Number(lev.leverage)) || lev.leverage == null) {
-    levVal = '⚠️ 淨值為負'; levSub = '借款已超過持股市值，請立即確認 IBKR'; levCls = 'warn';
+    levVal = '⚠️ 淨值為負'; levSub = '借款已超過持股市值，請立即確認 IBKR'; levCls = 'words warn';
   } else {
     levVal = `${Number(lev.leverage).toFixed(2)}x`;
     levCls = levOver ? 'warn' : '';
@@ -320,23 +296,21 @@ export async function renderDashboard() {
     <section class="forest-overview" aria-label="理財中心總覽">
       <h1 class="forest-overview-heading">總覽</h1>
       <div class="forest-scene-summary">
-        <div class="forest-networth">
-          <span>淨資產</span>
-          <strong>${wan(s.netWorth)}</strong>
-          <div class="dh-deltas" id="dhDeltas"></div>
+        <div class="kpi forest-networth">
+          <div class="kpi-lab">淨資產</div>
+          <div class="kpi-v">${bigNumber(wan(s.netWorth))}</div>
+          <div class="kpi-d">${attention.length
+    ? `<button type="button" id="attentionOpen">${icon('notice', 14)}${attention.length} 件要注意${icon('chevron-right', 13)}</button>`
+    : '<em>目前沒有要注意的</em>'}</div>
         </div>
-        <div class="forest-month-change">
-          <span>本月淨資產變動</span>
+        <div class="kpi forest-month-change">
+          <div class="kpi-lab">本月淨資產變動<button type="button" class="info-link kpi-help" id="netWorthChangeInfo">${icon('help', 14)}計算方式</button></div>
           ${netWorthChangeHtml(netWorthChange)}
-          <small>${esc(netWorthChangeBasisText(netWorthChange, month))}</small>
         </div>
-        <div class="forest-balance-facts">
-          <span>資產 <b>${wan(s.assets)}</b></span>
-          <span>負債 <b>${wan(s.liabilities)}</b></span>
-          <span class="${warnCount ? 'needs-attention' : 'steady'}">${warnCount ? `${warnCount} 項紀律需注意` : '目前紀律正常'}</span>
-          ${fxFactHtml(s.defaultFx, s.missingFx)}
-          <span id="dhLastSeen"></span>
-        </div>
+        <div class="kpi forest-balance"><div class="kpi-lab">資產</div><div class="kpi-v">${bigNumber(wan(s.assets))}</div></div>
+        <div class="kpi forest-balance"><div class="kpi-lab">負債</div><div class="kpi-v">${bigNumber(wan(s.liabilities))}</div></div>
+        ${debtShareHtml(Number(s.assets), Number(s.liabilities))}
+        ${fxFacts ? `<div class="forest-fx-facts">${fxFacts}</div>` : ''}
       </div>
     </section>
 
@@ -344,17 +318,18 @@ export async function renderDashboard() {
 
     <div class="kpi-row">
       <div class="kpi"><div class="kpi-lab">本月現金流</div>
-        <div class="kpi-v ${cf.net >= 0 ? 'pos' : 'neg'}">${cf.net >= 0 ? '+' : ''}${wan(cf.net)}</div>
-        <div class="kpi-d">${cfSub}</div></div>
+        ${hasCashflow
+    ? `<div class="kpi-v ${cf.net >= 0 ? 'pos' : 'neg'}">${cf.net >= 0 ? '+' : ''}${bigNumber(wan(cf.net))}</div><div class="kpi-d">收入 ${wan(cf.income)}・支出 ${wan(cf.expense)}</div>`
+    : `<div class="kpi-v words dim">尚未記帳</div><div class="kpi-d"><a href="#cashflow">前往銀行收支${icon('arrow-right', 14)}</a></div>`}</div>
       <div class="kpi"><div class="kpi-lab">投資組合</div>
-        <div class="kpi-v">${wan(s.ib.totalValue)}</div>
-        <div class="kpi-d"><span class="${pnl >= 0 ? 'pos' : 'neg'}">未實現 ${pnl >= 0 ? '+' : ''}${wan(pnl)}</span>・${s.ib.count} 檔<span id="kpiPfDelta"></span></div></div>
+        <div class="kpi-v">${bigNumber(wan(s.ib.totalValue))}</div>
+        <div class="kpi-d"><span class="${pnl >= 0 ? 'pos' : 'neg'}">未實現 ${pnl >= 0 ? '+' : ''}${wan(pnl)}</span>・${s.ib.count} 檔</div></div>
       <div class="kpi"><div class="kpi-lab">融資槓桿</div>
         <div class="kpi-v ${levCls}">${levVal}</div>
         <div class="kpi-d ${levCls}">${levSub}</div></div>
       <div class="kpi"><div class="kpi-lab">每月固定訂閱</div>
-        <div class="kpi-v">${wan(s.subscriptions.monthly)}</div>
-        <div class="kpi-d">${s.subscriptions.count} 項・年化 ${wan(s.subscriptions.yearly)}</div></div>
+        <div class="kpi-v">${bigNumber(money(s.subscriptions.monthly))}</div>
+        <div class="kpi-d">${s.subscriptions.count} 項・年化 ${money(s.subscriptions.yearly)}</div></div>
     </div>
 
     <section class="dash-block upcoming-panel" aria-label="未來付款時間軸">${upcomingPaymentsHtml(s.upcomingPayments, { esc, money })}</section>
@@ -393,12 +368,21 @@ export async function renderDashboard() {
   drawCashflowTrend(cashflowRows);
   wireGoalTrackingInfo();
   wireFxInfo();
+  wireSceneSummary(attention);
   wireUpcomingInfo();
   wireMonthlyReviewInfo(review);
   drawMonthlyReview(review, seq);
-  // 洞察在開機序列（五步全部）落定後才抓、抓到就地補上 hero Δ／KPI Δ／動態三段（不阻塞首屏、反映最新資料）。
+  // 洞察在開機序列（五步全部）落定後才抓、抓到就地補上動態三段（不阻塞首屏、反映最新資料）。
   fetchInsightsOnce().then(ins => patchInsights(ins, s, seq));
   watchBoot();
+}
+
+/** 最上面那一排的兩個說明窗：「N 件要注意」列出是哪幾件、為什麼；「計算方式」講本月變動。 @param {any[]} attention */
+function wireSceneSummary(attention) {
+  const open = byId('attentionOpen');
+  if (open) open.onclick = () => openInfo(`${attention.length} 件要注意`, `<div class="dact-list">${actionList(attention)}</div>`, { size: 'md' });
+  const how = byId('netWorthChangeInfo');
+  if (how) how.onclick = () => openInfo(NET_WORTH_CHANGE_INFO.title, NET_WORTH_CHANGE_INFO.html, { size: 'sm' });
 }
 
 function wireUpcomingInfo() {
