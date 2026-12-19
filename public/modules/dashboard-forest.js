@@ -116,12 +116,6 @@ export function dashboardNetWorthChange(snapshots, currentMonth) {
   };
 }
 
-export const NET_WORTH_CHANGE_INFO = Object.freeze({
-  title: '本月淨資產變動怎麼算？',
-  html: '<p>拿<b>這個月最新一次</b>的淨資產快照，減掉<b>上個月最後一次</b>的快照。快照就是某一天記下來的淨資產數字。</p>'
-    + '<p><b>這不是投資報酬</b>：存下薪水、花錢、付利息、匯率變動，都會讓淨資產變多或變少。還貸款的本金不會，因為現金和負債一起變少。</p>',
-});
-
 /** @param {string} month */
 export function dashboardMonthLabel(month) {
   const match = /^(\d{4})-(\d{2})$/.exec(month);
@@ -158,7 +152,7 @@ export function dashboardGuideState(reminders) {
   const rows = Array.isArray(reminders) ? reminders : [];
   const danger = rows.filter(row => row?.level === 'danger').length;
   const warn = rows.filter(row => row?.level === 'warn').length;
-  if (danger) return { mood: 'negative', title: '先處理高優先提醒', detail: `有 ${danger} 項高優先事項，先確認風險再做下一步。` };
-  if (warn) return { mood: 'neutral', title: '有幾件事值得留意', detail: `有 ${warn} 項提醒需要確認，不必急著一次處理完。` };
-  return { mood: 'positive', title: '今天可以從容檢查', detail: '目前沒有高優先提醒，照原有紀律持續記錄即可。' };
+  if (danger) return { mood: 'negative', title: '先處理高優先提醒' };
+  if (warn) return { mood: 'neutral', title: '有幾件事值得留意' };
+  return { mood: 'positive', title: '今天可以從容檢查' };
 }

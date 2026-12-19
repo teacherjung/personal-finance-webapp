@@ -157,7 +157,7 @@ test('理財中心總覽接線：月份以後端現金流月份為單一來源�
   assert.doesNotMatch(source, /上月底/);
   assert.doesNotMatch(source, /src="\/assets\//, 'HOSTED 掛在 /finance/，森林素材不可指向網站根目錄');
   assert.doesNotMatch(source, /src="assets\/forest-return-positive\.webp"/);
-  assert.match(source, /<section class="forest-overview" aria-label="理財中心總覽">/);
+  assert.match(source, /<section class="forest-overview ov" aria-label="理財中心總覽">/);
   assert.match(source, /<h1 class="forest-overview-heading">總覽<\/h1>/);
   assert.doesNotMatch(source, /forest-message-stage|forestDashboardMessage|forestDashboardTitle/);
   assert.doesNotMatch(styles, /\.forest-message-stage|\.forest-quote-mark/);
@@ -169,13 +169,4 @@ test('理財中心總覽接線：月份以後端現金流月份為單一來源�
   assert.match(styles, /@media \(max-width: 820px\) \{[^@]*?#nav a \{[^}]*font-size: 12px;[^}]*\}/);
   assert.match(source, /近 12 個月尚無銀行收支紀錄/);
   assert.match(source, /近 12 個月尚無淨資產快照/);
-});
-
-test('理財中心最上面兩排：共用同一套外框與四格等寬，格與格之間是細線', () => {
-  const styles = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
-  const rule = styles.match(/^\.forest-scene-summary, \.kpi-row \{([^}]*)\}/m)?.[1] ?? '';
-  assert.match(rule, /grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);/);
-  assert.match(styles, /^\.kpi \+ \.kpi::before \{[^}]*width: 1px; background: var\(--line\);/m);
-  assert.match(rule, /border: 2px solid var\(--frame\);/);
-  assert.match(rule, /box-shadow: var\(--shadow\);/);
 });

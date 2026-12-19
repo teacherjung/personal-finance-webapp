@@ -1,26 +1,25 @@
 // @ts-check
 import { api, view, byId, wan, money, pct, esc, currentRouteSeq, watchModalRoot, openInfo, toast, todayStr, bootSettled } from '../app.js';
-import { CHART, PALETTE, AXIS, GRID, ACCENT, ACCENT_SOFT } from './theme.js';
+import { CHART, AXIS, GRID, ACCENT, ACCENT_SOFT } from './theme.js';
 import { icon } from './icons.js';
 import { TIER_LABELS } from './signal-tiers.js';   // 估值檔位標籤（跳檔說明顯示「常態→加碼」用）
 import { MONTHLY_REVIEW_INFO, monthlyReviewCardHtml, monthlyReviewChartConfig, unmatchedRefundInfoHtml, rewardInfoHtml } from './monthly-review-card.js';
 import { GOAL_TRACKING_INFO, goalTrackingHtml } from './goal-tracking.js';
-import { UPCOMING_INFO, upcomingPaymentsHtml } from './upcoming-payments.js';
+import { upcomingPaymentsHtml } from './upcoming-payments.js';
+import { allocationHtml, big, overviewTopHtml } from './overview-cards.js';
+import { openOverviewInfo } from './overview-windows.js';
 import { openSubForm } from './subscriptions.js';   // 時間軸點一列＝開原本那三頁的編輯窗，不另做一份
 import { openCardForm } from './cards.js';
 import { openInsForm } from './insurance.js';
 import { etfCheckBodyHtml } from './etf-weight-check.js';
-import { MARKET_NAMES, reminderBoardHtml, reminderDetailHtml, reminderLeadHtml } from './reminder-board.js';
+import { MARKET_NAMES, investReminderHtml, reminderCardHtml, reminderDetailHtml } from './reminder-board.js';
 import { openModalShell } from './modal-shell.js';
 import { FX_INFO_TITLE, FX_INFO_HTML, disciplineInfoHtml } from './portfolio-info.js';   // 匯率說明（丙）、紀律規則與投資頁共用同一份
 import { portfolioCaps } from './portfolio-risk.js';
 import {
-  NET_WORTH_CHANGE_INFO,
   dashboardCashflowSeries,
-  dashboardMonthLabel,
   dashboardNetWorthChange,
   dashboardSnapshotSeries,
-  leverageNote,
   tierZoneHtml,
 } from './dashboard-forest.js';
 import { bootStatusHtml, createBootStatusWatcher, BOOT_REQUEST_TIMEOUT_MS } from './boot-sequence.js';   // 「開 App 自動更新檢查」那一塊（格式出處＝#653 留言 5905965930）
@@ -30,6 +29,8 @@ let monthlyReviewChart = null;
 let monthlyReviewRequest = 0;
 let renderGeneration = 0;      // 存好一筆就地重畫時頁面沒換，路由序號不會動：連改兩筆會有兩代總覽同時在路上，靠它只認最後一代
 let upcomingEditRequest = 0;   // 連點兩列時只認最後點的那一列
+/** 目前畫面上的那一份：開視窗時才讀，重畫過的就是新的。 @type {import('./overview-cards.js').Summary|null} */
+let shown = null;
 function destroyCharts() { chartRefs.forEach(c => c.destroy()); chartRefs = []; monthlyReviewChart = null; }
 
 // 每日洞察（D4）：**一次 app-open 只抓一次 /insights**，且**等開機序列（bootSettled：開機自動更新五步全部結束）落定後才抓**。
@@ -60,64 +61,18 @@ function watchBoot() {
 /** 那一塊只在總覽上；不在總覽時找不到就不動（內容只看 watcher 的狀態，不看是哪一次畫出來的總覽）。 */
 function repaintBootStatus() {
   const block = byId('bootStatusBlock');
-  if (block) block.innerHTML = bootStatusHtml(bootWatcher?.state.report ?? null, bootWatcher?.state.insights, esc);
+  if (!block) return;
+  const open = block.querySelector('details')?.open, hadFocus = block.contains(document.activeElement);
+  block.innerHTML = bootStatusBlockHtml();
+  if (open) block.querySelector('details').open = true;
+  if (hadFocus) block.querySelector('summary').focus({ preventScroll: true });
 }
+/** 平常縮成一行，按了才展開；有沒檢查成功的，那一行直接寫幾項。 */
+const bootStatusBlockHtml = () => bootStatusHtml(bootWatcher?.state.report ?? null, bootWatcher?.state.insights, esc, icon);
 
 function currentMonthKey() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
-
-/** 大數字：單位縮小，數字才好認。只收 wan()、money() 的輸出，不收使用者文字。 @param {string} text */
-const bigNumber = (text) => text.replace(/ ([萬元])$/, ' <small>$1</small>');
-
-/** @param {any} change */
-function netWorthChangeHtml(change) {
-  if (change.status === 'missing-current') {
-    return `<div class="kpi-v words dim">尚待本月快照</div>
-      <div class="kpi-d">本月有快照後，才會與上月最後一次快照比較。</div>`;
-  }
-  if (change.status === 'missing-previous') {
-    return `<div class="kpi-v words dim">尚無上月基準</div>
-      <div class="kpi-d">已記下 ${esc(snapshotLabel(change.current, change.currentMonth))}；上個月沒有可比快照。</div>`;
-  }
-  const amount = Number(change.amount || 0);
-  const cls = amount > 0 ? 'pos' : amount < 0 ? 'neg' : 'flat';
-  const amountText = `${amount > 0 ? '+' : ''}${wan(amount)}`;
-  const pctText = change.pct == null ? '' : `<span>（${change.pct > 0 ? '+' : ''}${pct(change.pct)}）</span>`;
-  const previousLabel = snapshotLabel(change.previous, change.previousMonth);
-  const note = change.status === 'zero-base'
-    ? `${previousLabel}的淨資產為 0，百分比沒有可解讀的基準，因此只顯示金額。`
-    : `與 ${previousLabel}相比`;
-  return `<div class="kpi-v ${cls}">${bigNumber(amountText)}${pctText}</div><div class="kpi-d">${esc(note)}</div>`;
-}
-
-/** 負債占資產的長條；沒有資產時除不出比例，整條不畫。 @param {number} assets @param {number} liabilities */
-function debtShareHtml(assets, liabilities) {
-  if (!(assets > 0)) return '';
-  const share = liabilities / assets * 100;
-  return `<div class="forest-debt"><span>負債占資產</span><i aria-hidden="true"><b style="width:${Math.min(100, Math.max(0, share)).toFixed(1)}%"></b></i><strong>${pct(share)}</strong></div>`;
-}
-
-/** @param {any} row @param {string} month */
-function snapshotLabel(row, month) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(String(row?.date || ''))
-    ? `${row.date} 快照`
-    : `${dashboardMonthLabel(month)}的快照`;
-}
-
-// 資產配置長條＋圖例（取代原本的甜甜圈；類別走 byClass，顏色固定對應）
-const CLASS_COLOR = { 股票: CHART.blue, 債券: CHART.yellow, 現金: CHART.gray, 黃金: CHART.green };
-function allocSection(byClass) {
-  const entries = Object.entries(byClass || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
-  if (!entries.length) return '<p class="empty">尚無資產資料。</p>';
-  const total = entries.reduce((s, [, v]) => s + v, 0) || 1;
-  const colorOf = (k, i) => (Object.hasOwn(CLASS_COLOR, k) && CLASS_COLOR[k]) || PALETTE[i % PALETTE.length];   // hasOwn（Codex r7#4）：自由輸入的資產類別撞原生屬性名會查到原型函式
-  const bar = entries.map(([k, v], i) => `<i style="width:${(v / total * 100).toFixed(2)}%;background:${colorOf(k, i)}"></i>`).join('');
-  const legend = entries.map(([k, v], i) => `<div class="dalloc-lg">
-    <span class="dot" style="background:${colorOf(k, i)}"></span>${esc(k)}
-    <span class="pc">${pct(v / total * 100)}</span><span class="amt">${wan(v)}</span></div>`).join('');
-  return `<div class="dalloc-bar">${bar}</div><div class="dalloc-legend">${legend}</div>`;
 }
 
 // ---- 小森森提醒：畫法在 reminder-board.js；這裡把 /api/insights 的差異交給它、接上按鈕 ----
@@ -133,25 +88,27 @@ function tierExplainHtml(market, from, to) {
     <p class="muted small">檔位是「指標換檔」不是憑感覺——門檻與五市場詳情見投資組合頁的估值訊號儀表。</p>`;
 }
 
-/** 提醒區裡會開視窗的按鈕。當前提醒以 summary.reminders 為準；洞察只用來標哪些是新的、哪些解除了。 @param {any} ins @param {any[]} reminders */
-function wireReminderBoard(ins, reminders) {
-  const on = (/** @type {string} */ sel, /** @type {(el: HTMLElement) => void} */ run) => view().querySelectorAll(`#insightBlock ${sel}`).forEach(node => {
+/** 小森森那張卡的數字各開一個視窗；「已解除」列在持續追蹤那一個的最下面。當前提醒以 summary.reminders 為準；洞察只用來標哪些是新的、哪些解除了。 @param {any} ins @param {any[]} reminders */
+function wireReminderCard(ins, reminders) {
+  for (const node of view().querySelectorAll('[data-rb-open]')) {
     const el = /** @type {HTMLElement} */ (node);
-    el.onclick = () => run(el);
-  });
-  const tracked = reminders.filter(r => !r.etfCheck), limits = reminders.filter(r => r.limit);
-  on('[data-rb-all]', () => openReminderDetail(`持續追蹤 ${tracked.length} 項`, tracked));
-  on('[data-rb-limits]', () => openReminderDetail(`${limits.length} 項投資凍結加碼`, limits));
-  on('[data-etf-check]', (el) => { const check = reminders.find(r => r.etfCheck?.symbol === el.dataset.etfCheck)?.etfCheck; if (check) openEtfCheck(check); });
-  on('[data-tier]', (el) => {
-    const c = ins?.tierChanges?.[Number(el.dataset.tier)];
-    if (c) openInfo(`${MARKET_NAMES[c.market] || c.market} 估值跳檔`, tierExplainHtml(c.market, c.from, c.to), { size: 'sm' });
-  });
+    el.onclick = () => el.dataset.rbOpen === 'invest' ? openInvestReminders(ins, reminders) : openReminderDetail(ins, reminders.filter(r => !r.etfCheck));
+  }
 }
 
-/** 明細視窗。按了去別頁的連結要先關窗：換頁不會自己關。 @param {string} title @param {any[]} reminders */
-function openReminderDetail(title, reminders) {
-  const { root, close } = openModalShell({ title, size: 'lg', bodyHtml: reminderDetailHtml(reminders, todayStr(), deps()) });
+/** @param {any} ins @param {any[]} reminders */
+function openInvestReminders(ins, reminders) {
+  const { root } = openModalShell({ title: '投資提醒', size: 'lg', bodyHtml: investReminderHtml(reminders, ins, deps()) });
+  for (const el of root.querySelectorAll('[data-etf-check]')) el.onclick = () => { const check = reminders.find(r => r.etfCheck?.symbol === el.dataset.etfCheck)?.etfCheck; if (check) openEtfCheck(check); };
+  for (const el of root.querySelectorAll('[data-tier]')) el.onclick = () => {
+    const c = ins?.tierChanges?.[Number(el.dataset.tier)];
+    if (c) openInfo(`${MARKET_NAMES[c.market] || c.market} 估值跳檔`, tierExplainHtml(c.market, c.from, c.to), { size: 'sm' });
+  };
+}
+
+/** 明細視窗。按了去別頁的連結要先關窗：換頁不會自己關。 @param {any} ins @param {any[]} reminders */
+function openReminderDetail(ins, reminders) {
+  const { root, close } = openModalShell({ title: reminders.length ? `持續追蹤 ${reminders.length} 項` : '已解除的提醒', size: 'lg', bodyHtml: reminderDetailHtml(reminders, ins, todayStr(), deps()) });
   for (const link of root.querySelectorAll('[data-rb-go]')) link.onclick = () => close();
   const rules = root.querySelector('[data-rb-rules]');
   if (rules) rules.onclick = async () => {
@@ -184,11 +141,15 @@ function openEtfCheck(check) {
   };
 }
 
-// 洞察抓到後**就地補上**動態三段（不阻塞首屏）。已切頁、或總覽又重畫過，就不動 DOM。
+// 洞察抓到後**就地補上**哪些是新的（不阻塞首屏）。已切頁、或總覽又重畫過，就不動 DOM。
 function patchInsights(ins, s, isCurrent) {
   if (!isCurrent()) return;
   const block = byId('insightBlock');
-  if (block) { block.innerHTML = reminderBoardHtml(s.reminders, ins, deps()); wireReminderBoard(ins, s.reminders); }
+  if (!block) return;
+  const at = /** @type {HTMLElement} */ (document.activeElement), same = !block.contains(at) ? '' : at.dataset.rbOpen ? `[data-rb-open="${at.dataset.rbOpen}"]` : '[data-rb-go]';
+  block.innerHTML = reminderCardHtml(s.reminders, ins, todayStr(), deps());
+  wireReminderCard(ins, s.reminders);
+  if (same) /** @type {HTMLElement|null} */ (block.querySelector(same))?.focus({ preventScroll: true });
 }
 
 function wireMonthlyReviewInfo(review) {
@@ -262,6 +223,7 @@ export async function renderDashboard(beforeDraw) {
     throw e;
   }
   if (!isCurrent()) return;   // 期間切走了頁、或又重畫了一次，就別動 DOM/圖表（Codex r10#6：router 事後檢查太晚，寫入在 render 內部）
+  if (!s.overview) throw new Error('程式剛更新過，請把理財中心關掉、再打開一次。');   // 網頁是新的、後端還是更新前開著的那一個
   beforeDraw?.();
   destroyCharts();
 
@@ -269,68 +231,30 @@ export async function renderDashboard(beforeDraw) {
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(cf?.month || '')) ? String(cf.month) : currentMonthKey();
   const snapshots = dashboardSnapshotSeries(s.snapshots, month);
   const cashflowRows = dashboardCashflowSeries(s.cashflowHistory, month);
-  const netWorthChange = dashboardNetWorthChange(s.snapshots, month);
   const goalHtml = goalTrackingHtml(s.goalTrack, { wan, pct });
-  // 合計是 0 不等於沒記帳：同月一筆支出、一筆等額退回就會互抵，所以再看逐月清單有沒有這個月。
-  const hasCashflow = Boolean(cf.income || cf.expense) || cashflowRows.some(row => row.month === month && row.net !== null);
-  const pnl = s.ib.totalPnl;
-  const attention = s.reminders.filter(r => r.level === 'warn' || r.level === 'danger');
-  const fxFacts = fxFactHtml(s.defaultFx, s.missingFx);
-
-  // 融資槓桿 KPI（後端 summary 已提供 leverage / mcDist / hasLoan）
-  const lev = s.ib || {};
-  const levOver = s.reminders.some(r => r.key === 'ib-leverage' && (r.level === 'warn' || r.level === 'danger'));
-  let levVal, levSub, levCls = 'words';   // 沒有倍數、只有文字時字要小一點
-  if (!lev.hasLoan) { levVal = '無融資'; levSub = '目前未使用槓桿'; }
-  else if (lev.equityWiped || !Number.isFinite(Number(lev.leverage)) || lev.leverage == null) {
-    levVal = '⚠️ 淨值為負'; levSub = '借款已超過持股市值，請立即確認 IBKR'; levCls = 'words warn';
-  } else {
-    levVal = `${Number(lev.leverage).toFixed(2)}x`;
-    levCls = levOver ? 'warn' : '';
-    levSub = leverageNote(s.reminders, lev.mcDist);
-  }
+  const pnl = s.ib.totalPnl, fxFacts = fxFactHtml(s.defaultFx, s.missingFx);
+  const top = shown = { ...s, change: dashboardNetWorthChange(s.snapshots, month) }, cards = { esc, wan, money, icon };
 
   view().innerHTML = `
-    <section class="forest-overview" aria-label="理財中心總覽">
+    <section class="forest-overview ov" aria-label="理財中心總覽">
       <h1 class="forest-overview-heading">總覽</h1>
-      <div class="forest-scene-summary">
-        <div class="kpi forest-networth">
-          <div class="kpi-lab">淨資產</div>
-          <div class="kpi-v">${bigNumber(wan(s.netWorth))}</div>
-          <div class="kpi-d">${attention.length
-    ? `<button type="button" id="attentionOpen">${icon('notice', 14)}${attention.length} 件要注意${icon('chevron-right', 13)}</button>`
-    : '<em>目前沒有要注意的</em>'}</div>
-        </div>
-        <div class="kpi forest-month-change">
-          <div class="kpi-lab">本月淨資產變動<button type="button" class="info-link kpi-help" id="netWorthChangeInfo">${icon('help', 14)}計算方式</button></div>
-          ${netWorthChangeHtml(netWorthChange)}
-        </div>
-        <div class="kpi forest-balance"><div class="kpi-lab">資產</div><div class="kpi-v">${bigNumber(wan(s.assets))}</div></div>
-        <div class="kpi forest-balance"><div class="kpi-lab">負債</div><div class="kpi-v">${bigNumber(wan(s.liabilities))}</div></div>
-        ${debtShareHtml(Number(s.assets), Number(s.liabilities))}
+      <div class="ov-board">${overviewTopHtml(top, cards)}
         ${fxFacts ? `<div class="forest-fx-facts">${fxFacts}</div>` : ''}
+        <div class="ov-low">
+          <div class="ov-left">
+            <section class="ov-card ov-guide" id="insightBlock">${reminderCardHtml(s.reminders, null, todayStr(), deps())}</section>
+            ${allocationHtml(top.overview.classes, top.assets, cards)}
+          </div>
+          <section class="ov-card ov-payments upcoming-panel" aria-label="未來付款時間軸">${upcomingPaymentsHtml(s.upcomingPayments, { esc, money })}</section>
+        </div>
+        <div class="ov-more">
+          <section class="ov-card"><div><h2 class="ov-lab">投資組合總值</h2><p class="ov-sub"><span class="${pnl >= 0 ? 'pos' : 'neg'}">未實現 ${pnl >= 0 ? '+' : ''}${wan(pnl)}</span>・${s.ib.count} 檔</p></div><p class="ov-v">${big(wan(s.ib.totalValue))}</p></section>
+          <section class="ov-card"><div><h2 class="ov-lab">每月固定訂閱</h2><p class="ov-sub">${s.subscriptions.count} 項・年化 ${money(s.subscriptions.yearly)}</p></div><p class="ov-v">${big(money(s.subscriptions.monthly))}</p></section>
+        </div>
       </div>
     </section>
 
     ${goalHtml ? `<section class="dash-block forest-goal">${goalHtml}</section>` : ''}
-
-    <div class="kpi-row">
-      <div class="kpi"><div class="kpi-lab">本月現金流</div>
-        ${hasCashflow
-    ? `<div class="kpi-v ${cf.net >= 0 ? 'pos' : 'neg'}">${cf.net >= 0 ? '+' : ''}${bigNumber(wan(cf.net))}</div><div class="kpi-d">收入 ${wan(cf.income)}・支出 ${wan(cf.expense)}</div>`
-    : `<div class="kpi-v words dim">尚未記帳</div><div class="kpi-d"><a href="#cashflow">前往銀行收支${icon('arrow-right', 14)}</a></div>`}</div>
-      <div class="kpi"><div class="kpi-lab">投資組合</div>
-        <div class="kpi-v">${bigNumber(wan(s.ib.totalValue))}</div>
-        <div class="kpi-d"><span class="${pnl >= 0 ? 'pos' : 'neg'}">未實現 ${pnl >= 0 ? '+' : ''}${wan(pnl)}</span>・${s.ib.count} 檔</div></div>
-      <div class="kpi"><div class="kpi-lab">融資槓桿</div>
-        <div class="kpi-v ${levCls}">${levVal}</div>
-        <div class="kpi-d ${levCls}">${levSub}</div></div>
-      <div class="kpi"><div class="kpi-lab">每月固定訂閱</div>
-        <div class="kpi-v">${bigNumber(money(s.subscriptions.monthly))}</div>
-        <div class="kpi-d">${s.subscriptions.count} 項・年化 ${money(s.subscriptions.yearly)}</div></div>
-    </div>
-
-    <section class="dash-block upcoming-panel" aria-label="未來付款時間軸">${upcomingPaymentsHtml(s.upcomingPayments, { esc, money })}</section>
 
     <div class="forest-trends">
       <section class="dash-block forest-chart-panel">
@@ -343,29 +267,18 @@ export async function renderDashboard(beforeDraw) {
       </section>
     </div>
 
-    <div class="forest-insight-row">
-      <section class="dash-block forest-guide-panel">
-        ${reminderLeadHtml(s.reminders, deps())}
-        <div class="forest-insight-content" id="insightBlock">${reminderBoardHtml(s.reminders, null, deps())}</div>
-      </section>
-      <section class="dash-block forest-allocation-panel">
-        <div class="dash-h">資產配置</div>
-        <div class="dalloc-card">${allocSection(s.byClass)}</div>
-      </section>
-    </div>
-
     <div id="monthlyReviewBlock">${monthlyReviewCardHtml(review, { esc, money, wan, pct })}</div>
 
-    <section class="dash-block boot-status" id="bootStatusBlock" aria-live="polite">${bootStatusHtml(bootWatcher?.state.report ?? null, bootWatcher?.state.insights, esc)}</section>
+    <section class="dash-block boot-status" id="bootStatusBlock" aria-live="polite">${bootStatusBlockHtml()}</section>
   `;
 
   drawTrend(snapshots);
   drawCashflowTrend(cashflowRows);
   wireGoalTrackingInfo();
   wireFxInfo();
-  wireSceneSummary(attention);
-  wireReminderBoard(null, s.reminders);
-  wireUpcomingInfo();
+  wireOverviewInfo();
+  wireReminderCard(null, s.reminders);
+  wireUpcomingRows();
   wireMonthlyReviewInfo(review);
   drawMonthlyReview(review, seq);
   // 洞察在開機序列（五步全部）落定後才抓、抓到就地補上動態三段（不阻塞首屏、反映最新資料）。
@@ -373,17 +286,21 @@ export async function renderDashboard(beforeDraw) {
   watchBoot();
 }
 
-/** 最上面那一排的兩個說明窗：「N 件要注意」列出是哪幾件、為什麼；「計算方式」講本月變動。 @param {any[]} attention */
-function wireSceneSummary(attention) {
-  const open = byId('attentionOpen');
-  if (open) open.onclick = () => openReminderDetail(`${attention.length} 件要注意`, attention);
-  const how = byId('netWorthChangeInfo');
-  if (how) how.onclick = () => openInfo(NET_WORTH_CHANGE_INFO.title, NET_WORTH_CHANGE_INFO.html, { size: 'sm' });
+/** 可以點的字各開一個說明；滑過資產配置的一類，其他類變淡。 */
+function wireOverviewInfo() {
+  const board = view().querySelector('.ov');
+  for (const node of board.querySelectorAll('[data-ov]')) {
+    const el = /** @type {HTMLElement} */ (node);
+    el.onclick = () => { if (shown) openOverviewInfo(String(el.dataset.ov), shown, redrawOverview); };
+  }
+  const parts = /** @type {HTMLElement[]} */ ([...board.querySelectorAll('.ov-alloc [data-c]')]);
+  for (const part of parts) {
+    part.onmouseenter = () => { for (const each of parts) each.classList.toggle('fade', each.dataset.c !== part.dataset.c); };
+    part.onmouseleave = () => { for (const each of parts) each.classList.remove('fade'); };
+  }
 }
 
-function wireUpcomingInfo() {
-  const el = byId('upcomingInfo');
-  if (el) el.onclick = () => openInfo(UPCOMING_INFO.title, UPCOMING_INFO.html, { size: 'sm' });
+function wireUpcomingRows() {
   upcomingRows().forEach(row => { row.onclick = () => openUpcomingEdit(String(row.dataset.upcKind), String(row.dataset.upcId)); });
 }
 

@@ -1,0 +1,68 @@
+// @ts-check
+// 總覽上那些可以點的字：開哪個視窗、視窗裡怎麼拉怎麼點。內容在 overview-info.js，這裡只接事件。
+import { api, esc, money, toast, wan } from '../app.js';
+import { openModalShell } from './modal-shell.js';
+import { icon } from './icons.js';
+import { big } from './overview-cards.js';
+import { overviewInfo, overviewInfoHtml } from './overview-info.js';
+
+/** @typedef {import('./overview-cards.js').Summary} Summary */
+const deps = () => ({ esc, wan, money, icon });   // 用到才取：本檔頂層碰 app.js 的東西會整站白屏（循環 import，鐵則 2）
+
+/**
+ * @param {string} key 哪一個說明 @param {Summary} summary 目前畫面上的那一份
+ * @param {() => void} onLedgerChange 在視窗裡標了「一次性」、已經存好：請總覽重畫
+ */
+export function openOverviewInfo(key, summary, onLedgerChange) {
+  let s = summary, info = overviewInfo(key, s, deps());
+  if (!info) return;
+  /** @type {Record<string, any>} */
+  const v = { ...info.start };
+  const { root, close } = openModalShell({ title: info.title, bodyHtml: overviewInfoHtml(info, icon) });
+  root.querySelector('.modal-head h2').insertAdjacentHTML('afterbegin', icon(info.icon, 26));
+  const box = root.querySelector('.oi'), find = (/** @type {string} */ sel) => box.querySelector(sel), saving = new Set();
+  let reads = 0;
+
+  const draw = () => {
+    if (!info) return;
+    const { value, lead, live } = info.show(v), at = document.activeElement?.closest?.('.oi-live') ? /** @type {HTMLElement} */ (document.activeElement).dataset : null;
+    find('.oi-value').innerHTML = big(value).replace(/ (個月)$/, '<small>$1</small>');
+    find('.oi-say').textContent = lead;
+    find('.oi-live').innerHTML = live;
+    for (const out of box.querySelectorAll('.oi-out')) { const show = find(`output[data-out="${out.dataset.for}"]`); if (show) show.textContent = out.textContent; }
+    // 重畫會把按到的那顆換掉，焦點要放回同一顆，鍵盤才能接著按
+    if (at) [...find('.oi-live').querySelectorAll('button')].find(b => (at.set && b.dataset.set === at.set) || (at.item && b.dataset.item === at.item))?.focus({ preventScroll: true });
+  };
+
+  /** 標或取消「一次性」：存好才重新讀數字；連點同一筆時，等上一次回來再說。 @param {string} id */
+  const mark = async (id) => {
+    const item = s.overview.flow.items.find(each => each.id === id);
+    if (!item || saving.has(id)) return;
+    saving.add(id);
+    try {
+      const saved = await api(`/transactions/${encodeURIComponent(id)}`, { method: 'PUT', body: { oneOff: !item.oneOff } });
+      if ((saved?.oneOff === true) === item.oneOff) throw new Error('伺服器沒有存進去');
+    } catch (e) {
+      saving.delete(id);
+      toast(`沒有存成：${/** @type {any} */ (e).message}`, true);
+      return;
+    }
+    onLedgerChange();
+    const read = ++reads;
+    try {
+      const fresh = await api('/summary');
+      if (read === reads) { s = { ...fresh, change: s.change }; info = overviewInfo(key, s, deps()); draw(); }   // 又標了一筆：交給後面那次
+    } catch { if (box.isConnected) toast('已經存好，但數字沒有更新，請重新整理頁面。', true); }   // 不說「重新打開視窗」：視窗用的是總覽手上那一份，總覽也沒讀到時，重開還是舊的
+    finally { saving.delete(id); }
+  };
+
+  box.oninput = (/** @type {Event} */ e) => { const at = /** @type {HTMLInputElement} */ (e.target); if (at.type === 'range') { v[at.name] = Number(at.value); draw(); } };
+  box.onclick = (/** @type {Event} */ e) => {
+    const at = /** @type {HTMLElement} */ (e.target), set = /** @type {HTMLElement|null} */ (at.closest('[data-set]')), flip = /** @type {HTMLElement|null} */ (at.closest('[data-toggle]')), item = /** @type {HTMLElement|null} */ (at.closest('[data-item]'));
+    if (at.closest('.oi-foot a')) close();   // 換頁不會自己關窗
+    if (set) { const [name, value] = String(set.dataset.set).split(':'); v[name] = v[name] === value ? undefined : value; draw(); }
+    if (flip) { const name = String(flip.dataset.toggle); v[name] = !v[name]; flip.setAttribute('aria-checked', String(v[name])); draw(); }
+    if (item) mark(String(item.dataset.item));
+  };
+  draw();
+}

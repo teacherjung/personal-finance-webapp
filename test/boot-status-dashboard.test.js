@@ -7,6 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { fakeOverview } from './helpers/overview-fake.js';
 
 /** 可以從外面決定何時完成的 promise。 */
 function deferred() {
@@ -25,7 +26,7 @@ const insights = deferred();    // 洞察先不回：那一行要是「更新中
 /** @type {string[]} */
 const calls = [];
 const SUMMARY = {
-  cashflow: { month: `${Y}-09`, income: 0, expense: 0, net: 0 }, cashflowHistory: [], snapshots: [], reminders: [],
+  cashflow: { month: `${Y}-09`, income: 0, expense: 0, net: 0 }, overview: fakeOverview(), cashflowHistory: [], snapshots: [], reminders: [{ key: 'k', level: 'warn', module: '卡片', title: '合成提醒', detail: '' }],
   goalTrack: null, ib: { totalPnl: 0, totalValue: 0, count: 0, hasLoan: false }, subscriptions: { monthly: 0, count: 0, yearly: 0 },
   netWorth: 0, assets: 0, liabilities: 0, byClass: {}, defaultFx: [], missingFx: [],
 };
@@ -81,9 +82,22 @@ test('總覽那一塊：開機還沒落定＝檢查中、洞察還沒抓；落�
   assert.equal(block()?.querySelectorAll('li').length, 6);
   assert.equal(insightCalls(), 1, '開機落定後抓一次洞察');
 
-  insights.resolve({ seenAt: SEEN_AT, calm: true });
+  const details = () => /** @type {HTMLDetailsElement} */ (block()?.querySelector('details'));
+  assert.equal(details().open, false, '平常收成一行');
+  details().open = true;
+  const line = () => block()?.querySelector('summary'), before = line();
+  before?.focus();
+  insights.resolve({ seenAt: SEEN_AT, calm: true, reminders: { new: [{ key: 'k' }], ongoing: [], cleared: [{ key: 'old', title: '合成的舊提醒' }] }, tierChanges: [] });
   await flush();
+  assert.equal(details().open, true, '看到一半換內容，不可以自己收起來');
+  assert.equal(document.querySelector('#insightBlock .rb-new')?.textContent, '新 1');
+  assert.notEqual(line(), before, '對照：那一行真的換掉了');
+  assert.equal(document.activeElement, line(), '換掉之後焦點要還在那一行（提醒卡的按鈕在 test/etf-check-ui.test.js）');
   assert.match(String(block()?.textContent), /更新洞察9\/30 13:41 已更新/, '洞察回來後那一行要就地改成已更新');
+  // 解除的那一件從卡上點得開
+  /** @type {HTMLElement} */ (document.querySelector('[data-rb-open="cleared"]')).click();
+  assert.match(String(document.querySelector('#modal-root .rb-done')?.textContent), /已解除：合成的舊提醒/);
+  /** @type {HTMLElement} */ (document.querySelector('#modal-root .x-close')).click();
 
   await app.router();   // 重畫總覽：那一塊直接畫出目前的狀態，不回到檢查中；洞察不再抓
   await flush();

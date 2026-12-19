@@ -74,8 +74,9 @@
 - `data/seed.json`（dailyValues 欄位連動）
 - `lib/derive.js`（攤提 `subCostForMonth`／`subActive`／提醒 key／`parseLocalDate`——**與收支、投資多重命中**）
 - `lib/local-index.js`
+- `lib/overview.js`（總覽上半部往下拆的明細）
 - `lib/repo.js`（`getDb`／`saveDb`）
-- `lib/routes/core.js`（刻意不改的入口約定）
+- `lib/routes/core.js`（刻意不改的入口約定；`/summary` 併上總覽明細）
 - `lib/routes/crud.js`（subscriptions beforeSave／`chargeAnchorDay`）
 - `lib/routes/market.js`（`/api/insights`）
 - `lib/schema.js`（`insightState` 註冊件）
@@ -89,7 +90,7 @@
 - `public/index.html`
 - `public/modules/assets.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/backup-export.js`（匯出「先驗再存」與提示文案——#417）
-- `public/modules/boot-sequence.js`（開機自動更新依序跑＋等待上限＋總覽「開 App 自動更新檢查」區塊的文字——裁示 2026-09-29 乙、2026-09-30 兩則、#653 留言 5905965930 的格式）
+- `public/modules/boot-sequence.js`（開機自動更新依序跑＋等待上限＋總覽「自動更新檢查」那一行與展開後的文字——裁示 2026-09-29 乙、2026-09-30 兩則、#653 留言 5905965930 的格式）
 - `public/modules/cards.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/cashflow.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/dashboard.js`（重繪／`parseLocalDate`）
@@ -101,8 +102,11 @@
 - `public/modules/modal-ownership.js`（#modal-root 世代擁有權純邏輯——r6）〔籃C 補搬點名檔〕
 - `public/modules/modal-shell.js`（共用彈窗邊界）〔籃C 補搬點名檔〕
 - `public/modules/monthly-review-card.js`（重繪／`parseLocalDate`）
+- `public/modules/overview-cards.js`（總覽上半部的卡片、圓環、儀表）
+- `public/modules/overview-info.js`（總覽說明視窗的內容與試算）
+- `public/modules/overview-windows.js`（總覽說明視窗的拉桿、開關與存檔）
 - `public/modules/portfolio.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
-- `public/modules/reminder-board.js`（總覽「小森森提醒」的分組與排版，含「查看全部」的明細）
+- `public/modules/reminder-board.js`（總覽「小森森提醒」那張卡與它開的兩個視窗）
 - `public/modules/securities.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/settings-store-rules.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/settings.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
@@ -113,6 +117,7 @@
 - `public/modules/transactions-import.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/transactions.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/upcoming-payments.js`（總覽未來付款時間軸的純呈現層）
+- `public/overview.css`（總覽上半部與說明視窗的樣式）
 - `public/styles.css`（`.cb-ok`／`.cb-over` 寫死與 `theme.js` 同色的 hex——CSS 無法 import JS）
 - `server.js`
 - `test/ai-consent.test.js`（`openInfo({actionsHtml})` 的固定動作列考題——**與收支、雲端多重命中**）〔籃C 補搬點名檔〕
@@ -127,7 +132,9 @@
 - `test/hosted-auth.test.js`
 - `test/local-index.test.js`
 - `test/modal-ownership.test.js`（世代行為＋接線形狀考題）〔籃C 補搬點名檔〕
-- `test/reminder-board.test.js`（提醒區怎麼分組、明細怎麼排、後端給的日期與占比）
+- `test/overview-ui.test.js`（總覽說明視窗接在頁面上：開關窗、試算、標一次性）
+- `test/overview.test.js`（總覽明細對得起總數、卡片與說明視窗在各種情況的文字）
+- `test/reminder-board.test.js`（提醒卡寫哪一件、數字怎麼算、明細怎麼排、後端給的日期與占比）
 - `test/server.test.js`（契約點名的考題——**弱化考題也要先讀契約**）
 - `test/snapshot-safety.test.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `test/subscriptions-form-preservation.test.js`

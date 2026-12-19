@@ -107,7 +107,7 @@ export function monthlyReviewCardHtml(review, fmt) {
     </div>
     <div class="mr-cashflow">
       <div class="mr-section-head"><h3>現金流</h3>${cf.overdraft ? '<button type="button" class="info-link" data-mr-info="overdraft">透支是什麼？</button>' : '<button type="button" class="info-link" data-mr-info="lens">和消費有何不同？</button>'}</div>
-      <div class="mr-cf-values"><div><span>收入</span><b>${fmt.money(cf.income)}</b></div><div><span>支出</span><b>${fmt.money(cf.expense)}</b></div><div><span>淨額</span><b class="${net < 0 ? 'neg' : 'pos'}">${net >= 0 ? '+' : ''}${fmt.money(net)}</b></div>${cf.overdraft ? `<div class="mr-overdraft"><span>當月透支</span><b class="neg">${fmt.money(-Number(cf.overdraftAmount || 0))}</b></div>` : ''}</div>
+      <div class="mr-cf-values${cf.overdraft ? '' : ' mr-cf-three'}"><div><span>收入</span><b>${fmt.money(cf.income)}</b></div><div><span>支出</span><b>${fmt.money(cf.expense)}</b></div><div><span>淨額</span><b class="${net < 0 ? 'neg' : 'pos'}">${net >= 0 ? '+' : ''}${fmt.money(net)}</b></div>${cf.overdraft ? `<div class="mr-overdraft"><span>當月透支</span><b class="neg">${fmt.money(-Number(cf.overdraftAmount || 0))}</b></div>` : ''}</div>
     </div>
     ${Number(oneOff.count || 0) > 0 ? `<div class="mr-refund-note">另有 ${Number(oneOff.count)} 筆一次性收支（收入 ${fmt.money(oneOff.income)}、支出 ${fmt.money(oneOff.expense)}），不算在上面的消費與現金流裡。</div>` : ''}
     ${Number(unmatched.count || 0) > 0 ? `<div class="mr-refund-note">另有 ${Number(unmatched.count)} 筆退款（共 ${fmt.money(unmatched.total)}）找不到對應消費、未計入。 <button type="button" class="info-link" data-mr-info="refund">查看與說明</button></div>` : ''}

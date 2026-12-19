@@ -233,16 +233,20 @@ const MARKS = { ok: '✓', warn: '⚠', pending: '…' };
  * report 還沒到＝「檢查中…」。
  * @param {BootReport|null} report
  * @param {InsightsStatus|undefined} insights
+ * 平常收成一行（本人 2026-12-19），按了才展開；那一行要自己講得出有沒有問題，不然收起來就沒人看見。
  * @param {(s: string) => string} esc 轉義（dashboard.js 傳 app.js 的 esc）
+ * @param {(name: string, size?: number) => string} icon
  * @returns {string}
  */
-export function bootStatusHtml(report, insights, esc) {
-  if (!report) return `<div class="boot-status-title">開 App 自動更新檢查</div><p class="muted boot-status-intro">檢查中…</p>`;
-  const { title, rows } = bootStatusView(report, insights);
-  return `<div class="boot-status-title">${esc(title)}</div>
+export function bootStatusHtml(report, insights, esc, icon) {
+  const line = (/** @type {string} */ ic, /** @type {string} */ title, /** @type {string} */ text, cls = '') => `${icon(ic, 18)}<b>${title}</b><span${cls ? ` class="${cls}"` : ''}>${text}</span>`;
+  if (!report) return `<p class="boot-status-line">${line('clock', '自動更新檢查', '檢查中…')}</p>`;
+  const { title, rows } = bootStatusView(report, insights), bad = rows.filter(r => r.level === 'warn').length, waiting = rows.some(r => r.level === 'pending');
+  return `<details><summary class="boot-status-line">${bad ? line('notice', '自動更新檢查', `有 ${bad} 項沒有檢查成功`, 'warn') : waiting ? line('clock', '自動更新檢查', '檢查中…') : line('check', '自動更新檢查', '都正常')}<em>看明細</em></summary>
+    <div class="boot-status-title">${esc(title)}</div>
     <p class="boot-status-intro">每次打開 App 會自動做這幾件事：</p>
     <ul class="boot-status-list">${rows.map((r) => `<li class="${r.level}"><span class="boot-status-mark">${MARKS[r.level]}</span><span class="boot-status-label">${esc(r.label)}</span><span class="boot-status-text">${esc(r.text)}${r.note ? `<span class="boot-status-note">（${esc(r.note)}）</span>` : ''}</span></li>`).join('')}</ul>
-    <p class="muted boot-status-foot">標 ⚠ 的是這次沒有檢查成功的項目。</p>`;
+    <p class="muted boot-status-foot">標 ⚠ 的是這次沒有檢查成功的項目。</p></details>`;
 }
 
 /**

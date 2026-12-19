@@ -6,6 +6,7 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { fakeOverview } from './helpers/overview-fake.js';
 
 const ITEMS = [
   { kind: 'card', id: 'k1', name: '甲卡', date: '2026-08-04', days: 2, amount: null },
@@ -13,7 +14,7 @@ const ITEMS = [
   { kind: 'insurance', id: 'p1', name: '合成保單', date: '2026-08-09', days: 7, amount: 4200 },
 ];
 const SUMMARY = {
-  cashflow: { month: '2026-08', income: 0, expense: 0, net: 0 }, cashflowHistory: [], snapshots: [], goalTrack: null, reminders: [],
+  cashflow: { month: '2026-08', income: 0, expense: 0, net: 0 }, overview: fakeOverview(), cashflowHistory: [], snapshots: [], goalTrack: null, reminders: [],
   ib: { totalPnl: 0, totalValue: 0, count: 0, hasLoan: false }, subscriptions: { monthly: 0, count: 0, yearly: 0 },
   netWorth: 0, assets: 0, liabilities: 0, byClass: {}, defaultFx: [], missingFx: [],
   upcomingPayments: { horizonDays: 30, total: 4590, unknownAmountCount: 1, items: ITEMS },
@@ -71,7 +72,7 @@ const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r =>
 const el = (/** @type {string} */ sel) => /** @type {any} */ (document.querySelector(sel));
 const text = (/** @type {string} */ sel) => String(el(sel)?.textContent ?? '').replace(/\s+/g, ' ');
 const go = async (/** @type {string} */ hash) => { location.hash = hash; await app.router(); await settle(); };
-const row = (/** @type {string} */ kind) => el(`button.upc-row[data-upc-kind="${kind}"]`);
+const row = (/** @type {string} */ kind) => el(`button.ov-pay[data-upc-kind="${kind}"]`);
 /** 回總覽、清掉上一題留下的窗與紀錄，點那一列。 @param {string} kind */
 async function openRow(kind) {
   await boot();
@@ -117,7 +118,7 @@ test('付款時間軸｜沒有金額的卡費：「查看帳單」到信用卡�
   await boot();
   el('#modal-root').innerHTML = '';
   await go('#dashboard');
-  const bills = [...document.querySelectorAll('.upc-bill')];
+  const bills = [...document.querySelectorAll('.upcoming-panel li > a')];
   assert.equal(bills.length, 1, '對照：三筆只有卡費沒有金額');
   assert.equal(bills[0].closest('button'), null, '連結包在按鈕裡會兩個一起觸發');
   calls.length = 0;
@@ -155,7 +156,7 @@ test('付款時間軸｜存檔失敗時窗留著、剛改的數字還在、總�
 });
 
 test('付款時間軸｜等資料時先開了別的窗或換了頁，晚到的編輯窗不開', async () => {
-  for (const meanwhile of [async () => { el('#upcomingInfo').click(); }, async () => { await go('#settings'); }]) {
+  for (const meanwhile of [async () => { el('[data-ov="pay"]').click(); }, async () => { await go('#settings'); }]) {
     /** @type {() => void} */ let release = () => {};
     holdLists = new Promise(r => { release = r; });
     try {
@@ -244,7 +245,7 @@ test('付款時間軸｜重畫的時候使用者已經移到別處，焦點不�
 });
 
 test('付款時間軸｜重畫的時候使用者移到總覽裡的別顆按鈕：那顆按鈕會跟著舊畫面不見，也不可以把焦點拉回那一列', async () => {
-  for (const to of ['#upcomingInfo', 'button.upc-row[data-upc-kind="subscription"]']) {
+  for (const to of ['[data-ov="pay"]', 'button.ov-pay[data-upc-kind="subscription"]']) {
     await openRow('insurance');
     const drawn = hold('GET /api/summary');
     await submit();
@@ -273,7 +274,7 @@ test('付款時間軸｜重畫的時候又開了別的窗：焦點留在那個�
   await openRow('insurance');
   const drawn = hold('GET /api/summary');
   await submit();
-  el('#upcomingInfo').click();
+  el('[data-ov="pay"]').click();
   await settle();
   await drawn(summaryWith(5000));
   assert.match(row('insurance').textContent, /5,000/, '對照：真的重畫過');

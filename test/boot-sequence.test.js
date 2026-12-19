@@ -251,7 +251,7 @@ test('insightsStatusOf：存完書籤回了 seenAt 才算成功；路由接住�
 const escHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 test('bootStatusHtml：開頭那句照 #653 留言 5905965930、結尾那句照同一則但記號依 #654 留言 5912470107 改；記號是 ✓／⚠（不帶 U+FE0F）；「上次」寫在右邊括號；開機還沒跑完＝檢查中', () => {
-  const html = bootStatusHtml({ at: AT, results: { ...QUIET, quotes: bad(conflict()) }, stamps: { ...NO_STAMPS, ...OLD_STAMPS } }, { state: 'ok', at: AT }, escHtml);
+  const html = bootStatusHtml({ at: AT, results: { ...QUIET, quotes: bad(conflict()) }, stamps: { ...NO_STAMPS, ...OLD_STAMPS } }, { state: 'ok', at: AT }, escHtml, () => '');
   assert.ok(html.includes('開 App 自動更新檢查（2026-09-30）'));
   assert.ok(html.includes('<p class="boot-status-intro">每次打開 App 會自動做這幾件事：</p>'));
   assert.ok(html.includes('標 ⚠ 的是這次沒有檢查成功的項目。'));
@@ -259,12 +259,25 @@ test('bootStatusHtml：開頭那句照 #653 留言 5905965930、結尾那句照�
   assert.ok(html.includes('<li class="warn"><span class="boot-status-mark">⚠</span><span class="boot-status-label">更新報價</span>'));
   assert.ok(html.includes('<li class="ok"><span class="boot-status-mark">✓</span><span class="boot-status-label">更新訂閱</span><span class="boot-status-text">續費日沒有需要推進的<span class="boot-status-note">（上次推進 9/15）</span></span></li>'));
   assert.equal((html.match(/<li /g) || []).length, 6, '六行');
-  assert.equal(bootStatusHtml(null, undefined, escHtml), '<div class="boot-status-title">開 App 自動更新檢查</div><p class="muted boot-status-intro">檢查中…</p>');
+  assert.equal(bootStatusHtml(null, undefined, escHtml, () => ''), '<p class="boot-status-line"><b>自動更新檢查</b><span>檢查中…</span></p>');
+});
+
+test('bootStatusHtml：平常收成一行；收起來的那一行自己講得出有幾項沒檢查成功、還在等、或都正常', () => {
+  const closed = (/** @type {any} */ results, /** @type {any} */ insights) => {
+    const html = bootStatusHtml({ at: AT, results, stamps: NO_STAMPS }, insights, escHtml, (name) => `[${name}]`);
+    assert.match(html, /^<details><summary /, '預設不展開');
+    return String(/<summary[^>]*>(.*?)<\/summary>/s.exec(html)?.[1]).replace(/<[^>]+>/g, '');
+  };
+  const done = { state: 'ok', at: AT };
+  assert.equal(closed(QUIET, done), '[check]自動更新檢查都正常看明細');
+  assert.equal(closed({ ...QUIET, quotes: bad(conflict()) }, done), '[notice]自動更新檢查有 1 項沒有檢查成功看明細');
+  assert.equal(closed({ ...QUIET, quotes: bad(conflict()) }, { state: 'pending' }), '[notice]自動更新檢查有 1 項沒有檢查成功看明細', '已經知道有問題就先講，不等洞察');
+  assert.equal(closed(QUIET, { state: 'pending' }), '[clock]自動更新檢查檢查中…看明細');
 });
 
 test('bootStatusHtml：每一段字都經過轉義（伺服器回來的字不可以變成網頁元素）', () => {
   const evil = '<img src=x onerror=alert(1)>';
-  const html = bootStatusHtml({ at: AT, results: { ...QUIET, storeNames: ok({ outcome: 'applied', bits: [evil] }) }, stamps: NO_STAMPS }, undefined, escHtml);
+  const html = bootStatusHtml({ at: AT, results: { ...QUIET, storeNames: ok({ outcome: 'applied', bits: [evil] }) }, stamps: NO_STAMPS }, undefined, escHtml, () => '');
   assert.ok(!html.includes('<img'), '店名整理的那段字沒有轉義');
   assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
 });

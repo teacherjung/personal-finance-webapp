@@ -7,9 +7,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { fakeOverview } from './helpers/overview-fake.js';
 
 const SUMMARY = {
-  cashflow: { month: '2026-08', income: 0, expense: 0, net: 0 }, cashflowHistory: [], snapshots: [], goalTrack: null,
+  cashflow: { month: '2026-08', income: 0, expense: 0, net: 0 }, overview: fakeOverview(), cashflowHistory: [], snapshots: [], goalTrack: null,
   // 使用者自己取的名字也可能含「融資槓桿」，而且排在前面
   reminders: [
     { key: 'sub-charge-s1', level: 'danger', module: '訂閱', title: '「融資槓桿線上課」續費日已過 3 天（超過上限）', detail: '' },
@@ -53,35 +54,34 @@ const el = (/** @type {string} */ sel) => /** @type {any} */ (document.querySele
 const text = (/** @type {string} */ sel) => String(el(sel)?.textContent ?? '').replace(/\s+/g, ' ');
 const submit = async () => { el('#modalForm').dispatchEvent(new globalThis.Event('submit', { bubbles: true, cancelable: true })); await settle(); };
 
+const levSub = () => el('.ov-three > div:nth-child(2) .ov-sub');
 test('總覽：融資槓桿格用槓桿那一則提醒與斷頭距離；跳檔說明用換過去的那一檔與那個市場', async () => {
   await boot();
-  assert.match(text('#view'), /1\.89x/);
-  const tile = () => [...document.querySelectorAll('#view .kpi-v')].find(v => /1\.89x/.test(String(v.textContent)));
-  assert.ok(tile()?.classList.contains('warn'), '槓桿提醒是警告等級時要變色');
-  assert.match(text('#view'), /斷頭距離只剩約 37%/);
-  assert.doesNotMatch(text('#view'), /超過上限，停借新錢/, '沒有超過上限，而且別則提醒的字不可以算進來');
-  el('#insightBlock [data-tier="0"]').click();
-  await settle();
-  assert.match(text('#modal-root'), /加碼區——建議股債比 80 : 20/);
-  el('#modal-root [data-close]').click();
-  await settle();
-  el('#insightBlock [data-tier="1"]').click();
-  await settle();
-  assert.match(text('#modal-root'), /加碼區——可依紀律把衛星部位往這裡傾斜/);
-  el('#modal-root [data-close]').click();
-  await settle();
+  assert.match(text('.ov-three'), /1\.89×/);
+  assert.equal(levSub().textContent, '斷頭距離只剩約 37%', '沒有超過上限，而且別則提醒的字不可以算進來');
+  assert.ok(levSub().classList.contains('neg'), '槓桿提醒是警告等級時要變色');
+  const explain = async (/** @type {number} */ i) => {
+    el('[data-rb-open="invest"]').click();
+    el(`#modal-root [data-tier="${i}"]`).click();
+    await settle();
+    const said = text('#modal-root');
+    el('#modal-root [data-close]').click();
+    await settle();
+    return said;
+  };
+  assert.match(await explain(0), /加碼區——建議股債比 80 : 20/);
+  assert.match(await explain(1), /加碼區——可依紀律把衛星部位往這裡傾斜/);
 });
 
-test('總覽：槓桿提醒只是一般提示時，融資槓桿格不因為別則提醒的名字變色', async () => {
+test('總覽：槓桿提醒只是一般提示時，融資槓桿格不因為別則提醒的名字變色，寫的是自己設的上限', async () => {
   await boot();
   const lev = SUMMARY.reminders[1];
   lev.level = 'info';
   try {
     await app.router();
     await settle();
-    const tile = [...document.querySelectorAll('#view .kpi-v')].find(v => /1\.89x/.test(String(v.textContent)));
-    assert.ok(tile && !tile.classList.contains('warn'));
-    assert.match(text('#view'), /斷頭距離約 37%/);
+    assert.equal(levSub().textContent, '自訂上限：1.30×');
+    assert.equal(levSub().classList.contains('neg'), false);
   } finally { lev.level = 'danger'; }
 });
 
