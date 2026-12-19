@@ -1,14 +1,15 @@
 // @ts-check
-// 日常數字不誤導（全盤評估第 4 支）：總覽的提醒區、設定頁匯率格、訂閱頁拿掉「記一筆」後的舊紀錄清單。
+// 日常數字不誤導（全盤評估第 4 支）：總覽上半部、設定頁匯率格、訂閱頁拿掉「記一筆」後的舊紀錄清單。
 // 做法同 test/wording-pages-ui.test.js：jsdom 給全域、fetch 假櫃檯、真的 import 整張 app.js。不可與別的考題合檔。
 // 守不到：真瀏覽器排版與顏色；真的網路抓匯率（這裡的報價是假櫃檯回的）。
 /* global document, location */   // boot() 把 jsdom 的 document 定到 globalThis（node --test 每檔一個行程）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { fakeOverview } from './helpers/overview-fake.js';
 
 const SUMMARY = {
-  cashflow: { month: '2026-08', income: 0, expense: 0, net: 0 }, cashflowHistory: [], snapshots: [], goalTrack: null,
+  cashflow: { month: '2026-08', income: 0, expense: 0, net: 0 }, overview: fakeOverview(), cashflowHistory: [], snapshots: [], goalTrack: null,
   reminders: [{ key: 'ins-pay-p1', level: 'danger', module: '保險', title: '「合成保單」繳費日已過 3 天', detail: '' }],
   ib: { totalPnl: 0, totalValue: 0, count: 0, hasLoan: false }, subscriptions: { monthly: 0, count: 0, yearly: 0 },
   netWorth: 0, assets: 0, liabilities: 0, byClass: {}, defaultFx: [], missingFx: [],
@@ -77,34 +78,28 @@ const el = (/** @type {string} */ sel) => /** @type {any} */ (document.querySele
 const text = (/** @type {string} */ sel) => String(el(sel)?.textContent ?? '').replace(/\s+/g, ' ');
 const go = async (/** @type {string} */ hash) => { location.hash = hash; await app.router(); await settle(); };
 
-test('總覽：還有高優先提醒沒處理時，那一件放在最上面、寫優先處理，整區沒有「一切正常」', async () => {
+test('總覽：還有高優先提醒沒處理時，小森森那張卡寫的就是那一件、標優先處理、按鈕到那一頁；沒有「一切正常」', async () => {
   await boot();
   await go('#dashboard');
-  assert.match(text('.rb-lead'), /優先處理.*「合成保單」繳費日已過 3 天/);
-  assert.equal(el('.rb-lead a').getAttribute('href'), '#insurance');
-  assert.doesNotMatch(text('.forest-guide-panel'), /一切正常|目前沒有要追蹤/);
+  assert.match(text('.ov-guide'), /優先處理.*「合成保單」繳費日已過 3 天/);
+  assert.equal(el('.ov-guide a').getAttribute('href'), '#insurance');
+  assert.doesNotMatch(text('.ov-guide'), /一切正常|目前沒有要追蹤|從容/);
 });
 
-test('總覽最上面一排是四格：淨資產、本月變動、資產、負債，各格只放自己的數字；資產負債下面一條是負債占比', async () => {
+test('總覽最上面一排：總資產、淨資產、負債、本月變動各只放自己的數字；淨資產跟負債中間是占比', async () => {
   await boot();
   Object.assign(SUMMARY, { netWorth: 2500000, assets: 5700000, liabilities: 3200000,
     snapshots: [{ month: '2026-07', date: '2026-07-31', netWorth: 2400000 }, { month: '2026-08', date: '2026-08-02', netWorth: 2500000 }] });
   try {
     await go('#dashboard');
-    const cells = [...el('.forest-scene-summary').children].map((/** @type {any} */ c) => c.textContent.replace(/\s+/g, ' ').trim());
-    assert.equal(cells.length, 5);
-    assert.equal(cells[0], '淨資產 250 萬 1 件要注意');
-    assert.match(cells[1], /^本月淨資產變動計算方式 \+10 萬（\+4\.2%）與 2026-07-31 快照相比$/);
-    assert.equal(cells[2], '資產570 萬');
-    assert.equal(cells[3], '負債320 萬');
-    assert.equal(cells[4], '負債占資產56.1%');
-    assert.equal(el('.forest-debt b').style.width, '56.1%');
+    assert.deepEqual([...document.querySelectorAll('.ov-top .ov-hit')].map(n => String(n.textContent).replace(/\s+/g, ' ').trim()), ['總資產570萬', '淨資產250萬', '負債320萬', '本月淨資產變動+10萬+4.2%']);
+    assert.equal(text('.ov-share').trim(), '44%56%');
     // 洞察帶回今天、本週、自上次的變動與上次開啟時間，總覽都不顯示
     assert.doesNotMatch(text('#view'), /本週|自上次|上次開啟|比較區間|不等同投資報酬|紀律需注意/);
   } finally { Object.assign(SUMMARY, { netWorth: 0, assets: 0, liabilities: 0, snapshots: [] }); }
 });
 
-test('總覽「N 件要注意」：只算高、中級提醒，點了列出是哪幾件、為什麼，從裡面去別頁會關窗；提醒文字不會變成網頁標籤', async () => {
+test('總覽「持續追蹤 N 項」：點了列出是哪幾件、為什麼，從裡面去別頁會關窗；提醒文字不會變成網頁標籤', async () => {
   await boot();
   const before = SUMMARY.reminders;
   SUMMARY.reminders = [
@@ -114,56 +109,56 @@ test('總覽「N 件要注意」：只算高、中級提醒，點了列出是哪
   ];
   try {
     await go('#dashboard');
-    assert.equal(text('#attentionOpen'), '2 件要注意');
-    el('#attentionOpen').focus();
-    el('#attentionOpen').click();
-    assert.equal(text('#modal-root h2'), '2 件要注意');
-    assert.deepEqual([...document.querySelectorAll('#modal-root .rb-row b')].map(n => n.textContent), ['<img id="inj" src=x>保單', '甲卡 2 天後繳款'], '高的排前面，一般提示不列');
+    const entry = el('[data-rb-open="track"]');
+    assert.equal(entry.textContent, '持續追蹤 3 項');
+    assert.equal(el('[data-rb-open="invest"]'), null, '沒有要核對的就沒有那一個');
+    entry.focus();
+    entry.click();
+    assert.equal(text('#modal-root h2'), '持續追蹤 3 項');
+    assert.deepEqual([...document.querySelectorAll('#modal-root .rb-row b')].map(n => n.textContent), ['<img id="inj" src=x>保單', '甲卡 2 天後繳款', '股票偏離目標'], '高的排前面');
     assert.match(text('#modal-root .rb-detail'), /漏繳請盡快處理.*每月 4 日為繳款日/);
     assert.equal(document.querySelector('#inj'), null);
     el('#modal-root .x-close').click();
     await settle();
     assert.equal(text('#modal-root'), '');
-    assert.equal(document.activeElement?.id, 'attentionOpen', '關窗後焦點回到按鈕');
-    el('#attentionOpen').click();
+    assert.equal(document.activeElement, entry, '關窗後焦點回到按鈕');
+    entry.click();
     el('#modal-root a[href="#transactions"]').click();
     assert.equal(text('#modal-root'), '', '換頁不會自己關窗');
     await settle();   // 那個連結真的會換頁，等它走完才輪到下一題
   } finally { SUMMARY.reminders = before; }
 });
 
-test('總覽：有 ETF 比重等著核對時，那張卡在「投資提醒」、不算進「持續追蹤」；右上角寫幾件待確認', async () => {
+test('總覽：有 ETF 比重等著核對時，那一件在「投資提醒」、不算進「持續追蹤」；沒有「高」的就不寫優先處理', async () => {
   await boot();
   const before = SUMMARY.reminders;
   SUMMARY.reminders = [{ key: 'alloc-x', level: 'info', module: '資產配置', title: '股票偏離目標', detail: '' }, { key: 'etf-weights-blocked:VWO', level: 'info', module: '投資', title: 't', detail: 'd',
     etfCheck: { symbol: 'VWO', from: '', asOf: '2026-12-15', nowAsOf: '2026-10-31', gap: { country: '台灣', now: 0.351, next: 0.5 }, rows: [], url: '' } }];
   try {
     await go('#dashboard');
-    assert.equal(text('.rb-counts'), '1 件待確認');
-    assert.equal(el('#attentionOpen'), null, '等他核對的不算「要注意」');
-    assert.match(text('#insightBlock'), /^投資提醒沒有新提醒 VWO 台灣比重待確認 .*持續追蹤1 項查看全部 這 1 項都不急，有空再看。$/);
-    el('[data-rb-all]').click();
+    assert.match(text('#insightBlock'), /今天可以從容檢查 投資提醒 1 項持續追蹤 1 項$/);
+    assert.doesNotMatch(text('#insightBlock'), /優先處理/);
+    el('[data-rb-open="track"]').click();
     assert.equal(text('#modal-root h2'), '持續追蹤 1 項');
     assert.deepEqual([...document.querySelectorAll('#modal-root .rb-row b')].map(n => n.textContent), ['股票偏離目標']);
     el('#modal-root .x-close').click();
   } finally { SUMMARY.reminders = before; }
 });
 
-test('總覽「查看明細」只列超過上限的；「查看規則」開紀律檢查的說明，等設定的時候關了窗就不再跳出來', async () => {
+test('總覽的投資上限：從「持續追蹤」看得到；「查看規則」開紀律檢查的說明，等設定的時候關了窗就不再跳出來', async () => {
   await boot();
   const before = SUMMARY.reminders;
   SUMMARY.reminders = /** @type {any} */ ([...before, { key: 'conc-stock-X', level: 'warn', module: '投資', title: 't', detail: 'd', limit: { scope: 'stock', name: '合成股', pct: 6, cap: 5 } }]);
   /** @type {() => void} */ let release = () => {};
   try {
     await go('#dashboard');
-    el('[data-rb-limits]').click();
-    assert.equal(text('#modal-root h2'), '1 項投資凍結加碼');
-    assert.doesNotMatch(text('#modal-root'), /合成保單/);
+    el('[data-rb-open="track"]').click();
+    assert.match(text('#modal-root'), /1 項凍結加碼.*合成股/);
     el('[data-rb-rules]').click();
     await settle();
     assert.equal(text('#modal-root h2'), '紀律檢查');
     el('#modal-root .x-close').click();
-    el('[data-rb-limits]').click();
+    el('[data-rb-open="track"]').click();
     holdGetOnce = new Promise(resolve => { release = () => resolve(undefined); });
     el('[data-rb-rules]').click();
     el('#modal-root .x-close').click();
@@ -173,51 +168,15 @@ test('總覽「查看明細」只列超過上限的；「查看規則」開紀�
   } finally { SUMMARY.reminders = before; }
 });
 
-test('總覽「負債占資產」：沒有資產時除不出比例，整條不畫；負債比資產多時長條滿格、數字照實寫', async () => {
-  await boot();
-  try {
-    Object.assign(SUMMARY, { assets: 0, liabilities: 100000 });
-    await go('#dashboard');
-    assert.equal(el('.forest-debt'), null);
-    Object.assign(SUMMARY, { assets: 1000000, liabilities: 2500000 });
-    await go('#dashboard');
-    assert.equal(text('.forest-debt strong'), '250.0%');
-    assert.equal(el('.forest-debt b').style.width, '100%');
-  } finally { Object.assign(SUMMARY, { assets: 0, liabilities: 0 }); }
-});
-
-test('總覽「本月現金流」：沒有收支就寫尚未記帳、給到銀行收支的連結；有收支才寫數字', async () => {
-  await boot();
-  const before = SUMMARY.cashflow, history = /** @type {any} */ (SUMMARY).cashflowHistory;
-  const tile = () => /** @type {any} */ (document.querySelector('.kpi-row .kpi'));
-  const said = () => tile().textContent.replace(/\s+/g, ' ').trim();
-  try {
-    await go('#dashboard');
-    assert.equal(said(), '本月現金流 尚未記帳前往銀行收支');
-    assert.equal(tile().querySelector('a').getAttribute('href'), '#cashflow');
-    SUMMARY.cashflow = { ...before, income: 120000, expense: 150000, net: -30000 };   // 逐月清單沒有這個月（日期不完整的紀錄只算進合計）也要寫數字
-    await go('#dashboard');
-    assert.equal(said(), '本月現金流 −3.0 萬收入 12 萬・支出 15 萬');
-    assert.equal(tile().querySelector('a'), null);
-    SUMMARY.cashflow = before;
-    /** @type {any} */ (SUMMARY).cashflowHistory = [{ ...before, income: 0, expense: 0, net: 0 }];
-    await go('#dashboard');
-    assert.match(said(), /^本月現金流 \+0\.0 萬收入 .*・支出 /, '同月收支互抵成 0 也算記過帳');
-    /** @type {any} */ (SUMMARY).cashflowHistory = [{ ...before, month: '2026-07', income: 5, net: 5 }];
-    await go('#dashboard');
-    assert.match(said(), /尚未記帳/, '只有上個月有紀錄，這個月還是沒記帳');
-  } finally { SUMMARY.cashflow = before; /** @type {any} */ (SUMMARY).cashflowHistory = history; }
-});
-
-test('總覽「投資組合」用「萬」，單位縮小一號；未實現損益寫在下面', async () => {
+test('總覽「投資組合總值」用「萬」，單位縮小一號；未實現損益寫在下面', async () => {
   await boot();
   const before = SUMMARY.ib;
   SUMMARY.ib = { totalPnl: -123456, totalValue: 4567890, count: 3, hasLoan: false };
   try {
     await go('#dashboard');
-    const tile = /** @type {any} */ ([...document.querySelectorAll('.kpi')].find(k => k.querySelector('.kpi-lab')?.textContent === '投資組合'));
-    assert.equal(tile.textContent.replace(/\s+/g, ' ').trim(), '投資組合 457 萬 未實現 −12 萬・3 檔');
-    assert.equal(tile.querySelector('.kpi-v small')?.textContent, '萬');
+    const card = el('.ov-more .ov-card');
+    assert.equal(card.textContent.replace(/\s+/g, ' ').trim(), '投資組合總值未實現 −12 萬・3 檔457萬');
+    assert.equal(card.querySelector('.ov-v small').textContent, '萬');
   } finally { SUMMARY.ib = before; }
 });
 
@@ -227,40 +186,20 @@ test('總覽「每月固定訂閱」寫完整金額，不用「萬」', async ()
   SUMMARY.subscriptions = { monthly: 1337.5, count: 4, yearly: 16050 };
   try {
     await go('#dashboard');
-    const tile = [...document.querySelectorAll('.kpi-row .kpi')].at(-1);
-    assert.equal(String(tile?.textContent).replace(/\s+/g, ' ').trim(), '每月固定訂閱 1,338 元 4 項・年化 16,050 元');
-    assert.equal(tile?.querySelector('.kpi-v small')?.textContent, '元');
+    const card = [...document.querySelectorAll('.ov-more .ov-card')].at(-1);
+    assert.equal(String(card?.textContent).replace(/\s+/g, ' ').trim(), '每月固定訂閱4 項・年化 16,050 元1,338元');
+    assert.equal(card?.querySelector('.ov-v small')?.textContent, '元');
   } finally { SUMMARY.subscriptions = before; }
 });
 
-test('總覽：沒有高、中級提醒時不是按鈕，只寫目前沒有要注意的', async () => {
-  await boot();
-  const r = SUMMARY.reminders[0];
-  r.level = 'info';
-  try {
-    await go('#dashboard');
-    assert.equal(el('#attentionOpen'), null);
-    assert.equal(text('.forest-networth em'), '目前沒有要注意的');
-  } finally { r.level = 'danger'; }
-});
-
-test('總覽「本月淨資產變動」的「計算方式」點得開，說明這不是投資報酬', async () => {
-  await boot();
-  await go('#dashboard');
-  el('#netWorthChangeInfo').click();
-  assert.equal(text('#modal-root h2'), '本月淨資產變動怎麼算？');
-  assert.match(text('#modal-root .info-body'), /上個月最後一次的快照.*這不是投資報酬/);
-  el('#modal-root [data-close]').click();
-});
-
-test('總覽：有外幣用預設匯率或幣別不支援時，四格下面多一條提醒、「為什麼？」點得開；沒有時不留空的一條', async () => {
+test('總覽：有外幣用預設匯率或幣別不支援時多一條提醒、「為什麼？」點得開；沒有時不留空的一條', async () => {
   await boot();
   await go('#dashboard');
   assert.equal(el('.forest-fx-facts'), null);
   Object.assign(SUMMARY, { defaultFx: [{ currency: 'GBP', rate: 41, count: 2 }], missingFx: [{ currency: 'XYZ', count: 1, liabilities: 1 }] });
   try {
     await go('#dashboard');
-    assert.equal(el('.forest-scene-summary').lastElementChild.className, 'forest-fx-facts');
+    assert.equal(el('.ov-three').nextElementSibling.className, 'forest-fx-facts');
     assert.match(text('.forest-fx-facts'), /2 筆外幣部位用預設匯率（GBP 41）.*1 筆部位的幣別（XYZ）系統不支援、未計入（其中 1 筆是負債/);
     el('#fxInfo').click();
     assert.ok(el('#modal-root .info-body'));
@@ -280,42 +219,18 @@ test('總覽的收支走勢：有標「一次性」的就寫圖裡不含幾筆�
   } finally { Reflect.deleteProperty(SUMMARY, 'oneOffCount'); }
 });
 
-test('總覽：付款時間軸接在畫面上，它的「計算方式」點得開', async () => {
+test('總覽：付款時程接在畫面上，標題點得開說明', async () => {
   await boot();
   /** @type {any} */ (SUMMARY).upcomingPayments = { horizonDays: 30, total: 390, unknownAmountCount: 0,
     items: [{ kind: 'subscription', id: 's1', name: '合成影音', date: '2026-08-05', days: 3, amount: 390 }] };
   try {
     await go('#dashboard');
-    assert.match(text('.upcoming-panel'), /3 天後要繳合成影音訂閱費.*合成影音/);
-    el('#upcomingInfo').click();
-    assert.equal(text('#modal-root h2'), '這條時間軸怎麼算？');
-    el('#modal-root [data-close]').click();
-  } finally { delete (/** @type {any} */ (SUMMARY).upcomingPayments); }
-});
-
-test('總覽：中級提醒不上最上面那一格，列在「持續追蹤」、寫要注意', async () => {
-  await boot();
-  const r = SUMMARY.reminders[0];
-  r.level = 'warn';
-  try {
-    await go('#dashboard');
-    assert.doesNotMatch(text('.rb-lead'), /優先處理/);
-    assert.match(text('#insightBlock .rb-row'), /^要注意「合成保單」繳費日已過 3 天保險追蹤$/);
-  } finally { r.level = 'danger'; }
-});
-
-test('總覽：只有一般提示時不佔位子，寫都不急；按「查看全部」還是看得到', async () => {
-  await boot();
-  const r = SUMMARY.reminders[0];
-  r.level = 'info';
-  try {
-    await go('#dashboard');
-    assert.equal(text('#insightBlock .rb-quiet'), '這 1 項都不急，有空再看。');
-    assert.equal(el('#insightBlock .rb-row'), null);
-    el('[data-rb-all]').click();
-    assert.match(text('#modal-root .rb-row'), /「合成保單」繳費日已過 3 天/);
+    assert.match(text('.upcoming-panel'), /付款時程共 1 筆 已知金額 390元 3 天後08\/05（三）訂閱合成影音390 元/);
+    el('[data-ov="pay"]').click();
+    assert.equal(text('#modal-root h2'), '付款時程');
+    assert.match(text('#modal-root'), /30 天內/);
     el('#modal-root .x-close').click();
-  } finally { r.level = 'danger'; }
+  } finally { delete (/** @type {any} */ (SUMMARY).upcomingPayments); }
 });
 
 test('設定頁：抓到過匯率時那一格只給看，儲存那張卡不送匯率（送 null 會改用預設 31）', async () => {

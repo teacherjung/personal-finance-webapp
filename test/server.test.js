@@ -42,6 +42,9 @@ test('GET /api/summary：回傳完整總覽（seed 資料）', async () => {
   assert.ok(s.netWorth > 0);
   assert.ok(Array.isArray(s.reminders));
   assert.equal(typeof s.subscriptions.count, 'number');
+  const { classes, debts } = s.overview, add = (/** @type {number[]} */ list) => list.reduce((x, y) => x + y, 0);
+  assert.ok(Math.abs(add(classes.map((c) => c.value)) - s.assets) < 1, '總覽的明細加起來要等於總資產');
+  assert.ok(Math.abs(add(debts.map((d) => d[1])) - s.liabilities) < 1);
 });
 
 test('交易 CRUD：新增→讀回→修改→刪除', async () => {
