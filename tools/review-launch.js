@@ -18,7 +18,8 @@
 //   ③風險級別只印分級腳本照檔案算的那一級；實作者往重調、裁示者改級，要自己改提示的風險級別與本輪範圍兩格（範圍照分級表跟著級別重查）；
 //     快速通道（AI）（F12）照分級腳本判的結果把本輪範圍印成只核差異，「這一位連兩輪沒通過」只看平台上這一位貼的結論標頭；
 //   ④「相關裁示」只列問在本支、配到的 ⚖️（判斷用待裁清單工具那一份），對話裡講過、沒貼留痕的列不到；它讀的整個專案的留言有沒有給齊
-//     也看不到（一次抓完時分頁是登記指令的責任；一頁一頁問時守不到的見 platform.js 的 askEveryPage）；
+//     也看不到（一次抓完時分頁是登記指令的責任；一頁一頁問時守不到的見 platform.js 的 askEveryPage；
+//     登記了 allCommentsSincePage 時用本機快取，剛刪掉的留言最多一天內照列，見 askChangedSince）；
 //   ⑤收樹只核兩棵樹（狀態不看被忽略的檔）；複審者在暫存區另建的東西只列出比開樹晚的第一層、不刪，也不保證列齊（別的程式同時寫的也會被列進來）；
 //   ⑥「相依」一格照開樹時實際做的寫：受審版本開出來的樹裡都已經有 node_modules 就沿用、不複製，那一份是不是照鎖檔裝的不驗
 //     （有的樹有、有的沒有時不產生）；
@@ -32,7 +33,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
-const { ask, askAllComments, PlatformError } = require('./platform.js');
+const { ask, askAllComments, fileCommentStore, PlatformError } = require('./platform.js');
 const { read: readSettings } = require('./settings-data.js');
 const { gitEnv } = require('./git-env.js');
 const { parseInstant } = require('./time-point.js');
@@ -395,8 +396,8 @@ function templateProblems(settings) {
   return out;
 }
 
-/** 產生：所有平台與設定的事先問完、核完，才動 git 與磁碟（中途失敗不留半套樹）。sleep：一頁一頁問留言時重問前的等待（考題換成不真的等的）。 */
-function launch(changeArg, reviewerArg, { settings = readSettings(), platform = { ask }, cwd = process.cwd(), dir: dirArg = os.tmpdir(), template = null, now = () => new Date(), continuation = null, sleep } = {}) {
+/** 產生：所有平台與設定的事先問完、核完，才動 git 與磁碟（中途失敗不留半套樹）。sleep：一頁一頁問留言時重問前的等待（考題換成不真的等的）；store：留言快取（指令列給，見 platform.js 的 askAllComments）。 */
+function launch(changeArg, reviewerArg, { settings = readSettings(), platform = { ask }, cwd = process.cwd(), dir: dirArg = os.tmpdir(), template = null, now = () => new Date(), continuation = null, sleep, store = null } = {}) {
   const dir = realDir(dirArg);
   const { usable } = rolesOf(settings);
   const reviewer = canonicalRole(reviewerArg, usable);
@@ -433,7 +434,7 @@ function launch(changeArg, reviewerArg, { settings = readSettings(), platform = 
   const comments = askPlatform(platform, settings, 'comments', { change: id });
   const binding = continuation === null ? null : continuationBinding(change, comments, reviewer, continuation, settings);
   // 整個專案的留言經 askAllComments 問：登記了 allCommentsPage 就一頁一頁問、斷線只重問那一頁（理財 FIN-075：一次抓完的話，備審時斷一次線就整支退出）
-  const all = viaPlatform('整個專案的留言', () => askAllComments({ settings, platform, sleep }));
+  const all = viaPlatform('整個專案的留言', () => askAllComments({ settings, platform, sleep, store }));
   const rulings = evaluateRulings(all, decider, settings);
   if (rulings.unsure) throw new LaunchError(`相關裁示算不出來（${rulings.unsure}）`);
   // 先 fetch 再算風險：判「快速通道（AI）」要讀本機 git 的主幹與受審版本（F12），沒 fetch 會因為找不到版本而判成不走
@@ -4209,7 +4210,7 @@ if (require.main === module) {
     );
   } else {
     let result;
-    try { result = main(rawArgv); } catch (e) { result = { code: 2, lines: [`送審產生器：沒預期到的錯誤（${(e && e.code) || (e && e.message) || '不明'}）——沒有產生。`] }; }
+    try { result = main(rawArgv, { store: fileCommentStore() }); } catch (e) { result = { code: 2, lines: [`送審產生器：沒預期到的錯誤（${(e && e.code) || (e && e.message) || '不明'}）——沒有產生。`] }; }
     process.stdout.write(`${result.lines.join('\n')}\n`);
     process.exit(result.code);
   }

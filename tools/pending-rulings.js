@@ -25,11 +25,13 @@
 // 誠實劃界：「已裁」是推導不是事實（引了編號不等於
 // 在回答它）；原話那一行只驗形狀，驗不出引號裡是不是他真的說的；整個專案的留言有沒有給齊：一次抓完時分頁是那條登記指令的責任，
 // 一頁一頁問時守不到的見 platform.js 的 askEveryPage。
+// 專案再登記選填的 allCommentsSincePage，這支的指令列與開工體檢就把抓過的留言記在本機快取、下次只抓有變的
+// （12/14 提議、12/19 擁有者點頭；剛刪掉的留言最多一天內照列，見 platform.js 的 askChangedSince；待裁閘不用快取）。
 // 退出碼：0＝算出來了（含「沒有還沒回的」）；2＝算不出來（設定沒填、平台問不到、標準輸出寫不完）。刻意沒有 1。
 // 指令列在輸出後面印 D1 與 I 節的原文（開工先看待裁、怎麼問、問了就等、怎麼留痕），設 process.exitCode 並等標準輸出自然排空後才結束（避免長輸出在管線超過 64 KiB 緩衝時被 process.exit 截短）。只多印，不改退出碼；
 // 模組用法（待裁閘、送審產生器、本週成果產生器引的 evaluate 等）不受影響。
 'use strict';
-const { ask, askAllComments, PlatformError } = require('./platform.js');
+const { ask, askAllComments, fileCommentStore, PlatformError } = require('./platform.js');
 const { read: readSettings } = require('./settings-data.js');
 const { ruleFooter } = require('./build-rules.js');
 const { assignmentsOf, assignmentOf, identitiesOf, resolveAt, routingSummary } = require('./ruling-assignments.js');
@@ -252,17 +254,17 @@ function render({ open, ruled, withdrawn, near, accepted = [] }) {
 }
 
 /**
- * @param {{settings?: object, platform?: {ask: Function}, sleep?: (ms: number) => void}} [opts]
- *   sleep：一頁一頁問時重問前的等待（考題換成不真的等的）
+ * @param {{settings?: object, platform?: {ask: Function}, sleep?: (ms: number) => void, store?: object|null}} [opts]
+ *   sleep：一頁一頁問時重問前的等待（考題換成不真的等的）；store：留言快取（這支的指令列與開工體檢給，見 platform.js 的 askAllComments）
  */
-function run({ settings = readSettings(), platform = { ask }, sleep } = {}) {
+function run({ settings = readSettings(), platform = { ask }, sleep, store = null } = {}) {
   const decider = deciderOf(settings);
   if (!decider) return { code: 2, lines: ['專案設定裡的擁有者／裁示者未填、重複，或舊預設裁示者不唯一：分不出誰的裁示算數，算不出來。'] };
   // 掃整個專案的留言，不是只掃開著的PR（搬家驗屋 09-13：題目問在某支PR上、那一支先合併了而裁示者還沒回，
   // 只掃開著的就讓那一題從清單消失、印「還沒回：0 則」；原專案真語料 12 題裡 4 題是這個形狀）
   let comments;
   try {
-    comments = askAllComments({ settings, platform, sleep });
+    comments = askAllComments({ settings, platform, sleep, store });
   } catch (e) {
     if (e instanceof PlatformError || (e && e.name === 'PlatformError')) return { code: 2, lines: [`待裁清單：問不到平台（${e.message}）——算不出來。`] };
     throw e;
@@ -285,7 +287,7 @@ function cliArgsProblem(argv) {
 if (require.main === module) {
   let result;
   const argProblem = cliArgsProblem(process.argv.slice(2));
-  try { result = argProblem ? { code: 2, lines: [argProblem] } : run(); } catch (e) { result = { code: 2, lines: [`待裁清單：沒預期到的錯誤（${(e && e.code) || (e && e.message) || '不明'}）——算不出來。`] }; }
+  try { result = argProblem ? { code: 2, lines: [argProblem] } : run({ store: fileCommentStore() }); } catch (e) { result = { code: 2, lines: [`待裁清單：沒預期到的錯誤（${(e && e.code) || (e && e.message) || '不明'}）——算不出來。`] }; }
   process.exitCode = result.code;
   process.stdout.on('error', () => { process.exitCode = 2; });
   process.stdout.write(`${[...result.lines, ...ruleFooter(RULES_SHOWN)].join('\n')}\n`);

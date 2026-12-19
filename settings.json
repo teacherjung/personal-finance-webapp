@@ -269,6 +269,13 @@
     "repos/{project}/issues/comments?per_page=100&page={page}",
     "--jq",
     "[.[]|{id:(.id|tostring),author:.user.login,body:.body,createdAt:.created_at,change:(.issue_url|split(\"/\")|last)}]"
+   ],
+   "allCommentsSincePage": [
+    "gh",
+    "api",
+    "repos/{project}/issues/comments?per_page=100&page={page}&since={since}",
+    "--jq",
+    "[.[]|{id:(.id|tostring),author:.user.login,body:.body,createdAt:.created_at,change:(.issue_url|split(\"/\")|last),updatedAt:.updated_at}]"
    ]
   }
  },

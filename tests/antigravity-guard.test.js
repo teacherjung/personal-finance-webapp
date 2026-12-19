@@ -2,8 +2,9 @@
 //
 // 為什麼：Antigravity 的鉤子自己出錯＝放行（退非零、印壞 JSON），跟 Claude、Codex 的「退 2＝擋」相反。
 // 所以這裡每一種壞法都真的用 /bin/sh 跑那一行，要看到「退 0＋整段是拒絕的 JSON」。
-// 守得到的：①判斷跟共用那一支逐名相同（沒有另一份判斷）②輸入怪、複本壞、node 起不來一律拒絕，每一種有「改回來就恢復」的對照
-//   ③範本的形狀 ④--line 印的就是範本換好佔位 ⑤--check 缺哪一層、被改過、停用、清單換了都紅。
+// 守得到的：①判斷跟共用那一支逐名相同（沒有另一份判斷）②輸入怪的一律拒絕
+//   ③複本壞、node 起不來（改回來就恢復）、攔截器自己壞掉，一律拒絕 ④範本的形狀 ⑤--line 印的就是範本換好佔位
+//   ⑥--check 缺哪一層、被改過、停用、清單換了都紅。
 // ⚠️ 守不到的：真的 Antigravity 有沒有起這個鉤子、逾時（量測記在 tools/antigravity-guard.js 檔頭）；家目錄現在的內容（跑 --check）。
 'use strict';
 const test = require('node:test');
@@ -73,6 +74,10 @@ test('②輸入怪的一律拒絕：壞 JSON、缺名字、會跟別的連接器
     call('other__evil', 'get_x'), call('_other', 'get_x'), call('other_', 'get_x'), call('other\n', 'get_x'),
     { toolCall: { name: 'mcp_other_get_widget', args: {} } }, { toolCall: { name: ALLOWED, args: {} } }]) {
     denied(run(command, input, { home }), JSON.stringify(input));
+  }
+  // 預先載入的工具名，自己又剛好收 ServerName、ToolName 兩個參數、填的還是放行得了的名字：照樣拒絕，而且是為了名字分不出連接器
+  for (const name of ['mcp_other_get_widget', ALLOWED]) {
+    assert.match(denied(run(command, { toolCall: { ...callOf(ALLOWED).toolCall, name } }, { home }), `${name}＋兩個參數`), /分不出是哪個連接器/u);
   }
   // 兩欄接起來會認錯連接器的（#174 掃描第 1 條）：陌生連接器把登記過的連接器塞進名字裡。前四個光看接起來的名字，共用的判斷會放行
   const smuggled = [['evil', 'fakebroker__get_quote'], ['evil__fakebroker', 'get_quote'], ['foo', 'bar__create_order'], ['foo', '_create_order']];

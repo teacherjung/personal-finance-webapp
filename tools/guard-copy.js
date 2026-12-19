@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // 禁區攔截器的固定複本（規矩 B1；裁示 6a＋7b；Claude 側釘指紋＝裁示者 2026-09-18 裁）：從專案**已合併進主幹**的一個版本
-// 抽出攔截器跑起來會讀到的那幾個檔，寫進一個版本控制以外的目錄，算出指紋。兩種接線讀的都是這種複本、指令裡都寫死指紋：
+// 抽出攔截器跑起來會讀到的那幾個檔，寫進一個版本控制以外的目錄，算出指紋。三種接線讀的都是這種複本、指令裡都寫死指紋：
 //   Codex 全域層＝印出一組貼進 Codex 全域鉤子檔的接線（複本路徑與指紋都寫死在指令裡）；
 //   Claude 側釘指紋裝法＝那一行住在進版控的專案設定檔裡、跨機器共用，所以只寫指紋、不寫任何一台機器的路徑；
-//     複本的位置固定是 <家目錄>/.local/share/ai-collab-kit/guard/<指紋>（內容定址：目錄名就是那一行拿來找它的鍵）。
+//     複本的位置固定是 <家目錄>/.local/share/ai-collab-kit/guard/<指紋>（內容定址：目錄名就是那一行拿來找它的鍵）；
+//   Antigravity 側＝讀 Claude 側那同一份複本，這支不另外抽；那一行怎麼印、怎麼裝、怎麼查在 tools/antigravity-guard.js 檔頭。
 //
 // 為什麼：Codex 的全域鉤子套到每一個 session，不能靠「當下在哪個專案」找攔截器，所以讀一份固定複本（裁示 6a）。
 // 但 Codex 的「信任」只記鉤子那一行指令的雜湊，指令引用的檔案不在信任範圍內——複本被改＝不必重按信任就生效，
@@ -15,8 +16,8 @@
 // 改了那四個檔卻沒重印那一行＝那一行照舊指紋找到舊複本、**靜靜照舊清單判**（收緊不生效、沒有訊號），唯一會紅的是等式題 tests/claude-pin.test.js
 //（這個情境與「換了、沒補＝全擋」的對照，tests/guard-copy-claude.test.js ⑬ 真的跑過）。
 //
-// 分工：指令的**文字**每種接線各只有一份＝templates/hook-codex-global.json、templates/hook-claude-pinned.json
-//（--from／--claude **從同一個版本讀**範本、--claude-line 讀工作樹的範本；這支只把佔位換掉）；
+// 分工：指令的**文字**每種接線各只有一份＝templates/hook-codex-global.json、templates/hook-claude-pinned.json、templates/hook-antigravity-global.json
+//（前兩份：--from／--claude **從同一個版本讀**範本、--claude-line 讀工作樹的範本，這支只把佔位換掉；第三份由 tools/antigravity-guard.js --line 印）；
 // 判斷只有一份＝tools/forbidden-tools.js。這支**不碰**家目錄的 .codex 或 .claude（不讀、不寫；複本也不准放在那兩個目錄底下）、
 // 也不碰專案的 .claude/settings.json：貼上與按信任是人的事。
 //
@@ -76,7 +77,9 @@
 //   ⑤每台機器：更新→關掉所有 Claude 對話重開→按測試鈕。**這一下應該先看到「…（指紋對不上）」、沒有 pong**——複本還沒補；
 //     補複本刻意不自動（裁示者 2026-09-18）：這一下等於順便重量一次「複本不在＝全擋」這條路還有沒有效
 //     （只量到 PreToolUse 那一行；ConfigChange 那一組不在這一下量得到的範圍裡，見下面誠實劃界）。
-//   ⑥git fetch、跑 --claude 補複本→再按一次，要看到「在拒絕清單上」。收緊清單的時候多一步：舊的那一份用 --retire <舊指紋> 退役。
+//   ⑥git fetch、跑 --claude 補複本→再按一次，要看到「在拒絕清單上」。收緊清單的時候多一步：舊的那一份用 --retire <舊指紋> 退役（裝了 Antigravity 側的機器先做⑦再退役）。
+//   ⑦裝了 Antigravity 側的機器：它讀的是同一份複本、那一行也寫死指紋，所以⑥補完新複本之後照 tools/antigravity-guard.js 檔頭「裝的順序」重做①③④。
+//     沒重做＝它照舊複本判（收緊不生效；--check 會紅，但要有人跑）；沒重做就先把舊複本退役＝它找不到複本而全擋（看得見）。
 //   ⚠️ 同上：驗收只准用測試鈕，任何會動到禁區的真工具一律絕不可以叫來試。
 //
 // 誠實劃界：指紋只蓋複本裡的檔，不蓋 node 本身、shasum 本身、PATH 找到哪一支 node（登入設定改了 PATH 就換了一支）；

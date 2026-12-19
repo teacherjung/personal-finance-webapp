@@ -153,8 +153,9 @@ test('整份考卷在「每一欄都填了假值」的設定底下跑：全綠�
     // 對照組：同一份假設定直接跑一支會問平台的工具，錄音機要真的記到——不然上面的「零次」證明不了什麼
     const probe = sh([process.execPath, 'tools/pending-rulings.js']);
     assert.equal(probe.status, 2, `對照組：平台動作被錄音機退 97，工具要判問不到（${probe.stdout}）`);
-    // 假設定把選填的 allCommentsPage 也填了，所以待裁清單一頁一頁問、問的是第 1 頁（錄音機退 97＝退非零，會重問幾次才放棄）
-    assert.match(fs.readFileSync(log, 'utf8'), /^op:allCommentsPage 1$/mu, '對照組：錄音機要記到那一次平台動作');
+    // 假設定把選填的 allCommentsPage、allCommentsSincePage 也填了，倉庫名也有，指令列又給了快取：待裁清單走「只抓有變的」，
+    // 家目錄沒有快取＝從 1970 問第 1 頁（錄音機退 97＝退非零，會重問幾次才放棄；抓不到就不寫快取，上面的零寫入照樣成立）
+    assert.match(fs.readFileSync(log, 'utf8'), /^op:allCommentsSincePage 1970-01-01T00:00:00Z 1$/mu, '對照組：錄音機要記到那一次平台動作');
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }

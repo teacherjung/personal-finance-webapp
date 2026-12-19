@@ -1,16 +1,16 @@
 {
   "repo": "teacherjung/ai-collab-kit",
-  "version": "ce346fa61d7f7d031819729e3cd2446ab76e7fb7",
+  "version": "1afac12963101bc10a1dcfa1d28667d13c1267b9",
   "syncedAt": "2026-12-19",
   "entries": [
     {
       "mode": "100644",
-      "blob": "44d1c04b50466a76fb11aa933cb702812f0e3b47",
+      "blob": "4c8e73ae051f5e479fd5ba3b80c1de99d7fba13c",
       "path": "GLOSSARY.md"
     },
     {
       "mode": "100644",
-      "blob": "2b5ddc554ba371deb25a43deb9ffd6a9a981e143",
+      "blob": "3200fcb688dbdaac720c8d4ad189390ceeab688b",
       "path": "MACHINES.md"
     },
     {
@@ -80,12 +80,12 @@
     },
     {
       "mode": "100644",
-      "blob": "33e22c1aa289204c0a5ef3455b32db55cf8cd794",
+      "blob": "4351401acfee996433406b34f5f8666580974ce9",
       "path": "templates/managed-deny-install.md"
     },
     {
       "mode": "100644",
-      "blob": "1bcfc78cbfe4ed5e5547d8e136a95679798a64a4",
+      "blob": "942b0850c7d740cf0627d011bf9723c2fc24fdd8",
       "path": "templates/platform-github.json"
     },
     {
@@ -100,7 +100,7 @@
     },
     {
       "mode": "100644",
-      "blob": "a3cd975bd3aa25cf314562ada29d1eadd3b462b5",
+      "blob": "3533a4db7cf90a373832f2b9daf61920e1adc263",
       "path": "templates/progress-report.md"
     },
     {
@@ -160,7 +160,7 @@
     },
     {
       "mode": "100644",
-      "blob": "c7cb8608867c41aa4ca3defa6aac36d7c76aa73d",
+      "blob": "da6457f05adfa0688e3ede578c1bb87fa6262b21",
       "path": "tests/antigravity-guard.test.js"
     },
     {
@@ -195,7 +195,7 @@
     },
     {
       "mode": "100644",
-      "blob": "7559aacfb09bf37ac4039c0cbe3b2d851a9f3cdd",
+      "blob": "b3f1984d28c29a73436b5d5db2af36f27c9d4b54",
       "path": "tests/check-pending-rulings.test.js"
     },
     {
@@ -235,7 +235,7 @@
     },
     {
       "mode": "100644",
-      "blob": "e849f4abd9fe5c3d499015bed7bc8c641c80f532",
+      "blob": "545615808f0ddd93b70d8635bef3f3bb26fe14d0",
       "path": "tests/filled-settings.test.js"
     },
     {
@@ -245,7 +245,7 @@
     },
     {
       "mode": "100644",
-      "blob": "bc9ac6f8b8648637922b6d72e8d43703128f2774",
+      "blob": "8b4f840950d68e27daf2d91466e340d4b81bc4f7",
       "path": "tests/forbidden-tools.test.js"
     },
     {
@@ -260,7 +260,7 @@
     },
     {
       "mode": "100644",
-      "blob": "ade9626bb0b6061c09c39ed5e35e8e88bd358939",
+      "blob": "9ba738b719739d7ee11bd3726793845cd3f8a4b3",
       "path": "tests/guard-copy.test.js"
     },
     {
@@ -285,7 +285,7 @@
     },
     {
       "mode": "100644",
-      "blob": "932b6030361ae60e20670b795991691676837080",
+      "blob": "135da432990530b8c52344ed3427020ddd5f8709",
       "path": "tests/helpers/unfilled-settings.json"
     },
     {
@@ -295,7 +295,7 @@
     },
     {
       "mode": "100644",
-      "blob": "f963d22b1e856078002b6fb5ab9fcd713ca166ba",
+      "blob": "edab066e422229ae1607c4a833b6d2f659342dd3",
       "path": "tests/kit-lock.test.js"
     },
     {
@@ -315,7 +315,7 @@
     },
     {
       "mode": "100644",
-      "blob": "9c21a32e4677ce2535f29cbb00032602dd32225a",
+      "blob": "4b4282c1e7b79a1e4bbacf37e1ef3b8f613ea9c4",
       "path": "tests/merge.test.js"
     },
     {
@@ -330,7 +330,7 @@
     },
     {
       "mode": "100644",
-      "blob": "10b05cf4573b5d40792bdb1ac8185164adbb914a",
+      "blob": "872af43a72a7582aab10bf8b2326e8bdf6642bdf",
       "path": "tests/pending-rulings.test.js"
     },
     {
@@ -340,7 +340,7 @@
     },
     {
       "mode": "100644",
-      "blob": "7564c24cd29425a0d46f7a5d393280fc2738a746",
+      "blob": "8b5d597d01c4ecbe3063c35d1e47a245b158585f",
       "path": "tests/platform.test.js"
     },
     {
@@ -350,12 +350,12 @@
     },
     {
       "mode": "100644",
-      "blob": "e7a7bb2b48760601beae022d44a6681478d262e4",
+      "blob": "75ac4d77fd4c75847c9e7e2fafc1937c03591b1d",
       "path": "tests/review-launch.test.js"
     },
     {
       "mode": "100644",
-      "blob": "296d6673b6e38762dd58d199c7ab94a21af9a965",
+      "blob": "94c0de93f9b6b4ce1c3f3f4790eadfc43cbe3435",
       "path": "tests/risk-tier.test.js"
     },
     {
@@ -420,7 +420,7 @@
     },
     {
       "mode": "100644",
-      "blob": "6edc33fdd14569709d23e081c58a9a54f9191c3b",
+      "blob": "6bed0f65a89e086c33b5458fa9ea47b056b18b1b",
       "path": "tools/build-casebook-index.js"
     },
     {
@@ -450,7 +450,7 @@
     },
     {
       "mode": "100644",
-      "blob": "a07c967ebe0fa890a66c9765a22c8599a3b1c4e6",
+      "blob": "5ad220b39cb060997d10c90fe0d2efdab35c10d6",
       "path": "tools/downstream-lag.js"
     },
     {
@@ -495,12 +495,12 @@
     },
     {
       "mode": "100644",
-      "blob": "ee18a92a403d7f46399d7513dc1d77e4bf57de3c",
+      "blob": "f777689545c3d6d62787121d6a627fca505e095e",
       "path": "tools/guard-copy.js"
     },
     {
       "mode": "100644",
-      "blob": "97e92478a6707613babf4b311f82ec74f98a5ab4",
+      "blob": "2823ab03bf973f4808bcb1bf0fce84fd39d44a2d",
       "path": "tools/kit-lock.js"
     },
     {
@@ -520,22 +520,22 @@
     },
     {
       "mode": "100644",
-      "blob": "71c906c25addf485427cb6fc77ed8caaaa03a6b7",
+      "blob": "3bd45fc207c6d5fcd7fee24565ffbe239336f335",
       "path": "tools/pending-rulings.js"
     },
     {
       "mode": "100644",
-      "blob": "8238687fdb94cf827d6fda60ff1f775c863b1330",
+      "blob": "0d3b6e8182439d7714c7924e14877c7857c7f729",
       "path": "tools/platform.js"
     },
     {
       "mode": "100644",
-      "blob": "a7339e8e48b22498c36ec305fb8e30d683703752",
+      "blob": "61a244c63eb9085b334bc9aa1e0db7748f050fab",
       "path": "tools/preflight.js"
     },
     {
       "mode": "100644",
-      "blob": "4aae183c806348cd491c77058c072e71d24ab00d",
+      "blob": "56a0cd5cd5a6991df9e94accdc7c11c6e4930389",
       "path": "tools/review-launch.js"
     },
     {

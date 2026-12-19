@@ -10,6 +10,10 @@
 // （2026-12-07 加第十三個 allCommentsPage，**選填**：allComments 一條指令抓完整個專案的留言，翻頁途中任何一次連線失敗，
 //  整條指令就退非零、整支待裁清單退 2——使用專案 12/03 網路丟包時連兩次這樣。登記了它，就改成一頁一頁問、失敗只重試那一頁。
 //  待裁閘與送審產生器也讀整個專案的留言，同樣經 askAllComments 問（理財 FIN-075）：只換待裁清單的話，那兩處照樣一次抓完、斷線照樣整條失敗。）
+// （2026-12-14 加第十四個 allCommentsSincePage，**也是選填**：一頁一頁問解決了斷線整條失敗，但每次還是整個專案的留言從頭抓——
+//  理財 12/14 有 4,355 則、44 頁、約 21 MB，開工、送審、合併各抓一次；套件 12/05 盤查時一次抓三遍、三遍都在中途斷線。
+//  登記了它，開工體檢、待裁清單、送審產生器的指令列就把抓過的留言記在本機快取，下次只問「上次之後新增或編輯過的」，通常一頁就完；
+//  一天整個重抓一次。合併前的待裁閘刻意不用快取、每次從平台重抓：快取看不到剛被刪掉的裁示，拿它擋合併會漏擋。）
 //
 // ## 分工：套件定問題，專案定怎麼問
 //
@@ -30,6 +34,10 @@
 const { spawnSync } = require('node:child_process');
 const { read: readSettings } = require('./settings-data.js');
 const { gitEnv } = require('./git-env.js');
+const { parseInstant } = require('./time-point.js');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const UNSET = '未設定';
 // 會讓一個欄位跑出它該待的位置的字元。⚠️ 這一組必須跟資料契約那一份**完全一樣**；
@@ -82,6 +90,15 @@ const OPERATIONS = {
     optional: true,
     what: '選填：讀整個專案一般留言的第 {page} 頁（從 1 起算，順序同 allComments；過了最後一頁要印空陣列）。登記了，待裁清單、待裁閘與送審產生器改成一頁一頁問、失敗只重試那一頁',
     shape: { id: LINE, author: LINE, body: TEXT, createdAt: LINE, change: LINE },
+  },
+  // 選填：沒登記照舊走上面兩個。登記了、而且呼叫端給了快取（開工體檢、待裁清單、送審產生器的指令列才給；待裁閘不給），askAllComments 改成只抓有變的。
+  // updatedAt：最後編輯時間——下次從哪裡接著抓就看它；since 篩的也是它，所以舊留言被編輯過一樣會被抓回來。
+  allCommentsSincePage: {
+    kind: 'list',
+    params: ['since', 'page'],
+    optional: true,
+    what: '選填：讀整個專案在 {since}（含）之後新增或編輯過的一般留言的第 {page} 頁（從 1 起算，照建立時間由舊到新；過了最後一頁要印空陣列）。登記了，開工體檢、待裁清單與送審產生器把抓過的留言記在本機，下次只抓有變的（待裁閘不用，每次重抓）',
+    shape: { id: LINE, author: LINE, body: TEXT, createdAt: LINE, change: LINE, updatedAt: LINE },
   },
   changedFiles: {
     kind: 'list',
@@ -303,7 +320,7 @@ function sleepSync(ms) {
 }
 
 /**
- * 一頁一頁問一個分頁動作（參數只有 {page}），問到空頁為止，接成一個陣列。
+ * 一頁一頁問一個分頁動作（參數有 {page} 的清單型動作），問到空頁為止，接成一個陣列。
  * 某一頁的指令退了非零（transient）就只重問那一頁；試滿還失敗，或錯的是形狀、JSON 這類重問也一樣的錯，
  * 就丟 PlatformError，訊息寫明是第幾頁、前面已經抓到幾則——**不回半份答案**（規矩 E5：抓不全不可以變成放行）。
  * 同一則（id 相同）在後面的頁又出現就只留第一次：翻頁途中前面插進新的一則，後面的頁會往後挪、重複一則，沒有漏。
@@ -311,12 +328,16 @@ function sleepSync(ms) {
  * ⚠️ 守不到的（照實說）：①翻頁途中有人**刪掉**前面的留言，後面的頁往前挪、會漏掉一則，這裡看不出來——
  *    allComments 用 --paginate 一次翻完也一樣，重試的等待只是讓這個窗口長一點；②平台在中間某一頁回了空陣列、
  *    退出碼卻是 0，這裡會當成「翻完了」；③頁數對不對、順序對不對是那條登記指令的責任（跟 allComments 一樣）。
- * @param {string} opName 只收參數恰好是 ['page'] 的清單型動作
- * @param {{settings?: object, ask?: Function, sleep?: (ms: number) => void, waits?: number[], maxPages?: number}} [opts]
+ * @param {string} opName 只收有 {page} 參數的清單型動作；其餘參數（例如 allCommentsSincePage 的 since）由 args 給、每一頁都一樣
+ * @param {{settings?: object, ask?: Function, sleep?: (ms: number) => void, waits?: number[], maxPages?: number, args?: object}} [opts]
  */
-function askEveryPage(opName, { settings = readSettings(), ask: askFn = ask, sleep = sleepSync, waits = RETRY_WAITS_MS, maxPages = MAX_PAGES } = {}) {
+function askEveryPage(opName, { settings = readSettings(), ask: askFn = ask, sleep = sleepSync, waits = RETRY_WAITS_MS, maxPages = MAX_PAGES, args = {} } = {}) {
   const op = OPERATIONS[opName];
-  if (!op || op.kind !== 'list' || op.params.length !== 1 || op.params[0] !== 'page') throw new PlatformError(`「${opName}」不是一頁一頁問的清單型動作`);
+  if (!op || op.kind !== 'list' || !op.params.includes('page')) throw new PlatformError(`「${opName}」不是一頁一頁問的清單型動作`);
+  const others = op.params.filter((p) => p !== 'page');
+  if (Object.hasOwn(args, 'page') || others.some((p) => !Object.hasOwn(args, p)) || Object.keys(args).some((k) => !others.includes(k))) {
+    throw new PlatformError(`「${opName}」一頁一頁問時要給的參數是 ${others.length ? others.join('、') : '（沒有）'}，頁碼由這裡數`);
+  }
   const out = [];
   const seen = new Set();
   for (let page = 1; page <= maxPages; page += 1) {
@@ -325,7 +346,7 @@ function askEveryPage(opName, { settings = readSettings(), ask: askFn = ask, sle
     // 注入的假平台回 undefined 時既不丟錯、也不累計次數，會一直問下去（套件 #150 掃描第 1 條）
     for (let attempt = 1; ; attempt += 1) {
       try {
-        items = askFn(opName, { page: String(page) }, { settings });
+        items = askFn(opName, { ...args, page: String(page) }, { settings });
         break;
       } catch (e) {
         if (!(e instanceof PlatformError || (e && e.name === 'PlatformError'))) throw e;
@@ -349,15 +370,117 @@ function askEveryPage(opName, { settings = readSettings(), ask: askFn = ask, sle
   throw new PlatformError(`翻到第 ${maxPages} 頁還沒遇到空頁：停下來不放行（那條指令可能沒有照頁數翻頁）`);
 }
 
+// ── 只抓有變的（選填動作 allCommentsSincePage＋本機快取；2026-12-14）──
+// 一天（毫秒）整個重抓一次：只抓有變的看不到「刪掉的」留言（下面守不到①），隔一天整個重抓把它收回來。
+const FULL_REFRESH_MS = 24 * 60 * 60 * 1000;
+// 從上次看到的最新編輯時間往回退這麼多再問：平台剛寫進去的留言可能晚一點才問得到，重疊的部分照編號合併、不會重複。
+const SINCE_OVERLAP_MS = 10 * 60 * 1000;
+const SINCE_EPOCH = '1970-01-01T00:00:00Z';
+const CACHE_VERSION = 1;
+
+/** 快取檔放哪：家目錄的 .cache/ai-collab-kit/comments/〈倉庫〉.json。不放在倉庫裡：不會被提交，同一台機器上的每一棵工作樹共用一份。 */
+function commentCacheFile(project, { home = os.homedir() } = {}) {
+  return path.join(home, '.cache', 'ai-collab-kit', 'comments', `${encodeURIComponent(project)}.json`);
+}
+
+/** 存在檔案裡的快取。讀不到、不是 JSON＝null（當沒有快取、整個重抓）；寫是先寫暫存檔再換名，寫到一半中斷不會留下半份，寫不成就把暫存檔收掉再丟錯。 */
+function fileCommentStore(opts = {}) {
+  return {
+    read(project) {
+      try { return JSON.parse(fs.readFileSync(commentCacheFile(project, opts), 'utf8')); } catch { return null; }
+    },
+    write(project, data) {
+      const file = commentCacheFile(project, opts);
+      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+      const tmp = `${file}.${process.pid}.tmp`;
+      try {
+        fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
+        fs.renameSync(tmp, file);
+      } catch (e) {
+        fs.rmSync(tmp, { force: true });
+        throw e;
+      }
+    },
+  };
+}
+
+/** 快取能不能接著用；能＝null，不能＝原因（只給考題看，不能用就整個重抓）。 */
+function cacheProblem(cache, project, now) {
+  if (!cache || typeof cache !== 'object' || Array.isArray(cache)) return '沒有快取';
+  if (cache.v !== CACHE_VERSION) return '快取版本不對';
+  if (cache.project !== project) return '快取是別的倉庫的';
+  if (!Number.isFinite(cache.fullAt) || cache.fullAt > now) return '整個重抓的時間讀不出來或在未來';
+  if (now - cache.fullAt >= FULL_REFRESH_MS) return '上次整個重抓已滿一天';
+  if (parseInstant(cache.mark) === null) return '接著抓的時間點讀不出來';
+  if (!Array.isArray(cache.comments)) return '快取裡沒有留言清單';
+  try {
+    cache.comments.forEach((c, i) => checkShape(c, OPERATIONS.allCommentsSincePage.shape, `快取第 ${i + 1} 筆`));
+  } catch (e) { return e.message; }
+  if (cache.comments.some((c) => parseInstant(c.updatedAt) === null)) return '快取裡有留言的編輯時間讀不出來';
+  if (new Set(cache.comments.map((c) => c.id)).size !== cache.comments.length) return '快取裡有重複的留言';
+  return null;
+}
+
+/** 往回退不早於 SINCE_EPOCH：專案還沒有留言時接著抓的點就是 1970，再退會變成 1969（更早的年份還會變成負的），時間格式收得嚴的平台不認。 */
+const sinceOf = (mark) => new Date(Math.max(parseInstant(SINCE_EPOCH), parseInstant(mark) - SINCE_OVERLAP_MS)).toISOString().replace(/\.\d{3}Z$/u, 'Z');
+/** 回出去的形狀要跟 allComments 一樣：拿掉只有快取自己要用的編輯時間。 */
+function withoutUpdatedAt(comment) {
+  const out = { ...comment };
+  delete out.updatedAt;
+  return out;
+}
+
 /**
- * 讀整個專案的一般留言：登記了選填的 allCommentsPage 就一頁一頁問（askEveryPage：失敗只重問那一頁，試滿還失敗丟錯、說是第幾頁），
- * 沒登記就照舊一次問 allComments。待裁清單、待裁閘、送審產生器都從這裡問（理財 FIN-075）：各寫各的判斷的話，
- * 換做法時會像 FIN-056 那樣只換到一處，另外兩處照樣一次抓完。
- * @param {{settings?: object, platform?: {ask: Function}, sleep?: (ms: number) => void}} [opts]
- *   platform：問平台的物件（考題換成假的；照 platform.ask(...) 呼叫，方法裡用 this 也照常）；sleep：重問前的等待（考題換成不真的等的）
+ * 只抓有變的：快取能用就從「上次看到的最新編輯時間－10 分鐘」問起，合進快取；不能用（沒有、壞了、別的倉庫、滿一天）就從頭整個抓。
+ * 同一則（id 相同）以編輯時間較新的為準，位置留在原處（＝第一次出現的順序，跟從頭抓的順序一樣照建立時間）。
+ * 抓不到照樣丟錯、不回半份，也不寫快取（規矩 E5）；抓到了但快取寫不進去＝這一次照樣回答案，下次重抓（只是慢，不會錯）。
+ * ⚠️ 守不到的（照實說）：
+ *   ①**刪掉的留言**：平台只回「新增或編輯過的」，刪掉的那一則會留在快取裡，最多一天（FULL_REFRESH_MS）後整個重抓才消失。
+ *     刪掉的若是 ⚖️ 裁示，這一天內待裁清單與送審提示的「相關裁示」仍列它已裁；刪掉的若是 ❓，仍列在還沒回。
+ *   ②快取檔在本機、只驗形狀：能改家目錄檔案的程式就能塞一則假的進去，清單照印。
+ *   這兩件都到不了合併：待裁閘不用快取、每次從平台重抓。平常要確定看到的是平台現在的樣子，把快取檔刪掉（commentCacheFile 那個路徑）再跑，就會整個重抓。
+ *   ③10 分鐘的重疊是推論：平台若晚超過 10 分鐘才讓一則留言問得到，而那之間又有更新的留言被抓到，那一則要等隔天整個重抓才會進來。
+ *   ④翻頁途中刪留言、平台中途回空陣列這兩種，跟 askEveryPage 一樣守不到。
  */
-function askAllComments({ settings = readSettings(), platform = { ask }, sleep } = {}) {
+function askChangedSince({ settings, askFn, sleep, store, now }) {
+  const project = (settings.platform || {}).project;
+  const t = now();
+  let cache;
+  try { cache = store.read(project); } catch { cache = null; }
+  const usable = cacheProblem(cache, project, t) === null;
+  const since = usable ? sinceOf(cache.mark) : SINCE_EPOCH;
+  const got = askEveryPage('allCommentsSincePage', { settings, ask: askFn, sleep, args: { since } });
+  const bad = got.find((c) => parseInstant(c.updatedAt) === null);
+  if (bad) throw new PlatformError(`留言 ${bad.id} 的編輯時間讀不出來（${bad.updatedAt}）：不知道下次從哪裡接著抓，不放行`);
+  const merged = new Map(usable ? cache.comments.map((c) => [c.id, c]) : []);
+  for (const c of got) {
+    const old = merged.get(c.id);
+    if (!old || parseInstant(c.updatedAt) >= parseInstant(old.updatedAt)) merged.set(c.id, c);
+  }
+  const comments = [...merged.values()];
+  const mark = comments.reduce((m, c) => (parseInstant(c.updatedAt) > parseInstant(m) ? c.updatedAt : m), SINCE_EPOCH);
+  try { store.write(project, { v: CACHE_VERSION, project, fullAt: usable ? cache.fullAt : t, mark, comments }); } catch { /* 寫不進去只是下次慢，見上 */ }
+  return comments.map(withoutUpdatedAt);
+}
+
+/**
+ * 讀整個專案的一般留言，三條路（待裁清單、待裁閘、送審產生器都從這裡問；理財 FIN-075：各寫各的判斷的話，
+ * 換做法時會像 FIN-056 那樣只換到一處，另外兩處照樣一次抓完）：
+ *   ①登記了選填的 allCommentsSincePage，而且呼叫端給了 store＝只抓有變的（askChangedSince）。給的只有開工體檢、待裁清單、送審產生器的指令列；
+ *     待裁閘（tools/gates/check-pending-rulings.js）不可以給：它擋合併，要看平台現在的樣子；
+ *   ②登記了選填的 allCommentsPage＝一頁一頁問（askEveryPage：失敗只重問那一頁，試滿還失敗丟錯、說是第幾頁）；
+ *   ③都沒有＝照舊一次問 allComments。
+ * 專案沒填 platform.project 時①不走（快取不知道記在哪個倉庫名下），退到②③。
+ * @param {{settings?: object, platform?: {ask: Function}, sleep?: (ms: number) => void, store?: {read: Function, write: Function}|null, now?: () => number}} [opts]
+ *   platform：問平台的物件（考題換成假的；照 platform.ask(...) 呼叫，方法裡用 this 也照常）；sleep：重問前的等待（考題換成不真的等的）；
+ *   store：快取（上面①那三個指令列給 fileCommentStore()；不給＝不用快取，考題與模組用法預設不碰磁碟）；now：現在的毫秒數
+ */
+function askAllComments({ settings = readSettings(), platform = { ask }, sleep, store = null, now = Date.now } = {}) {
   const askFn = (op, args, opts) => platform.ask(op, args, opts);
+  const project = (settings.platform || {}).project;
+  if (store && isRegistered('allCommentsSincePage', settings) && typeof project === 'string' && project.trim() && project !== UNSET) {
+    return askChangedSince({ settings, askFn, sleep, store, now });
+  }
   if (isRegistered('allCommentsPage', settings)) return askEveryPage('allCommentsPage', { settings, ask: askFn, sleep });
   return askFn('allComments', {}, { settings });
 }
@@ -376,4 +499,4 @@ if (require.main === module) {
   process.exit(missing.length ? 2 : 0);
 }
 
-module.exports = { ask, askEveryPage, askAllComments, isRegistered, missingOperations, runCommand, checkShape, parseList, sleepSync, OPERATIONS, PlatformError, LINE_BREAK, UNSET, RETRY_WAITS_MS, MAX_PAGES };
+module.exports = { ask, askEveryPage, askAllComments, askChangedSince, fileCommentStore, commentCacheFile, cacheProblem, FULL_REFRESH_MS, SINCE_OVERLAP_MS, SINCE_EPOCH, isRegistered, missingOperations, runCommand, checkShape, parseList, sleepSync, OPERATIONS, PlatformError, LINE_BREAK, UNSET, RETRY_WAITS_MS, MAX_PAGES };
