@@ -66,6 +66,13 @@ export const DEFAULT_EXPENSE = ['其他', '未分類'];
 export const isCardTx = (t) => t?.ledger === 'card' || (t?.ledger == null && t?.source === 'stmt');
 
 /**
+ * 使用者標成「一次性」的銀行收支（賣大東西、整修房子）：平常收支的統計都要跳過，另外列出。
+ * 信用卡明細不認這個標記：銀行帳上只有一整筆卡費，拆不出其中哪一筆是一次性的。
+ * @param {any} t
+ */
+export const isOneOff = (t) => t?.oneOff === true && !isCardTx(t) && (t?.type === 'income' || t?.type === 'expense');
+
+/**
  * 帳單上「點數／紅利折抵」的字樣（使用者定 2026-08-06：折抵不是退款，是第三種身分「回饋」）。
  * 住在這個分類資料檔、而不是與同族 isCardPayment 為鄰的 lib/statement.js，理由是**前端 import 不到 lib/**，
  * 而卡片明細的徽章與後端的彙總必須是同一把尺——判準分兩份就會走散（同一列兩個畫面兩個名字）。

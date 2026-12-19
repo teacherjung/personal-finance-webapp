@@ -1,9 +1,10 @@
 // @ts-check
+import { isOneOff } from './categories.js';
 import { birthText } from './recipe-birth-text.js';   // 規則卡出生結果的白話句（後端只給代碼；2026-08-19）
 
 /**
  * 銀行收支頁的月份摘要。呼叫端先用 isCardTx 排除信用卡帳本；
- * 內轉欄只計轉出，收入／支出與結餘仍排除所有內轉。
+ * 內轉欄只計轉出，收入／支出與結餘仍排除所有內轉；標成「一次性」的也不算，另外放在 oneOff。
  * @param {any[]} transactions
  * @param {string} month
  * @param {{label:string,role?:'out'|'in'|'settle'}[]} [transferSubcategories]
@@ -11,16 +12,15 @@ import { birthText } from './recipe-birth-text.js';   // 規則卡出生結果�
 export function cashflowMonthSummary(transactions, month, transferSubcategories = []) {
   const monthRows = (Array.isArray(transactions) ? transactions : [])
     .filter(t => t?.date?.slice(0, 7) === month);
-  const income = monthRows
-    .filter(t => t.type === 'income')
-    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
-  const expense = monthRows
-    .filter(t => t.type === 'expense')
-    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+  const sum = (/** @type {string} */ type, /** @type {boolean} */ oneOff) => monthRows
+    .filter(t => t.type === type && isOneOff(t) === oneOff)
+    .reduce((total, t) => total + Number(t.amount || 0), 0);
+  const income = sum('income', false), expense = sum('expense', false);
+  const oneOff = { count: monthRows.filter(isOneOff).length, net: sum('income', true) - sum('expense', true) };
   const transfer = monthRows
     .filter(t => t.type === 'transfer' && isTransferOut(t, transferSubcategories))
     .reduce((sum, t) => sum + Number(t.amount || 0), 0);
-  return { monthRows, income, expense, transfer, net: income - expense };
+  return { monthRows, income, expense, transfer, net: income - expense, oneOff };
 }
 
 /** 原始方向比可編輯的子分類可靠；缺方向時才退回內轉子分類角色。 @param {any} t @param {{label:string,role?:'out'|'in'|'settle'}[]} subs */

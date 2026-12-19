@@ -869,6 +869,79 @@ test('編輯收支：桌機欄位成對排列，摘要與備註分開寫，舊�
   assert.equal(Object.hasOwn(lastWrite.body, 'note'), false, '舊說明不再寫入');
 });
 
+test('標成一次性：只送這一格；上面的收入、支出跳過它，另外列一行，那一列有標籤；內轉不給標', async () => {
+  await boot();
+  const { renderCashflow } = await import('../public/modules/cashflow.js');
+  await renderCashflow();
+  const amount = (/** @type {string} */ kind) => text(`.cashflow-stat[data-kind="${kind}"] .stat`);
+  const before = amount('expense');
+  const mark = async (/** @type {string} */ id, /** @type {string} */ value) => {
+    document.querySelector(`[data-edit="${id}"]`)?.click();
+    document.querySelector('#f_oneOff').value = value;
+    document.querySelector('#modalForm').dispatchEvent(new globalThis.Event('submit', { bubbles: true, cancelable: true }));
+    await settleRender();
+  };
+  await mark('b2', 'true');
+  assert.deepEqual(lastWrite, { path: '/api/transactions/b2', body: { oneOff: true } });
+  assert.equal(amount('expense'), '1.2 萬', '支出 27,200 扣掉一次性的 15,000');
+  assert.equal(amount('income'), '6.0 萬');
+  assert.match(text('.cashflow-oneoff'), /一次性 1 筆，合計 −1.5 萬/);
+  assert.equal(document.querySelector('[data-edit="b2"]')?.closest('tr')?.querySelector('.cf-oneoff')?.textContent, '一次性');
+
+  document.querySelector('[data-edit="b4"]')?.click();
+  const box = document.querySelector('#f_oneOff').closest('.full');
+  assert.equal(box.hidden, true, '內轉本來就不算收支');
+  document.querySelector('#f_flow').value = 'expense';
+  document.querySelector('#f_flow').onchange();
+  assert.equal(box.hidden, false);
+  document.querySelector('[data-cancel]').click();
+
+  // 標過的那一筆改成內轉：那一格跟著藏起來，留在格子裡的「是」要一起取消，不然改回支出時又冒出來
+  document.querySelector('[data-edit="b2"]')?.click();
+  document.querySelector('#f_flow').value = 'transfer';
+  document.querySelector('#f_flow').onchange();
+  assert.equal(document.querySelector('#f_oneOff').value, 'true', '對照：格子裡還是「是」');
+  document.querySelector('#modalForm').dispatchEvent(new globalThis.Event('submit', { bubbles: true, cancelable: true }));
+  await settleRender();
+  assert.equal(lastWrite?.body.type, 'transfer');
+  assert.equal(lastWrite?.body.oneOff, false);
+  document.querySelector('[data-edit="b2"]')?.click();
+  document.querySelector('#f_flow').value = 'expense';
+  document.querySelector('#f_flow').onchange();
+  document.querySelector('#modalForm').dispatchEvent(new globalThis.Event('submit', { bubbles: true, cancelable: true }));
+  await settleRender();
+
+  await mark('b2', 'true');
+  await mark('b2', 'false');
+  assert.equal(amount('expense'), before);
+  assert.equal(document.querySelector('.cashflow-oneoff, .cf-oneoff'), null);
+});
+
+test('內轉身上留著標記：改回支出看得到「是」，選「否」真的送出去；沒去動就照舊不送', async () => {
+  await boot();
+  const { renderCashflow } = await import('../public/modules/cashflow.js');
+  API['/api/transactions'].push({ ...FIXTURE.find(t => t.id === 'b2'), id: 'left', type: 'transfer', category: '內轉', subcategory: '內轉出', oneOff: true });
+  await renderCashflow();
+  const back = async (/** @type {string|null} */ choose) => {
+    document.querySelector('[data-edit="left"]')?.click();
+    document.querySelector('#f_flow').value = 'expense';
+    document.querySelector('#f_flow').onchange();
+    assert.equal(document.querySelector('#f_oneOff').value, 'true');
+    if (choose) document.querySelector('#f_oneOff').value = choose;
+    document.querySelector('#modalForm').dispatchEvent(new globalThis.Event('submit', { bubbles: true, cancelable: true }));
+    await settleRender();
+    assert.equal(lastWrite?.path, '/api/transactions/left');
+    return lastWrite.body;
+  };
+  const kept = await back(null);
+  assert.deepEqual([kept.type, Object.hasOwn(kept, 'oneOff')], ['expense', false]);
+  API['/api/transactions'] = API['/api/transactions'].map(t => t.id === 'left' ? { ...t, type: 'transfer', category: '內轉' } : t);
+  await renderCashflow();
+  assert.equal((await back('false')).oneOff, false);
+  assert.equal(document.querySelector('[data-edit="left"]')?.closest('tr')?.querySelector('.cf-oneoff'), null);
+  API['/api/transactions'] = API['/api/transactions'].filter(t => t.id !== 'left');
+});
+
 test('舊版服務忽略新欄位時不可誤報儲存成功，編輯窗須保留', async () => {
   await boot();
   const { renderCashflow } = await import('../public/modules/cashflow.js');

@@ -236,6 +236,7 @@
 - `test/manual-balance-date.test.js`（手動章：蓋章與之後匯入對帳單誰算數）
 - `test/multi-currency-account.test.js`（外幣綜合帳戶＝同號多幣別：三條解析路的歧義哨兵與成員判準）
 - `test/note-naming.test.js`
+- `test/one-off.test.js`（一次性收支：每一個統計都跳過、另外列出；存檔與不觸發學習）
 - `test/parse-recipe-card.test.js`〔P1b-1 AI 解析引擎（2026-08-12，★3 拍板＝Anthropic）〕
 - `test/parse-recipe-store.test.js`
 - `test/parse-recipe.test.js`

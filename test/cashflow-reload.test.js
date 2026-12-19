@@ -117,7 +117,7 @@ async function boot() {
       const body = JSON.parse(init.body);
       if (holdBeforeWrite) await holdBeforeWrite.promise;
       if (failWrites) return json({ error: '本題寫入失敗' }, 503);
-      if (legacyText) { delete body.summary; delete body.remark; }
+      if (legacyText) { delete body.summary; delete body.remark; delete body.oneOff; }
       let stored;
       if (method === 'PUT') { stored = { ...rows.find(x => x.id === path.split('/').at(-1)), ...body }; rows = rows.map(x => x.id === stored.id ? stored : x); }
       else { stored = { id: `${serial}-new`, ledger: 'cashflow', ...body }; rows.push(stored); }
@@ -188,6 +188,24 @@ for (const method of ['PUT', 'POST']) test(`儲存 ${method} 後讀取失敗：�
   assert.match(el(`tbody [data-edit="${stored.id}"]`).closest('tr').textContent, /35,000/);
   failReads = true; await renderCashflow();
   assert.doesNotMatch(text('#cashflowReadError'), /資料已儲存/, '成功重讀後的一般失敗不再沿用舊寫入警示');
+});
+
+test('新增時標了一次性、服務卻沒存進去：不說已儲存，也不留住視窗讓人再送一次變成兩筆', async () => {
+  const add = async (/** @type {string} */ oneOff) => {
+    document.getElementById('toast-root').replaceChildren(); rows = rows.filter(x => x.id !== `${serial}-new`);
+    await click('#addCf'); document.getElementById('f_oneOff').value = oneOff; document.getElementById('f_summary').value = '本題新增';
+    document.getElementById('f_date').value = '2025-03-18'; document.getElementById('f_amount').value = '35000';
+    el('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
+    assert.equal(el('#modal-root form'), null); assert.equal(rows.filter(x => x.id === `${serial}-new`).length, 1);
+    return text('#toast-root');
+  };
+  legacyText = true;
+  const lost = await add('true');
+  assert.match(lost, /已新增，但「一次性」沒有存進去/); assert.doesNotMatch(lost, /已儲存/);
+  assert.equal(await add('false'), '已儲存', '沒標的那一筆跟這件事無關');
+  legacyText = false;
+  assert.equal(await add('true'), '已儲存');
+  assert.equal(rows.find(x => x.id === `${serial}-new`).oneOff, true);
 });
 
 for (const beforeConfirmation of [false, true]) test(`舊快照表單在寫入確認${beforeConfirmation ? '前' : '後'}開啟：重讀後仍須重新開啟才能送出`, async () => {
@@ -463,18 +481,18 @@ test('同頁 router 重畫不使手動表單失效，寫入失敗仍可修正再
   assert.equal(writes().length, 2); assert.equal(rows.find(x => x.id === `${serial}-a`).summary, '本題背景重畫輸入');
 });
 
-for (const part of ['summary', 'remark']) test(`回音缺少 ${part}：寫入金額已改，舊快照失效但不報全部儲存，唯讀重讀後重開`, async () => {
+for (const [part, lost, kept] of [['summary', '本題未確認文字', '本題新版確認文字'], ['remark', '本題未確認文字', '本題新版確認文字'], ['oneOff', 'true', 'true']]) test(`回音缺少 ${part}：寫入金額已改，舊快照失效但不報全部儲存，唯讀重讀後重開`, async () => {
   legacyText = true;
   await click(`tbody [data-edit="${serial}-a"]`);
   document.getElementById('f_amount').value = '35000';
-  document.getElementById('f_' + part).value = '本題未確認文字';
+  document.getElementById('f_' + part).value = lost;
   const first = el('#modal-root form'), before = snapshot();
   first.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
   assert.equal(writes().length, 1); assert.equal(rows.find(x => x.id === `${serial}-a`).amount, 35000);
-  assert.notEqual(rows.find(x => x.id === `${serial}-a`)[part], '本題未確認文字');
+  assert.notEqual(String(rows.find(x => x.id === `${serial}-a`)[part]), lost);
   assert.deepEqual(snapshot(), before); assert.equal(reads(), 0);
-  assert.equal(el('#modal-root form'), first); assert.equal(document.getElementById('f_' + part).value, '本題未確認文字');
-  assert.match(text('#toast-root'), /摘要或備註未儲存/); assert.doesNotMatch(text('#toast-root'), /已儲存/);
+  assert.equal(el('#modal-root form'), first); assert.equal(document.getElementById('f_' + part).value, lost);
+  assert.match(text('#toast-root'), /摘要、備註或一次性未儲存/); assert.doesNotMatch(text('#toast-root'), /已儲存/);
   assert.match(text('#cashflowReadError'), /尚未確認.*重新讀取/); assert.doesNotMatch(text('#cashflowReadError'), /資料已儲存/);
   first.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
   assert.equal(writes().length, 1);
@@ -492,10 +510,10 @@ for (const part of ['summary', 'remark']) test(`回音缺少 ${part}：寫入金
   await click('#modal-root [data-cancel]'); legacyText = false;
   await click(`tbody [data-edit="${serial}-a"]`);
   assert.equal(document.getElementById('f_amount').value, '35000');
-  document.getElementById('f_' + part).value = '本題新版確認文字';
+  document.getElementById('f_' + part).value = kept;
   el('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
   assert.equal(writes().length, 2); assert.equal(rows.find(x => x.id === `${serial}-a`).amount, 35000);
-  assert.equal(rows.find(x => x.id === `${serial}-a`)[part], '本題新版確認文字');
+  assert.equal(String(rows.find(x => x.id === `${serial}-a`)[part]), kept);
   assert.equal(el('#modal-root form'), null); assert.match(text('#toast-root'), /已儲存/);
 });
 

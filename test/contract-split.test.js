@@ -758,6 +758,7 @@ const MANIFEST = {
       '帳單費用點名',
       '帳單原文摘要與備註分兩欄留底',
       '銀行收支可編輯摘要與備註',
+      '一次性收支不進平常收支的統計',
       '機構名正規化與祖父比對形',
       '匯入對帳閘',
       '匯入密碼池',
@@ -862,6 +863,7 @@ const MANIFEST = {
       'test/manual-balance-date.test.js',   // 手動章：蓋章與之後匯入對帳單誰算數
       'test/multi-currency-account.test.js',   // P2-1 配方快取（2026-08-15，格式 A 拍板）
       'test/note-naming.test.js',   // 預覽與收支明細統一「摘要＋備註」，顯示值與帳單原文分開
+      'test/one-off.test.js',
       'test/parse-recipe-card.test.js',
       'test/parse-recipe-store.test.js',   // P2-1 配方快取（2026-08-15，格式 A 拍板）
       'test/parse-recipe.test.js',   // P2-1 配方快取（2026-08-15，格式 A 拍板）

@@ -113,6 +113,13 @@ test('月度回顧空狀態與載入失敗不讓總覽崩潰', () => {
   assert.equal(MONTHLY_REVIEW_INFO.lens.title, '「消費」和「現金流支出」差在哪？');
 });
 
+test('這個月有一次性收支才多一行，收入、支出分開寫；沒有就不出現', () => {
+  const note = (/** @type {any} */ oneOff) => monthlyReviewCardHtml({ ...review, selected: { ...review.selected, oneOff } }, fmt);
+  assert.match(note({ count: 2, income: 680000, expense: 145000 }), /另有 2 筆一次性收支（收入 680,000 元、支出 145,000 元），不算在上面/);
+  assert.doesNotMatch(note({ count: 0, income: 0, expense: 0 }), /一次性/);
+  assert.doesNotMatch(note(undefined), /一次性/);
+});
+
 test('總覽的 ⓘ 接線：cashback 這把鑰匙必須走 rewardInfoHtml，不能只吐 info.html', () => {
   // ⚠️ **這是原始碼形狀掃描，不是行為考題**——`public/modules/dashboard.js` 頂層 import `app.js`，
   //    node 載不動整頁模組（本 repo 既有劃界，同款先例＝test/dashboard-forest.test.js 的接線題）。

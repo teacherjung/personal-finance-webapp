@@ -10,7 +10,7 @@
 //
 // 覆蓋的換算點（逐點突變過：每一處換成 `* 31`／`: 31`／`÷ 31`／`Math.max(…, 31)`／`Math.min(…, 31)` 本檔都轉紅）：
 //   derive.js          computeAssets 帳戶×匯率、持股×匯率；computeIb 市值／成本×匯率；computeLeverage 官方淨值×USD 兩處、
-//                      本機 ibCashCur 帳戶×匯率；提醒：融資利息×USD、閒置現金（×匯率、÷USD）、換匯區間的 usdTwd
+//                      本機 ibCashCur 帳戶×匯率；cashOnHand 帳戶×匯率；提醒：融資利息×USD、閒置現金（×匯率、÷USD）、換匯區間的 usdTwd
 //   snapshot.js        日線的 usdTwd／gbpTwd／jpyTwd（pfValue／netWorth 經 derive）
 //   portfolio-model.js 持股×匯率、帳戶×匯率（accTwd）、官方淨值×USD 兩處
 // ⚠️ 絆線（最後一題）：釘住三個檔「用到匯率的地方」各有幾處——新增一處那題會紅，提醒來這裡補哨兵斷言；
@@ -26,7 +26,7 @@ const TEST_STORE = join(tmpdir(), `finance-fx-sentinel-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
 const store = await import('../lib/store.js');
 const { recordDailyValue } = await import('../lib/services/snapshot.js');
-const { computeAssets, computeIb, computeLeverage, buildSummary } = await import('../lib/derive.js');
+const { cashOnHand, computeAssets, computeIb, computeLeverage, buildSummary } = await import('../lib/derive.js');
 const { buildPortfolioModel } = await import('../public/modules/portfolio-model.js');
 after(() => {
   for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) {
@@ -65,6 +65,13 @@ test(`哨兵｜${label}｜derive.computeAssets：帳戶餘額與持股市值每�
   assert.equal(r.netWorth, r.assets);
   assert.deepEqual(r.defaultFx, [], '哨兵是「抓到的」匯率，不該標成預設值');
   assert.deepEqual(r.missingFx, []);
+});
+
+test(`哨兵｜${label}｜derive.cashOnHand：所有現金的每一個外幣帳戶都乘自己的匯率`, () => {
+  const { total, twd, accounts } = cashOnHand(any({ settings: S, accounts: [...accountsFx, { id: 'at', name: '台幣', type: 'cash', currency: 'twd', balance: 1 }] }));   // 幣別寫成小寫也認得是台幣
+  assert.deepEqual(accounts.map(a => a.value), [USD, GBP, JPY, 1]);
+  assert.equal(total, USD + GBP + JPY + 1);
+  assert.equal(twd, 1);
 });
 
 test(`哨兵｜${label}｜derive.computeIb：市值與成本都乘設定裡的匯率`, () => {
@@ -141,7 +148,7 @@ test('哨兵｜絆線：三個檔「用到匯率的地方」各有幾處——�
   const root = new URL('../', import.meta.url);
   const count = (/** @type {string} */ f, /** @type {RegExp} */ re) => (readFileSync(new URL(f, root), 'utf8').match(re) || []).length;
   const msg = '換算點數目變了：去本檔頭的清單對一下，新增的那一處要有哨兵斷言（並逐點突變證明它會紅）';
-  assert.equal(count('lib/derive.js', /\bf\.rate\b|rates\.USD\b/g), 10, msg);
+  assert.equal(count('lib/derive.js', /\bf\.rate\b|rates\.USD\b/g), 11, msg);
   assert.equal(count('lib/services/snapshot.js', /fxTable\.rates\./g), 3, msg);
   assert.equal(count('public/modules/portfolio-model.js', /\bf\.rate\b|\bfx\.USD\b/g), 4, msg);
 });
