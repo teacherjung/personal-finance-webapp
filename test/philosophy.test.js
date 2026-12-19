@@ -77,7 +77,7 @@ test('入口：看到的不是最新的就不存、講清楚；缺欄位、找�
   assert.deepEqual(await put({ seen: now, version: { date: '2026-09-01' } }), [400, { error: '看法沒有填' }]);
   assert.deepEqual(await put({ seen: now, title: '' }), [400, { error: '主題沒有填' }]);
   assert.deepEqual(await put({ seen: now }, 'b'), [404, { error: '這一則已經刪掉了，請重新整理' }]);
-  for (const bad of [{}, { title: '甲' }, { version: V1 }]) assert.equal((await send('POST', '', bad))[0], 400);
+  for (const bad of [{}, { title: '甲' }, { version: V1 }, { title: '字'.repeat(201), version: V1 }]) assert.equal((await send('POST', '', bad))[0], 400);
   assert.deepEqual(await ledger(), [now]);
 });
 
@@ -97,6 +97,7 @@ const all = (/** @type {string} */ sel) => /** @type {any[]} */ ([...document.qu
 const text = (/** @type {any} */ node) => String((typeof node === 'string' ? el(node) : node)?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const go = async (/** @type {string} */ hash) => { location.hash = hash; await app.router(); await settle(); };
 async function open(/** @type {any[]} */ ...topics) {
+  held = null;   // 上一題中途失敗時可能還扣著，不放開的話這裡會一直等
   await replaceCollection('philosophy', topics);
   if (!app) {
     const win = /** @type {any} */ (new JSDOM('<!doctype html><html><body><nav id="nav"></nav><button id="snapshotBtn"></button><main id="view"></main><div id="modal-root"></div><div id="toast-root"></div></body></html>', { url: 'http://localhost/#ib', pretendToBeVisual: true }).window);
@@ -250,6 +251,18 @@ test('連存兩則：先存的那次重讀比較晚回來，不會把畫面蓋�
   held[0]('fail'); held = null; await settle();
   assert.match(toast(), /已經更新.*存好了，但畫面沒有更新，請重新整理：合成的讀取失敗/);
   assert.match(text('.ph'), /第二次/, '原本的畫面留著');
+});
+
+test('存好正在重讀時，又刪掉別的一則：先前那次重讀不會把它畫回來', async () => {
+  await open(topic('a', V1), topic('b', V2));
+  held = [];
+  el('[data-ph-edit="a"]').click(); type({ view: '改過' }); await submit();
+  const [late] = held;
+  held = null;
+  el('[data-ph-del="b"]').click(); await settle();
+  assert.deepEqual(all('.ph-topic').length, 1);
+  late(); await settle();
+  assert.deepEqual(all('.ph-topic').length, 1);
 });
 
 test('刪除：先問，講明連以前的也會刪；按取消不動', async () => {

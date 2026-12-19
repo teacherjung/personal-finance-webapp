@@ -54,7 +54,7 @@ function openPhilosophyForm(topic) {
   root.querySelector('.x-close').onclick = () => { if (!changed(...Object.keys(opened)) || window.confirm('打好的字還沒存，確定要關掉嗎？')) close(); };
 
   const save = async (/** @type {boolean} */ fix) => {
-    if (buttons[0].disabled || !form.reportValidity()) return;
+    if (!form.reportValidity()) return;
     if (topic && !fix && !changed('view', 'why', 'how', 'goal', 'note')) {
       toast('想法沒有改，不用多留一版。只改主題或日期，請按「只改錯字，不留舊版」。', true);
       return;
