@@ -134,7 +134,7 @@ li.next .ov-days { color: var(--accent-ink); }
   .ov-guide-foot .rb-go { margin: 7px 0 0 auto; }
 }
 @container (max-width: 640px) {
-  .ov-top, .ov-three, .ov-low { grid-template-columns: 1fr; }
+  .ov-top, .ov-three, .ov-low, .ov-more { grid-template-columns: 1fr; }
   .ov-three { gap: 16px; }
   .ov-three > div + div { border-left: 0; }
 }
