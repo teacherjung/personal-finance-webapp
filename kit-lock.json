@@ -1,6 +1,6 @@
 {
   "repo": "teacherjung/ai-collab-kit",
-  "version": "1afac12963101bc10a1dcfa1d28667d13c1267b9",
+  "version": "e71bb7e4e4de8d2323e587adc4ec9e80dd7067af",
   "syncedAt": "2026-12-19",
   "entries": [
     {
@@ -10,12 +10,12 @@
     },
     {
       "mode": "100644",
-      "blob": "3200fcb688dbdaac720c8d4ad189390ceeab688b",
+      "blob": "6dd9a40ca589f2cb6865d59efd92f96f65c9d4d9",
       "path": "MACHINES.md"
     },
     {
       "mode": "100644",
-      "blob": "e2701bf21fed4c8507fa7ac5811da9fa0275221d",
+      "blob": "63603d6abdcc344fbe487a0acbf6e193743fcaab",
       "path": "RULES.md"
     },
     {
@@ -30,7 +30,7 @@
     },
     {
       "mode": "100644",
-      "blob": "b78712e6b863bd68b6b502e6dcd1106278101205",
+      "blob": "5c5f35d5cb42defd19c464f15bc0d948e8a41165",
       "path": "rules.json"
     },
     {
@@ -85,7 +85,7 @@
     },
     {
       "mode": "100644",
-      "blob": "942b0850c7d740cf0627d011bf9723c2fc24fdd8",
+      "blob": "478c37b7b07b5bd8fa4cd522af026f0a23d22fe8",
       "path": "templates/platform-github.json"
     },
     {
@@ -110,7 +110,7 @@
     },
     {
       "mode": "100644",
-      "blob": "5d9a86f38c5947cfd991a722ab48ca83876a2d79",
+      "blob": "167c95a7ca701b3f059f026a19bdf8edb95757cc",
       "path": "templates/review-fixed-dimensions.md"
     },
     {
@@ -295,7 +295,7 @@
     },
     {
       "mode": "100644",
-      "blob": "edab066e422229ae1607c4a833b6d2f659342dd3",
+      "blob": "a147abac02df9cb5fe80fd3ede98ca545daf4902",
       "path": "tests/kit-lock.test.js"
     },
     {
@@ -500,7 +500,7 @@
     },
     {
       "mode": "100644",
-      "blob": "2823ab03bf973f4808bcb1bf0fce84fd39d44a2d",
+      "blob": "b95965740f3c68783117f8c9ed8a3df3e3496504",
       "path": "tools/kit-lock.js"
     },
     {
@@ -525,7 +525,7 @@
     },
     {
       "mode": "100644",
-      "blob": "0d3b6e8182439d7714c7924e14877c7857c7f729",
+      "blob": "6c32446d04c01326c2d001e6feb82feb2d49c49f",
       "path": "tools/platform.js"
     },
     {

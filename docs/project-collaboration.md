@@ -153,8 +153,10 @@ RULES.md 與共用底層契約不分任務全文讀（AGENTS.md「開工前」�
 
 ### 本次分工更新
 
+- **複審跟雲端檢查同時開始｜2026-12-19**：本人在對話中說（Claude 轉述）：「複審跟雲端檢查同時開始」（[⚖️ 留痕](https://github.com/teacherjung/personal-finance-webapp/pull/801#issuecomment-7865269923)）。操作化：規矩寫在 RULES E3、E10 與複審必驗清單第 6 項（共用檔），這裡只留原話。推送後馬上送複審，不等雲端跑完；已經紅了先修。合併的門檻不變，兩邊都要過。
+- **續用新分工｜2026-12-19**：本人在對話中說（Claude 轉述）：「續用新分工，Claude 寫、Antigravity 審、Codex 掃」（[⚖️ 留痕](https://github.com/teacherjung/ai-collab-kit/pull/179#issuecomment-7865438926)）。操作化：下一則的試跑結束，這個分工就是新任務的預設；`settings.json` 本來就是這樣填，不用改。
 - **三家一樣等級的攔截器、新任務換座位｜2026-12-18（台灣時間）**：本人在對話中說（Claude 轉述）：「我希望三家都有一樣等級的攔截器。」「掃描用的現有箱子先留著，但不另外蓋其他箱子：我同意」「直接在接下來的新任務改成Claude實作、Antigravity複審、Codex掃描看看。」12/19 對「把攔截器合併、同步到理財、裝到這台電腦的 Antigravity」回「可以，合併並安裝」（[⚖️ 留痕](https://github.com/teacherjung/ai-collab-kit/pull/174#issuecomment-7845805504)）。操作化：
-  - 新開的支照 `settings.json` 的預設：Claude 寫、Antigravity 審、Codex 掃。寫明是試跑，第一支用最高推理跑完後把結果回報本人；已經有人退回過的那一支不換複審者。
+  - 新開的支照 `settings.json` 的預設：Claude 寫、Antigravity 審、Codex 掃。當時寫明是試跑，第一支用最高推理跑完後把結果回報本人（〔後話〕2026-12-19 定為續用，見上一則）；已經有人退回過的那一支不換複審者。
   - 攔截器裝在這台電腦的 Antigravity 全域設定（兩層，裝法與驗法見 docs/money-guard-operations.md 的 Antigravity 補註），已用無害測試鈕在真的 Antigravity 上驗過擋得住（[安裝紀錄](https://github.com/teacherjung/ai-collab-kit/pull/174#issuecomment-7845861996)）。坐複審席前先跑 `node tools/antigravity-guard.js --check`，要退 0。
   - 不另外蓋箱子：複審用 Antigravity 自帶的沙箱；原本的掃描隔離箱留著。
   - 要 Claude 與 Codex 對調的那一支，照下一則第一點辦，掃描帶 `--scanner Antigravity`。
