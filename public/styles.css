@@ -57,12 +57,12 @@ body {
 }
 .brand { display: flex; gap: 11px; align-items: center; padding: 5px 8px 22px; }
 .brand-mark {
-  width: calc(42 * var(--u)); height: calc(42 * var(--u)); border-radius: 50%;
+  width: calc(46 * var(--u)); height: calc(46 * var(--u)); border-radius: 50%;
   object-fit: cover; display: block; flex-shrink: 0;
   border: 2px solid var(--frame); box-shadow: 2px 2px 0 rgba(126, 101, 43, .28);
 }
-.brand-title { font-family: var(--serif); font-weight: 800; font-size: max(18px, calc(17.5 * var(--u))); line-height: 1.2; letter-spacing: 0; }
-.brand-subtitle { color: var(--text-dim); font-size: calc(11 * var(--u)); font-weight: 700; margin-top: 2px; letter-spacing: 0; }
+.brand-title { font-family: var(--serif); font-weight: 800; font-size: calc(19 * var(--u)); line-height: 1.2; letter-spacing: 0; }
+.brand-subtitle { color: var(--text-dim); font-size: calc(12 * var(--u)); font-weight: 700; margin-top: 2px; letter-spacing: 0; }
 .nav-rail { display: contents; }
 .nav-more { display: none; }
 #nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
@@ -70,11 +70,11 @@ body {
   display: flex; align-items: center; gap: 11px;
   padding: calc(20.4px - .8em) 11px; border: 2px solid transparent; border-radius: 7px;   /* 字放大、每列高度不變：矮視窗才不會把最下面的快照鈕擠出去 */
   color: var(--text-dim); cursor: pointer; user-select: none;
-  font-size: max(15.5px, calc(14.5 * var(--u))); font-weight: 600; transition: .12s; text-decoration: none;
+  font-size: calc(16 * var(--u)); font-weight: 600; transition: .12s; text-decoration: none;
 }
 .ic { display: inline-block; vertical-align: -.18em; }
 .nav-ic { display: inline-flex; opacity: .9; }
-#nav a .ic { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
+#nav a .ic { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
 button .ic, a.btn .ic { vertical-align: -.16em; margin-right: 6px; }
 .btn-sm .ic, .btn-link .ic { margin-right: 0; }
 .brand-mark .ic { width: 20px; height: 20px; }
@@ -86,9 +86,9 @@ button .ic, a.btn .ic { vertical-align: -.16em; margin-right: 6px; }
   box-shadow: 3px 3px 0 rgba(126, 101, 43, .28); font-weight: 700;
 }
 .sidebar-foot { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; }
-.sidebar-foot .btn-ghost { width: 100%; font-size: max(13px, calc(12.6 * var(--u))); }
-.sidebar-foot .btn-ghost .ic { width: calc(16 * var(--u)); height: calc(16 * var(--u)); }
-.foot-note { font-size: calc(11 * var(--u)); color: var(--text-dim); text-align: center; line-height: 1.5; }
+.sidebar-foot .btn-ghost { width: 100%; font-size: calc(14 * var(--u)); }
+.sidebar-foot .btn-ghost .ic { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
+.foot-note { font-size: calc(12 * var(--u)); color: var(--text-dim); text-align: center; line-height: 1.5; }
 .foot-note code { color: var(--text-dim); background: var(--card-2); padding: 1px 4px; border-radius: 4px; }
 
 /* ---------- Layout ---------- */

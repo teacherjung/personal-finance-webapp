@@ -34,9 +34,11 @@ test('側欄的字跟總覽用同一把尺：版面寬度改了，換算的數�
   assert.equal(Number(divisor), base, '除數要跟總覽的 --u 一樣');
   assert.equal(Number(gutter), side + 2 * pad, '扣掉的寬度＝側欄＋主畫面左右留白');
   assert.equal(Number(cap), (max - 2 * pad) / base, '上限＝主畫面最寬時的內容寬 ÷ 除數');
-  assert.equal(num(css, /#nav a \{[^}]*font-size: max\([^,]+, calc\(([\d.]+) \* var\(--u\)\)\)/), label, '選單的字跟卡片標籤同一個倍數');
-  assert.equal(num(css, /#nav a \.ic \{ width: calc\(([\d.]+) \* var\(--u\)\)/), num(overview, /\.ov-h \.ic \{[^}]*width: calc\(([\d.]+) \* var\(--u\)\)/), '選單圖示跟卡片圖示同一個倍數');
-  assert.equal(num(css, /\.brand-title \{[^}]*font-size: max\([^,]+, calc\(([\d.]+) \* var\(--u\)\)\)/), num(overview, /\.ov-alloc \.ov-h, \.ov-payments \.ov-h \{ font-size: calc\(([\d.]+) \* var\(--u\)\)/), '「理財中心」跟卡片標題同一個倍數');
+  const title = num(overview, /\.ov-alloc \.ov-h, \.ov-payments \.ov-h \{ font-size: calc\(([\d.]+) \* var\(--u\)\)/);
+  const nav = num(css, /#nav a \{[^}]*font-size: calc\(([\d.]+) \* var\(--u\)\)/);
+  assert.ok(nav > label && nav < title, `選單的字（${nav}）要比卡片標籤（${label}）大、比卡片標題（${title}）小`);
+  assert.equal(num(css, /#nav a \.ic \{ width: calc\(([\d.]+) \* var\(--u\)\)/), num(overview, /\.ov-alloc \.ov-h \.ic, \.ov-payments \.ov-h \.ic \{ width: calc\(([\d.]+) \* var\(--u\)\)/), '選單圖示跟卡片標題的圖示同一個倍數');
+  assert.ok(num(css, /\.brand-title \{[^}]*font-size: calc\(([\d.]+) \* var\(--u\)\)/) > title, '「理財中心」要比卡片標題大');
 });
 
 test('側邊導覽選取標籤維持原有卡片樣式', () => {
