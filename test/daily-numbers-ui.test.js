@@ -86,7 +86,7 @@ test('總覽：還有高優先提醒沒處理時，沒有新變化也不寫「�
   assert.match(text('#insightBlock .dins-ongoing'), /合成保單/);
 });
 
-test('總覽最上面一排是四格：淨資產、本月變動、資產、負債，各格只放自己的數字', async () => {
+test('總覽最上面一排是四格：淨資產、本月變動、資產、負債，各格只放自己的數字；資產負債下面一條是負債占比', async () => {
   await boot();
   Object.assign(SUMMARY, { netWorth: 2500000, assets: 5700000, liabilities: 3200000,
     snapshots: [{ month: '2026-07', date: '2026-07-31', netWorth: 2400000 }, { month: '2026-08', date: '2026-08-02', netWorth: 2500000 }] });
@@ -94,11 +94,13 @@ test('總覽最上面一排是四格：淨資產、本月變動、資產、負�
     await go('#dashboard');
     assert.match(text('#insightBlock'), /沒有新變化/, '對照：洞察已經補上畫面，變動資料真的到了這一頁');
     const cells = [...el('.forest-scene-summary').children].map((/** @type {any} */ c) => c.textContent.replace(/\s+/g, ' ').trim());
-    assert.equal(cells.length, 4);
+    assert.equal(cells.length, 5);
     assert.equal(cells[0], '淨資產 250 萬 1 件要注意');
-    assert.match(cells[1], /^本月淨資產變動怎麼算的？ \+10 萬（\+4\.2%）相較 2026-07-31 快照增加 10 萬。$/);
+    assert.match(cells[1], /^本月淨資產變動計算方式 \+10 萬（\+4\.2%）與 2026-07-31 快照相比$/);
     assert.equal(cells[2], '資產570 萬');
     assert.equal(cells[3], '負債320 萬');
+    assert.equal(cells[4], '負債占資產56.1%');
+    assert.equal(el('.forest-debt b').style.width, '56.1%');
     // 洞察帶回今天、本週、自上次的變動與上次開啟時間，總覽都不顯示
     assert.doesNotMatch(text('#view'), /本週|自上次|上次開啟|比較區間|不等同投資報酬|紀律需注意/);
   } finally { Object.assign(SUMMARY, { netWorth: 0, assets: 0, liabilities: 0, snapshots: [] }); }
@@ -127,6 +129,35 @@ test('總覽「N 件要注意」：只算高、中級提醒，點了列出是哪
   } finally { SUMMARY.reminders = before; }
 });
 
+test('總覽「負債占資產」：沒有資產時除不出比例，整條不畫；負債比資產多時長條滿格、數字照實寫', async () => {
+  await boot();
+  try {
+    Object.assign(SUMMARY, { assets: 0, liabilities: 100000 });
+    await go('#dashboard');
+    assert.equal(el('.forest-debt'), null);
+    Object.assign(SUMMARY, { assets: 1000000, liabilities: 2500000 });
+    await go('#dashboard');
+    assert.equal(text('.forest-debt strong'), '250.0%');
+    assert.equal(el('.forest-debt b').style.width, '100%');
+  } finally { Object.assign(SUMMARY, { assets: 0, liabilities: 0 }); }
+});
+
+test('總覽「本月現金流」：沒有收支就寫尚未記帳、給到銀行收支的連結；有收支才寫數字', async () => {
+  await boot();
+  const before = SUMMARY.cashflow;
+  const tile = () => /** @type {any} */ (document.querySelector('.kpi-row .kpi'));
+  const said = () => tile().textContent.replace(/\s+/g, ' ').trim();
+  try {
+    await go('#dashboard');
+    assert.equal(said(), '本月現金流 尚未記帳前往銀行收支');
+    assert.equal(tile().querySelector('a').getAttribute('href'), '#cashflow');
+    SUMMARY.cashflow = { ...before, income: 120000, expense: 150000, net: -30000 };
+    await go('#dashboard');
+    assert.equal(said(), '本月現金流 −3.0 萬收入 12 萬・支出 15 萬');
+    assert.equal(tile().querySelector('a'), null);
+  } finally { SUMMARY.cashflow = before; }
+});
+
 test('總覽：沒有高、中級提醒時不是按鈕，只寫目前沒有要注意的', async () => {
   await boot();
   const r = SUMMARY.reminders[0];
@@ -134,11 +165,11 @@ test('總覽：沒有高、中級提醒時不是按鈕，只寫目前沒有要�
   try {
     await go('#dashboard');
     assert.equal(el('#attentionOpen'), null);
-    assert.equal(text('.forest-networth > em'), '目前沒有要注意的');
+    assert.equal(text('.forest-networth em'), '目前沒有要注意的');
   } finally { r.level = 'danger'; }
 });
 
-test('總覽「本月淨資產變動」的「怎麼算的？」點得開，說明這不是投資報酬', async () => {
+test('總覽「本月淨資產變動」的「計算方式」點得開，說明這不是投資報酬', async () => {
   await boot();
   await go('#dashboard');
   el('#netWorthChangeInfo').click();
