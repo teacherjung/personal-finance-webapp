@@ -521,7 +521,7 @@ test('對帳（反向）：對外連線能力只准出現在已登記的模組�
   const ALLOWED = new Map([
     ['lib/ib.js', { role: 'endpoint', hosts: ['ndcdyn.interactivebrokers.com'], paths: ['/api/ib/sync'], why: 'IBKR Flex（字面 fetch）' }],
     ['lib/services/market-data.js', { role: 'endpoint', hosts: ['query1.finance.yahoo.com', 'open.er-api.com', 'cdn.jsdelivr.net', 'www.multpl.com', 'fred.stlouisfed.org'], paths: ['/api/quotes', '/api/quotes/refresh-auto', '/api/cape', '/api/realyield'], why: 'Yahoo 報價／multpl CAPE／FRED 實質利率（fetchImpl 慣例）' }],
-    ['lib/services/stock-fundamentals.js', { role: 'endpoint', hosts: ['www.sec.gov', 'data.sec.gov'], paths: ['/api/stock-fundamentals/:symbol/refresh'], why: 'SEC（fetchImpl 慣例＋globalThis.fetch 預設）' }],
+    ['lib/services/stock-fundamentals.js', { role: 'endpoint', hosts: ['www.sec.gov', 'data.sec.gov'], paths: ['/api/stock-fundamentals/:symbol/refresh', '/api/etf-weights/refresh-auto'], why: 'SEC（fetchImpl 慣例＋globalThis.fetch 預設）；ETF 比重經它的 fetchSecDocument 出去' }],
     ['lib/services/insights.js', { role: 'conduit', paths: ['/api/insights'], why: '把 fetchImpl 傳進 market-data 的 getCape/getRealYield，自己不開新端點' }],
     ['lib/services/ib-sync.js', { role: 'conduit', why: '注入 fetchFlex（lib/ib.js），自己不開新端點' }],
     ['lib/services/auth.js', { role: 'endpoint', hosts: ['SUPABASE_URL（環境變數指定的 Supabase 主機）'], paths: ['/api/auth/login', '/api/auth/confirm', '/api/auth/set-password'], why: 'Supabase Auth（@supabase/ssr；HOSTED 登入／驗證）' }],
@@ -740,6 +740,7 @@ test('對帳（反向）：對外連線能力只准出現在已登記的模組�
     ['/api/auth/logout', 'Supabase 輕量 session 操作（signOut）；不限速＝2026-07-28 既有裁決'],
     ['/api/auth/me', 'Supabase 輕量 session 讀取（getUser）；不限速＝2026-07-28 既有裁決'],
     ['/api/stock-fundamentals/:symbol', '唯讀快取、不觸發 SEC 抓取（refresh 才會）'],
+    ['/api/etf-weights/decide', '擁有者核對後的決定，只改帳本；抓 SEC 的是 refresh-auto'],
     ['/api/auth', 'body limit middleware 掛點（r17 起 use 帶字串入錨定）'],
     ['/finance', '靜態站掛點'],
     ['/vendor/chart.js', '靜態資源掛點'],

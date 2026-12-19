@@ -1,5 +1,5 @@
 // @ts-check
-// 日常數字不誤導（全盤評估第 4 支）：總覽「一切正常」、設定頁匯率格、訂閱頁拿掉「記一筆」後的舊紀錄清單。
+// 日常數字不誤導（全盤評估第 4 支）：總覽的提醒區、設定頁匯率格、訂閱頁拿掉「記一筆」後的舊紀錄清單。
 // 做法同 test/wording-pages-ui.test.js：jsdom 給全域、fetch 假櫃檯、真的 import 整張 app.js。不可與別的考題合檔。
 // 守不到：真瀏覽器排版與顏色；真的網路抓匯率（這裡的報價是假櫃檯回的）。
 /* global document, location */   // boot() 把 jsdom 的 document 定到 globalThis（node --test 每檔一個行程）
@@ -77,13 +77,12 @@ const el = (/** @type {string} */ sel) => /** @type {any} */ (document.querySele
 const text = (/** @type {string} */ sel) => String(el(sel)?.textContent ?? '').replace(/\s+/g, ' ');
 const go = async (/** @type {string} */ hash) => { location.hash = hash; await app.router(); await settle(); };
 
-test('總覽：還有高優先提醒沒處理時，沒有新變化也不寫「一切正常」，那一件直接攤開', async () => {
+test('總覽：還有高優先提醒沒處理時，那一件放在最上面、寫優先處理，整區沒有「一切正常」', async () => {
   await boot();
   await go('#dashboard');
-  assert.doesNotMatch(text('#insightBlock'), /一切正常/);
-  assert.match(text('#insightBlock'), /沒有新變化，還有 1 件要處理/);
-  assert.ok(el('#insightBlock .dins-ongoing')?.open, '持續中的那幾件要攤開');
-  assert.match(text('#insightBlock .dins-ongoing'), /合成保單/);
+  assert.match(text('.rb-lead'), /優先處理.*「合成保單」繳費日已過 3 天/);
+  assert.equal(el('.rb-lead a').getAttribute('href'), '#insurance');
+  assert.doesNotMatch(text('.forest-guide-panel'), /一切正常|目前沒有要追蹤/);
 });
 
 test('總覽最上面一排是四格：淨資產、本月變動、資產、負債，各格只放自己的數字；資產負債下面一條是負債占比', async () => {
@@ -92,7 +91,6 @@ test('總覽最上面一排是四格：淨資產、本月變動、資產、負�
     snapshots: [{ month: '2026-07', date: '2026-07-31', netWorth: 2400000 }, { month: '2026-08', date: '2026-08-02', netWorth: 2500000 }] });
   try {
     await go('#dashboard');
-    assert.match(text('#insightBlock'), /沒有新變化/, '對照：洞察已經補上畫面，變動資料真的到了這一頁');
     const cells = [...el('.forest-scene-summary').children].map((/** @type {any} */ c) => c.textContent.replace(/\s+/g, ' ').trim());
     assert.equal(cells.length, 5);
     assert.equal(cells[0], '淨資產 250 萬 1 件要注意');
@@ -106,7 +104,7 @@ test('總覽最上面一排是四格：淨資產、本月變動、資產、負�
   } finally { Object.assign(SUMMARY, { netWorth: 0, assets: 0, liabilities: 0, snapshots: [] }); }
 });
 
-test('總覽「N 件要注意」：只算高、中級提醒，點了列出是哪幾件、為什麼；提醒文字不會變成網頁標籤', async () => {
+test('總覽「N 件要注意」：只算高、中級提醒，點了列出是哪幾件、為什麼，從裡面去別頁會關窗；提醒文字不會變成網頁標籤', async () => {
   await boot();
   const before = SUMMARY.reminders;
   SUMMARY.reminders = [
@@ -120,12 +118,58 @@ test('總覽「N 件要注意」：只算高、中級提醒，點了列出是哪
     el('#attentionOpen').focus();
     el('#attentionOpen').click();
     assert.equal(text('#modal-root h2'), '2 件要注意');
-    assert.deepEqual([...document.querySelectorAll('#modal-root .dact-t')].map(n => n.textContent), ['<img id="inj" src=x>保單', '甲卡 2 天後繳款'], '高的排前面，一般提示不列');
-    assert.match(text('#modal-root .info-body'), /漏繳請盡快處理.*每月 4 日為繳款日/);
+    assert.deepEqual([...document.querySelectorAll('#modal-root .rb-row b')].map(n => n.textContent), ['<img id="inj" src=x>保單', '甲卡 2 天後繳款'], '高的排前面，一般提示不列');
+    assert.match(text('#modal-root .rb-detail'), /漏繳請盡快處理.*每月 4 日為繳款日/);
     assert.equal(document.querySelector('#inj'), null);
-    el('#modal-root [data-close]').click();
+    el('#modal-root .x-close').click();
+    await settle();
     assert.equal(text('#modal-root'), '');
     assert.equal(document.activeElement?.id, 'attentionOpen', '關窗後焦點回到按鈕');
+    el('#attentionOpen').click();
+    el('#modal-root a[href="#transactions"]').click();
+    assert.equal(text('#modal-root'), '', '換頁不會自己關窗');
+    await settle();   // 那個連結真的會換頁，等它走完才輪到下一題
+  } finally { SUMMARY.reminders = before; }
+});
+
+test('總覽：有 ETF 比重等著核對時，那張卡在「投資提醒」、不算進「持續追蹤」；右上角寫幾件待確認', async () => {
+  await boot();
+  const before = SUMMARY.reminders;
+  SUMMARY.reminders = [{ key: 'alloc-x', level: 'info', module: '資產配置', title: '股票偏離目標', detail: '' }, { key: 'etf-weights-blocked:VWO', level: 'info', module: '投資', title: 't', detail: 'd',
+    etfCheck: { symbol: 'VWO', from: '', asOf: '2026-12-15', nowAsOf: '2026-10-31', gap: { country: '台灣', now: 0.351, next: 0.5 }, rows: [], url: '' } }];
+  try {
+    await go('#dashboard');
+    assert.equal(text('.rb-counts'), '1 件待確認');
+    assert.equal(el('#attentionOpen'), null, '等他核對的不算「要注意」');
+    assert.match(text('#insightBlock'), /^投資提醒沒有新提醒 VWO 台灣比重待確認 .*持續追蹤1 項查看全部 這 1 項都不急，有空再看。$/);
+    el('[data-rb-all]').click();
+    assert.equal(text('#modal-root h2'), '持續追蹤 1 項');
+    assert.deepEqual([...document.querySelectorAll('#modal-root .rb-row b')].map(n => n.textContent), ['股票偏離目標']);
+    el('#modal-root .x-close').click();
+  } finally { SUMMARY.reminders = before; }
+});
+
+test('總覽「查看明細」只列超過上限的；「查看規則」開紀律檢查的說明，等設定的時候關了窗就不再跳出來', async () => {
+  await boot();
+  const before = SUMMARY.reminders;
+  SUMMARY.reminders = /** @type {any} */ ([...before, { key: 'conc-stock-X', level: 'warn', module: '投資', title: 't', detail: 'd', limit: { scope: 'stock', name: '合成股', pct: 6, cap: 5 } }]);
+  /** @type {() => void} */ let release = () => {};
+  try {
+    await go('#dashboard');
+    el('[data-rb-limits]').click();
+    assert.equal(text('#modal-root h2'), '1 項投資凍結加碼');
+    assert.doesNotMatch(text('#modal-root'), /合成保單/);
+    el('[data-rb-rules]').click();
+    await settle();
+    assert.equal(text('#modal-root h2'), '紀律檢查');
+    el('#modal-root .x-close').click();
+    el('[data-rb-limits]').click();
+    holdGetOnce = new Promise(resolve => { release = () => resolve(undefined); });
+    el('[data-rb-rules]').click();
+    el('#modal-root .x-close').click();
+    release();
+    await settle();
+    assert.equal(text('#modal-root'), '');
   } finally { SUMMARY.reminders = before; }
 });
 
@@ -237,27 +281,28 @@ test('總覽：付款時間軸接在畫面上，它的「計算方式」點得�
   } finally { delete (/** @type {any} */ (SUMMARY).upcomingPayments); }
 });
 
-test('總覽：持續中的是 warn 級提醒時，同樣不寫一切正常、要攤開', async () => {
+test('總覽：中級提醒不上最上面那一格，列在「持續追蹤」、寫要注意', async () => {
   await boot();
   const r = SUMMARY.reminders[0];
   r.level = 'warn';
   try {
     await go('#dashboard');
-    assert.doesNotMatch(text('#insightBlock'), /一切正常/);
-    assert.match(text('#insightBlock'), /沒有新變化，還有 1 件要處理/);
-    assert.ok(el('#insightBlock .dins-ongoing')?.open);
+    assert.doesNotMatch(text('.rb-lead'), /優先處理/);
+    assert.match(text('#insightBlock .rb-row'), /^要注意「合成保單」繳費日已過 3 天保險追蹤$/);
   } finally { r.level = 'danger'; }
 });
 
-test('總覽：持續中的只有一般提示時，照舊寫一切正常、收合', async () => {
+test('總覽：只有一般提示時不佔位子，寫都不急；按「查看全部」還是看得到', async () => {
   await boot();
   const r = SUMMARY.reminders[0];
   r.level = 'info';
   try {
     await go('#dashboard');
-    assert.match(text('#insightBlock'), /今天市場平靜，一切正常/);
-    assert.doesNotMatch(text('#insightBlock'), /件要處理/);
-    assert.equal(el('#insightBlock .dins-ongoing')?.open, false);
+    assert.equal(text('#insightBlock .rb-quiet'), '這 1 項都不急，有空再看。');
+    assert.equal(el('#insightBlock .rb-row'), null);
+    el('[data-rb-all]').click();
+    assert.match(text('#modal-root .rb-row'), /「合成保單」繳費日已過 3 天/);
+    el('#modal-root .x-close').click();
   } finally { r.level = 'danger'; }
 });
 

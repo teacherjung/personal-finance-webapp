@@ -60,12 +60,12 @@ test('總覽：融資槓桿格用槓桿那一則提醒與斷頭距離；跳檔�
   assert.ok(tile()?.classList.contains('warn'), '槓桿提醒是警告等級時要變色');
   assert.match(text('#view'), /斷頭距離只剩約 37%/);
   assert.doesNotMatch(text('#view'), /超過上限，停借新錢/, '沒有超過上限，而且別則提醒的字不可以算進來');
-  el('.dins-info[data-tier="0"]').click();
+  el('#insightBlock [data-tier="0"]').click();
   await settle();
   assert.match(text('#modal-root'), /加碼區——建議股債比 80 : 20/);
   el('#modal-root [data-close]').click();
   await settle();
-  el('.dins-info[data-tier="1"]').click();
+  el('#insightBlock [data-tier="1"]').click();
   await settle();
   assert.match(text('#modal-root'), /加碼區——可依紀律把衛星部位往這裡傾斜/);
   el('#modal-root [data-close]').click();

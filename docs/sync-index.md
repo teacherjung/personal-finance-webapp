@@ -58,6 +58,7 @@
 | `public/modules/accounts-model.js` 的 `LIABILITY_TYPES`（前端單一真相：`fxExposure`、帳戶表單的型別選項、資產頁的負債紅字都讀它） | ——完整契約 → [契約：共用底層・LIABILITY_TYPES 的三份複本](contracts/shared-foundation.md#liability_types-的三份複本) |
 | `portfolio-exposure.js` `fxExposure` 寫死的台幣掛牌美債 ETF 清單（00719B/00720B） | ——完整契約 → [契約：投資與 SEC・台幣掛牌美債 ETF 清單](contracts/investment-sec.md#台幣掛牌美債-etf-清單) |
 | 新增 ETF 持股 | ——完整契約 → [契約：投資與 SEC・新增 ETF 持股](contracts/investment-sec.md#新增-etf-持股) |
+| `lib/etf-weights.js`（怎麼算、換不換，零 IO）、`lib/services/etf-weights.js`（向 SEC 抓檔、存檔）、`lib/routes/etf-weights.js` | ——完整契約 → [契約：投資與 SEC・ETF 國家比重自動更新](contracts/investment-sec.md#etf-國家比重自動更新) |
 | `lib/services/ib-sync.js` `DEFAULT_LAYER` 新增代號 | ——完整契約 → [契約：共用底層・IB 同步 DEFAULT_LAYER 新增代號](contracts/shared-foundation.md#ib-同步-default_layer-新增代號) |
 | IB 槓桿＋斷頭距離公式（lastEquity 優先、自算 fallback） | ——完整契約 → [契約：投資與 SEC・IB 槓桿與斷頭距離](contracts/investment-sec.md#ib-槓桿與斷頭距離) |
 | 投資頁前端模組（`portfolio-*.js` 家族的座位表、工作流、停止線與格式單一真相） | ——完整契約 → [契約：投資與 SEC・投資頁前端模組分工](contracts/investment-sec.md#投資頁前端模組分工) |

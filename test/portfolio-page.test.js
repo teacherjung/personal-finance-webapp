@@ -93,6 +93,20 @@ test('投資組合頁：帳上的持股走到四張卡，每一列都有國家�
   assert.deepEqual(card('持股公司')['1蘋果'].tip.slice(0, 2), ['蘋果來自', 'AAPL＝32 萬']);
 });
 
+test('投資組合頁：伺服器自動更新過的 ETF 比重走到卡片、紀律檢查與說明窗；沒更新過的用內建表', async () => {
+  const summary = API['/api/summary'];
+  await open({ '/api/summary': { ...summary, etfWeights: { updated: { SMH: { asOf: '2099-12-31', regions: { 台灣: 0.5, 日本: 0.5 }, source: 'sec' } }, checkedAt: '2099-12-31T04:00:00.000Z' } } });
+  try {
+    assert.deepEqual(card('持股曝險').台灣.tip, ['台灣來自', 'SMH＝16 萬']);
+    assert.deepEqual(card('紀律檢查')['日本（穿透）'].tip, ['日本來自', 'SJPA＝32 萬', 'SMH＝16 萬']);
+    /** @type {any} */ (document.querySelector('#regionInfo')).click();
+    const text = String(document.querySelector('#modal-root')?.textContent).replace(/\s+/g, ' ');
+    assert.match(text, /SMH（倫敦掛牌那檔）：台灣 50%、日本 50%（2099\/12\/31 的資料，自動更新）/);
+    assert.match(text, /上次查是 12\/31。/);
+  } finally { await open({ '/api/summary': summary }); }
+  assert.deepEqual(card('持股曝險').日本.tip, ['日本來自', 'SJPA＝32 萬'], '回到沒更新過的狀態，不能留著上一次的');
+});
+
 test('投資組合頁：國家上限設 0 時，佔比再小的國家也各有一行、標凍結', async () => {
   await open({ '/api/settings': { ...SETTINGS, countryCapPct: 0 } });
   const caps = card('紀律檢查');

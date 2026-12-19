@@ -12,6 +12,7 @@ import { ibRoutes } from './lib/routes/ib.js';
 import { statementRoutes } from './lib/routes/statement.js';
 import { securitiesRoutes } from './lib/routes/securities.js';
 import { stockFundamentalsRoutes } from './lib/routes/stock-fundamentals.js';
+import { etfWeightsRoutes } from './lib/routes/etf-weights.js';
 import { installJsonBodyParsers, AUTH_JSON_LIMIT, STATEMENT_JSON_POST_ROUTES } from './lib/http-body.js';
 import { installHeavyAdmission } from './lib/heavy-admission.js';
 import { rateLimit, ipKeyOf } from './lib/rate-limit.js';
@@ -65,6 +66,7 @@ export const OUTBOUND_ENDPOINTS = [
   // 洞察引擎自己會呼叫 CAPE 與實質利率兩者，**而且會寫入資料庫**（更新書籤）。
   { host: 'www.multpl.com + fred.stlouisfed.org', why: '每日洞察（內部再呼叫上面兩者）', paths: ['/api/insights'] },
   { host: 'www.sec.gov + data.sec.gov', why: 'SEC 官方基本面（三份 JSON）', paths: ['/api/stock-fundamentals/:symbol/refresh'] },
+  { host: 'www.sec.gov', why: 'ETF 國家比重（基金申報；雲端模式不會真的去抓）', paths: ['/api/etf-weights/refresh-auto'] },
   // r12：Supabase 一直是實際上游（HOSTED auth），補登記。me／logout 刻意不在 paths：
   // 輕量讀取不限速＝2026-07-28 既有裁決（見 docs/contracts/cloud-security.md「速率限制」節），只列有限速的三條登入類。
   { host: 'SUPABASE_URL（環境變數指定的 Supabase 主機）', why: 'Supabase Auth（HOSTED 登入／驗證；@supabase/ssr）', paths: ['/api/auth/login', '/api/auth/confirm', '/api/auth/set-password'] },
@@ -137,6 +139,14 @@ export const RATE_LIMITS = [
     probe: { method: 'POST', path: '/api/stock-fundamentals/__proto__/refresh' },
     max: 12, keyOf: tenantKeyOf,
     message: '官方基本面更新太頻繁了，請稍等幾分鐘再試',
+  },
+  {
+    // 開一次 App 叫一次；雲端模式的處理函式直接回「不跑」，所以拿它本身當 probe 也不會對外連線。
+    name: 'ETF 比重更新（按帳號）', stage: 'post-gate',
+    paths: ['/api/etf-weights/refresh-auto'],
+    probe: { method: 'POST', path: '/api/etf-weights/refresh-auto' },
+    max: 60, keyOf: tenantKeyOf,
+    message: 'ETF 比重更新太頻繁了，請稍等幾分鐘再試',
   },
   {
     // 估值訊號（CAPE／實質利率）與每日洞察：三條都會對外（multpl／FRED），
@@ -267,6 +277,7 @@ app.use(ibRoutes);          // /ib/sync
 app.use(statementRoutes);   // /statement/* /cards/:id/statement/* /learned*
 app.use(securitiesRoutes);  // /securities* 證券交易（S2：查詢/台新對帳單匯入/匯入紀錄）
 app.use(stockFundamentalsRoutes); // /stock-fundamentals/:symbol（SEC 快取讀取／手動更新）
+app.use(etfWeightsRoutes);       // /etf-weights/refresh-auto（開 App 時查 ETF 比重有沒有新資料，背景進行）
 
 // 不存在的 API 路徑 → 明確 JSON 404（而非 Express 預設 HTML「Cannot GET…」）；前端打錯 URL 時看得懂
 app.use('/api', (req, res) => res.status(404).json({ error: '不存在的 API 路徑' }));

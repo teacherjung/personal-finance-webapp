@@ -102,6 +102,7 @@
 - `public/modules/modal-shell.js`（共用彈窗邊界）〔籃C 補搬點名檔〕
 - `public/modules/monthly-review-card.js`（重繪／`parseLocalDate`）
 - `public/modules/portfolio.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
+- `public/modules/reminder-board.js`（總覽「小森森提醒」的分組與排版，含「查看全部」的明細）
 - `public/modules/securities.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/settings-store-rules.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/settings.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
@@ -116,7 +117,7 @@
 - `server.js`
 - `test/ai-consent.test.js`（`openInfo({actionsHtml})` 的固定動作列考題——**與收支、雲端多重命中**）〔籃C 補搬點名檔〕
 - `test/cashflow-reload.test.js`（銀行收支重讀失敗、唯讀重試與跨頁競態）
-- `test/daily-numbers-ui.test.js`（總覽一切正常、設定頁匯率格、訂閱頁舊記帳清單）
+- `test/daily-numbers-ui.test.js`（總覽的提醒區、設定頁匯率格、訂閱頁舊記帳清單）
 - `test/daily-values.test.js`
 - `test/form-number-step.test.js`（`openForm` 數字欄的 step：原值帶小數改成整數要送得出去）
 - `test/goal-tracking-ui.test.js`（頁面模組＝**與各自領域多重命中**）〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
@@ -126,6 +127,7 @@
 - `test/hosted-auth.test.js`
 - `test/local-index.test.js`
 - `test/modal-ownership.test.js`（世代行為＋接線形狀考題）〔籃C 補搬點名檔〕
+- `test/reminder-board.test.js`（提醒區怎麼分組、明細怎麼排、後端給的日期與占比）
 - `test/server.test.js`（契約點名的考題——**弱化考題也要先讀契約**）
 - `test/snapshot-safety.test.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `test/subscriptions-form-preservation.test.js`
@@ -261,6 +263,7 @@
 契約：[investment-sec.md](investment-sec.md)
 
 - `lib/derive.js`（computeLeverage／COMPOSITION 複本——**與前端、收支多重命中**）
+- `lib/etf-weights.js`（ETF 國家比重怎麼算、換不換）
 - `lib/heavy-admission.js`（HTTP 入場管制＝佇列外面那一層）
 - `lib/http-body.js`（重型端點全集＋解析上限）
 - `lib/ib.js`（IB Flex 解析——現金幣別歸零／缺幣別旗標）
@@ -268,10 +271,12 @@
 - `lib/pdf-isolate-child.js`（子行程本體）
 - `lib/routes/auth.js`（`authGate`——名額要在它之後才拿）
 - `lib/routes/core.js`（估值訊號 `settings.signals` 的讀寫端點）
+- `lib/routes/etf-weights.js`（開 App 叫一次的入口、擁有者核對後的決定）
 - `lib/routes/market.js`（`/api/quotes`／`/api/cape`／`/api/realyield`）
 - `lib/routes/securities.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔securityTrades 的 API／UI／資料形狀與直接考題〕
 - `lib/schema.js`（`sanitizeDbForWrite`——**多領域命中**）
 - `lib/secret-fields.js`（`projectSecurityTrade` 機密投影——**與收支、雲端多重命中**）〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
+- `lib/services/etf-weights.js`（向 SEC 抓基金申報）
 - `lib/services/ib-sync.js`
 - `lib/services/insights.js`（估值跳檔）
 - `lib/services/market-data.js`（CAPE／實質殖利率取數）
@@ -285,6 +290,7 @@
 - `public/app.js`（`router()` query 路由與開機序列——**與前端、收支多重命中**）〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
 - `public/modules/accounts-model.js`（`portfolio-exposure.js` 的 `fxExposure` 讀它的 `LIABILITY_TYPES` 把負債帳戶翻成負的現金曝險——收支那一列早就明寫「與投資多重命中」，硬規則②要求投資這一列也要點名它，否則只讀投資契約的人不會被導過去）〔#409 補宣告〕
 - `public/modules/categories.js`（僅作為「後端 import public/modules」前例被點名）
+- `public/modules/etf-weight-check.js`（ETF 比重待確認的卡與核對視窗）
 - `public/modules/fx-rates.js`
 - `public/modules/ib-income-period.js`
 - `public/modules/portfolio-activity.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
@@ -329,6 +335,8 @@
 - `test/codex-r11.test.js`
 - `test/derive-reminders.test.js`
 - `test/derive.test.js`
+- `test/etf-check-ui.test.js`
+- `test/etf-weights.test.js`
 - `test/fx-sentinel.test.js`（哨兵匯率：三個檔每一處換算都吃設定裡的匯率）
 - `test/heavy-admission.test.js`
 - `test/helpers/market-routes-case.js`

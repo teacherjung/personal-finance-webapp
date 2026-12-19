@@ -62,7 +62,7 @@ test('UI5 暖米橘色票：綠色只供主要按鈕，導覽、排序、按鈕�
   assert.match(ruleBody(styles, '.sort-tri.active'), /color:\s*var\(--accent\)/);
   assert.match(ruleBody(styles, '.hint'), /background:\s*var\(--accent-soft\)/);
   assert.match(ruleBody(styles, 'button:focus-visible, a:focus-visible, #nav a:focus-visible'), /outline:\s*3px solid var\(--accent\)/);
-  assert.match(ruleBody(styles, '.dchip.good'), /background:\s*var\(--pos-soft\)/);
+  assert.match(ruleBody(styles, '.rb-done'), /color:\s*var\(--pos\)/);
   assert.match(tabs, /--workspace-tabs-accent:\s*var\(--accent\)/);
   assert.match(tabs, /--workspace-tabs-active-text:\s*var\(--accent-ink\)/);
   assert.equal((styles.match(/var\(--action\)/g) || []).length, 1, 'green action color only belongs to .btn');
