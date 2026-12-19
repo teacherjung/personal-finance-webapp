@@ -1,9 +1,10 @@
 // @ts-check
 // 投資組合：核心–衛星架構儀表板
-// 頁面順序：紀律檢查 → 幣別曝險 → IB現金流 → 交易摘要 → 持股曝險(區域) → 投資分層 → 持股佔比(圓環) → 持股表 → 願望清單 → CAPE → 投入vs市值 → 個股研究卡
+// 頁面順序：投資哲學 → 紀律檢查 → 幣別曝險 → IB現金流 → 交易摘要 → 持股曝險(區域) → 投資分層 → 持股佔比(圓環) → 持股表 → 願望清單 → CAPE → 投入vs市值 → 個股研究卡
 import { api, view, byId, esc, moneyCur, todayStr, parseLocalDate, openForm, openInfo, openPrintWindow, confirmDelete, toast, currentRouteSeq } from '../app.js';
 import { buildPortfolioModel } from './portfolio-model.js';
 import { useUpdatedWeights } from './portfolio-exposure.js';
+import { paintPhilosophy, readPhilosophy } from './philosophy-actions.js';
 import { buildPortfolioPageState } from './portfolio-state.js';
 import { buildPortfolioReport } from './portfolio-report.js';
 import { incomeActivityHtml, tradesActivityHtml, dividendActivityHtml } from './portfolio-activity.js';
@@ -62,7 +63,7 @@ export async function renderPortfolio() {
   const isCurrentRender = () => isCurrentRoute() && generation === portfolioRenderGeneration;
   const rerenderIfCurrentRoute = () => { if (isCurrentRoute()) renderPortfolio(); };
   const [holdings, watchlist, research, settings, psnaps, accounts, ibTrades, summary] = await Promise.all([
-    api('/holdings'), api('/watchlist'), api('/research'), api('/settings'), api('/portfolioSnapshots'), api('/accounts'), api('/ibTrades'), api('/summary')
+    api('/holdings'), api('/watchlist'), api('/research'), api('/settings'), api('/portfolioSnapshots'), api('/accounts'), api('/ibTrades'), api('/summary'), readPhilosophy()
   ]);
   if (!isCurrentRender()) return;   // 切頁或同頁已有更新一代 render：舊請求都不可再動 DOM／圖表。
   if (lineChart) { lineChart.destroy(); lineChart = null; }
@@ -135,6 +136,7 @@ export async function renderPortfolio() {
     ${portfolioHeaderHtml(viewCur)}
     ${portfolioSummaryHtml({ total, totalCost, totalPnl, eqV, bondV, cashV, goldAll, allBase, leverage, netEquity, loanTwd, levCap: CAPS.lev, missingFx, defaultFx }, { escapeHtml: esc, formatMoney: MONEY })}
 
+    <div id="philosophyBlock"></div>
     ${disciplineSection(rows, regionSources, eqV, netWorth, leverage, CAPS, ibValTwd, loanTwd, visualFormatters())}
     ${fxSection(rows, accounts, fx, visualFormatters())}
     ${incomeActivityHtml(settings, activityOptions())}
@@ -153,6 +155,7 @@ export async function renderPortfolio() {
     ${researchSectionHtml(rows, research, { escapeHtml: esc, formatPercent })}
   `;
 
+  paintPhilosophy();
   bindDividendActions({ income: settings.ib?.income, getElement: byId, isCurrentRender });
 
   // ---- handlers ----

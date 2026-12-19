@@ -204,3 +204,17 @@ unref 之後撐不住事件迴圈，迴圈一跑乾就是
 **改這裡**：`securityTrades`（READONLY，前端只 GET）
 
 **記得同步這裡**：**IB 同步雙寫**（ib-sync：upsert by sourceRef、**永不刪**；與 ibTrades 鏡像同次 saveDb＝原子；一致性＝「同步窗內 ⊆」非相等）＋**台新對帳單匯入**（securities-import：預覽 fail-closed→確認；台新批次可整批刪、IB 批次不可）。sourceRef＝identifier-first 去重鍵（IB：**帳戶指紋＋**transactionID→tradeID→ibExecID→指紋（Codex S2r1#4：IB 未承諾 ID 跨帳戶唯一）；台新：多維指紋**不含對帳單年月**）；IB 缺幣別/核心金額**不猜不入庫**（分原因跳過＋前端指路 Flex 欄位）；`projectSecurityTrade` 剝 sourceAccountId/sourceRef（export 除外）；**指紋類跨批身分＝內容比對＋計數對帳 `reconcileFingerprintRows`（批內序不可當跨批身分——視窗位移覆寫/補印漏記，S2 自審雙 HIGH）**，指紋列入庫不可變、官方列更新＝整列取代；帳戶只存**指紋+遮罩 label**、絕不落原文；金額原幣、netSettlement 絕對值+cashDirection。幣別牆比照持倉/現金（不支援幣別跳過+回報），**手續費幣別 commissionCurrency 也過牆**（Codex S3r2#1，高：漏驗會走到櫃檯枚舉 throw、炸掉整次原子同步——持股/現金全失敗）；核心金額 **price/grossAmount/netSettlement 必填**＋跨欄不變式 **buy→out／sell→in**（`ROW_RULES`：櫃檯 throw/strip＋匯入逐筆 400，Codex S3r2#4——單欄各自合法、合起來會把買進顯示成收錢）。`settings.taishinSecPdfPassword`＝證券 PDF 密碼（使用者 2026-07-23 拍板存本機；機密投影剝除+Set 布林、備份保留）
+
+## 投資哲學
+
+**改這裡**：`lib/philosophy.js`（一則的形狀）、`lib/routes/philosophy.js`（寫入口）、`public/modules/investment-philosophy.js`（怎麼畫）、`public/modules/philosophy-actions.js`（按鈕與存檔）
+
+**記得同步這裡**：
+- 一個主題一則，`versions` 裡新的在前：日期、看法必填，理由、做法、長期目標、這次為什麼改可以不填。多一格時，`lib/philosophy.js` 的 `TEXTS`、前端的 `PARTS` 與表單三處都要加；漏了 `TEXTS`，存檔時那一格會不見。
+- **舊的想法要留著**：前端只送這一版，以前的由後端從帳本接上。`seen` 是開視窗時看到的那一則的指紋（`philosophyMark`，前後端同一支），跟帳本對不上就回 409、不存；不這樣，一個忘了重新整理的視窗會蓋掉別的版本。只送指紋、不送整則：長文存幾版就會超過請求大小上限。
+- **長度只擋新寫的**（主題 200 字、其他每格 20,000 字）；還原備份與寫進帳本不擋。
+- `id` 必填、要是文字；備份裡不是的話整份退回並點名，不這樣整個投資組合頁會打不開。
+- 存好只重讀 `/api/philosophy`、重畫 `#philosophyBlock`，不重載整頁。讀清單都走 `readPhilosophy`、畫的是它讀到最新的那一份：整頁還在載入時存了一則，先發的那一份晚回來不會蓋掉。
+- 擁有者寫的內容是個人看法，不進示範資料、考題、PR 與留言。
+
+考題：`test/philosophy.test.js`。守不到：真瀏覽器的排版、雲端模式。

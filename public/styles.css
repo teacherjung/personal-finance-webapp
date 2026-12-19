@@ -1456,3 +1456,55 @@ tr.sec-detail > td { background: var(--card-2); font-size: 12.5px; }
 @media screen and (min-width: 901px) {
   .portfolio-dividend-equivalence { display: block; }
 }
+
+/* 投資組合的「投資哲學」（public/modules/investment-philosophy.js） */
+.ph { margin-bottom: 16px; padding-bottom: 10px; }
+.ph .rb-h { margin-bottom: 14px; }
+.ph .rb-h h3 { margin: 0; }
+.ph-add { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; font-size: 13px; font-weight: 700; }
+.ph-topic { border-top: 1px solid var(--line); }
+.ph-topic > summary { display: grid; grid-template-columns: 17px minmax(0, 1fr) auto; align-items: center; gap: 3px 10px; padding: 14px 0; cursor: pointer; list-style: none; }
+.ph-topic > summary::-webkit-details-marker { display: none; }
+.ph-topic > summary .ic { margin: 0; color: var(--text-dim); transition: transform .15s; }
+.ph-topic[open] > summary .ic { transform: rotate(90deg); }
+.ph-topic > summary:hover b { color: var(--accent-ink); }
+.ph-topic > summary b { font-size: 15.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.ph-topic time, .ph-when time { color: var(--text-dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+.ph-say { grid-column: 2 / -1; display: flex; align-items: center; gap: 20px; min-width: 0; }
+.ph-say img { display: none; width: 62px; height: 62px; flex-shrink: 0; object-fit: cover; border: 2px solid var(--frame); border-radius: 50%; box-shadow: 2px 2px 0 rgba(126,101,43,.24); }
+.ph-topic .ph-view { overflow: hidden; color: var(--text-dim); font-size: 13.5px; line-height: 1.6; text-overflow: ellipsis; white-space: nowrap; }
+.ph-topic[open] .ph-say { margin-top: 11px; }
+.ph-topic[open] .ph-say img { display: block; }
+.ph-topic[open] .ph-view, .ph-history .ph-view { background: #FFF6E2; color: var(--text); font-family: var(--serif); font-size: 17px; font-weight: 700; line-height: 1.65; white-space: normal; overflow-wrap: anywhere; text-wrap: pretty; }
+.ph-topic[open] .ph-view { position: relative; padding: 12px 20px; overflow: visible; border: 2px solid var(--frame); border-radius: 12px; }
+.ph-topic[open] .ph-view::before { content: ''; position: absolute; top: 50%; left: -8.5px; width: 13px; height: 13px; border: 2px solid var(--frame); border-width: 0 0 2px 2px; background: #FFF6E2; transform: translateY(-50%) rotate(45deg); }
+.ph-history .ph-view { padding: 12px 18px; border-left: 4px solid var(--accent); border-radius: 0 8px 8px 0; }
+.ph-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px 26px; margin: 6px 0 0 27px; }
+.ph-parts dt { color: var(--accent-ink); font-size: 13px; font-weight: 700; }
+.ph-parts dd { margin-top: 2px; font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; text-wrap: pretty; white-space: pre-line; }
+.ph-parts s { color: var(--text-dim); }
+.ph-changed { margin-left: 4px; padding: 1px 6px; border: 1px solid currentColor; border-radius: 5px; background: var(--card); color: var(--accent-ink); font-family: var(--sans); font-size: 11px; font-style: normal; font-weight: 700; vertical-align: 1px; }
+.ph-actions { display: flex; align-items: center; gap: 18px; margin: 16px 0 18px 27px; }
+.ph-actions .btn-ghost { display: inline-flex; align-items: center; font-size: 13px; font-weight: 700; }
+.ph-actions .rb-side { margin: 0; background: none; }
+.ph-actions .rb-side:hover { color: var(--accent-ink); }
+.ph-actions .btn-icon { margin-left: auto; }
+.ph-actions .btn-icon .ic { margin: 0; }
+.ph-history { margin: 0; padding: 0; list-style: none; }
+.ph-history li { position: relative; margin: 0 0 0 7px; padding: 0 0 28px 28px; border-left: 2px solid var(--line-2); }
+.ph-history li:last-child { padding-bottom: 4px; border-color: transparent; }
+.ph-history li::before { content: ''; position: absolute; top: 5px; left: -8px; width: 10px; height: 10px; border: 2px solid var(--line-2); border-radius: 50%; background: var(--card); }
+.ph-history li.now::before { border-color: var(--accent); background: var(--accent); }
+.ph-history .ph-view { margin: 9px 0 12px; font-size: 15.5px; }
+.ph-history li:not(.now) .ph-view { border-color: var(--line-2); background: var(--card-2); }
+.ph-history .ph-parts { margin-left: 0; }
+.ph-when { display: flex; align-items: center; gap: 12px; }
+.ph-when time { color: var(--text); font-size: 15px; font-weight: 700; }
+.ph-note { margin-top: 5px; color: var(--text-dim); font-size: 13.5px; }
+.ph-form { display: grid; gap: 15px; }
+.ph-top { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 14px; }
+.ph-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ph-field b { display: block; margin-bottom: 5px; font-size: 13.5px; }
+.ph-field input, .ph-field textarea { width: 100%; font-size: 14.5px; line-height: 1.65; }
+.ph-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.ph-foot .btn { margin-left: auto; padding: 8px 26px; }

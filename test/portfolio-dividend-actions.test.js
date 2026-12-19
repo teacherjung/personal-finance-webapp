@@ -110,7 +110,7 @@ test('投資頁真接線｜渲染與換代都綁上換算，本次輸入不觸�
   const saved=new Map(names.map(name=>[name,Object.getOwnPropertyDescriptor(globalThis,name)]));
   const calls=[],formatCalls=[],storageWrites=[];
   let route=1;
-  const data={'/holdings':[],'/watchlist':[],'/research':[],'/settings':{ib:{income:incomeSample()}},'/portfolioSnapshots':[],'/accounts':[],'/ibTrades':[],'/summary':{},'/cape':null,'/realyield':null};
+  const data={'/holdings':[],'/watchlist':[],'/research':[],'/settings':{ib:{income:incomeSample()}},'/portfolioSnapshots':[],'/accounts':[],'/ibTrades':[],'/summary':{},'/philosophy':[],'/cape':null,'/realyield':null};
   const unexpected=()=>{throw Error('不應呼叫互動副作用');};
   Object.assign(globalThis,{
     window:dom.window,document:dom.window.document,

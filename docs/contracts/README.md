@@ -269,10 +269,12 @@
 - `lib/ib.js`（IB Flex 解析——現金幣別歸零／缺幣別旗標）
 - `lib/parse-limits.js`（SEC 單一回應上限）
 - `lib/pdf-isolate-child.js`（子行程本體）
+- `lib/philosophy.js`（投資哲學一則的形狀）
 - `lib/routes/auth.js`（`authGate`——名額要在它之後才拿）
 - `lib/routes/core.js`（估值訊號 `settings.signals` 的讀寫端點）
 - `lib/routes/etf-weights.js`（開 App 叫一次的入口、擁有者核對後的決定）
 - `lib/routes/market.js`（`/api/quotes`／`/api/cape`／`/api/realyield`）
+- `lib/routes/philosophy.js`（投資哲學的寫入口）
 - `lib/routes/securities.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔securityTrades 的 API／UI／資料形狀與直接考題〕
 - `lib/schema.js`（`sanitizeDbForWrite`——**多領域命中**）
 - `lib/secret-fields.js`（`projectSecurityTrade` 機密投影——**與收支、雲端多重命中**）〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
@@ -293,6 +295,8 @@
 - `public/modules/etf-weight-check.js`（ETF 比重待確認的卡與核對視窗）
 - `public/modules/fx-rates.js`
 - `public/modules/ib-income-period.js`
+- `public/modules/investment-philosophy.js`（投資哲學怎麼畫）
+- `public/modules/philosophy-actions.js`（投資哲學的按鈕與存檔）
 - `public/modules/portfolio-activity.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
 - `public/modules/portfolio-calculations.js`
 - `public/modules/portfolio-chart.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
@@ -347,6 +351,7 @@
 - `test/insights.test.js`
 - `test/market-routes.test.js`
 - `test/parse-limits.test.js`
+- `test/philosophy.test.js`
 - `test/portfolio-activity.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔模組分工節點名的 17 支同名考題〕
 - `test/portfolio-calculations.test.js`
 - `test/portfolio-chart.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔模組分工節點名的 17 支同名考題〕

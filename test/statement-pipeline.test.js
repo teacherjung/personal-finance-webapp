@@ -561,7 +561,7 @@ test('繳款截止日｜對照：整批改卡沒有撞到重複時，搬過去�
   assert.equal(cardItem()?.amount, null);
 });
 
-test('架構題｜會把交易明細拿掉的地方寫死：對 .transactions 重新指定的 3 處、deleteItem／replaceCollection 的 2 個呼叫點', () => {
+test('架構題｜會把交易明細拿掉的地方寫死：對 .transactions 重新指定的 3 處、deleteItem／replaceCollection 的 3 個呼叫點', () => {
   // 為什麼：同卡同截止日的不同應繳金額掛在明細上（stmtDueAlt），明細被系統丟掉時要照 markDueConflict 的規則記下來
   // （Fable 裁示 https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7795739881 第二節第 7 點）。
   // 這題紅了＝多了一條會拿掉明細的路，怎麼分類寫在下面的失敗訊息裡。
@@ -593,7 +593,8 @@ test('架構題｜會把交易明細拿掉的地方寫死：對 .transactions �
     + '被丟的列用 lib/derive.js 的 billDueOf 讀、用 statement-import.js 的 markDueConflict 記到那些列原本要去的卡。判不出就算系統丟列。';
   assert.deepEqual(fn(assigns).sort(), ['lib/services/bank-import.js', 'lib/services/statement-import.js', 'lib/services/statement-import.js'],
     `對 .transactions 重新指定的地方變了（原本是 reassignBatch、deleteBatch、deleteBankBatch）：${assigns.join('、')}。${what}`);
-  assert.deepEqual(fn(calls), ['lib/routes/crud.js', 'lib/routes/crud.js'], `deleteItem／replaceCollection 的呼叫點變了（原本是 lib/routes/crud.js 的刪除與整包取代）：${calls.join('、')}。${what}`);
+  // lib/routes/philosophy.js 那一個把集合名寫死成 philosophy，碰不到交易明細。
+  assert.deepEqual(fn(calls), ['lib/routes/crud.js', 'lib/routes/crud.js', 'lib/routes/philosophy.js'], `deleteItem／replaceCollection 的呼叫點變了（原本是 lib/routes/crud.js 的刪除與整包取代、lib/routes/philosophy.js 的刪除）：${calls.join('、')}。${what}`);
 });
 
 test('繳款截止日｜stmtDueAlt 備份還原時只留數字：轉不成數字的值剝掉', () => {
