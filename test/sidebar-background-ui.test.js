@@ -21,6 +21,24 @@ test('側邊導覽只使用奶油紙白專用底色，舊色票不外溢', () =>
     '唯讀分類欄仍應使用原本的共用底色');
 });
 
+test('側欄的字跟總覽用同一把尺：版面寬度改了，換算的數字要一起改', () => {
+  const overview = readFileSync(new URL('../public/overview.css', import.meta.url), 'utf8');
+  // 抓不到就當場紅：兩邊都抓不到時 NaN 等於 NaN，會變成什麼都沒比就過關
+  const num = (text, re) => { const found = text.match(re)?.[1]; assert.ok(found, `樣式檔裡找不到 ${re}`); return Number(found); };
+  const base = num(overview, /\.ov-board \{ --u: clamp\([^,]+, calc\(100cqw \/ (\d+)\)/);
+  const label = num(overview, /\.ov-lab \{[^}]*font-size: max\([^,]+, calc\(([\d.]+) \* var\(--u\)\)\)/);
+  const side = num(css, /\.sidebar \{[^}]*?\n\s*width: (\d+)px/);
+  const pad = num(css, /\nmain \{[^}]*padding: \d+px (\d+)px/);
+  const max = num(css, /\nmain \{[^}]*max-width: (\d+)px/);
+  const [, gutter, divisor, cap] = css.match(/\.sidebar \{\s*--u: clamp\(1px, calc\(\(100vw - (\d+)px\) \/ (\d+)\), ([\d.]+)px\)/) || [];
+  assert.equal(Number(divisor), base, '除數要跟總覽的 --u 一樣');
+  assert.equal(Number(gutter), side + 2 * pad, '扣掉的寬度＝側欄＋主畫面左右留白');
+  assert.equal(Number(cap), (max - 2 * pad) / base, '上限＝主畫面最寬時的內容寬 ÷ 除數');
+  assert.equal(num(css, /#nav a \{[^}]*font-size: max\([^,]+, calc\(([\d.]+) \* var\(--u\)\)\)/), label, '選單的字跟卡片標籤同一個倍數');
+  assert.equal(num(css, /#nav a \.ic \{ width: calc\(([\d.]+) \* var\(--u\)\)/), num(overview, /\.ov-h \.ic \{[^}]*width: calc\(([\d.]+) \* var\(--u\)\)/), '選單圖示跟卡片圖示同一個倍數');
+  assert.equal(num(css, /\.brand-title \{[^}]*font-size: max\([^,]+, calc\(([\d.]+) \* var\(--u\)\)\)/), num(overview, /\.ov-alloc \.ov-h, \.ov-payments \.ov-h \{ font-size: calc\(([\d.]+) \* var\(--u\)\)/), '「理財中心」跟卡片標題同一個倍數');
+});
+
 test('側邊導覽選取標籤維持原有卡片樣式', () => {
   assert.ok(ruleBodies('#nav a').some(body => /text-decoration:\s*none/.test(body)),
     '真正的導覽連結仍要維持原本無底線的側欄樣式');
