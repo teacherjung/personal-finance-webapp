@@ -81,6 +81,11 @@ test('上次之後解除的寫在持續追蹤最下面', () => {
   const ins = { ...seen, reminders: { ...seen.reminders, cleared: [{ key: 'x', title: '舊的<b>那件' }] } };
   assert.match(detailOf([card], ins), /已解除：舊的&lt;b>那件/);
   assert.doesNotMatch(detailOf([card]), /已解除/);
+  // 卡上也要看得到：全部解除那天沒有「持續追蹤」可以按
+  assert.match(cardSays([], ins), /目前沒有要追蹤的 已解除 1 項$/);
+  assert.match(reminderCardHtml([], ins, TODAY, deps), /data-rb-open="cleared"/);
+  assert.match(cardSays([card], ins), /持續追蹤 1 項 已解除 1 項/);
+  assert.doesNotMatch(cardSays([card]), /已解除/);
 });
 
 test('明細分三張卡，最急的那一類排最前面；占比與上限用看得到的數字相減', () => {

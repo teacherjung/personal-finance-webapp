@@ -478,6 +478,8 @@ input:focus, select:focus, textarea:focus {
 .rb-pill.info { color: var(--text-dim); }
 .rb-go { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 124px; border-radius: 8px; font-size: 13px; font-weight: 700; line-height: 1.5; text-decoration: none; white-space: nowrap; }
 /* 「投資提醒」視窗（reminder-board.js investReminderHtml） */
+.etfck .rb-go { background: #FFF1DA; }
+.etfck .rb-go:hover { background: var(--accent-soft); }
 .rb-invest > .rb-side { display: flex; justify-content: flex-end; margin: 0 0 12px; }
 .rb-go .ic, .rb-h .ic, .rb-side .ic, .rb-done .ic, .rb-note > .ic, .rb-foot > .ic, .etfck-sources .ic, .etfck-foot .ic { margin: 0; flex-shrink: 0; }
 .rb-h { display: flex; align-items: center; gap: 10px; min-height: 30px; margin-bottom: 11px; }

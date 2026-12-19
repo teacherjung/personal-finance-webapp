@@ -85,13 +85,19 @@ test('總覽那一塊：開機還沒落定＝檢查中、洞察還沒抓；落�
   const details = () => /** @type {HTMLDetailsElement} */ (block()?.querySelector('details'));
   assert.equal(details().open, false, '平常收成一行');
   details().open = true;
-  /** @type {HTMLElement} */ (document.querySelector('[data-rb-open="track"]')).focus();
-  insights.resolve({ seenAt: SEEN_AT, calm: true, reminders: { new: [{ key: 'k' }], ongoing: [], cleared: [] }, tierChanges: [] });
+  const line = () => block()?.querySelector('summary'), before = line();
+  before?.focus();
+  insights.resolve({ seenAt: SEEN_AT, calm: true, reminders: { new: [{ key: 'k' }], ongoing: [], cleared: [{ key: 'old', title: '合成的舊提醒' }] }, tierChanges: [] });
   await flush();
   assert.equal(details().open, true, '看到一半換內容，不可以自己收起來');
   assert.equal(document.querySelector('#insightBlock .rb-new')?.textContent, '新 1');
-  assert.equal(/** @type {HTMLElement} */ (document.activeElement).dataset.rbOpen, 'track', '補上「新」的時候換掉了按鈕，焦點要還在同一顆');
+  assert.notEqual(line(), before, '對照：那一行真的換掉了');
+  assert.equal(document.activeElement, line(), '換掉之後焦點要還在那一行（提醒卡的按鈕在 test/etf-check-ui.test.js）');
   assert.match(String(block()?.textContent), /更新洞察9\/30 13:41 已更新/, '洞察回來後那一行要就地改成已更新');
+  // 解除的那一件從卡上點得開
+  /** @type {HTMLElement} */ (document.querySelector('[data-rb-open="cleared"]')).click();
+  assert.match(String(document.querySelector('#modal-root .rb-done')?.textContent), /已解除：合成的舊提醒/);
+  /** @type {HTMLElement} */ (document.querySelector('#modal-root .x-close')).click();
 
   await app.router();   // 重畫總覽：那一塊直接畫出目前的狀態，不回到檢查中；洞察不再抓
   await flush();

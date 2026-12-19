@@ -54,7 +54,7 @@ export function gauge(value, cap) {
 
 /** 收入、支出兩根柱子。 @param {number} income @param {number} expense @param {Deps['wan']} wan */
 export function bars(income, expense, wan) {
-  const top = Math.max(income, expense) || 1;
+  const top = Math.max(0, income, expense) || 1;   // 退款比花的多時會是負的
   const bar = (/** @type {string} */ name, /** @type {number} */ value, /** @type {string} */ color) => `<div><b>${wan(value)}</b><i style="--h:${Math.max(.04, value / top).toFixed(3)};background:${color}"></i><span>${name}</span></div>`;
   return `<div class="ov-bars">${bar('收入', income, POS)}${bar('支出', expense, NEG)}</div>`;
 }

@@ -78,17 +78,18 @@ function changesOf(ins) {
 const newTag = (/** @type {number} */ n) => n ? ` <i class="rb-new">新 ${n}</i>` : '';
 
 /**
- * 總覽那張卡：小森森、最要緊的一句、「投資提醒」與「持續追蹤」各幾項（按了開視窗）。
+ * 總覽那張卡：小森森、最要緊的一句、「投資提醒」與「持續追蹤」各幾項（按了開視窗）；上次看過之後解除了幾項也寫在這裡：
+ * 只放在「持續追蹤」視窗裡的話，全部解除那天沒有東西可以按，就看不到了。
  * @param {Reminder[]} reminders 以 /summary 的為準 @param {any} ins /insights 的回應，還沒到就是 null @param {string} today YYYY-MM-DD @param {Deps} deps
  */
 export function reminderCardHtml(reminders, ins, today, deps) {
-  const { esc } = deps, { top, guide, title, line } = leadOf(reminders), { fresh, tiers } = changesOf(ins);
+  const { esc } = deps, { top, guide, title, line } = leadOf(reminders), { fresh, tiers, cleared } = changesOf(ins);
   const checks = reminders.filter(r => r.etfCheck), tracked = reminders.filter(r => !r.etfCheck), isNew = (/** @type {Reminder[]} */ list) => list.filter(r => fresh.has(r.key)).length;
   const count = (/** @type {string} */ key, /** @type {string} */ name, /** @type {number} */ n, /** @type {number} */ added) => n ? `<span><button type="button" class="ov-term" data-rb-open="${key}">${name} ${n} 項</button>${newTag(added)}</span>` : '';
   const counts = count('invest', '投資提醒', checks.length + tiers.length, isNew(checks) + tiers.length) + count('track', '持續追蹤', tracked.length, isNew(tracked));
   return `<img src="assets/guide-return-${guide.mood}.webp" alt="小森森">
       <div><p class="ov-guide-top"><b>小森森提醒${top?.level === 'danger' ? pillHtml('danger', '優先處理', esc) : ''}</b><time>${esc(today.replaceAll('-', '/'))}</time></p><h2>${esc(title)}</h2>${line ? `<p class="ov-guide-line">${esc(line)}</p>` : ''}
-        <p class="ov-guide-foot">${counts || '<span>目前沒有要追蹤的</span>'}${top ? goHtml(pageOf(top), deps) : ''}</p></div>`;
+        <p class="ov-guide-foot">${counts || '<span>目前沒有要追蹤的</span>'}${count('cleared', '已解除', cleared.length, 0)}${top ? goHtml(pageOf(top), deps) : ''}</p></div>`;
 }
 
 /** 「投資提醒」視窗：要核對的 ETF 比重、估值換檔。 @param {Reminder[]} reminders @param {any} ins @param {Deps} deps */

@@ -99,6 +99,19 @@ test('拉桿、開關、點圖例：只在視窗裡試算，什麼都不存；�
   assert.equal(document.activeElement, el('#modal-root [data-set="pick:現金"]'));
   el('#modal-root [data-set="pick:現金"]').click();
   assert.equal(el('#modal-root .oi-detail'), null, '再點一次收起來');
+  el('#modal-root .x-close').click();
+
+  const usd = { name: '美元', type: 'cash', class: '現金', currency: 'USD', balance: 10_000 };
+  DB.accounts.push(usd);
+  await start();
+  el('[data-ov="months"]').click();
+  const foreign = () => [text('#modal-root .oi-value'), el('#modal-root [data-toggle="foreign"]').getAttribute('aria-checked')];
+  assert.deepEqual(foreign(), ['72個月', 'true']);
+  el('#modal-root [data-toggle="foreign"]').click();
+  assert.deepEqual(foreign(), ['48個月', 'false']);
+  el('#modal-root [data-toggle="foreign"]').click();
+  assert.deepEqual(foreign(), ['72個月', 'true']);
+  DB.accounts.splice(DB.accounts.indexOf(usd), 1);
   assert.equal(puts.length, 0);
 });
 

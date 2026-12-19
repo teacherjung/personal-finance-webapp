@@ -38,7 +38,8 @@ export function overviewInfo(key, s, { esc, wan }) {
     return `<ul class="oi-detail">${rows.slice(0, SHOWN).map(([name, value]) => `<li><span>${esc(name || '（未命名）')}</span><b>${wan(value)}</b></li>`).join('')}${rest.length ? `<li><span>其他 ${rest.length} 項</span><b>${wan(sum(rest.map(([, value]) => value)))}</b></li>` : ''}</ul>`;
   };
   const inside = (/** @type {string} */ pick) => detail(classes.find(each => each.name === pick)?.inside ?? []);
-  const man = (/** @type {number} */ n) => String(Number(n.toFixed(1)));   // 已經以萬為單位
+  /** 每月多少錢。不到 500 元的進位成萬會變 0，改寫元。 @param {number} n */
+  const monthly = (n) => n > 0 && n < 500 ? `${Math.round(n)} 元` : `${Number((n / M).toFixed(1))} 萬`;
   const mark = (/** @type {number} */ months) => months === Infinity ? '用不完' : `${Math.floor(months)} 個月`;
   /** @type {Record<string, () => Info>} */
   const INFO = {
@@ -81,12 +82,13 @@ export function overviewInfo(key, s, { esc, wan }) {
       const usual = living.spend / M, top = Math.max(30, Math.ceil(usual * 2)), { goal } = living;
       return { title: '可支應生活', icon: 'clock', art: 'months', start: { income: 0, foreign: true },
         controls: `${slider('spend', '每月支出', 1, top, .5, Math.max(1, Math.round(usual * 2) / 2))}${slider('income', '如果每月還有收入', 0, top, .5, 0)}${cash.total > cash.twd ? toggle('foreign', '外幣也算', true) : ''}`,
-        show: ({ spend = usual, income, foreign }) => {
-          const have = foreign ? cash.total : cash.twd, gap = spend - income, months = gap > 0 ? have / M / gap : Infinity, cells = Math.min(36, Math.floor(months)), short = months < goal;
-          const outs = out('spend', `${man(spend)} 萬`) + out('income', income ? `${income} 萬` : '沒有收入');
+        show: (v) => {
+          // 都用元來除，跟卡片（overview-cards.js livingMonths）同一個算式：先除成萬再除，剛好整除的會少一個月
+          const { income, foreign } = v, spend = v.spend === undefined ? living.spend : v.spend * M, have = foreign ? cash.total : cash.twd, gap = spend - income * M, months = gap > 0 ? have / gap : Infinity, cells = Math.min(36, Math.floor(months)), short = months < goal;
+          const outs = out('spend', monthly(spend)) + out('income', income ? `${income} 萬` : '沒有收入');
           if (!(spend > 0)) return { value: '—', lead: '還沒有銀行支出紀錄，算不出來。', live: hint('先拉下面的「每月支出」試算看看。') + outs };
-          return { value: mark(months), lead: income ? `每月收入 ${income} 萬、支出 ${man(spend)} 萬。` : `假設從今天起沒有收入，每月仍支出 ${man(spend)} 萬元。`,
-            live: equation([[foreign ? '所有現金' : '台幣現金', wan(have)], '÷', [income ? '每月不夠的' : '平均每月支出', gap > 0 ? `${man(gap)} 萬` : '沒有不夠'], '＝', ['可支應時間', mark(months)]], short ? 'bad' : 'good')
+          return { value: mark(months), lead: income ? `每月收入 ${income} 萬、支出 ${monthly(spend)}。` : `假設從今天起沒有收入，每月仍支出 ${monthly(spend).replace('萬', '萬元')}。`,
+            live: equation([[foreign ? '所有現金' : '台幣現金', wan(have)], '÷', [income ? '每月不夠的' : '平均每月支出', gap > 0 ? monthly(gap) : '沒有不夠'], '＝', ['可支應時間', mark(months)]], short ? 'bad' : 'good')
               + `<div class="oi-months" aria-hidden="true">${Array.from({ length: Math.max(goal, cells) }, (_, i) => `<i class="${i >= cells ? 'lack' : i < goal ? 'goal' : ''}"></i>`).join('')}</div>
             <p class="oi-cap"><span><i class="goal"></i>目標 <b>${goal} 個月</b></span><span><i class="${short ? 'lack' : ''}"></i>${months === Infinity ? '收入比支出多，現金不會變少' : short ? `還差 <b>${Math.ceil(goal - months)} 個月</b>` : `比目標多 <b>${Math.floor(months) - goal} 個月</b>`}</span></p>${outs}` };
         },

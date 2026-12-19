@@ -88,7 +88,7 @@ function tierExplainHtml(market, from, to) {
     <p class="muted small">檔位是「指標換檔」不是憑感覺——門檻與五市場詳情見投資組合頁的估值訊號儀表。</p>`;
 }
 
-/** 小森森那張卡的兩個數字各開一個視窗。當前提醒以 summary.reminders 為準；洞察只用來標哪些是新的、哪些解除了。 @param {any} ins @param {any[]} reminders */
+/** 小森森那張卡的數字各開一個視窗；「已解除」列在持續追蹤那一個的最下面。當前提醒以 summary.reminders 為準；洞察只用來標哪些是新的、哪些解除了。 @param {any} ins @param {any[]} reminders */
 function wireReminderCard(ins, reminders) {
   for (const node of view().querySelectorAll('[data-rb-open]')) {
     const el = /** @type {HTMLElement} */ (node);
@@ -108,7 +108,7 @@ function openInvestReminders(ins, reminders) {
 
 /** 明細視窗。按了去別頁的連結要先關窗：換頁不會自己關。 @param {any} ins @param {any[]} reminders */
 function openReminderDetail(ins, reminders) {
-  const { root, close } = openModalShell({ title: `持續追蹤 ${reminders.length} 項`, size: 'lg', bodyHtml: reminderDetailHtml(reminders, ins, todayStr(), deps()) });
+  const { root, close } = openModalShell({ title: reminders.length ? `持續追蹤 ${reminders.length} 項` : '已解除的提醒', size: 'lg', bodyHtml: reminderDetailHtml(reminders, ins, todayStr(), deps()) });
   for (const link of root.querySelectorAll('[data-rb-go]')) link.onclick = () => close();
   const rules = root.querySelector('[data-rb-rules]');
   if (rules) rules.onclick = async () => {

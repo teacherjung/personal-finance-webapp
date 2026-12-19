@@ -16,7 +16,7 @@ const on = (n, day = 10) => { const d = new Date(NOW.getFullYear(), NOW.getMonth
 let seq = 0;
 const tx = (/** @type {number} */ n, /** @type {string} */ type, /** @type {number} */ amount, more = {}) => ({ id: `t${++seq}`, date: on(n), type, amount, summary: `第 ${seq} 筆`, ...more });
 /** @param {any} [over] @returns {any} */
-const ledger = (over = {}) => ({ settings: { usdTwd: 30, ibMaintMarginPct: 25, ...over.settings }, accounts: [], holdings: [], transactions: [], cards: [], insurance: [], subscriptions: [], snapshots: [], ...over, ...(over.settings ? { settings: { usdTwd: 30, ...over.settings } } : {}) });
+const ledger = (over = {}) => ({ settings: { usdTwd: 30, ...over.settings }, accounts: [], holdings: [], transactions: [], cards: [], insurance: [], subscriptions: [], snapshots: [], ...over, ...(over.settings ? { settings: { usdTwd: 30, ...over.settings } } : {}) });
 const NO_CHANGE = { status: 'missing-previous', amount: null, pct: null, current: null, previous: null };
 /** 跟 /api/summary 給前端的一樣。 @param {any} db @param {any} [change] @returns {any} */
 const summaryOf = (db, change = NO_CHANGE) => { const s = buildSummary(db); return { ...s, overview: buildOverview(db, s.reminders), change }; };
@@ -24,8 +24,8 @@ const info = (/** @type {string} */ key, /** @type {any} */ s, v = {}) => { cons
 
 test('每一類的合計加起來就是總資產，負債加起來就是總負債；固定五類都在、自己打的類別歸得到就歸、歸不到才多一個「其他」', () => {
   const db = ledger({
-    accounts: [{ name: '甲銀行', type: 'cash', class: '現金', balance: 1000 }, { name: '美元', type: 'cash', class: '外幣', currency: 'USD', balance: 10 }, { name: '自住', type: 'property', class: '房地產', balance: 5000 },
-      { name: '房貸', type: 'liability', class: '房貸', balance: -2000 }, { name: '融資', type: 'cash', class: '現金', currency: 'USD', balance: -20 }, { name: '零', type: 'cash', class: '現金', balance: 0 }, { name: '不認得的幣別', type: 'cash', currency: 'XYZ', balance: 9 }],
+    accounts: [{ name: '美元', type: 'cash', class: '外幣', currency: 'USD', balance: 10 }, { name: '甲銀行', type: 'cash', class: '現金', balance: 1000 }, { name: '自住', type: 'property', class: '房地產', balance: 5000 },
+      { name: '融資', type: 'cash', class: '現金', currency: 'USD', balance: -20 }, { name: '房貸', type: 'liability', class: '房貸', balance: -2000 }, { name: '零', type: 'cash', class: '現金', balance: 0 }, { name: '不認得的幣別', type: 'cash', currency: 'XYZ', balance: 9 }],
     holdings: [{ symbol: 'VT', name: '全球', currency: 'USD', price: 10, quantity: 2, avgCost: 1 }, { symbol: 'GLD', name: '黃金', currency: 'USD', price: 5, quantity: 1, avgCost: 1 }, { symbol: 'AGG', name: '債券', currency: 'USD', price: 1, quantity: 1, avgCost: 1, assetClass: '債券' }],
   });
   const s = summaryOf(db), { classes, debts, cash } = s.overview, sum = (/** @type {number[]} */ list) => list.reduce((a, b) => a + b, 0);
@@ -38,9 +38,18 @@ test('每一類的合計加起來就是總資產，負債加起來就是總負�
   assert.equal(sum(debts.map((/** @type {any} */ d) => d[1])), s.liabilities);
   assert.deepEqual([cash.total, cash.twd, cash.accounts.map((/** @type {any} */ a) => a.name)], [1300, 1000, ['甲銀行', '美元']]);
 
-  const odd = summaryOf(ledger({ accounts: [{ name: '車', type: 'other', class: '__proto__', balance: 700 }, { name: '畫', type: 'other', class: 'toString', balance: 300 }] }));
+  const odd = summaryOf(ledger({ accounts: [{ name: '畫', type: 'other', class: 'toString', balance: 300 }, { name: '車', type: 'other', class: '__proto__', balance: 700 }] }));
   assert.deepEqual(odd.overview.classes.at(-1), { name: '其他', value: 1000, inside: [['車', 700], ['畫', 300]] });
   assert.equal(odd.assets, 1000);
+});
+
+test('名字存成了不能轉成文字的東西：照樣算得出來，名字留空', () => {
+  const name = JSON.parse('{"toString":null}');
+  const s = summaryOf(ledger({ accounts: [{ name, type: 'cash', balance: 900 }, { name, type: 'property', balance: 500 }, { name, type: 'liability', balance: -100 }],
+    holdings: [{ symbol: 'VT', name, currency: 'TWD', price: 10, quantity: 2, avgCost: 1 }], transactions: [tx(1, 'expense', 30, { summary: '', category: name })] }));
+  assert.deepEqual(s.overview.classes.map((/** @type {any} */ c) => c.inside), [[['VT', 20]], [['', 900]], [], [['', 500]], []]);
+  assert.deepEqual([s.overview.debts, s.overview.cash.accounts[0].name, s.overview.flow.items[0].name], [[['', 100]], '', '（沒有摘要）']);
+  assert.match(info('debt', s).said, /（未命名）/);
 });
 
 test('前月現金流：只列前月的銀行收入與支出，刷卡、自己轉帳、別的月份都不列；一次性列得到、合計不算', () => {
@@ -51,6 +60,14 @@ test('前月現金流：只列前月的銀行收入與支出，刷卡、自己�
   assert.deepEqual(flow.items.map((/** @type {any} */ i) => [i.type, i.name, i.amount, i.oneOff]), [['income', '賣車・舊車', 9000, true], ['income', '薪水', 500, false], ['expense', '居住', 400, false], ['expense', '水電', 300, false]]);
   assert.deepEqual([flow.income, flow.expense, flow.net], [500, 700, -200]);
   assert.deepEqual([flow.oneOff.count, flow.oneOff.net], [1, 9000]);
+
+  // 退款比花的多：大筆的退款照大小排在前面；柱子不會長到格子外
+  const refund = summaryOf(ledger({ transactions: [...Array.from({ length: 7 }, (_, i) => tx(1, 'expense', 100 + i)), tx(1, 'expense', -50_000, { summary: '大筆退款' }), tx(1, 'income', -10)] }));
+  assert.equal(refund.overview.flow.items[0].name, '大筆退款');
+  assert.match(info('flow', refund).said, /支出 大筆退款 −5\.0 萬/);
+  const heights = [...overviewTopHtml(refund, deps).matchAll(/--h:([\d.-]+)/g)].map(m => Number(m[1]));
+  assert.equal(heights.length, 2);
+  for (const h of heights) assert.ok(h > 0 && h <= 1, String(h));
 });
 
 test('「比平常大很多」：超過平常一整個月的兩倍才提醒；前面不到三個月有紀錄就不提醒；標過一次性的月份不墊高「平常」', () => {
@@ -83,6 +100,9 @@ test('最上面那幾格：欠得比有的多、沒有資產、沒有支出紀�
   assert.match(words(allocationHtml(none.overview.classes, 0, deps)), /還沒有資產資料/);
   assert.match(words(overviewTopHtml({ ...none, change: { ...NO_CHANGE, status: 'missing-current' } }, deps)), /尚待本月快照/);
   const down = { status: 'ready', amount: -50_000, pct: -1.25, current: { date: on(0), netWorth: 1 }, previous: { date: on(1), netWorth: 2 } };
+  const shown = info('change', { ...none, change: { ...down, amount: -50_000, current: { date: '2026-12-19', netWorth: 950_000 }, previous: { date: '2026-11-30', netWorth: 1_000_000 } } });
+  assert.deepEqual([shown.value, shown.said], ['−5.0 萬', '12/19 95.0 萬 − 11/30 100.0 萬 ＝ 變動 −5.0 萬']);
+  assert.match(shown.live, /class="bad"/);
   assert.match(overviewTopHtml({ ...none, change: down }, deps), /<p class="ov-v neg">−5\.0<small>萬<\/small><em>-1\.3%<\/em>/);
 });
 
@@ -136,8 +156,26 @@ test('可支應生活：所有現金除以平常支出，拉動支出、收入�
   assert.match(info('months', cardOnly).notes, /可能偏高：信用卡花的比銀行支出還多/);
 });
 
+test('可支應生活：剛好整除時，卡片、視窗、提醒都算成同一個月數；每月只花幾百元時寫元，不寫 0 萬', () => {
+  for (const [spend, goal] of [[32_000, 6], [49_000, 3], [57_000, 12]]) {
+    const s = summaryOf(ledger({ settings: { emergencyFundMonths: goal }, accounts: [{ name: '台幣', type: 'cash', balance: spend * goal }], transactions: [1, 2, 3].map(n => tx(n, 'expense', spend)) }));
+    const top = overviewTopHtml(s, deps), shown = info('months', s);
+    assert.ok(words(top).includes(`可支應生活 ： ${goal} 個月`), String(spend));
+    assert.equal(shown.value, `${goal} 個月`);
+    assert.doesNotMatch(shown.live + top, /class="bad"|：<b class="neg"/);
+    assert.equal(s.reminders.some((/** @type {any} */ r) => r.key === 'emergency-fund-low'), false);
+    assert.equal(info('months', s, { spend: spend / 10_000 }).value, `${goal} 個月`, '拉桿停在同一個數字');
+  }
+  const small = summaryOf(ledger({ accounts: [{ name: '台幣', type: 'cash', balance: 100_000 }], subscriptions: [{ name: '影音', amount: 390, cycle: 'monthly', status: 'active' }] }));
+  const shown = info('months', small);
+  assert.equal(shown.value, '256 個月');
+  assert.equal(shown.lead, '假設從今天起沒有收入，每月仍支出 390 元。');
+  assert.match(shown.said, /÷ 平均每月支出 390 元 ＝/);
+  assert.doesNotMatch(shown.lead + shown.said, / 0 萬/);
+});
+
 test('融資槓桿的試算：跌多少會超過上限、跌到哪裡可能被強制賣出，跟後端的斷頭距離是同一個數字', () => {
-  const s = summaryOf(ledger({ settings: { ib: { lastEquity: { stock: 1200, cash: -200 } }, ibMaintMarginPct: 25 } }));
+  const s = summaryOf(ledger({ settings: { ib: { lastEquity: { stock: 1200, cash: -200 } }, ibMaintenancePct: 35 } }));
   const line = Math.round(s.ib.mcDist);
   const at = (/** @type {number} */ fall) => info('leverage', s, { fall });
   assert.equal(at(0).value, '1.20×');
@@ -145,7 +183,7 @@ test('融資槓桿的試算：跌多少會超過上限、跌到哪裡可能被�
   assert.match(at(30).said, /超過你的上限 1\.30×/);
   assert.match(at(line + 1).said, /可能已經被券商強制賣出/);
   assert.doesNotMatch(at(line - 1).said, /強制賣出/);
-  assert.ok(at(0).notes.includes(`持股市值跌約 ${line}% 時可能被平倉`));
+  assert.ok(at(0).notes.includes(`若維持保證金率為 35%，持股市值跌約 ${line}% 時可能被平倉`), '用他設定的保證金率，不是預設的 25%');
   const free = info('leverage', summaryOf(ledger()));
   assert.equal(free.value, '1.00×');
   assert.equal(free.controls, '');
