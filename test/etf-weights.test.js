@@ -175,10 +175,12 @@ test('帳本裡壞掉的狀態只丟掉那一格；存檔真的會過這一關',
   const good = { asOf: NEW, regions: { 美國: 0.9, 其他: 0.1 } };
   const dirty = { weights: { VT: good, VWO: { asOf: NEW, regions: { 火星: 1 } }, IEMG: { asOf: NEW, regions: { 台灣: 0.5 } }, QQQ: { asOf: '2026-13-01', regions: { 美國: 1 } }, AAPL: good },
     files: { SMH: good, AAPL: good, VT: { asOf: NEW, regions: { 美國: -1, 其他: 2 } } },
-    blocked: { EIMI: { asOf: NEW, why: '' }, VT: { asOf: NEW, why: 'x', regions: { 火星: 1 }, kept: 'yes' }, VEA: { ...good, why: 'x', kept: true, more: 1 } }, accessions: { VT: '0000857489-26-000275', VWO: '../x' }, checkedAt: 5, error: 'e' };
+    blocked: { EIMI: { asOf: NEW, why: '' }, VT: { asOf: NEW, why: 'x', regions: { 火星: 1 }, kept: 'yes' }, VEA: { ...good, why: 'x', kept: true, more: 1 } }, accessions: { VT: '0000857489-26-000275', VWO: '../x', VEA: ['0000857489-26-000275'] }, checkedAt: 5, attemptedAt: ['2026-12-31'], failingSince: 'not-a-date', error: 'e' };
   const clean = E.cleanEtfWeights(dirty);
   assert.deepEqual(clean, { accessions: { VT: '0000857489-26-000275' }, weights: { VT: good }, files: { SMH: good }, blocked: { VT: { asOf: NEW, why: 'x' }, VEA: { ...good, why: 'x', kept: true } }, error: 'e' });
   assert.deepEqual(sanitizeDbForWrite({ settings: {}, etfWeights: dirty }).etfWeights, clean);
+  const times = { checkedAt: '2026-12-31T03:00:00.000Z', attemptedAt: '2026-12-31T03:00:00.000Z', failingSince: '2026-12-30T03:00:00.000Z' };
+  assert.deepEqual(E.cleanEtfWeights(times), { ...empty, ...times });
   for (const bad of [null, 'x', [], JSON.parse('{"weights":{"__proto__":{"asOf":"2026-12-31","regions":{"美國":1}}}}')]) assert.deepEqual(E.cleanEtfWeights(bad), empty);
 });
 
@@ -203,6 +205,7 @@ test('換過的比重：後端國家上限與投資組合頁用同一份，說�
     assert.deepEqual(compOf({ symbol: 'vwo' }), { type: 'equity', regions: { 台灣: 0.3, 中國: 0.3, 其他: 0.4 } });
     assert.deepEqual(compOf({ symbol: 'VT' }), COMPOSITION.VT);
     const html = regionInfoHtml(heldEtfSplits(/** @type {any} */ ([{ symbol: 'VWO', valueTwd: 1 }, { symbol: 'VT', valueTwd: 1 }])), 5, { escapeHtml: String, checkedAt: after.etfWeights.checkedAt });
+    for (const never of ['not-a-date', null, undefined]) assert.doesNotMatch(regionInfoHtml([], 5, { escapeHtml: String, checkedAt: never }), /上次查是|NaN/);
     assert.match(html, /VWO<\/b>：台灣 30%、中國 30%、其他 40%<span class="muted">（2026\/12\/31 的資料，自動更新）/);
     assert.match(html, /VT<\/b>：[^<]*<span class="muted">（2026\/09\/30 的資料）/);
     assert.match(html, /上次查是 12\/31。/);
@@ -287,6 +290,7 @@ test('核對後的決定：改用就換上、維持就不再提，下一份新�
   assert.deepEqual(E.cleanEtfWeights(kept).blocked, kept.blocked, '存檔後還記得已經決定過');
   const later = E.applyFilings(kept, withFund('IEMG', [['台灣', '韓國', 8.5]], '2027-03-31'), ['IEMG']);
   assert.deepEqual([later.blocked.EIMI.asOf, later.blocked.EIMI.kept], ['2027-03-31', undefined], '下一份重新問');
+  for (const use of [true, false]) assert.equal(E.decideBlocked(kept, 'EIMI', NEW, use), null, '已經選了保留：另一個分頁的舊視窗不能再改');
   assert.equal(E.decideBlocked(stoppedAt('EIMI'), 'EIMI', '2026-12-30', true), null);
   assert.equal(E.decideBlocked(stoppedAt('EIMI'), 'VT', NEW, true), null);
   assert.equal(E.decideBlocked(stoppedAt('EIMI'), '__proto__', NEW, true), null);
@@ -318,10 +322,10 @@ const AGENT = 'Test App owner@example.test';
 const CIK = '857489';
 const atom = (rows) => `<feed>${rows.map(([type, date, accession]) => `<entry><content><accession-number>${accession}</accession-number><filing-date>${date}</filing-date>
   <filing-href>https://www.sec.gov/Archives/edgar/data/${CIK}/${accession.replaceAll('-', '')}/${accession}-index.htm</filing-href><filing-type>${type}</filing-type></content></entry>`).join('')}</feed>`;
-/** 假的 SEC：每檔基金一份申報；可指定哪一檔換新申報、哪一檔壞掉。 */
-function fakeSec({ round = 1, asOf = NEW, broken = '', shift = {} } = {}) {
+/** 假的 SEC：每檔基金一份申報；可指定哪一檔換新申報（rounds）、抓不到（broken）、股票合計不完整（short）。 */
+function fakeSec({ round = 1, rounds = {}, asOf = NEW, broken = '', short = '', shift = {} } = {}) {
   const funds = Object.entries(E.SOURCES), calls = [], inits = [];
-  const accession = (index) => `0000000001-26-${String(round * 100 + index).padStart(6, '0')}`;
+  const accession = (index) => `0000000001-26-${String((rounds[funds[index][0]] ?? round) * 100 + index).padStart(6, '0')}`;
   const fetchImpl = async (url, init) => {
     calls.push(String(url)); inits.push(init);
     const list = funds.findIndex(([, series]) => String(url).includes(`CIK=${series}&`));
@@ -330,7 +334,7 @@ function fakeSec({ round = 1, asOf = NEW, broken = '', shift = {} } = {}) {
     const [fund, series] = funds[index];
     if (fund === broken) return new Response('壞掉', { status: 404 });
     const rows = fund === 'MCHI' ? [stock('HKD', 'KY', 99.5, { isin: 'KYG1' })] : rowsLike(fund === 'URTH' ? 'IWDA' : fund, shift[fund]);
-    return new Response(filing(series, asOf, rows));
+    return new Response(filing(series, asOf, fund === short ? rows.slice(0, -1).concat(stock('JPY', 'JP', 1)) : rows));
   };
   return { fetchImpl: /** @type {any} */ (fetchImpl), calls, inits, files: () => calls.filter(url => url.endsWith('primary_doc.xml')).length };
 }
@@ -370,6 +374,25 @@ test('第一輪全部抓、換上並記下申報；第二輪沒有新申報就�
   assert.equal(one.files(), 4);
 });
 
+test('認國家要用的那三檔申報不完整：全部先不換；它補上正常的那天，卡住的一起重算，沒卡住的不重抓', async () => {
+  for (const fund of E.NEEDED) {
+    const stuck = await run(fakeSec({ short: fund }), { state: {} });
+    assert.deepEqual([Object.keys(stuck.weights).length, Object.keys(stuck.blocked).length], [0, Object.keys(E.TARGETS).length], `對照：${fund} 不完整時全部卡住`);
+    const idle = fakeSec();
+    await run(idle, { at: T0 + CHECK_EVERY_MS });
+    assert.equal(idle.files(), 0, '沒有新申報就不重抓，等它補上');
+    const fixed = await run(fakeSec({ rounds: { [fund]: 2 } }), { at: T0 + 2 * CHECK_EVERY_MS });
+    assert.deepEqual([fixed.blocked, Object.keys(fixed.weights).length], [{}, Object.keys(E.TARGETS).length], `${fund} 補上之後`);
+  }
+  // 因為差太多而停下來的（有比重可以核對）不算卡住：決定還沒做或已經做過，都不能被重算洗掉
+  const state = await run(fakeSec({ shift: { QQQM: [['美國', '加拿大', 9]] } }), { state: {} });
+  assert.ok(state.blocked.QQQM?.regions, '對照：QQQM 差太多');
+  const other = fakeSec({ rounds: { MCHI: 2 } });
+  const after = await run(other, { state: { ...state, blocked: { ...state.blocked, QQQM: { ...state.blocked.QQQM, kept: true } } } });
+  assert.equal(other.files(), 0);
+  assert.equal(after.blocked.QQQM.kept, true);
+});
+
 test('只連 www.sec.gov，而且不跟轉址：標頭帶著聯絡信箱', async () => {
   const sec = fakeSec();
   await run(sec, { state: {} });
@@ -386,6 +409,8 @@ test('有一檔抓不到：原本的比重與申報紀錄都不動，記下從�
   const later = await run(fakeSec({ broken: 'QQQM' }), { at: T0 + 2 * RETRY_AFTER_MS });
   assert.equal(later.failingSince, new Date(T0).toISOString(), '從第一次失敗算起');
   assert.equal(later.attemptedAt, new Date(T0 + 2 * RETRY_AFTER_MS).toISOString());
+  const rewound = await run(fakeSec({ broken: 'QQQM' }), { at: T0 - RETRY_AFTER_MS });
+  assert.equal(rewound.failingSince, new Date(T0 - RETRY_AFTER_MS).toISOString(), '時鐘往回調過：重新起算');
   const ok = await run(fakeSec(), { at: T0 + 3 * RETRY_AFTER_MS });
   assert.equal(ok.failingSince ?? ok.error, undefined);
 });

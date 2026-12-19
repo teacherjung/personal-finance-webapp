@@ -51,6 +51,7 @@ test('持續追蹤：外面只列要注意的，最急那一件不重複列；�
   assert.match(words(html), /持續追蹤 7 項 查看全部/, '數字是全部，外面沒列的也算');
   assert.doesNotMatch(html, /投資提醒/, '沒有要核對的就沒有那一段');
   assert.match(words(reminderBoardHtml([drift], seen, deps)), /持續追蹤 1 項 查看全部 這 1 項都不急，有空再看。$/);
+  assert.match(words(reminderBoardHtml([insurance, drift], seen, deps)), /持續追蹤 2 項 查看全部 其餘 1 項都不急，有空再看。$/, '最急的那一件已經在上面，這裡講的是剩下的');
   assert.equal(words(reminderBoardHtml([insurance], seen, deps)), '', '只有一件而且已經在最上面');
 });
 

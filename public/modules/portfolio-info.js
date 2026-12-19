@@ -28,8 +28,8 @@ export const FX_INFO_HTML = `<p>匯率的來源依序是：<b>Yahoo 報價</b> �
  * @param {{ escapeHtml:(value:any)=>string, checkedAt?:string|null }} options checkedAt＝上次向 SEC 查成功的時間
  */
 export function regionInfoHtml(splits, minPct, { escapeHtml: esc, checkedAt }) {
-  const checked = checkedAt ? new Date(checkedAt) : null;
-  const checkedText = checked ? `上次查是 ${checked.getMonth() + 1}/${checked.getDate()}。` : '';
+  const checked = new Date(checkedAt || NaN);
+  const checkedText = Number.isFinite(checked.getTime()) ? `上次查是 ${checked.getMonth() + 1}/${checked.getDate()}。` : '';
   const list = splits.map(({ symbol, note, split, asOf, fromSec }) => {
     const source = `（${esc(asOf.replaceAll('-', '/'))} 的資料${fromSec ? '，自動更新' : ''}）`;
     return `<li><b>${esc(symbol)}</b>${note ? `（${esc(note)}）` : ''}：${esc(split)}${asOf ? `<span class="muted">${source}</span>` : ''}</li>`;

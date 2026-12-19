@@ -86,9 +86,9 @@ test('核對資料：開那一檔的視窗；沒選之前不能確認；存的�
   assert.equal(sent.length, 0, '沒有預設選哪一邊，沒選就不送');
   press('true'); press('true'); press('false');
   assert.deepEqual(sent.map(s => s.body), [{ symbol: 'EIMI', asOf: '2026-12-15', use: true }], '只送一次');
-  sent[0].release(409, { error: '這筆資料已經更新過，請重新整理再看一次' });
+  sent[0].release(409, { error: '這筆資料已經更新或決定過，請重新整理再看一次' });
   await settle();
-  assert.match(text('#toast-root'), /沒有存成：這筆資料已經更新過/);
+  assert.match(text('#toast-root'), /沒有存成：這筆資料已經更新或決定過/);
   assert.equal(text('#modal-root h2'), '核對 EIMI 國家比重尚未套用');
   press('false');
   assert.deepEqual(sent[1].body, { symbol: 'EIMI', asOf: '2026-12-15', use: false });

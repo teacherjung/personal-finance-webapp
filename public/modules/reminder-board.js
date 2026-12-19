@@ -116,7 +116,7 @@ export function reminderBoardHtml(reminders, ins, deps) {
   const rest = tracked.length - (top ? 1 : 0);
   const all = `<button type="button" class="rb-side rb-all" data-rb-all>查看全部${icon('arrow-right', 16)}</button>`;
   const follow = rest ? `<section class="rb-sec">${heading('list', '持續追蹤', `<span class="rb-count">${tracked.length} 項</span>${all}`, deps)}
-      ${rows.length ? `<ul class="rb-rows">${rows.map(row => row.html).join('')}</ul>` : `<p class="rb-quiet">這 ${rest} 項都不急，有空再看。</p>`}</section>` : '';
+      ${rows.length ? `<ul class="rb-rows">${rows.map(row => row.html).join('')}</ul>` : `<p class="rb-quiet">${top ? '其餘' : '這'} ${rest} 項都不急，有空再看。</p>`}</section>` : '';
   const done = cleared.map((/** @type {any} */ r) => `<p class="rb-done">${icon('check', 16)}已解除：${esc(r.title)}</p>`).join('');
   return invest + follow + done || (top ? '' : `<p class="rb-quiet">${icon('check', 16)}目前沒有要追蹤的提醒。</p>`);
 }
