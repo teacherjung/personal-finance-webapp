@@ -17,7 +17,8 @@ const SUMMARY = {
 const API = {
   '/api/summary': SUMMARY,
   // 那則提醒不是新的（第二次打開起），差異引擎就判平靜
-  '/api/insights': { seenAt: '2026-08-02T00:00:00.000Z', calm: true, reminders: { new: [], ongoing: [], cleared: [] }, tierChanges: [] },
+  '/api/insights': { seenAt: '2026-08-02T00:00:00.000Z', prevSeenAt: '2026-07-30T00:00:00.000Z', calm: true, reminders: { new: [], ongoing: [], cleared: [] }, tierChanges: [],
+    windows: { today: { delta: 111, pct: 1.1 }, week: { delta: 222, pct: 2.2 } }, sinceLast: { netWorth: 333, pfValue: 444 } },
   '/api/accounts': [], '/api/cards': [{ id: 'k1', name: '甲卡', type: 'credit', lastFour: '1234' }],
   '/api/categories': { 飲食: ['超市'], 其他: [] }, '/api/income-categories': {}, '/api/transfer-subcategories': [],
   '/api/transactions': [],
@@ -49,6 +50,7 @@ async function boot() {
   for (const k of ['document', 'window', 'location', 'localStorage', 'HTMLElement', 'Element', 'Node', 'Event', 'CustomEvent', 'MutationObserver', 'requestAnimationFrame', 'getComputedStyle']) {
     Object.defineProperty(globalThis, k, { value: k === 'window' ? win : win[k], configurable: true, writable: true });
   }
+  Object.defineProperty(globalThis, 'matchMedia', { configurable: true, writable: true, value: () => ({ matches: false }) });   // 走勢圖讀「減少動態效果」，jsdom 沒有
   Object.defineProperty(globalThis, 'Chart', { configurable: true, writable: true, value: class { destroy() {} } });
   Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (/** @type {string} */ url, /** @type {any} */ init) => {
     const path = String(url).split('?')[0];
@@ -82,6 +84,95 @@ test('總覽：還有高優先提醒沒處理時，沒有新變化也不寫「�
   assert.match(text('#insightBlock'), /沒有新變化，還有 1 件要處理/);
   assert.ok(el('#insightBlock .dins-ongoing')?.open, '持續中的那幾件要攤開');
   assert.match(text('#insightBlock .dins-ongoing'), /合成保單/);
+});
+
+test('總覽最上面一排是四格：淨資產、本月變動、資產、負債，各格只放自己的數字', async () => {
+  await boot();
+  Object.assign(SUMMARY, { netWorth: 2500000, assets: 5700000, liabilities: 3200000,
+    snapshots: [{ month: '2026-07', date: '2026-07-31', netWorth: 2400000 }, { month: '2026-08', date: '2026-08-02', netWorth: 2500000 }] });
+  try {
+    await go('#dashboard');
+    assert.match(text('#insightBlock'), /沒有新變化/, '對照：洞察已經補上畫面，變動資料真的到了這一頁');
+    const cells = [...el('.forest-scene-summary').children].map((/** @type {any} */ c) => c.textContent.replace(/\s+/g, ' ').trim());
+    assert.equal(cells.length, 4);
+    assert.equal(cells[0], '淨資產 250 萬 1 件要注意');
+    assert.match(cells[1], /^本月淨資產變動怎麼算的？ \+10 萬（\+4\.2%）相較 2026-07-31 快照增加 10 萬。$/);
+    assert.equal(cells[2], '資產570 萬');
+    assert.equal(cells[3], '負債320 萬');
+    // 洞察帶回今天、本週、自上次的變動與上次開啟時間，總覽都不顯示
+    assert.doesNotMatch(text('#view'), /本週|自上次|上次開啟|比較區間|不等同投資報酬|紀律需注意/);
+  } finally { Object.assign(SUMMARY, { netWorth: 0, assets: 0, liabilities: 0, snapshots: [] }); }
+});
+
+test('總覽「N 件要注意」：只算高、中級提醒，點了列出是哪幾件、為什麼；提醒文字不會變成網頁標籤', async () => {
+  await boot();
+  const before = SUMMARY.reminders;
+  SUMMARY.reminders = [
+    { key: 'card-due-k1', level: 'warn', module: '卡片', title: '甲卡 2 天後繳款', detail: '每月 4 日為繳款日' },
+    { key: 'alloc-x', level: 'info', module: '資產配置', title: '股票偏離目標', detail: '可考慮再平衡' },
+    { key: 'ins-pay-p1', level: 'danger', module: '保險', title: '<img id="inj" src=x>保單', detail: '漏繳請盡快處理' },
+  ];
+  try {
+    await go('#dashboard');
+    assert.equal(text('#attentionOpen'), '2 件要注意');
+    el('#attentionOpen').focus();
+    el('#attentionOpen').click();
+    assert.equal(text('#modal-root h2'), '2 件要注意');
+    assert.deepEqual([...document.querySelectorAll('#modal-root .dact-t')].map(n => n.textContent), ['<img id="inj" src=x>保單', '甲卡 2 天後繳款'], '高的排前面，一般提示不列');
+    assert.match(text('#modal-root .info-body'), /漏繳請盡快處理.*每月 4 日為繳款日/);
+    assert.equal(document.querySelector('#inj'), null);
+    el('#modal-root [data-close]').click();
+    assert.equal(text('#modal-root'), '');
+    assert.equal(document.activeElement?.id, 'attentionOpen', '關窗後焦點回到按鈕');
+  } finally { SUMMARY.reminders = before; }
+});
+
+test('總覽：沒有高、中級提醒時不是按鈕，只寫目前沒有要注意的', async () => {
+  await boot();
+  const r = SUMMARY.reminders[0];
+  r.level = 'info';
+  try {
+    await go('#dashboard');
+    assert.equal(el('#attentionOpen'), null);
+    assert.equal(text('.forest-networth > em'), '目前沒有要注意的');
+  } finally { r.level = 'danger'; }
+});
+
+test('總覽「本月淨資產變動」的「怎麼算的？」點得開，說明這不是投資報酬', async () => {
+  await boot();
+  await go('#dashboard');
+  el('#netWorthChangeInfo').click();
+  assert.equal(text('#modal-root h2'), '本月淨資產變動怎麼算？');
+  assert.match(text('#modal-root .info-body'), /上個月最後一次的快照.*這不是投資報酬/);
+  el('#modal-root [data-close]').click();
+});
+
+test('總覽：有外幣用預設匯率或幣別不支援時，四格下面多一條提醒、「為什麼？」點得開；沒有時不留空的一條', async () => {
+  await boot();
+  await go('#dashboard');
+  assert.equal(el('.forest-fx-facts'), null);
+  Object.assign(SUMMARY, { defaultFx: [{ currency: 'GBP', rate: 41, count: 2 }], missingFx: [{ currency: 'XYZ', count: 1, liabilities: 1 }] });
+  try {
+    await go('#dashboard');
+    assert.equal(el('.forest-scene-summary').lastElementChild.className, 'forest-fx-facts');
+    assert.match(text('.forest-fx-facts'), /2 筆外幣部位用預設匯率（GBP 41）.*1 筆部位的幣別（XYZ）系統不支援、未計入（其中 1 筆是負債/);
+    el('#fxInfo').click();
+    assert.ok(el('#modal-root .info-body'));
+    el('#modal-root [data-close]').click();
+  } finally { Object.assign(SUMMARY, { defaultFx: [], missingFx: [] }); }
+});
+
+test('總覽：付款時間軸接在畫面上，它的「怎麼算的？」點得開', async () => {
+  await boot();
+  /** @type {any} */ (SUMMARY).upcomingPayments = { horizonDays: 30, total: 390, unknownAmountCount: 0,
+    items: [{ kind: 'subscription', id: 's1', name: '合成影音', date: '2026-08-05', days: 3, amount: 390 }] };
+  try {
+    await go('#dashboard');
+    assert.match(text('.upcoming-panel'), /未來 30 天付款時間軸.*合成影音/);
+    el('#upcomingInfo').click();
+    assert.equal(text('#modal-root h2'), '這條時間軸怎麼算？');
+    el('#modal-root [data-close]').click();
+  } finally { delete (/** @type {any} */ (SUMMARY).upcomingPayments); }
 });
 
 test('總覽：持續中的是 warn 級提醒時，同樣不寫一切正常、要攤開', async () => {

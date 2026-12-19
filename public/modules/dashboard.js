@@ -8,6 +8,7 @@ import { GOAL_TRACKING_INFO, goalTrackingHtml } from './goal-tracking.js';
 import { UPCOMING_INFO, upcomingPaymentsHtml } from './upcoming-payments.js';
 import { FX_INFO_TITLE, FX_INFO_HTML } from './portfolio-info.js';   // 匯率說明（丙）與投資頁共用同一份
 import {
+  NET_WORTH_CHANGE_INFO,
   dashboardCashflowSeries,
   dashboardGuideState,
   dashboardMonthLabel,
@@ -88,15 +89,6 @@ function snapshotLabel(row, month) {
     : `${dashboardMonthLabel(month)}的快照`;
 }
 
-/** @param {any} change @param {string} month */
-function netWorthChangeBasisText(change, month) {
-  if (change.current && change.previous) {
-    return `比較區間 ${snapshotLabel(change.previous, change.previousMonth)} → ${snapshotLabel(change.current, change.currentMonth)}；不等同投資報酬。`;
-  }
-  if (change.current) return `${snapshotLabel(change.current, change.currentMonth)}；上個月尚無快照基準，不等同投資報酬。`;
-  return `${dashboardMonthLabel(month)}尚無快照；不等同投資報酬。`;
-}
-
 // 資產配置長條＋圖例（取代原本的甜甜圈；類別走 byClass，顏色固定對應）
 const CLASS_COLOR = { 股票: CHART.blue, 債券: CHART.yellow, 現金: CHART.gray, 黃金: CHART.green };
 function allocSection(byClass) {
@@ -130,26 +122,6 @@ function actionList(reminders) {
 // ---- 每日洞察引擎（D4）：把 /api/insights 的差異渲染成「總覽新聞牆」 ----
 const MARKET_NAMES = { us: '美股', china: '中股', japan: '日股', korea: '韓股', taiwan: '台股' };
 
-/** Δ chip（百分比；null 不顯示）。淨值向上是好事用低調 up/down，不做盯盤式紅綠轟炸（呼應原則1解讀優先）。 */
-function pctChip(label, p) {
-  if (p == null || !isFinite(Number(p))) return '';
-  const up = Number(p) >= 0;
-  return `<span class="dh-delta ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${label} ${up ? '+' : ''}${Number(p).toFixed(1)}%</span>`;
-}
-/** 自上次 Δ（金額 chip；0 或缺不顯示）。 */
-function sinceChip(ins) {
-  const v = ins && ins.sinceLast ? Number(ins.sinceLast.netWorth) : 0;
-  if (!v || !isFinite(v)) return '';
-  return `<span class="dh-delta ${v >= 0 ? 'up' : 'down'}">自上次 ${v >= 0 ? '+' : ''}${wan(v)}</span>`;
-}
-/** 上次開啟 N 天前（首次/無 prevSeenAt 不顯示）。 */
-function lastSeenText(ins) {
-  if (!ins || ins.firstRun || !ins.prevSeenAt) return '';
-  const t = Date.parse(ins.prevSeenAt);
-  if (!t) return '';
-  const days = Math.max(0, Math.round((Date.now() - t) / 86400000));
-  return days === 0 ? '上次開啟：今天' : `上次開啟：${days} 天前`;
-}
 /** 跳檔白話解釋（openInfo 內容）。 @param {string} market @param {number} from @param {number} to */
 function tierExplainHtml(market, from, to) {
   const name = MARKET_NAMES[market] || market;
@@ -212,16 +184,9 @@ function wireTierButtons(ins) {
   });
 }
 
-// 洞察抓到後**就地補上**（不阻塞首屏）：hero Δ chips／上次開啟／投組自上次 Δ／動態三段。seq 過期＝已切頁，不動 DOM。
+// 洞察抓到後**就地補上**動態三段（不阻塞首屏）。seq 過期＝已切頁，不動 DOM。
 function patchInsights(ins, s, seq) {
   if (seq !== currentRouteSeq()) return;
-  const deltas = byId('dhDeltas');
-  if (deltas) deltas.innerHTML = pctChip('今天', ins?.windows?.today?.pct) + pctChip('本週', ins?.windows?.week?.pct) + sinceChip(ins);
-  const last = byId('dhLastSeen'), lastSeen = lastSeenText(ins);
-  if (last) last.innerHTML = lastSeen ? `<span class="dchip subtle">${lastSeen}</span>` : '';
-  const pfDelta = ins && ins.sinceLast ? Number(ins.sinceLast.pfValue) : NaN;
-  const kpiPf = byId('kpiPfDelta');
-  if (kpiPf) kpiPf.innerHTML = (isFinite(pfDelta) && pfDelta) ? `・<span class="${pfDelta >= 0 ? 'pos' : 'neg'}">自上次 ${pfDelta >= 0 ? '+' : ''}${wan(pfDelta)}</span>` : '';
   const block = byId('insightBlock');
   if (block) { block.innerHTML = insightSection(ins, s.reminders); wireTierButtons(ins); }
 }
@@ -301,7 +266,8 @@ export async function renderDashboard() {
   const goalHtml = goalTrackingHtml(s.goalTrack, { wan, pct });
   const cfSub = (cf.income || cf.expense) ? `收入 ${wan(cf.income)}・支出 ${wan(cf.expense)}` : '本月尚未記帳';
   const pnl = s.ib.totalPnl;
-  const warnCount = s.reminders.filter(r => r.level === 'warn' || r.level === 'danger').length;
+  const attention = s.reminders.filter(r => r.level === 'warn' || r.level === 'danger');
+  const fxFacts = fxFactHtml(s.defaultFx, s.missingFx);
 
   // 融資槓桿 KPI（後端 summary 已提供 leverage / mcDist / hasLoan）
   const lev = s.ib || {};
@@ -323,20 +289,17 @@ export async function renderDashboard() {
         <div class="forest-networth">
           <span>淨資產</span>
           <strong>${wan(s.netWorth)}</strong>
-          <div class="dh-deltas" id="dhDeltas"></div>
+          ${attention.length
+    ? `<button type="button" class="btn-ghost btn-sm" id="attentionOpen">${attention.length} 件要注意</button>`
+    : '<em>目前沒有要注意的</em>'}
         </div>
         <div class="forest-month-change">
-          <span>本月淨資產變動</span>
+          <span>本月淨資產變動<button type="button" class="info-link" id="netWorthChangeInfo">怎麼算的？</button></span>
           ${netWorthChangeHtml(netWorthChange)}
-          <small>${esc(netWorthChangeBasisText(netWorthChange, month))}</small>
         </div>
-        <div class="forest-balance-facts">
-          <span>資產 <b>${wan(s.assets)}</b></span>
-          <span>負債 <b>${wan(s.liabilities)}</b></span>
-          <span class="${warnCount ? 'needs-attention' : 'steady'}">${warnCount ? `${warnCount} 項紀律需注意` : '目前紀律正常'}</span>
-          ${fxFactHtml(s.defaultFx, s.missingFx)}
-          <span id="dhLastSeen"></span>
-        </div>
+        <div class="forest-balance"><span>資產</span><strong>${wan(s.assets)}</strong></div>
+        <div class="forest-balance"><span>負債</span><strong>${wan(s.liabilities)}</strong></div>
+        ${fxFacts ? `<div class="forest-fx-facts">${fxFacts}</div>` : ''}
       </div>
     </section>
 
@@ -348,7 +311,7 @@ export async function renderDashboard() {
         <div class="kpi-d">${cfSub}</div></div>
       <div class="kpi"><div class="kpi-lab">投資組合</div>
         <div class="kpi-v">${wan(s.ib.totalValue)}</div>
-        <div class="kpi-d"><span class="${pnl >= 0 ? 'pos' : 'neg'}">未實現 ${pnl >= 0 ? '+' : ''}${wan(pnl)}</span>・${s.ib.count} 檔<span id="kpiPfDelta"></span></div></div>
+        <div class="kpi-d"><span class="${pnl >= 0 ? 'pos' : 'neg'}">未實現 ${pnl >= 0 ? '+' : ''}${wan(pnl)}</span>・${s.ib.count} 檔</div></div>
       <div class="kpi"><div class="kpi-lab">融資槓桿</div>
         <div class="kpi-v ${levCls}">${levVal}</div>
         <div class="kpi-d ${levCls}">${levSub}</div></div>
@@ -393,12 +356,21 @@ export async function renderDashboard() {
   drawCashflowTrend(cashflowRows);
   wireGoalTrackingInfo();
   wireFxInfo();
+  wireSceneSummary(attention);
   wireUpcomingInfo();
   wireMonthlyReviewInfo(review);
   drawMonthlyReview(review, seq);
-  // 洞察在開機序列（五步全部）落定後才抓、抓到就地補上 hero Δ／KPI Δ／動態三段（不阻塞首屏、反映最新資料）。
+  // 洞察在開機序列（五步全部）落定後才抓、抓到就地補上動態三段（不阻塞首屏、反映最新資料）。
   fetchInsightsOnce().then(ins => patchInsights(ins, s, seq));
   watchBoot();
+}
+
+/** 最上面那一排的兩個說明窗：「N 件要注意」列出是哪幾件、為什麼；「怎麼算的？」講本月變動。 @param {any[]} attention */
+function wireSceneSummary(attention) {
+  const open = byId('attentionOpen');
+  if (open) open.onclick = () => openInfo(`${attention.length} 件要注意`, `<div class="dact-list">${actionList(attention)}</div>`, { size: 'md' });
+  const how = byId('netWorthChangeInfo');
+  if (how) how.onclick = () => openInfo(NET_WORTH_CHANGE_INFO.title, NET_WORTH_CHANGE_INFO.html, { size: 'sm' });
 }
 
 function wireUpcomingInfo() {
