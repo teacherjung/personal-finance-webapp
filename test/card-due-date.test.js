@@ -1,6 +1,6 @@
 // 帳單印的「繳款截止日」：lib/statement.js extractDueDate 的判準。
 // 總覽付款時間軸靠這個日期把應繳金額對到卡片的繳款日（lib/derive.js computeUpcomingPayments），
-// 所以讀錯比讀不到糟：讀不到只是退回「金額看帳單」，讀錯會把錯的金額掛上去。
+// 所以讀錯比讀不到糟：讀不到只是退回「查看帳單」，讀錯會把錯的金額掛上去。
 // 整條管線（解析 → 預覽 → 匯入 → 批次列表）在 test/statement-pipeline.test.js；
 // AI 路與規則卡路在 test/ai-card-pipeline.test.js；時間軸怎麼用它在 test/upcoming-payments.test.js。
 // 判準照 Fable 裁示（#781 r2 之後換成白名單）：https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7793888714

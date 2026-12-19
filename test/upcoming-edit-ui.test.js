@@ -96,6 +96,21 @@ for (const c of [
   });
 }
 
+test('付款時間軸｜沒有金額的卡費：「查看帳單」到信用卡費頁，不會順便打開編輯窗', async () => {
+  await boot();
+  el('#modal-root').innerHTML = '';
+  await go('#dashboard');
+  const bills = [...document.querySelectorAll('.upc-bill')];
+  assert.equal(bills.length, 1, '對照：三筆只有卡費沒有金額');
+  assert.equal(bills[0].closest('button'), null, '連結包在按鈕裡會兩個一起觸發');
+  calls.length = 0;
+  /** @type {any} */ (bills[0]).click();
+  await settle();
+  assert.equal(location.hash, '#transactions');
+  assert.equal(text('#modal-root'), '');
+  assert.ok(calls.some(c => c.path === '/api/transactions'), '對照：真的換到信用卡費頁');
+});
+
 test('付款時間軸｜訂閱的續費信用卡選單只列信用卡', async () => {
   await openRow('subscription');
   assert.deepEqual([...document.querySelectorAll('#f_card option')].map(o => /** @type {any} */ (o).value), ['', '甲卡']);
