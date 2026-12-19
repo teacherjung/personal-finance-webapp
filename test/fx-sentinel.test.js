@@ -68,7 +68,7 @@ test(`哨兵｜${label}｜derive.computeAssets：帳戶餘額與持股市值每�
 });
 
 test(`哨兵｜${label}｜derive.cashOnHand：所有現金的每一個外幣帳戶都乘自己的匯率`, () => {
-  const { total, twd, accounts } = cashOnHand(any({ settings: S, accounts: [...accountsFx, { id: 'at', name: '台幣', type: 'cash', currency: 'TWD', balance: 1 }] }));
+  const { total, twd, accounts } = cashOnHand(any({ settings: S, accounts: [...accountsFx, { id: 'at', name: '台幣', type: 'cash', currency: 'twd', balance: 1 }] }));   // 幣別寫成小寫也認得是台幣
   assert.deepEqual(accounts.map(a => a.value), [USD, GBP, JPY, 1]);
   assert.equal(total, USD + GBP + JPY + 1);
   assert.equal(twd, 1);

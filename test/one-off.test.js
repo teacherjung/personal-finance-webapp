@@ -64,6 +64,22 @@ test('一個月只有一次性收支：不當成零支出的月份去拉低平�
   assert.equal(computeGoalTracking(db)?.savingsSamples, 1);
 });
 
+test('走勢不把只有一次性的月份畫成零收支；筆數照樣數滿 12 個月', () => {
+  const history = (/** @type {any[]} */ rows) => { const s = buildSummary(dbWith(rows)); return [s.cashflowHistory.map((/** @type {any} */ m) => [m.month, m.income, m.expense]), s.oneOffCount]; };
+  const sale = (/** @type {number} */ ago) => row(ago, 'income', 900000, { oneOff: true });
+  assert.deepEqual(history([row(1, 'income', 50000), row(0, 'income', 7)]), [[[monthsAgo(1), 50000, 0], [monthsAgo(0), 7, 0]], 0], '對照組：平常收支的本月會畫出來');
+  assert.deepEqual(history([row(1, 'income', 50000), sale(0)]), [[[monthsAgo(1), 50000, 0]], 1], '本月只有一次性：總覽要說還沒記帳，不是收支都 0');
+  assert.deepEqual(history([sale(11), row(3, 'expense', 40), row(1, 'income', 50), sale(0), sale(0)]),
+    [[[monthsAgo(3), 0, 40], [monthsAgo(2), 0, 0], [monthsAgo(1), 50, 0]], 3], '頭尾不畫，中間空的月份照舊補 0');
+  assert.deepEqual(history([sale(5), sale(12)]), [[], 1], '整段都是一次性就沒有走勢；12 個月以外的不數');
+});
+
+test('月度回顧：只有一次性收支的月份仍點得到，看得到另外列出的那一行', () => {
+  const now = new Date(2026, 8, 15);
+  const review = buildMonthlyReview(dbWith([{ ...row(1, 'income', 900000, { oneOff: true }), date: '2026-08-10' }]), '2026-08', now);
+  assert.deepEqual([review.selectedMonth, review.selected.total, review.selected.oneOff.count], ['2026-08', 0, 1]);
+});
+
 test('月度回顧：一次性的支出不進消費分類，配到它的退款也不會去扣同分類的其他筆；現金流與旁註分開列', () => {
   const now = new Date(2026, 8, 15), account = { account: '同一個帳戶', category: '居住', subcategory: '修繕', ledger: 'cashflow' };
   const note = (/** @type {string} */ date, /** @type {number} */ amount, more = {}) => ({ id: `m${++serial}`, date, type: 'expense', amount, storeKey: 'shop:防水行', ...account, ...more });
