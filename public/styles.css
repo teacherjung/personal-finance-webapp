@@ -43,8 +43,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* ---------- Sidebar ---------- */
+/* ---------- Sidebar ----------
+   字與圖示跟總覽用同一把尺（overview.css 的 --u）：總覽的字會跟著視窗放大，側欄固定大小的話，寬視窗上就顯得小。
+   308px＝側欄 232＋主畫面左右留白 76；上限 1.2125＝主畫面最寬時的 1164 ÷ 960。
+   下限 1px：視窗窄於 1268 時總覽的字還會再縮（它的下限是 .8px），側欄停在這裡，選單才不會小到難讀。 */
 .sidebar {
+  --u: clamp(1px, calc((100vw - 308px) / 960), 1.2125px);
   width: 232px; flex-shrink: 0;
   background: var(--sidebar-bg);
   border-right: 2px solid var(--frame);
@@ -54,24 +58,24 @@ body {
 }
 .brand { display: flex; gap: 11px; align-items: center; padding: 5px 8px 22px; }
 .brand-mark {
-  width: 42px; height: 42px; border-radius: 50%;
+  width: calc(46 * var(--u)); height: calc(46 * var(--u)); border-radius: 50%;
   object-fit: cover; display: block; flex-shrink: 0;
   border: 2px solid var(--frame); box-shadow: 2px 2px 0 rgba(126, 101, 43, .28);
 }
-.brand-title { font-family: var(--serif); font-weight: 800; font-size: 18px; line-height: 1.2; letter-spacing: 0; }
-.brand-subtitle { color: var(--text-dim); font-size: 10.5px; font-weight: 700; margin-top: 2px; letter-spacing: 0; }
+.brand-title { font-family: var(--serif); font-weight: 800; font-size: calc(19 * var(--u)); line-height: 1.2; letter-spacing: 0; }
+.brand-subtitle { color: var(--text-dim); font-size: calc(12 * var(--u)); font-weight: 700; margin-top: 2px; letter-spacing: 0; }
 .nav-rail { display: contents; }
 .nav-more { display: none; }
 #nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 #nav a {
   display: flex; align-items: center; gap: 11px;
-  padding: 8px 11px; border: 2px solid transparent; border-radius: 7px;
+  padding: calc(20.4px - .8em) 11px; border: 2px solid transparent; border-radius: 7px;   /* 字放大、每列高度不變：矮視窗才不會把最下面的快照鈕擠出去 */
   color: var(--text-dim); cursor: pointer; user-select: none;
-  font-size: 15.5px; font-weight: 600; transition: .12s; text-decoration: none;
+  font-size: calc(16 * var(--u)); font-weight: 600; transition: .12s; text-decoration: none;
 }
 .ic { display: inline-block; vertical-align: -.18em; }
 .nav-ic { display: inline-flex; opacity: .9; }
-#nav a .ic { width: 18px; height: 18px; }
+#nav a .ic { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
 button .ic, a.btn .ic { vertical-align: -.16em; margin-right: 6px; }
 .btn-sm .ic, .btn-link .ic { margin-right: 0; }
 .brand-mark .ic { width: 20px; height: 20px; }
@@ -83,8 +87,9 @@ button .ic, a.btn .ic { vertical-align: -.16em; margin-right: 6px; }
   box-shadow: 3px 3px 0 rgba(126, 101, 43, .28); font-weight: 700;
 }
 .sidebar-foot { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; }
-.sidebar-foot .btn-ghost { width: 100%; }
-.foot-note { font-size: 10.5px; color: var(--text-dim); text-align: center; line-height: 1.5; }
+.sidebar-foot .btn-ghost { width: 100%; font-size: calc(14 * var(--u)); }
+.sidebar-foot .btn-ghost .ic { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
+.foot-note { font-size: calc(12 * var(--u)); color: var(--text-dim); text-align: center; line-height: 1.5; }
 .foot-note code { color: var(--text-dim); background: var(--card-2); padding: 1px 4px; border-radius: 4px; }
 
 /* ---------- Layout ---------- */
