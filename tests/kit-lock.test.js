@@ -731,7 +731,7 @@ test('--route：同步那一支怎麼分段審（流程簡化④）——受審�
 
   const light = go(files('tools/a.js', 'kit-lock.json'));
   assert.equal(light.code, 0, light.lines.join('\n'));
-  assert.deepEqual(light.lines, ['共用檔走法：輕量一輪——整支只有共用段：只核下面這行機器證據、自己向平台列一次改了哪些檔，與雲端全綠；共用檔不逐檔審、不突變（照樣讀得到、可以引用），掃不掃照掃描表，仍要給正式結論', proof]);
+  assert.deepEqual(light.lines, ['共用檔走法：輕量一輪——整支只有共用段：只核下面這行機器證據、自己向平台列一次改了哪些檔，與雲端的結果（必驗清單第 6 項）；共用檔不逐檔審、不突變（照樣讀得到、可以引用），掃不掃照掃描表，仍要給正式結論', proof]);
   // 主幹在這一支切出後往前走了（專案自己的改動）：--base 是較新的主幹、不在這一支的歷史裡，照常判（#168 r1 R1-2 要的整合情境）
   const syncHead = r.git('rev-parse', 'HEAD').trim();
   r.git('checkout', '-q', '-b', 'main-later', base);
