@@ -1213,7 +1213,8 @@ function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevisi
           const field = /** @type {HTMLInputElement|HTMLSelectElement} */ (element);
           values[key] = key === 'amount' ? (field.value === '' ? null : Number(field.value)) : key === 'oneOff' ? field.value === 'true' : field.value;
         }
-        initialValues = payloadValues(values);
+        // 一次性的基準用格子裡真正的值：payloadValues 會把內轉的算成沒標，改回支出再選「否」就變成沒改過、不會送出去
+        initialValues = { ...payloadValues(values), oneOff: values.oneOff };
       }
     },
     onSubmit: async (data) => {

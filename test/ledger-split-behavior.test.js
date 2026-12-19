@@ -917,6 +917,31 @@ test('標成一次性：只送這一格；上面的收入、支出跳過它，�
   assert.equal(document.querySelector('.cashflow-oneoff, .cf-oneoff'), null);
 });
 
+test('內轉身上留著標記：改回支出看得到「是」，選「否」真的送出去；沒去動就照舊不送', async () => {
+  await boot();
+  const { renderCashflow } = await import('../public/modules/cashflow.js');
+  API['/api/transactions'].push({ ...FIXTURE.find(t => t.id === 'b2'), id: 'left', type: 'transfer', category: '內轉', subcategory: '內轉出', oneOff: true });
+  await renderCashflow();
+  const back = async (/** @type {string|null} */ choose) => {
+    document.querySelector('[data-edit="left"]')?.click();
+    document.querySelector('#f_flow').value = 'expense';
+    document.querySelector('#f_flow').onchange();
+    assert.equal(document.querySelector('#f_oneOff').value, 'true');
+    if (choose) document.querySelector('#f_oneOff').value = choose;
+    document.querySelector('#modalForm').dispatchEvent(new globalThis.Event('submit', { bubbles: true, cancelable: true }));
+    await settleRender();
+    assert.equal(lastWrite?.path, '/api/transactions/left');
+    return lastWrite.body;
+  };
+  const kept = await back(null);
+  assert.deepEqual([kept.type, Object.hasOwn(kept, 'oneOff')], ['expense', false]);
+  API['/api/transactions'] = API['/api/transactions'].map(t => t.id === 'left' ? { ...t, type: 'transfer', category: '內轉' } : t);
+  await renderCashflow();
+  assert.equal((await back('false')).oneOff, false);
+  assert.equal(document.querySelector('[data-edit="left"]')?.closest('tr')?.querySelector('.cf-oneoff'), null);
+  API['/api/transactions'] = API['/api/transactions'].filter(t => t.id !== 'left');
+});
+
 test('舊版服務忽略新欄位時不可誤報儲存成功，編輯窗須保留', async () => {
   await boot();
   const { renderCashflow } = await import('../public/modules/cashflow.js');

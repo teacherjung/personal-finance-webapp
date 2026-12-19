@@ -12,6 +12,7 @@ process.env.STORE_FILE = TEST_STORE;
 const { app } = await import('../server.js');
 const { getDb, saveDb } = await import('../lib/repo.js');
 const { buildMonthlyReview, buildSummary, computeCashflow, computeOneOff, computeGoalTracking } = await import('../lib/derive.js');
+const { applyLearnedBankToDb } = await import('../lib/services/bank-import.js');
 const { cashflowMonthSummary } = await import('../public/modules/cashflow-model.js');
 const server = app.listen(0, '127.0.0.1');
 await once(server, 'listening');
@@ -91,6 +92,13 @@ test('月度回顧：一次性的支出不進消費分類，配到它的退款�
   assert.deepEqual([review.selected.oneOff.count, review.selected.oneOff.expense], [1, 30000]);
 });
 
+test('套用到同類：同一把鑰匙的其他筆被改成內轉，標記一起取消；改成別的支出分類就留著', () => {
+  const twin = () => row(1, 'expense', 90, { source: 'bank', bankKey: '匯出|456', bankRef: 'bank|y', oneOff: true });
+  const apply = (/** @type {any} */ learned) => { const db = dbWith([twin()], { learnedBank: { '匯出|456': learned } }); assert.equal(applyLearnedBankToDb(db, '匯出|456').changed, 1); return [db.transactions[0].type, db.transactions[0].oneOff]; };
+  assert.deepEqual(apply({ type: 'transfer', category: '內轉', subcategory: '內轉出' }), ['transfer', false]);
+  assert.deepEqual(apply({ type: 'expense', category: '生活', subcategory: '水電瓦斯' }), ['expense', true]);
+});
+
 test('存檔：標與取消都存得進去；只標一次性不會改掉學過的分類；刷卡明細與不是布林的值拒收', async () => {
   const db = await getDb();
   db.transactions.push(row(1, 'income', 900, { id: 'sale', source: 'bank', bankKey: '匯入|123', bankRef: 'bank|x', note: '匯入', category: '其他', subcategory: '其他收入' }),
@@ -110,6 +118,16 @@ test('存檔：標與取消都存得進去；只標一次性不會改掉學過�
   assert.equal(card.status, 400);
   assert.match((await card.json()).error, /信用卡消費不能標成一次性/);
   assert.equal((await find('swipe')).oneOff, undefined);
+
+  // 內轉不算收支：標不上去；標過的改成內轉，標記一起取消
+  await put('sale', { oneOff: true });
+  const moved = await put('sale', { type: 'transfer', category: '內轉', subcategory: '內轉入' });
+  assert.deepEqual([moved.status, (await moved.json()).oneOff, (await find('sale')).oneOff], [200, false, false]);
+  const again = await put('sale', { oneOff: true });
+  assert.equal(again.status, 400);
+  assert.match((await again.json()).error, /內轉不能標成一次性/);
+  const made = await fetch(`http://127.0.0.1:${/** @type {any} */ (server.address()).port}/api/transactions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date: '2026-08-01', type: 'transfer', category: '內轉', amount: 5, oneOff: true }) });
+  assert.equal(made.status, 400);
 
   // 對照組：改分類照樣會學
   assert.equal((await put('sale', { type: 'income', category: '其他', subcategory: '其他收入', oneOff: true })).status, 200);
