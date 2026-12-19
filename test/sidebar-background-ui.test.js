@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
+// 先去掉註解：註解裡留著舊規則時，不能被當成生效的那一條
+const readCss = name => readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = readCss('styles.css');
 const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 
@@ -21,8 +23,8 @@ test('側邊導覽只使用奶油紙白專用底色，舊色票不外溢', () =>
     '唯讀分類欄仍應使用原本的共用底色');
 });
 
-test('側欄的字跟總覽用同一把尺：版面寬度改了，換算的數字要一起改', () => {
-  const overview = readFileSync(new URL('../public/overview.css', import.meta.url), 'utf8');
+test('側欄的字跟總覽用同一把尺（視窗窄於 1268 時停在最小尺寸）：版面寬度改了，換算的數字要一起改', () => {
+  const overview = readCss('overview.css');
   // 抓不到就當場紅：兩邊都抓不到時 NaN 等於 NaN，會變成什麼都沒比就過關
   const num = (text, re) => { const found = text.match(re)?.[1]; assert.ok(found, `樣式檔裡找不到 ${re}`); return Number(found); };
   const base = num(overview, /\.ov-board \{ --u: clamp\([^,]+, calc\(100cqw \/ (\d+)\)/);
@@ -30,14 +32,16 @@ test('側欄的字跟總覽用同一把尺：版面寬度改了，換算的數�
   const side = num(css, /\.sidebar \{[^}]*?\n\s*width: (\d+)px/);
   const pad = num(css, /\nmain \{[^}]*padding: \d+px (\d+)px/);
   const max = num(css, /\nmain \{[^}]*max-width: (\d+)px/);
-  const [, gutter, divisor, cap] = css.match(/\.sidebar \{\s*--u: clamp\(1px, calc\(\(100vw - (\d+)px\) \/ (\d+)\), ([\d.]+)px\)/) || [];
+  const [, floor, gutter, divisor, cap] = css.match(/\.sidebar \{\s*--u: clamp\(([\d.]+)px, calc\(\(100vw - (\d+)px\) \/ (\d+)\), ([\d.]+)px\)/) || [];
   assert.equal(Number(divisor), base, '除數要跟總覽的 --u 一樣');
   assert.equal(Number(gutter), side + 2 * pad, '扣掉的寬度＝側欄＋主畫面左右留白');
   assert.equal(Number(cap), (max - 2 * pad) / base, '上限＝主畫面最寬時的內容寬 ÷ 除數');
+  assert.equal(floor * divisor + Number(gutter), 1268, '側欄停住的視窗寬度變了：樣式註解、題名與 docs/ui-conventions.md 的 1268 要一起改');
+  assert.ok(num(overview, /\.ov-board \{ --u: clamp\(([\d.]+)px/) < floor, '總覽的下限要比側欄小，「窄視窗時總覽會再縮」那句說明才成立');
   const title = num(overview, /\.ov-alloc \.ov-h, \.ov-payments \.ov-h \{ font-size: calc\(([\d.]+) \* var\(--u\)\)/);
   const nav = num(css, /#nav a \{[^}]*font-size: calc\(([\d.]+) \* var\(--u\)\)/);
   assert.ok(nav > label && nav < title, `選單的字（${nav}）要比卡片標籤（${label}）大、比卡片標題（${title}）小`);
-  assert.equal(num(css, /#nav a \.ic \{ width: calc\(([\d.]+) \* var\(--u\)\)/), num(overview, /\.ov-alloc \.ov-h \.ic, \.ov-payments \.ov-h \.ic \{ width: calc\(([\d.]+) \* var\(--u\)\)/), '選單圖示跟卡片標題的圖示同一個倍數');
+  assert.equal(num(css, /#nav a \.ic \{ width: calc\(([\d.]+) \* var\(--u\)\); height: calc\(\1 \* var\(--u\)\)/), num(overview, /\.ov-alloc \.ov-h \.ic, \.ov-payments \.ov-h \.ic \{ width: calc\(([\d.]+) \* var\(--u\)\); height: calc\(\1 \* var\(--u\)\)/), '選單圖示跟卡片標題的圖示同一個倍數');
   assert.ok(num(css, /\.brand-title \{[^}]*font-size: calc\(([\d.]+) \* var\(--u\)\)/) > title, '「理財中心」要比卡片標題大');
 });
 

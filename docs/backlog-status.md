@@ -298,6 +298,12 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-149｜備份裡的編號（`id`）不是文字時，別的清單也會讓那一頁打不開**。位置：lib/schema.js 的 `validateImportItem`、`FIELD_SCHEMA`（只有 `parseRecipes` 與 `philosophy` 列了 `id`，其他照原樣收）。手改過或壞掉的備份才會遇到；平常匯出的備份，編號都是文字。完成條件：先確認舊備份裡有沒有數字編號（有的話要能還原），再決定是整份退回點名、還是轉成文字，並補題。值得做的時機：下次改還原備份時順手。 來源：[#801 Codex 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/801#issuecomment-7865975766) 第 2 條的同一類。
 
+## 12/20 側邊欄放大時新增（2）
+
+- **FIN-150｜視窗寬而矮時，側欄最底一行小字會被切到**。位置：public/styles.css 的 `.sidebar`、`.sidebar-foot`、`.foot-note`。視窗寬約 1365 以上、高 733 以下時，「SQLite 資料庫」那一行的下緣超出畫面（2026-12-20 實測 1440×720 下緣 729、1497×720 下緣 733），「記錄本月快照」按鈕完整。完成條件：這種視窗也看得到整行，或決定矮視窗不顯示它。值得做的時機：本人平常用的視窗真的看到被切，或側欄再加一個選單項目時。 來源：[#807 Antigravity r1](https://github.com/teacherjung/personal-finance-webapp/pull/807#issuecomment-7872537866) 第 3 條。
+
+- **FIN-151｜攔截器複本那題考題的註解少寫 `.gemini`**。位置：test/codex-global-hook.test.js 的 `withCopy` 裡那句「複本不可放在家目錄 .codex／.claude 底下」。只有註解過時，檢查本身不受影響。值得做的時機：下次動到這個考題檔時順手。 來源：[#805](https://github.com/teacherjung/personal-finance-webapp/pull/805) 複審對帳 R1-1（那一支寫明待辦檔由下一支帶進來）。
+
 ## 12/17 Grok 退役新增（2）
 
 - **FIN-127｜理財的 Grok 腳本與考題座位已退，只剩當 Gemini 那一族的相依**。位置：scripts 底下 grok 開頭的各檔與 audit-grok-scan.js、test 底下 grok 開頭的各題與它們的夾具，以及引用它們的 gemini 各檔、test/ignore-positions.test.js（引用 grok-bump.js）；另有設定的風險表與忽略清單、驗收表考題、package.json 的 `grok:bump`。要清就把共用函式搬到中性名稱、刪 Grok 專用部分，或連 Gemini 那一族整族一起退；這一支（[#783](https://github.com/teacherjung/personal-finance-webapp/pull/783)）照 [Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)不刪、不搬、不改名、不擴充，停損線試行期間也不主動修補。值得做的時候：本人決定 Gemini 那一族也退役（整族一次刪，不必搬函式）；為了別的理由本來就要改這些檔；它們的考題在不同場正式執行裡第二次擋住推送或合併（那時先把「Gemini 那一族留不留」列給本人，不為它另開重構）；停損線 2027-02-11 到期檢討時還沒動，就把 Gemini 那一族留不留列給本人。 來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。
