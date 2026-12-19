@@ -136,7 +136,7 @@ test('A/B 隔離：兩人各自有全套資料，A 打每一個讀取端點都�
   const READ_ENDPOINTS = [
     '/api/accounts', '/api/assetTargets', '/api/transactions', '/api/subscriptions', '/api/insurance',
     '/api/cards', '/api/history', '/api/holdings', '/api/watchlist', '/api/research',
-    '/api/portfolioSnapshots', '/api/ibTrades', '/api/dailyValues',
+    '/api/portfolioSnapshots', '/api/ibTrades', '/api/dailyValues', '/api/philosophy',
     '/api/securities', '/api/securities/batches',
     '/api/stock-fundamentals/CAL',
     '/api/db', '/api/summary', '/api/settings', '/api/export',
@@ -158,6 +158,8 @@ test('A/B 隔離：兩人各自有全套資料，A 打每一個讀取端點都�
   // 而且要真的看得到自己的（否則「都是空的」也會通過上面的斷言）
   assert.match(await (await as('tokA', '/api/parse-recipes')).text(), /MARKA-parseRecipes/, '自己的規則卡看得到（不是兩邊都空）');
   assert.match(await (await as('tokB', '/api/parse-recipes')).text(), /MARKB-parseRecipes/);
+  assert.match(await (await as('tokA', '/api/philosophy')).text(), /MARKA/);
+  assert.match(await (await as('tokB', '/api/philosophy')).text(), /MARKB/);
   assert.match(await (await as('tokA', '/api/transactions')).text(), /MARKA-transactions/);
   assert.match(await (await as('tokB', '/api/transactions')).text(), /MARKB-transactions/);
   assert.match(await (await as('tokA', '/api/stock-fundamentals/CAL')).text(), /MARKA-stockFundamentals/);

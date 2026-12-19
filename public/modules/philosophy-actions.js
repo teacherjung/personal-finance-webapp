@@ -31,14 +31,17 @@ export function paintPhilosophy(topics, openId) {
     () => api(`/philosophy/${encodeURIComponent(id)}`, { method: 'DELETE' })));
 }
 
-/** 存好之後重讀這一塊，攤開剛存的那一則、焦點放回它的「更新想法」。 @param {string} id */
+/** 存好之後重讀這一塊，攤開剛存的那一則、焦點放回它的「更新想法」；等的時候開了別的視窗、或移到頁面別處，就不搶焦點。 @param {string} id */
 async function repaint(id) {
   const reading = ++readings;
   try {
     const topics = await api('/philosophy');
     if (reading !== readings) return;   // 等的時候又存了一則，或整頁重畫過：那一次比較新
+    // 要在重畫之前看：換掉舊的按鈕之後焦點一定掉回 body，會以為沒移過
+    // 有些瀏覽器點按鈕不會把焦點移過去，關窗後就還在換頁時給的標題上，也算沒移過
+    const at = document.activeElement, stayed = !byId('modal-root').firstElementChild && (!at || at.matches('body, #view h1, #philosophyBlock *'));
     paintPhilosophy(topics, id);
-    byId('philosophyBlock')?.querySelector('.ph-topic[open] [data-ph-edit]')?.focus({ preventScroll: true });
+    if (stayed) byId('philosophyBlock')?.querySelector('.ph-topic[open] [data-ph-edit]')?.focus({ preventScroll: true });
   } catch (e) {
     if (reading === readings) toast(`存好了，但畫面沒有更新，請重新整理：${/** @type {any} */ (e).message}`, true);
   }
@@ -51,6 +54,9 @@ function openPhilosophyForm(topic) {
   const form = root.querySelector('.ph-form'), buttons = [...form.querySelectorAll('button')], now = topic?.versions[0];
   const read = () => Object.fromEntries([...form.querySelectorAll('[name]')].map(field => [field.name, field.value.trim()]));
   const opened = read(), changed = (/** @type {string[]} */ ...names) => { const typed = read(); return names.some(name => typed[name] !== opened[name]); };
+  // 日期一打開就填今天，跟打開時比分不出「沒動」和「特地選今天」，所以記有沒有動過
+  let datePicked = false;
+  form.querySelector('[name="date"]').oninput = () => { datePicked = true; };
   root.querySelector('.x-close').onclick = () => { if (!changed(...Object.keys(opened)) || window.confirm('打好的字還沒存，確定要關掉嗎？')) close(); };
 
   const save = async (/** @type {boolean} */ fix) => {
@@ -59,9 +65,13 @@ function openPhilosophyForm(topic) {
       toast('想法沒有改，不用多留一版。只改主題或日期，請按「只改錯字，不留舊版」。', true);
       return;
     }
-    const { title, ...version } = read();
+    const { title, ...version } = read(), kept = `日期留著原本的 ${String(now?.date).replaceAll('-', '/')}`;
+    if (fix && !datePicked && !changed(...Object.keys(opened))) {
+      toast(`沒有改到東西，${kept}`, true);
+      return;
+    }
     if (fix) {   // 改錯字不是新的想法：沒動日期就留著原本那一天，沒寫「為什麼改」就留著原本那一句
-      if (!changed('date')) version.date = String(now?.date);
+      if (!datePicked) version.date = String(now?.date);
       version.note ||= now?.note || '';
     }
     for (const button of buttons) button.disabled = true;
@@ -69,7 +79,7 @@ function openPhilosophyForm(topic) {
       const saved = await api(topic ? `/philosophy/${encodeURIComponent(topic.id)}` : '/philosophy',
         { method: topic ? 'PUT' : 'POST', body: topic ? { title, version, fix, seen: topic } : { title, version } });
       close();
-      toast(fix ? `「${title}」已經改好，沒有多留一版` : topic ? `「${title}」已經更新，之前的想法留著` : `「${title}」已經存好`);
+      toast(fix ? `「${title}」已經改好，沒有多留一版${datePicked ? '' : `；${kept}`}` : topic ? `「${title}」已經更新，之前的想法留著` : `「${title}」已經存好`);
       await repaint(saved.id);
     } catch (e) {
       for (const button of buttons) button.disabled = false;

@@ -62,6 +62,13 @@ test('入口：新增、更新留著舊的、改錯字不多留、刪除，都�
   const [, fixed] = await send('PUT', `/${first.id}`, { title: '日股', version: { ...V2, view: '慢慢買進' }, fix: true, seen: second });
   assert.deepEqual(fixed.versions, [{ ...V2, view: '慢慢買進' }, V1]);
   assert.deepEqual(await ledger(), [fixed]);
+  // 開關只認 true：'false'、1 當成要改掉的話，原本那一版就不見了
+  let seen = fixed;
+  for (const fix of ['false', 'true', 1, {}]) {
+    const [, more] = await send('PUT', `/${first.id}`, { title: '日股', version: V2, fix, seen });
+    assert.deepEqual(more.versions, [V2, ...seen.versions]);
+    seen = more;
+  }
   assert.deepEqual(await send('DELETE', `/${first.id}`, undefined), [200, { ok: true }]);
   assert.deepEqual(await ledger(), []);
 });
@@ -123,7 +130,13 @@ async function open(/** @type {any[]} */ ...topics) {
   await go('#ib');
   calls.length = 0; asked.length = 0; answer = true;
 }
-const type = (/** @type {Record<string, string>} */ values) => { for (const [name, value] of Object.entries(values)) el(`.ph-form [name="${name}"]`).value = value; };
+const type = (/** @type {Record<string, string>} */ values) => {
+  for (const [name, value] of Object.entries(values)) {
+    const field = el(`.ph-form [name="${name}"]`);
+    field.value = value;
+    field.dispatchEvent(new /** @type {any} */ (globalThis).Event('input', { bubbles: true }));
+  }
+};
 const submit = async () => { el('.ph-form button[type="submit"]').click(); await settle(); };
 const opened = () => all('.ph-topic[open]').map(node => text(node.querySelector('b')));
 const toast = () => text('#toast-root');
@@ -186,11 +199,25 @@ test('只改錯字：不多留一版；沒動日期就留著原本那一天，�
   type({ title: '日股', view: '慢慢買進' });
   el('[data-ph-fix]').click(); await settle();
   assert.deepEqual(await ledger(), [{ id: 'a', title: '日股', versions: [{ ...V2, view: '慢慢買進' }, V1] }]);
-  assert.equal(toast().endsWith('「日股」已經改好，沒有多留一版'), true);
+  assert.match(toast(), /「日股」已經改好，沒有多留一版；日期留著原本的 2026\/09\/01$/);
   el('[data-ph-edit]').click();
   type({ date: '2026-08-31', note: '讀完兩份年報' });
   el('[data-ph-fix]').click(); await settle();
   assert.deepEqual((await ledger())[0].versions[0], { ...V2, view: '慢慢買進', date: '2026-08-31', note: '讀完兩份年報' });
+  assert.match(toast(), /沒有多留一版$/);
+});
+
+test('只改錯字：特地把日期選成今天就改成今天；什麼都沒動就不送，也不說改好了', async () => {
+  await open(topic('a', V1));
+  el('[data-ph-edit]').click();
+  const today = el('.ph-form [name="date"]').value;
+  assert.notEqual(today, V1.date);
+  el('[data-ph-fix]').click(); await settle();
+  assert.deepEqual(calls, []);
+  assert.equal(toast(), '沒有改到東西，日期留著原本的 2026/03/01');
+  type({ date: '2026-08-31' }); type({ date: today });
+  el('[data-ph-fix]').click(); await settle();
+  assert.deepEqual((await ledger())[0].versions, [{ ...V1, date: today }]);
 });
 
 test('別的視窗改過了：講清楚、視窗與打好的字留著、可以再按；帳本不動', async () => {
@@ -251,6 +278,27 @@ test('連存兩則：先存的那次重讀比較晚回來，不會把畫面蓋�
   held[0]('fail'); held = null; await settle();
   assert.match(toast(), /已經更新.*存好了，但畫面沒有更新，請重新整理：合成的讀取失敗/);
   assert.match(text('.ph'), /第二次/, '原本的畫面留著');
+});
+
+test('存好正在重讀時，開了別的視窗或移到頁面別處：重讀回來不搶焦點', async () => {
+  await open(topic('a', V1));
+  const late = async (/** @type {() => any} */ meanwhile) => {
+    held = [];
+    el('[data-ph-edit]').focus(); el('[data-ph-edit]').click(); type({ view: `第 ${calls.length} 次` }); await submit();
+    await meanwhile();
+    held[0](); held = null; await settle();
+  };
+  await late(async () => { el('[data-ph-add]').click(); await settle(); el('.ph-form [name="title"]').focus(); });
+  assert.equal(document.activeElement, el('.ph-form [name="title"]'));
+  el('#modal-root .x-close').click();
+  await late(async () => { el('[data-ph-add]').click(); await settle(); /** @type {any} */ (document.activeElement).blur(); });
+  assert.equal(document.activeElement, document.body, '點到視窗的空白處，焦點在 body，也不能跳到後面');
+  el('#modal-root .x-close').click();
+  const elsewhere = all('#view button').find(button => !button.closest('#philosophyBlock'));
+  await late(() => elsewhere.focus());
+  assert.equal(document.activeElement, elsewhere);
+  await late(() => {});
+  assert.equal(document.activeElement, el('.ph-topic[open] [data-ph-edit]'));
 });
 
 test('存好正在重讀時，又刪掉別的一則：先前那次重讀不會把它畫回來', async () => {
