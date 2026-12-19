@@ -183,18 +183,19 @@ test('⭐ 待裁清單與驗收分級都不是閘：CI 設定、pre-push、packa
   const gateFiles = readdirSync(join(ROOT, 'tools/gates')).filter((f) => f.endsWith('.js')).map((f) => join('tools/gates', f));
   // 點名例外（2026-10-10 整批同步；Fable 代裁 R4，William 10/10 授權）：套件的待裁閘 tools/gates/check-pending-rulings.js 本來就要讀待裁清單——
   // 它是擁有者 2026-10-07 在套件裁的真閘（套件 #48），不是把清單工具接進閘；tools/pending-rulings.js 本身仍只列不擋，這一題對其他每一支照舊守。
-  // 10/10 時例外只在它「沒啟用」時成立；William 2026-12-19 裁「要」讓合併指令自動跑，例外改綁「已啟用」：
-  // 關回去＝又變成靠人記得，關之前先問本人、連這一題一起改，不會靜靜變。
+  // 10/10 時例外只在它「沒啟用」時成立；William 2026-12-19 裁「要」讓合併指令自動跑（#803#issuecomment-7867151558），例外改綁「已啟用」：
+  // 關回去＝又變成靠人記得。關掉一道閘照「讓檢查變鬆」的裁示路由走（settings.json 裁示指派表的 owner-delegated），連這一題一起改，不會靜靜變。
   const PENDING_GATE = 'tools/gates/check-pending-rulings.js';
+  const fixHint = '改 settings.json（改完跑 node tools/build-settings.js 重產），再跑 node --test test/acceptance-table.test.js';
   const pendingGates = settings.gates.filter((g) => [g.command, ...(g.args ?? [])].join(' ').includes(PENDING_GATE));
-  assert.equal(pendingGates.length, 1, `${PENDING_GATE} 要恰好登記一筆（現在 ${pendingGates.length} 筆）——沒登記＝合併指令不跑它，多一筆＝例外不知道免的是哪一筆`);
+  assert.equal(pendingGates.length, 1, `${PENDING_GATE} 要恰好登記一筆（現在 ${pendingGates.length} 筆）——沒登記＝合併指令不跑它，多一筆＝例外不知道免的是哪一筆；${fixHint}`);
   const pendingGate = pendingGates[0];
-  assert.deepEqual([pendingGate.command, ...pendingGate.args], ['node', PENDING_GATE], '待裁閘登記的指令只能是它自己——多帶的東西會跟著例外一起被放過');
-  assert.equal(pendingGate.state, '已啟用', '待裁閘被關掉了：合併指令不會再擋「本支還有沒回的題」。要關先問本人，連這一題一起改');
+  assert.deepEqual([pendingGate.command, ...(pendingGate.args ?? [])], ['node', PENDING_GATE], `待裁閘登記的指令只能是它自己——多帶的東西會跟著例外一起被放過；${fixHint}`);
+  assert.equal(pendingGate.state, '已啟用', `待裁閘被關掉了：合併指令不會再擋「本支還有沒回的題」。真的要關，先照「讓檢查變鬆」的裁示路由走（owner-delegated）、連這一題一起改；不是故意的就${fixHint}`);
   // 先確定那一列在、而且只有一列（#672 Grok 掃描第 4 題：改名或拿掉時下一行比的是 undefined、永遠綠）
   const pendingRows = settings.machines.filter((m) => m.name.startsWith('待裁閘'));
   assert.equal(pendingRows.length, 1, '機器表要剛好一列以「待裁閘」開頭——改名或拿掉了就連這一題一起改，不然下一行比的是 undefined、永遠綠');
-  assert.equal(pendingRows[0].state, '已啟用', '機器表寫的待裁閘狀態跟閘那一列對不上（閘是已啟用）：兩格一起改');
+  assert.equal(pendingRows[0].state, '已啟用', `機器表寫的待裁閘狀態跟閘那一列對不上（閘是已啟用）：兩格一起改；${fixHint}`);
   assert.ok(gateFiles.length >= 5, `tools/gates 只列到 ${gateFiles.length} 支——掃不到閘本體，這題變空包彈`);
   for (const f of [...workflows, 'scripts/git-hooks/pre-push', 'tools/merge.js', 'tools/run-checks.js', ...gateFiles]) {
     const txt = read(f);

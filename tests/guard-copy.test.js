@@ -15,7 +15,7 @@
 //     （行為證明：拿掉就崩），剛好等於指紋清單；複本旁邊、上一層放會改變載入方式的檔，判斷不變；原始碼裡每一個 require 都是
 //     內建模組或清單上的檔；攔截器只讀設定的 forbidden 那一塊（所以複本只放那一塊）；
 //   ⑥環境變數夾帶的程式（NODE_OPTIONS）進不來（對照組：拿掉清空環境那一截，夾帶的程式真的會把該擋的放行）；
-//   ⑦拒絕的情況什麼都不寫：相對路徑、路徑含單引號、目的地不空、在版本控制目錄裡、在家目錄的 .codex／.claude 底下
+//   ⑦拒絕的情況什麼都不寫：相對路徑、路徑含單引號、目的地不空、在版本控制目錄裡、在家目錄的 .codex／.claude／.gemini 底下
 //     （大小寫不同也算，目錄還不存在也算）、在暫存區、版本不存在、那個版本的禁區清單沒填、範本那一組形狀不對、
 //     清單只有樣式規則卻沒給 --deny-probe、--deny-probe 不是合法的假工具名；
 //     自我試跑沒過、寫到一半出錯＝退 1、不印接線；
@@ -356,6 +356,7 @@ test('⑦拒絕的情況什麼都不寫；自我試跑沒過＝退 1、不印接
   refuses({ to: path.join(src, '.git', 'copy') }, /目的地在版本控制目錄裡/u, '在 .git 裡');
   refuses({ to: path.join(home, '.codex', 'guard') }, /\.codex/u, '家目錄的 .codex');
   refuses({ to: path.join(home, '.claude', 'guard') }, /\.claude/u, '家目錄的 .claude');
+  refuses({ to: path.join(home, '.gemini', 'guard') }, /\.gemini/u, '家目錄的 .gemini');
   refuses({ to: path.join(scratch, 'c1'), from: 'no-such-ref' }, /不是這個倉庫裡的一個版本/u, '版本不存在');
   refuses({ to: path.join(scratch, 'c2'), from: '--help' }, /要給一個版本/u, '版本以 - 開頭');
   const unset = sourceRepo(scratch, { forbidden: { name: '未設定' } });
@@ -400,7 +401,8 @@ test('⑦拒絕的情況什麼都不寫；自我試跑沒過＝退 1、不印接
   };
   refusesIn(path.join(freshHome, '.CODEX', 'guard'), /\.codex/u, '.CODEX 還不存在');
   refusesIn(path.join(freshHome, '.Claude', 'guard'), /\.claude/u, '.Claude 還不存在');
-  assert.ok(!fs.existsSync(path.join(freshHome, '.codex')) && !fs.existsSync(path.join(freshHome, '.claude')), '前提：兩個目錄都真的還不存在');
+  refusesIn(path.join(freshHome, '.Gemini', 'guard'), /\.gemini/u, '.Gemini 還不存在');
+  assert.ok(['.codex', '.claude', '.gemini'].every((d) => !fs.existsSync(path.join(freshHome, d))), '前提：三個目錄都真的還不存在');
   fs.mkdirSync(path.join(freshHome, '.codex'));
   refusesIn(path.join(freshHome, '.CODEX', 'guard2'), /\.codex/u, '.codex 已存在、寫成大寫');
 

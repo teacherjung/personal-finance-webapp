@@ -11,6 +11,7 @@
 //     登入複本最後才放進箱、跑完箱子刪掉、提示裡的宿主掃描樹路徑換成隔離樹（拿掉 /private 的寫法也換）、輸出的箱內路徑改成
 //     相對路徑（標點前多出的反斜線也認得）；版本不符、預檢不過、登入檔不在、登入檔或它所在的哪一層資料夾是符號連結、樹裡有指出樹外的符號連結、暫存區或掃描樹的路徑本身含反斜線＝不啟動；登入真值或憑證形狀出現在輸出、樹被改、agy 自動拒絕而整輪結束、
 //     改寫之後還原跳脫仍看得到箱子或宿主掃描樹的路徑、掃描後箱內登入或它所在的哪一層資料夾被換成符號連結＝不寫結果；
+//     箱子刪不掉時，訊息指出留下的是哪一個資料夾；
 //     共用子程序的實際接線：execution.json 記下共用預設期限（一小時、十秒）、同一份紀錄已在就不再起第二個程序。
 // ⚠️ 守不到的：agy 自己的權限引擎在執行期是否照單次設定擋、模型會不會照提示只讀樹、網路搜尋（關不掉）——
 //    這些是實測與已登記的限制，記在 settings.json reviewers 的 Antigravity 列 verified／promptOnly，不是考題。
@@ -393,7 +394,7 @@ test('⑧參數解析：只收掃描模式、七個參數都要、版本要三�
 });
 
 /** 正式啟動端的一場：假的 agy、假的預檢與版本；登入檔是假憑證。回傳結果與觀察到的東西。 */
-async function runBox({ repoInfo = repo(), version = '1.5.29', probe = { ok: true }, agy = null, tokenFile = FAKE.file, promptText = null, boxesName = 'boxes', loginLayout = null } = {}) {
+async function runBox({ repoInfo = repo(), version = '1.5.29', probe = { ok: true }, agy = null, tokenFile = FAKE.file, promptText = null, boxesName = 'boxes', loginLayout = null, removeBox = fs.rmSync } = {}) {
   const work = tmp('agy-box-run-');
   const loginHome = path.join(work, 'login');
   const tmpRoot = path.join(work, boxesName);
@@ -420,7 +421,7 @@ async function runBox({ repoInfo = repo(), version = '1.5.29', probe = { ok: tru
     versionFn: () => version,
     removeBox: (dir, opts) => {
       seen.removed.push({ dir, hadLogin: fs.existsSync(path.join(dir, 'home', rl.AGY_TOKEN_REL)) });
-      fs.rmSync(dir, opts);
+      removeBox(dir, opts);
     },
     spawnAgy: async (ctx) => {
       seen.spawned = true;
@@ -495,6 +496,25 @@ test('⑨agy 的 stderr 不進公開結果：成功時結果只取 stdout，失�
   assert.equal(bad.result.code, 2, hint);
   assert.equal(bad.seen.out, null, hint);
   assert.equal(bad.result.lines.join('\n').includes(secret), false, hint);
+});
+
+test('⑨箱子刪不掉：不寫結果，訊息指出留下來的是哪一個資料夾；第二次就刪掉的，不叫人去刪', async () => {
+  const boom = () => { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); };
+  const stuck = await runBox({ removeBox: boom });
+  assert.equal(stuck.result.code, 2);
+  assert.equal(stuck.seen.out, null, '箱子沒收好就不寫結果');
+  assert.equal(stuck.seen.boxesLeft.length, 1, '前提：箱子真的還在');
+  const left = path.join(stuck.seen.tmpRoot, stuck.seen.boxesLeft[0]);
+  assert.ok(fs.existsSync(path.join(left, 'home', rl.AGY_TOKEN_REL)), '前提：登入複本真的還在裡面');
+  assert.ok(stuck.result.lines[0].includes(`手動刪掉這整個資料夾：${left}）`), `訊息要指出是哪一個資料夾：${stuck.result.lines[0]}`);
+
+  let calls = 0;
+  const second = await runBox({ removeBox: (dir, opts) => { calls += 1; if (calls === 1) boom(); fs.rmSync(dir, opts); } });
+  assert.equal(second.result.code, 2);
+  assert.equal(calls, 2, '前提：第一次失敗、第二次才刪掉');
+  assert.deepEqual(second.seen.boxesLeft, [], '前提：箱子已經不在');
+  assert.match(second.result.lines[0], /本次資源收尾失敗/u);
+  assert.doesNotMatch(second.result.lines[0], /手動刪/u, '已經刪掉的箱子不要叫人去刪');
 });
 
 test('⑨不啟動的幾種情況：版本不符、預檢不過、登入檔不在、樹裡有指出樹外的符號連結；登入複本都還沒放進箱、箱子都刪掉', async () => {
