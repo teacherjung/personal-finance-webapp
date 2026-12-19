@@ -1357,7 +1357,7 @@ function drawBreakdown(activeThis, curMk) {
   </table>` : '<p class="empty">本月尚無信用卡訂閱費用。</p>';
 }
 
-function openSubForm(sub, creditCards = []) {
+function openSubForm(sub, creditCards = [], { onSaved = /** @type {((message:string)=>void)|null} */ (null) } = {}) {
   const seq = currentRouteSeq();
   const cardOptions = [{ value: '', label: '未指定' }, ...creditCards.map(n => ({ value: n, label: cardLabel(n) }))];
   if (sub && sub.card && !creditCards.includes(sub.card)) cardOptions.unshift({ value: sub.card, label: cardLabel(sub.card) + '（已失效，請更新）' });
@@ -1416,7 +1416,7 @@ function openSubForm(sub, creditCards = []) {
     onSubmit: async (data, ctx) => {
       const owns = ctx?.owns;
       const qualified = typeof owns === 'function' && typeof owns.handoff === 'function';
-      const operation = { owner: qualified && seq === currentRouteSeq() && owns() ? takeSubscriptionsPresentation() : -1,
+      const operation = { owner: !onSaved && qualified && seq === currentRouteSeq() && owns() ? takeSubscriptionsPresentation() : -1,
         host: view(), seq, nav: currentNavSeq(), hash: location.hash, formOwns: qualified ? owns.handoff : () => false };
       const date = data.whenDate || '';
       delete data.whenDate;
@@ -1430,6 +1430,12 @@ function openSubForm(sub, creditCards = []) {
         await api('/subscriptions/' + sub.id, { method: 'PUT', body: data });
       }
       else await api('/subscriptions', { method: 'POST', body: data });
+      if (onSaved) {   // 從別頁開的窗：由那一頁自己重畫。存檔途中已經換到訂閱頁時，那一頁要提示重新載入，免得拿舊資料再存一次
+        formSuccessRevision++;
+        onSaved('訂閱資料已更新');
+        refreshFormConfirmation();
+        return;
+      }
       const message = sub ? '訂閱資料已更新' : '訂閱已新增';
       formSuccessRevision++;
       if (flagPresentationCurrent(operation)) rerenderSubscriptionsAfterAction(seq, message, null, operation);
@@ -1437,3 +1443,5 @@ function openSubForm(sub, creditCards = []) {
     }
   });
 }
+
+export { openSubForm };   // 總覽的付款時間軸直接開這張編輯窗

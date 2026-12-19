@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { computeUpcomingPayments, buildSummary, billDueOf } from '../lib/derive.js';
-import { upcomingPaymentsHtml, upcomingDateLabel, upcomingDaysLabel, UPCOMING_INFO } from '../public/modules/upcoming-payments.js';
+import { upcomingPaymentsHtml, upcomingDateLabel, upcomingDaysLabel, upcomingHeadline, UPCOMING_INFO } from '../public/modules/upcoming-payments.js';
 import { esc } from '../public/modules/html-escape.js';
 import { rolledNextCharge } from '../public/modules/subscriptions-model.js';
 
@@ -116,7 +116,7 @@ test('時間軸｜保費逾期 60 天內提醒牆會提醒、超過就不提醒�
   assert.match(UPCOMING_INFO.html, /保費逾期超過 60 天就不再提醒，請到「保險追蹤」頁核對/);
 });
 
-test('時間軸｜訂閱、保單沒填金額算 0 元，「金額看帳單」與「另有幾筆卡費」只留給卡費', () => {
+test('時間軸｜訂閱、保單沒填金額算 0 元，「查看帳單」與「金額待確認」只留給卡費', () => {
   const r = run({
     subscriptions: [{ id: 's-blank', name: '沒填金額的訂閱', cycle: 'monthly', nextCharge: '2026-12-18' }],
     cards: [{ id: 'c1', name: '台新', type: 'credit', dueDay: 23 }],
@@ -129,8 +129,8 @@ test('時間軸｜訂閱、保單沒填金額算 0 元，「金額看帳單」�
   assert.equal(byId.c1.amount, null);
   assert.equal(r.unknownAmountCount, 1);
   const html = upcomingPaymentsHtml(r, { esc, money });
-  assert.equal(html.match(/金額看帳單/g).length, 1, '只有卡費那一列寫「金額看帳單」');
-  assert.ok(html.includes('另有 1 筆卡費請看帳單'));
+  assert.equal(html.match(/查看帳單/g).length, 1, '只有卡費那一列寫「查看帳單」');
+  assert.match(html, /金額待確認<\/div><strong class="upc-unknown">1 筆卡費</);
 });
 
 test('時間軸｜名稱存成物件（不是文字）時不拋錯，那一列當未命名', () => {
@@ -145,7 +145,7 @@ test('時間軸｜名稱存成物件（不是文字）時不拋錯，那一列�
   assert.deepEqual(r.items.map(it => it.name), ['', '', '']);
   assert.equal(r.total, 600);
   const html = upcomingPaymentsHtml(r, { esc, money });
-  assert.equal(html.match(/（未命名）/g).length, 3);
+  assert.equal(html.match(/<span class="upc-name">（未命名）/g).length, 3);
 });
 
 // 卡費金額：卡片的下一個繳款日＝某份已匯入帳單印的截止日（stmtDueDate），才掛那份帳單的應繳金額（stmtDue）。
@@ -154,7 +154,7 @@ const billTx = (cardId, over = {}) => ({ id: `t-${cardId}-${Math.random()}`, dat
   account: '帳上寫的卡名', ledger: 'card', source: 'stmt', stmtRef: `${cardId}|2026-11-20|100|某店`,
   importBatch: 'b1', stmtMonth: '2026-11', stmtDue: 23456, stmtDueDate: '2026-12-20', ...over });
 
-test('卡費金額｜帳單印的截止日＝卡片的下一個繳款日：掛上帳單的應繳金額，合計加進去、不算「金額看帳單」', () => {
+test('卡費金額｜帳單印的截止日＝卡片的下一個繳款日：掛上帳單的應繳金額，合計加進去、不算「查看帳單」', () => {
   const r = run({
     cards: [{ id: 'c1', name: '台新卡', type: 'credit', dueDay: 20 }],
     subscriptions: [{ id: 's1', name: 'Spotify', amount: 149, cycle: 'monthly', nextCharge: '2026-12-15' }],
@@ -199,7 +199,7 @@ test('卡費金額｜stmtDueAlt（另一份帳單的明細被系統丟掉時記�
   const card = { id: 'c1', name: '台新卡', type: 'credit', dueDay: 20 };
   const withAlt = (/** @type {any} */ alt) => run({ cards: [card], transactions: [billTx('c1', { stmtDueAlt: alt })] });
   const r = withAlt(33456);
-  assert.equal(r.items[0].amount, null, '另一次匯入的金額不同＝衝突，金額看帳單');
+  assert.equal(r.items[0].amount, null, '另一次匯入的金額不同＝衝突，查看帳單');
   assert.equal(r.unknownAmountCount, 1);
   assert.equal(r.total, 0, '合計不含它');
   assert.equal(withAlt(-500).items[0].amount, null, '另一個金額是負數也算衝突');
@@ -231,13 +231,13 @@ test('卡費金額｜不提供金額的帳單交易不算數：讀不到應繳�
   assert.equal(amountWith({ stmtDueDate: JSON.parse('{"toString":null}') }), null, '截止日是物件');
 });
 
-test('卡費金額｜說明窗講清楚：要上傳帳單、截止日跟繳款日同一天才有金額，不然寫「金額看帳單」、不在合計裡', () => {
+test('卡費金額｜說明窗講清楚：要上傳帳單、截止日跟繳款日同一天才有金額，不然寫「查看帳單」、不在合計裡', () => {
   assert.match(UPCOMING_INFO.html, /帳單上印的<b>繳款截止日<\/b>跟卡片的「繳款日」是<b>同一天<\/b>，這裡才會顯示帳單上的<b>本期應繳總金額<\/b>/);
-  assert.match(UPCOMING_INFO.html, /寫「金額看帳單」的卡費不在合計裡/);
+  assert.match(UPCOMING_INFO.html, /寫「查看帳單」的卡費不在裡面，另外數在「金額待確認」/);
   assert.doesNotMatch(UPCOMING_INFO.html, /卡費沒有金額/);
 });
 
-test('呈現層｜名稱一律跳脫、卡費寫「金額看帳單」、合計旁說明另有幾筆卡費', () => {
+test('呈現層｜名稱一律跳脫（標題也是）、沒有金額的卡費給到信用卡費頁的連結、標題列數出幾筆待確認', () => {
   const html = upcomingPaymentsHtml({
     horizonDays: 30, total: 390, unknownAmountCount: 1,
     items: [
@@ -246,13 +246,25 @@ test('呈現層｜名稱一律跳脫、卡費寫「金額看帳單」、合計�
     ],
   }, { esc, money });
   assert.ok(!html.includes('<img'), '使用者文字不可原樣進 HTML');
-  assert.ok(html.includes('金額看帳單'));
-  assert.ok(html.includes('另有 1 筆卡費請看帳單'));
+  assert.match(html, /<a class="upc-bill" href="#transactions">.*查看帳單<\/a>/);
+  assert.match(html, /<h2>明天要繳 &lt;img.*卡費等 2 筆<\/h2>/);
+  assert.match(html, /未來 30 天共 2 筆付款/);
+  assert.match(html, /<strong class="upc-unknown">1 筆卡費</);
   assert.ok(html.includes('390 元'));
-  assert.equal(html.match(/class="upc-day[" ]/g).length, 1, '同一天要合成一組');
+  assert.equal(html.match(/<li class="next">/g).length, 2, '最近那一天的兩筆都標出來');
   assert.ok(html.includes('id="upcomingInfo"'), '要有就地白話解釋入口（鐵則 12）');
   const classTokens = [...html.matchAll(/class="([^"]*)"/g)].flatMap(m => m[1].split(/\s+/));
   assert.ok(!classTokens.includes('card'), '列的 class 不可撞到全站的 .card（卡片外框樣式會套上去）');
+});
+
+test('呈現層｜每一列是按鈕、帶種類與編號；認不得的種類照列、不做成按鈕，也不進 class', () => {
+  const item = { date: '2026-12-15', days: 1, amount: 1, name: 'X' };
+  const html = upcomingPaymentsHtml({ horizonDays: 30, total: 4, unknownAmountCount: 0, items: [
+    { ...item, kind: 'card', id: 'c"1' }, { ...item, kind: 'subscription', id: 's1' }, { ...item, kind: 'insurance', id: 'p1' }, { ...item, kind: 'a b', id: 'z' },
+  ] }, { esc, money });
+  assert.deepEqual([...html.matchAll(/<button type="button" class="upc-row" data-upc-kind="([^"]*)" data-upc-id="([^"]*)"/g)].map(m => [m[1], m[2]]),
+    [['card', 'c&quot;1'], ['subscription', 's1'], ['insurance', 'p1']]);
+  assert.match(html, /<li class="next"><div class="upc-row">.*\s*<span class="upc-kind"><em>其他<\/em>/);
 });
 
 test('呈現層｜合計與每一列的金額各自經 money', () => {
@@ -263,26 +275,40 @@ test('呈現層｜合計與每一列的金額各自經 money', () => {
       { kind: 'insurance', id: 'p', name: 'B', date: '2026-12-16', days: 2, amount: 56789 },
     ],
   }, { esc, money });
-  assert.equal(/<p class="upc-total">已知金額合計 <b>([^<]*)<\/b>/.exec(html)?.[1], '58,024 元');
-  assert.deepEqual([...html.matchAll(/<span class="upc-amt">([^<]*)<\/span>/g)].map(m => m[1]), ['1,235 元', '56,789 元']);
+  assert.equal(/<strong class="upc-total">(.*?)<\/strong>/.exec(html)?.[1], '58,024 <small>元</small>');
+  assert.ok(!html.includes('金額待確認'), '每一筆都有金額就不放那一格');
+  assert.equal(html.match(/<li class="next">/g).length, 1, '只標最近那一天');
+  assert.deepEqual([...html.matchAll(/<span class="upc-amt">([^<]*)<\/span>/g)].map(m => m[1]), ['應付金額', '1,235 元', '56,789 元']);
 });
 
 test('樣式｜時間軸卡片在手機寬度不顯示、桌機才看得到（手機版面先不動，C32）', () => {
   const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.match(css, /^@media \(max-width: 820px\) \{ \.upcoming-panel \{ display: none; \} \}$/m);
-  assert.match(css, /^\.upcoming-panel \{ margin-bottom: 18px; \}$/m, '底樣式不可另設 display（會蓋掉手機隱藏）');
-  assert.equal((css.match(/\.upcoming-panel \{/g) || []).length, 2, '只該有底樣式與手機隱藏兩處');
+  assert.match(css, /^\.upcoming-panel \{ margin-bottom: 16px; \}$/m, '底樣式不可另設 display（會蓋掉手機隱藏）');
+  assert.deepEqual([...css.matchAll(/\.upcoming-panel \{([^}]*)\}/g)].map(m => /display: *([^;]*)/.exec(m[1])?.[1]).filter(Boolean), ['none'], '會動到 display 的只有手機隱藏那一處');
 });
 
 test('呈現層｜沒有項目時顯示空狀態、不印合計', () => {
   const html = upcomingPaymentsHtml({ horizonDays: 30, items: [], total: 0, unknownAmountCount: 0 }, { esc, money });
   assert.ok(html.includes('未來 30 天內沒有登記的卡費、續費或保費'));
+  assert.ok(html.includes('id="upcomingInfo"'), '沒有項目時更需要知道為什麼沒有');
   assert.ok(!html.includes('upc-total'));
   assert.ok(upcomingPaymentsHtml(undefined, { esc, money }).includes('upc-empty'), '舊版 summary 沒帶欄位時不可炸');
 });
 
+test('呈現層｜標題說最近要付的是什麼：英文名字前後留空格、名字以「卡」結尾不重複、同一天有幾筆要講', () => {
+  const it = (kind, name, days = 2, date = '2026-12-21') => ({ kind, name, days, date });
+  assert.equal(upcomingHeadline([it('card', '台新'), it('card', '富邦', 7, '2026-12-26')]), '2 天後要繳台新卡費');
+  assert.equal(upcomingHeadline([it('card', '富邦卡', 0)]), '今天要繳富邦卡費');
+  assert.equal(upcomingHeadline([it('subscription', 'iCloud 2TB', 1)]), '明天要繳 iCloud 2TB 訂閱費');
+  assert.equal(upcomingHeadline([it('insurance', '意外險'), it('card', '台新')]), '2 天後要繳意外險保費等 2 筆');
+  assert.equal(upcomingHeadline([it('toString', '某項')]), '2 天後要繳某項', '認不得的種類不寫費用名');
+});
+
 test('呈現層｜日期與天數標籤', () => {
   assert.equal(upcomingDateLabel('2026-12-18'), '12/18（五）');
+  assert.equal(upcomingDateLabel('2027-01-01'), '01/01（五）');
+  assert.equal(upcomingDateLabel('2026-02-30'), '2026-02-30', '不存在的日子不寫成像真的一樣');
   assert.equal(upcomingDaysLabel(0), '今天');
   assert.equal(upcomingDaysLabel(1), '明天');
   assert.equal(upcomingDaysLabel(9), '9 天後');
@@ -341,7 +367,7 @@ test('時間軸｜月繳的訂閱、保單今天要付時只列今天這一次�
 test('時間軸｜說明窗講「只列最近的下一次」，合計與卡費筆數也只算列出來的', () => {
   assert.match(UPCOMING_INFO.html, /只列<b>最近的下一次<\/b>/);
   assert.match(UPCOMING_INFO.html, /同一項在 30 天內如果會付兩次/);
-  assert.match(UPCOMING_INFO.html, /後面那一次不會先列出來，上面的合計和「另有幾筆卡費」也只算列出來的這幾筆/);
+  assert.match(UPCOMING_INFO.html, /後面那一次不會先列出來，上面的「已知應付金額」和「金額待確認」也只算列出來的這幾筆/);
 });
 
 test('卡費金額｜billDueOf 只認真日子的截止日：空字串（schema 的「未設」）、不存在的日子、亂字都不算（Antigravity #781 掃描第 4 條）', () => {

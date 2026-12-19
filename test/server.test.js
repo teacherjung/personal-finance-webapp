@@ -1270,7 +1270,7 @@ test('繳款截止日：HTTP 匯入端點把前端送的 statementDueDate 存進
   await DELETE_(`/cards/${card.id}`);
 });
 
-test('更正版帳單（stmtDueAlt）：HTTP 連匯兩次、第二次一筆都沒新增，/api/summary 的卡費改寫「金額看帳單」；通用 CRUD 寫不進也清不掉', async () => {
+test('更正版帳單（stmtDueAlt）：HTTP 連匯兩次、第二次一筆都沒新增，/api/summary 的卡費改寫「查看帳單」；通用 CRUD 寫不進也清不掉', async () => {
   // 截止日取幾天後、日子不超過 28 的那天：卡片的下一個繳款日剛好是它，而且落在未來 30 天內
   const day = (() => { for (let k = 3; k < 20; k++) { const d = new Date(); d.setDate(d.getDate() + k); if (d.getDate() <= 28) return d; } throw new Error('找不到日子'); })();
   const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
@@ -1284,7 +1284,7 @@ test('更正版帳單（stmtDueAlt）：HTTP 連匯兩次、第二次一筆都�
   assert.equal(await amount(), 23456, '對照：只有原版時掛上應繳金額');
   const again = await send(33456);
   assert.equal(again.imported, 0, '前提：第二次一筆都沒新增');
-  assert.equal(await amount(), null, '0 筆匯入那次也存了檔：金額看帳單');
+  assert.equal(await amount(), null, '0 筆匯入那次也存了檔：查看帳單');
   const tx = (await GET('/transactions')).find((/** @type {any} */ t) => t.stmtRef === rows[0].stmtRef);
   assert.deepEqual([tx.stmtDue, tx.stmtDueAlt], [23456, 33456]);
   await PUT(`/transactions/${tx.id}`, { category: '娛樂', stmtDueAlt: 1 });

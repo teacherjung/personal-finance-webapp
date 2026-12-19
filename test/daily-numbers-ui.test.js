@@ -224,13 +224,13 @@ test('總覽：有外幣用預設匯率或幣別不支援時，四格下面多�
   } finally { Object.assign(SUMMARY, { defaultFx: [], missingFx: [] }); }
 });
 
-test('總覽：付款時間軸接在畫面上，它的「怎麼算的？」點得開', async () => {
+test('總覽：付款時間軸接在畫面上，它的「計算方式」點得開', async () => {
   await boot();
   /** @type {any} */ (SUMMARY).upcomingPayments = { horizonDays: 30, total: 390, unknownAmountCount: 0,
     items: [{ kind: 'subscription', id: 's1', name: '合成影音', date: '2026-08-05', days: 3, amount: 390 }] };
   try {
     await go('#dashboard');
-    assert.match(text('.upcoming-panel'), /未來 30 天付款時間軸.*合成影音/);
+    assert.match(text('.upcoming-panel'), /3 天後要繳合成影音訂閱費.*合成影音/);
     el('#upcomingInfo').click();
     assert.equal(text('#modal-root h2'), '這條時間軸怎麼算？');
     el('#modal-root [data-close]').click();

@@ -131,6 +131,7 @@
 - `test/subscriptions-form-preservation.test.js`
 - `test/subscriptions-model.test.js`（契約點名的考題——**弱化考題也要先讀契約**）
 - `test/subscriptions-row-focus.test.js`（標記與刪除真DOM回焦、確認合併及接管競態）
+- `test/upcoming-edit-ui.test.js`（總覽付款時間軸點一列直接編輯、存好留在總覽）
 - `test/upcoming-payments.test.js`（未來付款時間軸的收錄判準與呈現層）
 
 ### 收支記帳與匯入

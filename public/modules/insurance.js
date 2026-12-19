@@ -207,7 +207,7 @@ function policyCard(p) {
   </article>`;
 }
 
-function openInsForm(p) {
+function openInsForm(p, { onSaved = /** @type {((message:string)=>void)|null} */ (null) } = {}) {
   const seq = currentRouteSeq();
   openForm({
     title: p ? '編輯保單' : '新增保單',
@@ -229,9 +229,12 @@ function openInsForm(p) {
     onSubmit: async (data) => {
       if (p) await api('/insurance/' + p.id, { method: 'PUT', body: data });
       else await api('/insurance', { method: 'POST', body: data });
+      if (onSaved) { onSaved('保單資料已更新'); return; }   // 從別頁開的窗：由那一頁自己重畫
       const message = p ? '保單資料已更新' : '保單已新增';
       toast(message);
       rerenderInsuranceAfterSave(seq, message);
     }
   });
 }
+
+export { openInsForm };   // 總覽的付款時間軸直接開這張編輯窗

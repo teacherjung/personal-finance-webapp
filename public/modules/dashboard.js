@@ -1,11 +1,14 @@
 // @ts-check
-import { api, view, byId, wan, money, pct, esc, currentRouteSeq, openInfo, toast, bootSettled } from '../app.js';
+import { api, view, byId, wan, money, pct, esc, currentRouteSeq, currentNavSeq, watchModalRoot, openInfo, toast, bootSettled } from '../app.js';
 import { CHART, PALETTE, AXIS, GRID, ACCENT, ACCENT_SOFT } from './theme.js';
 import { icon } from './icons.js';
 import { TIER_LABELS } from './signal-tiers.js';   // 估值檔位標籤（跳檔卡顯示「常態→加碼」用）
 import { MONTHLY_REVIEW_INFO, monthlyReviewCardHtml, monthlyReviewChartConfig, unmatchedRefundInfoHtml, rewardInfoHtml } from './monthly-review-card.js';
 import { GOAL_TRACKING_INFO, goalTrackingHtml } from './goal-tracking.js';
 import { UPCOMING_INFO, upcomingPaymentsHtml } from './upcoming-payments.js';
+import { openSubForm } from './subscriptions.js';   // 時間軸點一列＝開原本那三頁的編輯窗，不另做一份
+import { openCardForm } from './cards.js';
+import { openInsForm } from './insurance.js';
 import { FX_INFO_TITLE, FX_INFO_HTML } from './portfolio-info.js';   // 匯率說明（丙）與投資頁共用同一份
 import {
   NET_WORTH_CHANGE_INFO,
@@ -22,6 +25,8 @@ import { bootStatusHtml, createBootStatusWatcher, BOOT_REQUEST_TIMEOUT_MS } from
 let chartRefs = [];
 let monthlyReviewChart = null;
 let monthlyReviewRequest = 0;
+let renderGeneration = 0;      // 存好一筆就地重畫時頁面沒換，路由序號不會動：連改兩筆會有兩代總覽同時在路上，靠它只認最後一代
+let upcomingEditRequest = 0;   // 連點兩列時只認最後點的那一列
 function destroyCharts() { chartRefs.forEach(c => c.destroy()); chartRefs = []; monthlyReviewChart = null; }
 
 // 每日洞察（D4）：**一次 app-open 只抓一次 /insights**，且**等開機序列（bootSettled：開機自動更新五步全部結束）落定後才抓**。
@@ -193,9 +198,9 @@ function wireTierButtons(ins) {
   });
 }
 
-// 洞察抓到後**就地補上**動態三段（不阻塞首屏）。seq 過期＝已切頁，不動 DOM。
-function patchInsights(ins, s, seq) {
-  if (seq !== currentRouteSeq()) return;
+// 洞察抓到後**就地補上**動態三段（不阻塞首屏）。已切頁、或總覽又重畫過，就不動 DOM。
+function patchInsights(ins, s, isCurrent) {
+  if (!isCurrent()) return;
   const block = byId('insightBlock');
   if (block) { block.innerHTML = insightSection(ins, s.reminders); wireTierButtons(ins); }
 }
@@ -258,12 +263,20 @@ async function selectMonthlyReview(month, seq) {
   }
 }
 
-export async function renderDashboard() {
-  const seq = currentRouteSeq();
+/** @param {() => void} [beforeDraw] 資料到了、還沒換掉舊畫面時呼叫一次 */
+export async function renderDashboard(beforeDraw) {
+  const seq = currentRouteSeq(), generation = ++renderGeneration;
+  const isCurrent = () => seq === currentRouteSeq() && generation === renderGeneration;
   ++monthlyReviewRequest;   // 讓上一代總覽仍在路上的月份切換結果失效。
   // /summary 與本機月度回顧並行；外部資料較慢的 /insights 仍在 bootSettled 後非阻塞補上。
-  const [s, review] = await Promise.all([api('/summary'), api('/monthly-review').catch(() => null)]);
-  if (seq !== currentRouteSeq()) return;   // 期間切走了頁就別動 DOM/圖表（Codex r10#6：router 事後檢查太晚，寫入在 render 內部）
+  let s, review;
+  try { [s, review] = await Promise.all([api('/summary'), api('/monthly-review').catch(() => null)]); }
+  catch (e) {
+    if (!isCurrent()) return;   // 已經被後面那次取代：丟出去的話，router 會把新畫好的總覽換成「載入失敗」
+    throw e;
+  }
+  if (!isCurrent()) return;   // 期間切走了頁、或又重畫了一次，就別動 DOM/圖表（Codex r10#6：router 事後檢查太晚，寫入在 render 內部）
+  beforeDraw?.();
   destroyCharts();
 
   const cf = s.cashflow;
@@ -373,7 +386,7 @@ export async function renderDashboard() {
   wireMonthlyReviewInfo(review);
   drawMonthlyReview(review, seq);
   // 洞察在開機序列（五步全部）落定後才抓、抓到就地補上動態三段（不阻塞首屏、反映最新資料）。
-  fetchInsightsOnce().then(ins => patchInsights(ins, s, seq));
+  fetchInsightsOnce().then(ins => patchInsights(ins, s, isCurrent));
   watchBoot();
 }
 
@@ -388,6 +401,68 @@ function wireSceneSummary(attention) {
 function wireUpcomingInfo() {
   const el = byId('upcomingInfo');
   if (el) el.onclick = () => openInfo(UPCOMING_INFO.title, UPCOMING_INFO.html, { size: 'sm' });
+  upcomingRows().forEach(row => { row.onclick = () => openUpcomingEdit(String(row.dataset.upcKind), String(row.dataset.upcId)); });
+}
+
+/** @returns {HTMLElement[]} */
+function upcomingRows() { return [...view().querySelectorAll('.upcoming-panel [data-upc-kind]')].map(el => /** @type {HTMLElement} */ (el)); }
+
+const CARD_AMOUNT_NOTE = '<p class="upc-note">卡費的金額來自帳單，這裡改不到。要看或更新，請到<a href="#transactions" id="cardBillLink">信用卡費</a>上傳那一期的帳單。</p>';
+
+/**
+ * 點時間軸的一列：現抓那一筆的完整資料（時間軸只帶名稱、日期、金額），開它原本的編輯窗。
+ * 等資料時使用者可能換頁、關窗、先開了別的窗，或改點另一列：晚到的就不開，也不報錯。
+ * @param {string} kind @param {string} id
+ */
+async function openUpcomingEdit(kind, id) {
+  const request = ++upcomingEditRequest, untouched = watchModalRoot();
+  const wanted = () => request === upcomingEditRequest && untouched();
+  const path = kind === 'card' ? '/cards' : kind === 'insurance' ? '/insurance' : '/subscriptions';
+  let list, cards;
+  try {
+    [list, cards] = await Promise.all([api(path), kind === 'subscription' ? api('/cards') : []]);
+  } catch (e) {
+    if (wanted()) toast(`開不了編輯：${e.message}`, true);
+    return;
+  }
+  if (!wanted()) return;
+  const item = list.find((/** @type {any} */ x) => x.id === id);
+  const nav = currentNavSeq();
+  const onSaved = (/** @type {string} */ message) => { toast(message); redrawAfterUpcomingEdit(nav, kind, id); };
+  if (!item) { toast('這一筆已經不在了，正在重新整理總覽', true); redrawAfterUpcomingEdit(nav, kind, id); return; }
+  if (kind === 'card') {
+    openCardForm(item, { bodyHtml: CARD_AMOUNT_NOTE, onSaved });
+    // 換頁不會自己關窗：先按掉「取消」再走，免得編輯窗蓋在信用卡費頁上
+    byId('cardBillLink').onclick = (/** @type {Event} */ e) => {
+      e.preventDefault();
+      byId('modal-root').querySelector('[data-cancel]').click();
+      location.hash = '#transactions';
+    };
+  }
+  else if (kind === 'insurance') openInsForm(item, { onSaved });
+  else openSubForm(item, cards.filter((/** @type {any} */ c) => (c.type || 'credit') === 'credit').map((/** @type {any} */ c) => c.name), { onSaved });
+}
+
+/** 存好後留在總覽、整頁重畫（日期與金額會牽動合計、提醒、訂閱費）；焦點放回同一列，那一列不在了就不動。 @param {number} nav @param {string} kind @param {string} id */
+async function redrawAfterUpcomingEdit(nav, kind, id) {
+  if (nav !== currentNavSeq()) return;
+  const edited = () => upcomingRows().find(row => row.dataset.upcKind === kind && row.dataset.upcId === id);
+  // 使用者移到別處、或又開了別的窗就不搶焦點。要在換掉舊畫面之前看：換完之後，總覽裡的按鈕都不見了、焦點掉回 body，會以為沒移過。
+  let moved = false;
+  const drawing = renderDashboard(() => {
+    const at = document.activeElement;
+    moved = Boolean(at && at !== document.body && at !== edited() && !at.matches('#view h1'));
+  }), generation = renderGeneration;
+  const isLatest = () => nav === currentNavSeq() && generation === renderGeneration;   // 後面又存了一筆：失敗提示與焦點都交給那一次
+  try { await drawing; }
+  catch (e) {
+    if (!isLatest()) return;
+    toast('總覽沒有更新成功，請重新整理頁面。', true);
+    // 碰上整頁正在重載時，畫面停在「載入中」，而那一次已經被這一次取代、不會再畫
+    if (!view().querySelector('.forest-overview')) view().innerHTML = `<div class="hint">載入失敗：${esc(/** @type {any} */ (e).message)}</div>`;
+    return;
+  }
+  if (isLatest() && !moved) edited()?.focus({ preventScroll: true });
 }
 
 /** 匯率就地標註（丙）：用了預設匯率＝照常計入、只提示；不支援的幣別＝無法換算、要講方向。 @param {any} defaultFx @param {any} missingFx */
