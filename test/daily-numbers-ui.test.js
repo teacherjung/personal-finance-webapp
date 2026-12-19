@@ -158,6 +158,17 @@ test('總覽「本月現金流」：沒有收支就寫尚未記帳、給到銀�
   } finally { SUMMARY.cashflow = before; }
 });
 
+test('總覽「每月固定訂閱」寫完整金額，不用「萬」', async () => {
+  await boot();
+  const before = SUMMARY.subscriptions;
+  SUMMARY.subscriptions = { monthly: 1337.5, count: 4, yearly: 16050 };
+  try {
+    await go('#dashboard');
+    const tile = [...document.querySelectorAll('.kpi-row .kpi')].at(-1);
+    assert.equal(String(tile?.textContent).replace(/\s+/g, ' ').trim(), '每月固定訂閱 1,338 元 4 項・年化 16,050 元');
+  } finally { SUMMARY.subscriptions = before; }
+});
+
 test('總覽：沒有高、中級提醒時不是按鈕，只寫目前沒有要注意的', async () => {
   await boot();
   const r = SUMMARY.reminders[0];

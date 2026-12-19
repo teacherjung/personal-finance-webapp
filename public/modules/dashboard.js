@@ -60,8 +60,8 @@ function currentMonthKey() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 }
 
-/** 大數字：單位「萬」縮小，數字才好認。只收 wan() 的輸出，不收使用者文字。 @param {string} text */
-const bigNumber = (text) => text.replace(/ 萬$/, ' <small>萬</small>');
+/** 大數字：單位縮小，數字才好認。只收 wan()、money() 的輸出，不收使用者文字。 @param {string} text */
+const bigNumber = (text) => text.replace(/ ([萬元])$/, ' <small>$1</small>');
 
 /** @param {any} change */
 function netWorthChangeHtml(change) {
@@ -327,8 +327,8 @@ export async function renderDashboard() {
         <div class="kpi-v ${levCls}">${levVal}</div>
         <div class="kpi-d ${levCls}">${levSub}</div></div>
       <div class="kpi"><div class="kpi-lab">每月固定訂閱</div>
-        <div class="kpi-v">${bigNumber(wan(s.subscriptions.monthly))}</div>
-        <div class="kpi-d">${s.subscriptions.count} 項・年化 ${wan(s.subscriptions.yearly)}</div></div>
+        <div class="kpi-v">${bigNumber(money(s.subscriptions.monthly))}</div>
+        <div class="kpi-d">${s.subscriptions.count} 項・年化 ${money(s.subscriptions.yearly)}</div></div>
     </div>
 
     <section class="dash-block upcoming-panel" aria-label="未來付款時間軸">${upcomingPaymentsHtml(s.upcomingPayments, { esc, money })}</section>
