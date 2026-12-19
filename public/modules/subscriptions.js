@@ -1430,7 +1430,12 @@ function openSubForm(sub, creditCards = [], { onSaved = /** @type {((message:str
         await api('/subscriptions/' + sub.id, { method: 'PUT', body: data });
       }
       else await api('/subscriptions', { method: 'POST', body: data });
-      if (onSaved) { onSaved('訂閱資料已更新'); return; }   // 從別頁開的窗：由那一頁自己重畫，不碰訂閱頁的呈現順序
+      if (onSaved) {   // 從別頁開的窗：由那一頁自己重畫。存檔途中已經換到訂閱頁時，那一頁要提示重新載入，免得拿舊資料再存一次
+        formSuccessRevision++;
+        onSaved('訂閱資料已更新');
+        refreshFormConfirmation();
+        return;
+      }
       const message = sub ? '訂閱資料已更新' : '訂閱已新增';
       formSuccessRevision++;
       if (flagPresentationCurrent(operation)) rerenderSubscriptionsAfterAction(seq, message, null, operation);

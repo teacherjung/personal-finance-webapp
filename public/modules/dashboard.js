@@ -263,13 +263,20 @@ async function selectMonthlyReview(month, seq) {
   }
 }
 
-export async function renderDashboard() {
+/** @param {() => void} [beforeDraw] 資料到了、還沒換掉舊畫面時呼叫一次 */
+export async function renderDashboard(beforeDraw) {
   const seq = currentRouteSeq(), generation = ++renderGeneration;
   const isCurrent = () => seq === currentRouteSeq() && generation === renderGeneration;
   ++monthlyReviewRequest;   // 讓上一代總覽仍在路上的月份切換結果失效。
   // /summary 與本機月度回顧並行；外部資料較慢的 /insights 仍在 bootSettled 後非阻塞補上。
-  const [s, review] = await Promise.all([api('/summary'), api('/monthly-review').catch(() => null)]);
+  let s, review;
+  try { [s, review] = await Promise.all([api('/summary'), api('/monthly-review').catch(() => null)]); }
+  catch (e) {
+    if (!isCurrent()) return;   // 已經被後面那次取代：丟出去的話，router 會把新畫好的總覽換成「載入失敗」
+    throw e;
+  }
   if (!isCurrent()) return;   // 期間切走了頁、或又重畫了一次，就別動 DOM/圖表（Codex r10#6：router 事後檢查太晚，寫入在 render 內部）
+  beforeDraw?.();
   destroyCharts();
 
   const cf = s.cashflow;
@@ -439,14 +446,23 @@ async function openUpcomingEdit(kind, id) {
 /** 存好後留在總覽、整頁重畫（日期與金額會牽動合計、提醒、訂閱費）；焦點放回同一列，那一列不在了就不動。 @param {number} nav @param {string} kind @param {string} id */
 async function redrawAfterUpcomingEdit(nav, kind, id) {
   if (nav !== currentNavSeq()) return;
-  const drawing = renderDashboard(), generation = renderGeneration;
+  const edited = () => upcomingRows().find(row => row.dataset.upcKind === kind && row.dataset.upcId === id);
+  // 使用者移到別處、或又開了別的窗就不搶焦點。要在換掉舊畫面之前看：換完之後，總覽裡的按鈕都不見了、焦點掉回 body，會以為沒移過。
+  let moved = false;
+  const drawing = renderDashboard(() => {
+    const at = document.activeElement;
+    moved = Boolean(at && at !== document.body && at !== edited() && !at.matches('#view h1'));
+  }), generation = renderGeneration;
   const isLatest = () => nav === currentNavSeq() && generation === renderGeneration;   // 後面又存了一筆：失敗提示與焦點都交給那一次
   try { await drawing; }
-  catch { if (isLatest()) toast('總覽沒有更新成功，請重新整理頁面。', true); return; }
-  if (!isLatest()) return;
-  const active = document.activeElement;
-  if (active && active !== document.body && !active.matches('#view h1')) return;   // 使用者已經移到別處
-  upcomingRows().find(row => row.dataset.upcKind === kind && row.dataset.upcId === id)?.focus({ preventScroll: true });
+  catch (e) {
+    if (!isLatest()) return;
+    toast('總覽沒有更新成功，請重新整理頁面。', true);
+    // 碰上整頁正在重載時，畫面停在「載入中」，而那一次已經被這一次取代、不會再畫
+    if (!view().querySelector('.forest-overview')) view().innerHTML = `<div class="hint">載入失敗：${esc(/** @type {any} */ (e).message)}</div>`;
+    return;
+  }
+  if (isLatest() && !moved) edited()?.focus({ preventScroll: true });
 }
 
 /** 匯率就地標註（丙）：用了預設匯率＝照常計入、只提示；不支援的幣別＝無法換算、要講方向。 @param {any} defaultFx @param {any} missingFx */

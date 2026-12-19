@@ -24,7 +24,7 @@ const API = {
   '/api/cards': [{ id: 'k1', name: '甲卡', type: 'credit', lastFour: '1234', dueDay: 4 }, { id: 'k2', name: '乙會員卡', type: 'membership' }],
   '/api/subscriptions': [{ id: 's1', name: '合成影音', category: '學習', amount: 390, cycle: 'monthly', card: '甲卡', email: 'Gmail', status: 'active', active: true, since: '2026-06', nextCharge: '2099-12-01' }],
   '/api/insurance': [{ id: 'p1', policyName: '合成保單', insurer: '合成人壽', premium: 4200, premiumCycle: 'yearly', nextPayment: '2026-08-09' }],
-  '/api/categories': {}, '/api/income-categories': {}, '/api/transfer-subcategories': [], '/api/transactions': [], '/api/accounts': [], '/api/settings': {},
+  '/api/categories': {}, '/api/income-categories': {}, '/api/transfer-subcategories': [], '/api/transactions': [], '/api/accounts': [], '/api/settings': {}, '/api/history': [],
 };
 /** @type {{method:string, path:string, body:any}[]} */ const calls = [];
 /** 設了就讓 GET 三份清單等它放行才回應。 @type {Promise<void>|null} */ let holdLists = null;
@@ -241,6 +241,97 @@ test('付款時間軸｜重畫的時候使用者已經移到別處，焦點不�
     assert.match(row('insurance').textContent, /5,000/, '對照：真的重畫過');
     assert.equal(document.activeElement, elsewhere);
   } finally { elsewhere.remove(); }
+});
+
+test('付款時間軸｜重畫的時候使用者移到總覽裡的別顆按鈕：那顆按鈕會跟著舊畫面不見，也不可以把焦點拉回那一列', async () => {
+  for (const to of ['#upcomingInfo', 'button.upc-row[data-upc-kind="subscription"]']) {
+    await openRow('insurance');
+    const drawn = hold('GET /api/summary');
+    await submit();
+    const button = el(to);
+    button.focus();
+    assert.equal(document.activeElement, button, '對照：真的移過去了');
+    await drawn(summaryWith(5000));
+    assert.match(row('insurance').textContent, /5,000/, '對照：真的重畫過');
+    assert.equal(document.activeElement, document.body, to);
+  }
+});
+
+test('付款時間軸｜關窗時找不到原本那顆按鈕，焦點會放到頁面標題：那不算使用者移走，重畫後照樣回到那一列', async () => {
+  await openRow('insurance');
+  const drawn = hold('GET /api/summary');
+  await submit();
+  const title = el('#view h1');
+  title.setAttribute('tabindex', '-1');
+  title.focus();
+  assert.equal(document.activeElement, title, '對照：真的在標題上');
+  await drawn(summaryWith(5000));
+  assert.equal(document.activeElement, row('insurance'));
+});
+
+test('付款時間軸｜重畫的時候又開了別的窗：焦點留在那個窗裡', async () => {
+  await openRow('insurance');
+  const drawn = hold('GET /api/summary');
+  await submit();
+  el('#upcomingInfo').click();
+  await settle();
+  await drawn(summaryWith(5000));
+  assert.match(row('insurance').textContent, /5,000/, '對照：真的重畫過');
+  assert.ok(el('#modal-root').contains(document.activeElement));
+  el('#modal-root .x-close').click();
+});
+
+test('付款時間軸｜編輯窗開著時整頁在背景重載：較早那次後來失敗，不可以把存好後的新總覽換成「載入失敗」', async () => {
+  await openRow('insurance');
+  const reload = hold('GET /api/summary'), drawn = hold('GET /api/summary');
+  const reloading = app.router();
+  await submit();
+  await drawn(summaryWith(5000));
+  assert.match(row('insurance').textContent, /5,000/);
+  await reload(new Error('合成的讀取失敗'));
+  await reloading;
+  assert.match(text('.upcoming-panel'), /5,000/);
+  assert.doesNotMatch(text('#view'), /載入失敗/);
+});
+
+test('付款時間軸｜整頁在背景重載時存好、重畫卻失敗：畫面要講載入失敗，不可以一直停在「載入中」', async () => {
+  await openRow('insurance');
+  const reload = hold('GET /api/summary'), drawn = hold('GET /api/summary');
+  const reloading = app.router();
+  await submit();
+  assert.match(text('#view'), /載入中/, '對照：整頁重載把畫面清掉了');
+  await drawn(new Error('合成的<b>失敗'));
+  assert.equal(text('#view'), '載入失敗：合成的<b>失敗');
+  await reload(SUMMARY);
+  await reloading;
+  await go('#dashboard');
+  const kept = hold('GET /api/summary');
+  row('insurance').click();
+  await settle();
+  await submit();
+  await kept(new Error('x'));
+  assert.ok(row('insurance'), '畫面還在的時候失敗，就留著原本的');
+});
+
+test('付款時間軸｜改訂閱存到一半換到訂閱頁：那一頁讀到的是舊資料，存好後要提示重新載入', async () => {
+  await openRow('subscription');
+  const saved = hold('PUT /api/subscriptions/s1');
+  await submit();
+  el('#modal-root').innerHTML = '';
+  await go('#subscriptions');
+  assert.equal(el('[data-form-reload]'), null, '對照：還沒存好，沒有東西要提示');
+  await saved({});
+  assert.match(text('[data-form-reload]'), /資料已儲存，請重新載入確認更新/);
+  await go('#subscriptions');
+  assert.equal(el('[data-form-reload]'), null, '再讀過一次就不提示了');
+});
+
+test('付款時間軸｜在總覽改好訂閱之後才去訂閱頁：那一頁本來就會讀新的，不多跳提示', async () => {
+  await openRow('subscription');
+  await submit();
+  await go('#subscriptions');
+  assert.ok(el('.subscriptions-page'), '對照：真的在訂閱頁');
+  assert.equal(el('[data-form-reload]'), null);
 });
 
 test('付款時間軸｜存檔還沒回來就換到別頁：總覽不會畫到那一頁上', async () => {
