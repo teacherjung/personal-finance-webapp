@@ -3,7 +3,7 @@
 // 做法同 test/daily-numbers-ui.test.js：jsdom 給全域、fetch 假櫃檯、真的 import 整張 app.js。不可與別的考題合檔。
 // 守不到：真瀏覽器的排版與捲動位置；後端怎麼合併收到的欄位（各集合自己的考題守）。
 /* global document, location */   // boot() 把 jsdom 的 document 定到 globalThis（node --test 每檔一個行程）
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
@@ -29,6 +29,16 @@ const API = {
 /** @type {{method:string, path:string, body:any}[]} */ const calls = [];
 /** 設了就讓 GET 三份清單等它放行才回應。 @type {Promise<void>|null} */ let holdLists = null;
 let failPut = false;
+/** 依「方法 路徑」排隊：那一個請求等到被放行才回應；放行時給的值就是回應內容，給 Error 就回 500。 @type {Record<string, {reply:(body:any) => void, body:Promise<any>}[]>} */
+const held = Object.create(null);
+function hold(/** @type {string} */ key) {
+  /** @type {(body:any) => void} */ let reply = () => {};
+  const body = new Promise(r => { reply = r; });
+  (held[key] ||= []).push({ reply, body });
+  return async (/** @type {any} */ value) => { reply(value); await settle(); };
+}
+// 一題中途失敗時，它排的隊不能留給下一題：下一題的請求會一直等不到回應，整支考題停在那裡不動。
+afterEach(() => { for (const key of Object.keys(held)) delete held[key]; });
 
 /** @type {any} */ let app;
 async function boot() {
@@ -44,6 +54,11 @@ async function boot() {
   Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (/** @type {string} */ url, /** @type {any} */ init) => {
     const path = String(url).split('?')[0], method = init?.method || 'GET';
     calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : null });
+    const waiting = held[`${method} ${path}`]?.shift();
+    if (waiting) {
+      const body = await waiting.body, failed = body instanceof Error;
+      return new Response(JSON.stringify(failed ? { error: body.message } : body), { status: failed ? 500 : 200, headers: { 'Content-Type': 'application/json' } });
+    }
     if (method === 'PUT' && failPut) return new Response(JSON.stringify({ error: '合成的存檔失敗' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
     if (method === 'GET' && holdLists && ['/api/cards', '/api/subscriptions', '/api/insurance'].includes(path)) await holdLists;
     return new Response(JSON.stringify(method === 'GET' && Object.hasOwn(API, path) ? API[path] : {}), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -69,6 +84,8 @@ async function openRow(kind) {
 }
 const submit = async () => { el('#modalForm').dispatchEvent(new /** @type {any} */ (globalThis).Event('submit', { cancelable: true })); await settle(); };
 const puts = () => calls.filter(c => c.method === 'PUT');
+/** 總覽資料，保單那一列換成別的金額。 @param {number} premium */
+const summaryWith = (premium) => ({ ...SUMMARY, upcomingPayments: { ...SUMMARY.upcomingPayments, items: ITEMS.map(it => it.kind === 'insurance' ? { ...it, amount: premium } : it) } });
 const summaryReads = () => calls.filter(c => c.path === '/api/summary').length;
 
 for (const c of [
@@ -163,4 +180,95 @@ test('付款時間軸｜那一筆已經被刪掉：不開空白窗，說一聲�
     assert.match(text('#toast-root'), /這一筆已經不在了/);
     assert.equal(summaryReads(), 1);
   } finally { API['/api/insurance'] = keep; }
+});
+
+test('付款時間軸｜連改兩筆：先送出的那次重畫比較晚回來，不會把新數字蓋回舊的、也不搶焦點', async () => {
+  await openRow('subscription');
+  const first = hold('GET /api/summary'), second = hold('GET /api/summary');
+  await submit();
+  row('insurance').focus();
+  row('insurance').click();
+  await settle();
+  await submit();
+  assert.equal(summaryReads(), 2, '對照：兩次重畫都在路上');
+  await second(summaryWith(5000));
+  assert.match(row('insurance').textContent, /5,000/);
+  assert.equal(document.activeElement, row('insurance'));
+  await first(summaryWith(4200));
+  assert.match(row('insurance').textContent, /5,000/);
+  assert.equal(document.activeElement, row('insurance'));
+});
+
+test('付款時間軸｜連改兩筆：先送出的那次重畫失敗，後面那次成功就不說沒更新成功；最後一次失敗才說', async () => {
+  for (const [last, says] of /** @type {const} */ ([[summaryWith(5000), false], [new Error('合成的讀取失敗'), true]])) {
+    await openRow('subscription');
+    el('#toast-root').innerHTML = '';
+    const first = hold('GET /api/summary'), second = hold('GET /api/summary');
+    await submit();
+    row('insurance').click();
+    await settle();
+    await submit();
+    await first(new Error('合成的讀取失敗'));
+    assert.doesNotMatch(text('#toast-root'), /總覽沒有更新成功/);
+    await second(last);
+    assert.equal(/總覽沒有更新成功/.test(text('#toast-root')), says);
+  }
+});
+
+test('付款時間軸｜後改的那一筆已經不在時間軸上：晚回來的舊重畫不會把焦點移到先改的那一列', async () => {
+  await openRow('subscription');
+  const first = hold('GET /api/summary'), second = hold('GET /api/summary');
+  await submit();
+  row('insurance').click();
+  await settle();
+  await submit();
+  await second({ ...SUMMARY, upcomingPayments: { ...SUMMARY.upcomingPayments, items: ITEMS.filter(it => it.kind !== 'insurance') } });
+  assert.equal(row('insurance'), null, '對照：那一列真的不在了');
+  const before = document.activeElement;
+  assert.notEqual(before, row('subscription'));
+  await first(SUMMARY);
+  assert.equal(document.activeElement, before);
+});
+
+test('付款時間軸｜重畫的時候使用者已經移到別處，焦點不搶回來', async () => {
+  await openRow('insurance');
+  const drawn = hold('GET /api/summary');
+  await submit();
+  const elsewhere = document.body.appendChild(document.createElement('button'));
+  try {
+    elsewhere.focus();
+    await drawn(summaryWith(5000));
+    assert.match(row('insurance').textContent, /5,000/, '對照：真的重畫過');
+    assert.equal(document.activeElement, elsewhere);
+  } finally { elsewhere.remove(); }
+});
+
+test('付款時間軸｜存檔還沒回來就換到別頁：總覽不會畫到那一頁上', async () => {
+  await openRow('insurance');
+  const saved = hold('PUT /api/insurance/p1');
+  await submit();
+  await go('#settings');
+  assert.equal(el('.forest-overview'), null, '對照：已經在別頁');
+  calls.length = 0;
+  await saved({});
+  assert.equal(el('.forest-overview'), null);
+  assert.equal(summaryReads(), 0);
+});
+
+test('付款時間軸｜連點兩列：只開後點的那一列；先點的先回來、晚回來或失敗都不算數', async () => {
+  const cards = API['/api/cards'], policies = API['/api/insurance'];
+  for (const order of ['先回來', '晚回來', '失敗']) {
+    await boot();
+    el('#modal-root').innerHTML = '';
+    await go('#dashboard');
+    el('#toast-root').innerHTML = '';
+    const card = hold('GET /api/cards'), policy = hold('GET /api/insurance');
+    row('card').click();
+    row('insurance').click();
+    await settle();
+    if (order === '晚回來') { await policy(policies); await card(cards); }
+    else { await card(order === '失敗' ? new Error('合成的讀取失敗') : cards); await policy(policies); }
+    assert.equal(text('#modal-root h2'), '編輯保單', order);
+    assert.equal(text('#toast-root'), '', order);
+  }
 });
