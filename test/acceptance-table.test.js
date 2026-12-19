@@ -183,15 +183,18 @@ test('⭐ 待裁清單與驗收分級都不是閘：CI 設定、pre-push、packa
   const gateFiles = readdirSync(join(ROOT, 'tools/gates')).filter((f) => f.endsWith('.js')).map((f) => join('tools/gates', f));
   // 點名例外（2026-10-10 整批同步；Fable 代裁 R4，William 10/10 授權）：套件的待裁閘 tools/gates/check-pending-rulings.js 本來就要讀待裁清單——
   // 它是擁有者 2026-10-07 在套件裁的真閘（套件 #48），不是把清單工具接進閘；tools/pending-rulings.js 本身仍只列不擋，這一題對其他每一支照舊守。
-  // 例外只在它「沒啟用」時成立：理財的設定把它登記成已安裝未啟用，合併指令不跑它；要啟用就得連這一題一起改，不會靜靜變。
+  // 10/10 時例外只在它「沒啟用」時成立；William 2026-12-19 裁「要」讓合併指令自動跑，例外改綁「已啟用」：
+  // 關回去＝又變成靠人記得，關之前先問本人、連這一題一起改，不會靜靜變。
   const PENDING_GATE = 'tools/gates/check-pending-rulings.js';
-  const pendingGate = settings.gates.find((g) => [g.command, ...(g.args ?? [])].join(' ').includes(PENDING_GATE));
-  assert.ok(pendingGate, `${PENDING_GATE} 在磁碟上卻沒有登記——套件的閘登記對帳題會紅，這裡的例外也找不到對象`);
-  assert.notEqual(pendingGate.state, '已啟用', '待裁閘登記成已啟用了：要啟用請連這一題的例外一起改（Fable 代裁 R4 的條件）');
+  const pendingGates = settings.gates.filter((g) => [g.command, ...(g.args ?? [])].join(' ').includes(PENDING_GATE));
+  assert.equal(pendingGates.length, 1, `${PENDING_GATE} 要恰好登記一筆（現在 ${pendingGates.length} 筆）——沒登記＝合併指令不跑它，多一筆＝例外不知道免的是哪一筆`);
+  const pendingGate = pendingGates[0];
+  assert.deepEqual([pendingGate.command, ...pendingGate.args], ['node', PENDING_GATE], '待裁閘登記的指令只能是它自己——多帶的東西會跟著例外一起被放過');
+  assert.equal(pendingGate.state, '已啟用', '待裁閘被關掉了：合併指令不會再擋「本支還有沒回的題」。要關先問本人，連這一題一起改');
   // 先確定那一列在、而且只有一列（#672 Grok 掃描第 4 題：改名或拿掉時下一行比的是 undefined、永遠綠）
   const pendingRows = settings.machines.filter((m) => m.name.startsWith('待裁閘'));
   assert.equal(pendingRows.length, 1, '機器表要剛好一列以「待裁閘」開頭——改名或拿掉了就連這一題一起改，不然下一行比的是 undefined、永遠綠');
-  assert.notEqual(pendingRows[0].state, '已啟用', '機器表的待裁閘是已啟用：要啟用請連這一題一起改');
+  assert.equal(pendingRows[0].state, '已啟用', '機器表寫的待裁閘狀態跟閘那一列對不上（閘是已啟用）：兩格一起改');
   assert.ok(gateFiles.length >= 5, `tools/gates 只列到 ${gateFiles.length} 支——掃不到閘本體，這題變空包彈`);
   for (const f of [...workflows, 'scripts/git-hooks/pre-push', 'tools/merge.js', 'tools/run-checks.js', ...gateFiles]) {
     const txt = read(f);
@@ -205,7 +208,7 @@ test('⭐ 待裁清單與驗收分級都不是閘：CI 設定、pre-push、packa
   assert.doesNotMatch(JSON.stringify(pkg.scripts ?? {}), RETIRED_GATES, 'package.json 的 script 還在叫第 7 步刪掉的舊閘');
   for (const g of settings.gates) {
     const line = [g.command, ...(g.args ?? [])].join(' ');
-    // 上面的點名例外（沒啟用才成立）：只免「叫待裁清單」，分級工具與舊閘照樣守
+    // 上面的點名例外：只免待裁閘那一筆「叫待裁清單」，分級工具與舊閘照樣守
     assert.doesNotMatch(line, g === pendingGate ? /acceptance-tier/ : /pending-rulings|acceptance-tier/, `settings.json 登記的閘「${g.name}」叫了它＝合併指令會跑它、退出碼 2 變成擋人`);
     assert.doesNotMatch(line, RETIRED_GATES, `settings.json 登記的閘「${g.name}」指到第 7 步刪掉的舊閘＝合併指令會起不了它`);
   }
