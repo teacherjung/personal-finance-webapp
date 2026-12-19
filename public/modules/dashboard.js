@@ -170,13 +170,13 @@ function openEtfCheck(check) {
   later.onclick = close;
   for (const choice of choices) choice.onchange = () => { confirm.disabled = false; };
   confirm.onclick = async () => {
-    const use = choices.find(c => c.checked)?.value === 'true', seq = currentRouteSeq();
+    const use = choices.find(c => c.checked)?.value === 'true', nav = currentNavSeq();
     for (const each of [confirm, ...choices]) each.disabled = true;   // 防連按、防送出後又改選
     try {
       await api('/etf-weights/decide', { method: 'POST', body: { symbol: check.symbol, asOf: check.asOf, use } });
       close();
       toast(use ? `${check.symbol} 已改用 ${check.asOf.replaceAll('-', '/')} 的國家比重` : `${check.symbol} 保留目前的國家比重`);
-      if (seq === currentRouteSeq()) renderDashboard();
+      redrawOverview(nav);
     } catch (err) {
       for (const each of [confirm, ...choices]) each.disabled = false;
       toast('沒有存成：' + /** @type {any} */ (err).message, true);
@@ -426,26 +426,34 @@ async function openUpcomingEdit(kind, id) {
   else openSubForm(item, cards.filter((/** @type {any} */ c) => (c.type || 'credit') === 'credit').map((/** @type {any} */ c) => c.name), { onSaved });
 }
 
-/** 存好後留在總覽、整頁重畫（日期與金額會牽動合計、提醒、訂閱費）；焦點放回同一列，那一列不在了就不動。 @param {number} nav @param {string} kind @param {string} id */
-async function redrawAfterUpcomingEdit(nav, kind, id) {
-  if (nav !== currentNavSeq()) return;
-  const edited = () => upcomingRows().find(row => row.dataset.upcKind === kind && row.dataset.upcId === id);
-  // 使用者移到別處、或又開了別的窗就不搶焦點。要在換掉舊畫面之前看：換完之後，總覽裡的按鈕都不見了、焦點掉回 body，會以為沒移過。
-  let moved = false;
-  const drawing = renderDashboard(() => {
-    const at = document.activeElement;
-    moved = Boolean(at && at !== document.body && at !== edited() && !at.matches('#view h1'));
-  }), generation = renderGeneration;
-  const isLatest = () => nav === currentNavSeq() && generation === renderGeneration;   // 後面又存了一筆：失敗提示與焦點都交給那一次
+/**
+ * 在總覽的視窗裡存好之後整頁重畫（日期、金額、比重會牽動合計與提醒）。已經換頁就不畫。
+ * 回傳「畫好了，而且後面沒有又存一筆」；又存了一筆的話，失敗提示與焦點都交給那一次。
+ * @param {number} nav @param {() => void} [beforeDraw] @returns {Promise<boolean>}
+ */
+async function redrawOverview(nav, beforeDraw) {
+  if (nav !== currentNavSeq()) return false;
+  const drawing = renderDashboard(beforeDraw), generation = renderGeneration;
   try { await drawing; }
-  catch (e) {
-    if (!isLatest()) return;
+  catch (e) {   // 會丟到這裡的一定還是最後一次：被後面取代的，renderDashboard 自己就停了
     toast('總覽沒有更新成功，請重新整理頁面。', true);
     // 碰上整頁正在重載時，畫面停在「載入中」，而那一次已經被這一次取代、不會再畫
     if (!view().querySelector('.forest-overview')) view().innerHTML = `<div class="hint">載入失敗：${esc(/** @type {any} */ (e).message)}</div>`;
-    return;
+    return false;
   }
-  if (isLatest() && !moved) edited()?.focus({ preventScroll: true });
+  return nav === currentNavSeq() && generation === renderGeneration;
+}
+
+/** 改好時間軸的一筆：重畫後焦點放回同一列，那一列不在了就不動。 @param {number} nav @param {string} kind @param {string} id */
+async function redrawAfterUpcomingEdit(nav, kind, id) {
+  const edited = () => upcomingRows().find(row => row.dataset.upcKind === kind && row.dataset.upcId === id);
+  // 使用者移到別處、或又開了別的窗就不搶焦點。要在換掉舊畫面之前看：換完之後，總覽裡的按鈕都不見了、焦點掉回 body，會以為沒移過。
+  let moved = false;
+  const drawn = await redrawOverview(nav, () => {
+    const at = document.activeElement;
+    moved = Boolean(at && at !== document.body && at !== edited() && !at.matches('#view h1'));
+  });
+  if (drawn && !moved) edited()?.focus({ preventScroll: true });
 }
 
 /** 匯率就地標註（丙）：用了預設匯率＝照常計入、只提示；不支援的幣別＝無法換算、要講方向。 @param {any} defaultFx @param {any} missingFx */

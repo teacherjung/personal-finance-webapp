@@ -24,6 +24,7 @@ const sent = [];
 /** 洞察等它放行才回應：畫面先出來、洞察後到。 @type {() => void} */
 let insightsArrive = () => {};
 const insightsHeld = new Promise(resolve => { insightsArrive = () => resolve(undefined); });
+let summaryFails = false;
 /** @type {any} */ let app;
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setTimeout(r, 1)); };
 const el = (/** @type {string} */ sel) => /** @type {any} */ (document.querySelector(sel));
@@ -41,6 +42,7 @@ const open = async (/** @type {any[]} */ reminders) => {
     Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (/** @type {string} */ url, /** @type {any} */ init) => {
       const path = String(url).split('?')[0];
       if (path === '/api/insights') await insightsHeld;
+      if (path === '/api/summary' && summaryFails) return reply({ error: '合成的讀取失敗' }, 500);
       if (path === '/api/etf-weights/decide') return new Promise(resolve => sent.push({ body: JSON.parse(init.body), release: (status, body) => resolve(reply(body, status)) }));
       return reply((init?.method || 'GET') === 'GET' && Object.hasOwn(API, path) ? API[path] : {});
     } });
@@ -123,6 +125,32 @@ test('決定好了：關窗、說一聲、總覽重畫；那張卡不在了', as
     assert.equal(el('.etfck'), null);
     assert.equal(text('#insightBlock'), '目前沒有要追蹤的提醒。', '沒有東西可列就不留那個標題');
   }
+});
+
+test('存的時候整頁在背景重載過一次：存好照樣重畫，那張卡不會留在畫面上', async () => {
+  await open([check('EIMI')]);
+  el('[data-etf-check="EIMI"]').click();
+  press('true');
+  await app.router(); await settle();
+  assert.ok(el('.etfck'), '對照：重載讀到的是還沒存好的');
+  SUMMARY.reminders = [];
+  sent.at(-1)?.release(200, { ok: true });
+  await settle();
+  assert.equal(el('.etfck'), null);
+});
+
+test('存好了但總覽讀不到新資料：要說沒有更新成功，原本的畫面留著', async () => {
+  await open([check('EIMI')]);
+  el('#toast-root').replaceChildren();
+  el('[data-etf-check="EIMI"]').click();
+  press('true');
+  summaryFails = true;
+  try {
+    sent.at(-1)?.release(200, { ok: true });
+    await settle();
+    assert.match(text('#toast-root'), /EIMI 已改用 .*總覽沒有更新成功，請重新整理頁面。/);
+    assert.ok(el('.etfck'));
+  } finally { summaryFails = false; }
 });
 
 test('存到一半離開總覽：回來的結果不可以把別頁蓋掉', async () => {
