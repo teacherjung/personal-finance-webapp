@@ -740,6 +740,7 @@ test('對帳（反向）：對外連線能力只准出現在已登記的模組�
     ['/api/auth/logout', 'Supabase 輕量 session 操作（signOut）；不限速＝2026-07-28 既有裁決'],
     ['/api/auth/me', 'Supabase 輕量 session 讀取（getUser）；不限速＝2026-07-28 既有裁決'],
     ['/api/stock-fundamentals/:symbol', '唯讀快取、不觸發 SEC 抓取（refresh 才會）'],
+    ['/api/etf-weights/decide', '擁有者核對後的決定，只改帳本；抓 SEC 的是 refresh-auto'],
     ['/api/auth', 'body limit middleware 掛點（r17 起 use 帶字串入錨定）'],
     ['/finance', '靜態站掛點'],
     ['/vendor/chart.js', '靜態資源掛點'],

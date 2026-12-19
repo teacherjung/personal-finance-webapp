@@ -9,6 +9,8 @@ import { UPCOMING_INFO, upcomingPaymentsHtml } from './upcoming-payments.js';
 import { openSubForm } from './subscriptions.js';   // 時間軸點一列＝開原本那三頁的編輯窗，不另做一份
 import { openCardForm } from './cards.js';
 import { openInsForm } from './insurance.js';
+import { etfCheckBodyHtml, etfCheckCardHtml } from './etf-weight-check.js';
+import { openModalShell } from './modal-shell.js';
 import { FX_INFO_TITLE, FX_INFO_HTML } from './portfolio-info.js';   // 匯率說明（丙）與投資頁共用同一份
 import {
   NET_WORTH_CHANGE_INFO,
@@ -124,6 +126,7 @@ function actionList(reminders) {
   if (!reminders.length) return `<div class="dact-empty">${icon('check', 16)} 目前沒有需要處理的事項，財務狀況穩定。</div>`;
   const sorted = [...reminders].sort((a, b) => (SEV_RANK[a.level] ?? 3) - (SEV_RANK[b.level] ?? 3));
   return sorted.map(r => {
+    if (r.etfCheck) return etfCheckCardHtml(r.etfCheck, { esc, icon });
     const [lab, cls] = SEV[r.level] || ['訊', 'info'];
     return `<div class="dact ${cls}">
       <span class="dact-sev">${lab}</span>
@@ -159,29 +162,34 @@ function insightSection(ins, summaryReminders) {
   }
   const newKeys = new Set((ins.reminders?.new || []).map((/** @type {any} */ r) => r.key));
   const newR = summaryReminders.filter(r => newKeys.has(r.key));
-  const ongoing = summaryReminders.filter(r => !newKeys.has(r.key));
+  // 等他核對的 ETF 比重卡不管新舊都放在外面：收進「持續中」，第二天打開就看不到要他決定的事了。
+  const checks = summaryReminders.filter(r => r.etfCheck && !newKeys.has(r.key));
+  const ongoing = summaryReminders.filter(r => !r.etfCheck && !newKeys.has(r.key));
   const cleared = ins.reminders?.cleared || [];
   const tiers = ins.tierChanges || [];
   const hasNews = newR.length || cleared.length || tiers.length;
   // 「平靜」只看有沒有新變化：一件沒處理的高、中級提醒從第二次打開起就不算新（全盤評估實跑：逾期保單隔天就變一切正常）。
   // 所以還有 warn／danger 時不寫「一切正常」，那幾件也直接攤開，不收在「持續中」裡。
-  const pending = ongoing.filter(r => r.level === 'warn' || r.level === 'danger').length;
-  const ongoingBlock = ongoing.length
-    ? `<details class="dins-ongoing"${pending ? ' open' : ''}><summary>持續中 ${ongoing.length} 項</summary><div class="dact-list">${actionList(ongoing)}</div></details>`
-    : '';
+  const urgent = ongoing.filter(r => r.level === 'warn' || r.level === 'danger').length;
+  const pending = [urgent ? `${urgent} 件要處理` : '', checks.length ? `${checks.length} 件待確認` : ''].filter(Boolean).join('、');
+  const checksHtml = checks.length ? `<div class="dins-list">${checks.map(r => etfCheckCardHtml(r.etfCheck, { esc, icon })).join('')}</div>` : '';
+  const ongoingBlock = checksHtml + (ongoing.length
+    ? `<details class="dins-ongoing"${urgent ? ' open' : ''}><summary>持續中 ${ongoing.length} 項</summary><div class="dact-list">${actionList(ongoing)}</div></details>`
+    : '');
 
-  if (ins.calm && !hasNews) {
+  // 沒有新變化、洞察卻不算平靜的兩種情況：今天市場大動，或唯一那則新提醒剛處理完——兩種都不能寫「一切正常」。
+  if (!hasNews && (ins.calm || !ins.firstRun)) {
     const line = pending
-      ? `<div class="dcalm pending">沒有新變化，還有 ${pending} 件要處理</div>`
-      : `<div class="dcalm">${icon('check', 16)} 今天市場平靜，一切正常 ✓</div>`;
+      ? `<div class="dcalm pending">${ins.calm ? '沒有新變化' : '沒有新的提醒'}，還有 ${pending}</div>`
+      : ins.calm ? `<div class="dcalm">${icon('check', 16)} 今天市場平靜，一切正常 ✓</div>` : '<div class="dcalm quiet">沒有新的提醒</div>';
     return `<div class="dash-h">今日洞察</div>
       ${line}
       ${ongoingBlock}`;
   }
-  const newHtml = newR.map(r => `<div class="dins-item new">🆕 <div class="dins-body"><div class="dins-t">${esc(r.title)}</div>${r.detail ? `<div class="dins-d">${esc(r.detail)}</div>` : ''}</div></div>`).join('');
+  const newHtml = newR.map(r => r.etfCheck ? etfCheckCardHtml(r.etfCheck, { esc, icon }) : `<div class="dins-item new">🆕 <div class="dins-body"><div class="dins-t">${esc(r.title)}</div>${r.detail ? `<div class="dins-d">${esc(r.detail)}</div>` : ''}</div></div>`).join('');
   const clearedHtml = cleared.map((/** @type {any} */ r) => `<div class="dins-item cleared">✓ <div class="dins-body"><div class="dins-t">已解除：${esc(r.title)} 👍</div></div></div>`).join('');
   const tierHtml = tiers.map((/** @type {any} */ c, /** @type {number} */ i) => `<div class="dins-item tier">🔀 <div class="dins-body"><div class="dins-t">${MARKET_NAMES[c.market] || c.market} 估值 ${TIER_LABELS[c.from] ?? c.from} → ${TIER_LABELS[c.to] ?? c.to}</div></div><button class="dins-info info-link" data-tier="${i}">白話</button></div>`).join('');
-  return `<div class="dash-h">${ins.firstRun ? '今日洞察' : '📬 自從你上次看'}</div>
+  return `${ins.firstRun ? '<div class="dash-h">今日洞察</div>' : `<div class="dash-h ruled">${icon('bell', 18)}上次查看後的更新</div>`}
     <div class="dins-list">${newHtml}${clearedHtml}${tierHtml}</div>
     ${ongoingBlock}`;
 }
@@ -198,11 +206,39 @@ function wireTierButtons(ins) {
   });
 }
 
+/** 「核對資料」：開視窗逐國比，決定要不要改用。 @param {any[]} reminders */
+function wireEtfChecks(reminders) {
+  view().querySelectorAll('[data-etf-check]').forEach(button => {
+    const el = /** @type {HTMLElement} */ (button);
+    const check = reminders.find(r => r.etfCheck?.symbol === el.dataset.etfCheck)?.etfCheck;
+    if (check) el.onclick = () => openEtfCheck(check);
+  });
+}
+
+/** @param {import('./etf-weight-check.js').EtfCheck} check */
+function openEtfCheck(check) {
+  const { root, close } = openModalShell({ title: `${check.symbol} 的國家比重：核對資料`, size: 'md', bodyHtml: etfCheckBodyHtml(check, { esc }) });
+  const buttons = [...root.querySelectorAll('[data-etf-use]')];
+  for (const button of buttons) button.onclick = async () => {
+    const use = button.dataset.etfUse === 'true', seq = currentRouteSeq();
+    for (const each of buttons) each.disabled = true;   // 防連按：兩個決定不可以都送出去
+    try {
+      await api('/etf-weights/decide', { method: 'POST', body: { symbol: check.symbol, asOf: check.asOf, use } });
+      close();
+      toast(use ? `${check.symbol} 已改用 ${check.asOf.replaceAll('-', '/')} 的國家比重` : `${check.symbol} 維持原本的國家比重`);
+      if (seq === currentRouteSeq()) renderDashboard();
+    } catch (err) {
+      for (const each of buttons) each.disabled = false;
+      toast('沒有存成：' + /** @type {any} */ (err).message, true);
+    }
+  };
+}
+
 // 洞察抓到後**就地補上**動態三段（不阻塞首屏）。已切頁、或總覽又重畫過，就不動 DOM。
 function patchInsights(ins, s, isCurrent) {
   if (!isCurrent()) return;
   const block = byId('insightBlock');
-  if (block) { block.innerHTML = insightSection(ins, s.reminders); wireTierButtons(ins); }
+  if (block) { block.innerHTML = insightSection(ins, s.reminders); wireTierButtons(ins); wireEtfChecks(s.reminders); }
 }
 
 function wireMonthlyReviewInfo(review) {
@@ -382,6 +418,7 @@ export async function renderDashboard(beforeDraw) {
   wireGoalTrackingInfo();
   wireFxInfo();
   wireSceneSummary(attention);
+  wireEtfChecks(s.reminders);
   wireUpcomingInfo();
   wireMonthlyReviewInfo(review);
   drawMonthlyReview(review, seq);

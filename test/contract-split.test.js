@@ -937,6 +937,7 @@ const MANIFEST = {
       'public/app.js',
       'public/modules/accounts-model.js',   // #409 補宣告
       'public/modules/categories.js',
+      'public/modules/etf-weight-check.js',
       'public/modules/fx-rates.js',   // 匯率表唯一實作（丙；前後端共用）
       'public/modules/ib-income-period.js',
       'public/modules/portfolio-activity.js',
@@ -981,6 +982,7 @@ const MANIFEST = {
       'test/codex-r11.test.js',
       'test/derive-reminders.test.js',
       'test/derive.test.js',
+      'test/etf-check-ui.test.js',
       'test/etf-weights.test.js',
       'test/fx-sentinel.test.js',
       'test/heavy-admission.test.js',

@@ -269,7 +269,7 @@
 - `lib/pdf-isolate-child.js`（子行程本體）
 - `lib/routes/auth.js`（`authGate`——名額要在它之後才拿）
 - `lib/routes/core.js`（估值訊號 `settings.signals` 的讀寫端點）
-- `lib/routes/etf-weights.js`（開 App 叫一次的入口）
+- `lib/routes/etf-weights.js`（開 App 叫一次的入口、擁有者核對後的決定）
 - `lib/routes/market.js`（`/api/quotes`／`/api/cape`／`/api/realyield`）
 - `lib/routes/securities.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔securityTrades 的 API／UI／資料形狀與直接考題〕
 - `lib/schema.js`（`sanitizeDbForWrite`——**多領域命中**）
@@ -288,6 +288,7 @@
 - `public/app.js`（`router()` query 路由與開機序列——**與前端、收支多重命中**）〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
 - `public/modules/accounts-model.js`（`portfolio-exposure.js` 的 `fxExposure` 讀它的 `LIABILITY_TYPES` 把負債帳戶翻成負的現金曝險——收支那一列早就明寫「與投資多重命中」，硬規則②要求投資這一列也要點名它，否則只讀投資契約的人不會被導過去）〔#409 補宣告〕
 - `public/modules/categories.js`（僅作為「後端 import public/modules」前例被點名）
+- `public/modules/etf-weight-check.js`（ETF 比重待確認的卡與核對視窗）
 - `public/modules/fx-rates.js`
 - `public/modules/ib-income-period.js`
 - `public/modules/portfolio-activity.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
@@ -332,6 +333,7 @@
 - `test/codex-r11.test.js`
 - `test/derive-reminders.test.js`
 - `test/derive.test.js`
+- `test/etf-check-ui.test.js`
 - `test/etf-weights.test.js`
 - `test/fx-sentinel.test.js`（哨兵匯率：三個檔每一處換算都吃設定裡的匯率）
 - `test/heavy-admission.test.js`

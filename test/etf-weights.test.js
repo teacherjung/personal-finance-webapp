@@ -9,12 +9,15 @@ import { join } from 'node:path';
 process.env.STORE_FILE = join(mkdtempSync(join(tmpdir(), 'etf-weights-')), 'store.db');
 
 const E = await import('../lib/etf-weights.js');
-const { startEtfWeightsRefresh, refreshEtfWeights, shouldCheck, latestFiling, CHECK_EVERY_MS, RETRY_AFTER_MS } = await import('../lib/services/etf-weights.js');
+const { startEtfWeightsRefresh, refreshEtfWeights, decideEtfWeights, shouldCheck, latestFiling, CHECK_EVERY_MS, RETRY_AFTER_MS } = await import('../lib/services/etf-weights.js');
 const { setStockFundamentalsOptionsForTest } = await import('../lib/services/stock-fundamentals.js');
 const { getDb, updateEtfWeights } = await import('../lib/repo.js');
 const { buildSummary } = await import('../lib/derive.js');
 const { compOf, useUpdatedWeights, heldEtfSplits, COMPOSITION, COMPOSITION_AS_OF } = await import('../public/modules/portfolio-exposure.js');
 const { regionInfoHtml } = await import('../public/modules/portfolio-info.js');
+const { etfCheckBodyHtml, etfCheckCardHtml } = await import('../public/modules/etf-weight-check.js');
+const { etfWeightsRoutes } = await import('../lib/routes/etf-weights.js');
+const { default: express } = await import('express');
 const { sanitizeDbForWrite } = await import('../lib/schema.js');
 
 /** 一檔股票；第三格起＝註冊國、佔比、ISIN、LEI、類別（OTHER 要帶說明）。 */
@@ -140,6 +143,9 @@ test('不換：有一國差超過 8 個百分點，或中國差一半以上；�
   const big = E.applyFilings(empty, withFund('IEMG', [['台灣', '韓國', 8.5]]), ['IEMG']);
   assert.deepEqual(big.weights, {});
   assert.match(big.blocked.EIMI.why, /韓國 17\.7% → 26\.2%|台灣 26\.7% → 18\.2%/);
+  assert.equal(big.blocked.EIMI.regions?.韓國, 0.262, '沒換上的那一份要留著，擁有者核對後才能改用');
+  assert.equal(E.tooDifferent({ 台灣: 0.2, 韓國: 0.3 }, { 台灣: 0.29, 韓國: 0.1 }), '韓國 30% → 10%', '講差最多的那一國');
+  assert.equal(E.tooDifferent({ 台灣: 0.3, 韓國: 0.2 }, { 台灣: 0.1, 韓國: 0.29 }), '台灣 30% → 10%', '反過來也是');
   assert.equal(E.tooDifferent({ 台灣: 0.2 }, { 台灣: 0.28 }), '', '剛好 8 個百分點還可以');
   assert.match(E.tooDifferent({ 中國: 0.026 }, { 中國: 0.013 }), /^中國 2\.6% → 1\.3%$/);
   assert.equal(E.tooDifferent({ 中國: 0.026 }, { 中國: 0.014 }), '');
@@ -154,6 +160,7 @@ test('不換：要用到的任何一份，股票合計不像滿倉', () => {
     const next = E.applyFilings(empty, filings, ['IEMG']);
     assert.deepEqual(next.weights, {}, fund);
     assert.match(next.blocked.IEMG.why, new RegExp(`^${fund} 的申報裡，股票合計是`));
+    assert.equal(next.blocked.IEMG.regions, undefined, '檔案不完整，算出來的不能拿來改用');
   }
 });
 
@@ -168,9 +175,9 @@ test('帳本裡壞掉的狀態只丟掉那一格；存檔真的會過這一關',
   const good = { asOf: NEW, regions: { 美國: 0.9, 其他: 0.1 } };
   const dirty = { weights: { VT: good, VWO: { asOf: NEW, regions: { 火星: 1 } }, IEMG: { asOf: NEW, regions: { 台灣: 0.5 } }, QQQ: { asOf: '2026-13-01', regions: { 美國: 1 } }, AAPL: good },
     files: { SMH: good, AAPL: good, VT: { asOf: NEW, regions: { 美國: -1, 其他: 2 } } },
-    blocked: { EIMI: { asOf: NEW, why: '' }, VT: { asOf: NEW, why: 'x' } }, accessions: { VT: '0000857489-26-000275', VWO: '../x' }, checkedAt: 5, error: 'e' };
+    blocked: { EIMI: { asOf: NEW, why: '' }, VT: { asOf: NEW, why: 'x', regions: { 火星: 1 }, kept: 'yes' }, VEA: { ...good, why: 'x', kept: true, more: 1 } }, accessions: { VT: '0000857489-26-000275', VWO: '../x' }, checkedAt: 5, error: 'e' };
   const clean = E.cleanEtfWeights(dirty);
-  assert.deepEqual(clean, { accessions: { VT: '0000857489-26-000275' }, weights: { VT: good }, files: { SMH: good }, blocked: { VT: { asOf: NEW, why: 'x' } }, error: 'e' });
+  assert.deepEqual(clean, { accessions: { VT: '0000857489-26-000275' }, weights: { VT: good }, files: { SMH: good }, blocked: { VT: { asOf: NEW, why: 'x' }, VEA: { ...good, why: 'x', kept: true } }, error: 'e' });
   assert.deepEqual(sanitizeDbForWrite({ settings: {}, etfWeights: dirty }).etfWeights, clean);
   for (const bad of [null, 'x', [], JSON.parse('{"weights":{"__proto__":{"asOf":"2026-12-31","regions":{"美國":1}}}}')]) assert.deepEqual(E.cleanEtfWeights(bad), empty);
 });
@@ -189,8 +196,8 @@ test('換過的比重：後端國家上限與投資組合頁用同一份，說�
   const after = buildSummary(db);
   assert.ok(!after.reminders.some(r => r.key === 'conc-country-台灣'), '換過之後 30%，沒有超過');
   assert.ok(!after.reminders.some(r => r.key.startsWith('etf-weights')), '換成功不提醒');
-  const stopped = buildSummary({ ...db, etfWeights: /** @type {any} */ ({ blocked: { VWO: { asOf: NEW, why: '台灣 35.1% → 50%' } } }) }).reminders.find(r => r.key === 'etf-weights-blocked');
-  assert.deepEqual([stopped?.level, stopped?.module], ['info', '投資']);
+  const stopped = buildSummary({ ...db, etfWeights: /** @type {any} */ ({ blocked: { VWO: { asOf: NEW, why: '台灣 35.1% → 50%', regions: { 台灣: 0.5, 中國: 0.2, 印度: 0.16, 其他: 0.14 } } } }) }).reminders.find(r => r.key === 'etf-weights-blocked:VWO');
+  assert.deepEqual([stopped?.level, stopped?.module, stopped?.etfCheck?.gap], ['info', '投資', { country: '台灣', now: 0.351, next: 0.5 }]);
   try {
     useUpdatedWeights(after.etfWeights.updated);
     assert.deepEqual(compOf({ symbol: 'vwo' }), { type: 'equity', regions: { 台灣: 0.3, 中國: 0.3, 其他: 0.4 } });
@@ -208,14 +215,83 @@ test('提醒：只提手上有的；被擋的說哪一檔差在哪；查不到�
   const state = { ...empty, blocked: { EIMI: { asOf: NEW, why: '台灣 26.7% → 40%' }, VT: { asOf: NEW, why: 'x' } } };
   const [stopped, ...rest] = E.etfWeightReminders(state, ['eimi', 'AAPL'], now);
   assert.deepEqual(rest, []);
+  assert.equal(stopped.key, 'etf-weights-blocked:EIMI');
+  assert.equal(stopped.etfCheck, undefined, '算不出比重的那種只有文字，沒有卡');
+  assert.deepEqual(E.etfWeightReminders(state, ['VT', 'EIMI', 'VT'], now).map(r => r.key).sort(), ['etf-weights-blocked:EIMI', 'etf-weights-blocked:VT'], '一檔一則；同一檔分兩筆持股不重複');
   assert.match(stopped.title, /^EIMI 的國家比重有新資料/);
-  assert.match(stopped.detail, /^EIMI：台灣 26\.7% → 40%（2026-12-31 的資料）/);
+  assert.match(stopped.detail, /^台灣 26\.7% → 40%（2026-12-31 的資料）/);
   assert.deepEqual(E.etfWeightReminders({ ...empty, blocked: { EIMI: { asOf: '2026-10-31', why: 'x' } } }, ['EIMI'], now), [], '內建表 11/30 比它新');
   const failing = (/** @type {string} */ since) => E.etfWeightReminders({ ...empty, failingSince: since, error: 'SEC 官方資料請求逾時' }, ['VT'], now);
   assert.deepEqual(failing('2027-01-07T00:00:00Z'), []);
   assert.match(failing('2027-01-06T00:00:00Z')[0].title, /已經 14 天查不到/);
   assert.match(failing('2027-01-06T00:00:00Z')[0].detail, /SEC 官方資料請求逾時/);
   assert.deepEqual(E.etfWeightReminders({ ...empty, failingSince: '2026-12-01T00:00:00Z' }, ['AAPL'], now), [], '沒有會自動更新的 ETF 就不用說');
+});
+
+// ---- 擁有者核對 ----
+
+const NEXT = { 台灣: 0.401, 中國: 0.164, 韓國: 0.131, 印度: 0.118, 其他: 0.186 };
+const stoppedAt = (/** @type {string} */ symbol, /** @type {any} */ regions = NEXT) => ({ ...empty, blocked: { [symbol]: { asOf: NEW, why: 'x', regions } } });
+const plain = { esc: (/** @type {any} */ v) => String(v).replace(/</g, '&lt;'), icon: () => '' };
+const words = (/** @type {string} */ html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+test('核對卡與視窗：數字跟兩份比重一致，差最多的那一國上卡片；每一國都列、「其他」放最後；代算的要說是哪一檔', () => {
+  const [{ etfCheck }] = E.etfWeightReminders(stoppedAt('EIMI'), ['EIMI'], new Date('2027-01-20T00:00:00Z'));
+  assert.ok(etfCheck);
+  assert.deepEqual([etfCheck.symbol, etfCheck.from, etfCheck.asOf, etfCheck.nowAsOf], ['EIMI', 'IEMG', NEW, COMPOSITION_AS_OF.EIMI]);
+  assert.equal(words(etfCheckCardHtml(etfCheck, plain)), 'EIMI 台灣比重 待確認 資料日期 2026/12/31 目前採用 26.7% 新資料（未套用） 40.1% 差異 +13.4 個百分點 核對資料');
+  assert.deepEqual(etfCheck.rows.map(row => row.country), ['台灣', '中國', '韓國', '印度', '其他']);
+  for (const row of etfCheck.rows) assert.deepEqual([row.now, row.next], [COMPOSITION.EIMI.regions[row.country], NEXT[/** @type {keyof typeof NEXT} */ (row.country)]], row.country);
+  const body = words(etfCheckBodyHtml(etfCheck, plain));
+  assert.match(body, /台灣多了 13\.4 個百分點。ETF/);
+  assert.match(body, /中國 18\.9% 16\.4% −2\.5 韓國/);
+  assert.match(body, /EIMI 沒有自己的申報，用追蹤同一個指數的 IEMG 代替。/);
+  const own = E.etfWeightReminders(stoppedAt('VWO', { 台灣: 0.5, 中國: 0.2, 其他: 0.3 }), ['VWO'], new Date())[0].etfCheck;
+  assert.ok(own);
+  assert.doesNotMatch(etfCheckBodyHtml(own, plain), /代替/);
+  assert.match(own.url, new RegExp(`^https://www\\.sec\\.gov/cgi-bin/browse-edgar\\?action=getcompany&CIK=${E.SOURCES.VWO}&type=NPORT-P&`));
+});
+
+test('核對視窗：中國差距不大、是差一半以上才停的，要講出這個原因', () => {
+  const said = (/** @type {number} */ now, /** @type {number} */ next) => words(etfCheckBodyHtml({ symbol: 'VT', from: '', asOf: NEW, nowAsOf: NEW, gap: { country: '中國', now, next }, rows: [], url: '' }, plain));
+  assert.match(said(0.026, 0.013), /中國少了 1\.3 個百分點，少了一半以上。/);
+  assert.match(said(0.026, 0.053), /中國多了 2\.7 個百分點，變成原本的兩倍以上。/);
+  assert.match(said(0.189, 0.289), /中國多了 10\.0 個百分點。/);
+});
+
+test('核對後的決定：改用就換上、維持就不再提，下一份新申報重新比；日期對不上或算不出比重的不能改用', () => {
+  const used = E.decideBlocked(stoppedAt('EIMI'), 'EIMI', NEW, true);
+  assert.deepEqual(used, { weights: { EIMI: { asOf: NEW, regions: NEXT } }, blocked: {} });
+  assert.deepEqual(E.currentWeights({ ...empty, ...used }, 'EIMI')?.regions, NEXT, '真的變成現在用的那一份');
+  const kept = { ...empty, ...E.decideBlocked(stoppedAt('EIMI'), 'EIMI', NEW, false) };
+  assert.deepEqual(kept.weights, {});
+  assert.deepEqual(E.etfWeightReminders(kept, ['EIMI'], new Date()), []);
+  assert.deepEqual(E.cleanEtfWeights(kept).blocked, kept.blocked, '存檔後還記得已經決定過');
+  const later = E.applyFilings(kept, withFund('IEMG', [['台灣', '韓國', 8.5]], '2027-03-31'), ['IEMG']);
+  assert.deepEqual([later.blocked.EIMI.asOf, later.blocked.EIMI.kept], ['2027-03-31', undefined], '下一份重新問');
+  assert.equal(E.decideBlocked(stoppedAt('EIMI'), 'EIMI', '2026-12-30', true), null);
+  assert.equal(E.decideBlocked(stoppedAt('EIMI'), 'VT', NEW, true), null);
+  assert.equal(E.decideBlocked(stoppedAt('EIMI'), '__proto__', NEW, true), null);
+  assert.equal(E.decideBlocked({ ...empty, blocked: { EIMI: { asOf: NEW, why: 'x' } } }, 'EIMI', NEW, true), null);
+});
+
+test('決定的入口：存進帳本、其他記錄不動；更新過的回 409、少給欄位回 400，都不會改到帳本', async () => {
+  const state = { ...stoppedAt('EIMI'), accessions: { VT: '0000857489-26-000275' }, checkedAt: '2026-12-31T03:00:00.000Z' };
+  await updateEtfWeights(() => state);
+  const server = express().use(express.json()).use(etfWeightsRoutes).listen(0);
+  const send = async (/** @type {any} */ body) => {
+    const res = await fetch(`http://127.0.0.1:${/** @type {any} */ (server.address()).port}/api/etf-weights/decide`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return [res.status, await res.json()];
+  };
+  try {
+    assert.equal((await send({ symbol: 'EIMI', asOf: '2026-12-30', use: true }))[0], 409);
+    for (const bad of [{ asOf: NEW, use: true }, { symbol: 'EIMI', use: true }, { symbol: 'EIMI', asOf: NEW }, { symbol: 'EIMI', asOf: NEW, use: 'true' }]) assert.equal((await send(bad))[0], 400, JSON.stringify(bad));
+    assert.deepEqual((await getDb()).etfWeights, { ...state, weights: {}, files: {} });
+    assert.deepEqual(await send({ symbol: 'EIMI', asOf: NEW, use: true }), [200, { ok: true }]);
+    const saved = /** @type {any} */ ((await getDb()).etfWeights);
+    assert.deepEqual([saved.weights.EIMI.regions, saved.blocked, saved.accessions, saved.checkedAt], [NEXT, {}, state.accessions, state.checkedAt]);
+    await assert.rejects(decideEtfWeights({ symbol: 'EIMI', asOf: NEW, use: false }), { status: 409 }, '決定過就沒有這一份了');
+  } finally { server.close(); await updateEtfWeights(() => ({})); }
 });
 
 // ---- 抓檔 ----

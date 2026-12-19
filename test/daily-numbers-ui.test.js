@@ -129,6 +129,22 @@ test('總覽「N 件要注意」：只算高、中級提醒，點了列出是哪
   } finally { SUMMARY.reminders = before; }
 });
 
+test('總覽：有 ETF 比重等著核對時，沒有新變化也不寫「一切正常」；那張卡在外面，不收進「持續中」', async () => {
+  await boot();
+  const before = SUMMARY.reminders;
+  SUMMARY.reminders = [{ key: 'alloc-x', level: 'info', module: '資產配置', title: '股票偏離目標', detail: '' }, { key: 'etf-weights-blocked:VWO', level: 'info', module: '投資', title: 't', detail: 'd',
+    etfCheck: { symbol: 'VWO', from: '', asOf: '2026-12-15', nowAsOf: '2026-10-31', gap: { country: '台灣', now: 0.351, next: 0.5 }, rows: [], url: '' } }];
+  try {
+    await go('#dashboard');
+    assert.doesNotMatch(text('#insightBlock'), /一切正常/);
+    assert.match(text('#insightBlock .dcalm'), /^沒有新變化，還有 1 件待確認$/);
+    assert.match(text('#insightBlock .etfck'), /VWO台灣比重/);
+    assert.equal(el('#insightBlock .dins-ongoing .etfck'), null);
+    assert.match(text('#insightBlock .dins-ongoing summary'), /持續中 1 項/);
+    assert.equal(el('#insightBlock .dins-ongoing').open, false, '一般提示照舊收著');
+  } finally { SUMMARY.reminders = before; }
+});
+
 test('總覽「負債占資產」：沒有資產時除不出比例，整條不畫；負債比資產多時長條滿格、數字照實寫', async () => {
   await boot();
   try {

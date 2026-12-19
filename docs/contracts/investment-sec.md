@@ -107,10 +107,11 @@ unref 之後撐不住事件迴圈，迴圈一跑乾就是
 - **換不換**＝`applyFilings()`：資料日要比現在用的新。股票合計不在 98〜100.5%、有一國差超過 8 個百分點、或中國差一半以上（兩邊都不到 1% 不看），就不換、記進 `blocked`。門檻只用幾份真申報量過，不是統計出來的。
 - **誰決定**：由後端決定一次。`buildSummary` 的 `etfWeights.updated` 帶著換過的那幾檔與來源，投資組合頁交給 `portfolio-exposure.js` 的 `useUpdatedWeights()`；國家上限的提醒在 `lib/derive.js` 讀同一支 `updatedWeights()`。前十大公司的比重不跟著換。
 - **沒換成要看得到**：被擋下、或滿 14 天查不到，變成總覽的提醒（`etfWeightReminders()`，只提手上有的）。背景做的事沒有人在等結果，不寫出來就沒人知道。
+- **差太多的由擁有者決定**：那一份的比重留在 `blocked` 的 `regions`，提醒帶 `etfCheck`，總覽畫成一張卡（`public/modules/etf-weight-check.js`），決定前不收進「持續中」。「改用新資料」「維持原本」都走 `decideBlocked()`，要帶資料日——畫面開著時又更新過就回 409，不會套到沒看過的那一份。維持原本記成 `kept`，下一份新申報重新比。股票合計不對的算不出比重，沒有卡、也不能改用。
 - **聯絡信箱**：SEC 要求請求帶聯絡方式，只從環境變數 `SEC_USER_AGENT` 讀，不寫進程式、帳本或紀錄；請求不跟轉址。
 - 帳本的頂層鍵 `etfWeights` 要在 `lib/store.js` 的 `KV_KEYS` 與 `KV_MAP_KEYS`、`lib/schema.js` 的清理、`lib/types.js` 都有。
 
-考題：`test/etf-weights.test.js`。守不到：SEC 改了申報的格式（會讀不出來、滿 14 天提醒），門檻合不合適。
+考題：`test/etf-weights.test.js`、總覽的卡與視窗 `test/etf-check-ui.test.js`。守不到：SEC 改了申報的格式（會讀不出來、滿 14 天提醒），門檻合不合適。
 
 ## 台幣掛牌美債 ETF 清單
 
