@@ -16,13 +16,14 @@
 //   ⑥收樹（--close 與 --purge）：兩棵都在、乾淨、HEAD 沒變、沒上鎖才收；有一棵不對＝退 1、都留著；收到一半＝照實說收了哪一棵、記進紀錄、重跑只收剩下的；
 //     找不到＝退 2；暫存區比開樹晚的在首行摘要印筆數並逐筆列、不刪（自己那一層與上層不算，讀不了的分開說）；帶 --purge 時收樹成功後一併清除審查容器資料夾（已收過樹的也可補跑 --close --purge 清除）；
 //   ⑦git 那一族環境變數指到別的倉庫，照樣在這一個倉庫開樹（E4）；⑧指令入口：參數不對、空白設定的複本裡跑＝退 2；
+//   ⑨設定裡填了的樣板逐一核：記號都認得、啟動指令帶模型、推理與工作樹路徑；
 //   ⑩分級腳本判能走快速通道（AI）（F12）：本輪範圍＝只核差異、提示寫明為什麼；這一位連兩輪沒「通過」（輪次相鄰；每一輪算不算
 //     通過照結論閘判：缺小標的不算、同輪相反結論＝衝突算沒過）就改回照分級表；通過之後回頭改的那一輪仍走快速通道；
 //   ⑪通用插座（SAFE 字元集與 --post 外殼代貼結論）：非 ASCII 模型／推理名放行、殼解讀字元與空白照擋；--post 每輪排他鎖（post.lock）與獨立結論暫存檔、
 //     先核兩棵樹未收、已登記、乾淨、HEAD 沒變、沒上鎖（不符退 1、不貼），再核結論檔與標頭、剝除文末單獨一行的「未貼」、核固定小標（擁有者豁免）、
 //     保留 postComment 引號與空白參數語意、核平台版本／複審者與同輪未重複，通過才代貼並逐字核對送出全文與記下 postedAt；同輪並發雙程序只送出一次；
 //   ⑫複審後掃生命週期（G1、G2；--scan、--scanner、--scan-post、--scan-close）：templates/scan-record.md 提示範本與 SCAN_FILL 一一對上且不含 🤖；
-//     快速通道、掃描表判不掃、未設定掃描者、指定複審者未對當版貼通過皆印原因或未執行收口句並退 2；支援 --scanner <識別值> 切換為 reviewers 裡其他第三位 AI（自動從複審指令轉換唯讀掃描指令）；通過後開唯讀掃描樹、印啟動指令與紀錄骨架（前版已收樹的舊 scan 資料夾在新提交重掃時自動替換）；
+//     快速通道、掃描表判不掃、未設定掃描者、指定複審者未對當版貼通過皆印原因或未執行收口句並退 2；支援 --scanner <識別值> 切換為 reviewers 裡其他第三位 AI（那一列填了 scanCommand 就用它，沒填才從複審指令轉換成唯讀掃描指令）；通過後開唯讀掃描樹、印啟動指令與紀錄骨架（前版已收樹的舊 scan 資料夾在新提交重掃時自動替換）；
 //     --scan-post 核掃描樹乾淨與 HEAD 未變（不符退 1），擋含 🤖 的掃描留言、核 🔍 標頭、剝除文末未貼、自動補「> 掃描時序：…」並代貼（與 check-review-verdicts.js 相容）；--scan-close 驗乾淨後收樹（支援 --purge 一併清除掃描容器資料夾）；
 //   ⑬隔離箱共用的部分：有界子程序（正常、非零、逾時、取消、收尾診斷）與隔離 git 複本（來源或根來源含歷史替換、核對不了就拒收）；
 //     Antigravity 箱自己的考題在 tests/agy-box.test.js。原本的 --grok-exec（Grok 隔離執行與受控認證轉送）2026-12-17 Grok 退役時拆掉，
@@ -1978,7 +1979,7 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
       '(cd {scanTree} && gemini -m {model} --approval-mode plan --include-directories {scanTree} -p "請執行掃描（推理強度：{effort}）" < {promptFile}) > {outFile}',
     );
 
-    // 若本倉庫 settings.json 登記了 3 位以上複審者（如 Claude、Codex、Gemini、Antigravity），逐一以實際設定走 main --scan --scanner 並一路走到 --scan-post 與 --scan-close
+    // 若本倉庫 settings.json 登記了 3 位以上複審者（如 Claude、Codex、Antigravity），逐一以實際設定走 main --scan --scanner 並一路走到 --scan-post 與 --scan-close
     const realS = readSettings();
     const realReviewers = Array.isArray(realS.reviewers) ? realS.reviewers.filter((rev) => rev && rev.participant) : [];
     if (realReviewers.length >= 3 && (!realS.scanner || realS.scanner.tool !== '無')) {

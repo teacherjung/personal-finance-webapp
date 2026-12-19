@@ -7,7 +7,7 @@
 //
 // 誠實劃界（規矩 K3）：
 //   ①這支只是唯讀總表，不是合併閘；個別項目（待裁、待辦、下游落後、舊文字、風險分級）的守不到範圍見各支工具檔頭；
-//   ②AI 座位體檢預設只看設定裡登記的啟動指令執行檔在不在（以及走 --agy-exec 時箱子專用登入檔是否為一般檔案；走 2026-12-17 拆掉的 --grok-exec 的指令直接報「不能用」），
+//   ②AI 座位體檢只看設定裡登記的啟動指令執行檔在不在（以及走 --agy-exec 時箱子專用登入檔是否為一般檔案；走 2026-12-17 拆掉的 --grok-exec 與 Grok 座位直接報「這個座位起不來」），
 //     絕不讀取或印出憑證內容，也不發網路請求驗權杖有沒有過期，也不實際起任何一家 CLI：座位起不起得來，要到正式送審或掃描那一次才知道。
 //
 // 退出碼：0＝所有執行的項目都順利算完（含「0 筆命中」、C1 黃燈提醒、座位缺執行檔的提醒）／2＝參數不對，或任一子工具算不出來（如設定未填、平台問不到、基準版本找不到）。⚠️ 不是閘。
@@ -15,7 +15,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { ask } = require('./platform.js');
+const { ask, fileCommentStore } = require('./platform.js');
 const { read: readSettings } = require('./settings-data.js');
 const { run: runPending } = require('./pending-rulings.js');
 const { run: runBacklog } = require('./backlog-touch.js');
@@ -343,6 +343,7 @@ function checkSeats(settings = {}, {
 /**
  * 執行開工／送審前體檢總表（非同步回傳 Promise）。
  * 不帶變更編號＝開工前模式（待裁、待辦、下游落後、AI 座位）；帶變更編號＝送審前模式（加跑舊文字掃描與合併前風險分級）。
+ * store：留言快取，轉給待裁清單（指令列給，見 platform.js 的 askAllComments）。
  */
 async function run(argv = [], {
   settings = readSettings(),
@@ -351,6 +352,7 @@ async function run(argv = [], {
   which,
   fsImpl,
   runners = {},
+  store = null,
 } = {}) {
   const parsed = parseArgs(argv);
   if (parsed.error) return { code: 2, lines: [parsed.error] };
@@ -372,7 +374,7 @@ async function run(argv = [], {
       id: 'pending-rulings',
       title: '待裁清單（D1）',
       exec: async () => {
-        const pendingRes = await (runners.pendingRulings || runPending)({ settings, platform });
+        const pendingRes = await (runners.pendingRulings || runPending)({ settings, platform, store });
         if (!openChangesConfigured) return pendingRes;
         const openRes = await (runners.openChanges || checkOpenChanges)({ settings, platform });
         if (!pendingRes || typeof pendingRes.code !== 'number' || !Array.isArray(pendingRes.lines)) return pendingRes;
@@ -449,7 +451,7 @@ async function run(argv = [], {
 async function main() {
   let result;
   try {
-    result = await run(process.argv.slice(2));
+    result = await run(process.argv.slice(2), { store: fileCommentStore() });
   } catch (e) {
     result = { code: 2, lines: [`體檢總表：沒預期到的錯誤（${(e && e.code) || (e && e.message) || '不明'}）——算不出來。`] };
   }

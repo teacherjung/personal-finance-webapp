@@ -744,7 +744,7 @@ test('--route：同步那一支怎麼分段審（流程簡化④）——受審�
   assert.deepEqual(later.lines, light.lines, '主幹往前不影響共用段的判法');
   assert.deepEqual(go(files('tools/a.js', 'kit-lock.json', 'lib/own.js')).lines, ['共用檔走法：分段——共用段不逐檔審（掃不掃照掃描表）；專案自己的 1 個檔照一般流程審：lib/own.js', proof]);
   assert.match(go(files('tools/a.js', 'kit-lock.json', '.github/workflows/collab-fields.yml')).lines[0], /^共用檔走法：一般流程——專案自己的檔裡有雲端設定（\.github\/workflows\/collab-fields\.yml）：印這一行的雲端被這一支改過/u);
-  for (const g of ['tools/forbidden-tools.js', 'tools/settings-data.js', 'tools/package.json', 'tools/guard-copy.js', 'tools/claude-pin.js', 'tools/canary-server.js', 'tests/helpers/unfilled-settings.json', 'templates/hook-claude.json', 'templates/hook-codex-global.json', 'Templates/Hook-New.json']) {
+  for (const g of ['tools/forbidden-tools.js', 'tools/settings-data.js', 'tools/package.json', 'tools/guard-copy.js', 'tools/claude-pin.js', 'tools/antigravity-guard.js', 'tools/canary-server.js', 'tests/helpers/unfilled-settings.json', 'templates/hook-claude.json', 'templates/hook-codex-global.json', 'templates/hook-antigravity-global.json', 'Templates/Hook-New.json']) {
     const guarded = go(files(g, 'kit-lock.json'));
     assert.equal(guarded.code, 0, g);
     assert.equal(guarded.lines[0], `共用檔走法：一般流程——動到錢的攔截器的檔（${g}）：照一般流程審、照掃描表掃`, `${g}：${guarded.lines.join('\n')}`);
@@ -758,7 +758,7 @@ test('--route：同步那一支怎麼分段審（流程簡化④）——受審�
     assert.deepEqual(go(files('tools/a.js', 'kit-lock.json', odd)).lines, [`共用檔走法：分段——共用段不逐檔審（掃不掃照掃描表）；專案自己的 1 個檔照一般流程審：${odd}`, proof], odd);
   }
   assert.match(go(files('DOCS')).lines[0], /^共用檔走法：不適用/u, '只動到資料夾同名的檔＝沒動到共用檔');
-  // 專案自己的檔裡，主幹那一版設定 A5 那一列點名的＝錢的攔截器的檔（#168 r2 R2-1；Fable：固定提醒的 5 樣加 A5 那一列列的檔）
+  // 專案自己的檔裡，主幹那一版設定 A5 那一列點名的＝錢的攔截器的檔（#168 r2 R2-1；Fable：固定提醒的那幾樣加 A5 那一列列的檔）
   for (const own of ['.claude/settings.json', '.MCP.json', 'AGENTS.md', 'docs/money-guard-operations.md']) {
     const out = go(files('tools/a.js', 'kit-lock.json', own));
     assert.deepEqual(out.lines, [`共用檔走法：一般流程——動到錢的攔截器的檔（${own}）：照一般流程審、照掃描表掃`, proof], own);
@@ -917,7 +917,7 @@ test('--route 的指令入口：--files 是平台給的原始檔名 JSON（照�
   assert.doesNotMatch(said, /一行一個/u);
 });
 
-test('--route 的一般流程名單：這棵樹的設定 A5 那一列「改到禁區清單」點名的共用檔都在名單上（Fable 裁示：固定提醒的 5 樣加 A5 那一列列的檔；套件與使用專案各跑一次）', (t) => {
+test('--route 的一般流程名單：這棵樹的設定 A5 那一列「改到禁區清單」點名的共用檔都在名單上（Fable 裁示：固定提醒的那幾樣加 A5 那一列列的檔；套件與使用專案各跑一次）', (t) => {
   for (const p of [...lock.FINGERPRINT_SHARED, lock.CODEX_TEMPLATE, lock.ANTIGRAVITY_TEMPLATE]) assert.ok(lock.guarded(p), `${p}：同步那一行固定提醒點名的`);
   assert.equal(lock.namedMatch('templates/hook-*.json', 'templates/hook-a.json'), true);
   assert.equal(lock.namedMatch('templates/hook-*.json', 'templates/hook-a/b.json'), false, '* 只配一層');

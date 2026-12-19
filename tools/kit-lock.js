@@ -688,7 +688,8 @@ const rawPathOk = (p) => typeof p === 'string' && p !== '' && ![...p].some((c) =
 
 /**
  * 動到就照一般流程的共用檔（Fable 裁示：「同步指令固定提醒的那 5 樣，加上專案設定 A5 那一列列的檔」；#168 r1 R1-3）：
- * 進錢的攔截器指紋的那幾個、Codex 全域層的接線範本、抽複本的 guard-copy.js、templates/ 底下每一份鉤子範本、測試鈕、空白範本（禁區清單的地板）。
+ * （那是裁示當時的 5 樣，現在固定提醒的是 6 樣，多了 Antigravity 側的接線範本。）
+ * 進錢的攔截器指紋的那幾個、Codex 全域層的接線範本、抽複本的 guard-copy.js、claude-pin.js、antigravity-guard.js、templates/ 底下每一份鉤子範本、測試鈕、空白範本（禁區清單的地板）。
  * 專案設定 A5 那一列點名的共用檔要都在這裡：考題拿這棵樹的設定核（套件與使用專案各跑一次）。
  */
 const GUARD_SHARED = [...new Set([...FINGERPRINT_SHARED, CODEX_TEMPLATE, 'tools/guard-copy.js', 'tools/claude-pin.js', 'tools/antigravity-guard.js', 'tools/canary-server.js', 'tests/helpers/unfilled-settings.json'])];
@@ -834,7 +835,7 @@ function route(root = ROOT, { kit, base, head: headSha = null, files, expect = n
   try { rehearsal = sync(root, { kit, version: head.version }); } catch (e) { if (e instanceof LockError) return cannot(`受審版本上重跑同步預演沒過：${e.message}`); throw e; }
   if (!rehearsal.ok) return cannot('受審版本上重跑同步預演沒過', rehearsal.lines);
   const proof = `  ・機器證據：受審版本 ${at} 的共用段 ${sharedSide.length} 個路徑跟套件 ${head.repo} ${to}（在套件主幹上）逐檔相同、清單出自那一版（受審版本上重跑同步預演通過）；只往前：主幹那份清單是 ${from}`;
-  // 錢的攔截器的檔寧可多算（Fable 裁示：同步固定提醒的 5 樣，加上專案設定 A5 那一列列的檔）；A5 那一列讀主幹那一版的設定（這一支改不到），
+  // 錢的攔截器的檔寧可多算（Fable 裁示：同步固定提醒的那幾樣，加上專案設定 A5 那一列列的檔）；A5 那一列讀主幹那一版的設定（這一支改不到），
   // settings.json 只算 forbidden 那一塊（#168 r2 R2-1）
   const show = (rev, rel) => {
     const out = spawnSync('git', ['show', `${rev}:${rel}`], { cwd: root, env: gitEnv(), encoding: 'utf8', maxBuffer: BIG });

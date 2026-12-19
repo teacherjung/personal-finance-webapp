@@ -8,6 +8,7 @@
 //   ⑤已裁與已撤回一定印出來、附配對；長得像但形狀不合＝疑似；
 //   ⑥裁示者沒填、平台問不到＝退 2；不擋任何事（沒有退 1）；掃**整個專案**的留言（allComments），題目所屬的PR關了照樣列、
 //     裁示貼在別支PR上照樣配得起來（搬家驗屋 09-13：原本只掃開著的PR，真語料 12 題裡 4 題會從清單消失）；
+//   ⑥c 再登記 allCommentsSincePage、又給了快取：只抓上次之後有變的，快取裡的問與新抓到的裁照樣配（platform.test.js ⑨守細節）；
 //   ⑥b 專案登記了選填的 allCommentsPage 就一頁一頁問、不問 allComments；某一頁試滿還抓不到＝退 2、說是第幾頁，不印半份清單
 //     （重問的細節在 tests/platform.test.js 守）；
 //   ⑦三種留痕都只採計登記的貼文帳號（r1 Medium⑧：外人不可以撤掉待裁、外人的問也不入；驗收留痕同樣，見⑭）；
@@ -228,6 +229,30 @@ test('⑥b 登記了 allCommentsPage：一頁一頁問到空頁、不問 allComm
   assert.match(badText, /^待裁清單：問不到平台（第 2 頁試了 \d+ 次都抓不到（前 1 頁已抓到 1 則）/u);
   assert.ok(slept.length > 0, '第 2 頁有重問');
   assert.doesNotMatch(badText, /還沒回/u, '抓不全就不印清單（不可以把只看到的那一半當成全部）');
+});
+
+test('⑥c 登記了 allCommentsSincePage 又給了快取：只抓上次之後有變的，快取裡的問與新抓到的裁照樣配', () => {
+  const participants = [{ role: '裁示者（人）', id: 'Boss', account: 'boss-acct' }, { role: 'AI 甲', id: 'Alpha', account: 'ai-acct' }];
+  const settings = { participants, platform: { project: 'acme/app', operations: { allCommentsPage: ['假的指令', '{page}'], allCommentsSincePage: ['假的指令', '{since}', '{page}'] } } };
+  // 時間從「現在」往回推：run() 用真的時鐘判快取滿一天沒，寫死日期的話隔天這一題就紅
+  const now = Date.now();
+  const hoursAgo = (h) => `${new Date(now - h * 3600000).toISOString().slice(0, 19)}Z`;
+  const q = { ...ask(), change: '5', updatedAt: hoursAgo(2) };
+  const answer = { ...ruling(q.id), change: '6', updatedAt: hoursAgo(1) };
+  const since = `${new Date(Date.parse(q.updatedAt) - 10 * 60000).toISOString().slice(0, 19)}Z`;
+  const store = { data: { v: 1, project: 'acme/app', fullAt: now - 1000, mark: q.updatedAt, comments: [q] }, read() { return this.data; }, write(p, d) { this.data = d; } };
+  const asked = [];
+  const platform = { ask(op, args) { asked.push([op, args.since, args.page]); if (op !== 'allCommentsSincePage') throw new Error(`不該問 ${op}`); return args.page === '1' ? [answer] : []; } };
+  const r = run({ settings, platform, sleep: () => {}, store });
+  assert.equal(r.code, 0, r.lines.join('\n'));
+  assert.deepEqual(asked, [['allCommentsSincePage', since, '1'], ['allCommentsSincePage', since, '2']], '只從上次之後問');
+  const text = r.lines.join('\n');
+  assert.match(text, /還沒回：0 則/u);
+  assert.match(text, /已裁：1 則/u);
+  assert.equal(store.data.comments.length, 2, '快取補上新的那一則');
+  // 對照組：不給快取＝照舊一頁一頁問、不問 allCommentsSincePage
+  const old = { ask(op, args) { if (op !== 'allCommentsPage') throw new Error(`不該問 ${op}`); return args.page === '1' ? [q, answer] : []; } };
+  assert.equal(run({ settings, platform: old, sleep: () => {} }).code, 0);
 });
 
 test('⑦外人的撤回關不了題、外人的問不入待裁；都列成疑似', () => {
