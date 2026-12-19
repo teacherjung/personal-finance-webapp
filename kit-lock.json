@@ -1,6 +1,6 @@
 {
   "repo": "teacherjung/ai-collab-kit",
-  "version": "e71bb7e4e4de8d2323e587adc4ec9e80dd7067af",
+  "version": "3bbf0d6c259059c37ef5d852376de4186dd38903",
   "syncedAt": "2026-12-19",
   "entries": [
     {
@@ -10,7 +10,7 @@
     },
     {
       "mode": "100644",
-      "blob": "6dd9a40ca589f2cb6865d59efd92f96f65c9d4d9",
+      "blob": "44a2406a0316c7c0af4b1959b33060d727b36914",
       "path": "MACHINES.md"
     },
     {
@@ -110,12 +110,12 @@
     },
     {
       "mode": "100644",
-      "blob": "167c95a7ca701b3f059f026a19bdf8edb95757cc",
+      "blob": "1cb3a990d3c22fa0615d447c690b13ff99167944",
       "path": "templates/review-fixed-dimensions.md"
     },
     {
       "mode": "100644",
-      "blob": "7de94d4232ed0ce993ec937c60dffbcae3111175",
+      "blob": "5842b82c8c536c826b6ea954a99ed3042afa1be3",
       "path": "templates/review-request.md"
     },
     {
@@ -155,7 +155,7 @@
     },
     {
       "mode": "100644",
-      "blob": "54c66b31bc103d719a277840586a9d6dad2489c7",
+      "blob": "adcff74954481aacef88c0100c1acfdf171454c1",
       "path": "tests/agy-box.test.js"
     },
     {
@@ -255,12 +255,12 @@
     },
     {
       "mode": "100644",
-      "blob": "758b914dd4185cf155f7458cd0fb1d8ece35f38a",
+      "blob": "6aeff6ed70a94f69a471f9ed532a7c1fdec69574",
       "path": "tests/guard-copy-claude.test.js"
     },
     {
       "mode": "100644",
-      "blob": "9ba738b719739d7ee11bd3726793845cd3f8a4b3",
+      "blob": "a0bc0dd7f3185cde13263705129e97115950d3f7",
       "path": "tests/guard-copy.test.js"
     },
     {
@@ -285,7 +285,7 @@
     },
     {
       "mode": "100644",
-      "blob": "135da432990530b8c52344ed3427020ddd5f8709",
+      "blob": "56db0098ec51fe96a7231f8d2e0f037695506956",
       "path": "tests/helpers/unfilled-settings.json"
     },
     {
@@ -495,7 +495,7 @@
     },
     {
       "mode": "100644",
-      "blob": "f777689545c3d6d62787121d6a627fca505e095e",
+      "blob": "6accf93d58f1fa387ab8163a2ce8fbc8fc03d05c",
       "path": "tools/guard-copy.js"
     },
     {
@@ -535,7 +535,7 @@
     },
     {
       "mode": "100644",
-      "blob": "56a0cd5cd5a6991df9e94accdc7c11c6e4930389",
+      "blob": "364863f95863aa6cbb009527fb49d6763c4b1d9d",
       "path": "tools/review-launch.js"
     },
     {

@@ -18,7 +18,7 @@
 //
 // 分工：指令的**文字**每種接線各只有一份＝templates/hook-codex-global.json、templates/hook-claude-pinned.json、templates/hook-antigravity-global.json
 //（前兩份：--from／--claude **從同一個版本讀**範本、--claude-line 讀工作樹的範本，這支只把佔位換掉；第三份由 tools/antigravity-guard.js --line 印）；
-// 判斷只有一份＝tools/forbidden-tools.js。這支**不碰**家目錄的 .codex 或 .claude（不讀、不寫；複本也不准放在那兩個目錄底下）、
+// 判斷只有一份＝tools/forbidden-tools.js。這支**不碰**家目錄的 .codex、.claude、.gemini（不讀、不寫；複本也不准放在這三個目錄底下）、
 // 也不碰專案的 .claude/settings.json：貼上與按信任是人的事。
 //
 // 用法（四種，不能混用）：
@@ -47,7 +47,7 @@
 //   node tools/guard-copy.js --retire <64 碼指紋>
 //     退役一份舊的 Claude 側複本：只刪名字是 64 碼十六進位、而且自洽的目錄（這支工具唯一會刪別人看得到的東西的用法）；
 //     別種名字的目錄（Codex 全域層那種人取的短名字）一律不碰；名字對、內容不自洽＝不刪，看過之後自己處理。
-//     基底目錄（或它的上層）是連結、解開之後在家目錄的 .claude／.codex 底下＝退 2、不碰（跟 --claude 同一個檢查）；
+//     基底目錄（或它的上層）是連結、解開之後在家目錄的 .claude／.codex／.gemini 底下＝退 2、不碰（跟 --claude 同一個檢查）；
 //     讀不了基底（例如有一層不給進）＝退 2、照實說確認不了、不刪；只有基底確實不存在才說「沒有東西可以退役」。
 //
 // Codex 全域層：裝與換的完整順序在這裡（供同步到使用專案；套件 README 第 3 步節錄並指向本節）：
@@ -214,11 +214,11 @@ const inside = (child, parent) => child === parent || child.startsWith(parent + 
  */
 const insideAnyCase = (child, parent) => inside(child.toLowerCase(), parent.toLowerCase());
 /**
- * 真實路徑 real 在不在這個家的 .codex／.claude 底下（大小寫不同、別名、還不存在的那一截都算：realish＋insideAnyCase）；在＝回那個名字。
+ * 真實路徑 real 在不在這個家的 .codex／.claude／.gemini 底下（大小寫不同、別名、還不存在的那一截都算：realish＋insideAnyCase）；在＝回那個名字。
  * checkTarget（--to、--claude）與 retire（--retire；Codex r1 第 2 條）共用這一支。
  */
 function platformDirOf(real, home) {
-  for (const d of ['.codex', '.claude']) {
+  for (const d of ['.codex', '.claude', '.gemini']) {
     if (insideAnyCase(real, realish(path.join(home, d)))) return d;
   }
   return null;
@@ -698,7 +698,7 @@ function claudeLine(root = ROOT) {
 /**
  * 退役一份舊的 Claude 側複本。只刪：名字是 64 碼十六進位、是真的目錄、而且自洽的那一種——
  * 別種名字（Codex 全域層那種人取的短名字、路徑片段）一律不收；名字對但內容不自洽＝不刪（那不是這支造出來的樣子，要人看過）。
- * 基底目錄（或它的上層）是連結、解開之後在這個家的 .claude／.codex 底下＝拒絕，什麼都不讀、不改、不刪；
+ * 基底目錄（或它的上層）是連結、解開之後在這個家的 .claude／.codex／.gemini 底下＝拒絕，什麼都不讀、不改、不刪；
  * 基底或那一份讀不了（EACCES、ELOOP…）＝照實說確認不了、不刪；只有確實不存在（ENOENT、ENOTDIR）才說沒有。
  */
 function retire({ fp, home = os.homedir() }) {
@@ -714,7 +714,7 @@ function retire({ fp, home = os.homedir() }) {
     if (code === 'ENOENT' || code === 'ENOTDIR') throw new Refusal('這台機器沒有 Claude 側複本的基底目錄：沒有東西可以退役');
     throw new Refusal(`讀不了 Claude 側複本的基底目錄（${code}）：確認不了那一份在不在`);
   }
-  // 基底（或它的上層）是連結、解開之後落在這個家的 .claude／.codex 底下＝不碰（Codex r1 第 2 條；跟 --claude 同一支 platformDirOf）。
+  // 基底（或它的上層）是連結、解開之後落在這個家的 .claude／.codex／.gemini 底下＝不碰（Codex r1 第 2 條；跟 --claude 同一支 platformDirOf）。
   // 在讀複本內容、改權限、刪除之前就拒絕
   const copyDir = path.join(base, fp);
   for (const at of [base, realish(copyDir)]) {

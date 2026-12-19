@@ -3913,7 +3913,7 @@ async function runAgyExec(argv, deps = {}) {
     process.removeListener('SIGTERM', cancelExecution);
     deps.signal?.removeEventListener('abort', cancelExecution);
   }
-  if (cleanupFailed) return noResult('本次資源收尾失敗（箱子沒刪掉，裡面有登入複本，要手動刪）');
+  if (cleanupFailed) return noResult(`本次資源收尾失敗（箱子沒刪掉，裡面可能有登入複本；先確認沒有 agy 還在跑，再手動刪掉這整個資料夾：${boxDir}）`);
   if (didThrow) throw originalError;
   return result;
 }

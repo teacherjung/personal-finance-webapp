@@ -52,7 +52,7 @@
 //     試跑沒過、不落地；硬落地之後那一行的輸出 denies() 也不收（先驗只差那一處）。
 //   ⑯（第 4 條，照實的對照）<指紋> 那一層本身換成指向內容相同目錄的連結＝那一行照用（它只查 cd 進去之後的裡面）；
 //     --claude、--retire 不收（copyProblem 說是連結）；連結改指到清單改弱的目錄＝指紋對不上、退 2。
-//   ⑰（第 2、3 條）--retire：基底本身或它的上層是連結、解開之後在假家的 .claude／.codex 底下＝退 2、什麼都不動（--claude 同一個情境也拒絕；
+//   ⑰（第 2、3 條）--retire：基底本身或它的上層是連結、解開之後在假家的 .claude／.codex／.gemini 底下＝退 2、什麼都不動（--claude 同一個情境也拒絕；
 //     對照組＝指到別處就真的刪掉）；基底讀不了（ELOOP、上層不給進、基底本身不給進）＝照實說確認不了，不說「沒有」、不說「刪到一半」
 //     （對照組＝真的不存在、上層是一般檔＝「沒有東西可以退役」）。不給進那兩發以 root 跑時不跑。
 //   ⑱（覆蓋缺口 M03）不給 --from＝抽設定登記的主幹：主幹叫 trunk＝抽 origin/trunk（誘餌 origin/main 指到比較舊的一顆）。
@@ -967,7 +967,7 @@ test('⑯照實的對照（Codex r1 第 4 條）：<指紋> 那一層本身換�
   }
 }));
 
-test('⑰--retire 不碰家目錄的 .claude／.codex（Codex r1 第 2 條）：基底目錄本身、或它的上層是連結，解開之後在那底下＝退 2、一個位元組都不動（--claude 同一個情境也拒絕）；對照組＝同樣的連結指到別處＝真的刪掉。讀不了基底（第 3 條）＝照實說確認不了、不說「沒有」', (t) => withScratch((scratch) => {
+test('⑰--retire 不碰家目錄的 .claude／.codex／.gemini（Codex r1 第 2 條）：基底目錄本身、或它的上層是連結，解開之後在那底下＝退 2、一個位元組都不動（--claude 同一個情境也拒絕）；對照組＝同樣的連結指到別處＝真的刪掉。讀不了基底（第 3 條）＝照實說確認不了、不說「沒有」', (t) => withScratch((scratch) => {
   const good = landed(scratch);
   const fp = good.fp;
   // 在 <假家>/<where>/guard/<指紋> 放一份自洽的複本，再用連結把基底（base）或它的上層（ancestor）接過去
@@ -989,7 +989,7 @@ test('⑰--retire 不碰家目錄的 .claude／.codex（Codex r1 第 2 條）：
     assert.equal(copyProblem(target, fp), null, `前提：${where}（${linkAt}）：那一份本身是自洽的（名字與內容都對）`);
     return { home, target, top: path.join(home, where.split('/')[0]) };
   };
-  for (const where of ['.claude/kit', '.codex/kit', '.CODEX/kit']) {
+  for (const where of ['.claude/kit', '.codex/kit', '.CODEX/kit', '.gemini/kit']) {
     const d = where.split('/')[0].toLowerCase();
     for (const linkAt of ['base', 'ancestor']) {
       const why = `${where}（${linkAt === 'base' ? '基底本身' : '基底的上層'}是連結）`;
