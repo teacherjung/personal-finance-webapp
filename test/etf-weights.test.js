@@ -400,6 +400,20 @@ test('只連 www.sec.gov，而且不跟轉址：標頭帶著聯絡信箱', async
   assert.ok(sec.inits.every(init => init.redirect === 'error' && init.headers['User-Agent'] === AGENT));
 });
 
+test('算總時限只看呼叫端給的時鐘：今天是哪一天都一樣抓得到，也不會一開始就逾時', async (t) => {
+  /** @type {string[]} */
+  const warned = [];
+  const listen = (/** @type {Error} */ warning) => warned.push(warning.name);
+  process.on('warning', listen);
+  t.after(() => process.off('warning', listen));
+  for (const day of ['2020-01-01', '2060-01-01']) {
+    const state = await run(fakeSec(), { state: {}, at: Date.parse(day) });
+    assert.deepEqual([state.error, state.weights.VT?.asOf], [undefined, NEW], day);
+  }
+  await new Promise(resolve => setTimeout(resolve, 1));
+  assert.deepEqual(warned, [], '等待時間超過計時器上限時，Node 會改成 1 毫秒並發警告');
+});
+
 test('有一檔抓不到：原本的比重與申報紀錄都不動，記下從什麼時候開始查不到；之後成功就清掉', async () => {
   const saved = { accessions: {}, weights: { VT: { asOf: '2026-12-01', regions: { 美國: 1 } } }, blocked: {} };
   const state = await run(fakeSec({ broken: 'QQQM' }), { state: saved });
