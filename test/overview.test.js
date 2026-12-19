@@ -172,6 +172,21 @@ test('前月現金流視窗：一筆一顆開關、一次性是關的、名字�
   assert.equal(info('flow', summaryOf(ledger())).value, '尚未記帳');
 });
 
+test('前月每一筆都標成一次性：卡片與視窗都說沒有平常收支，不寫 +0；開關還在，標錯了打得回來', () => {
+  const s = summaryOf(ledger({ transactions: [tx(1, 'income', 90_000, { oneOff: true }), tx(1, 'expense', 20_000, { oneOff: true })] }));
+  const top = overviewTopHtml(s, deps), shown = info('flow', s);
+  assert.match(words(top), /前月現金流 沒有平常收支 \d{4} 年 \d{1,2} 月 一次性 2 筆另計$/);
+  assert.doesNotMatch(top, /ov-bars/);
+  assert.equal(shown.value, '沒有平常收支');
+  assert.match(String(shown.lead), /每一筆都標成了一次性/);
+  assert.doesNotMatch(shown.live, /oi-eq/);
+  assert.equal(shown.live.match(/role="switch"/g)?.length, 2);
+  // 對照組：有一筆平常的就照算
+  const mixed = summaryOf(ledger({ transactions: [tx(1, 'income', 90_000, { oneOff: true }), tx(1, 'expense', 20_000)] }));
+  assert.match(overviewTopHtml(mixed, deps), /ov-bars/);
+  assert.match(info('flow', mixed).live, /oi-eq/);
+});
+
 test('每一個說明都講得出話；沒有這個說明就回空', () => {
   const s = summaryOf(ledger());
   for (const key of ['assets', 'net', 'debt', 'change', 'cash', 'months', 'leverage', 'flow', 'alloc', 'pay']) {

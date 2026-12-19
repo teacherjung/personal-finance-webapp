@@ -3,7 +3,7 @@
 // 純字串、零 DOM；算法照 lib/derive.js，那邊改了這裡要跟著改。除了「一次性」的開關會存回帳本，其他都只是試算。
 
 import { dashboardMonthLabel } from './dashboard-forest.js';
-import { big, colorOf, shares, signed } from './overview-cards.js';
+import { big, colorOf, hasPlainFlow, shares, signed } from './overview-cards.js';
 
 /** @typedef {import('./overview-cards.js').Deps} Deps */
 /** @typedef {import('./overview-cards.js').Summary} Summary */
@@ -117,8 +117,9 @@ export function overviewInfo(key, s, { esc, wan }) {
             `<button type="button" class="oi-item" role="switch" data-item="${esc(each.id)}" aria-checked="${!each.oneOff}"><i></i><span>${esc(each.name)}${each.odd ? '<em>比平常大很多</em>' : ''}</span><b>${wan(each.amount)}</b></button>`).join('') || '<p class="oi-none">沒有</p>'}${rest.length
             ? `<button type="button" class="oi-more" data-set="more:${type}">其他 ${rest.length} 筆，共 ${wan(sum(rest.map(each => each.amount)))}</button>` : ''}</div>`;
         };
-        return { value: signed(flow.net, wan), lead: `${dashboardMonthLabel(flow.month)}銀行帳上，平常的收入減支出。`,
-          live: equation([['收入', wan(flow.income)], '−', ['支出', wan(flow.expense)], '＝', ['剩下', signed(flow.net, wan)]], flow.net < 0 ? 'bad' : 'good')
+        const plain = hasPlainFlow(s.overview), month = dashboardMonthLabel(flow.month);
+        return { value: plain ? signed(flow.net, wan) : '沒有平常收支', lead: plain ? `${month}銀行帳上，平常的收入減支出。` : `${month}的每一筆都標成了一次性。`,
+          live: (plain ? equation([['收入', wan(flow.income)], '−', ['支出', wan(flow.expense)], '＝', ['剩下', signed(flow.net, wan)]], flow.net < 0 ? 'bad' : 'good') : '')
             + hint('關掉的那幾筆就是<b>一次性</b>，不算進平常收支，所有統計一起變。') + `<div class="oi-items">${side('income', '收入')}${side('expense', '支出')}</div>`
             + (flow.oneOff.count ? `<p class="oi-aside">另外列出：一次性 ${flow.oneOff.count} 筆，合計 <b>${signed(flow.oneOff.net, wan)}</b></p>` : '') };
       },

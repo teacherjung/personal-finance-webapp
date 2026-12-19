@@ -67,6 +67,9 @@ export const head = (/** @type {string} */ ic, /** @type {string} */ title, /** 
 /** 可支應幾個月；沒有支出紀錄就除不出來。 @param {Summary['overview']} overview */
 const livingMonths = ({ cash, living }) => living.spend > 0 ? Math.floor(cash.total / living.spend) : null;
 
+/** 前月有沒有平常的收支；整個月都標成一次性的話，寫「+0」會像是收支剛好打平。 @param {Summary['overview']} overview */
+export const hasPlainFlow = ({ flow }) => flow.items.some(each => !each.oneOff);
+
 /** @param {Summary['change']} change @param {Deps} deps */
 function changeHtml(change, { wan }) {
   if (change.amount === null) return `<p class="ov-v words">${change.status === 'missing-current' ? '尚待本月快照' : '尚無上月基準'}</p>`;
@@ -83,7 +86,7 @@ function shareHtml(assets, liabilities) {
 
 /** @param {Summary} s @param {Deps} deps */
 export function overviewTopHtml(s, deps) {
-  const { wan, icon } = deps, { assets, liabilities, netWorth, ib } = s, { cash, living, broker, flow } = s.overview, months = livingMonths(s.overview);
+  const { wan, icon } = deps, { assets, liabilities, netWorth, ib } = s, { cash, living, broker, flow } = s.overview, months = livingMonths(s.overview), plain = hasPlainFlow(s.overview);
   const lev = !ib.hasLoan ? 1 : ib.equityWiped || ib.leverage === null ? Infinity : ib.leverage, alarm = s.reminders.some(r => r.key === 'ib-leverage' && r.level !== 'info');
   return `<div class="ov-top">
       <section class="ov-card ov-hit"><h2 class="ov-lab">${term('assets', '總資產')}</h2><p class="ov-v">${big(wan(assets))}</p></section>
@@ -99,10 +102,9 @@ export function overviewTopHtml(s, deps) {
         ${assets > 0 ? ring([{ value: cash.total, color: '#5A9E68' }], assets, { r: 52, w: 10 }, `<span>占總資產</span><b>${whole(cash.total / assets * 100)}</b>`) : ''}</div>
       <div class="ov-hit"><div>${head('coins', term('leverage', '融資槓桿'), icon)}<p class="ov-v mid${lev === Infinity ? ' words' : ''}${lev > broker.cap ? ' neg' : ''}">${!ib.hasLoan ? '無融資' : lev === Infinity ? '淨值為負' : `${lev.toFixed(2)}×`}</p><p class="ov-sub${alarm ? ' neg' : ''}">${lev === Infinity ? '借款比股票還多，請確認 IBKR' : alarm ? leverageNote(s.reminders, ib.mcDist) : `自訂上限：<b>${broker.cap.toFixed(2)}×</b>`}</p></div>
         ${gauge(lev, broker.cap)}</div>
-      <div class="ov-hit"><div>${head('cycle', term('flow', '前月現金流'), icon)}${flow.items.length
-    ? `<p class="ov-v mid ${flow.net < 0 ? 'neg' : 'pos'}">${big(signed(flow.net, wan))}</p><p class="ov-sub">${dashboardMonthLabel(flow.month)}${flow.oneOff.count ? `<br>一次性 ${flow.oneOff.count} 筆另計` : ''}</p></div>
-        ${bars(flow.income, flow.expense, wan)}`
-    : `<p class="ov-v mid words">尚未記帳</p><p class="ov-sub">${dashboardMonthLabel(flow.month)}</p></div>`}</div>
+      <div class="ov-hit"><div>${head('cycle', term('flow', '前月現金流'), icon)}${plain
+    ? `<p class="ov-v mid ${flow.net < 0 ? 'neg' : 'pos'}">${big(signed(flow.net, wan))}</p>` : `<p class="ov-v mid words">${flow.items.length ? '沒有平常收支' : '尚未記帳'}</p>`}
+        <p class="ov-sub">${dashboardMonthLabel(flow.month)}${flow.oneOff.count ? `<br>一次性 ${flow.oneOff.count} 筆另計` : ''}</p></div>${plain ? bars(flow.income, flow.expense, wan) : ''}</div>
     </section>`;
 }
 
