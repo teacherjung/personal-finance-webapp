@@ -268,6 +268,18 @@ test('總覽：有外幣用預設匯率或幣別不支援時，四格下面多�
   } finally { Object.assign(SUMMARY, { defaultFx: [], missingFx: [] }); }
 });
 
+test('總覽的收支走勢：有標「一次性」的就寫圖裡不含幾筆，沒有就不提', async () => {
+  await boot();
+  const said = () => [...document.querySelectorAll('.forest-panel-head p')].map(p => p.textContent).at(-1);
+  try {
+    await go('#dashboard');
+    assert.equal(said(), '銀行收支帳本');
+    Object.assign(SUMMARY, { oneOffCount: 2 });
+    await go('#dashboard');
+    assert.equal(said(), '銀行收支帳本，不含一次性 2 筆');
+  } finally { Reflect.deleteProperty(SUMMARY, 'oneOffCount'); }
+});
+
 test('總覽：付款時間軸接在畫面上，它的「計算方式」點得開', async () => {
   await boot();
   /** @type {any} */ (SUMMARY).upcomingPayments = { horizonDays: 30, total: 390, unknownAmountCount: 0,

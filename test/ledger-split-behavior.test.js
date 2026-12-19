@@ -896,6 +896,22 @@ test('標成一次性：只送這一格；上面的收入、支出跳過它，�
   assert.equal(box.hidden, false);
   document.querySelector('[data-cancel]').click();
 
+  // 標過的那一筆改成內轉：那一格跟著藏起來，留在格子裡的「是」要一起取消，不然改回支出時又冒出來
+  document.querySelector('[data-edit="b2"]')?.click();
+  document.querySelector('#f_flow').value = 'transfer';
+  document.querySelector('#f_flow').onchange();
+  assert.equal(document.querySelector('#f_oneOff').value, 'true', '對照：格子裡還是「是」');
+  document.querySelector('#modalForm').dispatchEvent(new globalThis.Event('submit', { bubbles: true, cancelable: true }));
+  await settleRender();
+  assert.equal(lastWrite?.body.type, 'transfer');
+  assert.equal(lastWrite?.body.oneOff, false);
+  document.querySelector('[data-edit="b2"]')?.click();
+  document.querySelector('#f_flow').value = 'expense';
+  document.querySelector('#f_flow').onchange();
+  document.querySelector('#modalForm').dispatchEvent(new globalThis.Event('submit', { bubbles: true, cancelable: true }));
+  await settleRender();
+
+  await mark('b2', 'true');
   await mark('b2', 'false');
   assert.equal(amount('expense'), before);
   assert.equal(document.querySelector('.cashflow-oneoff, .cf-oneoff'), null);
