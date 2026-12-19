@@ -350,10 +350,11 @@ function cardPanel(c) {
   </article>`;
 }
 
-function openCardForm(c, { defaultType = 'credit' } = {}) {
+function openCardForm(c, { defaultType = 'credit', bodyHtml = '', onSaved = /** @type {((message:string)=>void)|null} */ (null) } = {}) {
   const seq = currentRouteSeq();
   openForm({
     title: c ? '編輯卡片' : '新增卡片',
+    bodyHtml,
     fields: [
       { key: 'type', label: '卡片類型', type: 'select', options: [{ value: 'credit', label: '信用卡' }, { value: 'debit', label: '簽帳金融卡' }, { value: 'membership', label: '會員卡' }], default: 'credit' },
       { key: 'name', label: '卡片名稱', type: 'text', required: true, placeholder: '例：台新 GOGO 卡' },
@@ -411,6 +412,7 @@ function openCardForm(c, { defaultType = 'credit' } = {}) {
       else if (c && (data.pdfPassword == null || data.pdfPassword === '')) delete data.pdfPassword;
       if (c) await api('/cards/' + c.id, { method: 'PUT', body: data });
       else await api('/cards', { method: 'POST', body: data });
+      if (onSaved) { onSaved('卡片資料已更新'); return; }   // 從別頁開的窗：由那一頁自己重畫
       toast('已儲存');
       if (seq === currentRouteSeq()) {
         const message = c ? '卡片資料已更新' : `${TYPE_LABEL[data.type] || '卡片'}已新增`;
@@ -419,3 +421,5 @@ function openCardForm(c, { defaultType = 'credit' } = {}) {
     }
   });
 }
+
+export { openCardForm };   // 總覽的付款時間軸直接開這張編輯窗

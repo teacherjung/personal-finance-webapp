@@ -4,10 +4,13 @@
 // 收錄判準與合計的單一真相在後端，前端再算一次就會跟提醒牆、訂閱頁講不同的話。
 // 依賴（esc、money）由呼叫端注入：本檔被 dashboard.js 匯入，若直接 import app.js 會撞循環 import（鐵則 2）。
 
+import { icon } from './icons.js';
+
 export const UPCOMING_INFO = Object.freeze({
   title: '這條時間軸怎麼算？',
   html: '<p>這裡把接下來 30 天內<b>要從你口袋流出去的固定款項</b>排成一條：信用卡繳款日、訂閱續費日、保費繳費日。</p>'
     + '<p>日期都來自你在各頁填的資料：卡片的「繳款日」、訂閱的「下次續費日」、保單的「下次繳費日」。資料沒填，這裡就不會出現。</p>'
+    + '<p>點一下那一列，就能直接改那張卡、那筆訂閱或那張保單。</p>'
     + '<p>每張卡、每筆訂閱、每張保單，這裡都只列<b>最近的下一次</b>：同一項在 30 天內如果會付兩次（例如今天剛好要付，下個月那一次也落在 30 天內），後面那一次不會先列出來，上面的合計和「另有幾筆卡費」也只算列出來的這幾筆。</p>'
     + '<p><b>卡費的金額</b>：要先在「信用卡費」頁上傳那一期的帳單，而且帳單上印的<b>繳款截止日</b>跟卡片的「繳款日」是<b>同一天</b>，這裡才會顯示帳單上的<b>本期應繳總金額</b>。'
     + '日期對不上、或帳單讀不到截止日或應繳金額，就寫「金額看帳單」：每家銀行帳單跟繳款日的對應方式不一樣，用猜的可能把上一期的金額掛到這一期。'
@@ -16,9 +19,9 @@ export const UPCOMING_INFO = Object.freeze({
 });
 
 const KIND = Object.freeze({
-  card: { label: '卡費', href: '#cards' },
-  insurance: { label: '保費', href: '#insurance' },
-  subscription: { label: '訂閱', href: '#subscriptions' },
+  card: { label: '卡費' },
+  insurance: { label: '保費' },
+  subscription: { label: '訂閱' },
 });
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
@@ -67,15 +70,17 @@ export function upcomingPaymentsHtml(data, { esc, money }) {
 
   const groupHtml = groups.map(g => {
     const rows = g.rows.map(it => {
-      const kind = Object.hasOwn(KIND, it.kind) ? KIND[it.kind] : { label: '其他', href: '#dashboard' };
+      const known = Object.hasOwn(KIND, it.kind);
       const amount = it.amount == null
         ? '<span class="upc-amt unknown">金額看帳單</span>'
         : `<span class="upc-amt">${money(Number(it.amount))}</span>`;
-      return `<li class="upc-row upc-k-${esc(String(it.kind))}">
-          <a class="upc-kind" href="${kind.href}">${kind.label}</a>
+      const body = `<span class="upc-kind">${known ? KIND[it.kind].label : '其他'}</span>
           <span class="upc-name">${esc(it.name || '（未命名）')}</span>
-          ${amount}
-        </li>`;
+          ${amount}`;
+      // 認不得的種類沒有對應的編輯窗，照樣列出來、但不做成按鈕
+      return known
+        ? `<li><button type="button" class="upc-row" data-upc-kind="${it.kind}" data-upc-id="${esc(String(it.id ?? ''))}" title="點一下編輯">${body}${icon('edit', 14)}</button></li>`
+        : `<li><div class="upc-row">${body}</div></li>`;
     }).join('');
     return `<div class="upc-day${g.days <= 3 ? ' soon' : ''}">
         <div class="upc-when"><b>${esc(upcomingDaysLabel(g.days))}</b><span>${esc(upcomingDateLabel(g.date))}</span></div>

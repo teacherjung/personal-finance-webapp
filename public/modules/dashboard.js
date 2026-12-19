@@ -1,11 +1,14 @@
 // @ts-check
-import { api, view, byId, wan, money, pct, esc, currentRouteSeq, openInfo, toast, bootSettled } from '../app.js';
+import { api, view, byId, wan, money, pct, esc, currentRouteSeq, currentNavSeq, watchModalRoot, openInfo, toast, bootSettled } from '../app.js';
 import { CHART, PALETTE, AXIS, GRID, ACCENT, ACCENT_SOFT } from './theme.js';
 import { icon } from './icons.js';
 import { TIER_LABELS } from './signal-tiers.js';   // 估值檔位標籤（跳檔卡顯示「常態→加碼」用）
 import { MONTHLY_REVIEW_INFO, monthlyReviewCardHtml, monthlyReviewChartConfig, unmatchedRefundInfoHtml, rewardInfoHtml } from './monthly-review-card.js';
 import { GOAL_TRACKING_INFO, goalTrackingHtml } from './goal-tracking.js';
 import { UPCOMING_INFO, upcomingPaymentsHtml } from './upcoming-payments.js';
+import { openSubForm } from './subscriptions.js';   // 時間軸點一列＝開原本那三頁的編輯窗，不另做一份
+import { openCardForm } from './cards.js';
+import { openInsForm } from './insurance.js';
 import { FX_INFO_TITLE, FX_INFO_HTML } from './portfolio-info.js';   // 匯率說明（丙）與投資頁共用同一份
 import {
   NET_WORTH_CHANGE_INFO,
@@ -388,6 +391,56 @@ function wireSceneSummary(attention) {
 function wireUpcomingInfo() {
   const el = byId('upcomingInfo');
   if (el) el.onclick = () => openInfo(UPCOMING_INFO.title, UPCOMING_INFO.html, { size: 'sm' });
+  upcomingRows().forEach(row => { row.onclick = () => openUpcomingEdit(String(row.dataset.upcKind), String(row.dataset.upcId)); });
+}
+
+/** @returns {HTMLElement[]} */
+function upcomingRows() { return [...view().querySelectorAll('.upcoming-panel [data-upc-kind]')].map(el => /** @type {HTMLElement} */ (el)); }
+
+const CARD_AMOUNT_NOTE = '<p class="upc-note">卡費的金額來自帳單，這裡改不到。要看或更新，請到<a href="#transactions" id="cardBillLink">信用卡費</a>上傳那一期的帳單。</p>';
+
+/**
+ * 點時間軸的一列：現抓那一筆的完整資料（時間軸只帶名稱、日期、金額），開它原本的編輯窗。
+ * 等資料時使用者可能換頁、關窗或先開了別的窗，晚到的就不開。
+ * @param {string} kind @param {string} id
+ */
+async function openUpcomingEdit(kind, id) {
+  const untouched = watchModalRoot();
+  const path = kind === 'card' ? '/cards' : kind === 'insurance' ? '/insurance' : '/subscriptions';
+  let list, cards;
+  try {
+    [list, cards] = await Promise.all([api(path), kind === 'subscription' ? api('/cards') : []]);
+  } catch (e) {
+    if (untouched()) toast(`開不了編輯：${e.message}`, true);
+    return;
+  }
+  if (!untouched()) return;
+  const item = list.find((/** @type {any} */ x) => x.id === id);
+  const nav = currentNavSeq();
+  const onSaved = (/** @type {string} */ message) => { toast(message); redrawAfterUpcomingEdit(nav, kind, id); };
+  if (!item) { toast('這一筆已經不在了，已重新整理總覽', true); redrawAfterUpcomingEdit(nav, kind, id); return; }
+  if (kind === 'card') {
+    openCardForm(item, { bodyHtml: CARD_AMOUNT_NOTE, onSaved });
+    // 換頁不會自己關窗：先按掉「取消」再走，免得編輯窗蓋在信用卡費頁上
+    byId('cardBillLink').onclick = (/** @type {Event} */ e) => {
+      e.preventDefault();
+      byId('modal-root').querySelector('[data-cancel]').click();
+      location.hash = '#transactions';
+    };
+  }
+  else if (kind === 'insurance') openInsForm(item, { onSaved });
+  else openSubForm(item, cards.filter((/** @type {any} */ c) => (c.type || 'credit') === 'credit').map((/** @type {any} */ c) => c.name), { onSaved });
+}
+
+/** 存好後留在總覽、整頁重畫（日期與金額會牽動合計、提醒、訂閱費）；焦點放回同一列，那一列不在了就不動。 @param {number} nav @param {string} kind @param {string} id */
+async function redrawAfterUpcomingEdit(nav, kind, id) {
+  if (nav !== currentNavSeq()) return;
+  try { await renderDashboard(); }
+  catch { if (nav === currentNavSeq()) toast('總覽沒有更新成功，請重新整理頁面。', true); return; }
+  if (nav !== currentNavSeq()) return;
+  const active = document.activeElement;
+  if (active && active !== document.body && !active.matches('#view h1')) return;   // 使用者已經移到別處
+  upcomingRows().find(row => row.dataset.upcKind === kind && row.dataset.upcId === id)?.focus({ preventScroll: true });
 }
 
 /** 匯率就地標註（丙）：用了預設匯率＝照常計入、只提示；不支援的幣別＝無法換算、要講方向。 @param {any} defaultFx @param {any} missingFx */

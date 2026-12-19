@@ -529,10 +529,15 @@ input:focus, select:focus, textarea:focus {
 .upc-day.soon .upc-when b { color: var(--warn); }
 .upc-when span { font-size: 11.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .upc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.upc-row { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 10px; background: var(--bg); }
-.upc-kind { font-size: 10.5px; font-weight: 700; color: var(--text-dim); background: var(--card-2); padding: 2px 9px; border-radius: 6px; text-decoration: none; flex-shrink: 0; }
-.upc-kind:hover { color: var(--accent-ink); }
+.upc-row { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 7px 12px; border: 2px solid transparent; border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; text-align: left; }
+button.upc-row { cursor: pointer; }
+button.upc-row:hover { border-color: var(--frame); background: var(--accent-soft); }
+.upc-row > .ic { flex-shrink: 0; color: var(--text-dim); }
+button.upc-row:hover > .ic { color: var(--accent-ink); }
+.upc-kind { font-size: 10.5px; font-weight: 700; color: var(--text-dim); background: var(--card-2); padding: 2px 9px; border-radius: 6px; flex-shrink: 0; }
 .upc-name { font-size: 13px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.info-body .upc-note:last-child { margin-bottom: 14px; }
+.upc-note a { color: var(--accent-ink); }
 .upc-amt { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--neg); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .upc-amt.unknown { color: var(--text-dim); font-weight: 400; font-size: 12px; }
 

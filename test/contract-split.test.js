@@ -722,6 +722,7 @@ const MANIFEST = {
       'test/subscriptions-form-preservation.test.js',
       'test/subscriptions-model.test.js',
       'test/subscriptions-row-focus.test.js',
+      'test/upcoming-edit-ui.test.js',
       'test/upcoming-payments.test.js',
     ],
   },

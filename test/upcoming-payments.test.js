@@ -255,6 +255,16 @@ test('呈現層｜名稱一律跳脫、卡費寫「金額看帳單」、合計�
   assert.ok(!classTokens.includes('card'), '列的 class 不可撞到全站的 .card（卡片外框樣式會套上去）');
 });
 
+test('呈現層｜每一列是按鈕、帶種類與編號；認不得的種類照列、不做成按鈕，也不進 class', () => {
+  const item = { date: '2026-12-15', days: 1, amount: 1, name: 'X' };
+  const html = upcomingPaymentsHtml({ horizonDays: 30, total: 4, unknownAmountCount: 0, items: [
+    { ...item, kind: 'card', id: 'c"1' }, { ...item, kind: 'subscription', id: 's1' }, { ...item, kind: 'insurance', id: 'p1' }, { ...item, kind: 'a b', id: 'z' },
+  ] }, { esc, money });
+  assert.deepEqual([...html.matchAll(/<button type="button" class="upc-row" data-upc-kind="([^"]*)" data-upc-id="([^"]*)"/g)].map(m => [m[1], m[2]]),
+    [['card', 'c&quot;1'], ['subscription', 's1'], ['insurance', 'p1']]);
+  assert.match(html, /<li><div class="upc-row"><span class="upc-kind">其他<\/span>/);
+});
+
 test('呈現層｜合計與每一列的金額各自經 money', () => {
   const html = upcomingPaymentsHtml({
     horizonDays: 30, total: 58023.5, unknownAmountCount: 0,
