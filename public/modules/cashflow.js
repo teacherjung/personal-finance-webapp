@@ -1254,9 +1254,11 @@ function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevisi
       } else {
         if (!body.oneOff) delete body.oneOff;   // 沒標就不送：平常的新紀錄不必多一格
         const r = await api('/transactions', { method: 'POST', body });
-        registerCashflowWrite(r, {});
+        // 這裡不能丟錯把視窗留著：那一筆已經新增，再按一次儲存會變成兩筆
+        const saved = registerCashflowWrite(r, body.oneOff ? { oneOff: true } : {});
         if (nav !== currentNavSeq()) return;
-        toast('已儲存');
+        if (saved) toast('已儲存');
+        else toast('已新增，但「一次性」沒有存進去。請把理財中心關掉、再打開一次，然後編輯這一筆補標。', true);
       }
       renderCashflow();
     }

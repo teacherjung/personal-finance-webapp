@@ -90,6 +90,9 @@ test('月度回顧：一次性的支出不進消費分類，配到它的退款�
   const review = buildMonthlyReview(dbWith([{ ...roof, oneOff: true }, refund, normal]), '2026-08', now);
   assert.equal(review.selected.total, 800);
   assert.deepEqual([review.selected.oneOff.count, review.selected.oneOff.expense], [1, 30000]);
+  // 只標退款那一筆：它不算在平常裡，買的那一筆就照原價算，跟現金流一致
+  const back = buildMonthlyReview(dbWith([roof, { ...refund, oneOff: true }, normal]), '2026-08', now);
+  assert.deepEqual([back.selected.total, back.selected.cashflow.expense], [30800, 30800]);
 });
 
 test('套用到同類：同一把鑰匙的其他筆被改成內轉，標記一起取消；改成別的支出分類就留著', () => {

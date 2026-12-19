@@ -190,6 +190,24 @@ for (const method of ['PUT', 'POST']) test(`儲存 ${method} 後讀取失敗：�
   assert.doesNotMatch(text('#cashflowReadError'), /資料已儲存/, '成功重讀後的一般失敗不再沿用舊寫入警示');
 });
 
+test('新增時標了一次性、服務卻沒存進去：不說已儲存，也不留住視窗讓人再送一次變成兩筆', async () => {
+  const add = async (/** @type {string} */ oneOff) => {
+    document.getElementById('toast-root').replaceChildren(); rows = rows.filter(x => x.id !== `${serial}-new`);
+    await click('#addCf'); document.getElementById('f_oneOff').value = oneOff; document.getElementById('f_summary').value = '本題新增';
+    document.getElementById('f_date').value = '2025-03-18'; document.getElementById('f_amount').value = '35000';
+    el('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
+    assert.equal(el('#modal-root form'), null); assert.equal(rows.filter(x => x.id === `${serial}-new`).length, 1);
+    return text('#toast-root');
+  };
+  legacyText = true;
+  const lost = await add('true');
+  assert.match(lost, /已新增，但「一次性」沒有存進去/); assert.doesNotMatch(lost, /已儲存/);
+  assert.equal(await add('false'), '已儲存', '沒標的那一筆跟這件事無關');
+  legacyText = false;
+  assert.equal(await add('true'), '已儲存');
+  assert.equal(rows.find(x => x.id === `${serial}-new`).oneOff, true);
+});
+
 for (const beforeConfirmation of [false, true]) test(`舊快照表單在寫入確認${beforeConfirmation ? '前' : '後'}開啟：重讀後仍須重新開啟才能送出`, async () => {
   failReads = true;
   const pending = beforeConfirmation ? deferred() : null;
