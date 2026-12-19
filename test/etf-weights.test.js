@@ -15,7 +15,7 @@ const { getDb, updateEtfWeights } = await import('../lib/repo.js');
 const { buildSummary } = await import('../lib/derive.js');
 const { compOf, useUpdatedWeights, heldEtfSplits, COMPOSITION, COMPOSITION_AS_OF } = await import('../public/modules/portfolio-exposure.js');
 const { regionInfoHtml } = await import('../public/modules/portfolio-info.js');
-const { etfCheckBodyHtml, etfCheckCardHtml } = await import('../public/modules/etf-weight-check.js');
+const { etfCheckBodyHtml, etfCheckCardHtml, OFFICIAL_PAGES } = await import('../public/modules/etf-weight-check.js');
 const { etfWeightsRoutes } = await import('../lib/routes/etf-weights.js');
 const { default: express } = await import('express');
 const { sanitizeDbForWrite } = await import('../lib/schema.js');
@@ -239,24 +239,42 @@ test('核對卡與視窗：數字跟兩份比重一致，差最多的那一國�
   const [{ etfCheck }] = E.etfWeightReminders(stoppedAt('EIMI'), ['EIMI'], new Date('2027-01-20T00:00:00Z'));
   assert.ok(etfCheck);
   assert.deepEqual([etfCheck.symbol, etfCheck.from, etfCheck.asOf, etfCheck.nowAsOf], ['EIMI', 'IEMG', NEW, COMPOSITION_AS_OF.EIMI]);
-  assert.equal(words(etfCheckCardHtml(etfCheck, plain)), 'EIMI 台灣比重 待確認 資料日期 2026/12/31 目前採用 26.7% 新資料（未套用） 40.1% 差異 +13.4 個百分點 核對資料');
+  assert.equal(words(etfCheckCardHtml(etfCheck, true, plain)), `EIMI 台灣比重 待確認 參考值尚未套用 目前採用 26.7% ${COMPOSITION_AS_OF.EIMI.replaceAll('-', '/')} IEMG 參考值 40.1% 2026/12/31 差異 +13.4 個百分點 核對資料`);
+  assert.equal(words(etfCheckCardHtml(etfCheck, false, plain)), 'EIMI 台灣比重 待確認 目前採用 26.7% IEMG 參考值 40.1% 差異 +13.4 個百分點 核對資料');
   assert.deepEqual(etfCheck.rows.map(row => row.country), ['台灣', '中國', '韓國', '印度', '其他']);
   for (const row of etfCheck.rows) assert.deepEqual([row.now, row.next], [COMPOSITION.EIMI.regions[row.country], NEXT[/** @type {keyof typeof NEXT} */ (row.country)]], row.country);
   const body = words(etfCheckBodyHtml(etfCheck, plain));
-  assert.match(body, /台灣多了 13\.4 個百分點。ETF/);
+  assert.match(body, /^台灣比重相差 13\.4 個百分點 EIMI 沒有向美國證管會（SEC）申報，參考值由追蹤同一個指數的 IEMG 申報的持股估算。/);
   assert.match(body, /中國 18\.9% 16\.4% −2\.5 韓國/);
-  assert.match(body, /EIMI 沒有自己的申報，用追蹤同一個指數的 IEMG 代替。/);
+  assert.match(body, /核對來源 EIMI 官方資料 IEMG 的 SEC 申報 /);
   const own = E.etfWeightReminders(stoppedAt('VWO', { 台灣: 0.5, 中國: 0.2, 其他: 0.3 }), ['VWO'], new Date())[0].etfCheck;
   assert.ok(own);
-  assert.doesNotMatch(etfCheckBodyHtml(own, plain), /代替/);
+  assert.match(words(etfCheckBodyHtml(own, plain)), /參考值由 VWO 向美國證管會（SEC）申報的持股估算。.* SEC 參考值 .* VWO 官方資料 VWO 的 SEC 申報 /);
   assert.match(own.url, new RegExp(`^https://www\\.sec\\.gov/cgi-bin/browse-edgar\\?action=getcompany&CIK=${E.SOURCES.VWO}&type=NPORT-P&`));
 });
 
 test('核對視窗：中國差距不大、是差一半以上才停的，要講出這個原因', () => {
-  const said = (/** @type {number} */ now, /** @type {number} */ next) => words(etfCheckBodyHtml({ symbol: 'VT', from: '', asOf: NEW, nowAsOf: NEW, gap: { country: '中國', now, next }, rows: [], url: '' }, plain));
-  assert.match(said(0.026, 0.013), /中國少了 1\.3 個百分點，少了一半以上。/);
-  assert.match(said(0.026, 0.053), /中國多了 2\.7 個百分點，變成原本的兩倍以上。/);
-  assert.match(said(0.189, 0.289), /中國多了 10\.0 個百分點。/);
+  const said = (/** @type {number} */ now, /** @type {number} */ next) => words(etfCheckBodyHtml({ symbol: 'VT', from: '', withoutUs: false, asOf: NEW, nowAsOf: NEW, gap: { country: '中國', now, next }, rows: [], url: '' }, plain));
+  assert.match(said(0.026, 0.013), /^中國比重相差 1\.3 個百分點，少了一半以上 /);
+  assert.match(said(0.026, 0.053), /^中國比重相差 2\.7 個百分點，變成兩倍以上 /);
+  assert.match(said(0.189, 0.289), /^中國比重相差 10\.0 個百分點 /);
+});
+
+test('核對視窗：扣掉美國才算出來的要講明；沒有確認過官方頁的代號不給那個連結', () => {
+  const urth = withFund('URTH', [['美國', '日本', 8.5]]);
+  const said = (/** @type {string} */ symbol) => {
+    const [{ etfCheck }] = E.etfWeightReminders({ ...empty, ...urth, blocked: { [symbol]: { asOf: NEW, why: 'x', regions: { 日本: 0.4, 其他: 0.6 } } } }, [symbol], new Date('2027-01-20T00:00:00Z'));
+    assert.ok(etfCheck, symbol);
+    return words(etfCheckBodyHtml(etfCheck, plain));
+  };
+  assert.match(said('XUSE'), /XUSE 沒有向美國證管會（SEC）申報，參考值是拿 URTH 申報的持股，扣掉美國再估算。/);
+  assert.match(said('XUSE'), /XUSE 官方資料/);
+  assert.match(said('IWDA'), /參考值由追蹤同一個指數的 URTH 申報的持股估算。/);
+  assert.doesNotMatch(said('EXUS'), /EXUS 官方資料/);
+  for (const [symbol, href] of Object.entries(OFFICIAL_PAGES)) {
+    assert.ok(Object.hasOwn(COMPOSITION, symbol), symbol);
+    assert.match(new URL(href).host, /^(www\.ishares\.com|fund-docs\.vanguard\.com|www\.invesco\.com)$/, symbol);
+  }
 });
 
 test('核對後的決定：改用就換上、維持就不再提，下一份新申報重新比；日期對不上或算不出比重的不能改用', () => {

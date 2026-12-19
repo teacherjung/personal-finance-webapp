@@ -14,7 +14,7 @@
 - **色彩分工**（原鐵則 4）：
    - 分類色（圖表/長條/圓餅/圓點）只從 `theme.js` 的 `CHART`/`PALETTE` 取——這組色盤已通過 dataviz 驗證，不要自創 hex。品牌珊瑚色（趨勢線、單色漸層）用 `theme.js` 的 `ACCENT`/`ACCENT_SOFT`。
    - 全站介面主色＝暖米色背景＋理財中心錢幣橘：`--accent:#DC5818` 保留底線、排序等既有用途；邊線與焦點框的使用受共同入口「William 的常設指示」C23、C36 約束，邊線與焦點框以該處原話為準；小字與選取文字用同色相、對比合格的 `--accent-ink:#B2430C`。綠色 `--action` 只給主要動作按鈕，`--pos`/`--pos-soft` 只給收入、獲利等正向財務語意；不可因此把一般背景或互動狀態染成綠色系。
-   - 語意色 `--pos/--neg/--warn`（CSS token，與分類色盤同色相加深、對比 ≥4.5:1）**只給文字/標籤；邊線依共同入口常設指示 C23**。**例外：總覽「N 件要注意」按鈕的文字與邊線同用 `--warn`**，讓它看得出是提醒、不是一般按鈕（[William 看過畫面後同意](https://github.com/teacherjung/personal-finance-webapp/pull/797#issuecomment-7859308003)）。
+   - 語意色 `--pos/--neg/--warn`（CSS token，與分類色盤同色相加深、對比 ≥4.5:1）**只給文字/標籤；邊線依共同入口常設指示 C23**。**例外：總覽「N 件要注意」按鈕的文字與邊線同用 `--warn`**，讓它看得出是提醒、不是一般按鈕（[William 看過畫面後同意](https://github.com/teacherjung/personal-finance-webapp/pull/797#issuecomment-7859308003)）。**例外：總覽提醒區與它開的視窗（`.rb-*`、`.etfck*`）**，照 William 給的圖：狀態標籤（優先處理、待確認、幾天後）文字與邊線同色；要核對的那張卡、比重的兩個選項用淺褐色邊線；差最多的那一列左邊有一條 `--warn`。
    - **填色條一律用 CHART 亮版**，不可拿深色 token 當填色（使用者抓過違規）。**例外：總覽「負債占資產」那一條、付款時間軸「下一筆」的圓點用 `--warn`**（同上一則裁示），別處不比照。
 - **金額格式**（原鐵則 5）（app.js 統一格式器，不要自己 toLocaleString）：
    - 統計卡片大數字 → `wan()`（萬）；表格/明細 → `money()`（元整數）/`moneyCur()`（原幣）。**例外：訂閱追蹤頁（含內嵌歷史紀錄）、總覽「每月固定訂閱」那一格（含年化）全部用 `money()` 元**——訂閱金額為千元級，用萬會變「0.1 萬」不可讀（使用者拍板 D7；總覽那一格＝[2026-12-19 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/797#issuecomment-7859308003)）；**例外二：證券交易頁**（原幣多幣別的查帳表）用自製 `fmtAmt/fmtQty/fmtPrice`——純數字千分位、**不掛幣別後綴**（幣別自成一欄，掛了會擠爆），數量留 6 位小數（IB 碎股）、價格 4 位（securities.js 檔頭有註；S3 落地）

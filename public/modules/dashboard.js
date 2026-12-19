@@ -1,21 +1,22 @@
 // @ts-check
-import { api, view, byId, wan, money, pct, esc, currentRouteSeq, currentNavSeq, watchModalRoot, openInfo, toast, bootSettled } from '../app.js';
+import { api, view, byId, wan, money, pct, esc, currentRouteSeq, currentNavSeq, watchModalRoot, openInfo, toast, todayStr, bootSettled } from '../app.js';
 import { CHART, PALETTE, AXIS, GRID, ACCENT, ACCENT_SOFT } from './theme.js';
 import { icon } from './icons.js';
-import { TIER_LABELS } from './signal-tiers.js';   // 估值檔位標籤（跳檔卡顯示「常態→加碼」用）
+import { TIER_LABELS } from './signal-tiers.js';   // 估值檔位標籤（跳檔說明顯示「常態→加碼」用）
 import { MONTHLY_REVIEW_INFO, monthlyReviewCardHtml, monthlyReviewChartConfig, unmatchedRefundInfoHtml, rewardInfoHtml } from './monthly-review-card.js';
 import { GOAL_TRACKING_INFO, goalTrackingHtml } from './goal-tracking.js';
 import { UPCOMING_INFO, upcomingPaymentsHtml } from './upcoming-payments.js';
 import { openSubForm } from './subscriptions.js';   // 時間軸點一列＝開原本那三頁的編輯窗，不另做一份
 import { openCardForm } from './cards.js';
 import { openInsForm } from './insurance.js';
-import { etfCheckBodyHtml, etfCheckCardHtml } from './etf-weight-check.js';
+import { etfCheckBodyHtml } from './etf-weight-check.js';
+import { MARKET_NAMES, reminderBoardHtml, reminderDetailHtml, reminderLeadHtml } from './reminder-board.js';
 import { openModalShell } from './modal-shell.js';
-import { FX_INFO_TITLE, FX_INFO_HTML } from './portfolio-info.js';   // 匯率說明（丙）與投資頁共用同一份
+import { FX_INFO_TITLE, FX_INFO_HTML, disciplineInfoHtml } from './portfolio-info.js';   // 匯率說明（丙）、紀律規則與投資頁共用同一份
+import { portfolioCaps } from './portfolio-risk.js';
 import {
   NET_WORTH_CHANGE_INFO,
   dashboardCashflowSeries,
-  dashboardGuideState,
   dashboardMonthLabel,
   dashboardNetWorthChange,
   dashboardSnapshotSeries,
@@ -34,7 +35,7 @@ function destroyCharts() { chartRefs.forEach(c => c.destroy()); chartRefs = []; 
 // 每日洞察（D4）：**一次 app-open 只抓一次 /insights**，且**等開機序列（bootSettled：開機自動更新五步全部結束）落定後才抓**。
 // - 一次只抓：讀取＝更新書籤（看過了），開機重繪若每次重抓會把剛冒出的 🆕 秒吸收掉——快取整個 Promise，書籤只更新一次。
 // - 等 boot 落定（Codex r14#1/#2）：①不擋總覽首屏——總覽用 /summary 即時出畫面，洞察慢慢補（不被外部估值 API 卡住）；
-//   ②反映最新資料——在報價更新＋今天日線寫入之後才算差異，才不會「舊洞察＋新總覽」混用。抓失敗＝退回舊「需要處理」。
+//   ②反映最新資料——在報價更新＋今天日線寫入之後才算差異，才不會「舊洞察＋新總覽」混用。抓失敗＝照樣列提醒，只是不標哪些是新的。
 //   ③不跟開機後面幾步搶寫入——讀洞察會寫書籤，雲端模式下跟帳戶名對齊、店名整理同時寫會撞（#651 複審後掃）。
 // 重新整理頁面（真正的「再次開啟」）＝模組重載→快取重置→重抓，語意正確。
 let insightsPromise = null;
@@ -119,25 +120,8 @@ function allocSection(byClass) {
   return `<div class="dalloc-bar">${bar}</div><div class="dalloc-legend">${legend}</div>`;
 }
 
-// 提醒 → 「需要處理」清單（依嚴重度排序：高→中→訊）
-const SEV = { danger: ['高', 'hi'], warn: ['中', 'mid'], info: ['訊', 'info'] };
-const SEV_RANK = { danger: 0, warn: 1, info: 2 };
-function actionList(reminders) {
-  if (!reminders.length) return `<div class="dact-empty">${icon('check', 16)} 目前沒有需要處理的事項，財務狀況穩定。</div>`;
-  const sorted = [...reminders].sort((a, b) => (SEV_RANK[a.level] ?? 3) - (SEV_RANK[b.level] ?? 3));
-  return sorted.map(r => {
-    if (r.etfCheck) return etfCheckCardHtml(r.etfCheck, { esc, icon });
-    const [lab, cls] = SEV[r.level] || ['訊', 'info'];
-    return `<div class="dact ${cls}">
-      <span class="dact-sev">${lab}</span>
-      <div class="dact-body"><div class="dact-t">${esc(r.title)}</div><div class="dact-d">${esc(r.detail)}</div></div>
-      <span class="dact-tag">${esc(r.module)}</span>
-    </div>`;
-  }).join('');
-}
-
-// ---- 每日洞察引擎（D4）：把 /api/insights 的差異渲染成「總覽新聞牆」 ----
-const MARKET_NAMES = { us: '美股', china: '中股', japan: '日股', korea: '韓股', taiwan: '台股' };
+// ---- 小森森提醒：畫法在 reminder-board.js；這裡把 /api/insights 的差異交給它、接上按鈕 ----
+const deps = () => ({ esc, icon });   // 用到才取：本檔頂層碰 esc 會整站白屏（循環 import，鐵則 2）
 
 /** 跳檔白話解釋（openInfo 內容）。 @param {string} market @param {number} from @param {number} to */
 function tierExplainHtml(market, from, to) {
@@ -149,86 +133,52 @@ function tierExplainHtml(market, from, to) {
     <p class="muted small">檔位是「指標換檔」不是憑感覺——門檻與五市場詳情見投資組合頁的估值訊號儀表。</p>`;
 }
 
-/**
- * 動態洞察區（新聞牆）：🆕 新出現 → ✓ 已解除（報喜）→ 跳檔卡 → 持續中（收合）。平靜日只剩一行。
- * 當前提醒清單以 **summary.reminders 為準**（永遠有、含 detail），用 insights 的 key 集合分「新/持續」；
- * insights 抓不到（degraded/error）就整段退回舊「需要處理」平清單（原則5，不擋畫面）。
- * @param {any} ins @param {any[]} summaryReminders @returns {string}
- */
-function insightSection(ins, summaryReminders) {
-  if (!ins || ins.error) {
-    return `<div class="dash-h">需要處理 <span class="dash-ct">${summaryReminders.length}</span></div>
-      <div class="dact-list">${actionList(summaryReminders)}</div>`;
-  }
-  const newKeys = new Set((ins.reminders?.new || []).map((/** @type {any} */ r) => r.key));
-  const newR = summaryReminders.filter(r => newKeys.has(r.key));
-  // 等他核對的 ETF 比重卡不管新舊都放在外面：收進「持續中」，第二天打開就看不到要他決定的事了。
-  const checks = summaryReminders.filter(r => r.etfCheck && !newKeys.has(r.key));
-  const ongoing = summaryReminders.filter(r => !r.etfCheck && !newKeys.has(r.key));
-  const cleared = ins.reminders?.cleared || [];
-  const tiers = ins.tierChanges || [];
-  const hasNews = newR.length || cleared.length || tiers.length;
-  // 「平靜」只看有沒有新變化：一件沒處理的高、中級提醒從第二次打開起就不算新（全盤評估實跑：逾期保單隔天就變一切正常）。
-  // 所以還有 warn／danger 時不寫「一切正常」，那幾件也直接攤開，不收在「持續中」裡。
-  const urgent = ongoing.filter(r => r.level === 'warn' || r.level === 'danger').length;
-  const pending = [urgent ? `${urgent} 件要處理` : '', checks.length ? `${checks.length} 件待確認` : ''].filter(Boolean).join('、');
-  const checksHtml = checks.length ? `<div class="dins-list">${checks.map(r => etfCheckCardHtml(r.etfCheck, { esc, icon })).join('')}</div>` : '';
-  const ongoingBlock = checksHtml + (ongoing.length
-    ? `<details class="dins-ongoing"${urgent ? ' open' : ''}><summary>持續中 ${ongoing.length} 項</summary><div class="dact-list">${actionList(ongoing)}</div></details>`
-    : '');
-
-  // 沒有新變化、洞察卻不算平靜的兩種情況：今天市場大動，或唯一那則新提醒剛處理完——兩種都不能寫「一切正常」。
-  if (!hasNews && (ins.calm || !ins.firstRun)) {
-    const line = pending
-      ? `<div class="dcalm pending">${ins.calm ? '沒有新變化' : '沒有新的提醒'}，還有 ${pending}</div>`
-      : ins.calm ? `<div class="dcalm">${icon('check', 16)} 今天市場平靜，一切正常 ✓</div>` : '<div class="dcalm quiet">沒有新的提醒</div>';
-    return `<div class="dash-h">今日洞察</div>
-      ${line}
-      ${ongoingBlock}`;
-  }
-  const newHtml = newR.map(r => r.etfCheck ? etfCheckCardHtml(r.etfCheck, { esc, icon }) : `<div class="dins-item new">🆕 <div class="dins-body"><div class="dins-t">${esc(r.title)}</div>${r.detail ? `<div class="dins-d">${esc(r.detail)}</div>` : ''}</div></div>`).join('');
-  const clearedHtml = cleared.map((/** @type {any} */ r) => `<div class="dins-item cleared">✓ <div class="dins-body"><div class="dins-t">已解除：${esc(r.title)} 👍</div></div></div>`).join('');
-  const tierHtml = tiers.map((/** @type {any} */ c, /** @type {number} */ i) => `<div class="dins-item tier">🔀 <div class="dins-body"><div class="dins-t">${MARKET_NAMES[c.market] || c.market} 估值 ${TIER_LABELS[c.from] ?? c.from} → ${TIER_LABELS[c.to] ?? c.to}</div></div><button class="dins-info info-link" data-tier="${i}">白話</button></div>`).join('');
-  return `${ins.firstRun ? '<div class="dash-h">今日洞察</div>' : `<div class="dash-h ruled">${icon('bell', 18)}上次查看後的更新</div>`}
-    <div class="dins-list">${newHtml}${clearedHtml}${tierHtml}</div>
-    ${ongoingBlock}`;
-}
-
-// 跳檔卡「白話」按鈕事件掛載（patch 進洞察區後重掛）。
-function wireTierButtons(ins) {
-  const tiers = (ins && ins.tierChanges) || [];
-  view().querySelectorAll('.dins-info[data-tier]').forEach(b => {
-    const el = /** @type {HTMLElement} */ (b);
-    el.onclick = () => {
-      const c = tiers[Number(el.dataset.tier)];
-      if (c) openInfo(`${MARKET_NAMES[c.market] || c.market} 估值跳檔`, tierExplainHtml(c.market, c.from, c.to), { size: 'sm' });
-    };
+/** 提醒區裡會開視窗的按鈕。當前提醒以 summary.reminders 為準；洞察只用來標哪些是新的、哪些解除了。 @param {any} ins @param {any[]} reminders */
+function wireReminderBoard(ins, reminders) {
+  const on = (/** @type {string} */ sel, /** @type {(el: HTMLElement) => void} */ run) => view().querySelectorAll(`#insightBlock ${sel}`).forEach(node => {
+    const el = /** @type {HTMLElement} */ (node);
+    el.onclick = () => run(el);
+  });
+  const tracked = reminders.filter(r => !r.etfCheck), limits = reminders.filter(r => r.limit);
+  on('[data-rb-all]', () => openReminderDetail(`持續追蹤 ${tracked.length} 項`, tracked));
+  on('[data-rb-limits]', () => openReminderDetail(`${limits.length} 項投資凍結加碼`, limits));
+  on('[data-etf-check]', (el) => { const check = reminders.find(r => r.etfCheck?.symbol === el.dataset.etfCheck)?.etfCheck; if (check) openEtfCheck(check); });
+  on('[data-tier]', (el) => {
+    const c = ins?.tierChanges?.[Number(el.dataset.tier)];
+    if (c) openInfo(`${MARKET_NAMES[c.market] || c.market} 估值跳檔`, tierExplainHtml(c.market, c.from, c.to), { size: 'sm' });
   });
 }
 
-/** 「核對資料」：開視窗逐國比，決定要不要改用。 @param {any[]} reminders */
-function wireEtfChecks(reminders) {
-  view().querySelectorAll('[data-etf-check]').forEach(button => {
-    const el = /** @type {HTMLElement} */ (button);
-    const check = reminders.find(r => r.etfCheck?.symbol === el.dataset.etfCheck)?.etfCheck;
-    if (check) el.onclick = () => openEtfCheck(check);
-  });
+/** 明細視窗。按了去別頁的連結要先關窗：換頁不會自己關。 @param {string} title @param {any[]} reminders */
+function openReminderDetail(title, reminders) {
+  const { root, close } = openModalShell({ title, size: 'lg', bodyHtml: reminderDetailHtml(reminders, todayStr(), deps()) });
+  for (const link of root.querySelectorAll('[data-rb-go]')) link.onclick = () => close();
+  const rules = root.querySelector('[data-rb-rules]');
+  if (rules) rules.onclick = async () => {
+    const mine = watchModalRoot();   // 等設定時他可能關了窗或換了頁：晚到的就不開
+    try {
+      const settings = await api('/settings');
+      if (mine()) openInfo('紀律檢查', disciplineInfoHtml(portfolioCaps(settings)));
+    } catch (e) { if (mine()) toast(`開不了規則：${/** @type {any} */ (e).message}`, true); }
+  };
 }
 
 /** @param {import('./etf-weight-check.js').EtfCheck} check */
 function openEtfCheck(check) {
-  const { root, close } = openModalShell({ title: `${check.symbol} 的國家比重：核對資料`, size: 'md', bodyHtml: etfCheckBodyHtml(check, { esc }) });
-  const buttons = [...root.querySelectorAll('[data-etf-use]')];
-  for (const button of buttons) button.onclick = async () => {
-    const use = button.dataset.etfUse === 'true', seq = currentRouteSeq();
-    for (const each of buttons) each.disabled = true;   // 防連按：兩個決定不可以都送出去
+  const { root, close } = openModalShell({ title: `核對 ${check.symbol} 國家比重`, tag: '尚未套用', size: 'lg', bodyHtml: etfCheckBodyHtml(check, deps()) });
+  const confirm = root.querySelector('[data-etf-confirm]'), later = root.querySelector('[data-etf-later]'), choices = [...root.querySelectorAll('[name="etfUse"]')];
+  later.onclick = close;
+  for (const choice of choices) choice.onchange = () => { confirm.disabled = false; };
+  confirm.onclick = async () => {
+    const use = choices.find(c => c.checked)?.value === 'true', seq = currentRouteSeq();
+    for (const each of [confirm, ...choices]) each.disabled = true;   // 防連按、防送出後又改選
     try {
       await api('/etf-weights/decide', { method: 'POST', body: { symbol: check.symbol, asOf: check.asOf, use } });
       close();
-      toast(use ? `${check.symbol} 已改用 ${check.asOf.replaceAll('-', '/')} 的國家比重` : `${check.symbol} 維持原本的國家比重`);
+      toast(use ? `${check.symbol} 已改用 ${check.asOf.replaceAll('-', '/')} 的國家比重` : `${check.symbol} 保留目前的國家比重`);
       if (seq === currentRouteSeq()) renderDashboard();
     } catch (err) {
-      for (const each of buttons) each.disabled = false;
+      for (const each of [confirm, ...choices]) each.disabled = false;
       toast('沒有存成：' + /** @type {any} */ (err).message, true);
     }
   };
@@ -238,7 +188,7 @@ function openEtfCheck(check) {
 function patchInsights(ins, s, isCurrent) {
   if (!isCurrent()) return;
   const block = byId('insightBlock');
-  if (block) { block.innerHTML = insightSection(ins, s.reminders); wireTierButtons(ins); wireEtfChecks(s.reminders); }
+  if (block) { block.innerHTML = reminderBoardHtml(s.reminders, ins, deps()); wireReminderBoard(ins, s.reminders); }
 }
 
 function wireMonthlyReviewInfo(review) {
@@ -320,7 +270,6 @@ export async function renderDashboard(beforeDraw) {
   const snapshots = dashboardSnapshotSeries(s.snapshots, month);
   const cashflowRows = dashboardCashflowSeries(s.cashflowHistory, month);
   const netWorthChange = dashboardNetWorthChange(s.snapshots, month);
-  const guide = dashboardGuideState(s.reminders);
   const goalHtml = goalTrackingHtml(s.goalTrack, { wan, pct });
   // 合計是 0 不等於沒記帳：同月一筆支出、一筆等額退回就會互抵，所以再看逐月清單有沒有這個月。
   const hasCashflow = Boolean(cf.income || cf.expense) || cashflowRows.some(row => row.month === month && row.net !== null);
@@ -394,13 +343,10 @@ export async function renderDashboard(beforeDraw) {
       </section>
     </div>
 
-    <div class="dash-two forest-insight-row">
+    <div class="forest-insight-row">
       <section class="dash-block forest-guide-panel">
-        <div class="forest-guide-intro">
-          <img src="assets/guide-return-${guide.mood}.webp" alt="小森森嚮導">
-          <div><span>小森森提醒</span><h2>${guide.title}</h2><p>${guide.detail}</p></div>
-        </div>
-        <div class="forest-insight-content" id="insightBlock">${insightSection(null, s.reminders)}</div>
+        ${reminderLeadHtml(s.reminders, deps())}
+        <div class="forest-insight-content" id="insightBlock">${reminderBoardHtml(s.reminders, null, deps())}</div>
       </section>
       <section class="dash-block forest-allocation-panel">
         <div class="dash-h">資產配置</div>
@@ -418,7 +364,7 @@ export async function renderDashboard(beforeDraw) {
   wireGoalTrackingInfo();
   wireFxInfo();
   wireSceneSummary(attention);
-  wireEtfChecks(s.reminders);
+  wireReminderBoard(null, s.reminders);
   wireUpcomingInfo();
   wireMonthlyReviewInfo(review);
   drawMonthlyReview(review, seq);
@@ -430,7 +376,7 @@ export async function renderDashboard(beforeDraw) {
 /** 最上面那一排的兩個說明窗：「N 件要注意」列出是哪幾件、為什麼；「計算方式」講本月變動。 @param {any[]} attention */
 function wireSceneSummary(attention) {
   const open = byId('attentionOpen');
-  if (open) open.onclick = () => openInfo(`${attention.length} 件要注意`, `<div class="dact-list">${actionList(attention)}</div>`, { size: 'md' });
+  if (open) open.onclick = () => openReminderDetail(`${attention.length} 件要注意`, attention);
   const how = byId('netWorthChangeInfo');
   if (how) how.onclick = () => openInfo(NET_WORTH_CHANGE_INFO.title, NET_WORTH_CHANGE_INFO.html, { size: 'sm' });
 }

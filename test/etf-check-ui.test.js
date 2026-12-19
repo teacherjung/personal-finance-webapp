@@ -1,5 +1,5 @@
 // @ts-check
-// 總覽的 ETF 比重核對：剛出現的那張卡、「核對資料」視窗、兩個決定怎麼送、送失敗與送成功之後的畫面。
+// 總覽的 ETF 比重核對：剛出現的那張卡、「核對資料」視窗、先選再確認、送失敗與送成功之後的畫面。
 // 做法同 test/daily-numbers-ui.test.js；洞察一個行程只抓一次，這裡要「不平靜、有一則新的」，所以自成一檔。
 // 守不到：真瀏覽器的排版與顏色；卡上的數字怎麼算（在 test/etf-weights.test.js）。
 /* global document, location */
@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
 const check = (/** @type {string} */ symbol) => ({ key: `etf-weights-blocked:${symbol}`, level: 'info', module: '投資', title: `${symbol} 的國家比重有新資料，但沒有自動換上`, detail: '台灣 26.7% → 40.1%', etfCheck: {
-  symbol, from: 'IEMG', asOf: '2026-12-15', nowAsOf: '2026-11-30', gap: { country: '台灣', now: 0.267, next: 0.401 },
+  symbol, from: 'IEMG', withoutUs: false, asOf: '2026-12-15', nowAsOf: '2026-11-30', gap: { country: '台灣', now: 0.267, next: 0.401 },
   rows: [{ country: '台灣', now: 0.267, next: 0.401 }, { country: '其他', now: 0.733, next: 0.599 }], url: 'https://www.sec.gov/x?a=1&b=2' } });
 const SUMMARY = {
   cashflow: { month: '2026-12', income: 0, expense: 0, net: 0 }, cashflowHistory: [], snapshots: [], goalTrack: null, reminders: /** @type {any[]} */ ([]),
@@ -49,35 +49,45 @@ const open = async (/** @type {any[]} */ reminders) => {
   } else { location.hash = '#dashboard'; await app.router(); }
   await settle();
 };
-const press = (/** @type {string} */ use) => el(`#modal-root [data-etf-use="${use}"]`).click();
+const pick = (/** @type {string} */ use) => el(`#modal-root [name="etfUse"][value="${use}"]`).click();
+const confirm = () => el('#modal-root [data-etf-confirm]');
+const press = (/** @type {string} */ use) => { pick(use); confirm().click(); };
 
-test('剛出現的那一檔畫成卡片，在「上次查看後的更新」下面；別種提醒照舊；洞察還沒到之前也是卡片、按得開', async () => {
+test('那一檔畫成卡片，在「投資提醒」裡；洞察還沒到之前就在、也按得開，到了才講是新的、攤開日期', async () => {
   await open([check('EIMI'), { key: 'alloc-x', level: 'info', module: '資產配置', title: '股票偏離目標', detail: '可考慮再平衡' }]);
-  assert.match(text('#insightBlock .dash-h'), /^需要處理/);
+  assert.equal(text('#insightBlock .rb-h'), '投資提醒', '還不知道是不是新的，不講');
+  assert.equal(el('#insightBlock .is-new'), null);
   el('#insightBlock .etfck [data-etf-check="EIMI"]').click();
-  assert.equal(text('#modal-root h2'), 'EIMI 的國家比重：核對資料');
+  assert.equal(text('#modal-root h2'), '核對 EIMI 國家比重尚未套用');
   el('#modal-root .x-close').click();
   insightsArrive();
   await settle();
-  assert.equal(text('#insightBlock .dash-h.ruled'), '上次查看後的更新');
-  assert.ok(el('#insightBlock .dash-h.ruled svg path'), '標題前面有鈴鐺');
+  assert.equal(text('#insightBlock .rb-h'), '投資提醒上次查看後新增 1 項');
+  assert.ok(el('#insightBlock .rb-side svg path'), '那句前面有鈴鐺');
   assert.equal(document.querySelectorAll('#insightBlock .etfck').length, 1);
-  assert.match(text('#insightBlock .etfck'), /^EIMI台灣比重待確認資料日期 2026\/12\/15 目前採用26\.7% 新資料（未套用）40\.1% 差異\+13\.4 個百分點 核對資料$/);
-  assert.equal(text('#insightBlock .dins-item.new .dins-t'), '股票偏離目標');
+  assert.match(text('#insightBlock .etfck.is-new'), /^EIMI 台灣比重待確認參考值尚未套用 目前採用26\.7%2026\/11\/30 IEMG 參考值40\.1%2026\/12\/15 差異\+13\.4 個百分點 核對資料$/);
+  assert.match(text('#insightBlock .rb-row'), /股票偏離目標 新/);
+  el('#insightBlock .etfck [data-etf-check="EIMI"]').click();
+  assert.equal(text('#modal-root h2'), '核對 EIMI 國家比重尚未套用', '重畫之後的按鈕也接好了');
+  el('#modal-root .x-close').click();
 });
 
-test('核對資料：開那一檔的視窗；存的時候兩顆都不能再按，失敗講原因、視窗留著可以再按', async () => {
+test('核對資料：開那一檔的視窗；沒選之前不能確認；存的時候都不能再按，失敗講原因、視窗留著可以改選再送', async () => {
   await open([check('VWO'), check('EIMI')]);
   const button = el('[data-etf-check="EIMI"]');
   button.focus(); button.click();
-  assert.equal(text('#modal-root h2'), 'EIMI 的國家比重：核對資料');
-  assert.equal(el('#modal-root .etfck-source').getAttribute('href'), 'https://www.sec.gov/x?a=1&b=2');
+  assert.equal(text('#modal-root h2'), '核對 EIMI 國家比重尚未套用');
+  assert.equal(text('#modal-root .rb-pill'), '尚未套用');
+  assert.deepEqual([...document.querySelectorAll('#modal-root .etfck-sources a')].map(a => a.getAttribute('href')), ['https://www.ishares.com/uk/individual/en/products/264659', 'https://www.sec.gov/x?a=1&b=2']);
+  assert.equal(confirm().disabled, true);
+  confirm().click();
+  assert.equal(sent.length, 0, '沒有預設選哪一邊，沒選就不送');
   press('true'); press('true'); press('false');
   assert.deepEqual(sent.map(s => s.body), [{ symbol: 'EIMI', asOf: '2026-12-15', use: true }], '只送一次');
   sent[0].release(409, { error: '這筆資料已經更新過，請重新整理再看一次' });
   await settle();
   assert.match(text('#toast-root'), /沒有存成：這筆資料已經更新過/);
-  assert.equal(text('#modal-root h2'), 'EIMI 的國家比重：核對資料');
+  assert.equal(text('#modal-root h2'), '核對 EIMI 國家比重尚未套用');
   press('false');
   assert.deepEqual(sent[1].body, { symbol: 'EIMI', asOf: '2026-12-15', use: false });
   sent[1].release(409, { error: 'x' });
@@ -87,8 +97,20 @@ test('核對資料：開那一檔的視窗；存的時候兩顆都不能再按�
   assert.equal(document.activeElement, button, '關窗後焦點回到那張卡的按鈕');
 });
 
-test('決定好了：關窗、說一聲、總覽重畫；那張卡不在了，也不能因此寫「一切正常」', async () => {
-  for (const [use, said] of [['true', 'EIMI 已改用 2026/12/15 的國家比重'], ['false', 'EIMI 維持原本的國家比重']]) {
+test('稍後處理：關窗、什麼都不送，那張卡還在', async () => {
+  await open([check('EIMI')]);
+  const before = sent.length;
+  el('[data-etf-check="EIMI"]').click();
+  pick('true');
+  el('#modal-root [data-etf-later]').click();
+  await settle();
+  assert.equal(text('#modal-root'), '');
+  assert.equal(sent.length, before);
+  assert.ok(el('.etfck'));
+});
+
+test('決定好了：關窗、說一聲、總覽重畫；那張卡不在了', async () => {
+  for (const [use, said] of [['true', 'EIMI 已改用 2026/12/15 的國家比重'], ['false', 'EIMI 保留目前的國家比重']]) {
     await open([check('EIMI')]);
     el('#toast-root').replaceChildren();
     el('[data-etf-check="EIMI"]').click();
@@ -99,8 +121,7 @@ test('決定好了：關窗、說一聲、總覽重畫；那張卡不在了，�
     assert.equal(text('#modal-root'), '');
     assert.equal(text('#toast-root'), said);
     assert.equal(el('.etfck'), null);
-    assert.equal(text('#insightBlock .dcalm'), '沒有新的提醒');
-    assert.equal(el('#insightBlock .dash-h.ruled'), null, '沒有東西可列就不留那個標題');
+    assert.equal(text('#insightBlock'), '目前沒有要追蹤的提醒。', '沒有東西可列就不留那個標題');
   }
 });
 

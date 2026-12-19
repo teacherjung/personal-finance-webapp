@@ -102,6 +102,7 @@
 - `public/modules/modal-shell.js`（共用彈窗邊界）〔籃C 補搬點名檔〕
 - `public/modules/monthly-review-card.js`（重繪／`parseLocalDate`）
 - `public/modules/portfolio.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
+- `public/modules/reminder-board.js`（總覽「小森森提醒」的分組與排版，含「查看全部」的明細）
 - `public/modules/securities.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/settings-store-rules.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/settings.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
@@ -116,7 +117,7 @@
 - `server.js`
 - `test/ai-consent.test.js`（`openInfo({actionsHtml})` 的固定動作列考題——**與收支、雲端多重命中**）〔籃C 補搬點名檔〕
 - `test/cashflow-reload.test.js`（銀行收支重讀失敗、唯讀重試與跨頁競態）
-- `test/daily-numbers-ui.test.js`（總覽一切正常、設定頁匯率格、訂閱頁舊記帳清單）
+- `test/daily-numbers-ui.test.js`（總覽的提醒區、設定頁匯率格、訂閱頁舊記帳清單）
 - `test/daily-values.test.js`
 - `test/form-number-step.test.js`（`openForm` 數字欄的 step：原值帶小數改成整數要送得出去）
 - `test/goal-tracking-ui.test.js`（頁面模組＝**與各自領域多重命中**）〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
@@ -126,6 +127,7 @@
 - `test/hosted-auth.test.js`
 - `test/local-index.test.js`
 - `test/modal-ownership.test.js`（世代行為＋接線形狀考題）〔籃C 補搬點名檔〕
+- `test/reminder-board.test.js`（提醒區怎麼分組、明細怎麼排、後端給的日期與占比）
 - `test/server.test.js`（契約點名的考題——**弱化考題也要先讀契約**）
 - `test/snapshot-safety.test.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `test/subscriptions-form-preservation.test.js`

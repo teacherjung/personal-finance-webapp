@@ -13,15 +13,16 @@ import { byId, esc, modalSizeClass, bindBackdropClose, bindModalAccessibility, c
  * 回傳 { root, close }——呼叫端自行接 [data-cancel]/[data-close] 與內容事件。
  * backdrop:false＝不掛背景點擊關閉（U3 擴大②校準：transactions/cashflow 老窗**原本就沒有**
  * 背景關閉——預覽窗滿是勾選與分類編輯、背景誤點會毀掉編輯；搬家不裝修、原語意保留）。
- * @param {{ title: string, size?: string, bodyHtml: string, backdrop?: boolean }} cfg
+ * tag＝標題旁的小標籤（例如「尚未套用」），不傳就沒有。
+ * @param {{ title: string, tag?: string, size?: string, bodyHtml: string, backdrop?: boolean }} cfg
  * @returns {{ root: any, close: () => void }}
  */
-export function openModalShell({ title, size = 'md', bodyHtml, backdrop = true }) {
+export function openModalShell({ title, tag = '', size = 'md', bodyHtml, backdrop = true }) {
   const root = byId('modal-root');
   const returnFocusTo = document.activeElement;
   const owns = claimModalRoot();   // r6：接管 modal-root＝蓋新世代章，舊表單的 async close 作廢（不會清掉這個窗）
   root.innerHTML = `<div class="modal-bg"><div class="${modalSizeClass(size)}">
-    <div class="modal-head"><h2>${esc(title)}</h2><button class="x-close">×</button></div>
+    <div class="modal-head"><h2>${esc(title)}${tag ? `<span class="rb-pill warn">${esc(tag)}</span>` : ''}</h2><button class="x-close">×</button></div>
     <div class="modal-body">${bodyHtml}</div>
   </div></div>`;
   const dialog = root.querySelector('.modal');
