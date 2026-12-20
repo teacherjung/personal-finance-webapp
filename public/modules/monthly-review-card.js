@@ -35,6 +35,39 @@ export const MONTHLY_REVIEW_INFO = Object.freeze({
 });
 
 const SHOWN = 6;   // 圖上幾個月
+/**
+ * 他換月份、總覽在後面重畫，兩邊各問各的，回來的先後不一定。誰算數只在這裡決定，畫面不自己比。
+ * 規則只有一條：每次問都編號，號碼小的不可以蓋掉、也不可以取消號碼大的。讀不到也算問過一次：比它早問的那一份可能已經舊了。
+ * @typedef {{ no: number, month: string|undefined }} Turn 第幾次問、問哪個月（undefined＝預設的月份）
+ */
+export function reviewTurns() {
+  let asked = 0;
+  /** 畫面上的那一份；讀不到是 null。 @type {Turn & { review: any }} */
+  let shown = { no: 0, month: undefined, review: null };
+  /** 他選了、還在等的那一次。 @type {Turn|null} */
+  let going = null;
+  return {
+    shown: () => shown,
+    waiting: () => going !== null,
+    /** 他選了一個月份。 @param {string} month @returns {Turn} */
+    pick(month) { return going = { no: ++asked, month }; },
+    /** 他選的那次回來了；null＝讀不到，畫面留在原本的月份。回 false＝已經有比較晚問的，這一份不用。 @param {Turn} turn @param {any} review */
+    picked(turn, review) {
+      if (turn !== going) return false;
+      going = null;
+      if (review) shown = { ...turn, review };
+      return true;
+    },
+    /** 總覽要重畫：他正在換月份的話，問的是他要的那個月。 @returns {Turn} */
+    redraw: () => ({ no: ++asked, month: (going ?? shown).month }),
+    /** 重畫要的資料到了。他在這之後又換的月份不受影響，繼續等。 @param {Turn} turn @param {any} review */
+    redrawn(turn, review) {
+      if (turn.no > shown.no) shown = { ...turn, review };
+      if (going && turn.no > going.no) going = null;
+    },
+  };
+}
+
 /** 往後推幾個月。 @param {string} month @param {number} n */
 const shift = (month, n) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + n, 1)).toISOString().slice(0, 7);
 const daysIn = (/** @type {string} */ month) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();

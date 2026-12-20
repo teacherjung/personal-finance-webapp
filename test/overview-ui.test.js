@@ -528,7 +528,23 @@ test('重畫先問、最晚回來，中間他換走又換回同一個月、讀�
   assert.match(text('.ov-rv-top > div:first-child'), fresh);
 });
 
-test('換月份、總覽重畫亂序發生也亂序回來，每一步之間都有新的帳：同一個月的數字只會往新的走，最後停在他選的月份', async () => {
+test('重畫先問，他換走又換回同一個月、還在等；重畫先回來：不取消他在等的那一次，最後是後問到的新數字', async () => {
+  await startReview();
+  pickMonth(2); await settle();
+  const release = await redrawBehind();
+  review.db.transactions.push({ ...review.db.transactions[4], id: 'late', amount: 1234, stmtRef: 'c|late' });
+  const free = [() => {}, () => {}], hold = (/** @type {number} */ i) => review.hold.push(new Promise(resolve => { free[i] = () => resolve(); }));
+  hold(0); pickMonth(3); await settle();
+  hold(1); pickMonth(2); await settle();
+  release(); await settle();
+  assert.equal(el('#monthlyReviewBlock').getAttribute('aria-busy'), 'true');
+  free[1](); await settle();
+  free[0](); await settle();
+  assert.match(text('.ov-rv-top > div:first-child'), new RegExp(`^${monthText(2)}總消費51,234元`));
+  assert.equal(el('#monthlyReviewBlock').hasAttribute('aria-busy'), false);
+});
+
+test('換月份、總覽重畫亂序發生也亂序回來，每一步之間都有新的帳：同一個月的數字只會往新的走，最後停在他選的月份、最新的數字', async () => {
   let seed = 20261221;
   const roll = (/** @type {number} */ n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
   for (let run = 0; run < 12; run++) {
@@ -561,6 +577,9 @@ test('換月份、總覽重畫亂序發生也亂序回來，每一步之間都�
     }
     while (held.length) await release();
     assert.deepEqual([el('[data-rv="month"]').value, el('#monthlyReviewBlock').hasAttribute('aria-busy')], [wanted, false], steps.join('→'));
+    const stopped = text('#monthlyReviewBlock');
+    await app.router(); await settle();
+    assert.equal(text('#monthlyReviewBlock'), stopped, `${steps.join('→')}：停下來的畫面要跟重新讀一次的一樣`);
   }
 });
 
@@ -574,6 +593,23 @@ test('真的分類剛好也叫「其餘 2 類」：選了最後合起來的那�
     await app.router(); await settle();
     assert.deepEqual([text('.ov-rv-core'), [...document.querySelectorAll('[data-g][aria-pressed="true"]')].map(row => /** @type {HTMLElement} */ (row).dataset.g)], [want, [at]]);
   }
+});
+
+test('連換兩次，先選的那次先回來、又讀不到：不說切換失敗，也還看得出在等；換到別頁才回來的，不會出錯，回來就是他選的月份', async () => {
+  await startReview();
+  const free = [() => {}, () => {}], hold = (/** @type {number} */ i) => review.hold.push(new Promise(resolve => { free[i] = () => resolve(); }));
+  review.fails = true;
+  hold(0); pickMonth(3); await settle();
+  review.fails = false;
+  hold(1); pickMonth(2); await settle();
+  free[0](); await settle();
+  assert.deepEqual([el('#monthlyReviewBlock').getAttribute('aria-busy'), text('#toast-root')], ['true', '']);
+  location.hash = '#assets'; await app.router(); await settle();
+  free[1](); await settle();   // 這一頁沒有消費回顧：還去畫的話，這裡就會丟出錯誤
+  assert.equal(text('#toast-root'), '');
+  location.hash = '#dashboard'; await app.router(); await settle();
+  assert.equal(el('[data-rv="month"]').value, monthsAgo(2).slice(0, 7));
+  assert.equal(el('#monthlyReviewBlock').hasAttribute('aria-busy'), false);
 });
 
 test('換月份還沒回來就離開這一頁，回來時又讀不到：寫讀不到，不會鎖住；再讀一次就是他選的月份', async () => {

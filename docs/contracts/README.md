@@ -134,6 +134,7 @@
 - `test/hosted-auth.test.js`
 - `test/local-index.test.js`
 - `test/modal-ownership.test.js`（世代行為＋接線形狀考題）〔籃C 補搬點名檔〕
+- `test/monthly-review-card.test.js`（誰算數）
 - `test/overview-trends.test.js`（走勢圖的缺月、刻度、月份標示與滑過點選）
 - `test/overview-ui.test.js`（總覽說明視窗接在頁面上：開關窗、試算、標一次性）
 - `test/overview.test.js`（總覽明細對得起總數、卡片與說明視窗在各種情況的文字）

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MONTHLY_REVIEW_INFO, categoryInfoHtml, compareHtml, compareTo, monthlyReviewCardHtml, monthlyReviewMonthLabel, reviewModel, rewardInfoHtml, shareText, unmatchedRefundInfoHtml,
+  MONTHLY_REVIEW_INFO, categoryInfoHtml, compareHtml, compareTo, monthlyReviewCardHtml, monthlyReviewMonthLabel, reviewModel, reviewTurns, rewardInfoHtml, shareText, unmatchedRefundInfoHtml,
 } from '../public/modules/monthly-review-card.js';
 import { SPEND_COLORS, SPEND_REST } from '../public/modules/theme.js';
 
@@ -152,4 +152,59 @@ test('點開的明細：未對應退款、點數回饋與分類細項，說明�
 test('沒有任何月份、或讀不到：有話可說，其他總覽資料不受影響', () => {
   assert.match(monthlyReviewCardHtml(null, fmt), /消費回顧暫時無法載入/);
   assert.match(monthlyReviewCardHtml({ months: [], selectedMonth: null }, fmt), /尚無已結清月份/);
+});
+
+test('換月份與總覽重畫誰算數：四次以內的每一種組合、每一種回來的順序都排一遍', () => {
+  // 每次問是其中一種：換到甲月或乙月（讀得到、讀不到），或總覽重畫（讀得到、讀不到、整個重畫失敗所以沒有畫上去）
+  const KINDS = [['甲', 'ok'], ['甲', 'no'], ['乙', 'ok'], ['乙', 'no'], ['重畫', 'ok'], ['重畫', 'no'], ['重畫', 'lost']], ASKS = 4;
+  let runs = 0;
+  /** back 由先到後＝第幾次問的；0＝在這個時候問下一次。 @param {string[][]} kinds @param {number[]} order */
+  const run = (kinds, order) => {
+    runs++;
+    const turns = reviewTurns(), name = () => `${kinds.map(each => each.join('')).join('、')}；順序 ${order.join('')}`;
+    /** @type {any[]} */ const asked = [null];
+    let lastPick = 0, lastDrawn = 0, pickBack = true, before = 0;
+    for (const step of order) {
+      if (!step) {
+        const [kind, how] = kinds[asked.length - 1], turn = kind === '重畫' ? turns.redraw() : turns.pick(kind);
+        assert.equal(turn.no, asked.length);
+        if (kind !== '重畫') { lastPick = turn.no; pickBack = false; }
+        asked.push({ turn, kind, how, review: how === 'ok' ? { from: turn.no } : null });
+      } else {
+        const { turn, kind, how, review } = asked[step], waited = turns.waiting();
+        if (kind !== '重畫') {
+          const used = turns.picked(turn, review);
+          assert.equal(used, step === lastPick && waited, `${name()}：他最後選的那次才算，而且失敗要講`);
+          if (step === lastPick) pickBack = true;
+          if (used && !review) assert.ok(turns.shown().no < step, name());
+        } else if (how !== 'lost') {
+          turns.redrawn(turn, review);
+          lastDrawn = Math.max(lastDrawn, step);
+          assert.ok(turns.shown().no >= step, `${name()}：重畫之後，畫面不可以還是比它早問的`);
+        }
+      }
+      const { no, month, review } = turns.shown();
+      assert.ok(no >= before, `${name()}：畫面退回比較早問的`);
+      before = no;
+      if (no) assert.deepEqual([month, review], [asked[no].turn.month, asked[no].review], `${name()}：月份與內容要是同一次問的`);
+      assert.equal(turns.waiting(), !pickBack && lastPick > lastDrawn, `${name()}：他選的還沒回來、也沒有比較晚問的頂上，才算在等`);
+    }
+    const last = asked[ASKS], { no, month } = turns.shown();
+    assert.equal(turns.waiting(), false, `${name()}：全部回來了還鎖著`);
+    if (last.how === 'ok') assert.equal(no, ASKS, `${name()}：最後一次問到的沒有上畫面`);
+    if (lastPick && asked[lastPick].how === 'ok') assert.equal(month, asked[lastPick].kind, `${name()}：沒有停在他最後選的月份`);
+  };
+  /** @type {number[][]} */ const orders = [];
+  const arrange = (/** @type {number[]} */ order, /** @type {number[]} */ out, /** @type {number} */ next) => {
+    if (next > ASKS && !out.length) { orders.push(order); return; }
+    if (next <= ASKS) arrange([...order, 0], [...out, next], next + 1);
+    for (const each of out) arrange([...order, each], out.filter(other => other !== each), next);
+  };
+  arrange([], [], 1);
+  const choose = (/** @type {string[][]} */ kinds) => {
+    if (kinds.length === ASKS) for (const order of orders) run(kinds, order);
+    else for (const each of KINDS) choose([...kinds, each]);
+  };
+  choose([]);
+  assert.equal(runs, 7 ** 4 * 105);   // 四次問、四次回來，回來一定在問之後：7 × 5 × 3 × 1 種順序
 });

@@ -727,6 +727,7 @@ const MANIFEST = {
       'test/hosted-auth.test.js',
       'test/local-index.test.js',
       'test/modal-ownership.test.js',
+      'test/monthly-review-card.test.js',
       'test/overview-trends.test.js',
       'test/overview-ui.test.js',
       'test/overview.test.js',
