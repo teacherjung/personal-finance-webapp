@@ -4,14 +4,13 @@
 // 有 data-ov 的字可以點，說明在 overview-info.js。
 
 import { dashboardMonthLabel, leverageNote } from './dashboard-forest.js';
+import { ASSET_CLASSES as CLASSES, FILL_BAD as NEG, FILL_GOOD as POS, TRACK } from './theme.js';
 
 /** @typedef {{ esc: (v: any) => string, wan: (n: number) => string, money: (n: number) => string, icon: (name: string, size?: number) => string }} Deps */
 
-/** 資產類別的固定順序與顏色：沒有的也列出來（灰色），位置與顏色才不會跟著有無跑掉。 */
-export const CLASSES = /** @type {const} */ ([['股票', '#4F86C9'], ['現金', '#5A9E68'], ['債券', '#8A6BB0'], ['房產', '#A8532A'], ['黃金', '#D9A32B']]);
+export { CLASSES };
 /** @param {string} name */
 export const colorOf = (name) => CLASSES.find(([each]) => each === name)?.[1] ?? '#8E8571';
-const POS = '#6F9A68', NEG = '#D27858', TRACK = '#EFE6CF';
 
 export const big = (/** @type {string} */ text) => text.replace(/ ([萬元])$/, '<small>$1</small>');
 /** 點了會跳出說明的字。整格都可以點、滑過去底色會變；字本身不加底線（本人 2026-12-19 不要虛線）。 @param {string} key @param {string} text */
@@ -99,7 +98,7 @@ export function overviewTopHtml(s, deps) {
     </div>
     <section class="ov-card ov-three">
       <div class="ov-hit"><div>${head('wallet', term('cash', '現金餘額'), icon)}<p class="ov-v mid">${big(wan(cash.total))}</p><p class="ov-sub">${term('months', '可支應生活')}：<b${months !== null && months < living.goal ? ' class="neg"' : ''}>${months === null ? '—' : `${months} 個月`}</b></p></div>
-        ${assets > 0 ? ring([{ value: cash.total, color: '#5A9E68' }], assets, { r: 52, w: 10 }, `<span>占總資產</span><b>${whole(cash.total / assets * 100)}</b>`) : ''}</div>
+        ${assets > 0 ? ring([{ value: cash.total, color: colorOf('現金') }], assets, { r: 52, w: 10 }, `<span>占總資產</span><b>${whole(cash.total / assets * 100)}</b>`) : ''}</div>
       <div class="ov-hit"><div>${head('coins', term('leverage', '融資槓桿'), icon)}<p class="ov-v mid${lev === Infinity ? ' words' : ''}${lev > broker.cap ? ' neg' : ''}">${!ib.hasLoan ? '無融資' : lev === Infinity ? '淨值為負' : `${lev.toFixed(2)}×`}</p><p class="ov-sub${alarm ? ' neg' : ''}">${lev === Infinity ? '借款比股票還多，請確認 IBKR' : alarm ? leverageNote(s.reminders, ib.mcDist) : `自訂上限：<b>${broker.cap.toFixed(2)}×</b>`}</p></div>
         ${gauge(lev, broker.cap)}</div>
       <div class="ov-hit"><div>${head('cycle', term('flow', '前月現金流'), icon)}${plain
