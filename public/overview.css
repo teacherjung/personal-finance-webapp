@@ -174,7 +174,6 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-rv button { color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .ov-rv button, .ov-rv p { margin: 0; }
 .ov-rv button { padding: 0; border: 0; background: none; }
-.ov-rv button:focus-visible { outline: 2px solid var(--frame); outline-offset: 1px; }
 .ov-rv .ic { flex-shrink: 0; margin: 0; }
 .ov-rv-head { min-height: 44px; padding-bottom: calc(7 * var(--u)); border-bottom: 1px solid var(--line); }
 .ov-rv-when { display: flex; align-items: center; color: var(--text-dim); }

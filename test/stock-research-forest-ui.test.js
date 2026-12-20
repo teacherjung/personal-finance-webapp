@@ -135,15 +135,15 @@ test('個股研究森林工作面｜頁籤使用共用元件且保留固定圖�
   assert.match(tabs, /id="stock-tab-thesis" class="workspace-tab is-active"[\s\S]*aria-current="page"/);
   assert.match(cssRule(css, '.workspace-tabs'), /position:\s*relative/);
   assert.match(cssRule(css, '.workspace-tabs__track'), /border-bottom:/);
-  assert.match(cssRule(css, '.workspace-tab:focus-visible'), /outline:\s*3px solid var\(--workspace-tabs-accent, var\(--accent\)\)/);
+  assert.match(cssRule(css, '.workspace-tab:focus-visible'), /outline:\s*2px dashed var\(--frame\)/);
   assert.match(cssRule(css, '.workspace-tab.is-active'), /color:\s*var\(--workspace-tabs-active-text, var\(--accent-hover\)\)/);
   assert.match(cssRule(css, '.workspace-tab.is-active'), /background:\s*var\(--workspace-tabs-accent-soft, var\(--accent-soft\)\)/);
 
   const sharedCss = await readFile(new URL('public/styles.css', ROOT), 'utf8');
-  const accent = cssHexToken(sharedCss, '--accent');
+  const frame = cssHexToken(sharedCss, '--frame');
   for (const background of ['--bg', '--card', '--accent-soft']) {
     assert.ok(
-      contrastRatio(accent, cssHexToken(sharedCss, background)) >= 3,
+      contrastRatio(frame, cssHexToken(sharedCss, background)) >= 3,
       `focus outline must keep 3:1 contrast against ${background}`
     );
   }

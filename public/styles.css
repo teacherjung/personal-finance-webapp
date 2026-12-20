@@ -246,7 +246,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 /* ---------- Buttons / forms ---------- */
 .page-actions { display: flex; align-items: center; gap: 8px; }
 button { font-family: inherit; cursor: pointer; border: none; border-radius: 7px; font-weight: 700; font-size: 13px; transition: .12s; }
-button:focus-visible, a:focus-visible, #nav a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button:focus-visible, a:focus-visible, #nav a:focus-visible { outline: 2px dashed var(--frame); outline-offset: 2px; }
 .btn { background: var(--action); color: #fff; padding: 8px 16px; border: 2px solid var(--frame); box-shadow: 3px 3px 0 rgba(126, 101, 43, .3); }
 .btn:hover { background: var(--action-hover); transform: translateY(-1px); }
 .btn-ghost { background: var(--card); color: var(--text); padding: 8px 14px; border: 2px solid var(--frame); box-shadow: 2px 2px 0 rgba(126, 101, 43, .24); }
@@ -297,7 +297,7 @@ input:focus, select:focus, textarea:focus {
 /* ---------- Modal ---------- */
 .modal-bg { position: fixed; inset: 0; background: rgba(40,34,28,.32); backdrop-filter: blur(2px); display: grid; place-items: center; z-index: 100; padding: 20px; }
 .modal { background: var(--card); border: 2px solid var(--frame); border-radius: 8px; width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; box-shadow: var(--shadow-lg); }
-.modal:focus { outline: 3px solid var(--accent); outline-offset: 3px; }
+.modal:focus { outline: none; }   /* 開窗時焦點先放在視窗本身，讓 Tab 與讀屏從這裡開始；視窗已經蓋在最上面，不用再圈一次 */
 .modal-sm { max-width: 520px; }   /* ＝ .modal 基底預設，保留供明確指定 */
 .modal-md { max-width: 640px; }
 .modal-lg { max-width: 760px; }
