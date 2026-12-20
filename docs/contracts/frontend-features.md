@@ -8,7 +8,7 @@
 
 **改這裡**：月度回顧總覽卡
 
-**記得同步這裡**：畫面上叫「消費回顧」。`public/modules/monthly-review-card.js` 出 HTML（`monthlyReviewCardHtml`）並接操作（`mountReview`），不碰 API；`dashboard.js` 負責抓 `GET /api/monthly-review`、換報表月份、開說明視窗。**前端不得重算消費、退款、分類百分比、未計入筆數或現金流**，全部照 API 結果顯示；只可以拿 API 給的數字相減、平均（跟別的月份比、月均、每天平均、支出與消費的差額、合併「其餘 N 類」）。**比較月份只影響比較那一欄與長條的標示**，總消費、分類、現金流一律是報表月份的。還沒有資料的月份顯示「—」，不可寫成 0 元，也不能拿來比。未配對退款與點數回饋是所有月份的、一次性收支是報表月份的，畫面要各自寫明。換報表月份時要同時守 `currentRouteSeq()` 與 request 序號；完成或失敗都要解除 `#monthlyReviewBlock[aria-busy]`，避免慢回應蓋新月份或整張卡永久鎖住；失敗時選單退回畫面上的那個月。使用者選了什麼記在 `dashboard.js` 的 `reviewKept`，總覽重畫之後停在原處。
+**記得同步這裡**：畫面上叫「消費回顧」。`public/modules/monthly-review-card.js` 出 HTML（`monthlyReviewCardHtml`）並接操作（`mountReview`），不碰 API；`dashboard.js` 負責抓 `GET /api/monthly-review`、換報表月份、開說明視窗。**前端不得重算消費、退款、分類百分比、未計入筆數或現金流**，全部照 API 結果顯示；只可以拿 API 給的數字相減、平均（跟別的月份比、月均、每天平均、支出與消費的差額、合併「其餘 N 類」）。**比較月份只影響比較那一欄與長條的標示**，總消費、分類、現金流一律是報表月份的。還沒有資料的月份顯示「—」，不可寫成 0 元，也不能拿來比。月均要六個月都有平常的收支才寫；缺資料或只有一次性收支（API 的 `onlyOneOff`）就不寫，並講是哪一種。未配對退款與點數回饋是所有月份的、一次性收支是報表月份的，畫面要各自寫明。換報表月份時要同時守 `currentRouteSeq()` 與 request 序號；完成或失敗都要解除 `#monthlyReviewBlock[aria-busy]`，避免慢回應蓋新月份或整張卡永久鎖住；失敗時選單退回畫面上的那個月。使用者選了什麼記在 `dashboard.js` 的 `reviewKept`，總覽重畫之後停在原處。
 
 ## 總覽上半部與說明視窗
 

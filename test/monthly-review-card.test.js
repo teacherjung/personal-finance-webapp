@@ -37,6 +37,17 @@ test('圖上固定六個月：前面還沒開始記帳的補成沒有資料；�
   assert.doesNotMatch(monthlyReviewCardHtml(reviewOf(FULL), fmt), /不是沒花錢|先不算月均/);
 });
 
+test('月均：有月份只有一次性收支就不算，講得出是哪個月，不說成沒有資料；真的花 0 元的月份照算；兩種都有就兩句都講', () => {
+  const once = (amounts, ...at) => { const review = reviewOf(amounts); for (const i of at) review.months[i].onlyOneOff = true; return review; };
+  const six = [6000, 6000, 6000, 6000, 6000, 0];
+  assert.equal(reviewModel(reviewOf(six)).mean, 5000);
+  assert.equal(reviewModel(once(six, 5)).mean, null);
+  const said = textOf(monthlyReviewCardHtml(once(six, 5), fmt));
+  assert.match(said, /未滿 6 個月，先不算月均.*11 月只有一次性收支，不拿來算月均。/);
+  assert.doesNotMatch(said, /還沒有資料/);
+  assert.match(textOf(monthlyReviewCardHtml(once([6000, null, 0, 0, 6000, 6000], 2, 3), fmt)), /補匯帳單後會自動更新。8 月、9 月只有一次性收支，不拿來算月均。/);
+});
+
 test('一開始跟最近一個有花費的舊月份比；前面都沒有才往後找；一個都沒有就不比', () => {
   const base = (...args) => { const model = reviewModel(reviewOf(...args)); return model.months[model.base]?.month; };
   assert.equal(base(FULL), '2026-10');

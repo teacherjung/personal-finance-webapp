@@ -72,11 +72,12 @@ export function reviewModel(review) {
   const groups = head.map(({ name, amount, pct }, i) => ({ name, amount, pct, color: SPEND_COLORS[i] }));
   const add = (/** @type {Category[]} */ list, /** @type {'amount'|'pct'} */ key) => list.reduce((n, each) => n + each[key], 0);
   if (rest.length) groups.push({ name: `其餘 ${rest.length} 類`, amount: add(rest, 'amount'), pct: add(rest, 'pct'), color: SPEND_REST });
+  const onlyOneOff = months.filter(({ month }) => rowOf.get(month)?.onlyOneOff).map(({ month }) => monthlyReviewMonthLabel(month));
   const { income = 0, expense = 0, net = 0 } = review.selected?.cashflow ?? {};
   return {
-    months, at, total, base, categories, groups,
+    months, at, total, base, categories, groups, onlyOneOff,
     daily: total === null ? null : total / daysIn(months[at].month),
-    mean: months.every(each => each.amount !== null) ? months.reduce((n, each) => n + Number(each.amount), 0) / SHOWN : null,
+    mean: !onlyOneOff.length && months.every(each => each.amount !== null) ? months.reduce((n, each) => n + Number(each.amount), 0) / SHOWN : null,
     top: categories.length > 3 ? { name: '前三類', pct: add(categories.slice(0, 3), 'pct') } : { name: '全部', pct: 100 },
     flow: total === null ? null : { income, expense, net, gap: expense - total },
   };
@@ -98,7 +99,7 @@ export function compareHtml(model, i, { esc, money, icon }) {
 }
 
 /** @param {Model} model @param {Deps} deps */
-function chartHtml({ months, at, mean }, { esc, money }) {
+function chartHtml({ months, at, mean, onlyOneOff }, { esc, money }) {
   const values = months.flatMap(each => each.amount === null ? [] : [each.amount]), inWan = Math.max(...values) >= 10000;
   const ticks = axisTicks(values), top = ticks[ticks.length - 1], report = monthlyReviewMonthLabel(months[at].month);
   const tick = (/** @type {number} */ n) => inWan && n ? `${(n / 10000).toLocaleString('en-US', { maximumFractionDigits: 4 })} 萬` : n.toLocaleString('en-US');
@@ -107,12 +108,13 @@ function chartHtml({ months, at, mean }, { esc, money }) {
     if (amount === null) return `<button type="button" class="ov-rv-bar none" disabled aria-label="${name}還沒有資料"><i><b>—</b></i>${short}</button>`;
     return `<button type="button" class="ov-rv-bar${i === at ? ' on' : ''}" data-bar="${i}" style="--h:${(amount / top).toFixed(4)}" ${i === at ? 'aria-current="date"' : 'aria-pressed="false"'} aria-label="${name}消費 ${esc(money(amount))}，${i === at ? '回到原本的比較' : `跟 ${report}比較`}"><i><b>${inWan ? tenths(amount) : plain(amount)}</b></i>${short}</button>`;
   }).join('');
+  const why = (months.some(each => each.amount === null) ? '「—」是那個月還沒有資料，不是沒花錢。補匯帳單後會自動更新。' : '') + (onlyOneOff.length ? `${onlyOneOff.join('、')}只有一次性收支，不拿來算月均。` : '');
   return `<div class="ov-line"><h3>近 ${SHOWN} 個月消費</h3><span class="ov-note">${mean === null ? `未滿 ${SHOWN} 個月，先不算月均` : `月均約 ${inWan ? `${tenths(mean)} 萬` : money(mean)}`}</span></div>
       <div class="ov-rv-plot" style="--gut:${Math.max(...ticks.map(n => tick(n).length)) * .6 + .9}em" role="group" aria-label="每個月的消費，點一個月就跟它比">
         <div class="ov-rv-grid" aria-hidden="true">${ticks.map(n => `<i style="--y:${n / top}"><span>${tick(n)}</span></i>`).join('')}</div>
         <div class="ov-rv-bars">${bars}</div>
       </div>
-      ${mean === null ? '<p class="ov-rv-gap">「—」是那個月還沒有資料，不是沒花錢。補匯帳單後會自動更新。</p>' : ''}`;
+      ${why ? `<p class="ov-rv-gap">${why}</p>` : ''}`;
 }
 
 /** @param {Model} model @param {Deps} deps */

@@ -226,3 +226,12 @@ test('buildMonthlyReview：沒算進消費的筆數合計，同時是一次性�
   assert.deepEqual([review.unmatchedRefunds.count, review.rewards.count, review.selected.oneOff.count], [2, 1, 2], '三類各自的筆數：這一題的前提');
   assert.deepEqual(review.excluded, { count: 4, both: 1 });
 });
+
+test('buildMonthlyReview：只有一次性收支的月份照樣列出來，但標明不是平常的月份；有平常收入、沒有消費的月份不標', () => {
+  const bank = (id, date, amount, extra = {}) => tx(id, date, amount, { ledger: 'cashflow', source: 'bank', stmtRef: undefined, ...extra });
+  const review = buildMonthlyReview({ transactions: [
+    bank('a', '2026-04-05', 600), bank('once', '2026-05-05', 100000, { oneOff: true }),
+    bank('pay', '2026-06-05', 80000, { type: 'income' }), bank('car', '2026-06-06', 9000, { type: 'income', oneOff: true }),
+  ] }, '', new Date('2026-08-15T00:00:00Z'));
+  assert.deepEqual(review.months.map(row => [row.month, row.total, row.hasData, row.onlyOneOff]), [['2026-04', 600, true, false], ['2026-05', 0, true, true], ['2026-06', 0, true, false], ['2026-07', 0, false, false]]);
+});
