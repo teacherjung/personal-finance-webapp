@@ -7,6 +7,10 @@
 // 分類色只從這裡取；獲利/虧損等語意色仍走 CSS 的 --pos/--neg/--warn，兩者不混用。
 export const CHART = { red: '#D96352', blue: '#5A8FD3', yellow: '#D2A038', green: '#6FA75F', orange: '#E8944A', brown: '#B07C3F', gray: '#A3937C' };
 export const PALETTE = [CHART.red, CHART.blue, CHART.yellow, CHART.green, CHART.orange, CHART.brown, CHART.gray, '#8AA0A0'];
+// 總覽定案的圖色，其他分頁更新時用這一組（docs/ui-conventions.md「照總覽更新其他分頁」）。
+// 五類資產的順序與顏色：沒有的也列出來，位置與顏色才不會跟著有無跑掉。
+export const ASSET_CLASSES = /** @type {const} */ ([['股票', '#4F86C9'], ['現金', '#5A9E68'], ['債券', '#8A6BB0'], ['房產', '#A8532A'], ['黃金', '#D9A32B']]);
+export const FILL_GOOD = '#6F9A68', FILL_BAD = '#D27858', TRACK = '#EFE6CF';   // 收入與屬於自己的、支出與欠的、還沒填到的底
 export const AXIS = '#8a887f', GRID = '#ece9e0';
 // 品牌珊瑚色（趨勢線/單色漸層專用；分類請用 CHART，語意請用 --pos/--neg/--warn）
 export const ACCENT = '#C96442', ACCENT_SOFT = 'rgba(201,100,66,.10)';

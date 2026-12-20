@@ -4,14 +4,13 @@
 // 有 data-ov 的字可以點，說明在 overview-info.js。
 
 import { dashboardMonthLabel, leverageNote } from './dashboard-forest.js';
+import { ASSET_CLASSES as CLASSES, FILL_BAD as NEG, FILL_GOOD as POS, TRACK } from './theme.js';
 
 /** @typedef {{ esc: (v: any) => string, wan: (n: number) => string, money: (n: number) => string, icon: (name: string, size?: number) => string }} Deps */
 
-/** 資產類別的固定順序與顏色：沒有的也列出來（灰色），位置與顏色才不會跟著有無跑掉。 */
-export const CLASSES = /** @type {const} */ ([['股票', '#4F86C9'], ['現金', '#5A9E68'], ['債券', '#8A6BB0'], ['房產', '#A8532A'], ['黃金', '#D9A32B']]);
+export { CLASSES };
 /** @param {string} name */
 export const colorOf = (name) => CLASSES.find(([each]) => each === name)?.[1] ?? '#8E8571';
-const POS = '#6F9A68', NEG = '#D27858', TRACK = '#EFE6CF';
 
 export const big = (/** @type {string} */ text) => text.replace(/ ([萬元])$/, '<small>$1</small>');
 /** 點了會跳出說明的字。整格都可以點、滑過去底色會變；字本身不加底線（本人 2026-12-19 不要虛線）。 @param {string} key @param {string} text */

@@ -28,7 +28,26 @@
   --radius: 8px;
   --serif: "Arial Rounded MT Bold", "PingFang TC", "Microsoft JhengHei", sans-serif;
   --sans: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", "Helvetica Neue", system-ui, sans-serif;
+
+  /* 總覽定案的樣式：其他分頁更新時用這一組。哪個用在哪＝docs/ui-conventions.md「照總覽更新其他分頁」。
+     另外取名、不去改上面那些值：上面的值全站都讀，一改就全部一起變，沒辦法一頁一頁來。 */
+  --num: "ov-round", "Arial Rounded MT Bold", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --card-shadow: 3px 3px 0 #E5CE9E;
+  --card-shadow-sm: 2px 2px 0 #E5CE9E;
+  --cell-hover: #FFF6E2;
+  --cell-on: #FBEBCF;
+  --btn-soft: #FFF1DA;
+  --divider: #CDB98B;
+  --box-line: #E0CFA8;
+  --good: #3F7A45;
+  --good-bg: #EBF4E8;
+  --caution: #A8521D;
+  --caution-bg: #FBEBD9;
+  --bad: #B23A2B;
+  --bad-bg: #FBE4DE;
+  --fill-accent: #C9702A;
 }
+@font-face { font-family: "ov-round"; src: local("SF Pro Rounded"); }   /* 數字用的圓體：電腦上有才用，不下載 */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
   font-family: var(--sans);
@@ -46,7 +65,7 @@ body {
 /* ---------- Sidebar ----------
    字與圖示跟總覽用同一把尺（overview.css 的 --u）：總覽的字會跟著視窗放大，側欄固定大小的話，寬視窗上就顯得小。
    308px＝側欄 232＋主畫面左右留白 76；上限 1.2125＝主畫面最寬時的 1164 ÷ 960。
-   下限 1px：視窗窄於 1268 時總覽的字還會再縮（它的下限是 .8px），側欄停在這裡，選單才不會小到難讀。 */
+   下限 1px：視窗窄於 1268 時總覽的字還會再縮，側欄停在這裡，選單才不會小到難讀。 */
 .sidebar {
   --u: clamp(1px, calc((100vw - 308px) / 960), 1.2125px);
   width: 232px; flex-shrink: 0;
@@ -483,7 +502,7 @@ input:focus, select:focus, textarea:focus {
 .rb-pill.info { color: var(--text-dim); }
 .rb-go { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 124px; border-radius: 8px; font-size: 13px; font-weight: 700; line-height: 1.5; text-decoration: none; white-space: nowrap; }
 /* 「投資提醒」視窗（reminder-board.js investReminderHtml） */
-.etfck .rb-go { background: #FFF1DA; }
+.etfck .rb-go { background: var(--btn-soft); }
 .etfck .rb-go:hover { background: var(--accent-soft); }
 .rb-invest > .rb-side { display: flex; justify-content: flex-end; margin: 0 0 12px; }
 .rb-go .ic, .rb-h .ic, .rb-side .ic, .rb-done .ic, .rb-note > .ic, .rb-foot > .ic, .etfck-sources .ic, .etfck-foot .ic { margin: 0; flex-shrink: 0; }
