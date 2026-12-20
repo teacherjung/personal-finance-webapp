@@ -158,7 +158,8 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-trend-plot .halo { fill: var(--trend-soft); }
 .ov-trend-plot .dot { fill: var(--card); stroke: var(--trend); stroke-width: 2; }
 .ov-trend-plot .dot.on { fill: var(--trend); stroke: var(--card); stroke-width: 1.6; }
-.ov-trend-ranges { display: flex; justify-content: space-between; height: calc(34 * var(--u)); margin-top: calc(6 * var(--u)); }
+.ov-trend-ranges { display: flex; justify-content: space-between; height: calc(34 * var(--u)); margin-top: auto; padding-top: calc(6 * var(--u)); box-sizing: content-box; }   /* auto：沒有圖可畫時，按鈕也停在原來的高度 */
+.ov-trend-ranges ~ .ov-trend-foot { margin-top: 0; }
 .ov-trend-ranges button { padding: 0 calc(9 * var(--u)); border: 0; border-radius: 6px; background: transparent; color: var(--text-dim); font: inherit; font-size: max(12px, calc(13 * var(--u))); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .ov-trend-ranges button:hover { background: var(--cell-hover); }
 .ov-trend-ranges button[aria-pressed="true"] { background: var(--trend-chip); color: var(--trend-ink); }

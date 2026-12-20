@@ -12,7 +12,7 @@ import { FILL_BAD, FILL_GOOD, LINE_NET } from './theme.js';
  * 有 date 就是一天一列：amount、pct 跟 from 那一天（這段期間的第一筆）比；沒有 date 的跟上個月比。
  * @typedef {{ month: string, date?: string, from?: string, line: number|null, amount?: number|null, pct?: number|null, bars?: [number, number], open?: boolean }} Row
  */
-/** 時間區間 → 那段期間的列。 @typedef {Record<string, Row[]>} Ranges */
+/** 時間區間 → 那段期間的列；daily＝用每天的紀錄，rows 是 null＝每天的紀錄讀不到（跟「沒有紀錄」的 [] 分開）。 @typedef {Record<string, { daily: boolean, rows: Row[]|null }>} Ranges */
 /** 使用者動過的時間區間與固定的月份或日子。 @typedef {{ range?: string, pinned?: string }} Kept */
 /** @typedef {{ wan: (n: number) => string, icon: (name: string, size?: number) => string }} Deps */
 
@@ -46,21 +46,26 @@ export function rangeStart(range, today) {
 
 /** 一天一列，跟這段期間的第一筆比。 @param {any[]} daily @param {string} start @param {string} today @returns {Row[]} */
 function dayRows(daily, start, today) {
-  const rows = list(daily).filter(row => Number.isFinite(row?.netWorth) && row.date >= start && row.date <= today).sort((a, b) => a.date < b.date ? -1 : 1);
+  const rows = daily.filter(row => Number.isFinite(row?.netWorth) && row.date >= start && row.date <= today).sort((a, b) => a.date < b.date ? -1 : 1);
   return rows.map(({ date, netWorth }, i) => {
     const base = rows[0].netWorth, amount = i ? netWorth - base : null;
     return { month: date.slice(0, 7), date, from: rows[0].date, line: netWorth, amount, pct: amount === null || !base ? null : amount / Math.abs(base) * 100 };
   });
 }
 
-/** 三個月以內看每天，再長就看每月（一年份的每天擠在這張卡裡點不準）。 @param {any[]} snapshots @param {any[]} daily @param {string} now @param {string} today @returns {Ranges} */
-export function worthRanges(snapshots, daily, now, today) {
+/**
+ * 三個月以內看每天，再長就看每月（一年份的每天擠在這張卡裡點不準）。
+ * 今天那一點用總覽上面的淨資產：開 App 時總覽比「記下今天」早畫好，讀到的可能還是今天稍早的數字。
+ * @param {{ snapshots: any[], netWorth: number }} summary @param {any[]|null} daily null＝讀不到 @param {string} now @param {string} today @returns {Ranges}
+ */
+export function worthRanges({ snapshots, netWorth }, daily, now, today) {
+  const days = list(daily), live = days.length ? [...days.filter(row => row?.date !== today), { date: today, netWorth }] : [];
   const first = list(snapshots).map(row => String(row?.month)).sort()[0] ?? now;
   const all = (Number(now.slice(0, 4)) - Number(first.slice(0, 4))) * 12 + Number(now.slice(5)) - Number(first.slice(5)) + 1;
   return Object.fromEntries(RANGES.map(([range]) => {
     const start = rangeStart(range, today);
-    if (start && dayNo(today) - dayNo(start) <= 92) return [range, dayRows(daily, start, today)];
-    return [range, worthRows(snapshots, now, range === 'all' ? all : range === 'ytd' ? Number(now.slice(5)) : 12)];
+    if (start && dayNo(today) - dayNo(start) <= 92) return [range, { daily: true, rows: daily === null ? null : dayRows(live, start, today) }];
+    return [range, { daily: false, rows: worthRows(snapshots, now, range === 'all' ? all : range === 'ytd' ? Number(now.slice(5)) : 12) }];
   }));
 }
 
@@ -205,12 +210,11 @@ const CARDS = /** @type {const} */ ([
 
 /** @param {Row[]} rows */
 export const optionsHtml = (rows) => rows.map((row, i) => row.line === null ? '' : `<option value="${i}">${fullName(row)}${row.open ? '（還沒結束）' : ''}</option>`).join('');
-const worthNote = (/** @type {Row[]} */ rows) => rows[0]?.date ? '每日紀錄・沒開 App 的日子沒有' : '每月快照';
 
 /** 兩張卡的骨架；圖、數字與選單由 mountTrends 填。 @param {{ worth: Ranges, flow: Row[] }} data @param {number} oneOffCount @param {Deps} deps */
 export function trendsHtml(data, oneOffCount, { icon }) {
   const cards = CARDS.map(([kind, title, titleIcon, noteIcon, none]) => {
-    const worth = kind === 'worth', filled = worth ? Object.values(data.worth).some(rows => rows.length) : data.flow.length > 0, note = worth ? worthNote([]) : `銀行收支帳本${oneOffCount > 0 ? `・不含一次性 ${oneOffCount} 筆` : ''}`;
+    const worth = kind === 'worth', filled = worth ? Object.values(data.worth).some(({ rows }) => !rows || rows.length) : data.flow.length > 0, note = worth ? '每月快照' : `銀行收支帳本${oneOffCount > 0 ? `・不含一次性 ${oneOffCount} 筆` : ''}`;
     const ranges = worth ? `<div class="ov-trend-ranges" role="group" aria-label="${title}的時間區間">${RANGES.map(([range, name]) => `<button type="button" data-range="${range}">${name}</button>`).join('')}</div>` : '';
     return `<section class="ov-card ov-trend" data-trend="${kind}"${worth ? '' : ` style="--trend:${LINE_NET}"`} aria-label="${title}">
       <div class="ov-line"><h2 class="ov-h">${icon(titleIcon, 21)}${title}</h2>${filled ? `<select aria-label="選擇${title}的${worth ? '月份或日期' : '月份'}"></select>` : ''}</div>
@@ -221,19 +225,18 @@ export function trendsHtml(data, oneOffCount, { icon }) {
   return `<div class="ov ov-trends-wrap"><div class="ov-board"><div class="ov-trends">${cards}</div></div></div>`;
 }
 
-/** 使用者自己動過的時間區間、固定過的月份或日子；總覽就地重畫前先記下來，畫完還停在那裡。 @param {ParentNode} root @returns {Partial<Record<Kind, Kept>>} */
-export const keptTrends = (root) => Object.fromEntries([...root.querySelectorAll('[data-trend]')].map(node => { const { trend, range, pinned } = /** @type {HTMLElement} */ (node).dataset; return [trend, { range, pinned }]; }));
-
 /**
  * 兩張卡各管各的：pinned 是點了或選了的月份（或日子），active 是畫面上現在的那一個（滑過時暫時換掉）。
- * @param {ParentNode} root @param {{ worth: Ranges, flow: Row[] }} data @param {Deps} deps @param {Partial<Record<Kind, Kept>>} [kept]
+ * @param {ParentNode} root @param {{ worth: Ranges, flow: Row[] }} data @param {Deps} deps
+ * @param {Partial<Record<Kind, Kept>>} kept 使用者動過什麼就記在這裡；呼叫端留著同一份，重畫之後還停在那裡
+ * @param {() => Promise<Ranges>} reread 每天的紀錄讀不到時，「再試一次」重讀
  */
-export function mountTrends(root, data, deps, kept = {}) {
+export function mountTrends(root, data, deps, kept, reread) {
   for (const node of root.querySelectorAll('[data-trend]')) {
     const card = /** @type {HTMLElement} */ (node), kind = /** @type {Kind} */ (card.dataset.trend), worth = kind === 'worth';
     const find = (/** @type {string} */ sel) => /** @type {any} */ (card.querySelector(sel)), menu = find('select'), stats = find('.ov-trend-stats'), plot = find('.ov-trend-plot'), said = find('.ov-trend-said');
     if (!plot) continue;
-    const buttons = /** @type {HTMLElement[]} */ ([...card.querySelectorAll('[data-range]')]), keyOf = (/** @type {Row} */ row) => row.date ?? row.month;
+    const buttons = /** @type {HTMLElement[]} */ ([...card.querySelectorAll('[data-range]')]), keyOf = (/** @type {Row} */ row) => row.date ?? row.month, mine = kept[kind] ??= {};
     /** @type {Row[]} */
     let rows = [];
     let pinned = -1, active = -1, width = 0;
@@ -250,28 +253,39 @@ export function mountTrends(root, data, deps, kept = {}) {
     };
     const show = (/** @type {number} */ i) => { active = i; menu.value = String(i); stats.innerHTML = statsHtml(kind, rows[i], deps); draw(); };
     const pin = (/** @type {number} */ i) => {
-      pinned = i; card.dataset.pinned = keyOf(rows[i]);   // 正在預覽的就是這一個時也要記
+      pinned = i; mine.pinned = keyOf(rows[i]);   // 正在預覽的就是這一個時也要記
       if (i !== active) show(i);
       said.textContent = `${fullName(rows[i])}：${figures(kind, rows[i], deps).map(({ name, text }) => `${name} ${text === '—' ? '沒有資料可比' : text}`).join('，')}`;   // 滑過時不唸，固定了才唸
     };
-    /** 換一段期間：停在最新的那一筆；keep 是重畫前固定的那一個，還在才留著。 @param {string} range @param {string} [keep] */
-    const open = (range, keep) => {
-      rows = worth ? data.worth[range] : data.flow;
+    /** 照 mine 畫：停在固定的那一個，沒有或已經不在這段期間就停在最新的那一筆。 */
+    const open = () => {
+      const range = mine.range ?? FIRST_RANGE, shown = worth ? data.worth[range] : { daily: false, rows: data.flow };
+      rows = shown.rows ?? [];
       for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.range === range));
-      if (worth) find('.ov-trend-note').textContent = worthNote(rows);
-      const before = rows.findIndex(row => row.line !== null && keyOf(row) === keep);
-      if (before < 0) delete card.dataset.pinned; else card.dataset.pinned = keep;
+      if (worth) find('.ov-trend-note').textContent = shown.daily ? '每日紀錄・沒開 App 的日子沒有' : '每月快照';
+      const before = rows.findIndex(row => row.line !== null && keyOf(row) === mine.pinned);
       menu.innerHTML = optionsHtml(rows);
       menu.hidden = !rows.length;
       pinned = before < 0 ? startAt(rows) : before;
       if (rows.length) show(pinned);
-      else { active = pinned; stats.innerHTML = ''; plot.innerHTML = '<p class="ov-empty">這段期間還沒有紀錄。</p>'; }
+      else { active = pinned; stats.innerHTML = ''; plot.innerHTML = `<p class="ov-empty">${shown.rows ? '這段期間還沒有紀錄。' : '暫時讀不到每天的紀錄。<button type="button" class="btn-link">再試一次</button>'}</p>`; }
+      const again = find('.ov-trend-plot button');
+      if (again) again.onclick = async () => {
+        again.disabled = true;
+        data.worth = await reread();
+        const waiting = again.isConnected;   // 等的時候換了區間：照新的畫，但不搶走焦點
+        if (!plot.isConnected) return;
+        open();
+        if (!waiting) return;
+        said.textContent = find('.ov-trend-plot button') ? '還是讀不到每天的紀錄。' : '每天的紀錄讀到了。';
+        (find('.ov-trend-plot button') ?? find('[aria-pressed="true"]')).focus();
+      };
     };
     const near = (/** @type {MouseEvent} */ e) => {
       const x = e.clientX - plot.getBoundingClientRect().left, far = centres.map(centre => centre === null ? Infinity : Math.abs(centre - x));
       return far.indexOf(Math.min(...far));
     };
-    for (const button of buttons) button.onclick = () => { card.dataset.range = button.dataset.range; open(button.dataset.range ?? FIRST_RANGE); };
+    for (const button of buttons) button.onclick = () => { mine.range = button.dataset.range; delete mine.pinned; open(); };
     menu.onchange = () => pin(Number(menu.value));
     plot.onpointermove = (/** @type {PointerEvent} */ e) => { if (rows.length && e.pointerType === 'mouse') { const i = near(e); if (i !== active) show(i); } };
     plot.onpointerleave = () => { if (active !== pinned) show(pinned); };
@@ -281,8 +295,6 @@ export function mountTrends(root, data, deps, kept = {}) {
       else if (plot.clientWidth !== width) draw();
     };
     window.addEventListener('resize', onResize);
-    const { range, pinned: keep } = kept[kind] ?? {};
-    if (range) card.dataset.range = range;
-    open(range ?? FIRST_RANGE, keep);
+    open();
   }
 }

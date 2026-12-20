@@ -157,11 +157,11 @@ test('走勢圖停在使用者選的月份：標「一次性」存好、總覽�
   assert.deepEqual(shown(), [month(3), '收入8.0萬', '銀行收支帳本・不含一次性 1 筆']);
 });
 
-test('淨資產走勢的時間區間：總覽在後面重畫還是同一段；每天的紀錄讀不到時，總覽照樣打得開', async () => {
+test('淨資產走勢的時間區間：總覽在後面重畫還是同一段；每天的紀錄讀不到時，總覽照樣打得開、可以再試一次', async () => {
   await start();
   const shown = () => [el('[data-trend="worth"] [aria-pressed="true"]')?.dataset.range, text('[data-trend="worth"] .ov-trend-stats > div')];
   el('[data-range="1w"]').click();
-  const before = el('[data-trend="worth"]'), want = ['1w', `${now.getMonth() + 1}/${now.getDate()} 淨資產100萬`];
+  const before = el('[data-trend="worth"]'), want = ['1w', `${now.getMonth() + 1}/${now.getDate()} 淨資產50萬`];   // 假櫃檯的每日紀錄停在 100 萬：開機那一步還沒改寫今天的，畫面要跟上面的淨資產一樣
   assert.deepEqual(shown(), want);
   el('[data-ov="flow"]').click();
   item('car').click();
@@ -171,9 +171,13 @@ test('淨資產走勢的時間區間：總覽在後面重畫還是同一段；�
   assert.deepEqual(shown(), want);
   dailyFails = true;
   try {
-    await app.router(); await settle();
-    assert.equal(text('[data-trend="worth"] .ov-empty').slice(0, 17), '近 12 個月尚無淨資產快照；記錄');
+    await app.router(); await settle();   // 開機更新完也是這樣整頁重畫
+    assert.deepEqual([shown()[0], text('[data-trend="worth"] .ov-trend-plot')], ['1w', '暫時讀不到每天的紀錄。再試一次']);
     assert.ok(el('[data-trend="flow"] .ov-trend-plot'));
+    dailyFails = false;
+    el('[data-trend="worth"] .ov-trend-plot button').click();
+    await settle();
+    assert.deepEqual(shown(), want);
   } finally { dailyFails = false; }
 });
 
