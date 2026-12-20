@@ -399,6 +399,8 @@ test('消費回顧說明：底下兩塊一次只開一塊；退款可以逐筆�
   assert.deepEqual(opened(), []);
   assert.equal(document.activeElement, el('[data-rv="all"]'));
   assert.equal(text('.ov-rv-core'), '前三類78%');
+  await app.router(); await settle();
+  assert.deepEqual(opened(), [], '收起來的，重畫之後還是收著');
 });
 
 /** 標一筆讓總覽在後面重畫：它的回顧先讀完、卡在 /summary，回傳放行用的函式。 */
@@ -410,6 +412,27 @@ async function redrawBehind() {
   el('#modal-root .x-close').click();
   return release;
 }
+
+/** 報表月份、正在比哪個月、圓環停在哪。 */
+const standing = () => [el('[data-rv="month"]').value, compared()[1], text('.ov-rv-core')];
+/** 拿掉這幾個月的帳，總覽重畫。 */
+async function without(/** @type {number[]} */ ...gone) {
+  review.db.transactions = review.db.transactions.filter((/** @type {any} */ each) => !gone.some(n => each.date === monthsAgo(n)));
+  await app.router(); await settle();
+}
+
+test('他沒選過月份，預設的那個月帳不見了：畫面換成別的月份，比較與分類從頭選；只是暫時讀不到的不算換月份', async () => {
+  await startReview();
+  assert.equal(review.asked.at(-1), '', '要排在會換月份的考題前面：這一題守的是問「預設的月份」');
+  el('[data-bar="0"]').click(); el('[data-g="0"]').click();
+  const picked = standing();
+  review.fails = true; await app.router(); await settle();
+  review.fails = false; await app.router(); await settle();
+  assert.deepEqual(standing(), picked);
+  assert.deepEqual([picked[0], picked[1]], [monthsAgo(1).slice(0, 7), `${monthText(6)}消費 60,000 元`]);
+  await without(1);
+  assert.deepEqual(standing(), [monthsAgo(2).slice(0, 7), `${monthText(3)}消費 30,000 元`, '全部100%']);
+});
 
 test('總覽在後面重畫、已經讀到新數字，這時換月份失敗：新數字照樣換上去，不會被畫面上舊的那一份蓋掉', async () => {
   await startReview();
@@ -455,6 +478,15 @@ test('消費回顧換月份：比較與分類回到一開始的樣子，焦點�
   review.fails = false;
   await app.router(); await settle();
   assert.equal(el('[data-rv="month"]').value, monthsAgo(4).slice(0, 7), '連換兩次都失敗，退回的是畫面上的月份，不是中間那個沒出現過的');
+});
+
+test('他選的月份後來不在清單裡了：畫面退到最近的月份，比較與分類從頭選', async () => {
+  await startReview();
+  pickMonth(5); await settle();
+  el('[data-bar="3"]').click(); el('[data-g="0"]').click();
+  assert.deepEqual(standing(), [monthsAgo(5).slice(0, 7), `${monthText(3)}消費 30,000 元`, '生活100%']);
+  await without(6, 5);
+  assert.deepEqual(standing(), [monthsAgo(1).slice(0, 7), `${monthText(2)}消費 50,000 元`, '前三類78%']);
 });
 
 test('換月份的時候總覽在後面重畫，兩邊都讀不到：講得出切換失敗，卡上照樣寫讀不到；之後讀得到就回到原本的月份', async () => {
@@ -644,7 +676,7 @@ test('等換月份的時候總覽重畫整個失敗：換月份照樣完成，�
 test('沒有可以分類的消費時，說明照樣按 Esc 收得起來，焦點回到開關', async () => {
   const bank = (/** @type {number} */ amount, more = {}) => ({ id: `b${amount}`, date: monthsAgo(1), type: 'income', ledger: 'cashflow', category: '工作', amount, note: '合成', ...more });
   for (const [name, transactions, keys] of /** @type {[string, any[], string[]][]} */ ([
-    ['只有收入', [bank(80000)], ['about', 'gap']], ['只有一次性', [bank(9000, { oneOff: true })], ['about', 'gap', 'omit']], ['沒有資料', [], ['about']],
+    ['只有收入', [bank(80000)], ['about', 'gap']], ['只有一次性', [bank(9000, { oneOff: true })], ['about', 'omit']], ['沒有資料', [], ['about']],
   ])) {
     Object.assign(review, { db: { transactions }, fails: false, hold: [] });
     await start();
@@ -662,7 +694,8 @@ test('沒有可以分類的消費時，說明照樣按 Esc 收得起來，焦點
 test('消費回顧在總覽重畫之後留在原處；重畫讀到一半他換了月份，不會被蓋回去；讀不到時別的照樣看得到', async () => {
   await startReview();
   pickMonth(2); await settle();
-  el('[data-bar="1"]').click(); el('[data-rv="gap"]').click(); el('[data-rv="all"]').click();
+  el('[data-bar="1"]').click(); el('[data-rv="gap"]').click(); el('[data-rv="all"]').click(); el('[data-rv="about"]').click();
+  assert.deepEqual(opened(), ['about', 'gap', 'all']);
   const before = [compared(), opened(), el('[data-rv="month"]').value];
   await app.router(); await settle();
   assert.deepEqual([compared(), opened(), el('[data-rv="month"]').value], before);

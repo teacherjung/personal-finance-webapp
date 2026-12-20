@@ -150,11 +150,11 @@ const reviewKept = {};
 /** @param {string|undefined} month */
 const readReview = month => api(`/monthly-review${month ? `?month=${encodeURIComponent(month)}` : ''}`).catch(() => null);
 
-/** 接上卡片的操作；換了月份，比較與分類就從頭選。 */
+/** 接上卡片的操作；換了月份，比較與分類就從頭選。看的是後端真的給了哪個月：問的是「預設」或已經沒有的月份時，帳一變就會給別的月份。 */
 function wireMonthlyReview() {
-  const { month, review } = turns.shown();
-  if (month !== reviewKept.month) {
-    reviewKept.month = month;
+  const { review } = turns.shown();
+  if (review && review.selectedMonth !== reviewKept.month) {
+    reviewKept.month = review.selectedMonth;
     delete reviewKept.compare;
     delete reviewKept.pick;
   }

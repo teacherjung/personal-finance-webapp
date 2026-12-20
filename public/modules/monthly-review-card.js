@@ -9,7 +9,7 @@ import { SPEND_COLORS, SPEND_REST } from './theme.js';
 
 /** @typedef {import('./overview-cards.js').Deps} Deps */
 /** @typedef {{ name: string, amount: number, pct: number, subcategories?: { name: string, amount: number, pct: number }[] }} Category */
-/** @typedef {{ month?: string, compare?: string, pick?: string, all?: boolean, open?: string }} Kept 使用者選了什麼；呼叫端留著同一份，重畫之後還停在那裡 */
+/** @typedef {{ month?: string, compare?: string, pick?: string, all?: boolean, open?: string, about?: boolean }} Kept 使用者選了什麼；呼叫端留著同一份，重畫之後還停在那裡 */
 
 export const MONTHLY_REVIEW_INFO = Object.freeze({
   settled: {
@@ -85,7 +85,7 @@ export function monthlyReviewMonthLabel(month, withYear = false) {
 export const shareText = (n) => n > 0 && n < 1 ? '<1%' : `${Math.round(n)}%`;
 
 /**
- * 畫面要用的數字。amount 是 null＝那個月還沒有資料，跟「有資料、花了 0 元」分開。
+ * 畫面要用的數字。amount 是 null＝那個月還沒有資料，或只有一次性收支，跟「有平常的收支、花了 0 元」分開。
  * @param {any} review
  */
 export function reviewModel(review) {
@@ -93,8 +93,9 @@ export function reviewModel(review) {
   const known = review.months, rowOf = new Map(known.map(row => [row.month, row])), last = String(known[known.length - 1].month);
   const months = Array.from({ length: SHOWN }, (_, i) => {
     const month = shift(last, i - SHOWN + 1), row = rowOf.get(month);
-    return { month, amount: /** @type {number|null} */ (row?.hasData ? Number(row.total) || 0 : null) };
+    return { month, amount: /** @type {number|null} */ (row?.hasData && !row.onlyOneOff ? Number(row.total) || 0 : null) };
   });
+  const blank = (/** @type {string} */ month) => rowOf.get(month)?.onlyOneOff ? '沒有平常收支' : '還沒有資料';
   const at = months.findIndex(each => each.month === review.selectedMonth), total = months[at].amount;
   // 先跟上個月比；上個月沒有花費紀錄就再往前找，前面都沒有才往後找
   const near = [...months.keys()].filter(i => i !== at && months[i].amount !== null).sort((a, b) => Number(a > at) - Number(b > at) || Math.abs(a - at) - Math.abs(b - at));
@@ -109,9 +110,9 @@ export function reviewModel(review) {
   const onlyOneOff = months.filter(({ month }) => rowOf.get(month)?.onlyOneOff).map(({ month }) => monthlyReviewMonthLabel(month));
   const { income = 0, expense = 0, net = 0 } = review.selected?.cashflow ?? {};
   return {
-    months, at, total, base, categories, groups, onlyOneOff,
+    months, at, total, base, categories, groups, onlyOneOff, blank,
     daily: total === null ? null : total / daysIn(months[at].month),
-    mean: !onlyOneOff.length && months.every(each => each.amount !== null) ? months.reduce((n, each) => n + Number(each.amount), 0) / SHOWN : null,
+    mean: months.every(each => each.amount !== null) ? months.reduce((n, each) => n + Number(each.amount), 0) / SHOWN : null,
     top: categories.length > 3 ? { name: '前三類', pct: add(categories.slice(0, 3), 'pct') } : { name: '全部', pct: 100 },
     flow: total === null ? null : { income, expense, net, gap: expense - total },
   };
@@ -126,25 +127,25 @@ export function compareTo({ months, total }, i) {
 
 /** 比較那一欄選單以下的部分。 @param {Model} model @param {number} i @param {Deps} deps */
 export function compareHtml(model, i, { esc, money, icon }) {
-  if (i < 0) return '<p class="ov-v mid">—</p><p class="ov-sub">沒有別的月份可以比</p>';
+  if (i < 0) return `<p class="ov-v mid">—</p><p class="ov-sub">${model.total === null ? `這個月${model.blank(model.months[model.at].month)}` : '沒有別的月份可以比'}</p>`;
   const { name, base, delta, pct } = compareTo(model, i), more = delta > 0;
   return `<p class="ov-v mid${delta ? more ? ' neg' : ' pos' : ''}">${big(money(Math.abs(delta)))}${delta ? `<em${more ? '' : ' class="down"'}>${pct === null ? '—' : `${icon('trending', 18)}${esc(shareText(pct))}`}</em>` : ''}</p>
     <p class="ov-sub">${name}消費 ${money(base)}</p>`;
 }
 
 /** @param {Model} model @param {Deps} deps */
-function chartHtml({ months, at, mean, onlyOneOff }, { esc, money }) {
-  const values = months.flatMap(each => each.amount === null ? [] : [each.amount]), inWan = Math.max(...values) >= 10000;
+function chartHtml({ months, at, base, mean, onlyOneOff, blank }, { esc, money }) {
+  const values = months.map(each => each.amount ?? 0), inWan = Math.max(...values) >= 10000;
   const ticks = axisTicks(values), top = ticks[ticks.length - 1], report = monthlyReviewMonthLabel(months[at].month);
   const tick = (/** @type {number} */ n) => inWan && n ? `${(n / 10000).toLocaleString('en-US', { maximumFractionDigits: 4 })} 萬` : n.toLocaleString('en-US');
   const bars = months.map(({ month, amount }, i) => {
-    const name = monthlyReviewMonthLabel(month), short = `<span>${name.replace(' ', '')}</span>`;
-    if (amount === null) return `<button type="button" class="ov-rv-bar none" disabled aria-label="${name}還沒有資料"><i><b>—</b></i>${short}</button>`;
-    return `<button type="button" class="ov-rv-bar${i === at ? ' on' : ''}" data-bar="${i}" style="--h:${(amount / top).toFixed(4)}" ${i === at ? 'aria-current="date"' : 'aria-pressed="false"'} aria-label="${name}消費 ${esc(money(amount))}，${i === at ? '回到原本的比較' : `跟 ${report}比較`}"><i><b>${inWan ? tenths(amount) : plain(amount)}</b></i>${short}</button>`;
+    const name = monthlyReviewMonthLabel(month), on = i === at, can = base >= 0 && amount !== null;   // 沒有可以比的，長條就只是看的
+    const said = amount === null ? `${name}${blank(month)}` : `${name}消費 ${esc(money(amount))}${!can ? '' : on ? '，回到原本的比較' : `，跟 ${report}比較`}`;
+    return `<button type="button" class="ov-rv-bar${amount === null ? ' none' : ''}${on ? ' on' : ''}" ${can ? `data-bar="${i}"` : 'disabled'}${on ? ' aria-current="date"' : can ? ' aria-pressed="false"' : ''} style="--h:${((amount ?? 0) / top).toFixed(4)}" aria-label="${said}"><i><b>${amount === null ? '—' : inWan ? tenths(amount) : plain(amount)}</b></i><span>${name.replace(' ', '')}</span></button>`;
   }).join('');
-  const why = (months.some(each => each.amount === null) ? '「—」是那個月還沒有資料，不是沒花錢。補匯帳單後會自動更新。' : '') + (onlyOneOff.length ? `${onlyOneOff.join('、')}只有一次性收支，不拿來算月均。` : '');
+  const why = (months.filter(each => each.amount === null).length > onlyOneOff.length ? '「—」是那個月還沒有資料，不是沒花錢。補匯帳單後會自動更新。' : '') + (onlyOneOff.length ? `${onlyOneOff.join('、')}只有一次性收支，不拿來比較，也不算月均。` : '');
   return `<div class="ov-line"><h3>近 ${SHOWN} 個月消費</h3><span class="ov-note">${mean === null ? `未滿 ${SHOWN} 個月，先不算月均` : `月均約 ${inWan ? `${tenths(mean)} 萬` : money(mean)}`}</span></div>
-      <div class="ov-rv-plot" style="--gut:${Math.max(...ticks.map(n => tick(n).length)) * .6 + .9}em" role="group" aria-label="每個月的消費，點一個月就跟它比">
+      <div class="ov-rv-plot" style="--gut:${Math.max(...ticks.map(n => tick(n).length)) * .6 + .9}em" role="group" aria-label="每個月的消費${base < 0 ? '' : '，點一個月就跟它比'}">
         <div class="ov-rv-grid" aria-hidden="true">${ticks.map(n => `<i style="--y:${n / top}"><span>${tick(n)}</span></i>`).join('')}</div>
         <div class="ov-rv-bars">${bars}</div>
       </div>
@@ -204,15 +205,15 @@ export function monthlyReviewCardHtml(review, deps) {
   if (!review) return shell(icon, '消費回顧', '', '<p class="ov-empty">消費回顧暫時無法載入，其他總覽資料仍可正常使用。</p>');
   if (!review.months?.length || !review.selectedMonth) return shell(icon, '消費回顧', why, `${about('')}<p class="ov-empty">尚無已結清月份的收支資料，匯入帳單或開始記帳後，這裡會顯示近六個月回顧。</p>`);
 
-  const model = reviewModel(review), { months, at, total, daily, flow, base } = model, name = monthlyReviewMonthLabel(months[at].month), last = months[SHOWN - 1].month;
+  const model = reviewModel(review), { months, at, total, daily, flow, base } = model, name = monthlyReviewMonthLabel(months[at].month), last = months[SHOWN - 1].month, blank = `這個月${model.blank(months[at].month)}`;
   const gap = gapHtml(model, deps), omitted = omittedHtml(review, deps);
   const pickMonth = `<select data-rv="month" aria-label="選擇要回顧的月份">${review.months.map((/** @type {any} */ row) => `<option value="${row.month}"${row.month === review.selectedMonth ? ' selected' : ''}>${monthlyReviewMonthLabel(row.month, true)}${row.hasData ? '' : '（還沒有資料）'}</option>`).join('')}</select>`;
   return shell(icon, `${monthlyReviewMonthLabel(months[at].month, true)}消費回顧`, `<div class="ov-rv-when">${pickMonth}${why}</div>`, `
     ${about(`<p>${monthlyReviewMonthLabel(shift(last, 1))}還沒過完，所以最新只到 ${monthlyReviewMonthLabel(last)}。</p>`)}
     <div class="ov-rv-top">
-      <div><p class="ov-lab">${name}總消費</p><p class="ov-v mid">${total === null ? '—' : big(money(total))}</p><p class="ov-sub">${daily === null ? '這個月還沒有資料' : `平均每天 ${money(daily)}`}</p></div>
+      <div><p class="ov-lab">${name}總消費</p><p class="ov-v mid">${total === null ? '—' : big(money(total))}</p><p class="ov-sub">${daily === null ? blank : `平均每天 ${money(daily)}`}</p></div>
       <div>${base < 0 ? '<p class="ov-lab">跟別的月份比</p>' : `<select class="ov-lab" data-rv="compare" aria-label="選擇要跟 ${name}比的月份">${[...months.keys()].reverse().map(i => i === at || months[i].amount === null ? '' : `<option value="${i}">${compareTo(model, i).title}</option>`).join('')}</select>`}<div class="ov-rv-diff">${compareHtml(model, base, deps)}</div></div>
-      <div><p class="ov-lab">日常淨現金流</p>${flow ? `<p class="ov-v mid${flow.net ? flow.net < 0 ? ' neg' : ' pos' : ''}">${big(signed(flow.net, money))}</p><p class="ov-sub"><span>收入 ${money(flow.income)}</span><span>支出 ${money(flow.expense)}</span></p>` : '<p class="ov-v mid">—</p><p class="ov-sub">這個月還沒有資料</p>'}</div>
+      <div><p class="ov-lab">日常淨現金流</p>${flow ? `<p class="ov-v mid${flow.net ? flow.net < 0 ? ' neg' : ' pos' : ''}">${big(signed(flow.net, money))}</p><p class="ov-sub"><span>收入 ${money(flow.income)}</span><span>支出 ${money(flow.expense)}</span></p>` : `<p class="ov-v mid">—</p><p class="ov-sub">${blank}</p>`}</div>
     </div>
     <div class="ov-rv-mid"><div>${chartHtml(model, deps)}</div><div>${categoriesHtml(model, deps)}</div></div>
     <div class="ov-rv-foot">${gap.button || '<p></p>'}${omitted.button}${gap.panel}${omitted.panel}</div>
@@ -246,7 +247,11 @@ export function mountReview(root, review, deps, kept, { onMonth, openInfo }) {
     panel.hidden = !open;
   };
   const about = flap('about', 'rvAbout'), lower = [flap('gap', 'rvGap'), flap('omit', 'rvOmit')].filter(each => each.button);
-  if (about.button) about.button.onclick = () => turn(about, about.panel.hidden);
+  const openAbout = (/** @type {boolean} */ open) => { kept.about = open; turn(about, open); };
+  if (about.button) {
+    about.button.onclick = () => openAbout(about.panel.hidden);
+    openAbout(Boolean(kept.about));
+  }
   const openLower = (/** @type {string|undefined} */ key) => { kept.open = key; for (const each of lower) turn(each, each.key === key); };
   for (const { key, button, panel } of lower) button.onclick = () => openLower(panel.hidden ? key : undefined);
   openLower(kept.open);
@@ -257,7 +262,7 @@ export function mountReview(root, review, deps, kept, { onMonth, openInfo }) {
   let closeTable = () => {};   // 有可以分類的消費才有東西要收
   root.onkeydown = e => {
     if (e.key !== 'Escape') return;
-    if (about.button) turn(about, false);
+    if (about.button) openAbout(false);
     openLower(undefined);
     closeTable();
   };

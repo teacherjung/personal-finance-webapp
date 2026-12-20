@@ -31,21 +31,44 @@ test('圖上固定六個月：前面還沒開始記帳的補成沒有資料；�
   assert.equal(model.mean, null);
   assert.equal(reviewModel(reviewOf(FULL)).mean, 1369000 / 6);
   const html = monthlyReviewCardHtml(reviewOf([9000, null, 0, 5000]), fmt);
-  assert.match(html, /disabled aria-label="9 月還沒有資料"><i><b>—<\/b>/);
+  assert.match(html, /disabled[^>]*aria-label="9 月還沒有資料"><i><b>—<\/b>/);
   assert.match(html, /data-bar="4"[^>]*aria-label="10 月消費 0 元，跟 11 月比較"/);
   assert.match(textOf(html), /未滿 6 個月，先不算月均.*「—」是那個月還沒有資料，不是沒花錢。/);
   assert.doesNotMatch(monthlyReviewCardHtml(reviewOf(FULL), fmt), /不是沒花錢|先不算月均/);
 });
 
+const once = (amounts, ...at) => { const review = reviewOf(amounts); for (const i of at) review.months[i].onlyOneOff = true; return review; };
 test('月均：有月份只有一次性收支就不算，講得出是哪個月，不說成沒有資料；真的花 0 元的月份照算；兩種都有就兩句都講', () => {
-  const once = (amounts, ...at) => { const review = reviewOf(amounts); for (const i of at) review.months[i].onlyOneOff = true; return review; };
   const six = [6000, 6000, 6000, 6000, 6000, 0];
   assert.equal(reviewModel(reviewOf(six)).mean, 5000);
   assert.equal(reviewModel(once(six, 5)).mean, null);
   const said = textOf(monthlyReviewCardHtml(once(six, 5), fmt));
-  assert.match(said, /未滿 6 個月，先不算月均.*11 月只有一次性收支，不拿來算月均。/);
+  assert.match(said, /未滿 6 個月，先不算月均.*11 月只有一次性收支，不拿來比較，也不算月均。/);
   assert.doesNotMatch(said, /還沒有資料/);
-  assert.match(textOf(monthlyReviewCardHtml(once([6000, null, 0, 0, 6000, 6000], 2, 3), fmt)), /補匯帳單後會自動更新。8 月、9 月只有一次性收支，不拿來算月均。/);
+  assert.match(textOf(monthlyReviewCardHtml(once([6000, null, 0, 0, 6000, 6000], 2, 3), fmt)), /補匯帳單後會自動更新。8 月、9 月只有一次性收支，不拿來比較，也不算月均。/);
+});
+
+test('只有一次性收支的月份：不當成花了 0 元拿來比，選單裡也沒有；選到它時三欄都寫沒有平常收支', () => {
+  const lone = reviewModel(once([0, 5000], 0)), html = monthlyReviewCardHtml(once([3000, 0, 5000], 1), fmt);
+  assert.deepEqual([lone.base, lone.months[4].amount], [-1, null]);
+  assert.match(html, /disabled[^>]*aria-label="10 月沒有平常收支"/);
+  assert.deepEqual([...html.matchAll(/<option value="(\d)"/g)].map(each => each[1]), ['3'], '只剩 9 月可以比');
+  const only = monthlyReviewCardHtml(once([3000, 0], 1), fmt);
+  assert.match(textOf(only), /11 月總消費 — 這個月沒有平常收支 跟別的月份比 — 這個月沒有平常收支 日常淨現金流 — 這個月沒有平常收支/);
+  assert.doesNotMatch(only, /data-rv="gap"/);
+  assert.doesNotMatch(monthlyReviewCardHtml(once([0], 0), fmt), /NaN|Infinity|undefined|null/);
+});
+
+test('沒有可以比的月份時，長條只是看的：按不下去，也不說可以比；選到的那個月看得出來，沒有資料也一樣', () => {
+  const bars = (review) => [...monthlyReviewCardHtml(review, fmt).matchAll(/<button[^>]*ov-rv-bar[^>]*>/g)].map(each => each[0]);
+  for (const review of [reviewOf([9000, null, 5000], { selected: '2026-10', cats: [] }), reviewOf([5000])]) {
+    const html = monthlyReviewCardHtml(review, fmt), at = review.selectedMonth === '2026-10' ? 4 : 5;
+    assert.deepEqual(bars(review).map(each => [/ disabled/.test(each), /data-bar|aria-pressed|比較/.test(each)]), Array(6).fill([true, false]));
+    assert.deepEqual(bars(review).map((each, i) => / on"/.test(each) && /aria-current="date"/.test(each) ? i : -1).filter(i => i >= 0), [at]);
+    assert.match(html, /role="group" aria-label="每個月的消費"/);
+  }
+  assert.deepEqual(bars(reviewOf([9000, 5000])).map(each => / disabled/.test(each)), [true, true, true, true, false, false]);
+  assert.match(monthlyReviewCardHtml(reviewOf([9000, 5000]), fmt), /aria-label="每個月的消費，點一個月就跟它比"/);
 });
 
 test('一開始跟最近一個有花費的舊月份比；前面都沒有才往後找；一個都沒有就不比', () => {
@@ -109,7 +132,7 @@ test('每個月都不到一萬時，長條與刻度改用元；很大的金額�
 
 test('選到還沒有資料的月份：不寫成 0 元，也不跟別的月份比', () => {
   const review = reviewOf([9000, null, 5000], { selected: '2026-10', cats: [] }), html = monthlyReviewCardHtml(review, fmt);
-  assert.match(textOf(html), /10 月總消費 — 這個月還沒有資料/);
+  assert.match(textOf(html), /10 月總消費 — 這個月還沒有資料 跟別的月份比 — 這個月還沒有資料 日常淨現金流 — 這個月還沒有資料/);
   assert.match(html, /<option value="2026-10" selected>2026 年 10 月（還沒有資料）/);
   assert.doesNotMatch(html, /data-rv="compare"|data-rv="gap"|data-rv="all"/);
   assert.match(html, /這個月尚無可分類的消費。/);
