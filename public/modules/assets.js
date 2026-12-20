@@ -1,9 +1,9 @@
 // @ts-check
 import { api, view, byId, wan, money, moneyCur, esc, openForm, openInfo, confirmDelete, toast, todayStr, currentNavSeq, currentRouteSeq, watchModalRoot } from '../app.js';
-import { actualText, assetsInfo, assetsModel, goal, mainCardHtml, mountMain } from './assets-cards.js';
+import { actualText, assetsInfo, assetsModel, goal, heading, mainCardHtml, mountMain } from './assets-cards.js';
 import { fxFactHtml, wireFxInfo } from './dashboard.js';
 import { openModalShell } from './modal-shell.js';
-import { head, worthHtml } from './overview-cards.js';
+import { worthHtml } from './overview-cards.js';
 import { openOverviewInfo, openPlainInfo } from './overview-windows.js';
 import { ASSET_CLASSES, TRACK } from './theme.js';
 import { icon } from './icons.js';
@@ -29,15 +29,15 @@ export async function renderAssets(canCommit = () => true) {
   view().innerHTML = `
     <div class="assets-page ov">
       <div class="page-head as-head">
-        <div><h1>資產配置</h1><button type="button" class="as-source" data-ov="source">${icon('info', 18)}資料來源</button></div>
-        <div class="page-actions"><button type="button" class="btn-ghost" id="editTargets">${icon('settings', 16)}設定目標</button>${ready ? `<button type="button" class="btn" id="rebalBtn">${icon('repeat', 16)}<span></span></button>` : ''}</div>
+        <div><h1>資產配置</h1><button type="button" class="as-source" data-ov="source">資料來源</button></div>
+        <div class="page-actions"><button type="button" class="btn-ghost" id="editTargets">設定目標</button>${ready ? `<button type="button" class="btn" id="rebalBtn"></button>` : ''}</div>
       </div>
       <div class="ov-board" style="--track:${TRACK}">
         <div class="ov-top as-top">${worthHtml({ ...s, today: todayStr() }, cards)}</div>
         ${fxFacts ? `<div class="forest-fx-facts">${fxFacts}</div>` : ''}
         ${mainCardHtml(model, kept, cards)}
         <section class="ov-card as-more" aria-label="其他資產與負債">
-          <div class="ov-line">${head('files', '其他資產與負債', icon)}<button type="button" class="btn-ghost" id="addAcc">${icon('plus', 16)}新增帳戶</button></div>
+          <div class="ov-line">${heading('其他資產與負債')}<button type="button" class="btn-ghost" id="addAcc">新增帳戶</button></div>
           ${listed.length ? `<div class="tbl-wrap"><table class="as-table"><thead><tr><th>帳戶</th><th>種類</th><th class="num">金額</th><th aria-label="動作"></th></tr></thead>
           <tbody>${[...listed.filter(x => !isLiabilityAccount(x)), ...listed.filter(isLiabilityAccount)].map(x => accRow(x, colors)).join('')}</tbody></table></div>` : '<p class="ov-empty">還沒有登記。房產、實體黃金、保單現值或貸款，可以從這裡加進來。</p>'}
         </section>
@@ -48,14 +48,14 @@ export async function renderAssets(canCommit = () => true) {
   const page = /** @type {any} */ (view().querySelector('.assets-page'));
   const info = (/** @type {string} */ key) => {
     const own = assetsInfo(key, model, cards);
-    if (own) openPlainInfo(own); else openOverviewInfo(key, s, () => {}, key === 'alloc' ? '資產分布' : undefined);
+    if (own) openPlainInfo(own); else openOverviewInfo(key, s, () => {}, { icon: undefined, ...(key === 'alloc' ? { title: '資產分布' } : {}) });
   };
   for (const each of /** @type {HTMLElement[]} */ ([...page.querySelectorAll('[data-ov]')])) each.onclick = () => info(String(each.dataset.ov));
   wireFxInfo();
   const editGoal = () => openTargets(model, db.settings.allocationDriftPct || 5), plan = byId('rebalBtn');
   byId('editTargets').onclick = editGoal;
   const main = mountMain(/** @type {HTMLElement} */ (page.querySelector('.as-main')), model, kept, cards, { onInfo: info, onGoal: editGoal, onView: () => label() });
-  const label = () => { if (plan) plan.querySelector('span').textContent = kept.view === 'plan' ? '回到配置檢查' : '再平衡試算'; };
+  const label = () => { if (plan) plan.textContent = kept.view === 'plan' ? '回到配置檢查' : '再平衡試算'; };
   label();
   if (plan) plan.onclick = main.toggle;
   byId('addAcc').onclick = () => openOtherForm();
@@ -73,7 +73,7 @@ function accRow(x, colors) {
     <td>${esc(x.name)}</td>
     <td>${debt ? `<span class="as-kind debt">${esc(typeLabel(x.type).replace('（負債）', ''))}</span>` : `<span class="as-kind" style="--c:${colors.get(name) ?? 'var(--line)'}"><i></i>${esc(x.class || typeLabel(x.type))}</span>`}</td>
     <td class="num${debt ? ' neg' : ''}">${moneyCur(debt ? -Math.abs(Number(x.balance) || 0) : x.balance, cur)}</td>
-    <td><div class="row-actions"><button class="btn-link btn-sm" data-edit="${esc(x.id)}" title="編輯" aria-label="編輯 ${esc(x.name)}">${icon('edit', 15)}</button><button class="btn-danger btn-sm" data-del="${esc(x.id)}" title="刪除" aria-label="刪除 ${esc(x.name)}">${icon('trash', 15)}</button></div></td>
+    <td><div class="row-actions"><button type="button" class="as-do" data-edit="${esc(x.id)}" aria-label="編輯 ${esc(x.name)}">編輯</button><button type="button" class="as-do" data-del="${esc(x.id)}" aria-label="刪除 ${esc(x.name)}">刪除</button></div></td>
   </tr>`;
 }
 function typeLabel(t) { return (accountTypeOptions().find(a => a.value === t) || {}).label || t; }
@@ -284,19 +284,21 @@ function bankAccRow(x) {
   </tr>`;
 }
 
-/** 設定目標：現在有的類別與總覽的五類都列出來，直接填百分比；加起來剛好 100 才能存。 @param {import('./assets-cards.js').Model} model @param {number} limit */
+/** 設定目標：列出有資產或有目標的類別，直接填百分比，加起來剛好 100 才能存；還沒設過就先把總覽的五類都列出來。
+ *  「移除」＝不設目標：已經沒有資產的整列拿掉，還有資產的留著變灰字，因為它還在總資產裡。 @param {import('./assets-cards.js').Model} model @param {number} limit */
 function openTargets(model, limit) {
-  const originalHash = location.hash, fixed = new Map(/** @type {[string, any][]} */ ([...ASSET_CLASSES.map(([name, color]) => [String(name), { name: String(name), color: String(color), value: 0, target: 0 }]), ...model.rows.map(row => [row.name, row])]));
-  const rows = [...fixed.values()], had = model.targets > 0;
-  const row = (/** @type {any} */ { name, color, value, actual, target }) => `<div class="as-t" data-name="${esc(name)}" style="--c:${color}"><i></i><b>${esc(name)}</b><span>現在 ${actualText({ value, actual })}</span><label><input data-k="targetPct" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="0" value="${target ? Number(target) : ''}" aria-label="${esc(name)}的目標百分比">%</label></div>`;
+  const originalHash = location.hash, had = model.targets > 0, colors = new Map(ASSET_CLASSES.map(([name, color]) => [String(name), String(color)])), listed = new Map(model.rows.map(row => [row.name, row]));
+  const rows = had ? model.rows : [...[...colors].map(([name, color]) => listed.get(name) ?? { name, color, value: 0, actual: 0, target: 0 }), ...model.rows.filter(row => !colors.has(row.name))];
+  const remove = (/** @type {string} */ name) => `<button type="button" class="as-do" data-remove aria-label="移除${name}">移除</button>`;
+  const row = (/** @type {any} */ { name, color, value, actual, target }) => `<div class="as-t${value ? ' held' : ''}" data-name="${esc(name)}" style="--c:${color}"><i></i><b>${esc(name)}</b><span>現在 ${actualText({ value, actual })}</span><label><input data-k="targetPct" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="0" value="${target ? Number(target) : ''}" aria-label="${esc(name)}的目標百分比">%</label>${remove(esc(name))}</div>`;
   const { root, close } = openModalShell({ title: '設定目標', backdrop: false, bodyHtml: `<div class="oi as-goal">
       <p class="oi-say">每一類想占總資產的多少？加起來要剛好 100%。</p>
       <div id="tRows">${rows.map(row).join('')}</div>
-      <button type="button" class="oi-more" id="addRow">＋ 加一個自己的類別</button>
+      <button type="button" class="oi-more" id="addRow">加一個類別</button><datalist id="tNames"></datalist>
+      <p class="oi-hint">灰色是 0%，不設目標。還有資產的類別移除後，會變灰色留著。</p>
       <div class="as-sum"><div aria-hidden="true"></div><p id="tSum" aria-live="polite"></p></div>
       <label class="as-limit"><span>差多少就提醒我<small>實際跟目標差這麼多以上，這一頁會標成橘色，總覽也會提醒。</small></span><span><input id="tLimit" type="number" min="0" max="100" step="any" inputmode="decimal" value="${limit}" aria-label="差多少就提醒（百分比）">%</span></label>
       <div class="form-actions"><button type="button" class="btn-ghost" data-cancel>取消</button><button type="button" class="btn" id="saveT">儲存</button></div></div>` });
-  root.querySelector('.modal-head h2').insertAdjacentHTML('afterbegin', icon('settings', 26));
   const dialog = root.querySelector('.modal'), unowned = watchModalRoot(), saveBtn = /** @type {HTMLButtonElement} */ (root.querySelector('#saveT'));
   const isCurrent = () => unowned() && root.querySelector('.modal') === dialog && location.hash === originalHash;
   const inputs = () => /** @type {any[]} */ ([...dialog.querySelectorAll('#tRows .as-t')]).map(el => ({ el, name: (el.querySelector('[data-k="class"]')?.value ?? el.dataset.name).trim(), text: el.querySelector('[data-k="targetPct"]').value, pct: Number(el.querySelector('[data-k="targetPct"]').value || 0) }));
@@ -310,13 +312,27 @@ function openTargets(model, limit) {
     const words = wrong || (full ? '合計 100%' : none ? '合計 0%，存了就是不設目標' : `合計 ${goal(sum)}，${sum < 100 ? `還差 ${goal(100 - sum)}` : `多了 ${goal(sum - 100)}`}`), say = dialog.querySelector('#tSum');
     if (say.textContent !== words) say.textContent = words;
     say.className = wrong || !full ? 'warn' : 'good';
+    for (const each of list) {
+      each.el.classList.toggle('off', !each.pct);
+      if (!each.el.dataset.name) each.el.style.setProperty('--c', colors.get(each.name) ?? 'var(--text-dim)');   // 打的是五類之一，就用它原本的顏色
+    }
     dialog.querySelector('.as-sum > div').innerHTML = list.filter(each => each.pct > 0).map(each => `<i style="flex:0 1 ${Math.min(100, each.pct)}%;background:${each.el.style.getPropertyValue('--c')}"></i>`).join('');
     saveBtn.disabled = saving || Boolean(wrong) || !(full || none);
   };
   root.querySelector('[data-cancel]').onclick = close;
   dialog.querySelector('#addRow').onclick = () => {
-    dialog.querySelector('#tRows').insertAdjacentHTML('beforeend', '<div class="as-t" style="--c:var(--text-dim)"><i></i><input data-k="class" placeholder="類別名稱" aria-label="類別名稱"><span></span><label><input data-k="targetPct" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="0" aria-label="這個類別的目標百分比">%</label></div>');
+    const names = inputs().map(each => each.name);
+    dialog.querySelector('#tNames').innerHTML = [...colors.keys()].filter(name => !names.includes(name)).map(name => `<option value="${name}">`).join('');   // 移除過的那幾類，可以直接選回來
+    dialog.querySelector('#tRows').insertAdjacentHTML('beforeend', `<div class="as-t"><i></i><input data-k="class" list="tNames" placeholder="類別名稱" aria-label="類別名稱"><span></span><label><input data-k="targetPct" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="0" aria-label="這個類別的目標百分比">%</label>${remove('這個類別')}</div>`);
     dialog.querySelector('#tRows .as-t:last-child input').focus();
+    check();
+  };
+  dialog.querySelector('#tRows').onclick = (/** @type {MouseEvent} */ e) => {
+    const line = /** @type {any} */ (/** @type {HTMLElement} */ (e.target).closest('[data-remove]')?.closest('.as-t'));
+    if (!line) return;
+    const held = line.classList.contains('held'), next = held ? line : line.nextElementSibling ?? line.previousElementSibling;
+    if (held) line.querySelector('[data-k="targetPct"]').value = ''; else line.remove();
+    (next?.querySelector('input') ?? dialog.querySelector('#addRow')).focus();   // 按的那一顆不見了，鍵盤要有地方接著走
     check();
   };
   dialog.oninput = check;

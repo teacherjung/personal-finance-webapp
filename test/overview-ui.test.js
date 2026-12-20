@@ -81,6 +81,7 @@ test('十個可以點的字都開得出自己的視窗，按叉關得掉；從�
     const entry = el(`[data-ov="${key}"]`);
     entry.focus(); entry.click();
     assert.equal(text('#modal-root h2'), key === 'months' ? '可支應生活' : entry.textContent, '標題就是點的那個字');
+    assert.ok(el('#modal-root h2 svg.ic'), `${key}：總覽的說明視窗，標題前面有圖示`);
     assert.ok(text('#modal-root .oi-value') && text('#modal-root .oi-say'), key);
     el('#modal-root .x-close').click();
     await settle();

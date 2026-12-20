@@ -7,7 +7,7 @@ import { big, colorOf, hasPlainFlow, shares, signed } from './overview-cards.js'
 
 /** @typedef {import('./overview-cards.js').Deps} Deps */
 /** @typedef {import('./overview-cards.js').Summary} Summary */
-/** @typedef {{ title: string, icon: string, art?: string, start?: Record<string, any>, controls?: string, show: (v: Record<string, any>) => { value: string, lead: string, live: string }, notes: [string, string][], go?: [string, string], foot?: string }} Info art＝有插圖（public/assets/info-名稱.webp） */
+/** @typedef {{ title: string, icon?: string, art?: string, start?: Record<string, any>, controls?: string, show: (v: Record<string, any>) => { value: string, lead: string, live: string }, notes: [string, string][], go?: [string, string], foot?: string }} Info art＝有插圖（public/assets/info-名稱.webp） */
 const OWN = '#5A9E68', LOAN = '#CB7747', FOREIGN = '#4F86C9', M = 10_000;
 const SHOWN = 6;   // 清單先列幾筆，其餘收成一列
 

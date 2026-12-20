@@ -1,8 +1,8 @@
 // @ts-check
 // 資產配置頁的主卡：左邊圓環（實際、目標），右邊配置檢查或再平衡試算；還有三個說明視窗的內容。
-// 數字都是算好的（lib/derive.js computeAllocation、modules/rebalance.js），這裡只排版。esc、wan、icon 由呼叫端注入（鐵則 2）。
+// 數字都是算好的（lib/derive.js computeAllocation、modules/rebalance.js），這裡只排版。esc、wan 由呼叫端注入（鐵則 2）。
 
-import { head, ring, shares, signed, term } from './overview-cards.js';
+import { ring, shares, signed, term } from './overview-cards.js';
 import { rebalancePlan } from './rebalance.js';
 import { ASSET_CLASSES, SPEND_COLORS, SPEND_REST } from './theme.js';
 
@@ -31,6 +31,11 @@ export function gapText({ value, actual, target, diff, over }, limit) {
   return n ? `${n > 0 ? '+' : '−'}${Math.abs(n)}%` : '0%';
 }
 
+/** 卡片標題。這一頁的標題前面不放圖示（擁有者 2026-12-21 說拿掉看看）。 @param {string} title */
+export const heading = title => `<h2 class="ov-h">${title}</h2>`;
+/** 名稱要不要變灰：其他類別有設目標，只有它沒有。 @param {Row} row @param {Model} model */
+const off = ({ target }, { targets }) => targets > 0 && !target ? ' off' : '';
+
 /** 兩個選一個的開關。 @param {string} name @param {string} label @param {[string, string][]} options @param {string} on */
 const choose = (name, label, options, on) => `<div class="as-seg" role="group" aria-label="${label}">${options.map(([key, text]) => `<button type="button" data-${name}="${key}" aria-pressed="${key === on}">${text}</button>`).join('')}</div>`;
 
@@ -41,16 +46,16 @@ function centerHtml({ assets }, row, aim, { esc, wan }) {
   return `<span>${esc(row.name)}</span><b>${aim ? goal(row.target) : actualText(row)}</b><span>${amount ? `約 ${wan(amount)}` : aim ? '沒有設目標' : '目前沒有'}</span>`;
 }
 
-/** 左邊：圓環與圖例。 @param {Model} model @param {Kept} kept @param {Deps} deps */
+/** 左邊：圓環與圖例。圖例兩邊都列出全部的類別，實際與目標換來換去，卡片才不會忽高忽矮。 @param {Model} model @param {Kept} kept @param {Deps} deps */
 function ringHtml(model, kept, deps) {
   const aim = kept.side === 'target' && model.targets > 0, part = (/** @type {Row} */ row) => aim ? row.target : row.value, shown = model.rows.filter(row => part(row) > 0), total = shown.reduce((sum, row) => sum + part(row), 0);
-  return `<div class="ov-line">${head('pie', term('alloc', '資產分布'), deps.icon)}${model.targets > 0 ? choose('side', '圓環看實際還是目標', [['actual', '實際'], ['target', '目標']], aim ? 'target' : 'actual') : ''}</div>
+  return `<div class="ov-line">${heading(term('alloc', '資產分布'))}${model.targets > 0 ? choose('side', '圓環看實際還是目標', [['actual', '實際'], ['target', '目標']], aim ? 'target' : 'actual') : ''}</div>
     <div class="as-ring">${ring(model.rows.map((row, i) => ({ name: String(i), value: part(row), color: row.color })), total, { r: 62, w: 17, gap: shown.length > 1 ? 2 : 0 }, '')}
-      <div class="as-legend">${model.rows.map((row, i) => part(row) > 0 ? `<button type="button" data-c="${i}" aria-pressed="false" style="--c:${row.color}"><i></i><span>${deps.esc(row.name)}</span><b>${aim ? goal(row.target) : actualText(row)}</b></button>` : '').join('')}</div></div>`;
+      <div class="as-legend">${model.rows.map((row, i) => `<button type="button" class="as-key${off(row, model)}" data-c="${i}" aria-pressed="false" style="--c:${row.color}"><i></i><span>${deps.esc(row.name)}</span><b${part(row) ? '' : ' class="none"'}>${aim ? goal(row.target) : actualText(row)}</b></button>`).join('')}</div></div>`;
 }
 
-/** 一列：名稱、兩個數字、從中間往兩邊長的長條、差多少。 @param {Row} row @param {number} i @param {{ now: string, aim: string, gap: string, bar: number, label: string, over?: boolean }} cells @param {Deps} deps */
-const rowHtml = (row, i, { now, aim, gap, bar, label, over }, { esc }) => `<button type="button" class="as-row" data-c="${i}" aria-pressed="false" aria-label="${esc(row.name)}：${label}" style="--c:${row.color}">
+/** 一列：名稱、兩個數字、從中間往兩邊長的長條、差多少。 @param {Row} row @param {number} i @param {{ now: string, aim: string, gap: string, bar: number, label: string, over?: boolean, off?: string }} cells @param {Deps} deps */
+const rowHtml = (row, i, { now, aim, gap, bar, label, over, off = '' }, { esc }) => `<button type="button" class="as-row${off}" data-c="${i}" aria-pressed="false" aria-label="${esc(row.name)}：${label}" style="--c:${row.color}">
       <span class="as-name${row.value ? '' : ' none'}"><i></i><b>${esc(row.name)}</b></span><span class="as-now">${now}</span><span class="as-aim">${aim}</span>
       <span class="as-track"><i style="left:${(bar < 0 ? 50 + bar : 50).toFixed(2)}%;width:${Math.abs(bar).toFixed(2)}%"></i></span><span class="as-gap${over ? ' over' : ''}">${gap}</span></button>`;
 const headHtml = (/** @type {string[]} */ [now, aim, left, middle, right, gap]) => `<div class="as-row as-cols" aria-hidden="true"><span>類別</span><span>${now}</span><span>${aim}</span><span class="as-way"><span>${left}</span><b>${middle}</b><span>${right}</span></span><span>${gap}</span></div>`;
@@ -60,10 +65,10 @@ const scale = values => { const most = Math.max(...values.map(Math.abs), 0); ret
 /** 右邊：實際跟目標差多少。 @param {Model} model @param {Deps} deps */
 function checkHtml(model, deps) {
   const { rows, limit } = model, over = rows.filter(row => row.over).length, bar = scale([...rows.map(row => row.diff), limit]);
-  return `<div class="ov-line">${head('scale', term('check', '配置檢查'), deps.icon)}<span class="ov-count${over ? ' as-over' : ''}">${over ? `${over} 項差 ${goal(limit)} 以上` : `都差不到 ${goal(limit)}`}</span></div>
+  return `<div class="ov-line">${heading(term('check', '配置檢查'))}<span class="ov-count${over ? ' as-over' : ''}">${over ? `${over} 項差 ${goal(limit)} 以上` : `都差不到 ${goal(limit)}`}</span></div>
     <div class="as-grid">${headHtml(['實際', '目標', '低於', '目標', '高於', '差距'])}${rows.map((row, i) => {
     const gap = gapText(row, limit), now = actualText(row), aim = goal(row.target);
-    return rowHtml(row, i, { now, aim, gap, bar: bar(row.diff), over: row.over, label: `實際 ${now}，目標 ${aim}，差距 ${gap}${row.over ? `，差 ${goal(limit)} 以上` : ''}` }, deps);
+    return rowHtml(row, i, { now, aim, gap, bar: bar(row.diff), over: row.over, off: off(row, model), label: `實際 ${now}，目標 ${aim}，差距 ${gap}${row.over ? `，差 ${goal(limit)} 以上` : ''}` }, deps);
   }).join('')}</div>`;
 }
 
@@ -81,20 +86,20 @@ function planRowsHtml({ rows, targets }, { buyOnly = false, cash = '' }, deps) {
 }
 
 /** 右邊：要調回目標，每一類要增減多少。 @param {Model} model @param {Kept} kept @param {Deps} deps */
-const planHtml = (model, kept, deps) => `<div class="ov-line">${head('repeat', term('plan', '再平衡試算'), deps.icon)}<div class="as-tools">${kept.buyOnly
+const planHtml = (model, kept, deps) => `<div class="ov-line">${heading(term('plan', '再平衡試算'))}<div class="as-tools">${kept.buyOnly
   ? `<label>這次投入<input type="number" id="asCash" min="0" step="any" inputmode="decimal" placeholder="例 10" value="${deps.esc(kept.cash ?? '')}">萬元</label>` : ''}${choose('way', '試算的方式', [['both', '有買有賣'], ['buy', '只買不賣']], kept.buyOnly ? 'buy' : 'both')}</div></div>
     <div id="asPlan">${planRowsHtml(model, kept, deps)}</div>`;
 
 /** @param {Model} model @param {Kept} kept @param {Deps} deps */
 function sideHtml(model, kept, deps) {
   if (model.targets > 0) return kept.view === 'plan' ? planHtml(model, kept, deps) : checkHtml(model, deps);
-  return `<div class="ov-line">${head('scale', term('check', '配置檢查'), deps.icon)}</div><div class="as-start"><p>還沒有設定目標。設好之後，這裡會告訴你哪一類太多、哪一類太少。</p><button type="button" class="btn" data-goal>${deps.icon('settings', 16)}設定目標</button></div>`;
+  return `<div class="ov-line">${heading(term('check', '配置檢查'))}</div><div class="as-start"><p>還沒有設定目標。設好之後，這裡會告訴你哪一類太多、哪一類太少。</p><button type="button" class="btn" data-goal>設定目標</button></div>`;
 }
 
 /** @param {Model} model @param {Kept} kept @param {Deps} deps */
 export const mainCardHtml = (model, kept, deps) => `<section class="ov-card as-main" aria-label="資產分布與配置檢查">${model.assets > 0
   ? `<div class="as-left">${ringHtml(model, kept, deps)}</div><div class="as-right">${sideHtml(model, kept, deps)}</div>`
-  : `<div class="as-left">${head('pie', '資產分布', deps.icon)}<p class="ov-empty">還沒有資產資料。可以在下面新增帳戶，或到「投資組合」「銀行帳戶」登記。</p></div>`}</section>`;
+  : `<div class="as-left">${heading('資產分布')}<p class="ov-empty">還沒有資產資料。可以在下面新增帳戶，或到「投資組合」「銀行帳戶」登記。</p></div>`}</section>`;
 
 /**
  * 接上操作：滑過只是先看，點了才固定，再點一次放開；兩邊一起亮。
@@ -151,13 +156,13 @@ const hint = (/** @type {string} */ text) => `<p class="oi-hint">${text}</p>`;
 export function assetsInfo(key, { rows, assets, limit, targets }, { esc, wan }) {
   const set = targets > 0 && assets > 0, most = set ? [...rows].sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))[0] : undefined, over = rows.filter(row => row.over).length;
   const move = set ? [...rows].filter(row => row.target > 0).sort((a, b) => Math.abs(b.aim - b.value) - Math.abs(a.aim - a.value))[0] : undefined, change = move ? move.aim - move.value : 0;
-  if (key === 'source') return { title: '資料來源', icon: 'files', show: () => ({ value: wan(assets), lead: '總資產從三個地方自動加起來，不用自己算。', live: '' }),
+  if (key === 'source') return { title: '資料來源', show: () => ({ value: wan(assets), lead: '總資產從三個地方自動加起來，不用自己算。', live: '' }),
     notes: [['投資組合', '股票、債券、黃金 ETF，用最新市值。<a href="#ib">去看</a>'], ['銀行帳戶', '銀行存款和券商現金。<a href="#bank">去看</a>'], ['這一頁', '房產、實體黃金、保單現值、其他資產與負債，在最下面登記。'], ['外幣', '照匯率換算成台幣。'], ['四捨五入', '百分比只寫整數，跟實際最多差 1%。']] };
-  if (key === 'check') return { title: '配置檢查', icon: 'scale',
+  if (key === 'check') return { title: '配置檢查',
     show: () => ({ value: !set ? '還不能比' : over ? `${over} 項` : '都差不多', lead: !set ? '還沒有設定目標。' : `${over ? '' : '沒有一類'}跟目標差 ${goal(limit)} 以上${over ? '的類別' : ''}。`,
       live: most ? equation([['實際', actualText(most) === '—' ? '0%' : actualText(most)], ['目標', goal(most.target)], ['差距', gapText(most, limit)]], '−', most.over ? 'warn' : 'good') + hint(`用差最多的「${esc(most.name)}」來算。`) : '' }),
-    notes: [['差距', '加號是比目標多，減號是比目標少。'], ['提醒', `差 ${goal(limit)} 以上就標成橘色，總覽也會提醒。要改，按「設定目標」。`], ['分母', '按總資產計算，還沒扣除負債。']] };
-  if (key === 'plan') return { title: '再平衡試算', icon: 'repeat',
+    notes: [['差距', '加號是比目標多，減號是比目標少。'], ['提醒', `差 ${goal(limit)} 以上就標成橘色，總覽也會提醒。要改，按「設定目標」。`], ['灰色的字', '目標是 0%，也就是沒有設目標的類別。'], ['分母', '按總資產計算，還沒扣除負債。']] };
+  if (key === 'plan') return { title: '再平衡試算',
     show: () => ({ value: move ? signed(change, wan) : '還不能算', lead: move ? `拿變動最多的「${move.name}」來說，要回到目標大約要${change < 0 ? '減少' : '增加'}這麼多。` : '還沒有設定目標。', live: move ? equation([['目標金額', wan(move.aim)], ['現在', wan(move.value)], ['要增減', signed(change, wan)]], '−', 'warn') : '' }),
     notes: [['有買有賣', '總金額不變，多的賣掉、補到少的。'], ['只買不賣', '只用新投入的錢，先補比目標少的。'], ['沒有算的', '稅、手續費，還有沒設目標的類別。'], ['不會下單', '這裡只是算給你看，不會送出交易，也不會改動資料。']] };
   return null;

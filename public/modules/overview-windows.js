@@ -18,10 +18,10 @@ export function pairRing(root) {
   }
 }
 
-/** 開一個說明視窗：標題前面有圖示；按鈕要去的就是這一頁時不放；點了連結先關窗，換頁不會自己關。 @param {import('./overview-info.js').Info} info */
+/** 開一個說明視窗：有給圖示才放在標題前面，沒給的話裡面也不放；按鈕要去的就是這一頁時不放；點了連結先關窗，換頁不會自己關。 @param {import('./overview-info.js').Info} info */
 function openShell(info) {
-  const { root, close } = openModalShell({ title: info.title, bodyHtml: overviewInfoHtml(info.go?.[0] === location.hash ? { ...info, go: undefined } : info, icon) });
-  root.querySelector('.modal-head h2').insertAdjacentHTML('afterbegin', icon(info.icon, 26));
+  const { root, close } = openModalShell({ title: info.title, bodyHtml: overviewInfoHtml(info.go?.[0] === location.hash ? { ...info, go: undefined } : info, info.icon ? icon : () => '') });
+  if (info.icon) root.querySelector('.modal-head h2').insertAdjacentHTML('afterbegin', icon(info.icon, 26));
   const box = /** @type {HTMLElement} */ (root.querySelector('.oi'));
   for (const link of /** @type {HTMLElement[]} */ ([...box.querySelectorAll('a[href^="#"]')])) link.onclick = close;
   return box;
@@ -38,14 +38,14 @@ export function openPlainInfo(info) {
 /**
  * @param {string} key 哪一個說明 @param {Summary} summary 目前畫面上的那一份
  * @param {() => void} onLedgerChange 在視窗裡標了「一次性」、已經存好：請總覽重畫
- * @param {string} [title] 別頁的卡片用另一個名字時
+ * @param {Partial<import('./overview-info.js').Info>} [own] 別頁的卡片用另一個名字、或不要圖示時
  */
-export function openOverviewInfo(key, summary, onLedgerChange, title) {
+export function openOverviewInfo(key, summary, onLedgerChange, own) {
   let s = summary, info = overviewInfo(key, s, deps());
   if (!info) return;
   /** @type {Record<string, any>} */
   const v = { ...info.start };
-  const box = openShell(title ? { ...info, title } : info), find = (/** @type {string} */ sel) => /** @type {any} */ (box.querySelector(sel)), saving = new Set();
+  const box = openShell({ ...info, ...own }), find = (/** @type {string} */ sel) => /** @type {any} */ (box.querySelector(sel)), saving = new Set();
   let reads = 0;
 
   const draw = () => {
