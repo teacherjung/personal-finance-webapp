@@ -115,18 +115,18 @@ RULES.md 與共用底層契約不分任務全文讀（AGENTS.md「開工前」�
    使用者是照**畫面上的數字**做決定的。
 ⚠️ 這張表是**下限、不是窮舉**。落在表外又說不準的，走 RULES F8 的第一種（實作者不確定就問）——列舉補不完是本專案認過的病型，所以這裡不追求窮舉，只把已知會分錯的四個灰帶釘住。
 
-**角色分工（本專案的值；角色責任＝RULES A1〜A5；實際實作／複審／掃描人選一律依下方「本次分工更新」最新本人指派與該 PR 協作欄位為準；`settings.json` 的 `defaultDivision`〔`Claude`／`Antigravity`；2026-12-18 本人指示新任務照這樣分〕只作預設參考值，不覆蓋最新本人指派）**：
+**角色分工（本專案的值；角色責任＝RULES A1〜A5；實際實作／複審／掃描人選一律依下方「本次分工更新」最新本人指派與該 PR 協作欄位為準；`settings.json` 的 `defaultDivision`〔`Claude`／`Codex`；2026-12-20 本人指示〕只作預設參考值，不覆蓋最新本人指派）**：
 
 | 角色 | 主要責任 | 不負責 |
 |---|---|---|
 | William | 產品決定、需求優先序、畫面驗收、合併前的兩種例外（叫停、改到禁區清單的 PR 點頭，RULES A5）；**審查回饋的例外**（清單刻意不複述在這裡——見「審查回饋處置」） | 不需判斷程式實作細節；**一般的審查回饋修不修不必問他**（2026-08-14 起由**實作者**判斷；⚠️ 2026-09-10 對稱化前這裡寫死 Claude） |
 | Grok | **已退役**（座位與教學線三職都是 2026-12-16 UTC 起；原話見「本次分工更新」）：正式複審、掃描、教學線三職都停，三職沒有人接。程式線原本的**唯讀顧問（個案）**本人兩句話沒有點名；它本來就要本人個案指定才用，沒有本人新的指定就不送任何材料給 Grok。退役前的接法與界線見下方「Grok（本專案）」 | 一切工作；要讓它回來承接任何工作，照「Grok（本專案）」最後一條先補角色與邊界、本人拍板 |
 | Gemini | **不派工、自己那套程式已刪**（2026-12-14 UTC 本人說先不要用、2026-12-18 本人「一次刪掉」；原話見「本次分工更新」，現況見下方「Gemini 自己那套程式（已刪）」）。沿革：#730 依本人單輪授權做正式複審；2026-11-14 Codex 額度用盡期間依本人指示承接套件同步與清理實作 | 一切工作；要讓它回來先問本人。Antigravity 呼叫 Gemini 4 Neon 的掃描是另一條路，見 Antigravity 那一列 |
-| Antigravity | 正式複審（2026-12-18 本人指示，新任務起），用它自帶的沙箱；也可以用 `--scanner Antigravity` 指名掃描，經 `--agy-exec` 隔離箱（Codex 審的那一支用）；接法與守不到的範圍見下方「Antigravity（本專案）」 | 同一支不得又審又掃；實作、提交與合併；不讀真實資料或憑證 |
+| Antigravity | 複審後掃描（2026-12-20 本人指示），經 `--agy-exec` 隔離箱；也可以用 `--reviewer Antigravity` 指名正式複審，用它自帶的沙箱；接法與守不到的範圍見下方「Antigravity（本專案）」 | 同一支不得又審又掃；實作、提交與合併；不讀真實資料或憑證 |
 | 工讀生×2（教學線，人類；2026-08-17 入列） | 教學影片的**製作與營運**：詞彙短片量產線（圖卡／配音合成／剪輯／品檢／YouTube 上架／頻道數據）＋EPxx 正片線的剪輯與上架＋生產看板（Notion 財金詞彙庫）維護（完整邊界與治理＝教學影片 repo（`../teaching-videos/`，GitHub `teacherjung/teaching-videos`） 的 `AGENTS.md`「治理」節，此處不重抄——**該線 2026-08-25 已分家獨立，規矩層不在本 repo**） | 一切程式實作、正式複審與合併；**不進 repo、無 GitHub 權限**（**與本 repo 的接點一律經 `docs/learning-hub-contract.md`**——它涵蓋 EPxx 與詞彙短片兩條產線，不只詞彙牆 metadata；2026-08-25 分家後這句原本仍寫舊的窄射程，`Grok 掃 #3` 抓到）；不接觸真實財務資料（`data/store.db`）與券商帳號憑證；語音合成與分身生成有閘（判準全文＝該檔「治理」節，**此處刻意不重抄**——重抄過一次就漂成較鬆的一份，`Codex #487 r2 High②`）；分身素材僅 EPxx |
 | CI | 型別、格式、考題的自動守門 | 不判斷產品是否好用、金額口徑是否符合使用者的意思 |
 
-- **掃描發射者與轉正式**（RULES A1、G1〜G4）：`settings.json` 的 `scanner` 依本人 2026-12-18 指示登記 `Codex`（`codex exec` 唯讀沙箱；模型與推理強度看那一格），由實作者或發審者在當版第一次有效正式通過後經官方 `tools/review-launch.js --scan` 啟動，依 G3 對帳後轉正式；無法啟動時依 G3、G4 留真實未執行原因，不以歷史網頁或 GN 提供者代跑。注意：掃描者不得同時是該支實作者或複審者（G1）。`--scanner Claude` 起的是 Claude 列的 `scanCommand`（官方 Claude Code CLI `claude -p`，本人 2026-11-29 指示登記，經 `--permission-mode dontAsk`、`--setting-sources user,project` 與唯讀白名單／禁寫黑名單限制）；用它掃時，若該支有 `Claude` 參與實作或複審，依 G1 須改派未參與該支之第三方或依 G3 如實記錄未執行。Codex 審的那一支，Codex 不能再掃：帶 `--scanner Antigravity`，起的是它那一列的 `scanCommand`（隔離箱；接法見「Antigravity（本專案）」）。
+- **掃描發射者與轉正式**（RULES A1、G1〜G4）：`settings.json` 的 `scanner` 依本人 2026-12-20 指示登記 `Antigravity`（隔離箱；模型與推理強度看那一格），由實作者或發審者在當版第一次有效正式通過後經官方 `tools/review-launch.js --scan` 啟動，依 G3 對帳後轉正式；無法啟動時依 G3、G4 留真實未執行原因，不以歷史網頁或 GN 提供者代跑。注意：掃描者不得同時是該支實作者或複審者（G1）。`--scanner Claude` 起的是 Claude 列的 `scanCommand`（官方 Claude Code CLI `claude -p`，本人 2026-11-29 指示登記，經 `--permission-mode dontAsk`、`--setting-sources user,project` 與唯讀白名單／禁寫黑名單限制）；用它掃時，若該支有 `Claude` 參與實作或複審，依 G1 須改派未參與該支之第三方或依 G3 如實記錄未執行。Antigravity 審的那一支，Antigravity 不能再掃：帶 `--scanner Codex`，起的是它那一列的 `scanCommand`（`codex exec` 唯讀沙箱）。
 
 ### 回報（RULES J1、J2、J5）
 
@@ -153,8 +153,9 @@ RULES.md 與共用底層契約不分任務全文讀（AGENTS.md「開工前」�
 
 ### 本次分工更新
 
+- **複審改回 Codex、掃描用 Antigravity｜2026-12-20**：本人在對話中說（Claude 轉述）：「另外，現在幫我把複審改回Codex，掃描antigravity」（[⚖️ 留痕](https://github.com/teacherjung/personal-finance-webapp/pull/808#issuecomment-7883278647)）。操作化：本專案新開的支由 Claude 寫、Codex 審、Antigravity 掃，取代下面「續用新分工」那一則；改設定的那一支自己也照新的走。掃描走原本的隔離箱，放行範圍不變。
 - **複審跟雲端檢查同時開始｜2026-12-19**：本人在對話中說（Claude 轉述）：「複審跟雲端檢查同時開始」（[⚖️ 留痕](https://github.com/teacherjung/personal-finance-webapp/pull/801#issuecomment-7865269923)）。操作化：規矩寫在 RULES E3、E10 與複審必驗清單第 6 項（共用檔），這裡只留原話。推送後馬上送複審，不等雲端跑完；已經紅了先修。合併的門檻不變，兩邊都要過。
-- **續用新分工｜2026-12-19**：本人在對話中說（Claude 轉述）：「續用新分工，Claude 寫、Antigravity 審、Codex 掃」（[⚖️ 留痕](https://github.com/teacherjung/ai-collab-kit/pull/179#issuecomment-7865438926)）。操作化：下一則的試跑結束，這個分工就是新任務的預設；`settings.json` 本來就是這樣填，不用改。
+- **續用新分工｜2026-12-19**：本人在對話中說（Claude 轉述）：「續用新分工，Claude 寫、Antigravity 審、Codex 掃」（[⚖️ 留痕](https://github.com/teacherjung/ai-collab-kit/pull/179#issuecomment-7865438926)）。操作化：下一則的試跑結束，這個分工就是新任務的預設；`settings.json` 本來就是這樣填，不用改。〔後話〕2026-12-20 起由最上面那一則取代。
 - **三家一樣等級的攔截器、新任務換座位｜2026-12-18（台灣時間）**：本人在對話中說（Claude 轉述）：「我希望三家都有一樣等級的攔截器。」「掃描用的現有箱子先留著，但不另外蓋其他箱子：我同意」「直接在接下來的新任務改成Claude實作、Antigravity複審、Codex掃描看看。」12/19 對「把攔截器合併、同步到理財、裝到這台電腦的 Antigravity」回「可以，合併並安裝」（[⚖️ 留痕](https://github.com/teacherjung/ai-collab-kit/pull/174#issuecomment-7845805504)）。操作化：
   - 新開的支照 `settings.json` 的預設：Claude 寫、Antigravity 審、Codex 掃。當時寫明是試跑，第一支用最高推理跑完後把結果回報本人（〔後話〕2026-12-19 定為續用，見上一則）；已經有人退回過的那一支不換複審者。
   - 攔截器裝在這台電腦的 Antigravity 全域設定（兩層，裝法與驗法見 docs/money-guard-operations.md 的 Antigravity 補註），已用無害測試鈕在真的 Antigravity 上驗過擋得住（[安裝紀錄](https://github.com/teacherjung/ai-collab-kit/pull/174#issuecomment-7845861996)）。坐複審席前先跑 `node tools/antigravity-guard.js --check`，要退 0。
@@ -199,8 +200,8 @@ RULES.md 與共用底層契約不分任務全文讀（AGENTS.md「開工前」�
 
 ### Antigravity（本專案）
 
-- **範圍**：2026-12-18 起是新任務的預設複審者，也留著掃描的接法。**複審**：`node tools/review-launch.js <編號> --reviewer Antigravity` 印出填好的那一行，用 agy 自帶的沙箱（考題與 git 在沙箱裡跑，只寫得到突變副本與系統暫存區，讀不到家目錄，沒有網路），結論由外殼代貼。⚠️ 沙箱連本機都連不了（2026-12-19 實測，沒有只開本機的設定）：本專案 304 個考題檔裡有 32 個要連本機伺服器，它跑不了，靠實作者的整套檢查與雲端三關；要對那幾檔做突變核對的支，改由 Codex 審（Claude 寫的時候）。**掃描**：`--scanner Antigravity` 指名時，用 `Antigravity` 列的 `scanCommand`，經 `node tools/review-launch.js --agy-exec` 隔離箱執行。兩條指令用同一份凍結的 agy，升級時一起改。本人說的「Neon Extra」對應模型清單（`AGY_CLI_DISABLE_AUTO_UPDATE=1 agy models`）裡 Neon 的最高推理檔 `gemini-4-neon-xhigh`（清單沒有叫 Extra 的檔）；它配 `--effort max` 會直接報錯退出，所以推理登記 `xhigh`。
-- **掃描跑法**：當版第一次有效正式通過後，實作者或發審者在實作樹根跑 `node tools/review-launch.js --scan <編號> --scanner Antigravity --run`，放背景、整份輸出導進檔案，不接會截斷的管線。`--run` 在 agy 跑完後接著代貼 `🔍` 掃描留言、再收樹；中途哪一步失敗就停在那一步並留下掃描樹，照它印的訊息補跑 `--scan-post` 或 `--scan-close`。有發現時依 G3 在 PR 貼對帳留言。隔離箱拒絕啟動、或 agy 碰到沒放行的動作而整輪結束時，執行器退 2、不寫結果：照 `scanner.fallback` 記錄未執行，先看執行器印的原因，不盲目重送。
+- **範圍**：2026-12-20 起是預設掃描者，也留著複審的接法（2026-12-18 到 12-20 是預設複審者）。**複審**：`node tools/review-launch.js <編號> --reviewer Antigravity` 印出填好的那一行，用 agy 自帶的沙箱（考題與 git 在沙箱裡跑，只寫得到突變副本與系統暫存區，讀不到家目錄，沒有網路），結論由外殼代貼。⚠️ 沙箱連本機都連不了（2026-12-19 實測，沒有只開本機的設定）：本專案 304 個考題檔裡有 32 個要連本機伺服器，它跑不了，靠實作者的整套檢查與雲端三關；要對那幾檔做突變核對的支，由 Codex 審（Claude 寫的時候）。**掃描**：用 `Antigravity` 列的 `scanCommand`（跟 `scanner.command` 逐字相同），經 `node tools/review-launch.js --agy-exec` 隔離箱執行。兩條指令用同一份凍結的 agy，升級時一起改。本人說的「Neon Extra」對應模型清單（`AGY_CLI_DISABLE_AUTO_UPDATE=1 agy models`）裡 Neon 的最高推理檔 `gemini-4-neon-xhigh`（清單沒有叫 Extra 的檔）；它配 `--effort max` 會直接報錯退出，所以推理登記 `xhigh`。
+- **掃描跑法**：當版第一次有效正式通過後，實作者或發審者在實作樹根跑 `node tools/review-launch.js --scan <編號> --run`，放背景、整份輸出導進檔案，不接會截斷的管線。`--run` 在 agy 跑完後接著代貼 `🔍` 掃描留言、再收樹；中途哪一步失敗就停在那一步並留下掃描樹，照它印的訊息補跑 `--scan-post` 或 `--scan-close`。有發現時依 G3 在 PR 貼對帳留言。隔離箱拒絕啟動、或 agy 碰到沒放行的動作而整輪結束時，執行器退 2、不寫結果：照 `scanner.fallback` 記錄未執行，先看執行器印的原因，不盲目重送。
 - **箱子專用登入**（本人 2026-12-09 選 a，[⚖️ 7557009198](https://github.com/teacherjung/ai-collab-kit/pull/141#issuecomment-7557009198)）：箱子不用本機 agy 平常的登入（那份在鑰匙圈，箱裡不放行鑰匙圈服務），改用本人另外登入一次、存成檔案的專用登入，放在本機、跟協作套件共用一份。第一次用之前（或執行器說找不到專用登入、登入失效時），本人在終端機跑一次 `B=~/.local/share/ai-collab-kit/agy-box-home && mkdir -p "$B/work" && chmod 700 "$B" && cd "$B/work" && HOME="$B" AGY_CLI_DISABLE_AUTO_UPDATE=1 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy`，在跳出的瀏覽器按同意、看到能打字的畫面後輸入 `/exit`；執行器每次只把其中的登入檔複製進箱、掃完隨箱刪。
 - **用 agy 之前**（含只是查版本）：指令前一律帶 `AGY_CLI_DISABLE_AUTO_UPDATE=1`（不帶的話 agy 可能自己更新版本；帶了也不保證，見 `Antigravity` 列的 `promptOnly`）；先跑 `AGY_CLI_DISABLE_AUTO_UPDATE=1 agy mcp list`、`AGY_CLI_DISABLE_AUTO_UPDATE=1 agy plugin list`，連接器只能有無害的測試鈕 `guard_canary`、外掛要是空的（這兩個要用平常的家目錄跑，換成暫存家目錄看到的是空設定），多了任何別的連接器或外掛，照 AGENTS.md「錢的絕對邊界」第 4 條停手通報本人、不先試用。掃描只用凍結副本（本人 2026-12-16 UTC 在套件選「凍結副本」，跟協作套件共用一份）：執行器只找 `~/.local/share/ai-collab-kit/agy-pinned/<--agy-version 那一版>/agy`，不在、它或上面哪一層資料夾是符號連結、或箱內 `agy --version` 跟那一版不同都不啟動，不改用 `~/.local/bin/agy`；日常 agy 換版不影響掃描。要把掃描升到新版時，照協作套件 README「掃描」那一項先凍結新的一份、重量箱子的放行範圍，再改設定、走 PR：`Antigravity` 列的 `command`（凍結資料夾的版本與核版那一段的版本，共兩處）、`scanCommand` 的 `--agy-version`、`verified` 記的實測版本一起改；它又是預設掃描者時，`scanner.command` 也要跟 `scanCommand` 逐字相同。
 - **擋得住與守不到的**：正本在 `settings.json` 的 `Antigravity` 列 `machine`／`promptOnly`／`verified` 與 `MACHINES.md` 那一列（共用檔），本節不重抄。箱子本身的行為由共用檔 `tests/agy-box.test.js` 守；本專案的登記（掃描指令經 `--agy-exec`、`--agy-version` 跟實測版本一致、複審指令的沙箱與放行拒絕清單逐項釘死、開工體檢認得箱子、換掃描者或停掃之後設定檢查照常過）由 `test/antigravity-scan-settings.test.js` 守。
