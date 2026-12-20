@@ -68,7 +68,7 @@
 .card-privacy-note strong { color: var(--accent-ink); font-size: 12px; }
 .card-privacy-note p { margin-top: 2px; color: var(--text-dim); font-size: 12px; line-height: 1.6; }
 /* 提示條裡的說明入口：`.info-link` 本身是 color: inherit（看起來就是內文），呼叫端要自己上色
-   ——不上色使用者不會知道那句話按得下去（既有慣例：.mr-refund-note / .credit-category-note 都這樣做）。 */
+   ——不上色使用者不會知道那句話按得下去（既有慣例：.credit-category-note 也這樣做）。 */
 .card-privacy-note .info-link { color: var(--accent-ink); text-decoration: underline; }
 
 /* 帳單費用點名（功能候選 6-6）：有循環利息／違約金＝紅框（card-fees-loud），只有手續費、年費或其他利息＝橘框，沒有費用＝品牌橘的安靜一塊（卡片頁不用綠色，見 test/forest-palette-ui.test.js） */

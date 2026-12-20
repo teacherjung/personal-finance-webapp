@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { buildSummary } from '../lib/derive.js';
+import { buildMonthlyReview, buildSummary } from '../lib/derive.js';
 import { buildOverview } from '../lib/overview.js';
 
 const now = new Date();
@@ -20,6 +20,8 @@ const DB = { settings: { usdTwd: 30 }, holdings: [], cards: [], insurance: [], s
 const puts = [];
 /** 設了就讓下一次 GET /summary 先算好、再等放行。 @type {Promise<void>[]} */
 const holdSummary = [];
+/** 消費回顧自己的帳本（不混進 DB，上面幾題的數字才不會跟著動）；hold 裡有東西就等它放行才回應。 */
+const review = { db: /** @type {any} */ ({ transactions: [] }), fails: false, hold: /** @type {Promise<void>[]} */ ([]), asked: /** @type {string[]} */ ([]) };
 let dailyFails = false, summaryFails = false, oldServer = false, summaryReads = 0;
 /** @type {any} */ let app;
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setTimeout(r, 1)); };
@@ -46,6 +48,12 @@ async function start() {
         const s = buildSummary(DB), body = { ...s, overview: buildOverview(DB, s.reminders) }, hold = holdSummary.shift();   // 先算好：晚放行的那一份就是舊的
         if (hold) await hold;
         return summaryFails ? reply({ error: '合成的讀取失敗' }, 500) : reply(oldServer ? s : body);
+      }
+      if (path === '/monthly-review') {
+        const month = new URL(url, 'http://localhost').searchParams.get('month') ?? '', body = buildMonthlyReview(review.db, month), fails = review.fails, hold = review.hold.shift();
+        review.asked.push(month);
+        if (hold) await hold;
+        return fails ? reply({ error: '合成的讀取失敗' }, 500) : reply(body);
       }
       if (path === '/dailyValues') return dailyFails ? reply({ error: '合成的讀取失敗' }, 500) : reply([{ date: `${monthsAgo(0).slice(0, 8)}${String(now.getDate()).padStart(2, '0')}`, netWorth: 1_000_000 }]);
       if (init?.method === 'PUT' && path.startsWith('/transactions/')) {
@@ -296,4 +304,145 @@ test('網頁更新了、後端還是更新前開著的那一個：講得出要�
     await app.router(); await settle();
     assert.match(text('#view'), /程式剛更新過，請把理財中心關掉、再打開一次/);
   } finally { oldServer = false; }
+});
+
+const monthText = (/** @type {number} */ n) => `${Number(monthsAgo(n).slice(5, 7))} 月`;
+/** 六個月的消費由舊到新 6、5、4、3、5、4 萬；上個月有七類。報表月份是上個月。 */
+async function startReview() {
+  const card = (/** @type {number} */ n, /** @type {string} */ category, /** @type {number} */ amount, more = {}) => ({ id: `${n}${category}${amount}`, date: monthsAgo(n), type: 'expense', ledger: 'card', source: 'stmt', account: '合成卡', category, subcategory: `${category}細項`, amount, note: category, storeKey: category, stmtRef: `c|${monthsAgo(n)}|${amount}|${category}`, ...more });
+  review.db = { transactions: [...[60000, 50000, 40000, 30000, 50000].map((amount, i) => card(6 - i, '生活', amount)), ...[['生活', 15000], ['養育', 10000], ['娛樂', 6000], ['居住', 4000], ['交通', 3000], ['健康', 1500], ['學習', 500]].map(([name, amount]) => card(1, String(name), Number(amount))),
+    card(3, '其他', -77, { storeKey: '合成店', note: '合成店退款', stmtRef: 'c|x|-77|合成店退款' }), { id: 'bank', date: monthsAgo(1), type: 'expense', category: '', amount: 41000, note: '繳卡費' }] };
+  Object.assign(review, { fails: false, hold: [], asked: [] });
+  await start();
+  const menu = el('[data-rv="month"]');
+  if (menu.value !== monthsAgo(1).slice(0, 7)) { pickMonth(1); await settle(); }
+  for (const key of ['gap', 'omit', 'about', 'all']) if (el(`[data-rv="${key}"]`).getAttribute('aria-expanded') === 'true') el(`[data-rv="${key}"]`).click();
+  el('.ov-rv-core').click();
+  el('[data-bar="5"]').click();
+}
+const choose = (/** @type {string} */ sel, /** @type {string} */ value) => { const menu = el(sel); menu.focus(); menu.value = value; menu.dispatchEvent(new globalThis.Event('change', { bubbles: true })); };
+const pickMonth = (/** @type {number} */ n) => choose('[data-rv="month"]', monthsAgo(n).slice(0, 7));
+const hover = (/** @type {string} */ sel, type = 'pointerenter', pointerType = 'mouse') => el(sel).dispatchEvent(Object.assign(new globalThis.Event(type), { pointerType }));
+const compared = () => [el('[data-rv="compare"]').selectedOptions[0].textContent, text('.ov-rv-diff .ov-sub'), [...document.querySelectorAll('[data-bar].base')].map(bar => /** @type {HTMLElement} */ (bar).dataset.bar).join(), [...document.querySelectorAll('[data-bar][aria-pressed="true"]')].map(bar => /** @type {HTMLElement} */ (bar).dataset.bar).join()];
+const opened = () => ['about', 'gap', 'omit', 'all'].filter(key => el(`[data-rv="${key}"]`).getAttribute('aria-expanded') === 'true' && !el(`#${el(`[data-rv="${key}"]`).getAttribute('aria-controls')}`).hidden);
+
+test('消費回顧比較：滑過長條先看、移開還原；點了或用選單選了固定；點報表月份回到原本的；總消費、分類、現金流都不動', async () => {
+  await startReview();
+  const usual = [`比 ${monthText(2)}少花`, `${monthText(2)}消費 50,000 元`, '4', '4'], third = [`比 ${monthText(4)}一樣`.replace('比', '跟'), `${monthText(4)}消費 40,000 元`, '2', '2'];
+  const rest = () => [text('.ov-rv-top > div:first-child'), text('.ov-rv-top > div:last-child'), text('.ov-rv-mid > div:last-child')], before = rest();
+  assert.deepEqual(compared(), usual);
+  hover('[data-bar="2"]');
+  assert.deepEqual(compared(), [...third.slice(0, 3), '4'], '只是先看，固定的還是原本那個月');
+  hover('.ov-rv-bars', 'pointerleave');
+  assert.deepEqual(compared(), usual);
+  hover('[data-bar="2"]', 'pointerenter', 'touch');
+  assert.deepEqual(compared(), usual, '手指滑過去不算');
+  el('[data-bar="2"]').click();
+  hover('.ov-rv-bars', 'pointerleave');
+  assert.deepEqual(compared(), third);
+  assert.match(text('.ov-rv .ov-trend-said'), /一樣/);
+  choose('[data-rv="compare"]', '0');
+  assert.deepEqual(compared(), [`比 ${monthText(6)}少花`, `${monthText(6)}消費 60,000 元`, '0', '0']);
+  assert.deepEqual(rest(), before);
+  el('[data-bar="5"]').click();
+  assert.deepEqual(compared(), usual);
+});
+
+test('消費回顧分類：圓環與右邊那一排對得起來；再點一次或點中間回到原樣；全部分類看得到每一類，點進去有細項', async () => {
+  await startReview();
+  const state = () => [text('.ov-rv-core'), [...document.querySelectorAll('.ov-rv-rows .on')].map(row => /** @type {HTMLElement} */ (row).dataset.g).join(), document.querySelectorAll('.ov-rv circle.fade').length];
+  assert.deepEqual(state(), ['前三類78%', '', 0]);
+  hover('.ov-rv [data-c="1"]');
+  assert.deepEqual(state(), ['養育25%', '1', 5]);
+  hover('.ov-rv [data-c="1"]', 'pointerleave');
+  assert.deepEqual(state(), ['前三類78%', '', 0]);
+  el('[data-g="5"]').click();
+  assert.deepEqual(state(), ['其餘 2 類5%', '5', 5]);
+  hover('[data-g="0"]'); hover('[data-g="0"]', 'pointerleave');
+  assert.deepEqual(state(), ['其餘 2 類5%', '5', 5], '滑過別的再離開，固定的還在');
+  el('[data-g="5"]').click();
+  assert.deepEqual(state(), ['前三類78%', '', 0]);
+  el('.ov-rv [data-c="0"]').dispatchEvent(new globalThis.Event('click', { bubbles: true }));
+  assert.deepEqual(state(), ['生活38%', '0', 5]);
+  el('.ov-rv-core').click();
+  assert.deepEqual(state(), ['前三類78%', '', 0]);
+  el('[data-rv="all"]').click();
+  assert.deepEqual([el('.ov-rv-split').hidden, text('[data-rv="all"]'), document.querySelectorAll('[data-cat]').length], [true, '回到圖表', 7]);
+  el('[data-cat="6"]').click();
+  assert.match(text('#modal-root'), /^學習：\d+ 月的細項.*共 500 元.*學習細項500 元100%/);
+  el('#modal-root .x-close').click();
+  el('[data-rv="all"]').click();
+  assert.deepEqual([el('.ov-rv-split').hidden, text('[data-rv="all"]')], [false, '全部 7 類']);
+});
+
+test('消費回顧說明：底下兩塊一次只開一塊；退款可以逐筆看；按 Esc 全部收起來，焦點不會掉', async () => {
+  await startReview();
+  el('[data-rv="gap"]').click();
+  assert.deepEqual(opened(), ['gap']);
+  assert.match(text('[data-rv="gap"]'), /支出比消費多 1,000 元/);
+  el('[data-rv="omit"]').click();
+  assert.deepEqual(opened(), ['omit']);
+  el('[data-info="refund"]').click();
+  assert.match(text('#modal-root'), /退款是怎麼算的？.*77 元/);
+  el('#modal-root .x-close').click();
+  el('[data-rv="about"]').click(); el('[data-rv="all"]').click(); el('[data-g="0"]').click();
+  assert.deepEqual(opened(), ['about', 'omit', 'all']);
+  el('[data-cat="2"]').focus();
+  el('[data-cat="2"]').dispatchEvent(Object.assign(new globalThis.Event('keydown', { bubbles: true }), { key: 'Escape' }));
+  assert.deepEqual(opened(), []);
+  assert.equal(document.activeElement, el('[data-rv="all"]'));
+  assert.equal(text('.ov-rv-core'), '前三類78%');
+});
+
+test('消費回顧換月份：比較與分類回到一開始的樣子，焦點留在選單；連換兩次以最後一次為準；換不過去就退回原本的月份', async () => {
+  await startReview();
+  el('[data-bar="0"]').click(); el('[data-g="0"]').click();
+  pickMonth(3);
+  assert.equal(el('#monthlyReviewBlock').getAttribute('aria-busy'), 'true');
+  await settle();
+  assert.equal(el('#monthlyReviewBlock').hasAttribute('aria-busy'), false);
+  assert.match(text('.ov-rv-top > div:first-child'), new RegExp(`^${monthText(3)}總消費30,000元`));
+  assert.deepEqual(compared().slice(0, 2), [`比 ${monthText(4)}少花`, `${monthText(4)}消費 40,000 元`]);
+  assert.equal(text('.ov-rv-core'), '全部100%');
+  assert.equal(document.activeElement, el('[data-rv="month"]'));
+
+  let release = () => {};
+  review.hold.push(new Promise(resolve => { release = () => resolve(); }));
+  pickMonth(5); pickMonth(4); await settle();
+  release(); await settle();
+  assert.match(text('.ov-rv-top > div:first-child'), new RegExp(`^${monthText(4)}`), '先問的那個月晚回來，不能蓋過去');
+
+  el('[data-bar="0"]').click();
+  const kept = compared();
+  review.fails = true;
+  pickMonth(1); await settle();
+  assert.equal(el('[data-rv="month"]').value, monthsAgo(4).slice(0, 7));
+  assert.deepEqual(compared(), kept, '本來選好的比較還在');
+  assert.equal(el('#monthlyReviewBlock').hasAttribute('aria-busy'), false);
+  assert.match(text('#toast-root'), /消費回顧切換失敗/);
+});
+
+test('消費回顧在總覽重畫之後留在原處；重畫讀到一半他換了月份，不會被蓋回去；讀不到時別的照樣看得到', async () => {
+  await startReview();
+  pickMonth(2); await settle();
+  el('[data-bar="1"]').click(); el('[data-rv="gap"]').click(); el('[data-rv="all"]').click();
+  const before = [compared(), opened(), el('[data-rv="month"]').value];
+  await app.router(); await settle();
+  assert.deepEqual([compared(), opened(), el('[data-rv="month"]').value], before);
+
+  let release = () => {};
+  holdSummary.push(new Promise(resolve => { release = () => resolve(); }));
+  el('[data-ov="flow"]').click();
+  item('car').click(); puts[0].release(); await settle();   // 標好一筆，總覽在後面重畫，正在等資料
+  el('#modal-root .x-close').click();
+  pickMonth(3); await settle();
+  release(); await settle();
+  assert.equal(el('[data-rv="month"]').value, monthsAgo(3).slice(0, 7));
+  assert.match(text('.ov-rv-top > div:first-child'), new RegExp(`^${monthText(3)}`));
+
+  review.fails = true;
+  await app.router(); await settle();
+  assert.match(text('#monthlyReviewBlock'), /消費回顧暫時無法載入/);
+  assert.ok(text('.ov-top') || text('.ov-board'));
+  review.fails = false;
 });

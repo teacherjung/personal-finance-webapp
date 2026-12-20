@@ -213,3 +213,16 @@ test('回饋｜月度回顧的回饋格與未對應退款同為全庫口徑（�
   assert.equal(review.rewards.items[0].store, '折帳單（信用卡點數折抵消費）');
   assert.equal(review.unmatchedRefunds.count, 0, '回饋不該同時出現在未對應退款那一格');
 });
+
+test('buildMonthlyReview：沒算進消費的筆數合計，同時是一次性又對不到消費的退款只算一次；別的月份的一次性不算', () => {
+  const orphan = (id, date, extra = {}) => tx(id, date, -70, { storeKey: id, note: `${id}退款`, ...extra });
+  const review = buildMonthlyReview({ transactions: [
+    tx('buy', '2026-06-10', 500),
+    orphan('r1', '2026-03-02'), orphan('r2', '2026-06-02', { ledger: 'cashflow', source: 'bank', stmtRef: undefined, oneOff: true }),
+    tx('point', '2026-06-03', -30, { storeKey: '折帳單', note: '折帳單', stmtRef: 'card-1|2026-06-03|-30|折帳單_信用卡點數折抵消費' }),
+    tx('car', '2026-06-05', 9000, { type: 'income', ledger: 'cashflow', source: 'bank', stmtRef: undefined, oneOff: true }),
+    tx('old', '2026-05-05', 800, { ledger: 'cashflow', source: 'bank', stmtRef: undefined, oneOff: true }),
+  ] }, '2026-06', new Date('2026-07-15T00:00:00Z'));
+  assert.deepEqual([review.unmatchedRefunds.count, review.rewards.count, review.selected.oneOff.count], [2, 1, 2], '三類各自的筆數：這一題的前提');
+  assert.deepEqual(review.excluded, { count: 4, both: 1 });
+});
