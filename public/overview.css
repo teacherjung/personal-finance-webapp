@@ -10,7 +10,7 @@
 .ov-hit .ov-lab .ov-term::after, .ov-hit .ov-h .ov-term::after { content: ''; position: absolute; inset: 0; border-radius: calc(7 * var(--u)); }
 .ov-hit:has(.ov-lab .ov-term:hover), .ov-hit:has(.ov-h .ov-term:hover) { background: var(--cell-hover); }
 .ov-term:hover { color: var(--accent-ink); }
-.ov-term:focus-visible { outline: none; }
+.ov-hit :is(.ov-lab, .ov-h) .ov-term:focus-visible { outline: none; }   /* 改圈整格（下一行）；沒有整格可圈的字留著全站的外框 */
 .ov-hit .ov-term:focus-visible::after, .ov-sub .ov-term:focus-visible, .ov-guide-foot .ov-term:focus-visible { outline: 2px solid var(--frame); outline-offset: -3px; }
 .ov-sub .ov-term { position: relative; z-index: 1; }
 .ov-v { display: flex; align-items: baseline; gap: calc(10 * var(--u)); margin: calc(1 * var(--u)) 0 0; font-family: var(--num); font-size: calc(35 * var(--u)); font-weight: 800; line-height: 1.22; font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }

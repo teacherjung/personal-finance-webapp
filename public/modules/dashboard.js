@@ -168,7 +168,7 @@ function renderMonthlyReview(review) {
 /** 換報表月份。等資料時又換了一次、整頁重畫過、或切走了頁，晚到的就不用。 @param {string} month */
 async function selectMonthlyReview(month) {
   const seq = currentRouteSeq(), request = ++monthlyReviewRequest, wanted = () => seq === currentRouteSeq() && request === monthlyReviewRequest;
-  const before = { ...reviewKept };
+  const before = { ...reviewKept, month: shownReview.selectedMonth };
   reviewKept.month = month;   // 先記：等的時候整頁重畫，讀的就是新選的月份
   delete reviewKept.compare;
   delete reviewKept.pick;
@@ -178,8 +178,8 @@ async function selectMonthlyReview(month) {
     if (wanted()) renderMonthlyReview(review);
   } catch {
     if (!wanted()) return;
-    Object.assign(reviewKept, before, { month: shownReview.selectedMonth });
-    renderMonthlyReview(shownReview);   // 選單退回畫面上的那個月
+    Object.assign(reviewKept, before);
+    renderMonthlyReview(shownReview);   // 選單退回畫面上的那個月；等的時候整頁重畫又讀不到的話，這裡是 null，卡上照樣寫讀不到
     toast('消費回顧切換失敗，請稍後再試。', true);
   }
 }
@@ -204,7 +204,7 @@ export async function renderDashboard(beforeDraw) {
   }
   if (!isCurrent()) return;   // 期間切走了頁、或又重畫了一次，就別動 DOM/圖表（Codex r10#6：router 事後檢查太晚，寫入在 render 內部）
   if (!s.overview) throw new Error('程式剛更新過，請把理財中心關掉、再打開一次。');   // 網頁是新的、後端還是更新前開著的那一個
-  if (reviewKept.month !== asked && shownReview?.selectedMonth === reviewKept.month) review = shownReview;   // 讀資料的時候他換了月份，而且已經畫好：別蓋回舊的
+  if (reviewKept.month !== asked && review?.selectedMonth !== reviewKept.month && shownReview?.selectedMonth === reviewKept.month) review = shownReview;   // 讀資料的時候他換了月份，而且已經畫好：別蓋回舊的
   beforeDraw?.();
 
   const cf = s.cashflow;
