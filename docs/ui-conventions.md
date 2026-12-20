@@ -58,7 +58,8 @@
 | `--btn-soft` | 次要的小按鈕（主要動作照舊用綠色 `.btn`） |
 | `--divider`、`--box-line` | 同一行兩段字中間的短直線；小標籤與算式框的框線 |
 | `--neg`、`--warn` | 卡片上的支出與負數；卡片上還沒確認的字 |
-| `--good`、`--caution`、`--bad` | 好的數字；說明視窗裡要留意、不好的結果。淺底各加 `-bg` |
+| `--good`、`--caution`、`--bad` | 好的數字；說明視窗裡要留意、不好的結果 |
+| `--good-bg`、`--caution-bg`、`--bad-bg` | 上面三種各自的淺底 |
 
 圖的顏色在 `public/modules/theme.js`：五類資產用 `ASSET_CLASSES`，收入與支出、屬於自己的與欠的用 `FILL_GOOD`／`FILL_BAD`，還沒填到的底用 `TRACK`。
 

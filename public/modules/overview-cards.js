@@ -98,7 +98,7 @@ export function overviewTopHtml(s, deps) {
     </div>
     <section class="ov-card ov-three">
       <div class="ov-hit"><div>${head('wallet', term('cash', '現金餘額'), icon)}<p class="ov-v mid">${big(wan(cash.total))}</p><p class="ov-sub">${term('months', '可支應生活')}：<b${months !== null && months < living.goal ? ' class="neg"' : ''}>${months === null ? '—' : `${months} 個月`}</b></p></div>
-        ${assets > 0 ? ring([{ value: cash.total, color: '#5A9E68' }], assets, { r: 52, w: 10 }, `<span>占總資產</span><b>${whole(cash.total / assets * 100)}</b>`) : ''}</div>
+        ${assets > 0 ? ring([{ value: cash.total, color: colorOf('現金') }], assets, { r: 52, w: 10 }, `<span>占總資產</span><b>${whole(cash.total / assets * 100)}</b>`) : ''}</div>
       <div class="ov-hit"><div>${head('coins', term('leverage', '融資槓桿'), icon)}<p class="ov-v mid${lev === Infinity ? ' words' : ''}${lev > broker.cap ? ' neg' : ''}">${!ib.hasLoan ? '無融資' : lev === Infinity ? '淨值為負' : `${lev.toFixed(2)}×`}</p><p class="ov-sub${alarm ? ' neg' : ''}">${lev === Infinity ? '借款比股票還多，請確認 IBKR' : alarm ? leverageNote(s.reminders, ib.mcDist) : `自訂上限：<b>${broker.cap.toFixed(2)}×</b>`}</p></div>
         ${gauge(lev, broker.cap)}</div>
       <div class="ov-hit"><div>${head('cycle', term('flow', '前月現金流'), icon)}${plain

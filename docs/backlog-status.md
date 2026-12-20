@@ -298,11 +298,13 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-149｜備份裡的編號（`id`）不是文字時，別的清單也會讓那一頁打不開**。位置：lib/schema.js 的 `validateImportItem`、`FIELD_SCHEMA`（只有 `parseRecipes` 與 `philosophy` 列了 `id`，其他照原樣收）。手改過或壞掉的備份才會遇到；平常匯出的備份，編號都是文字。完成條件：先確認舊備份裡有沒有數字編號（有的話要能還原），再決定是整份退回點名、還是轉成文字，並補題。值得做的時機：下次改還原備份時順手。 來源：[#801 Codex 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/801#issuecomment-7865975766) 第 2 條的同一類。
 
-## 12/20 側邊欄放大時新增（2）
+## 12/20 側邊欄放大、總覽樣式改成共用時新增（3）
 
 - **FIN-150｜視窗寬而矮時，側欄最底一行小字會被切到**。位置：public/styles.css 的 `.sidebar`、`.sidebar-foot`、`.foot-note`。視窗寬約 1365 以上、高 733 以下時，「SQLite 資料庫」那一行的下緣超出畫面（2026-12-20 實測 1440×720 下緣 729、1497×720 下緣 733），「記錄本月快照」按鈕完整。完成條件：這種視窗也看得到整行，或決定矮視窗不顯示它。值得做的時機：本人平常用的視窗真的看到被切，或側欄再加一個選單項目時。 來源：[#807 Antigravity r1](https://github.com/teacherjung/personal-finance-webapp/pull/807#issuecomment-7872537866) 第 3 條。
 
 - **FIN-151｜攔截器複本那題考題的註解少寫 `.gemini`**。位置：test/codex-global-hook.test.js 的 `withCopy` 裡那句「複本不可放在家目錄 .codex／.claude 底下」。只有註解過時，檢查本身不受影響。值得做的時機：下次動到這個考題檔時順手。 來源：[#805](https://github.com/teacherjung/personal-finance-webapp/pull/805) 複審對帳 R1-1（那一支寫明待辦檔由下一支帶進來）。
+
+- **FIN-152｜投資組合頁「上限」那一欄沒有變成灰字**。位置：public/styles.css 的 `.cap-row .rv-sep`、`.cap-row .rv-cap`。兩條都讀 `var(--muted)`，這個變數沒有定義，所以那兩格照外層的深色字顯示；同一檔的 `.muted` 用的是 `--text-dim`。只影響字的深淺，數字沒有錯。完成條件：改讀有定義的變數，並給擁有者看過。值得做的時機：投資組合頁照總覽更新時一起改。 來源：[#808](https://github.com/teacherjung/personal-finance-webapp/pull/808) 修 Antigravity r1 時查到，主幹原本就有。
 
 ## 12/17 Grok 退役新增（2）
 
