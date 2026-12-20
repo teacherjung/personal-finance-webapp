@@ -220,6 +220,13 @@ export function mountReview(root, review, deps, kept, { onMonth, openInfo }) {
     const refund = el.dataset.info === 'refund';
     openInfo(MONTHLY_REVIEW_INFO[refund ? 'refund' : 'cashback'].title, (refund ? unmatchedRefundInfoHtml : rewardInfoHtml)(review, deps), { size: 'md' });
   };
+  let closeTable = () => {};   // 有可以分類的消費才有東西要收
+  root.onkeydown = e => {
+    if (e.key !== 'Escape') return;
+    if (about.button) turn(about, false);
+    openLower(undefined);
+    closeTable();
+  };
   if (!find('.ov-rv-top')) return;   // 沒有資料，或讀不到
 
   const model = reviewModel(review), { months, at, groups, categories, top } = model, report = monthlyReviewMonthLabel(months[at].month), said = find('.ov-trend-said');
@@ -295,10 +302,7 @@ export function mountReview(root, review, deps, kept, { onMonth, openInfo }) {
   openAll(Boolean(kept.all));
   for (const el of all('[data-cat]')) el.onclick = () => { const category = categories[Number(el.dataset.cat)]; openInfo(`${category.name}：${report}的細項`, categoryInfoHtml(category, deps), { size: 'sm' }); };
 
-  root.onkeydown = e => {
-    if (e.key !== 'Escape') return;
-    turn(about, false);
-    openLower(undefined);
+  closeTable = () => {
     openAll(false);
     if (picked >= 0) pick(-1);
   };

@@ -476,6 +476,92 @@ test('換月份的時候總覽在後面重畫，兩邊都讀不到：講得出�
   assert.equal(el('[data-rv="month"]').value, monthsAgo(2).slice(0, 7));
 });
 
+test('換月份跟總覽重畫搶先後：不管誰先回來、哪個失敗，畫面不會鎖住，下一次重畫也不會跳到別的月份', async () => {
+  for (const first of [false, true]) for (const second of ['沒換', '成功', '失敗']) for (const read of [true, false]) for (const summaryFirst of second === '沒換' ? [true] : [true, false]) {
+    const name = `${first ? '先換到 2 個月前、還沒回來；' : ''}重畫時回顧${read ? '讀得到' : '讀不到'}；等的時候再換一次：${second}；${summaryFirst ? '重畫' : '換月'}先完成`;
+    await startReview();
+    const free = [() => {}, () => {}], hold = (/** @type {number} */ i) => review.hold.push(new Promise(resolve => { free[i] = () => resolve(); }));
+    if (first) { hold(0); pickMonth(2); await settle(); }
+    review.fails = !read;
+    const summary = await redrawBehind();
+    review.fails = second === '失敗';
+    if (second !== '沒換') { hold(1); pickMonth(3); await settle(); }
+    for (const step of summaryFirst ? [summary, free[1]] : [free[1], summary]) {
+      step(); await settle();
+      if (step === summary && summaryFirst && second !== '沒換') assert.equal(el('#monthlyReviewBlock').getAttribute('aria-busy'), 'true', `${name}：還在等的時候要看得出來`);
+    }
+    free[0](); await settle();   // 最早問的最晚回來
+    assert.equal(el('#monthlyReviewBlock').hasAttribute('aria-busy'), false, name);
+    assert.equal(/消費回顧切換失敗/.test(text('#toast-root')), second === '失敗', name);
+    const month = el('[data-rv="month"]')?.value;
+    if (second === '成功') assert.equal(month, monthsAgo(3).slice(0, 7), name);
+    else if (read) assert.equal(month, monthsAgo(first ? 2 : 1).slice(0, 7), name);
+    review.fails = false;
+    await app.router(); await settle();
+    if (month) assert.deepEqual([el('[data-rv="month"]').value, review.asked.at(-1) || month], [month, month], name);
+  }
+});
+
+test('換月份問到的是舊數字、又比重畫晚回來：留著重畫讀到的新數字', async () => {
+  await startReview();
+  let month = () => {};
+  review.hold.push(new Promise(resolve => { month = () => resolve(); }));
+  pickMonth(2); await settle();
+  review.db.transactions.push({ ...review.db.transactions[4], id: 'late', amount: 1234, stmtRef: 'c|late' });
+  (await redrawBehind())(); await settle();
+  const fresh = new RegExp(`^${monthText(2)}總消費51,234元`);
+  assert.match(text('.ov-rv-top > div:first-child'), fresh);
+  month(); await settle();
+  assert.match(text('.ov-rv-top > div:first-child'), fresh);
+});
+
+test('換月份還沒回來就離開這一頁，回來時又讀不到：寫讀不到，不會鎖住；再讀一次就是他選的月份', async () => {
+  await startReview();
+  let month = () => {};
+  review.hold.push(new Promise(resolve => { month = () => resolve(); }));
+  pickMonth(2); await settle();
+  location.hash = '#assets'; await app.router(); await settle();
+  review.fails = true;
+  location.hash = '#dashboard'; await app.router(); await settle();
+  month(); await settle();
+  assert.match(text('#monthlyReviewBlock'), /消費回顧暫時無法載入/);
+  assert.equal(el('#monthlyReviewBlock').hasAttribute('aria-busy'), false);
+  review.fails = false;
+  await app.router(); await settle();
+  assert.equal(el('[data-rv="month"]').value, monthsAgo(2).slice(0, 7));
+});
+
+test('等換月份的時候總覽重畫整個失敗：換月份照樣完成，卡片不會一直鎖住', async () => {
+  await startReview();
+  let month = () => {};
+  review.hold.push(new Promise(resolve => { month = () => resolve(); }));
+  pickMonth(2); await settle();
+  summaryFails = true;
+  try { const release = await redrawBehind(); release(); await settle(); } finally { summaryFails = false; }
+  assert.equal(el('#monthlyReviewBlock').getAttribute('aria-busy'), 'true');
+  month(); await settle();
+  assert.equal(el('#monthlyReviewBlock').hasAttribute('aria-busy'), false);
+  assert.equal(el('[data-rv="month"]').value, monthsAgo(2).slice(0, 7));
+});
+
+test('沒有可以分類的消費時，說明照樣按 Esc 收得起來，焦點回到開關', async () => {
+  const bank = (/** @type {number} */ amount, more = {}) => ({ id: `b${amount}`, date: monthsAgo(1), type: 'income', ledger: 'cashflow', category: '工作', amount, note: '合成', ...more });
+  for (const [name, transactions, keys] of /** @type {[string, any[], string[]][]} */ ([
+    ['只有收入', [bank(80000)], ['about', 'gap']], ['只有一次性', [bank(9000, { oneOff: true })], ['about', 'gap', 'omit']], ['沒有資料', [], ['about']],
+  ])) {
+    Object.assign(review, { db: { transactions }, fails: false, hold: [] });
+    await start();
+    assert.deepEqual([...document.querySelectorAll('#monthlyReviewBlock [aria-expanded]')].map(each => /** @type {HTMLElement} */ (each).dataset.rv).sort(), keys, name);
+    for (const key of keys) {
+      const button = el(`[data-rv="${key}"]`);
+      if (button.getAttribute('aria-expanded') !== 'true') button.click();
+      button.focus();
+      button.dispatchEvent(Object.assign(new globalThis.Event('keydown', { bubbles: true }), { key: 'Escape' }));
+      assert.deepEqual([button.getAttribute('aria-expanded'), document.activeElement === button], ['false', true], `${name}：${key}`);
+    }
+  }
+});
+
 test('消費回顧在總覽重畫之後留在原處；重畫讀到一半他換了月份，不會被蓋回去；讀不到時別的照樣看得到', async () => {
   await startReview();
   pickMonth(2); await settle();
