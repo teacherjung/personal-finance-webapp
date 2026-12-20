@@ -23,7 +23,7 @@ export async function renderAssets(canCommit = () => true) {
   if (!canCommit()) return;
   if (kept.nav !== currentNavSeq()) kept = { nav: currentNavSeq() };
   const accounts = db.accounts || [], listed = accounts.filter(x => (x.type || 'cash') !== 'cash');   // 銀行/現金帳戶獨立到「銀行帳戶」頁（使用者定 2026-07-21）
-  const model = assetsModel(s.allocation, db.settings.allocationDriftPct || 5), cards = { esc, wan, money, icon }, fxFacts = fxFactHtml(s.defaultFx, s.missingFx), ready = model.assets > 0 && model.targets > 0;
+  const model = assetsModel(s.allocation, db.settings.allocationDriftPct || 5), cards = { esc, wan, money, icon }, fxFacts = fxFactHtml(s.defaultFx, s.missingFx), ready = model.targets > 0;
   const colors = new Map(model.rows.map(row => [row.name, row.color]));
 
   view().innerHTML = `
@@ -301,20 +301,21 @@ function openTargets(model, limit) {
       <div class="form-actions"><button type="button" class="btn-ghost" data-cancel>取消</button><button type="button" class="btn" id="saveT">儲存</button></div></div>` });
   const dialog = root.querySelector('.modal'), unowned = watchModalRoot(), saveBtn = /** @type {HTMLButtonElement} */ (root.querySelector('#saveT'));
   const isCurrent = () => unowned() && root.querySelector('.modal') === dialog && location.hash === originalHash;
-  const inputs = () => /** @type {any[]} */ ([...dialog.querySelectorAll('#tRows .as-t')]).map(el => ({ el, name: (el.querySelector('[data-k="class"]')?.value ?? el.dataset.name).trim(), text: el.querySelector('[data-k="targetPct"]').value, pct: Number(el.querySelector('[data-k="targetPct"]').value || 0) }));
+  /** 原本就有的類別，名稱照帳本的原字（前後有空白也算）：它要跟資產對得上。只有新打的才去掉前後空白。 */
+  const inputs = () => /** @type {any[]} */ ([...dialog.querySelectorAll('#tRows .as-t')]).map(el => ({ el, added: !el.dataset.name, name: el.dataset.name || el.querySelector('[data-k="class"]').value.trim(), text: el.querySelector('[data-k="targetPct"]').value, pct: Number(el.querySelector('[data-k="targetPct"]').value || 0) }));
   const collect = () => inputs().filter(each => each.name && each.pct > 0).map(each => ({ class: each.name, targetPct: each.pct }));
   let saving = false;
   /** 邊填邊看：長條有多滿、還差多少、能不能存。 */
   const check = () => {
-    const list = inputs(), sum = list.reduce((total, each) => total + each.pct, 0), names = list.filter(each => each.name).map(each => each.name), near = Number(dialog.querySelector('#tLimit').value);
-    const wrong = list.some(each => !(each.pct >= 0 && each.pct <= 100)) ? '每一格要填 0 到 100。' : list.some(each => !each.name && each.pct) ? '自己加的類別要有名稱。' : new Set(names).size < names.length ? '有兩個同名的類別。' : !(near > 0 && near <= 100) ? '「差多少就提醒我」要大於 0、不超過 100。' : '';
+    const list = inputs(), sum = list.reduce((total, each) => total + each.pct, 0), near = Number(dialog.querySelector('#tLimit').value);
+    const wrong = list.some(each => !(each.pct >= 0 && each.pct <= 100)) ? '每一格要填 0 到 100。' : list.some(each => !each.name && each.pct) ? '自己加的類別要有名稱。' : list.some(each => each.added && each.name && list.some(other => other !== each && other.name.trim() === each.name)) ? '有兩個同名的類別。' : !(near > 0 && near <= 100) ? '「差多少就提醒我」要大於 0、不超過 100。' : '';
     const full = Math.abs(sum - 100) < .005, none = !sum && had;
-    const words = wrong || (full ? '合計 100%' : none ? '合計 0%，存了就是不設目標' : `合計 ${goal(sum)}，${sum < 100 ? `還差 ${goal(100 - sum)}` : `多了 ${goal(sum - 100)}`}`), say = dialog.querySelector('#tSum');
+    const words = wrong || (full ? '合計 100%' : none ? '合計 0%，存了就是不設目標' : `合計 ${goal(sum, 3)}，${sum < 100 ? `還差 ${goal(100 - sum, 3)}` : `多了 ${goal(sum - 100, 3)}`}`), say = dialog.querySelector('#tSum');
     if (say.textContent !== words) say.textContent = words;
     say.className = wrong || !full ? 'warn' : 'good';
     for (const each of list) {
       each.el.classList.toggle('off', !each.pct);
-      if (!each.el.dataset.name) each.el.style.setProperty('--c', colors.get(each.name) ?? 'var(--text-dim)');   // 打的是五類之一，就用它原本的顏色
+      if (each.added) each.el.style.setProperty('--c', colors.get(each.name) ?? 'var(--text-dim)');   // 打的是五類之一，就用它原本的顏色
     }
     dialog.querySelector('.as-sum > div').innerHTML = list.filter(each => each.pct > 0).map(each => `<i style="flex:0 1 ${Math.min(100, each.pct)}%;background:${each.el.style.getPropertyValue('--c')}"></i>`).join('');
     saveBtn.disabled = saving || Boolean(wrong) || !(full || none);

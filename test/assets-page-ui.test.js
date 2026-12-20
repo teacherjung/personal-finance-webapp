@@ -141,7 +141,7 @@ test('取整數之後也不會自相矛盾：寫「差 5%」的一定有標，�
   let seed = 20261221;
   const roll = (/** @type {number} */ n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
   for (let run = 0; run < 2000; run++) {
-    const values = [roll(5000), roll(500), roll(50), roll(5)], total = values.reduce((sum, each) => sum + each, 0) || 1, limit = 1 + roll(80) / 10;
+    const values = [roll(5000), roll(500), roll(50), roll(5)], total = values.reduce((sum, each) => sum + each, 0) || 1, limit = roll(2) ? 1 + roll(80) / 10 : (1 + roll(90_000)) / 10_000;
     const { rows: list } = assetsModel({ total, rows: values.map((value, i) => { const actualPct = value / total * 100, targetPct = roll(1000) / 10; return { class: `第${i}類`, value, actualPct, targetPct, diff: actualPct - targetPct }; }) }, limit);
     for (const each of list) {
       const text = gapText(each, limit), shown = Math.abs(Number(text.replace('−', '-').replace('%', '')));
@@ -149,6 +149,27 @@ test('取整數之後也不會自相矛盾：寫「差 5%」的一定有標，�
     }
   }
 });
+
+test('門檻填到幾位小數都照寫，差距寫到看得出在門檻的哪一邊；很小的目標不會寫成 0%', async () => {
+  const told = (/** @type {number} */ diff, /** @type {number} */ limit) => gapText({ name: '', color: '', aim: 0, value: 1, actual: 50, target: 50, diff, over: Math.abs(diff) >= limit }, limit);
+  assert.deepEqual([[.25, .25], [-.25, .25], [.2599, .255], [.29, .29], [-.2499, .25], [.0002, .0001], [3, 5]].map(([diff, limit]) => told(diff, limit)), ['+0.25%', '−0.25%', '+0.259%', '+0.29%', '0%', '+0.0002%', '0%']);
+  assert.equal(told(.1 + .2, .3), '+0.3%', '算式的尾數不會跑出來');
+  assert.equal(told(-.1234567890123, .1234567890123), '−0.1234567890123%');
+  assert.equal(gapText({ name: '', color: '', aim: 0, value: 1, actual: 20, target: 12.25, diff: 7.75, over: true }, 5), '+7.7%', '目標寫 12.3%，差距就照 12.3% 減，一列看過去才對得起來');
+  await go(ledger({ settings: { usdTwd: 30, allocationDriftPct: .25 }, accounts: [cash(94_750)], holdings: [stock(5_250)], assetTargets: goals({ 股票: 5, 現金: 94.96, 債券: .04 }) }));
+  assert.deepEqual(rows().map(({ name, aim, gap, over }) => [name, aim, gap, over]), [['股票', '5%', '+0.25%', true], ['現金', '95%', '0%', false], ['債券', '<0.1%', '0%', false]]);
+  assert.equal(say('.as-right .ov-count'), '1 項差 0.25% 以上');
+  assert.match(row('股票').el.getAttribute('aria-label'), /差距 \+0\.25%，差 0\.25% 以上$/);
+  assert.deepEqual(dimmed(), [[], []], '有設目標的不變灰');
+  one('[data-side="target"]').click();
+  assert.deepEqual(legend().at(-1), ['債券', '<0.1%']);
+  one('#view [data-ov="check"]').click();
+  assert.match(say('#modal-root .oi'), /1 項.*跟目標差 0\.25% 以上.*差 0\.25% 以上就標成橘色/);
+  one('#modal-root .x-close').click();
+});
+
+/** 變灰的類別：左邊圖例、右邊一列一列。 */
+const dimmed = () => [all('.as-legend .off').map(each => words(each.querySelector('span'))), rows().filter(each => each.el.classList.contains('off')).map(each => each.name)];
 
 test('滑過去先看、點了固定、再點一次或按 Esc 放開；圓環跟右邊一起亮；背景重畫還停在那一類，離開再回來從頭', async () => {
   await go(FULL());
@@ -176,10 +197,7 @@ test('滑過去先看、點了固定、再點一次或按 Esc 放開；圓環跟
   assert.equal(center(), total);
 });
 
-/** 變灰的類別：左邊圖例、右邊一列一列。 */
-const dimmed = () => [all('.as-legend .off').map(each => words(each.querySelector('span'))), rows().filter(each => each.el.classList.contains('off')).map(each => each.name)];
-
-test('圓環可以換成看目標：圖例與中間的字跟著換，金額跟試算同一個數字；沒設目標的不畫、名稱變灰，但兩邊列的類別一樣多', async () => {
+test('圓環可以換成看目標：圖例與中間的字跟著換，金額是總資產的那個百分比，不是試算只算有設目標的那一部分；沒設目標的不畫、名稱變灰，但兩邊列的類別一樣多', async () => {
   await go(FULL());
   const none = ['房產', '黃金', '<i>保單</i>', '收藏'], actual = legend();
   assert.deepEqual(dimmed(), [none, none]);
@@ -189,11 +207,11 @@ test('圓環可以換成看目標：圖例與中間的字跟著換，金額跟�
   assert.equal(all('.ov-ring circle[data-c]').length, 3);
   assert.equal(document.activeElement, one('[data-side="target"]'), '焦點留在剛按的那一顆');
   row('股票').el.click();
-  const money = say('.ov-ring > div').replace(/^股票30%約 /, '');
+  assert.equal(say('.ov-ring > div'), `股票30%約 ${app.wan(buildSummary(db).assets * .3)}`);
   row('房產').el.click();
   assert.match(say('.ov-ring > div'), /^房產0%沒有設目標/);
   one('#rebalBtn').click();
-  assert.equal(row('股票').aim, money);
+  assert.equal(row('股票').aim, app.wan((180_000 + 200_000) * 30 / 60), '試算只分有設目標的那幾類');
   one('[data-side="actual"]').click();
   assert.deepEqual(legend(), actual);
 });
@@ -317,6 +335,41 @@ test('設定目標：移除還有資產的，變成 0%、灰字留著；已經�
   assert.equal(line('債券'), undefined, '移除過、也沒有資產的，下次打開不會又冒出來');
 });
 
+test('設定目標：原本的類別名稱前後有空白，照原字存，不會跟資產拆成兩類；自己新打的才去掉空白', async () => {
+  const odd = { id: 'o', name: '畫', type: 'other', class: ' 收藏 ', balance: 100_000 };
+  await go(ledger({ accounts: [odd, { ...odd, id: 'p', class: '收藏' }, { ...odd, id: 'q', class: ' 玉 ' }], assetTargets: goals({ ' 收藏 ': 60, 收藏: 40 }) }));
+  const before = rows().map(({ name, aim, gap }) => [name, aim, gap]), state = () => [say('#tSum'), one('#saveT').disabled];
+  one('#editTargets').click();
+  assert.deepEqual(state(), ['合計 100%', false], '帳本裡本來就有的兩類，不說成同名');
+  one('#addRow').click();
+  for (const name of ['收藏 ', '玉']) {
+    type(one('#tRows .as-t:last-child [data-k="class"]'), name);
+    assert.deepEqual(state(), ['有兩個同名的類別。', true], name);
+  }
+  type(one('#tRows .as-t:last-child [data-k="class"]'), ' 古董 ');
+  one('#saveT').click(); await settle();
+  assert.deepEqual(writes[0].body.targets, goals({ ' 收藏 ': 60, 收藏: 40 }));
+  assert.deepEqual(rows().map(({ name, aim, gap }) => [name, aim, gap]), before);
+  one('#editTargets').click(); one('#addRow').click();
+  type(all('#tRows [data-k="targetPct"]')[0], 50);
+  type(one('#tRows .as-t:last-child [data-k="class"]'), ' 古董 '); type(one('#tRows .as-t:last-child [data-k="targetPct"]'), 10);
+  one('#saveT').click(); await settle();
+  assert.deepEqual(writes[1].body.targets, goals({ ' 收藏 ': 50, 收藏: 40, 古董: 10 }));
+});
+
+test('設定目標：差一點點不到 100%，寫得出差多少，不會寫成還差 0% 卻不能存', async () => {
+  await go(ledger({ accounts: [cash(100)], assetTargets: goals({ 股票: 33.33, 現金: 33.33, 債券: 33.33 }) }));
+  one('#editTargets').click();
+  const state = () => [say('#tSum'), one('#saveT').disabled], first = all('#tRows [data-k="targetPct"]')[0];
+  assert.deepEqual(state(), ['合計 99.99%，還差 0.01%', true]);
+  type(first, 33.35);
+  assert.deepEqual(state(), ['合計 100.01%，多了 0.01%', true]);
+  type(first, 33.334);
+  assert.deepEqual(state(), ['合計 99.994%，還差 0.006%', true]);
+  type(first, 33.337);
+  assert.deepEqual(state(), ['合計 100%', false]);
+});
+
 test('這一頁與它開的視窗都不放圖示', async () => {
   await go(FULL());
   one('#rebalBtn').click();
@@ -386,11 +439,14 @@ test('空帳本、只有負債、只有資產沒有目標：有話可說、有�
     await go(ledger({ accounts, assetTargets: goals({ 股票: 100 }) }));
     assert.match(say('.as-main'), /還沒有資產資料/);
     assert.doesNotMatch(say('#view'), /NaN|undefined|Infinity/);
-    assert.equal(all('#rebalBtn').length, 0);
-    one('[data-ov="source"]').click();
-    assert.doesNotMatch(say('#modal-root'), /NaN|undefined|Infinity/);
-    one('#modal-root .x-close').click();
+    for (const name of ['source', 'check']) {
+      one(`[data-ov="${name}"]`).click();
+      assert.doesNotMatch(say('#modal-root'), /NaN|undefined|Infinity|還沒有設定目標/);
+      one('#modal-root .x-close').click();
+    }
   }
+  await go(ledger({}));
+  assert.deepEqual([all('.as-right').length, all('#rebalBtn').length], [0, 0], '什麼都還沒有，只講怎麼開始');
   await go(ledger({ accounts: [cash(100)] }));
   assert.match(say('.as-right'), /還沒有設定目標/);
   assert.deepEqual([all('[data-side]').length, all('#rebalBtn').length, legend(), dimmed()[0]], [0, 0, [['現金', '100%']], []], '一類都還沒設目標時，不會整排變灰');
@@ -401,6 +457,24 @@ test('空帳本、只有負債、只有資產沒有目標：有話可說、有�
   assert.equal(say('#modal-root h2'), '設定目標');
   assert.deepEqual(all('#tRows .as-t').map(each => each.dataset.name), ASSET_CLASSES.map(([name]) => name), '第一次設，五類都先列好');
   one('[data-cancel]').click();
+});
+
+test('還沒有資產、已經設好目標：算得出第一筆錢怎麼分，不問有買有賣', async () => {
+  await go(ledger({ assetTargets: goals({ 股票: 50, 現金: 50 }) }));
+  assert.match(say('.as-right'), /目標設好了，還沒有資產可以比/);
+  one('[data-plan]').click();
+  assert.deepEqual([document.activeElement, all('[data-way]').length, say('#rebalBtn')], [one('#asCash'), 0, '回到配置檢查']);
+  assert.match(say('.as-note'), /先填這次要投入多少錢/);
+  type(one('#asCash'), 10);
+  assert.deepEqual(rows().map(({ name, now, gap }) => [name, now, gap.replace(/\s/g, '')]), [['股票', '—', '+5.0萬'], ['現金', '—', '+5.0萬']]);
+  one('[data-ov="plan"]').click();
+  assert.match(say('#modal-root .oi'), /還不能算.*還沒有資產可以比/);
+  one('#modal-root .x-close').click();
+  one('#rebalBtn').click();
+  assert.match(say('.as-right'), /目標設好了，還沒有資產可以比/);
+  one('#rebalBtn').click();
+  assert.equal(all('#asCash').length, 1, '右上那一顆也過得去');
+  assert.deepEqual(writes, []);
 });
 
 test('資料還沒回來就離開這一頁：晚到的不會蓋掉後來的頁', async () => {
