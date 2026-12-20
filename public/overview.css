@@ -521,6 +521,7 @@ button.as-row { align-self: center; height: 100%; max-height: calc(62 * var(--u)
 .as-t > span { color: var(--text-dim); font-size: 14px; white-space: nowrap; }
 .as-t label, .as-limit > span:last-child { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--text); font-size: 15px; font-weight: 700; }
 .as-goal input[type="number"] { width: 84px; padding: 6px 10px; font-family: var(--num); font-size: 16px; font-weight: 700; text-align: right; }
+.as-goal .btn:disabled, .as-goal .btn:disabled:hover { background: var(--card-2); border-color: var(--line-2); box-shadow: none; color: var(--text-dim); cursor: default; transform: none; }
 .as-t input[data-k="class"] { width: 100%; padding: 6px 10px; font-size: 15px; }
 .as-sum { margin: 12px 0 16px; }
 .as-sum > div { display: flex; gap: 2px; height: 12px; overflow: hidden; border-radius: 99px; background: #F0E4CB; }
