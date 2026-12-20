@@ -2,7 +2,7 @@
 // 資產配置頁真的跑起來：照真的路由進這一頁，看畫面上的數字、顏色、操作、說明視窗與三個存檔的動作。
 // jsdom 給全域、fetch 假櫃檯（會照收到的寫入改帳本）、真的 import 整張 app.js；數字由真的 buildSummary 算。不可與別的考題合檔。
 // 守不到：真瀏覽器的排版、字寬與顏色看不看得清楚；設定目標存檔中途換頁、開別的視窗（test/asset-target-save.test.js）。
-/* global document, window, location, MouseEvent, KeyboardEvent */
+/* global document, window, location, MouseEvent, KeyboardEvent, MutationObserver */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
@@ -541,6 +541,72 @@ test('設定目標：全部清掉＝不設目標；目標存好、門檻沒存�
   assert.equal(all('#rebalBtn').length, 0, '沒有目標就沒有東西可以試算');
   one('[data-goal]').click();
   assert.deepEqual([say('#tSum'), one('#saveT').disabled], ['合計 0%，還差 100%', true], '本來就沒有，不能再存一次沒有');
+});
+
+test('卡片上的按鍵：只有 Esc 會放開點住的那一類；沒點住、也不在試算時，Esc 不會打開試算', async () => {
+  await go(FULL());
+  row('股票').el.click();
+  for (const name of ['Tab', 'a', 'Enter']) key(row('股票').el, name);
+  assert.equal(row('股票').el.getAttribute('aria-pressed'), 'true', '別的鍵不放開');
+  key(row('股票').el, 'Escape');
+  assert.equal(row('股票').el.getAttribute('aria-pressed'), 'false');
+  key(row('股票').el, 'Escape');
+  assert.deepEqual([say('#rebalBtn'), all('#asPlan').length], ['再平衡試算', 0]);
+});
+
+test('在試算時把目標全部拿掉：右邊回到還沒設目標的樣子，不會留下一個空的試算', async () => {
+  await go(FULL());
+  one('#rebalBtn').click();
+  assert.equal(all('#asPlan').length, 1);
+  one('#editTargets').click();
+  for (const each of all('#tRows [data-k="targetPct"]')) type(each, '');
+  one('#saveT').click(); await settle();
+  assert.deepEqual(writes.map(each => [each.path, each.body.targets]), [['/api/assetTargets/replace', []]]);
+  assert.deepEqual([all('#asPlan').length, say('.as-right .as-start p')], [0, '還沒有設定目標。設好之後，這裡會告訴你哪一類太多、哪一類太少。']);
+});
+
+test('新增帳戶：把「算在哪一類」清空再換種類，會照種類補上；自己打的不會被換掉', async () => {
+  await go(FULL());
+  one('#addAcc').click();
+  const field = (/** @type {string} */ name) => one(`#f_${name}`);
+  const pick = (/** @type {string} */ value) => { field('type').value = value; field('type').dispatchEvent(new Event('change', { bubbles: true })); };
+  type(field('class'), '');
+  pick('investment');
+  assert.equal(field('class').value, '股票');
+  type(field('class'), '收藏');
+  pick('property');
+  assert.equal(field('class').value, '收藏');
+  one('#modal-root .x-close').click();
+});
+
+test('設定目標視窗：合計那一行字沒變就不重寫（讀屏才不會一直重唸）；原本就有的自訂類別保留自己的顏色；點在格子上不會出錯', async () => {
+  await go(FULL());
+  const color = colorOf(row('收藏').el);
+  one('#editTargets').click();
+  /** @type {MutationRecord[]} */ const changes = [];
+  new MutationObserver(list => changes.push(...list)).observe(one('#tSum'), { childList: true, characterData: true, subtree: true });
+  type(one('#tLimit'), 7); type(one('#tLimit'), 8); await settle();
+  assert.equal(changes.length, 0);
+  assert.equal(colorOf(one('#tRows .as-t[data-name="收藏"]')), color);
+  /** @type {string[]} */ const errors = [];
+  const onError = (/** @type {any} */ e) => errors.push(String(e.message));
+  window.addEventListener('error', onError);
+  const before = all('#tRows .as-t').length;
+  one('#tRows [data-k="targetPct"]').click();
+  window.removeEventListener('error', onError);
+  assert.deepEqual([all('#tRows .as-t').length, errors], [before, []]);
+  one('[data-cancel]').click();
+});
+
+test('設定目標：只有在格子裡按 Enter 才會存；按別的鍵、或在「移除」上按 Enter 都不會', async () => {
+  await go(ledger({ accounts: [cash(100)], assetTargets: goals({ 現金: 100 }) }));
+  one('#editTargets').click();
+  key(one('#tRows [data-k="targetPct"]'), 'a');
+  key(one('#tRows [data-remove]'), 'Enter');
+  await settle();
+  assert.deepEqual(writes, []);
+  key(one('#tRows [data-k="targetPct"]'), 'Enter'); await settle();
+  assert.equal(writes.length, 1, '同一個視窗，在格子裡按 Enter 就存得到');
 });
 
 test('設定目標：舊視窗的儲存晚回來，不會把後來存好的「差多少就提醒我」蓋回去', async () => {
