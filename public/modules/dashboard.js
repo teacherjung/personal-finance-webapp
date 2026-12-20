@@ -333,7 +333,7 @@ async function redrawAfterUpcomingEdit(kind, id) {
 }
 
 /** 匯率就地標註（丙）：用了預設匯率＝照常計入、只提示；不支援的幣別＝無法換算、要講方向。 @param {any} defaultFx @param {any} missingFx */
-function fxFactHtml(defaultFx, missingFx) {
+export function fxFactHtml(defaultFx, missingFx) {
   let html = '';
   if (Array.isArray(defaultFx) && defaultFx.length) {
     const n = defaultFx.reduce((sum, m) => sum + Number(m?.count || 0), 0);
@@ -349,7 +349,7 @@ function fxFactHtml(defaultFx, missingFx) {
   return html;
 }
 
-function wireFxInfo() {
+export function wireFxInfo() {
   const el = byId('fxInfo');
   if (el) el.onclick = () => openInfo(FX_INFO_TITLE, FX_INFO_HTML, { size: 'sm' });
 }

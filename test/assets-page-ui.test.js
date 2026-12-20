@@ -1,119 +1,362 @@
 // @ts-check
-// 資產配置頁真的跑起來：圓環、清單與「實際配置 vs 目標」的顏色、順序、數字對得起來，說明視窗打得開。
-// jsdom 給全域、fetch 假櫃檯、真的 import 整張 app.js；數字由真的 buildSummary 算。不可與別的考題合檔。
-// 守不到：真瀏覽器的排版與字寬；手機看到的那張圖是圖表套件畫的，這裡只核有沒有照樣交給它。
-/* global document, location, MouseEvent */
+// 資產配置頁真的跑起來：照真的路由進這一頁，看畫面上的數字、顏色、操作、說明視窗與三個存檔的動作。
+// jsdom 給全域、fetch 假櫃檯（會照收到的寫入改帳本）、真的 import 整張 app.js；數字由真的 buildSummary 算。不可與別的考題合檔。
+// 守不到：真瀏覽器的排版、字寬與顏色看不看得清楚；存檔中途換頁、開別的視窗（test/asset-target-save.test.js）。
+/* global document, window, location, MouseEvent, KeyboardEvent */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { buildSummary } from '../lib/derive.js';
 import { buildOverview } from '../lib/overview.js';
-import { ASSET_CLASSES } from '../public/modules/theme.js';
+import { ASSET_CLASSES, SPEND_COLORS } from '../public/modules/theme.js';
+import { assetsModel, gapText } from '../public/modules/assets-cards.js';
 
 /** @param {any} over @returns {any} */
-const ledger = over => ({ settings: { usdTwd: 30, allocationDriftPct: 5 }, accounts: [], holdings: [], transactions: [], cards: [], insurance: [], subscriptions: [], snapshots: [], assetTargets: [], ...over });
-const FULL = ledger({
-  accounts: [{ id: 'a1', name: '甲銀行', type: 'cash', class: '現金', balance: 200_000 }, { id: 'a2', name: '<b>自住</b>', type: 'property', class: '房產', balance: 500_000 },
-    { id: 'a3', name: '保單', type: 'other', class: '<i>保單</i>', balance: 90_000 }, { id: 'a4', name: '字畫', type: 'other', class: '收藏', balance: 10_000 }, { id: 'a5', name: '房貸', type: 'liability', class: '房貸', balance: -300_000 }],
-  holdings: [{ symbol: 'VT', name: '全球', currency: 'USD', price: 100, quantity: 60, avgCost: 1 }, { symbol: 'GLD', name: '黃金', currency: 'USD', price: 10, quantity: 1, avgCost: 1 }],
-  assetTargets: [{ class: '股票', targetPct: 30 }, { class: '現金', targetPct: 20 }, { class: '債券', targetPct: 10 }],
+const ledger = over => structuredClone({ settings: { usdTwd: 30, allocationDriftPct: 5 }, accounts: [], holdings: [], transactions: [], cards: [], insurance: [], subscriptions: [], snapshots: [], assetTargets: [], ...over });
+const cash = (/** @type {number} */ balance) => ({ id: 'a1', name: '甲銀行', type: 'cash', class: '現金', balance });
+const stock = (/** @type {number} */ price) => ({ symbol: 'VT', name: '全球', currency: 'TWD', price, quantity: 1, avgCost: 1 });
+const goals = (/** @type {Record<string, number>} */ each) => Object.entries(each).map(([name, targetPct]) => ({ class: name, targetPct }));
+const FULL = () => ledger({
+  accounts: [cash(200_000), { id: 'a2', name: '<b>自住</b>', type: 'property', class: '房產', balance: 500_000 }, { id: 'a3', name: '保單', type: 'other', class: '<i>保單</i>', balance: 90_000 },
+    { id: 'a4', name: '字畫', type: 'other', class: '收藏', balance: 10_000 }, { id: 'a5', name: '房貸', type: 'liability', class: '房貸', balance: 300_000 }, { id: 'a6', name: '信貸', type: 'liability', balance: -20_000 }],
+  holdings: [stock(180_000), { symbol: 'GLD', name: '黃金', currency: 'TWD', price: 300, quantity: 1, avgCost: 1 }],
+  assetTargets: goals({ 股票: 30, 現金: 20, 債券: 10 }),
 });
-/** @type {any} */ let db = FULL;
-/** @type {any[]} */ const charts = [];
+
+/** @type {any} */ let db = FULL();
+/** @type {{ method: string, path: string, body: any }[]} */ let writes = [];
+/** @type {Map<string, string>} */ const broken = new Map();
+/** @type {Promise<void>|null} */ let holdSummary = null;
 /** @type {any} */ let app;
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setTimeout(r, 1)); };
-const go = async (/** @type {any} */ next) => {
+/** 假櫃檯只收這一頁會做的幾種寫入，別的一律算錯。 @param {string} method @param {string} path @param {any} body */
+function write(method, path, body) {
+  const id = path.split('/')[3];
+  if (path === '/api/assetTargets/replace') db.assetTargets = body.targets;
+  else if (method === 'PUT' && path === '/api/settings') Object.assign(db.settings, body);
+  else if (method === 'POST' && path === '/api/accounts') db.accounts.push({ id: 'new', ...body });
+  else if (method === 'PUT' && path.startsWith('/api/accounts/')) Object.assign(db.accounts.find((/** @type {any} */ each) => each.id === id), body);
+  else if (method === 'DELETE' && path.startsWith('/api/accounts/')) db.accounts = db.accounts.filter((/** @type {any} */ each) => each.id !== id);
+  else throw new Error(`沒想到會寫 ${method} ${path}`);
+}
+const BOOT = /^\/api\/(quotes|snapshot|backup|statement|etf-weights|accounts\/reconcile-names)/;
+/** 換一本帳，從總覽重新走進資產配置頁。 @param {any} next */
+const go = async next => {
   db = next;
   if (!app) {
-    const win = /** @type {any} */ (new JSDOM('<!doctype html><html><body><nav id="nav"></nav><button id="snapshotBtn"></button><main id="view"></main><div id="modal-root"></div><div id="toast-root"></div></body></html>', { url: 'http://localhost/#assets', pretendToBeVisual: true }).window);
+    const win = /** @type {any} */ (new JSDOM('<!doctype html><html><body><nav id="nav"></nav><button id="snapshotBtn"></button><main id="view"></main><div id="modal-root"></div><div id="toast-root"></div></body></html>', { url: 'http://localhost/#assets', pretendToBeVisual: true })).window;
     win.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
-    for (const k of ['document', 'window', 'location', 'localStorage', 'HTMLElement', 'Element', 'Node', 'Event', 'CustomEvent', 'MouseEvent', 'MutationObserver', 'requestAnimationFrame', 'getComputedStyle']) Object.defineProperty(globalThis, k, { value: k === 'window' ? win : win[k], configurable: true, writable: true });
-    Object.defineProperty(globalThis, 'Chart', { configurable: true, writable: true, value: class { constructor(/** @type {any} */ _, /** @type {any} */ config) { charts.push(config); } destroy() {} } });
-    Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (/** @type {string} */ url) => {
-      const path = String(url).split('?')[0], s = buildSummary(db);
-      return new Response(JSON.stringify(path === '/api/db' ? db : path === '/api/summary' ? { ...s, overview: buildOverview(db, s.reminders) } : path === '/api/settings' ? db.settings : {}), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    win.HTMLElement.prototype.getClientRects = function () { return this.isConnected ? [{ width: 1, height: 1 }] : []; };
+    for (const k of ['document', 'window', 'location', 'localStorage', 'HTMLElement', 'Element', 'Node', 'Event', 'CustomEvent', 'MouseEvent', 'KeyboardEvent', 'MutationObserver', 'requestAnimationFrame', 'getComputedStyle']) Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: win[k] });
+    Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (/** @type {string} */ url, /** @type {any} */ init = {}) => {
+      const path = String(url).split('?')[0], method = init.method ?? 'GET', reply = (/** @type {any} */ data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+      if (method !== 'GET' && !BOOT.test(path)) {
+        const body = init.body ? JSON.parse(init.body) : undefined;
+        writes.push({ method, path, body });
+        if (broken.has(path)) return reply({ error: broken.get(path) }, 500);
+        write(method, path, body);
+        return reply({});
+      }
+      if (path === '/api/summary' && holdSummary) await holdSummary;
+      const s = buildSummary(db);
+      return reply(path === '/api/db' ? db : path === '/api/summary' ? { ...s, overview: buildOverview(db, s.reminders) } : path === '/api/settings' ? db.settings : {});
     } });
     app = await import('../public/app.js');
     await app.bootSettled;
-  } else await app.router();
+  } else {
+    for (const hash of ['#settings', '#assets']) { location.hash = hash; await settle(); }
+  }
   await settle();
+  writes = [];
+  assert.equal(one('#view h1').textContent, '資產配置');
 };
-const all = (/** @type {string} */ sel) => /** @type {HTMLElement[]} */ ([...document.querySelectorAll(sel)]);
+const all = (/** @type {string} */ sel) => /** @type {any[]} */ ([...document.querySelectorAll(sel)]);
 const one = (/** @type {string} */ sel) => { const el = all(sel)[0]; assert.ok(el, sel); return el; };
 const words = (/** @type {Element} */ el) => String(el.textContent).replace(/\s+/g, ' ').trim();
-const colorOf = (/** @type {HTMLElement} */ el) => el.style.getPropertyValue('--c');
+const say = (/** @type {string} */ sel) => words(one(sel));
+const colorOf = (/** @type {any} */ el) => el.style.getPropertyValue('--c');
+const key = (/** @type {any} */ el, /** @type {string} */ name) => el.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+const type = (/** @type {any} */ el, /** @type {string|number} */ value) => { el.value = String(value); el.dispatchEvent(new Event('input', { bubbles: true })); };
+/** 右邊的一列一列，不含欄名那一列。 */
+const rows = () => all('.as-right .as-row:not(.as-cols)').map(el => ({ el, name: words(el.querySelector('.as-name')), now: words(el.querySelector('.as-now')), aim: words(el.querySelector('.as-aim')), gap: words(el.querySelector('.as-gap')), over: el.querySelector('.as-gap').classList.contains('over') }));
+const row = (/** @type {string} */ name) => { const found = rows().filter(each => each.name === name); assert.equal(found.length, 1, `${name} 要剛好一列`); return found[0]; };
+const legend = () => all('.as-legend button').map(el => [words(el.querySelector('span')), words(el.querySelector('b'))]);
+const toasts = () => say('#toast-root');
 
-test('圓環、清單、實際配置用同一組顏色：五類跟總覽一樣，自己打的類別各有各的；順序也一樣', async () => {
-  await go(FULL);
-  const list = all('.assets-ring li'), rows = all('.asset-allocation-row');
-  assert.deepEqual(list.map(li => words(li.querySelector('b') ?? li)), ['股票', '現金', '黃金', '房產', '<i>保單</i>', '收藏']);
-  assert.deepEqual(rows.map(row => words(row.querySelector('strong') ?? row)), ['股票', '債券', '現金', '黃金', '房產', '<i>保單</i>', '收藏'], '有目標、還沒有資產的也列在右邊');
-  const right = new Map(rows.map(row => [words(row.querySelector('strong') ?? row), colorOf(row)]));
-  for (const li of list) {
-    const name = words(li.querySelector('b') ?? li);
-    assert.equal(colorOf(li), right.get(name), name);
-    assert.equal(document.querySelector(`.assets-ring circle[data-c="${li.dataset.c}"]`)?.getAttribute('stroke'), colorOf(li), name);
+test('圓環、圖例、右邊一列一列、下面的清單用同一組顏色與順序：五類跟總覽一樣，自己打的類別排在後面、各有各的', async () => {
+  await go(FULL());
+  assert.deepEqual(legend().map(([name]) => name), ['股票', '現金', '房產', '黃金', '<i>保單</i>', '收藏']);
+  assert.deepEqual(rows().map(each => each.name), ['股票', '現金', '債券', '房產', '黃金', '<i>保單</i>', '收藏'], '有目標、還沒有資產的也列在右邊');
+  const colors = new Map(rows().map(each => [each.name, colorOf(each.el)]));
+  for (const button of all('.as-legend button')) {
+    const name = words(button.querySelector('span'));
+    assert.equal(colorOf(button), colors.get(name), name);
+    assert.equal(one(`.ov-ring circle[data-c="${button.dataset.c}"]`).getAttribute('stroke'), colors.get(name), name);
   }
-  for (const [name, color] of ASSET_CLASSES) assert.equal(right.get(name) ?? color, color);
-  assert.equal(new Set(right.values()).size, rows.length, '每一類的顏色都不同');
-  assert.equal(document.querySelector('#view i:not(li > i), #view td b'), null, '使用者打的字有跳脫');
+  for (const [name, color] of ASSET_CLASSES) assert.equal(colors.get(String(name)), color);
+  assert.deepEqual([colors.get('<i>保單</i>'), colors.get('收藏')], SPEND_COLORS.slice(6, 8));
+  assert.equal(new Set(colors.values()).size, colors.size, '每一類的顏色都不同');
+  for (const kind of all('.as-table .as-kind:not(.debt)')) assert.equal(colorOf(kind), colors.get(words(kind)), words(kind));
+  assert.equal(document.querySelector('.as-legend span i, .as-name b i, .as-table td > b'), null, '使用者打的字有跳脫');
 });
 
-test('數字跟後端算的一樣：清單的金額與占比、實際與目標、超過門檻才標偏離，負號用全形長度的', async () => {
-  await go(FULL);
-  const { byClass, assets, allocation } = buildSummary(db);
-  assert.deepEqual(all('.assets-ring li').map(words).slice(0, 2), [`股票${app.wan(byClass['股票'])}${app.pct(byClass['股票'] / assets * 100)}`, `現金${app.wan(byClass['現金'])}${app.pct(byClass['現金'] / assets * 100)}`]);
-  for (const row of allocation.rows) {
-    const shown = all('.asset-allocation-row').find(each => words(each.querySelector('strong') ?? each) === row.class);
-    if (!shown) { assert.ok(!(row.value > 0) && !(row.targetPct > 0), row.class); continue; }
-    const text = words(shown);
-    assert.ok(text.includes(`${row.actualPct.toFixed(1)}%`) && text.includes(`目標 ${row.targetPct}%`), text);
-    assert.equal(/偏離 [+−]\d/.test(text), Math.abs(row.diff) >= 5, text);
+test('數字：占比加起來剛好 100%、跟總覽同一種取法；太小的寫 <1%、沒有的寫 —；差距＝畫面上的實際減目標', async () => {
+  await go(FULL());
+  const { byClass, assets, netWorth, liabilities } = buildSummary(db), plain = (/** @type {string} */ text) => text.replace(/[ ,元]/g, '');
+  const top = plain(say('.as-top'));
+  for (const each of [assets, netWorth, liabilities]) assert.ok(top.includes(plain(app.wan(each))), `${top} 要有 ${app.wan(each)}`);
+  const shown = new Map(/** @type {[string, string][]} */ (legend()));
+  assert.equal([...shown.values()].reduce((sum, text) => sum + (text === '<1%' ? 0 : parseInt(text, 10)), 0), 100);
+  for (const [name, text] of shown) assert.ok(text === '<1%' ? byClass[name] / assets < .01 : Math.abs(parseInt(text, 10) - byClass[name] / assets * 100) < 1, `${name} ${text}`);
+  assert.equal(shown.get('黃金'), '<1%');
+  assert.deepEqual(['股票', '債券', '現金', '房產', '黃金'].map(name => { const { now, aim, gap, over } = row(name); return [name, now, aim, gap, over]; }),
+    [['股票', '18%', '30%', '−12%', true], ['債券', '—', '10%', '−10%', true], ['現金', '21%', '20%', '+1%', false], ['房產', '51%', '0%', '+51%', true], ['黃金', '<1%', '0%', '0%', false]]);
+});
+
+test('標出來的類別跟總覽的提醒一模一樣：剛好差 5% 要標、差 4.9% 不標，少的、一張都沒買的也要標，門檻讀設定；畫完之後也不會自己消失', async () => {
+  const half = (/** @type {Record<string, number>} */ targets, allocationDriftPct = 5) => ledger({ settings: { usdTwd: 30, allocationDriftPct }, accounts: [cash(50_000)], holdings: [stock(50_000)], assetTargets: goals(targets) });
+  for (const [book, expected] of /** @type {[any, Record<string, string>][]} */ ([
+    [half({ 現金: 45, 股票: 55, 債券: 20 }), { 現金: '+5%', 股票: '−5%', 債券: '−20%' }],
+    [half({ 現金: 45.1, 股票: 54.9 }), {}],
+    [half({ 現金: 45, 股票: 55 }, 6), {}],
+    [half({ 現金: 45, 現金等價物: 10, 股票: 45 }), { 現金: '+5%', 股票: '+5%', 現金等價物: '−10%' }],
+    [FULL(), { 股票: '−12%', 債券: '−10%', 房產: '+51%', '<i>保單</i>': '+9%' }],
+  ])) {
+    await go(book);
+    const marked = () => Object.fromEntries(rows().filter(each => each.over).map(each => [each.name, each.gap])), told = buildSummary(db).reminders.map((/** @type {any} */ each) => String(each.key)).filter(each => each.startsWith('alloc-drift-')).map(each => each.slice('alloc-drift-'.length));
+    assert.deepEqual(marked(), expected);
+    assert.deepEqual(Object.keys(expected).sort(), told.sort(), '跟總覽的提醒是同一批');
+    const limit = `${db.settings.allocationDriftPct}%`, count = Object.keys(expected).length;
+    assert.equal(say('.as-right .ov-count'), count ? `${count} 項差 ${limit} 以上` : `都差不到 ${limit}`);
+    for (const each of rows()) assert.equal(String(each.el.getAttribute('aria-label')).endsWith(`差 ${limit} 以上`), each.over, '用聽的也知道');
+    const before = one('#view').innerHTML;
+    await settle();
+    assert.equal(one('#view').innerHTML, before);
   }
-  assert.ok(all('.asset-allocation-row').some(row => words(row).includes('偏離 −10.0%')));
 });
 
-test('滑到圓環或清單的一類，其他類變淡；移開就恢復', async () => {
-  await go(FULL);
-  const faded = () => all('.assets-ring .fade').length, total = all('.assets-ring [data-c]').length;
-  one('.assets-ring li').dispatchEvent(new MouseEvent('mouseenter'));
-  assert.equal(faded(), total - 2);
-  one('.assets-ring li').dispatchEvent(new MouseEvent('mouseleave'));
-  assert.equal(faded(), 0);
+test('取整數之後也不會自相矛盾：寫「差 5%」的一定有標，沒標的一定寫不到 5%', () => {
+  let seed = 20261221;
+  const roll = (/** @type {number} */ n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  for (let run = 0; run < 2000; run++) {
+    const values = [roll(5000), roll(500), roll(50), roll(5)], total = values.reduce((sum, each) => sum + each, 0) || 1, limit = 1 + roll(80) / 10;
+    const { rows: list } = assetsModel({ total, rows: values.map((value, i) => { const actualPct = value / total * 100, targetPct = roll(1000) / 10; return { class: `第${i}類`, value, actualPct, targetPct, diff: actualPct - targetPct }; }) }, limit);
+    for (const each of list) {
+      const text = gapText(each, limit), shown = Math.abs(Number(text.replace('−', '-').replace('%', '')));
+      assert.equal(shown >= limit, each.over, `門檻 ${limit}、差 ${each.diff}：寫成 ${text}`);
+    }
+  }
 });
 
-test('「數字從哪裡來？」打得開，點裡面的銀行帳戶會關窗再過去', async () => {
-  await go(FULL);
-  one('#assetScope').click();
-  assert.match(words(one('#modal-root .modal')), /股票與債券由「投資組合」的持股自動換算併入/);
-  const link = one('#modal-root .info-body a');
-  assert.equal(link.getAttribute('href'), '#bank');
-  link.click();
-  assert.equal(all('#modal-root .modal').length, 0);
+test('滑過去先看、點了固定、再點一次或按 Esc 放開；圓環跟右邊一起亮；背景重畫還停在那一類，離開再回來從頭', async () => {
+  await go(FULL());
+  const lit = () => [...new Set(all('.as-main button.on').map(each => Number(each.dataset.c)))], center = () => say('.ov-ring > div'), faded = () => all('.ov-ring circle.fade').length;
+  const house = () => rows().findIndex(each => each.name === '房產'), total = center();
+  assert.match(total, /^總資產.*萬元$/);
+  row('房產').el.dispatchEvent(new MouseEvent('mouseenter'));
+  assert.deepEqual([lit(), faded()], [[house()], all('.ov-ring circle[data-c]').length - 1]);
+  assert.match(center(), /^房產51%約 50/);
+  row('房產').el.dispatchEvent(new MouseEvent('mouseleave'));
+  assert.deepEqual([lit(), faded(), center()], [[], 0, total]);
+  one(`.as-legend [data-c="${house()}"]`).click();
+  row('股票').el.dispatchEvent(new MouseEvent('mouseenter'));
+  row('股票').el.dispatchEvent(new MouseEvent('mouseleave'));
+  assert.deepEqual([lit(), row('房產').el.getAttribute('aria-pressed')], [[house()], 'true'], '看完別類回到固定的那一類');
+  await app.router(); await settle();
+  assert.match(center(), /^房產/);
+  key(row('股票').el, 'Escape');
+  assert.equal(center(), total);
+  row('房產').el.click(); row('房產').el.click();
+  assert.equal(center(), total);
+  row('債券').el.click();
+  assert.match(center(), /^債券—目前沒有/);
+  await go(FULL());
+  assert.equal(center(), total);
+});
+
+test('圓環可以換成看目標：圖例與中間的字跟著換，金額跟試算同一個數字；沒設目標的不畫', async () => {
+  await go(FULL());
+  one('[data-side="target"]').click();
+  assert.deepEqual(legend(), [['股票', '30%'], ['現金', '20%'], ['債券', '10%']]);
+  assert.equal(document.activeElement, one('[data-side="target"]'), '焦點留在剛按的那一顆');
+  row('股票').el.click();
+  const money = say('.ov-ring > div').replace(/^股票30%約 /, '');
+  row('房產').el.click();
+  assert.match(say('.ov-ring > div'), /^房產0%沒有設目標/);
+  one('#rebalBtn').click();
+  assert.equal(row('股票').aim, money);
+  one('[data-side="actual"]').click();
+  assert.equal(legend().length, 6);
+});
+
+test('再平衡試算：右上的鈕切過去切回來，賣的跟買的一樣多；只買不賣照投入的錢分；打字時那一格不重畫；什麼都沒有寫進帳本', async () => {
+  await go(ledger({ accounts: [cash(500_000)], holdings: [stock(500_000)], assetTargets: goals({ 股票: 60, 現金: 30, 債券: 10 }) }));
+  assert.equal(say('#rebalBtn'), '再平衡試算');
+  one('#rebalBtn').click();
+  assert.deepEqual([say('#rebalBtn'), say('.as-right .ov-line [data-ov]')], ['回到配置檢查', '再平衡試算']);
+  const told = () => rows().map(({ name, now, aim, gap }) => [name, now, aim, gap].map(each => each.replace(/\s/g, '')));
+  assert.deepEqual(told(), [['股票', '50萬', '60萬', '+10萬'], ['現金', '50萬', '30萬', '−20萬'], ['債券', '—', '10萬', '+10萬']]);
+  one('[data-way="buy"]').click();
+  assert.equal(document.activeElement, one('#asCash'));
+  assert.match(say('.as-note'), /先填這次要投入多少錢/);
+  assert.deepEqual(rows().map(each => each.gap), ['—', '—', '—']);
+  const box = one('#asCash');
+  type(box, 20);
+  assert.equal(one('#asCash'), box);
+  assert.deepEqual(told().map(each => each[3]), ['+13萬', '不用動', '+7.1萬']);
+  await app.router(); await settle();
+  assert.deepEqual([one('#asCash').value, told().map(each => each[3])], ['20', ['+13萬', '不用動', '+7.1萬']], '開 App 的背景更新重畫整頁，填過的還在');
+  type(one('#asCash'), -5);
+  assert.deepEqual(rows().map(each => each.gap), ['—', '—', '—']);
+  key(one('#asCash'), 'Escape');
+  assert.deepEqual([say('#rebalBtn'), rows()[0].gap], ['再平衡試算', '−10%']);
+  assert.deepEqual(writes, []);
+});
+
+test('試算說清楚哪些沒算進去：沒設目標的類別、目標加起來不是 100%', async () => {
+  await go(FULL());
+  one('#rebalBtn').click();
+  assert.deepEqual(rows().map(each => each.name), ['股票', '現金', '債券']);
+  const note = say('.as-note');
+  for (const part of ['沒有設目標的不算進來：房產、黃金、<i>保單</i>、收藏。', '目標加起來是 60%，先照比例換算成 100%。', '不會下單', '沒有算稅和手續費']) assert.ok(note.includes(part), `${note} 要有「${part}」`);
+  assert.equal(document.querySelector('.as-note i'), null);
+});
+
+test('點得開的字都有說明：標題對、有內容、沒有 NaN；資料來源裡的連結會關窗再過去', async () => {
+  await go(FULL());
+  const open = (/** @type {string} */ name) => { one(`#view [data-ov="${name}"]`).click(); const text = [say('#modal-root h2'), say('#modal-root .oi')]; assert.doesNotMatch(text[1], /NaN|undefined|Infinity|<i>/); return text; };
+  const shut = () => { one('#modal-root .x-close').click(); assert.equal(all('#modal-root .modal').length, 0); };
+  for (const [name, title, part] of [['assets', '總資產', ''], ['net', '淨資產', ''], ['debt', '負債', ''], ['alloc', '資產分布', ''], ['check', '配置檢查', '差 5% 以上就標成橘色']]) {
+    const [head, body] = open(name);
+    assert.equal(head, title); assert.ok(body.includes(part), body);
+    assert.ok(!all('#modal-root a, #modal-root button').some(each => words(each) === '去資產配置'), '已經在這一頁，不用再叫人過去');
+    shut();
+  }
+  assert.match(open('check')[1], /4 項.*實際 ?51%.*目標 ?0%.*差距 ?\+51%.*用差最多的「房產」來算/);
+  shut();
+  one('#rebalBtn').click();
+  assert.match(open('plan')[1], /只買不賣.*不會下單/);
+  shut();
+  assert.match(open('source')[1], /投資組合.*銀行帳戶.*這一頁/);
+  const link = one('#modal-root a[href="#bank"]');
+  link.click(); location.hash = '#bank';   // jsdom 點連結不會換網址
   await settle();
-  assert.equal(location.hash, '#bank');
-  location.hash = '#assets';
-  await settle();
+  assert.deepEqual([all('#modal-root .modal').length, say('#view h1')], [0, '銀行帳戶']);
 });
 
-test('空帳本、只有負債：有話可說，不會寫出 NaN；手機那張圖照樣交給圖表套件', async () => {
-  for (const empty of [ledger({}), ledger({ accounts: [{ id: 'x', name: '信貸', type: 'liability', class: '信貸', balance: -5 }] })]) {
-    await go(empty);
-    assert.match(words(one('.assets-ring')), /尚無資產資料/);
-    assert.match(words(one('.asset-allocation-list')), /尚未設定目標配置/);
-    assert.doesNotMatch(words(one('#view')), /NaN|undefined|Infinity/);
+test('設定目標：加起來剛好 100% 才能存，哪裡不對就寫哪裡；自己的類別可以加；門檻有改才另外存；存完畫面跟著換', async () => {
+  await go(FULL());
+  one('#editTargets').click();
+  const names = all('#tRows .as-t').map(each => each.dataset.name), cell = (/** @type {string} */ name) => all('#tRows .as-t')[names.indexOf(name)].querySelector('[data-k="targetPct"]');
+  assert.deepEqual(names, ['股票', '現金', '債券', '房產', '黃金', '<i>保單</i>', '收藏'], '五類都在，不用自己打');
+  const state = () => [say('#tSum'), one('#saveT').disabled];
+  assert.deepEqual(state(), ['合計 60%，還差 40%', true]);
+  type(cell('房產'), 50);
+  assert.deepEqual(state(), ['合計 110%，多了 10%', true]);
+  type(cell('房產'), -1);
+  assert.deepEqual(state(), ['每一格要填 0 到 100。', true]);
+  type(cell('房產'), 35.5);
+  one('#addRow').click();
+  const added = one('#tRows .as-t:last-child');
+  type(added.querySelector('[data-k="targetPct"]'), 4.5);
+  assert.deepEqual(state(), ['自己加的類別要有名稱。', true]);
+  type(added.querySelector('[data-k="class"]'), ' 股票 ');
+  assert.deepEqual(state(), ['有兩個同名的類別。', true]);
+  type(added.querySelector('[data-k="class"]'), 'constructor<u>');
+  assert.deepEqual(state(), ['合計 100%', false]);
+  type(one('#tLimit'), 0);
+  assert.deepEqual(state(), ['「差多少就提醒我」要大於 0、不超過 100。', true]);
+  key(one('#tLimit'), 'Enter'); await settle();
+  assert.deepEqual(writes, [], '不能存的時候按 Enter 也不會送出去');
+  type(one('#tLimit'), 5);
+  one('#saveT').click(); await settle();
+  assert.deepEqual(writes, [{ method: 'POST', path: '/api/assetTargets/replace', body: { targets: goals({ 股票: 30, 現金: 20, 債券: 10, 房產: 35.5, 'constructor<u>': 4.5 }) } }], '門檻沒動就不碰設定');
+  assert.deepEqual([all('#modal-root .modal').length, row('房產').aim, row('constructor<u>').aim], [0, '35.5%', '4.5%']);
+  one('#editTargets').click();
+  type(one('#tLimit'), 11); key(one('#tLimit'), 'Enter'); await settle();
+  assert.deepEqual(writes.slice(1).map(each => [each.path, each.body.allocationDriftPct]), [['/api/assetTargets/replace', undefined], ['/api/settings', 11]]);
+  assert.equal(say('.as-right .ov-count'), '2 項差 11% 以上');
+});
+
+test('設定目標：全部清掉＝不設目標；目標存好、門檻沒存成要照實說，再按一次會補上', async () => {
+  await go(FULL());
+  broken.set('/api/settings', '櫃檯忙');
+  one('#editTargets').click();
+  for (const each of all('#tRows [data-k="targetPct"]')) type(each, '');
+  assert.deepEqual([say('#tSum'), one('#saveT').disabled], ['合計 0%，存了就是不設目標', false]);
+  type(one('#tLimit'), 8);
+  one('#saveT').click(); await settle();
+  assert.match(toasts(), /目標存好了，但「差多少就提醒我」沒有存成：櫃檯忙/);
+  assert.deepEqual([all('#modal-root .modal').length, one('#saveT').disabled, one('#tLimit').value], [1, false, '8'], '視窗留著，可以再按一次');
+  assert.match(say('.as-right'), /還沒有設定目標/);
+  broken.clear();
+  one('#saveT').click(); await settle();
+  assert.deepEqual([all('#modal-root .modal').length, db.settings.allocationDriftPct, db.assetTargets], [0, 8, []]);
+  assert.equal(all('#rebalBtn').length, 0, '沒有目標就沒有東西可以試算');
+  one('[data-goal]').click();
+  assert.deepEqual([say('#tSum'), one('#saveT').disabled], ['合計 0%，還差 100%', true], '本來就沒有，不能再存一次沒有');
+});
+
+test('其他資產與負債：銀行帳戶不在這裡；欠款不管當初填正填負都寫成減的；新增、編輯、刪除都接得到', async () => {
+  await go(FULL());
+  const table = () => all('.as-table tbody tr').map(each => words(each.querySelector('td')));
+  assert.deepEqual(table(), ['<b>自住</b>', '保單', '字畫', '房貸', '信貸'], '資產在前、負債在後');
+  for (const [at, amount] of [[3, '300,000'], [4, '20,000']]) assert.match(words(all('.as-table tbody tr')[Number(at)]), new RegExp(`(−|-)[^\\d]*${amount}`));
+  one('#addAcc').click();
+  const field = (/** @type {string} */ name) => one(`#f_${name}`), hidden = () => field('class').parentElement.hidden, kind = (/** @type {string} */ value) => { field('type').value = value; field('type').dispatchEvent(new Event('change', { bubbles: true })); };
+  assert.ok(![...field('type').options].some(each => each.value === 'cash') && !document.querySelector('#f_accountNo'), '銀行帳戶到銀行帳戶頁新增，這裡也不問帳號');
+  assert.deepEqual([field('type').value, field('class').value, hidden()], ['property', '房產', false]);
+  kind('insurance-cv');
+  assert.equal(field('class').value, '保單');
+  kind('liability');
+  assert.equal(hidden(), true, '負債不分資產類別');
+  kind('other');
+  type(field('class'), '古董'); kind('property');
+  assert.deepEqual([field('class').value, hidden()], ['古董', false], '自己打的不動它');
+  type(field('name'), '花瓶'); type(field('balance'), 30_000);
+  one('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
+  assert.deepEqual(writes.map(({ method, path, body }) => [method, path, body.name, body.type, body.class, body.balance]), [['POST', '/api/accounts', '花瓶', 'property', '古董', 30_000]]);
+  assert.ok(table().includes('花瓶'));
+  one('[data-edit="a5"]').click();
+  assert.deepEqual([field('name').value, field('type').value, hidden()], ['房貸', 'liability', true]);
+  one('#modal-root .x-close').click();
+  /** @type {string[]} */ const asked = [];
+  /** @type {any} */ (window).confirm = (/** @type {string} */ text) => { asked.push(text); return asked.length > 1; };
+  for (const left of [true, false]) { one('[data-del="a4"]').click(); await settle(); assert.equal(table().includes('字畫'), left, '先問過才刪'); }
+  assert.match(asked[0], /字畫/);
+  assert.deepEqual(writes.slice(1).map(each => [each.method, each.path]), [['DELETE', '/api/accounts/a4']]);
+});
+
+test('空帳本、只有負債、只有資產沒有目標：有話可說、有事可做，不會寫出 NaN', async () => {
+  const debt = { id: 'x', name: '信貸', type: 'liability', balance: -5 };
+  for (const accounts of [[], [debt]]) {
+    await go(ledger({ accounts, assetTargets: goals({ 股票: 100 }) }));
+    assert.match(say('.as-main'), /還沒有資產資料/);
+    assert.doesNotMatch(say('#view'), /NaN|undefined|Infinity/);
+    assert.equal(all('#rebalBtn').length, 0);
+    one('[data-ov="source"]').click();
+    assert.doesNotMatch(say('#modal-root'), /NaN|undefined|Infinity/);
+    one('#modal-root .x-close').click();
   }
-  charts.length = 0;
-  await go(FULL);
-  assert.deepEqual([charts.length, charts[0]?.type], [1, 'doughnut']);
+  await go(ledger({ accounts: [cash(100)] }));
+  assert.match(say('.as-right'), /還沒有設定目標/);
+  assert.deepEqual([all('[data-side]').length, all('#rebalBtn').length, legend()], [0, 0, [['現金', '100%']]]);
+  one('[data-ov="check"]').click();
+  assert.match(say('#modal-root'), /還不能比/);
+  one('#modal-root .x-close').click();
+  one('[data-goal]').click();
+  assert.equal(say('#modal-root h2'), '設定目標');
+  one('[data-cancel]').click();
 });
 
-test('寬螢幕看圓環與說明的入口，手機照舊是原本的圖與那段說明（C32）', () => {
-  const file = readFileSync(new URL('../public/overview.css', import.meta.url), 'utf8'), from = file.indexOf('資產配置頁照總覽更新的樣子');
-  assert.ok(from > 0);
-  const css = file.slice(file.indexOf('*/', from) + 2), at = css.indexOf('@media (min-width: 821px)'), base = css.slice(0, at), wide = css.slice(at);
-  const hidden = (/** @type {string} */ block) => [...block.matchAll(/([^{}]+)\{ display: none; \}/g)].flatMap(m => m[1].replace(/\/\*[\s\S]*?\*\//g, '').split(',').map(each => each.trim()));
-  for (const each of ['#assetScope', '.assets-ring']) assert.ok(hidden(base).includes(each), `${each} 手機不顯示`);
-  for (const each of ['.assets-scope-note', '.asset-chart-box']) assert.ok(hidden(wide).includes(each) && !hidden(base).includes(each), `${each} 只有手機顯示`);
+test('資料還沒回來就離開這一頁：晚到的不會蓋掉後來的頁', async () => {
+  await go(FULL());
+  /** @type {() => void} */ let release = () => {};
+  holdSummary = new Promise(resolve => { release = () => resolve(); });
+  const late = app.router();
+  await settle();
+  location.hash = '#bank'; await settle();
+  holdSummary = null; release(); await late; await settle();
+  assert.equal(say('#view h1'), '銀行帳戶');
+  assert.equal(all('.assets-page').length, 0);
 });

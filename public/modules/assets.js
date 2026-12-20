@@ -1,156 +1,111 @@
 // @ts-check
-import { api, view, byId, wan, money, moneyCur, pct, esc, openForm, openInfo, confirmDelete, toast, modalSizeClass, bindBackdropClose, bindModalAccessibility, currentRouteSeq, claimModalRoot, watchModalRoot } from '../app.js';
-import { ASSET_CLASSES, AXIS, PALETTE, SPEND_COLORS, SPEND_REST, TRACK } from './theme.js';
-import { big, ring } from './overview-cards.js';
-import { pairRing } from './overview-windows.js';
+import { api, view, byId, wan, money, moneyCur, esc, openForm, openInfo, confirmDelete, toast, todayStr, currentNavSeq, currentRouteSeq, watchModalRoot } from '../app.js';
+import { actualText, assetsInfo, assetsModel, goal, mainCardHtml, mountMain } from './assets-cards.js';
+import { fxFactHtml, wireFxInfo } from './dashboard.js';
+import { openModalShell } from './modal-shell.js';
+import { head, worthHtml } from './overview-cards.js';
+import { openOverviewInfo, openPlainInfo } from './overview-windows.js';
+import { ASSET_CLASSES, TRACK } from './theme.js';
 import { icon } from './icons.js';
-import { rebalancePlan } from './rebalance.js';
 // 型別選項、幣別選項與「算不算負債」一律走 accounts-model（#409 r8）：本檔原本各自手抄一份，
 // 型別選項漏了 liability／creditcard（合法值選不到 ⇒ 打開那種帳戶按儲存就靜靜變 cash，
 // 50 萬負債變 50 萬資產），負債判準漏了 creditcard（信用卡帳戶被畫成藍標籤、餘額不標紅）。
 // 這些手抄清單零考題看著；理由、後果與「新增型別還要改哪裡」全寫在 accounts-model.js 檔頭。
 import { accountTypeOptions, isLiabilityAccount, ACCOUNT_CURRENCIES, balanceAsOfNote } from './accounts-model.js';
-let chart;
-const ASSET_CLASS_DISPLAY_ORDER = Object.freeze(['股票', '債券', '現金', '黃金']);
-
-/** @param {any[]} rows */
-function orderAllocationRows(rows) {
-  const rank = name => {
-    const index = ASSET_CLASS_DISPLAY_ORDER.indexOf(name);
-    return index === -1 ? ASSET_CLASS_DISPLAY_ORDER.length : index;
-  };
-  return rows
-    .map((row, index) => ({ row, index }))
-    .sort((a, b) => rank(a.row.class) - rank(b.row.class) || a.index - b.index)
-    .map(({ row }) => row);
-}
-
-/** 五類資產跟總覽同一個顏色；自己打的類別依序用後面幾色。 @param {string[]} names @returns {(name: string) => string} */
-function classColors(names) {
-  const known = new Map(ASSET_CLASSES.map(([name, color]) => [String(name), String(color)])), own = names.filter(name => !known.has(name));
-  return name => known.get(name) ?? SPEND_COLORS.slice(6)[own.indexOf(name)] ?? SPEND_REST;
-}
-
-const SCOPE_HTML = '股票與債券由「投資組合」的持股自動換算併入；銀行與現金請到「<a href="#bank">銀行帳戶</a>」管理。黃金、房產、保單現值、其他資產與負債則在本頁維護。';
-
-/** 寬螢幕的圓環與清單；手機照舊是 drawPie 畫的那一張（C32）。 @param {Record<string, number>} byClass @param {(name: string) => string} colorOf */
-function distributionHtml(byClass, colorOf) {
-  const parts = orderAllocationRows(Object.keys(byClass).map(name => ({ class: name, value: byClass[name] }))).filter(each => each.value > 0), total = parts.reduce((n, each) => n + each.value, 0);
-  if (!parts.length) return '<p class="ov-empty">尚無資產資料。</p>';
-  return `<div class="ov-alloc-body">${ring(parts.map((each, i) => ({ name: String(i), value: each.value, color: colorOf(each.class) })), total, { r: 62, w: 17, gap: parts.length > 1 ? 2 : 0 }, `<span>總資產</span><b>${wan(total).replace(' 萬', '')}</b><span>萬元</span>`)}
-            <ul>${parts.map((each, i) => `<li data-c="${i}" style="--c:${colorOf(each.class)}"><i></i><b>${esc(each.class)}</b><span>${wan(each.value)}</span><span>${pct(each.value / total * 100)}</span></li>`).join('')}</ul></div>`;
-}
+/** 使用者在主卡上選了什麼；同一頁重畫時留著，換頁再回來就從頭。 @type {import('./assets-cards.js').Kept & { nav?: number }} */
+let kept = {};
 
 /** @param {() => boolean} [canCommit] 儲存接續另須核對彈窗生命週期；一般路由只用重繪世代。 */
 export async function renderAssets(canCommit = () => true) {
   const seq = currentRouteSeq();
-  const [db, alloc] = await Promise.all([api('/db'), api('/summary')]);
+  const [db, s] = await Promise.all([api('/db'), api('/summary')]);
   if (seq !== currentRouteSeq()) return;   // 期間切走了頁就別動 DOM/圖表（Codex r10#6）
   if (!canCommit()) return;
-  const accounts = db.accounts || [];
-  const nonCash = accounts.filter(x => (x.type || 'cash') !== 'cash');   // 銀行/現金帳戶獨立到「銀行帳戶」頁（使用者定 2026-07-21）
-  const a = alloc.allocation;
-  if (chart) { chart.destroy(); chart = null; }
-  const rows = orderAllocationRows(a.rows).filter(r => r.value > 0 || r.targetPct > 0), colorOf = classColors([...new Set([...Object.keys(alloc.byClass), ...rows.map(r => r.class)])]);
+  if (kept.nav !== currentNavSeq()) kept = { nav: currentNavSeq() };
+  const accounts = db.accounts || [], listed = accounts.filter(x => (x.type || 'cash') !== 'cash');   // 銀行/現金帳戶獨立到「銀行帳戶」頁（使用者定 2026-07-21）
+  const model = assetsModel(s.allocation, db.settings.allocationDriftPct || 5), cards = { esc, wan, money, icon }, fxFacts = fxFactHtml(s.defaultFx, s.missingFx), ready = model.assets > 0 && model.targets > 0;
+  const colors = new Map(model.rows.map(row => [row.name, row.color]));
 
   view().innerHTML = `
     <div class="assets-page ov">
-      <div class="page-head assets-head">
-        <div><h1>資產配置</h1><p>看清資產放在哪裡，再判斷是否需要調整<button type="button" class="info-link" id="assetScope">數字從哪裡來？</button></p></div>
-        <div class="page-actions"><button class="btn-ghost" id="rebalBtn">${icon('repeat', 16)}再平衡計算</button><button class="btn-ghost" id="editTargets">${icon('settings', 16)}設定目標配置</button><button class="btn" id="addAcc">${icon('plus', 16)}新增帳戶</button></div>
+      <div class="page-head as-head">
+        <div><h1>資產配置</h1><button type="button" class="as-source" data-ov="source">${icon('info', 18)}資料來源</button></div>
+        <div class="page-actions"><button type="button" class="btn-ghost" id="editTargets">${icon('settings', 16)}設定目標</button>${ready ? `<button type="button" class="btn" id="rebalBtn">${icon('repeat', 16)}<span></span></button>` : ''}</div>
       </div>
-
-      <aside class="assets-scope-note" aria-label="資產配置資料口徑">
-        <strong>資料口徑</strong>
-        <p>${SCOPE_HTML}</p>
-      </aside>
-
-      <div class="ov-board">
-      <section class="asset-kpi-frame" aria-label="資產摘要">
-        <div class="asset-kpi"><span>總資產</span><strong class="pos">${big(wan(alloc.assets))}</strong></div>
-        <div class="asset-kpi"><span>總負債</span><strong class="neg">${big(wan(alloc.liabilities))}</strong></div>
-        <div class="asset-kpi"><span>淨資產 <small>（含現金）</small></span><strong>${big(wan(alloc.netWorth))}</strong></div>
-      </section>
-
-      <section class="assets-layout">
-        <article class="asset-panel asset-chart-panel">
-          <div class="assets-panel-head"><div><span class="assets-eyebrow">配置概況</span><h2>${icon('pie', 20)}資產分布</h2></div><span class="assets-panel-note">含現金</span></div>
-          <div class="chart-box asset-chart-box"><canvas id="pie"></canvas></div>
-          <div class="ov-alloc assets-ring">${distributionHtml(alloc.byClass, colorOf)}</div>
-        </article>
-        <article class="asset-panel asset-target-panel">
-          <div class="assets-panel-head"><div><span class="assets-eyebrow">配置檢查</span><h2>${icon('scale', 20)}實際配置 vs 目標</h2></div><span class="assets-panel-note">偏離門檻 ${db.settings.allocationDriftPct || 5}%</span></div>
-          <div class="asset-allocation-list" style="--track:${TRACK}">
-            ${rows.map(r => {
-          const off = Math.abs(r.diff) >= (db.settings.allocationDriftPct || 5);
-          const fromPf = ['股票', '債券'].includes(r.class);
-          return `<div class="asset-allocation-row" style="--c:${colorOf(r.class)}">
-            <div class="asset-allocation-head">
-              <div class="asset-allocation-name"><strong>${esc(r.class)}</strong>${fromPf ? `<a href="#ib" class="drill-link" title="此數字由投資組合的持股自動換算，點此看明細">投資組合 →</a>` : ''}</div>
-              <div class="asset-allocation-values"><strong>${r.actualPct.toFixed(1)}%</strong><span>目標 ${r.targetPct}%</span>${off ? `<span class="tag amber">偏離 ${r.diff > 0 ? '+' : '−'}${Math.abs(r.diff).toFixed(1)}%</span>` : ''}</div>
-            </div>
-            <div class="asset-allocation-track">
-              <span class="asset-allocation-fill" style="--allocation-width:${Math.min(r.actualPct, 100)}%"></span>
-              <span class="asset-allocation-target" style="--allocation-target:${Math.min(r.targetPct, 100)}%" title="目標比例"></span>
-            </div>
-          </div>`;
-        }).join('') || '<p class="empty">尚未設定目標配置。</p>'}
-          </div>
-          <p class="asset-target-legend"><span></span>深色直線表示目標比例</p>
-        </article>
-      </section>
-
-      <section class="assets-details">
-        <div class="assets-details-head"><div><span class="assets-eyebrow">帳戶明細</span><h2>${icon('files', 20)}其他資產與負債</h2></div><p>證券投資、房產與負債等；銀行帳戶見「<a href="#bank">銀行帳戶</a>」</p></div>
-        <div class="tbl-wrap">
-          <table class="assets-account-table"><thead><tr><th>帳戶</th><th>類別</th><th>資產類別</th><th class="num">餘額</th><th></th></tr></thead>
-          <tbody>${nonCash.map(accRow).join('') || `<tr><td colspan="5" class="empty">尚無非現金帳戶。銀行/現金帳戶請到「銀行帳戶」頁。</td></tr>`}</tbody></table>
-        </div>
-      </section>
+      <div class="ov-board" style="--track:${TRACK}">
+        <div class="ov-top as-top">${worthHtml({ ...s, today: todayStr() }, cards)}</div>
+        ${fxFacts ? `<div class="forest-fx-facts">${fxFacts}</div>` : ''}
+        ${mainCardHtml(model, kept, cards)}
+        <section class="ov-card as-more" aria-label="其他資產與負債">
+          <div class="ov-line">${head('files', '其他資產與負債', icon)}<button type="button" class="btn-ghost" id="addAcc">${icon('plus', 16)}新增帳戶</button></div>
+          ${listed.length ? `<div class="tbl-wrap"><table class="as-table"><thead><tr><th>帳戶</th><th>種類</th><th class="num">金額</th><th aria-label="動作"></th></tr></thead>
+          <tbody>${[...listed.filter(x => !isLiabilityAccount(x)), ...listed.filter(isLiabilityAccount)].map(x => accRow(x, colors)).join('')}</tbody></table></div>` : '<p class="ov-empty">還沒有登記。房產、實體黃金、保單現值或貸款，可以從這裡加進來。</p>'}
+        </section>
       </div>
     </div>
   `;
 
-  drawPie(alloc.byClass);
-  pairRing(view());
-  byId('assetScope').onclick = () => {
-    openInfo('數字從哪裡來？', `<p class="assets-scope-text">${SCOPE_HTML}</p>`, { size: 'sm' });
-    const root = byId('modal-root');
-    root.querySelector('.info-body a').onclick = () => root.querySelector('[data-close]').click();   // 換頁不會自己關窗
+  const page = /** @type {any} */ (view().querySelector('.assets-page'));
+  const info = (/** @type {string} */ key) => {
+    const own = assetsInfo(key, model, cards);
+    if (own) openPlainInfo(own); else openOverviewInfo(key, s, () => {}, key === 'alloc' ? '資產分布' : undefined);
   };
-  byId('addAcc').onclick = () => openAccForm();
-  byId('editTargets').onclick = () => openTargets(db.assetTargets || []);
-  byId('rebalBtn').onclick = () => openRebalance(a.rows);
-  view().querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openAccForm(accounts.find(x => x.id === b.dataset.edit)));
-  view().querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+  for (const each of /** @type {HTMLElement[]} */ ([...page.querySelectorAll('[data-ov]')])) each.onclick = () => info(String(each.dataset.ov));
+  wireFxInfo();
+  const editGoal = () => openTargets(model, db.settings.allocationDriftPct || 5), plan = byId('rebalBtn');
+  byId('editTargets').onclick = editGoal;
+  const main = mountMain(/** @type {HTMLElement} */ (page.querySelector('.as-main')), model, kept, cards, { onInfo: info, onGoal: editGoal, onView: () => label() });
+  const label = () => { if (plan) plan.querySelector('span').textContent = kept.view === 'plan' ? '回到配置檢查' : '再平衡試算'; };
+  label();
+  if (plan) plan.onclick = main.toggle;
+  byId('addAcc').onclick = () => openOtherForm();
+  page.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openOtherForm(accounts.find(x => x.id === b.dataset.edit)));
+  page.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
     const x = accounts.find(y => y.id === b.dataset.del);
     confirmDelete(x.name, () => api('/accounts/' + x.id, { method: 'DELETE' }));
   });
 }
 
-function accRow(x) {
-  const liab = isLiabilityAccount(x);
-  const cur = x.currency || 'TWD';
+/** 負債一律寫成減的：有人登記欠款時填正數，後端照樣算成負債（lib/derive.js computeAssets）。 @param {any} x @param {Map<string, string>} colors */
+function accRow(x, colors) {
+  const debt = isLiabilityAccount(x), cur = x.currency || 'TWD', name = x.class || x.type;
   return `<tr>
     <td>${esc(x.name)}</td>
-    <td><span class="tag asset-account-type${liab ? ' amber' : ''}">${esc(typeLabel(x.type))}</span></td>
-    <td class="muted">${esc(x.class || '—')}</td>
-    <td class="num ${liab ? 'neg' : ''}">${moneyCur(x.balance, cur)}</td>
-    <td><div class="row-actions"><button class="btn-link btn-sm" data-edit="${esc(x.id)}" title="編輯">${icon('edit', 15)}</button><button class="btn-danger btn-sm" data-del="${esc(x.id)}" title="刪除">${icon('trash', 15)}</button></div></td>
+    <td>${debt ? `<span class="as-kind debt">${esc(typeLabel(x.type).replace('（負債）', ''))}</span>` : `<span class="as-kind" style="--c:${colors.get(name) ?? 'var(--line)'}"><i></i>${esc(x.class || typeLabel(x.type))}</span>`}</td>
+    <td class="num${debt ? ' neg' : ''}">${moneyCur(debt ? -Math.abs(Number(x.balance) || 0) : x.balance, cur)}</td>
+    <td><div class="row-actions"><button class="btn-link btn-sm" data-edit="${esc(x.id)}" title="編輯" aria-label="編輯 ${esc(x.name)}">${icon('edit', 15)}</button><button class="btn-danger btn-sm" data-del="${esc(x.id)}" title="刪除" aria-label="刪除 ${esc(x.name)}">${icon('trash', 15)}</button></div></td>
   </tr>`;
 }
 function typeLabel(t) { return (accountTypeOptions().find(a => a.value === t) || {}).label || t; }
 
-function drawPie(byClass) {
-  const ctx = byId('pie');
-  const labels = Object.keys(byClass);
-  if (!labels.length) { ctx.parentElement.innerHTML = '<p class="empty">尚無資產資料。</p>'; return; }
-  chart = new Chart(ctx, {
-    type: 'doughnut',
-    data: { labels, datasets: [{ data: labels.map(l => byClass[l]), backgroundColor: PALETTE, borderColor: '#ffffff', borderWidth: 2 }] },
-    options: { responsive: true, maintainAspectRatio: false, cutout: '62%',
-      plugins: { legend: { position: window.matchMedia('(max-width: 700px)').matches ? 'bottom' : 'right', labels: { color: AXIS, boxWidth: 12, padding: 12 } },
-        tooltip: { callbacks: { label: (c) => ` ${c.label}: ${money(c.parsed)} (${pct(c.parsed / c.dataset.data.reduce((x, y) => x + y, 0) * 100)})` } } } }
+/** 選了種類就先幫他填好資產類別；自己改過的不動。 @type {Record<string, string>} */
+const CLASS_OF_TYPE = { property: '房產', 'insurance-cv': '保單', investment: '股票' };
+/** 這一頁登記的帳戶：不是銀行，所以不問帳號；負債不分資產類別，那一格收起來。 @param {any=} acc */
+function openOtherForm(acc) {
+  openForm({
+    title: acc ? '編輯帳戶' : '新增帳戶',
+    fields: [
+      { key: 'name', label: '名稱', type: 'text', required: true, placeholder: '例：自住房屋、房屋貸款', full: true },
+      { key: 'type', label: '種類', type: 'select', options: accountTypeOptions().filter(each => each.value !== 'cash') },
+      { key: 'class', label: '算在哪一類資產', type: 'text', placeholder: '例：房產、黃金、保單' },
+      { key: 'balance', label: '金額', type: 'number', required: true, note: '負債直接填欠多少。' },
+      { key: 'currency', label: '幣別', type: 'select', options: ACCOUNT_CURRENCIES },
+    ],
+    values: acc || { currency: 'TWD', type: 'property', class: CLASS_OF_TYPE.property },
+    onMount: root => {
+      const type = /** @type {any} */ (root.querySelector('#f_type')), cls = /** @type {any} */ (root.querySelector('#f_class'));
+      const fit = () => { cls.parentElement.hidden = isLiabilityAccount({ type: type.value }); };
+      type.onchange = () => {
+        if (!cls.value || Object.values(CLASS_OF_TYPE).includes(cls.value)) cls.value = CLASS_OF_TYPE[type.value] ?? '';
+        fit();
+      };
+      fit();
+    },
+    onSubmit: async (data) => {
+      if (acc) await api('/accounts/' + acc.id, { method: 'PUT', body: data });
+      else await api('/accounts', { method: 'POST', body: data });
+      toast('已儲存'); renderAssets();
+    }
   });
 }
 
@@ -329,97 +284,44 @@ function bankAccRow(x) {
   </tr>`;
 }
 
-// 再平衡計算器（3-13）：唯讀試算、不改任何資料。預設「只買不賣」（符合投資原則：加碼只用新資金）。
-function openRebalance(allocRows) {
-  const root = byId('modal-root');
-  const returnFocusTo = document.activeElement;
-  let buyOnly = true;
-  const owns = claimModalRoot();   // r7：接管 modal-root＝蓋新章，任何在途的 openForm(async) 就失去擁有權、不會回來清掉這個窗
-  root.innerHTML = `<div class="modal-bg"><div class="${modalSizeClass('md')}">
-    <div class="modal-head"><h2>再平衡計算器</h2><button class="x-close">×</button></div>
-    <div class="modal-body">
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
-        <button type="button" class="btn btn-sm" id="modeBuy">只買不賣</button>
-        <button type="button" class="btn-ghost btn-sm" id="modeBoth">允許買賣</button>
-        <span id="cashWrap" style="display:flex;gap:6px;align-items:center;margin-left:auto">
-          <label class="muted" style="font-size:12px">新資金（台幣）</label>
-          <input id="rebCash" type="number" step="1000" min="0" placeholder="例：50000" style="width:120px" />
-        </span>
-      </div>
-      <div id="rebOut"></div>
-      <p class="muted" style="font-size:11px;margin-top:10px">「只買不賣」＝新資金優先補低配類別（符合「加碼只用新資金、不舉新債」原則）；「允許買賣」＝恢復目標配置的完整買賣清單。此為試算，<b>不會改動任何資料</b>；目標％依比例自動正規化。</p>
-    </div></div></div>`;
-  const close = () => { root.innerHTML = ''; owns.release(); };   // r9：關窗即撤銷擁有權（有主才撤）
-  root.querySelector('.x-close').onclick = close;
-  bindBackdropClose(root, close);
-  bindModalAccessibility(root, close, returnFocusTo);
-  const render = () => {
-    const cash = Number(/** @type {any} */ (byId('rebCash')).value || 0);
-    const plan = rebalancePlan(allocRows, { buyOnly, cash });
-    byId('modeBuy').className = buyOnly ? 'btn btn-sm' : 'btn-ghost btn-sm';
-    byId('modeBoth').className = buyOnly ? 'btn-ghost btn-sm' : 'btn btn-sm';
-    byId('cashWrap').style.display = buyOnly ? 'flex' : 'none';
-    if (!plan.rows.length) { byId('rebOut').innerHTML = '<p class="empty">尚未設定目標配置（先按「設定目標配置」）。</p>'; return; }
-    const need = buyOnly && !(cash > 0);
-    byId('rebOut').innerHTML = `
-      <div class="tbl-wrap"><table>
-        <thead><tr><th>類別</th><th class="num">目前</th><th class="num">目標</th><th class="num">${buyOnly ? '建議加碼' : '動作'}</th><th class="num">調整後</th></tr></thead>
-        <tbody>${plan.rows.map(r => {
-          const act = need ? '<span class="muted">—</span>'
-            : Math.abs(r.delta) < 1 ? '<span class="muted">—</span>'
-            : r.delta > 0 ? `<b class="pos">買 ${money(r.delta)}</b>`
-            : `<b class="neg">賣 ${money(-r.delta)}</b>`;
-          return `<tr>
-            <td>${esc(r.class)}</td>
-            <td class="num">${money(r.value)}<br><span class="muted" style="font-size:11px">${r.currentPct.toFixed(1)}%</span></td>
-            <td class="num">${r.targetPctNorm.toFixed(1)}%</td>
-            <td class="num">${act}</td>
-            <td class="num muted">${need ? '—' : r.afterPct.toFixed(1) + '%'}</td>
-          </tr>`;
-        }).join('')}</tbody>
-      </table></div>
-      ${need ? '<p class="hint" style="margin-top:8px">輸入這次要投入的新資金金額，就會算出各類別建議加碼多少。</p>' : ''}
-      ${plan.excluded.length ? `<p class="muted" style="font-size:11px;margin-top:8px">未設目標、不參與計算：${plan.excluded.map(esc).join('、')}</p>` : ''}`;
+/** 設定目標：現在有的類別與總覽的五類都列出來，直接填百分比；加起來剛好 100 才能存。 @param {import('./assets-cards.js').Model} model @param {number} limit */
+function openTargets(model, limit) {
+  const originalHash = location.hash, fixed = new Map(/** @type {[string, any][]} */ ([...ASSET_CLASSES.map(([name, color]) => [String(name), { name: String(name), color: String(color), value: 0, target: 0 }]), ...model.rows.map(row => [row.name, row])]));
+  const rows = [...fixed.values()], had = model.targets > 0;
+  const row = (/** @type {any} */ { name, color, value, actual, target }) => `<div class="as-t" data-name="${esc(name)}" style="--c:${color}"><i></i><b>${esc(name)}</b><span>現在 ${actualText({ value, actual })}</span><label><input data-k="targetPct" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="0" value="${target ? Number(target) : ''}" aria-label="${esc(name)}的目標百分比">%</label></div>`;
+  const { root, close } = openModalShell({ title: '設定目標', backdrop: false, bodyHtml: `<div class="oi as-goal">
+      <p class="oi-say">每一類想占總資產的多少？加起來要剛好 100%。</p>
+      <div id="tRows">${rows.map(row).join('')}</div>
+      <button type="button" class="oi-more" id="addRow">＋ 加一個自己的類別</button>
+      <div class="as-sum"><div aria-hidden="true"></div><p id="tSum" aria-live="polite"></p></div>
+      <label class="as-limit"><span>差多少就提醒我<small>實際跟目標差這麼多以上，這一頁會標成橘色，總覽也會提醒。</small></span><span><input id="tLimit" type="number" min="0" max="100" step="any" inputmode="decimal" value="${limit}" aria-label="差多少就提醒（百分比）">%</span></label>
+      <div class="form-actions"><button type="button" class="btn-ghost" data-cancel>取消</button><button type="button" class="btn" id="saveT">儲存</button></div></div>` });
+  root.querySelector('.modal-head h2').insertAdjacentHTML('afterbegin', icon('settings', 26));
+  const dialog = root.querySelector('.modal'), unowned = watchModalRoot(), saveBtn = /** @type {HTMLButtonElement} */ (root.querySelector('#saveT'));
+  const isCurrent = () => unowned() && root.querySelector('.modal') === dialog && location.hash === originalHash;
+  const inputs = () => /** @type {any[]} */ ([...dialog.querySelectorAll('#tRows .as-t')]).map(el => ({ el, name: (el.querySelector('[data-k="class"]')?.value ?? el.dataset.name).trim(), text: el.querySelector('[data-k="targetPct"]').value, pct: Number(el.querySelector('[data-k="targetPct"]').value || 0) }));
+  const collect = () => inputs().filter(each => each.name && each.pct > 0).map(each => ({ class: each.name, targetPct: each.pct }));
+  let saving = false;
+  /** 邊填邊看：長條有多滿、還差多少、能不能存。 */
+  const check = () => {
+    const list = inputs(), sum = list.reduce((total, each) => total + each.pct, 0), names = list.filter(each => each.name).map(each => each.name), near = Number(dialog.querySelector('#tLimit').value);
+    const wrong = list.some(each => !(each.pct >= 0 && each.pct <= 100)) ? '每一格要填 0 到 100。' : list.some(each => !each.name && each.pct) ? '自己加的類別要有名稱。' : new Set(names).size < names.length ? '有兩個同名的類別。' : !(near > 0 && near <= 100) ? '「差多少就提醒我」要大於 0、不超過 100。' : '';
+    const full = Math.abs(sum - 100) < .005, none = !sum && had;
+    const words = wrong || (full ? '合計 100%' : none ? '合計 0%，存了就是不設目標' : `合計 ${goal(sum)}，${sum < 100 ? `還差 ${goal(100 - sum)}` : `多了 ${goal(sum - 100)}`}`), say = dialog.querySelector('#tSum');
+    if (say.textContent !== words) say.textContent = words;
+    say.className = wrong || !full ? 'warn' : 'good';
+    dialog.querySelector('.as-sum > div').innerHTML = list.filter(each => each.pct > 0).map(each => `<i style="flex:0 1 ${Math.min(100, each.pct)}%;background:${each.el.style.getPropertyValue('--c')}"></i>`).join('');
+    saveBtn.disabled = saving || Boolean(wrong) || !(full || none);
   };
-  byId('modeBuy').onclick = () => { buyOnly = true; render(); };
-  byId('modeBoth').onclick = () => { buyOnly = false; render(); };
-  byId('rebCash').oninput = render;
-  render();
-}
-
-function openTargets(targets) {
-  const root = byId('modal-root');
-  const originalHash = location.hash;
-  const returnFocusTo = document.activeElement;
-  const owns = claimModalRoot();   // r7：同 openRebalance，接管 modal-root＝作廢在途的 openForm(async)
-  const rows = () => targets.map((t, i) => `<div class="form-grid" style="margin-bottom:8px" data-i="${i}">
-    <input data-k="class" value="${esc(t.class || '')}" placeholder="類別 (例：股票)" />
-    <div style="display:flex;gap:8px"><input data-k="targetPct" type="number" value="${esc(t.targetPct ?? '')}" placeholder="目標 %" />
-    <button type="button" class="btn-danger btn-sm" data-rm="${i}" title="刪除">${icon('trash', 15)}</button></div>
-  </div>`).join('');
-  root.innerHTML = `<div class="modal-bg"><div class="${modalSizeClass('md')}">
-    <div class="modal-head"><h2>設定目標資產配置</h2><button class="x-close">×</button></div>
-    <div class="modal-body"><div id="tRows">${rows()}</div>
-      <button type="button" class="btn-ghost btn-sm" id="addRow">${icon('plus', 15)}新增類別</button>
-      <div class="form-actions"><button class="btn-ghost" data-cancel>取消</button><button class="btn" id="saveT">儲存</button></div>
-    </div></div></div>`;
-  const dialog = root.querySelector('.modal');
-  const isCurrent = () => owns() && root.querySelector('.modal') === dialog && location.hash === originalHash;
-  const close = () => {
-    // 手動關窗不以換頁作廢；但舊回呼不能清掉接管 root 的新窗。
-    if (root.querySelector('.modal') !== dialog) return;
-    root.innerHTML = ''; owns.release();
-  };
-  const collect = () => [...root.querySelectorAll('#tRows [data-i]')].map(r => ({
-    class: r.querySelector('[data-k="class"]').value,
-    targetPct: Number(r.querySelector('[data-k="targetPct"]').value || 0)
-  })).filter(x => x.class);
-  root.querySelector('.x-close').onclick = close;
   root.querySelector('[data-cancel]').onclick = close;
-  bindModalAccessibility(root, close, returnFocusTo);
-  root.querySelector('#addRow').onclick = () => { targets = collect(); targets.push({ class: '', targetPct: 0 }); root.querySelector('#tRows').innerHTML = rows(); bind(); };
-  function bind() { root.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { targets = collect(); targets.splice(Number(b.dataset.rm), 1); root.querySelector('#tRows').innerHTML = rows(); bind(); }); }
-  bind();
+  dialog.querySelector('#addRow').onclick = () => {
+    dialog.querySelector('#tRows').insertAdjacentHTML('beforeend', '<div class="as-t" style="--c:var(--text-dim)"><i></i><input data-k="class" placeholder="類別名稱" aria-label="類別名稱"><span></span><label><input data-k="targetPct" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="0" aria-label="這個類別的目標百分比">%</label></div>');
+    dialog.querySelector('#tRows .as-t:last-child input').focus();
+    check();
+  };
+  dialog.oninput = check;
+  dialog.onkeydown = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Enter' && /** @type {HTMLElement} */ (e.target).matches('input')) saveBtn.click(); };
+  check();
   let saveSeq = 0;
   /** @param {() => boolean} canCommit */
   const refresh = async canCommit => {
@@ -430,20 +332,21 @@ function openTargets(targets) {
       if (seq === currentRouteSeq() && canCommit()) toast('畫面更新失敗：' + (/** @type {any} */ (err).message || ''), true);
     }
   };
-  const saveBtn = /** @type {HTMLButtonElement} */ (root.querySelector('#saveT'));
   saveBtn.onclick = async () => {
     if (saveBtn.disabled || !isCurrent()) return;
-    saveBtn.disabled = true;
+    saveBtn.disabled = saving = true;
     const seq = ++saveSeq;
     const stillCurrent = () => seq === saveSeq && isCurrent();
-    const next = collect();
+    const next = collect(), near = Number(dialog.querySelector('#tLimit').value);
+    let step = '儲存目標配置時發生錯誤';
     try {
       // 原子整批取代（護欄 G1）：一次呼叫、後端單次寫檔——不再 GET→逐筆 DELETE→逐筆 POST（中途失敗會半刪半建救不回）
       await api('/assetTargets/replace', { method: 'POST', body: { targets: next } });
+      if (near !== limit && stillCurrent()) { step = '目標存好了，但「差多少就提醒我」沒有存成'; await api('/settings', { method: 'PUT', body: { allocationDriftPct: near } }); }
     } catch (err) {
       if (!stillCurrent()) return;
-      saveBtn.disabled = false;
-      toast('儲存目標配置時發生錯誤：' + (/** @type {any} */ (err).message || ''), true);
+      saving = false; check();
+      toast(step + '：' + (/** @type {any} */ (err).message || ''), true);
       await refresh(stillCurrent);
       return;
     }

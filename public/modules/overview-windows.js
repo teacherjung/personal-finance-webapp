@@ -18,18 +18,34 @@ export function pairRing(root) {
   }
 }
 
+/** 開一個說明視窗：標題前面有圖示；按鈕要去的就是這一頁時不放；點了連結先關窗，換頁不會自己關。 @param {import('./overview-info.js').Info} info */
+function openShell(info) {
+  const { root, close } = openModalShell({ title: info.title, bodyHtml: overviewInfoHtml(info.go?.[0] === location.hash ? { ...info, go: undefined } : info, icon) });
+  root.querySelector('.modal-head h2').insertAdjacentHTML('afterbegin', icon(info.icon, 26));
+  const box = /** @type {HTMLElement} */ (root.querySelector('.oi'));
+  for (const link of /** @type {HTMLElement[]} */ ([...box.querySelectorAll('a[href^="#"]')])) link.onclick = close;
+  return box;
+}
+
+/** 只有說明、沒有東西可以拉或點的視窗。 @param {import('./overview-info.js').Info} info */
+export function openPlainInfo(info) {
+  const box = openShell(info), { value, lead, live } = info.show({}), put = (/** @type {string} */ sel, /** @type {string} */ html) => { /** @type {HTMLElement} */ (box.querySelector(sel)).innerHTML = html; };
+  put('.oi-value', big(value));
+  /** @type {HTMLElement} */ (box.querySelector('.oi-say')).textContent = lead;
+  put('.oi-live', live);
+}
+
 /**
  * @param {string} key 哪一個說明 @param {Summary} summary 目前畫面上的那一份
  * @param {() => void} onLedgerChange 在視窗裡標了「一次性」、已經存好：請總覽重畫
+ * @param {string} [title] 別頁的卡片用另一個名字時
  */
-export function openOverviewInfo(key, summary, onLedgerChange) {
+export function openOverviewInfo(key, summary, onLedgerChange, title) {
   let s = summary, info = overviewInfo(key, s, deps());
   if (!info) return;
   /** @type {Record<string, any>} */
   const v = { ...info.start };
-  const { root, close } = openModalShell({ title: info.title, bodyHtml: overviewInfoHtml(info, icon) });
-  root.querySelector('.modal-head h2').insertAdjacentHTML('afterbegin', icon(info.icon, 26));
-  const box = root.querySelector('.oi'), find = (/** @type {string} */ sel) => box.querySelector(sel), saving = new Set();
+  const box = openShell(title ? { ...info, title } : info), find = (/** @type {string} */ sel) => /** @type {any} */ (box.querySelector(sel)), saving = new Set();
   let reads = 0;
 
   const draw = () => {
@@ -38,7 +54,7 @@ export function openOverviewInfo(key, summary, onLedgerChange) {
     find('.oi-value').innerHTML = big(value).replace(/ (個月)$/, '<small>$1</small>');
     find('.oi-say').textContent = lead;
     find('.oi-live').innerHTML = live;
-    for (const out of box.querySelectorAll('.oi-out')) { const show = find(`output[data-out="${out.dataset.for}"]`); if (show) show.textContent = out.textContent; }
+    for (const out of /** @type {HTMLElement[]} */ ([...box.querySelectorAll('.oi-out')])) { const show = find(`output[data-out="${out.dataset.for}"]`); if (show) show.textContent = out.textContent; }
     // 重畫會把按到的那顆換掉，焦點要放回同一顆，鍵盤才能接著按
     if (at) [...find('.oi-live').querySelectorAll('button')].find(b => (at.set && b.dataset.set === at.set) || (at.item && b.dataset.item === at.item))?.focus({ preventScroll: true });
   };
@@ -68,7 +84,6 @@ export function openOverviewInfo(key, summary, onLedgerChange) {
   box.oninput = (/** @type {Event} */ e) => { const at = /** @type {HTMLInputElement} */ (e.target); if (at.type === 'range') { v[at.name] = Number(at.value); draw(); } };
   box.onclick = (/** @type {Event} */ e) => {
     const at = /** @type {HTMLElement} */ (e.target), set = /** @type {HTMLElement|null} */ (at.closest('[data-set]')), flip = /** @type {HTMLElement|null} */ (at.closest('[data-toggle]')), item = /** @type {HTMLElement|null} */ (at.closest('[data-item]'));
-    if (at.closest('.oi-foot a')) close();   // 換頁不會自己關窗
     if (set) { const [name, value] = String(set.dataset.set).split(':'); v[name] = v[name] === value ? undefined : value; draw(); }
     if (flip) { const name = String(flip.dataset.toggle); v[name] = !v[name]; flip.setAttribute('aria-checked', String(v[name])); draw(); }
     if (item) mark(String(item.dataset.item));

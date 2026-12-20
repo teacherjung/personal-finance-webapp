@@ -134,8 +134,8 @@ beforeEach(() => { store.save({ ...store.emptyDb() }); });
  *    「byClass 是歷史頁資產配置圖唯一的資料來源、停在舊值等於配置圖靜靜說謊」——那個危害是虛構的）：
  *    `snapshots[]` 的 assets／liabilities／byClass 三格**目前在 `lib/` 與 `public/` 全庫沒有任何讀者**。
  *    唯二的資產配置圖讀的都是**即時**資料（`public/modules/dashboard.js` 的 `allocSection(s.byClass)`
- *    吃的是 `buildSummary` 頂層那個 `byClass`＝當下的 `computeAssets`；`public/modules/assets.js` 的
- *    `drawPie(alloc.byClass)` 同理），月快照的下游（`public/modules/dashboard-forest.js snapshotMap`、
+ *    吃的是 `buildSummary` 頂層那個 `byClass`＝當下的 `computeAssets`；`public/modules/assets-cards.js` 的
+ *    `assetsModel` 吃的是 `allocation.rows`，同理），月快照的下游（`public/modules/dashboard-forest.js snapshotMap`、
  *    `lib/derive.js computeGoalTracking`）只取 month／date／netWorth。
  *    留著斷言的理由是「這一列寫的是那個月的完整樣貌」——日後真的接上歷史配置圖時才不會拿舊值說謊；
  *    現在就宣稱有一張圖在說謊是誇大，而誇大比缺口更糟。

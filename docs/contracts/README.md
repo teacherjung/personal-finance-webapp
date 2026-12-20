@@ -88,6 +88,7 @@
 - `lib/types.js`（`insightState` 註冊件）
 - `public/app.js`（重繪／`parseLocalDate`）
 - `public/index.html`
+- `public/modules/assets-cards.js`（資產配置頁的主卡：圓環、配置檢查、再平衡試算與三個說明）
 - `public/modules/assets.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/backup-export.js`（匯出「先驗再存」與提示文案——#417）
 - `public/modules/boot-sequence.js`（開機自動更新依序跑＋等待上限＋總覽「自動更新檢查」那一行與展開後的文字——裁示 2026-09-29 乙、2026-09-30 兩則、#653 留言 5905965930 的格式）
@@ -108,6 +109,7 @@
 - `public/modules/overview-trends.js`（總覽的兩張走勢圖：畫法、選月份、滑過）
 - `public/modules/overview-windows.js`（總覽說明視窗的拉桿、開關與存檔）
 - `public/modules/portfolio.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
+- `public/modules/rebalance.js`（再平衡試算的算法，純函式）
 - `public/modules/reminder-board.js`（總覽「小森森提醒」那張卡與它開的兩個視窗）
 - `public/modules/securities.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/settings-store-rules.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
@@ -123,7 +125,7 @@
 - `public/styles.css`（`.cb-ok`／`.cb-over` 寫死與 `theme.js` 同色的 hex——CSS 無法 import JS）
 - `server.js`
 - `test/ai-consent.test.js`（`openInfo({actionsHtml})` 的固定動作列考題——**與收支、雲端多重命中**）〔籃C 補搬點名檔〕
-- `test/assets-page-ui.test.js`（資產配置頁跑起來：顏色、數字、滑過與說明視窗）
+- `test/assets-page-ui.test.js`（資產配置頁跑起來：顏色、數字、標出來的類別跟提醒一致、試算、說明視窗、設定目標與帳戶表單）
 - `test/cashflow-reload.test.js`（銀行收支重讀失敗、唯讀重試與跨頁競態）
 - `test/daily-numbers-ui.test.js`（總覽的提醒區、設定頁匯率格、訂閱頁舊記帳清單）
 - `test/daily-values.test.js`
