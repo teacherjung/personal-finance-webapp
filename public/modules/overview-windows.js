@@ -84,7 +84,7 @@ export function openOverviewInfo(key, summary, onLedgerChange, own) {
   box.oninput = (/** @type {Event} */ e) => { const at = /** @type {HTMLInputElement} */ (e.target); if (at.type === 'range') { v[at.name] = Number(at.value); draw(); } };
   box.onclick = (/** @type {Event} */ e) => {
     const at = /** @type {HTMLElement} */ (e.target), set = /** @type {HTMLElement|null} */ (at.closest('[data-set]')), flip = /** @type {HTMLElement|null} */ (at.closest('[data-toggle]')), item = /** @type {HTMLElement|null} */ (at.closest('[data-item]'));
-    if (set) { const [name, value] = String(set.dataset.set).split(':'); v[name] = v[name] === value ? undefined : value; draw(); }
+    if (set) { const text = String(set.dataset.set), colon = text.indexOf(':'), name = text.slice(0, colon), value = text.slice(colon + 1); v[name] = v[name] === value ? undefined : value; draw(); }
     if (flip) { const name = String(flip.dataset.toggle); v[name] = !v[name]; flip.setAttribute('aria-checked', String(v[name])); draw(); }
     if (item) mark(String(item.dataset.item));
   };

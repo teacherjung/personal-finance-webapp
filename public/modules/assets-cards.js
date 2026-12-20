@@ -7,18 +7,18 @@ import { rebalancePlan } from './rebalance.js';
 import { ASSET_CLASSES, SPEND_COLORS, SPEND_REST } from './theme.js';
 
 /** @typedef {import('./overview-cards.js').Deps} Deps */
-/** @typedef {{ name: string, value: number, actual: number, target: number, aim: number, diff: number, over: boolean, color: string }} Row actual＝整數，跟總覽同一種取法；aim＝再平衡試算算出來的目標金額，只算有設目標的類別 */
-/** @typedef {{ rows: Row[], assets: number, limit: number, targets: number }} Model targets＝目標加起來是多少；0＝還沒設定 */
+/** @typedef {{ name: string, value: number, actual: number, target: number, aim: number, diff: number, over: boolean, color: string, inside?: [string, number][] }} Row actual＝整數，跟總覽同一種取法；aim＝再平衡試算算出來的目標金額，只算有設目標的類別 */
+/** @typedef {{ rows: Row[], assets: number, limit: number, targets: number, held: number }} Model targets＝目標加起來是多少；0＝還沒設定。held＝有設目標的類別現在共多少錢；0＝沒有東西可以賣，試算只能算新的錢 */
 /** @typedef {{ view?: 'check'|'plan', side?: 'actual'|'target', pick?: string, buyOnly?: boolean, cash?: string }} Kept 使用者選了什麼；呼叫端留著同一份，重畫之後還停在那裡 */
 
 const ORDER = ASSET_CLASSES.map(([name]) => String(name)), COLORS = new Map(ASSET_CLASSES.map(([name, color]) => [String(name), String(color)]));
 
-/** 五類照總覽的順序與顏色；自己打的類別排在後面，依序用後面幾色。 @param {{ rows: { class: string, value: number, actualPct: number, targetPct: number, diff: number }[], total: number }} allocation @param {number} limit @returns {Model} */
+/** 五類照總覽的順序與顏色；自己打的類別排在後面，依序用後面幾色。 @param {{ rows: { class: string, value: number, actualPct: number, targetPct: number, diff: number, inside?: [string, number][] }[], total: number }} allocation @param {number} limit @returns {Model} */
 export function assetsModel({ rows, total }, limit) {
   const rank = (/** @type {string} */ name) => ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length, shown = rows.filter(each => each.value || each.targetPct > 0).sort((a, b) => rank(a.class) - rank(b.class));
   const aims = new Map(rebalancePlan(shown, { buyOnly: false }).rows.map(each => [each.class, each.after])), part = total > 0 ? shares(shown.map(each => each.value), total) : [], own = shown.map(each => each.class).filter(name => !COLORS.has(name));
-  return { assets: total, limit, targets: shown.reduce((sum, each) => sum + each.targetPct, 0),
-    rows: shown.map((each, i) => ({ name: each.class, value: each.value, actual: part[i] ?? 0, target: each.targetPct, aim: aims.get(each.class) ?? 0, diff: each.diff, over: Math.abs(each.diff) >= limit,   // 跟總覽的提醒同一個判準（lib/derive.js alloc-drift）
+  return { assets: total, limit, targets: shown.reduce((sum, each) => sum + each.targetPct, 0), held: shown.reduce((sum, each) => sum + (each.targetPct > 0 ? each.value : 0), 0),
+    rows: shown.map((each, i) => ({ name: each.class, value: each.value, inside: each.inside, actual: part[i] ?? 0, target: each.targetPct, aim: aims.get(each.class) ?? 0, diff: each.diff, over: Math.abs(each.diff) >= limit,   // 跟總覽的提醒同一個判準（lib/derive.js alloc-drift）
       color: COLORS.get(each.class) ?? SPEND_COLORS.slice(6)[own.indexOf(each.class)] ?? SPEND_REST })) };
 }
 
@@ -35,13 +35,20 @@ const aimed = (/** @type {number} */ target) => Number(target.toFixed(1));
 const aimText = (/** @type {Pick<Row, 'target'>} */ { target }) => target > 0 && !aimed(target) ? '&lt;0.1%' : goal(target);
 export const actualText = (/** @type {Pick<Row, 'value'|'actual'>} */ { value, actual }) => !value ? '—' : actual ? `${actual}%` : '&lt;1%';
 /** 差距＝畫面上的實際減目標，一列看過去才對得起來。取整數之後剛好跨過門檻的，改寫沒取整數的，小數寫到看得出在門檻的哪一邊為止，才不會「差 5%」卻沒有標出來。 @param {Row} row @param {number} limit */
-export function gapText({ value, actual, target, diff, over }, limit) {
+function gapOf({ value, actual, target, diff, over }, limit) {
   const fits = (/** @type {number} */ n) => (Math.abs(n) >= limit) === over;
   let n = value && !actual ? Math.round(diff) : Number((actual - aimed(target)).toFixed(1));
   for (let digits = 1; digits <= 12 && !fits(n); digits++) n = Math.trunc(diff * 10 ** digits) / 10 ** digits;
   if (!fits(n)) n = diff;   // 門檻的小數比上面寫得到的還長：整個照寫
+  return n;
+}
+/** @param {Row} row @param {number} limit */
+export function gapText(row, limit) {
+  const n = gapOf(row, limit);
   return n ? `${n > 0 ? '+' : '−'}${limitText(Math.abs(n))}` : '0%';
 }
+/** 輸入法還在組字：這時的 Enter、Esc 是給輸入法的。 @param {KeyboardEvent} e */
+export const composing = e => e.isComposing || e.keyCode === 229;
 
 /** 卡片標題。這一頁的標題前面不放圖示（擁有者 2026-12-21 說拿掉看看）。 @param {string} title */
 export const heading = title => `<h2 class="ov-h">${title}</h2>`;
@@ -56,7 +63,7 @@ function centerHtml({ assets }, row, aim, deps) {
   const { esc, wan } = deps;
   if (!row) return `<span>總資產</span><b>${wan(assets).replace(' 萬', '')}</b><span>萬元</span>`;
   const amount = aim ? assets * row.target / 100 : row.value;   // 跟旁邊的百分比同一個分母（總資產）；試算的金額只算有設目標的類別，不能拿來用
-  return `<span>${esc(row.name)}</span><b>${aim ? aimText(row) : actualText(row)}</b><span>${amount ? `約 ${amountText(amount, deps)}` : aim ? '沒有設目標' : '目前沒有'}</span>`;
+  return `<span>${esc(row.name)}</span><b>${aim ? aimText(row) : actualText(row)}</b><span>${Math.round(amount) ? `約 ${amountText(amount, deps)}` : amount ? '不到 1 元' : aim ? '沒有設目標' : '目前沒有'}</span>`;
 }
 
 /** 左邊：圓環與圖例。圖例兩邊都列出全部的類別，實際與目標換來換去，卡片才不會忽高忽矮。 @param {Model} model @param {Kept} kept @param {Deps} deps */
@@ -77,16 +84,16 @@ const scale = values => { const most = Math.max(...values.map(Math.abs), 0); ret
 
 /** 右邊：實際跟目標差多少。 @param {Model} model @param {Deps} deps */
 function checkHtml(model, deps) {
-  const { rows, limit } = model, over = rows.filter(row => row.over).length, bar = scale([...rows.map(row => row.diff), limit]);
+  const { rows, limit } = model, over = rows.filter(row => row.over).length, gaps = rows.map(row => gapOf(row, limit)), bar = scale([...gaps, limit]);   // 長條跟寫出來的差距用同一個數字，方向才不會相反
   return `<div class="ov-line">${heading(term('check', '配置檢查'))}<span class="ov-count${over ? ' as-over' : ''}">${over ? `${over} 項差 ${limitText(limit)} 以上` : `都差不到 ${limitText(limit)}`}</span></div>
     <div class="as-grid">${headHtml(['實際', '目標', '低於', '目標', '高於', '差距'])}${rows.map((row, i) => {
     const gap = gapText(row, limit), now = actualText(row), aim = aimText(row);
-    return rowHtml(row, i, { now, aim, gap, bar: bar(row.diff), over: row.over, off: off(row, model), label: `實際 ${now}，目標 ${aim}，差距 ${gap}${row.over ? `，差 ${limitText(limit)} 以上` : ''}` }, deps);
+    return rowHtml(row, i, { now, aim, gap, bar: bar(gaps[i]), over: row.over, off: off(row, model), label: `實際 ${now}，目標 ${aim}，差距 ${gap}${row.over ? `，差 ${limitText(limit)} 以上` : ''}` }, deps);
   }).join('')}</div>`;
 }
 
-/** 還沒有資產就沒有東西可以賣，只能算新的錢怎麼分。 @param {Model} model @param {Kept} kept */
-const buying = ({ assets }, { buyOnly = false }) => buyOnly || !(assets > 0);
+/** 有設目標的類別都沒有錢，就沒有東西可以賣，只能算新的錢怎麼分。 @param {Model} model @param {Kept} kept */
+const buying = ({ held }, { buyOnly = false }) => buyOnly || !(held > 0);
 
 /** 試算那幾列，跟底下的小字。 @param {Model} model @param {Kept} kept @param {Deps} deps */
 function planRowsHtml(model, kept, deps) {
@@ -102,7 +109,7 @@ function planRowsHtml(model, kept, deps) {
 
 /** 右邊：要調回目標，每一類要增減多少。 @param {Model} model @param {Kept} kept @param {Deps} deps */
 const planHtml = (model, kept, deps) => `<div class="ov-line">${heading(term('plan', '再平衡試算'))}<div class="as-tools">${buying(model, kept)
-  ? `<label>這次投入<input type="number" id="asCash" min="0" step="any" inputmode="decimal" placeholder="例 10" value="${deps.esc(kept.cash ?? '')}">萬元</label>` : ''}${model.assets > 0 ? choose('way', '試算的方式', [['both', '有買有賣'], ['buy', '只買不賣']], kept.buyOnly ? 'buy' : 'both') : ''}</div></div>
+  ? `<label>這次投入<input type="number" id="asCash" min="0" step="any" inputmode="decimal" placeholder="例 10" value="${deps.esc(kept.cash ?? '')}">萬元</label>` : ''}${model.held > 0 ? choose('way', '試算的方式', [['both', '有買有賣'], ['buy', '只買不賣']], kept.buyOnly ? 'buy' : 'both') : ''}</div></div>
     <div id="asPlan">${planRowsHtml(model, kept, deps)}</div>`;
 
 /** @param {Model} model @param {Kept} kept @param {Deps} deps */
@@ -161,7 +168,7 @@ export function mountMain(card, model, kept, deps, { onInfo, onGoal, onView }) {
   wire('.as-right');
   const toggle = () => { kept.view = kept.view === 'plan' ? 'check' : 'plan'; redraw('.as-right', sideHtml(model, kept, deps)); onView(); };
   card.onkeydown = e => {
-    if (e.key !== 'Escape') return;
+    if (e.key !== 'Escape' || composing(e)) return;
     if (picked() >= 0) { kept.pick = undefined; settle(); } else if (kept.view === 'plan') toggle();
   };
   return { toggle };
@@ -172,10 +179,10 @@ const equation = ([a, b, c], sign, tone) => `<div class="oi-eq"><span><small>${a
 const hint = (/** @type {string} */ text) => `<p class="oi-hint">${text}</p>`;
 
 /** 這一頁自己的三個說明；總資產、淨資產、負債、資產分布用總覽的（overview-info.js）。 @param {string} key @param {Model} model @param {Deps} deps @returns {import('./overview-info.js').Info|null} */
-export function assetsInfo(key, { rows, assets, limit, targets }, deps) {
+export function assetsInfo(key, { rows, assets, limit, targets, held }, deps) {
   const { esc, wan } = deps;
   const set = targets > 0 && assets > 0, most = set ? [...rows].sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))[0] : undefined, over = rows.filter(row => row.over).length;
-  const move = set ? [...rows].filter(row => row.target > 0).sort((a, b) => Math.abs(b.aim - b.value) - Math.abs(a.aim - a.value))[0] : undefined, change = move ? move.aim - move.value : 0;
+  const move = held > 0 ? [...rows].filter(row => row.target > 0).sort((a, b) => Math.abs(b.aim - b.value) - Math.abs(a.aim - a.value))[0] : undefined, change = move ? move.aim - move.value : 0;
   const sum = move ? [move.aim, move.value].map(n => Math.round(n) ? amountText(n, deps) : '0 元') : [];
   const lack = targets > 0 ? '目標設好了，還沒有資產可以比。' : '還沒有設定目標。';
   if (key === 'source') return { title: '資料來源', show: () => ({ value: wan(assets), lead: '總資產從三個地方自動加起來，不用自己算。', live: '' }),
@@ -185,7 +192,7 @@ export function assetsInfo(key, { rows, assets, limit, targets }, deps) {
       live: most ? equation([['實際', actualText(most) === '—' ? '0%' : actualText(most)], ['目標', aimText(most)], ['差距', gapText(most, limit)]], '−', most.over ? 'warn' : 'good') + hint(`用差最多的「${esc(most.name)}」來算。`) : '' }),
     notes: [['差距', '加號是比目標多，減號是比目標少。'], ['提醒', `差 ${limitText(limit)} 以上就標成橘色，總覽也會提醒。要改，按「設定目標」。`], ['灰色的字', '目標是 0%，也就是沒有設目標的類別。'], ['分母', '按總資產計算，還沒扣除負債。']] };
   if (key === 'plan') return { title: '再平衡試算',
-    show: () => ({ value: move ? moveText(change, deps) : '還不能算', lead: !move ? lack : Math.round(change) ? `拿變動最多的「${move.name}」來說，要回到目標大約要${change < 0 ? '減少' : '增加'}這麼多。` : '每一類都剛好在目標上。', live: sum[0] === sum[1] ? '' : equation([['目標金額', sum[0]], ['現在', sum[1]], ['要增減', moveText(change, deps)]], '−', 'warn') }),   // 取整數之後兩邊一樣，就不列算式，免得看起來不用增減
+    show: () => ({ value: move ? moveText(change, deps) : '還不能算', lead: !move ? (targets > 0 ? '有設目標的類別都還沒有資產，只能算新的錢怎麼分。' : lack) : Math.round(change) ? `拿變動最多的「${move.name}」來說，要回到目標大約要${change < 0 ? '減少' : '增加'}這麼多。` : '每一類都剛好在目標上。', live: !Math.round(change) || sum[0] === sum[1] ? '' : equation([['目標金額', sum[0]], ['現在', sum[1]], ['要增減', moveText(change, deps)]], '−', 'warn') }),   // 取整數之後兩邊一樣，就不列算式，免得看起來不用增減
     notes: [['有買有賣', '總金額不變，多的賣掉、補到少的。'], ['只買不賣', '只用新投入的錢，先補比目標少的。'], ['沒有算的', '稅、手續費，還有沒設目標的類別。'], ['不會下單', '這裡只是算給你看，不會送出交易，也不會改動資料。']] };
   return null;
 }

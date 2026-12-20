@@ -31,12 +31,17 @@ const sum = (/** @type {number[]} */ list) => list.reduce((total, each) => total
 
 /** @param {string} key @param {Summary} s @param {Deps} deps @returns {Info|null} */
 export function overviewInfo(key, s, { esc, wan }) {
-  const { assets, liabilities, netWorth, change, ib } = s, { classes, debts, cash, living, broker, flow } = s.overview;
+  const { assets, liabilities, netWorth, change, ib } = s, { debts, cash, living, broker, flow } = s.overview;
+  /** 資產配置頁給的是自己的分法，另外帶顏色與百分比。 @type {{ name: string, value: number, inside: [string, number][], color?: string, text?: string }[]} */
+  const classes = s.overview.classes;
   /** 名字是使用者的資料，一律跳脫。 @param {[string, number][]} rows */
   const detail = (rows) => {
     const rest = rows.slice(SHOWN);
     return `<ul class="oi-detail">${rows.slice(0, SHOWN).map(([name, value]) => `<li><span>${esc(name || '（未命名）')}</span><b>${wan(value)}</b></li>`).join('')}${rest.length ? `<li><span>其他 ${rest.length} 項</span><b>${wan(sum(rest.map(([, value]) => value)))}</b></li>` : ''}</ul>`;
   };
+  /** 每一類一段，點了看那一類裡面有什麼；類別可能是使用者自己打的字。 @param {(each: typeof classes[number], i: number) => string} text @param {string|undefined} pick */
+  const byClass = (text, pick) => strip(classes.map((each, i) => ({ name: esc(each.name), value: each.value, color: each.color ?? colorOf(each.name), text: text(each, i), pick: esc(each.name) })), pick && esc(pick))
+    + (pick ? inside(pick) : assets > 0 ? hint('點上面的顏色，看那一類裡面有什麼。') : '');
   const inside = (/** @type {string} */ pick) => detail(classes.find(each => each.name === pick)?.inside ?? []);
   /** 每月多少錢。不到 500 元的進位成萬會變 0，改寫元。 @param {number} n */
   const monthly = (n) => n > 0 && n < 500 ? `${Math.round(n)} 元` : `${Number((n / M).toFixed(1))} 萬`;
@@ -45,8 +50,7 @@ export function overviewInfo(key, s, { esc, wan }) {
   const INFO = {
     assets: () => ({ title: '總資產', icon: 'pie', art: 'assets',
       show: ({ pick }) => ({ value: wan(assets), lead: '你名下所有資產的台幣總值，還沒扣除負債。',
-        live: equation([['淨資產', wan(netWorth)], '＋', ['負債', wan(liabilities)], '＝', ['總資產', wan(assets)]]) + strip(classes.map(({ name, value }) => ({ name, value, color: colorOf(name), text: wan(value), pick: name })), pick)
-          + (pick ? inside(pick) : assets > 0 ? hint('點上面的顏色，看那一類裡面有什麼。') : '') }),
+        live: equation([['淨資產', wan(netWorth)], '＋', ['負債', wan(liabilities)], '＝', ['總資產', wan(assets)]]) + byClass(each => wan(each.value), pick) }),
       notes: [['投資市值', '股票和債券採用投資組合中的最新市值。'], ['登記金額', '現金、房產、黃金和保單現值等，按登記金額計算。'], ['避免重複', '用借款買的股票已計入資產，借款本身列在負債。']], go: ['#assets', '查看資產配置'] }),
     net: () => {
       const most = Math.floor(Math.min(cash.total, liabilities) / M);
@@ -129,8 +133,9 @@ export function overviewInfo(key, s, { esc, wan }) {
     alloc: () => ({ title: '資產配置', icon: 'pie',
       show: ({ pick }) => {
         const part = assets > 0 ? shares(classes.map(each => each.value), assets) : [], at = classes.findIndex(each => each.name === pick);
-        return { value: at < 0 ? wan(assets) : `${part[at]}%`, lead: at < 0 ? '每一類占總資產的百分之幾。' : `${pick}占總資產的百分之 ${part[at]}。`,
-          live: strip(classes.map(({ name, value }, i) => ({ name, value, color: colorOf(name), text: `${part[i]}%`, pick: name })), pick) + (pick ? inside(pick) : assets > 0 ? hint('點上面的顏色，看那一類裡面有什麼。') : '') };
+        const percent = (/** @type {typeof classes[number]} */ each, /** @type {number} */ i) => each.text ?? `${part[i]}%`;
+        return { value: at < 0 ? wan(assets) : percent(classes[at], at), lead: at < 0 ? '每一類占總資產的百分之幾。' : part[at] ? `${pick}占總資產的百分之 ${part[at]}。` : `${pick}占總資產不到百分之 1。`,
+          live: byClass(percent, pick) };
       },
       notes: [['ETF', '看它買的是什麼：股票型算股票、債券型算債券、黃金型算黃金。'], ['跟紀律檢查', '投資組合頁除的是淨資產；有借款時，那邊的百分比會比較大。']], go: ['#assets', '查看資產配置'] }),
     pay: () => ({ title: '付款時程', icon: 'calendar',

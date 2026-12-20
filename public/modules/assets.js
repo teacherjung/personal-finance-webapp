@@ -1,6 +1,6 @@
 // @ts-check
 import { api, view, byId, wan, money, moneyCur, esc, openForm, openInfo, confirmDelete, toast, todayStr, currentNavSeq, currentRouteSeq, watchModalRoot } from '../app.js';
-import { actualText, assetsInfo, assetsModel, goal, heading, mainCardHtml, mountMain } from './assets-cards.js';
+import { actualText, assetsInfo, assetsModel, composing, goal, heading, mainCardHtml, mountMain } from './assets-cards.js';
 import { fxFactHtml, wireFxInfo } from './dashboard.js';
 import { openModalShell } from './modal-shell.js';
 import { worthHtml } from './overview-cards.js';
@@ -48,7 +48,9 @@ export async function renderAssets(canCommit = () => true) {
   const page = /** @type {any} */ (view().querySelector('.assets-page'));
   const info = (/** @type {string} */ key) => {
     const own = assetsInfo(key, model, cards);
-    if (own) openPlainInfo(own); else openOverviewInfo(key, s, () => {}, { icon: undefined, ...(key === 'alloc' ? { title: '資產分布' } : {}) });
+    // 總覽把自己打的類別合成「其他」；這一頁一類一類列，視窗也要照這一頁的分法，同一類的百分比才會一樣
+    const classes = model.rows.filter(row => row.value > 0).map(row => ({ ...row, inside: row.inside ?? [], text: actualText(row) }));
+    if (own) openPlainInfo(own); else openOverviewInfo(key, { ...s, overview: { ...s.overview, classes } }, () => {}, { icon: undefined, ...(key === 'alloc' ? { title: '資產分布' } : {}) });
   };
   for (const each of /** @type {HTMLElement[]} */ ([...page.querySelectorAll('[data-ov]')])) each.onclick = () => info(String(each.dataset.ov));
   wireFxInfo();
@@ -64,6 +66,13 @@ export async function renderAssets(canCommit = () => true) {
     const x = accounts.find(y => y.id === b.dataset.del);
     confirmDelete(x.name, () => api('/accounts/' + x.id, { method: 'DELETE' }));
   });
+}
+
+/** 存好之後重畫。重讀錯誤不能冒充保存失敗，也不能在換頁或新操作之後冒出提示。 @param {() => boolean} [canCommit] */
+async function redraw(canCommit = () => true) {
+  const seq = currentRouteSeq();
+  try { await renderAssets(canCommit); }
+  catch (err) { if (seq === currentRouteSeq() && canCommit()) toast('畫面更新失敗：' + (/** @type {any} */ (err).message || ''), true); }
 }
 
 /** 負債一律寫成減的：有人登記欠款時填正數，後端照樣算成負債（lib/derive.js computeAssets）。 @param {any} x @param {Map<string, string>} colors */
@@ -82,6 +91,7 @@ function typeLabel(t) { return (accountTypeOptions().find(a => a.value === t) ||
 const CLASS_OF_TYPE = { property: '房產', 'insurance-cv': '保單', investment: '股票' };
 /** 這一頁登記的帳戶：不是銀行，所以不問帳號；負債不分資產類別，那一格收起來。 @param {any=} acc */
 function openOtherForm(acc) {
+  const opened = currentNavSeq();
   openForm({
     title: acc ? '編輯帳戶' : '新增帳戶',
     fields: [
@@ -104,7 +114,8 @@ function openOtherForm(acc) {
     onSubmit: async (data) => {
       if (acc) await api('/accounts/' + acc.id, { method: 'PUT', body: data });
       else await api('/accounts', { method: 'POST', body: data });
-      toast('已儲存'); renderAssets();
+      if (opened !== currentNavSeq()) return;   // 等的時候換頁了：不可以把這一頁蓋到別頁上
+      toast('已儲存'); redraw();
     }
   });
 }
@@ -290,7 +301,7 @@ function openTargets(model, limit) {
   const originalHash = location.hash, had = model.targets > 0, colors = new Map(ASSET_CLASSES.map(([name, color]) => [String(name), String(color)])), listed = new Map(model.rows.map(row => [row.name, row]));
   const rows = had ? model.rows : [...[...colors].map(([name, color]) => listed.get(name) ?? { name, color, value: 0, actual: 0, target: 0 }), ...model.rows.filter(row => !colors.has(row.name))];
   const remove = (/** @type {string} */ name) => `<button type="button" class="as-do" data-remove aria-label="移除${name}">移除</button>`;
-  const row = (/** @type {any} */ { name, color, value, actual, target }) => `<div class="as-t${value ? ' held' : ''}" data-name="${esc(name)}" style="--c:${color}"><i></i><b>${esc(name)}</b><span>現在 ${actualText({ value, actual })}</span><label><input data-k="targetPct" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="0" value="${target ? Number(target) : ''}" aria-label="${esc(name)}的目標百分比">%</label>${remove(esc(name))}</div>`;
+  const row = (/** @type {any} */ { name, color, value, actual, target }) => `<div class="as-t${value ? ' held' : ''}" data-name="${esc(name)}" style="--c:${color}"><i></i><b>${esc(name) || '（沒有名稱）'}</b><span>現在 ${actualText({ value, actual })}</span><label><input data-k="targetPct" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="0" value="${target ? Number(target) : ''}" aria-label="${esc(name)}的目標百分比">%</label>${remove(esc(name))}</div>`;
   const { root, close } = openModalShell({ title: '設定目標', backdrop: false, bodyHtml: `<div class="oi as-goal">
       <p class="oi-say">每一類想占總資產的多少？加起來要剛好 100%。</p>
       <div id="tRows">${rows.map(row).join('')}</div>
@@ -302,13 +313,16 @@ function openTargets(model, limit) {
   const dialog = root.querySelector('.modal'), unowned = watchModalRoot(), saveBtn = /** @type {HTMLButtonElement} */ (root.querySelector('#saveT'));
   const isCurrent = () => unowned() && root.querySelector('.modal') === dialog && location.hash === originalHash;
   /** 原本就有的類別，名稱照帳本的原字（前後有空白也算）：它要跟資產對得上。只有新打的才去掉前後空白。 */
-  const inputs = () => /** @type {any[]} */ ([...dialog.querySelectorAll('#tRows .as-t')]).map(el => ({ el, added: !el.dataset.name, name: el.dataset.name || el.querySelector('[data-k="class"]').value.trim(), text: el.querySelector('[data-k="targetPct"]').value, pct: Number(el.querySelector('[data-k="targetPct"]').value || 0) }));
+  const inputs = () => /** @type {any[]} */ ([...dialog.querySelectorAll('#tRows .as-t')]).map(el => {
+    const added = el.dataset.name === undefined, pct = el.querySelector('[data-k="targetPct"]');
+    return { el, added, name: added ? el.querySelector('[data-k="class"]').value.trim() : el.dataset.name, pct: pct.validity.badInput ? NaN : Number(pct.value || 0) };   // 打了不是數字的字，瀏覽器給的 value 是空的，不能當成 0% 存掉
+  });
   const collect = () => inputs().filter(each => each.name && each.pct > 0).map(each => ({ class: each.name, targetPct: each.pct }));
   let saving = false;
   /** 邊填邊看：長條有多滿、還差多少、能不能存。 */
   const check = () => {
     const list = inputs(), sum = list.reduce((total, each) => total + each.pct, 0), near = Number(dialog.querySelector('#tLimit').value);
-    const wrong = list.some(each => !(each.pct >= 0 && each.pct <= 100)) ? '每一格要填 0 到 100。' : list.some(each => !each.name && each.pct) ? '自己加的類別要有名稱。' : list.some(each => each.added && each.name && list.some(other => other !== each && other.name.trim() === each.name)) ? '有兩個同名的類別。' : !(near > 0 && near <= 100) ? '「差多少就提醒我」要大於 0、不超過 100。' : '';
+    const wrong = list.some(each => !(each.pct >= 0 && each.pct <= 100)) ? '每一格要填 0 到 100。' : list.some(each => each.added && !each.name && each.pct) ? '自己加的類別要有名稱。' : list.some(each => !each.name && each.pct) ? '有一個類別沒有名稱，請移除它。' : list.some(each => each.added && each.name && list.some(other => other !== each && other.name.trim() === each.name)) ? '有兩個同名的類別。' : !(near > 0 && near <= 100) ? '「差多少就提醒我」要大於 0、不超過 100。' : '';
     const full = Math.abs(sum - 100) < .005, none = !sum && had;
     const words = wrong || (full ? '合計 100%' : none ? '合計 0%，存了就是不設目標' : `合計 ${goal(sum, 3)}，${sum < 100 ? `還差 ${goal(100 - sum, 3)}` : `多了 ${goal(sum - 100, 3)}`}`), say = dialog.querySelector('#tSum');
     if (say.textContent !== words) say.textContent = words;
@@ -337,18 +351,9 @@ function openTargets(model, limit) {
     check();
   };
   dialog.oninput = check;
-  dialog.onkeydown = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Enter' && /** @type {HTMLElement} */ (e.target).matches('input')) saveBtn.click(); };
+  dialog.onkeydown = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Enter' && !composing(e) && /** @type {HTMLElement} */ (e.target).matches('input')) saveBtn.click(); };
   check();
   let saveSeq = 0;
-  /** @param {() => boolean} canCommit */
-  const refresh = async canCommit => {
-    const seq = currentRouteSeq();
-    try { await renderAssets(canCommit); }
-    catch (err) {
-      // 重讀錯誤不能冒充保存失敗，也不能在換頁或新操作之後冒出提示。
-      if (seq === currentRouteSeq() && canCommit()) toast('畫面更新失敗：' + (/** @type {any} */ (err).message || ''), true);
-    }
-  };
   saveBtn.onclick = async () => {
     if (saveBtn.disabled || !isCurrent()) return;
     saveBtn.disabled = saving = true;
@@ -364,13 +369,13 @@ function openTargets(model, limit) {
       if (!stillCurrent()) return;
       saving = false; check();
       toast(step + '：' + (/** @type {any} */ (err).message || ''), true);
-      await refresh(stillCurrent);
+      await redraw(stillCurrent);
       return;
     }
     if (!stillCurrent()) return;
     toast('目標配置已更新'); close();
     // 成功關窗後以觀察戳接棒；即使新窗已開過又關掉，也不能讓舊重讀接管。
     const unchanged = watchModalRoot();
-    await refresh(() => seq === saveSeq && unchanged() && location.hash === originalHash);
+    await redraw(() => seq === saveSeq && unchanged() && location.hash === originalHash);
   };
 }
