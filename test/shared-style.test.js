@@ -22,7 +22,7 @@ test('總覽的樣式檔（overview.css）讀的變數都有人定義：名字�
   assert.deepEqual([...used].filter(name => !defined.has(name)), [], '這些變數沒有定義：去 public/styles.css 的 :root 補，或改對名字');
 });
 
-test('共用的值只寫一份：總覽的樣式檔與卡片程式都讀共用的，不另外手寫；數字的圓體有宣告', () => {
+test('共用的值只寫一份：總覽的樣式檔、卡片與走勢圖的程式都讀共用的，不另外手寫；數字的圓體有宣告', () => {
   assert.ok(shared.length > 10, '在 public/styles.css 找不到「總覽定案的樣式」那一組');
   const copies = shared.flatMap(([name, value]) => [value, ...(value.match(/#[0-9a-f]{6}/gi) ?? [])].filter(v => overview.toLowerCase().includes(v.toLowerCase())).map(v => `${v} 要改讀 ${name}`));
   assert.deepEqual(copies, []);
@@ -31,7 +31,7 @@ test('共用的值只寫一份：總覽的樣式檔與卡片程式都讀共用�
   assert.match(shared.find(([name]) => name === '--num')?.[1] ?? '', /^"ov-round"/, '--num 要先用圓體');
   assert.doesNotMatch(overview, /@font-face/, '圓體不要在總覽再宣告一次');
   assert.equal(cards.CLASSES, theme.ASSET_CLASSES, '資產類別的順序與顏色要讀 public/modules/theme.js');
-  const fills = [...theme.ASSET_CLASSES.map(([, color]) => color), theme.FILL_GOOD, theme.FILL_BAD, theme.TRACK], code = read('public/modules/overview-cards.js').toLowerCase();
+  const fills = [...theme.ASSET_CLASSES.map(([, color]) => color), theme.FILL_GOOD, theme.FILL_BAD, theme.TRACK, theme.LINE_NET], code = (read('public/modules/overview-cards.js') + read('public/modules/overview-trends.js')).toLowerCase();
   assert.deepEqual(fills.filter(color => code.includes(color.toLowerCase())), [], '這些圖色要從 public/modules/theme.js 讀');
 });
 

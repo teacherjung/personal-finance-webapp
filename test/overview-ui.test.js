@@ -20,7 +20,7 @@ const DB = { settings: { usdTwd: 30 }, holdings: [], cards: [], insurance: [], s
 const puts = [];
 /** 設了就讓下一次 GET /summary 先算好、再等放行。 @type {Promise<void>[]} */
 const holdSummary = [];
-let summaryFails = false, oldServer = false, summaryReads = 0;
+let dailyFails = false, summaryFails = false, oldServer = false, summaryReads = 0;
 /** @type {any} */ let app;
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setTimeout(r, 1)); };
 const el = (/** @type {string} */ sel) => /** @type {any} */ (document.querySelector(sel));
@@ -47,6 +47,7 @@ async function start() {
         if (hold) await hold;
         return summaryFails ? reply({ error: '合成的讀取失敗' }, 500) : reply(oldServer ? s : body);
       }
+      if (path === '/dailyValues') return dailyFails ? reply({ error: '合成的讀取失敗' }, 500) : reply([{ date: `${monthsAgo(0).slice(0, 8)}${String(now.getDate()).padStart(2, '0')}`, netWorth: 1_000_000 }]);
       if (init?.method === 'PUT' && path.startsWith('/transactions/')) {
         const body = JSON.parse(init.body), t = DB.transactions.find((/** @type {any} */ each) => path.endsWith(`/${each.id}`));
         return new Promise(resolve => puts.push({ path, body, release: (status = 200, other) => { if (status === 200 && !other) Object.assign(t, body); resolve(reply(other ?? { ...t }, status)); } }));
@@ -137,6 +138,52 @@ test('標「一次性」：只送那一格；存好才換數字，視窗與後�
   await settle();
   assert.equal(text('#modal-root .oi-value'), '+53萬');
   assert.match(flowCard(), /\+53萬/);
+});
+
+test('走勢圖停在使用者選的月份：標「一次性」存好、總覽在後面重畫，還是那個月，數字與不含幾筆一起換', async () => {
+  await start();
+  const trend = () => /** @type {any} */ (document.querySelector('[data-trend="flow"]')), menu = () => trend().querySelector('select');
+  const month = (/** @type {number} */ n) => `${monthsAgo(n).slice(0, 4)} 年 ${Number(monthsAgo(n).slice(5, 7))} 月`, shown = () => [menu().selectedOptions[0].textContent, text('[data-trend="flow"] .ov-trend-stats > div:nth-child(2)'), text('[data-trend="flow"] .ov-trend-foot span')];
+  assert.deepEqual(shown(), [month(1), '收入58萬', '銀行收支帳本'], '前提：一開始停在前月');
+  menu().value = [...menu().options].find(o => o.textContent === month(3)).value;
+  menu().dispatchEvent(new globalThis.window.Event('change'));
+  assert.deepEqual(shown(), [month(3), '收入8.0萬', '銀行收支帳本']);
+  const before = trend();
+  el('[data-ov="flow"]').click();
+  item('car').click();
+  puts[0].release();
+  await settle();
+  assert.notEqual(trend(), before, '前提：總覽真的重畫過');
+  assert.deepEqual(shown(), [month(3), '收入8.0萬', '銀行收支帳本・不含一次性 1 筆']);
+});
+
+test('淨資產走勢的時間區間：總覽在後面重畫還是同一段；每天的紀錄讀不到時，總覽照樣打得開、可以再試一次', async () => {
+  await start();
+  const shown = () => [el('[data-trend="worth"] [aria-pressed="true"]')?.dataset.range, text('[data-trend="worth"] .ov-trend-stats > div')];
+  el('[data-range="1w"]').click();
+  const before = el('[data-trend="worth"]'), want = ['1w', `${now.getMonth() + 1}/${now.getDate()} 淨資產50萬`];   // 假櫃檯的每日紀錄停在 100 萬：開機那一步還沒改寫今天的，畫面要跟上面的淨資產一樣
+  assert.deepEqual(shown(), want);
+  el('[data-ov="flow"]').click();
+  item('car').click();
+  puts[0].release();
+  await settle();
+  assert.notEqual(el('[data-trend="worth"]'), before, '前提：總覽真的重畫過');
+  assert.deepEqual(shown(), want);
+  dailyFails = true;
+  try {
+    await app.router(); await settle();   // 開機更新完也是這樣整頁重畫
+    assert.deepEqual([shown()[0], text('[data-trend="worth"] .ov-trend-plot')], ['1w', '暫時讀不到每天的紀錄。再試一次']);
+    assert.ok(el('[data-trend="flow"] .ov-trend-plot'));
+    dailyFails = false;
+    el('[data-trend="worth"] .ov-trend-plot button').click();
+    el('[data-ov="net"]').click();
+    await Promise.resolve();   // 視窗開好的下一拍才把焦點放進去
+    const close = el('#modal-root .x-close');
+    close.focus();
+    assert.equal(text('[data-trend="worth"] .ov-trend-plot button'), '讀取中…', '前提：視窗開好時還在等');
+    await settle();
+    assert.deepEqual([shown(), document.activeElement === close], [want, true], '等的時候開了視窗：圖照樣補上，焦點留在視窗裡');
+  } finally { dailyFails = false; }
 });
 
 test('存不進去、或伺服器是舊版不認得這一格：說沒有存成，數字不變，還可以再按', async () => {

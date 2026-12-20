@@ -6,12 +6,12 @@ import { US_RATIO } from './signal-tiers.js';
 /** @typedef {{ month: string, income: number|null, expense: number|null, net: number|null }} DashboardCashflowPoint */
 
 /** @param {any} value */
-function isDashboardMonth(value) {
+export function isDashboardMonth(value) {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value || ''));
 }
 
 /** @param {any} value */
-function isDashboardDate(value) {
+export function isDashboardDate(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
   if (!match) return false;
   const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);

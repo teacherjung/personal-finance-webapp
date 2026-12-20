@@ -16,6 +16,12 @@
 
 **記得同步這裡**：數字只有一份來源：總數用 `lib/derive.js` 的 `buildSummary`，往下拆的明細（每一類有什麼、現金在哪、欠了誰、前月是哪幾筆）用 `lib/overview.js` 的 `buildOverview`，由 `GET /api/summary` 一起給；前端只排版，視窗裡的拉桿是試算、不存。`buildOverview` 的各類合計要等於總資產、負債合計要等於總負債，兩邊都從 `computeAssets` 回傳的 `parts`／`debts` 加出來，不另外走訪帳戶。卡片與圖在 `public/modules/overview-cards.js`，說明視窗的內容在 `public/modules/overview-info.js`（兩支都是零 DOM 的純字串，使用者資料要過 `esc`），拉桿、開關與存檔接在 `public/modules/overview-windows.js`，樣式在 `public/overview.css`；字體與共用的顏色在 `public/styles.css` 的 `:root`、圖的顏色在 `public/modules/theme.js`，別的分頁也照這一組更新（[UI 現行慣例](../ui-conventions.md)「照總覽更新其他分頁」）。新增一個可以點的字＝`overview-cards.js` 的 `term(key, …)` 配上 `overview-info.js` 的同名說明。「前月現金流」視窗的開關會存：只送 `PUT /api/transactions/:id` 的 `oneOff` 一格，存好才重讀 `/summary` 換數字；視窗開著時總覽在後面重畫，換頁不會自己關窗，所以要看存好的那一刻人在哪（`redrawOverview`）。可支應生活、預備金提醒用同一個分子分母：`cashOnHand` 的合計除以 `avgMonthlyExpense`（口徑見 [收支契約](income-expense.md)）。「比平常大很多」只提醒、不自動標。考題 `test/overview.test.js`、`test/overview-ui.test.js`。
 
+## 總覽的兩張走勢圖
+
+**改這裡**：總覽的淨資產走勢、日常收支走勢
+
+**記得同步這裡**：畫法、選月份與滑過的行為都在 `public/modules/overview-trends.js`，樣式在 `public/overview.css` 的 `.ov-trend`，不用圖表套件。資料讀 `GET /api/summary` 與 `GET /api/dailyValues`：淨資產每月的用 `snapshots`、每天的用 `dailyValues`（見下面「淨值日線」），日常收支用 `cashflowHistory`（後端已跳過一次性，筆數＝`oneOffCount`；口徑見 [收支契約](income-expense.md)），前端不重算；日曆月的視窗與較上月的口徑用 `public/modules/dashboard-forest.js`，跟上面「本月淨資產變動」同一支。沒有資料的月份是 null，不當成零：頭尾的不畫，中間的留位置、線斷開、滑不到。時間區間的算法在 `rangeStart`、`worthRanges`：三個月以內一天一列，跟這段期間的第一筆比；再長用每月快照。同一天裡資產又改過、再開一次 App 時，每天的紀錄會更新、每月快照不會（`lib/services/snapshot.js` 的 `takeSnapshotIfDue`），兩種區間當天的數字可能差一點。今天那一點用 `GET /api/summary` 的 `netWorth`，不用讀到的那一列：開 App 時總覽比「記下今天」早畫好，而月快照今天記過就不會再觸發重畫。讀不到（null）跟沒有紀錄（[]）要分開：讀不到時短區間寫「暫時讀不到」、給「再試一次」，只重讀 `dailyValues`；一次只送一個（換區間會重畫那顆鈕，送兩個的話舊的失敗會蓋掉新的成功），讀完時焦點還在那顆鈕上才搬，使用者已經移到別處或開了視窗就不動。使用者動過的區間與固定的月份或日子記在 `dashboard.js` 的 `trendsKept`，由 `mountTrends` 寫入；不可只記在畫面上，`router()` 重畫前會先清空整頁（開 App 更新完就會走到）。日常收支那張多畫的高度跟 `.ov-trend-ranges` 同高，兩張卡的底才會對齊，改一邊要改另一邊。圖照容器寬度畫，視窗大小變了要重畫；放大倍率的算式跟 `public/overview.css` 的 `--u` 是同一條，改一邊要改另一邊。考題 `test/overview-trends.test.js`、`test/overview-ui.test.js`。
+
 ## 未來付款時間軸
 
 **改這裡**：總覽的未來 30 天付款時間軸

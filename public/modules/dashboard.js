@@ -1,6 +1,5 @@
 // @ts-check
 import { api, view, byId, wan, money, pct, esc, currentRouteSeq, watchModalRoot, openInfo, toast, todayStr, bootSettled } from '../app.js';
-import { CHART, AXIS, GRID, ACCENT, ACCENT_SOFT } from './theme.js';
 import { icon } from './icons.js';
 import { TIER_LABELS } from './signal-tiers.js';   // 估值檔位標籤（跳檔說明顯示「常態→加碼」用）
 import { MONTHLY_REVIEW_INFO, monthlyReviewCardHtml, monthlyReviewChartConfig, unmatchedRefundInfoHtml, rewardInfoHtml } from './monthly-review-card.js';
@@ -8,6 +7,7 @@ import { GOAL_TRACKING_INFO, goalTrackingHtml } from './goal-tracking.js';
 import { upcomingPaymentsHtml } from './upcoming-payments.js';
 import { allocationHtml, big, overviewTopHtml } from './overview-cards.js';
 import { openOverviewInfo } from './overview-windows.js';
+import { flowRows, mountTrends, trendsHtml, worthRanges } from './overview-trends.js';
 import { openSubForm } from './subscriptions.js';   // 時間軸點一列＝開原本那三頁的編輯窗，不另做一份
 import { openCardForm } from './cards.js';
 import { openInsForm } from './insurance.js';
@@ -16,12 +16,7 @@ import { MARKET_NAMES, investReminderHtml, reminderCardHtml, reminderDetailHtml 
 import { openModalShell } from './modal-shell.js';
 import { FX_INFO_TITLE, FX_INFO_HTML, disciplineInfoHtml } from './portfolio-info.js';   // 匯率說明（丙）、紀律規則與投資頁共用同一份
 import { portfolioCaps } from './portfolio-risk.js';
-import {
-  dashboardCashflowSeries,
-  dashboardNetWorthChange,
-  dashboardSnapshotSeries,
-  tierZoneHtml,
-} from './dashboard-forest.js';
+import { dashboardNetWorthChange, tierZoneHtml } from './dashboard-forest.js';
 import { bootStatusHtml, createBootStatusWatcher, BOOT_REQUEST_TIMEOUT_MS } from './boot-sequence.js';   // 「開 App 自動更新檢查」那一塊（格式出處＝#653 留言 5905965930）
 
 let chartRefs = [];
@@ -210,14 +205,19 @@ async function selectMonthlyReview(month, seq) {
   }
 }
 
+/** 每天的淨資產；讀不到是 null，跟「還沒有紀錄」的 [] 分開。 */
+const readDaily = () => api('/dailyValues').catch(() => null);
+/** 走勢圖停在哪一段期間、哪個月：開機更新會整頁重畫，記在畫面上會不見。 @type {Parameters<typeof mountTrends>[3]} */
+const trendsKept = {};
+
 /** @param {() => void} [beforeDraw] 資料到了、還沒換掉舊畫面時呼叫一次 */
 export async function renderDashboard(beforeDraw) {
   const seq = currentRouteSeq(), generation = ++renderGeneration;
   const isCurrent = () => seq === currentRouteSeq() && generation === renderGeneration;
   ++monthlyReviewRequest;   // 讓上一代總覽仍在路上的月份切換結果失效。
   // /summary 與本機月度回顧並行；外部資料較慢的 /insights 仍在 bootSettled 後非阻塞補上。
-  let s, review;
-  try { [s, review] = await Promise.all([api('/summary'), api('/monthly-review').catch(() => null)]); }
+  let s, review, daily;
+  try { [s, review, daily] = await Promise.all([api('/summary'), api('/monthly-review').catch(() => null), readDaily()]); }
   catch (e) {
     if (!isCurrent()) return;   // 已經被後面那次取代：丟出去的話，router 會把新畫好的總覽換成「載入失敗」
     throw e;
@@ -229,8 +229,7 @@ export async function renderDashboard(beforeDraw) {
 
   const cf = s.cashflow;
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(cf?.month || '')) ? String(cf.month) : currentMonthKey();
-  const snapshots = dashboardSnapshotSeries(s.snapshots, month);
-  const cashflowRows = dashboardCashflowSeries(s.cashflowHistory, month);
+  const trends = { worth: worthRanges(s, daily, month, todayStr()), flow: flowRows(s.cashflowHistory, month) };
   const goalHtml = goalTrackingHtml(s.goalTrack, { wan, pct });
   const pnl = s.ib.totalPnl, fxFacts = fxFactHtml(s.defaultFx, s.missingFx);
   const top = shown = { ...s, change: dashboardNetWorthChange(s.snapshots, month) }, cards = { esc, wan, money, icon };
@@ -256,24 +255,14 @@ export async function renderDashboard(beforeDraw) {
 
     ${goalHtml ? `<section class="dash-block forest-goal">${goalHtml}</section>` : ''}
 
-    <div class="forest-trends">
-      <section class="dash-block forest-chart-panel">
-        <div class="forest-panel-head"><div><span>資產軌跡</span><h2>近 12 月淨資產</h2></div><p>每月快照</p></div>
-        <div class="forest-chart-box"><canvas id="trendChart" role="img" aria-label="近 12 月淨資產趨勢圖">近 12 月淨資產趨勢</canvas></div>
-      </section>
-      <section class="dash-block forest-chart-panel">
-        <div class="forest-panel-head"><div><span>收支軌跡</span><h2>近 12 月收入、支出與淨現金流</h2></div><p>銀行收支帳本${Number(s.oneOffCount) > 0 ? `，不含一次性 ${Number(s.oneOffCount)} 筆` : ''}</p></div>
-        <div class="forest-chart-box"><canvas id="cashflowTrendChart" role="img" aria-label="近 12 月收入支出與淨現金流趨勢圖">近 12 月收入支出與淨現金流趨勢</canvas></div>
-      </section>
-    </div>
+    ${trendsHtml(trends, Number(s.oneOffCount) || 0, cards)}
 
     <div id="monthlyReviewBlock">${monthlyReviewCardHtml(review, { esc, money, wan, pct })}</div>
 
     <section class="dash-block boot-status" id="bootStatusBlock" aria-live="polite">${bootStatusBlockHtml()}</section>
   `;
 
-  drawTrend(snapshots);
-  drawCashflowTrend(cashflowRows);
+  mountTrends(view(), trends, cards, trendsKept, async () => worthRanges(s, await readDaily(), month, todayStr()));
   wireGoalTrackingInfo();
   wireFxInfo();
   wireOverviewInfo();
@@ -404,64 +393,4 @@ function wireGoalTrackingInfo() {
       if (info) openInfo(info.title, info.html, { size: 'sm' });
     };
   });
-}
-
-function drawTrend(snaps) {
-  const ctx = byId('trendChart');
-  const hasData = snaps.some(row => typeof row.netWorth === 'number' && Number.isFinite(row.netWorth));
-  if (!ctx || !hasData) { if (ctx) ctx.parentElement.innerHTML = '<p class="empty">近 12 個月尚無淨資產快照；記錄後，這裡會顯示每月走勢。</p>'; return; }
-  chartRefs.push(new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels: snaps.map(s => s.month),
-      datasets: [{
-        label: '淨資產', data: snaps.map(s => s.netWorth),
-        borderColor: ACCENT, backgroundColor: ACCENT_SOFT,
-        fill: true, tension: .3, pointRadius: 3, pointBackgroundColor: ACCENT, spanGaps: false
-      }]
-    },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { display: false },
-        tooltip: { callbacks: { label: (c) => ` ${c.dataset.label} ${wan(c.parsed.y)}` } } },
-      scales: {
-        x: { ticks: { color: AXIS, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 }, grid: { display: false } },
-        y: { ticks: { color: AXIS, callback: (v) => (v / 10000).toFixed(0) + '萬' }, grid: { color: GRID } }
-      },
-      animation: { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280 }
-    }
-  }));
-}
-
-function drawCashflowTrend(rows) {
-  const ctx = byId('cashflowTrendChart');
-  const hasData = rows.some(row => typeof row.net === 'number' && Number.isFinite(row.net));
-  if (!ctx || !hasData) {
-    if (ctx) ctx.parentElement.innerHTML = '<p class="empty">近 12 個月尚無銀行收支紀錄；有資料後，這裡會顯示每月收入、支出與淨現金流。</p>';
-    return;
-  }
-  chartRefs.push(new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels: rows.map(row => row.month),
-      datasets: [
-        { label: '收入', data: rows.map(row => row.income), borderColor: CHART.green, backgroundColor: CHART.green, tension: .28, pointRadius: 2, borderWidth: 2 },
-        { label: '支出', data: rows.map(row => row.expense), borderColor: CHART.red, backgroundColor: CHART.red, tension: .28, pointRadius: 2, borderWidth: 2 },
-        { label: '淨現金流', data: rows.map(row => row.net), borderColor: CHART.blue, backgroundColor: CHART.blue, tension: .28, pointRadius: 3, borderWidth: 2 },
-      ]
-    },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: { position: 'bottom', labels: { color: AXIS, boxWidth: 9, boxHeight: 9, usePointStyle: true } },
-        tooltip: { callbacks: { label: (c) => ` ${c.dataset.label} ${money(c.parsed.y)}` } },
-      },
-      scales: {
-        x: { ticks: { color: AXIS, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 }, grid: { display: false } },
-        y: { ticks: { color: AXIS, callback: (v) => (Number(v) / 10000).toFixed(0) + '萬' }, grid: { color: GRID } },
-      },
-      animation: { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280 }
-    }
-  }));
 }
