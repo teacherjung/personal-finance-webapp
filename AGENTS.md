@@ -139,7 +139,7 @@
 
 跨 PR 指示當下寫入（UTC；留痕與操作化見[協作附則](docs/project-collaboration.md#本次分工更新)）。
 
-- **2026-12-20 UTC**：「現在幫我把複審改回Codex，掃描antigravity」（節錄，Claude 轉述；附則同名一則）。
+- **2026-12-20 UTC**：「現在幫我把複審改回Codex，掃描antigravity」（節錄，Claude 轉述；附則「複審改回 Codex、掃描用 Antigravity」）。
 - **2026-12-20 UTC**：「其他分頁也要一個一個更新」（節錄；樣式照總覽，見 docs/ui-conventions.md）。
 - **2026-12-19 UTC**：「複審跟雲端檢查同時開始」（Claude 轉述；附則同名一則）。
 - **2026-12-19 UTC**：「請把要我裁示的內容直接放在【要你裁示的】下方」（Claude 轉述對話）。

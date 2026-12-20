@@ -27,7 +27,7 @@ function filledArgv() {
   return reviewLaunch.splitCommandArgs(reviewLaunch.substitute(row.scanCommand, tokens, '考題用的掃描指令').text, '考題用的掃描指令');
 }
 
-test('Antigravity 那一列：登記、來源字串、--scanner 指名時解得出它自己那一份；Grok 已退役、指名就拒', () => {
+test('Antigravity 那一列：登記、來源字串、它當預設掃描者時指名解得出登記的那一份；Grok 已退役、指名就拒', () => {
   assert.ok(row, 'settings.json 的 reviewers 缺 Antigravity 列');
   const who = settings.participants.find((p) => p.id === 'Antigravity');
   assert.ok(who && who.account === 'teacherjung', 'participants 要登記 Antigravity 與貼文帳號');
