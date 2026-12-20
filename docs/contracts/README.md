@@ -123,6 +123,7 @@
 - `public/styles.css`（`.cb-ok`／`.cb-over` 寫死與 `theme.js` 同色的 hex——CSS 無法 import JS）
 - `server.js`
 - `test/ai-consent.test.js`（`openInfo({actionsHtml})` 的固定動作列考題——**與收支、雲端多重命中**）〔籃C 補搬點名檔〕
+- `test/assets-page-ui.test.js`（資產配置頁跑起來：顏色、數字、滑過與說明視窗）
 - `test/cashflow-reload.test.js`（銀行收支重讀失敗、唯讀重試與跨頁競態）
 - `test/daily-numbers-ui.test.js`（總覽的提醒區、設定頁匯率格、訂閱頁舊記帳清單）
 - `test/daily-values.test.js`

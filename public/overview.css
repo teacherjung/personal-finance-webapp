@@ -401,3 +401,63 @@ li.next .ov-days { color: var(--accent-ink); }
 .oi-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px; }
 .oi-foot .rb-go { padding: 8px 18px; font-size: 15px; }
 .oi-foot small { color: var(--text-dim); font-size: 13px; }
+
+/* ---------- 資產配置頁照總覽更新的樣子 ---------- 手機的樣子與兩邊共用的骨架在 styles.css「資產配置（UI5）」；放在這裡是因為要蓋過上面的 .ov-alloc。 */
+#assetScope, .assets-ring { display: none; }
+@media (max-width: 820px) {   /* 手機照原本的樣子（C32） */
+  .assets-page .ov-board { display: block; }
+  .asset-kpi strong small { margin-left: .25em; font: inherit; }
+  .assets-page h2 .ic { display: none; }
+}
+/* 寬螢幕照總覽的樣子：大小跟著內容寬度走（--u），顏色與積木見 docs/ui-conventions.md「照總覽更新其他分頁」 */
+@media (min-width: 821px) {
+  .assets-scope-note, .assets-eyebrow, .asset-chart-box { display: none; }
+  #assetScope { display: inline; margin-left: 10px; color: var(--accent-ink); font-size: inherit; font-weight: 700; }
+  .assets-head { margin-bottom: 20px; }
+  .asset-kpi-frame { gap: 0; padding: calc(13 * var(--u)) 0; background: var(--card); box-shadow: var(--card-shadow); }
+  .asset-kpi { padding: 0 calc(22 * var(--u)); }
+  .asset-kpi + .asset-kpi { border-left: 1px solid var(--line); }
+  .asset-kpi span { font-size: max(13px, calc(14.5 * var(--u))); line-height: 1.5; }
+  .asset-kpi span small { font-size: var(--t); }
+  .asset-kpi strong, .asset-kpi strong.pos, .asset-kpi strong.neg { margin-top: calc(1 * var(--u)); color: var(--text); font-family: var(--num); font-size: calc(35 * var(--u)); font-weight: 800; line-height: 1.22; white-space: nowrap; }
+  .asset-kpi strong small { margin-left: calc(10 * var(--u)); font-family: var(--sans); font-size: calc(18 * var(--u)); font-weight: 700; }
+  .assets-layout { gap: calc(14 * var(--u)); margin-top: 0; }
+  .asset-panel, .assets-details { display: flex; flex-direction: column; margin: 0; padding: calc(15 * var(--u)) calc(20 * var(--u)); background: var(--card); border: 2px solid var(--frame); border-radius: calc(9 * var(--u)); box-shadow: var(--card-shadow); }
+  .asset-kpi-frame { border-radius: calc(9 * var(--u)); }
+  .assets-panel-head, .assets-details-head { align-items: center; margin: 0; padding-bottom: calc(9 * var(--u)); border-bottom: 1px solid var(--line); }
+  .assets-panel-head h2, .assets-details-head h2 { display: flex; align-items: center; gap: calc(7 * var(--u)); font-family: var(--sans); font-size: calc(17.5 * var(--u)); line-height: 1.5; }
+  .assets-panel-head h2 .ic, .assets-details-head h2 .ic { width: calc(20 * var(--u)); height: calc(20 * var(--u)); margin: 0; }
+  .assets-panel-note, .assets-details-head p { font-size: var(--t); }
+  .assets-ring { display: flex; flex: 1; flex-direction: column; justify-content: center; padding: 0; }
+  .assets-ring .ov-alloc-body { flex-direction: column; align-items: stretch; gap: calc(12 * var(--u)); padding-top: calc(14 * var(--u)); }
+  .assets-ring .ov-ring { align-self: center; width: calc(186 * var(--u)); }
+  .assets-ring .ov-ring b { font-size: calc(26 * var(--u)); }
+  .assets-ring .ov-ring span { font-size: var(--t); }
+  .assets-ring li { grid-template-columns: calc(10 * var(--u)) minmax(0, 1fr) auto calc(56 * var(--u)); height: calc(32 * var(--u)); }
+  .assets-ring li b { overflow: hidden; text-overflow: ellipsis; }
+  .asset-allocation-list { display: grid; flex: 1; grid-auto-rows: 1fr; border-top: 0; }
+  .asset-allocation-row { display: flex; flex-direction: column; justify-content: center; padding: calc(11 * var(--u)) 0 calc(13 * var(--u)); }
+  .asset-allocation-row:last-child { border-bottom: 0; }
+  .asset-allocation-name { align-items: center; }
+  .asset-allocation-name::before { content: ''; flex-shrink: 0; width: calc(10 * var(--u)); height: calc(10 * var(--u)); border-radius: 3px; background: var(--c); }
+  .asset-allocation-name strong { font-size: max(13px, calc(14 * var(--u))); }
+  .asset-allocation-name a { font-size: var(--t); }
+  .asset-allocation-values { gap: calc(10 * var(--u)); font-family: var(--num); font-size: var(--t); }
+  .asset-allocation-values > strong { font-size: calc(17 * var(--u)); font-weight: 800; }
+  .asset-allocation-values .tag { font-size: max(12px, calc(12 * var(--u))); font-weight: 700; }
+  .asset-allocation-track { height: calc(9 * var(--u)); background: var(--track); border: 0; }
+  .asset-allocation-fill { background: var(--c); }
+  .asset-target-legend { margin-top: 0; padding-top: calc(8 * var(--u)); border-top: 1px solid var(--line); font-size: max(12px, calc(12 * var(--u))); }
+  .assets-details .tbl-wrap { border: 0; border-radius: 0; box-shadow: none; }
+  .assets-account-table th { padding: calc(9 * var(--u)) calc(8 * var(--u)); background: none; font-size: max(12px, calc(12 * var(--u))); }
+  .assets-account-table td { padding: calc(10 * var(--u)) calc(8 * var(--u)); font-size: max(13px, calc(13.5 * var(--u))); }
+  .assets-account-table td.num { font-family: var(--num); font-weight: 700; }
+  .assets-account-table :is(th, td):first-child { padding-left: 0; }
+  .assets-account-table :is(th, td):last-child { padding-right: 0; }
+  .assets-account-table .tag { font-size: max(12px, calc(12 * var(--u))); }
+  .assets-account-table tbody tr:last-child td { border-bottom: 0; }
+  .assets-account-table tbody tr:hover { background: var(--cell-hover); }
+}
+@media (min-width: 821px) and (max-width: 1120px) {   /* 兩張卡上下排的時候：圓環在左、清單在右，清單才不會拉得太開 */
+  .assets-ring .ov-alloc-body { flex-direction: row; align-items: center; gap: calc(34 * var(--u)); padding-inline: calc(20 * var(--u)); }
+}

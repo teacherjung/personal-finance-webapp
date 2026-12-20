@@ -716,6 +716,7 @@ const MANIFEST = {
       'public/styles.css',
       'server.js',
       'test/ai-consent.test.js',
+      'test/assets-page-ui.test.js',
       'test/cashflow-reload.test.js',
       'test/daily-numbers-ui.test.js',
       'test/daily-values.test.js',

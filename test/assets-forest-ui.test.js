@@ -65,7 +65,7 @@ function assertAssetsStructure(rawSource) {
   const accRowEnd = source.indexOf('\nfunction typeLabel(', accRowStart);
   assert.ok(accRowEnd > accRowStart, '找不到 accRow 正式函式範圍');
   const accRowBlock = source.slice(accRowStart, accRowEnd);
-  assert.match(source, /<div class="assets-page">/);
+  assert.match(source, /<div class="assets-page ov">/);
   assert.match(source, /<aside class="assets-scope-note" aria-label="資產配置資料口徑">/);
   assert.match(source, /<section class="asset-kpi-frame" aria-label="資產摘要">/);
   assert.match(source, /<section class="assets-layout">/);
@@ -146,7 +146,7 @@ test('資產配置 UI：配置檢查固定依股票、債券、現金、黃金�
 
 test('資產配置 UI：拿掉根節點、手機堆疊或改回綠色容器時考題會紅', () => {
   const source = read('public/modules/assets.js');
-  assert.throws(() => assertAssetsStructure(source.replace('<div class="assets-page">', '<div>')));
+  assert.throws(() => assertAssetsStructure(source.replace('<div class="assets-page ov">', '<div>')));
 
   const css = read('public/styles.css');
   assert.throws(() => assertAssetsCss(css.replace('.asset-kpi-frame { grid-template-columns: 1fr; }', '.asset-kpi-frame { display: block; }')));

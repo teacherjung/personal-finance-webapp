@@ -9,6 +9,15 @@ import { overviewInfo, overviewInfoHtml } from './overview-info.js';
 /** @typedef {import('./overview-cards.js').Summary} Summary */
 const deps = () => ({ esc, wan, money, icon });   // 用到才取：本檔頂層碰 app.js 的東西會整站白屏（循環 import，鐵則 2）
 
+/** 圓環與清單互相對得到：滑到哪一類，其他類變淡。 @param {HTMLElement} root */
+export function pairRing(root) {
+  const parts = /** @type {HTMLElement[]} */ ([...root.querySelectorAll('.ov-alloc [data-c]')]);
+  for (const part of parts) {
+    part.onmouseenter = () => { for (const each of parts) each.classList.toggle('fade', each.dataset.c !== part.dataset.c); };
+    part.onmouseleave = () => { for (const each of parts) each.classList.remove('fade'); };
+  }
+}
+
 /**
  * @param {string} key 哪一個說明 @param {Summary} summary 目前畫面上的那一份
  * @param {() => void} onLedgerChange 在視窗裡標了「一次性」、已經存好：請總覽重畫

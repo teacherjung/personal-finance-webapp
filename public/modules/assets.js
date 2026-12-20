@@ -1,6 +1,8 @@
 // @ts-check
 import { api, view, byId, wan, money, moneyCur, pct, esc, openForm, openInfo, confirmDelete, toast, modalSizeClass, bindBackdropClose, bindModalAccessibility, currentRouteSeq, claimModalRoot, watchModalRoot } from '../app.js';
-import { PALETTE, AXIS } from './theme.js';
+import { ASSET_CLASSES, AXIS, PALETTE, SPEND_COLORS, SPEND_REST, TRACK } from './theme.js';
+import { big, ring } from './overview-cards.js';
+import { pairRing } from './overview-windows.js';
 import { icon } from './icons.js';
 import { rebalancePlan } from './rebalance.js';
 // 型別選項、幣別選項與「算不算負債」一律走 accounts-model（#409 r8）：本檔原本各自手抄一份，
@@ -23,6 +25,22 @@ function orderAllocationRows(rows) {
     .map(({ row }) => row);
 }
 
+/** 五類資產跟總覽同一個顏色；自己打的類別依序用後面幾色。 @param {string[]} names @returns {(name: string) => string} */
+function classColors(names) {
+  const known = new Map(ASSET_CLASSES.map(([name, color]) => [String(name), String(color)])), own = names.filter(name => !known.has(name));
+  return name => known.get(name) ?? SPEND_COLORS.slice(6)[own.indexOf(name)] ?? SPEND_REST;
+}
+
+const SCOPE_HTML = '股票與債券由「投資組合」的持股自動換算併入；銀行與現金請到「<a href="#bank">銀行帳戶</a>」管理。黃金、房產、保單現值、其他資產與負債則在本頁維護。';
+
+/** 寬螢幕的圓環與清單；手機照舊是 drawPie 畫的那一張（C32）。 @param {Record<string, number>} byClass @param {(name: string) => string} colorOf */
+function distributionHtml(byClass, colorOf) {
+  const parts = orderAllocationRows(Object.keys(byClass).map(name => ({ class: name, value: byClass[name] }))).filter(each => each.value > 0), total = parts.reduce((n, each) => n + each.value, 0);
+  if (!parts.length) return '<p class="ov-empty">尚無資產資料。</p>';
+  return `<div class="ov-alloc-body">${ring(parts.map((each, i) => ({ name: String(i), value: each.value, color: colorOf(each.class) })), total, { r: 62, w: 17, gap: parts.length > 1 ? 2 : 0 }, `<span>總資產</span><b>${wan(total).replace(' 萬', '')}</b><span>萬元</span>`)}
+            <ul>${parts.map((each, i) => `<li data-c="${i}" style="--c:${colorOf(each.class)}"><i></i><b>${esc(each.class)}</b><span>${wan(each.value)}</span><span>${pct(each.value / total * 100)}</span></li>`).join('')}</ul></div>`;
+}
+
 /** @param {() => boolean} [canCommit] 儲存接續另須核對彈窗生命週期；一般路由只用重繪世代。 */
 export async function renderAssets(canCommit = () => true) {
   const seq = currentRouteSeq();
@@ -33,40 +51,43 @@ export async function renderAssets(canCommit = () => true) {
   const nonCash = accounts.filter(x => (x.type || 'cash') !== 'cash');   // 銀行/現金帳戶獨立到「銀行帳戶」頁（使用者定 2026-07-21）
   const a = alloc.allocation;
   if (chart) { chart.destroy(); chart = null; }
+  const rows = orderAllocationRows(a.rows).filter(r => r.value > 0 || r.targetPct > 0), colorOf = classColors([...new Set([...Object.keys(alloc.byClass), ...rows.map(r => r.class)])]);
 
   view().innerHTML = `
-    <div class="assets-page">
+    <div class="assets-page ov">
       <div class="page-head assets-head">
-        <div><h1>資產配置</h1><p>看清資產放在哪裡，再判斷是否需要調整</p></div>
+        <div><h1>資產配置</h1><p>看清資產放在哪裡，再判斷是否需要調整<button type="button" class="info-link" id="assetScope">數字從哪裡來？</button></p></div>
         <div class="page-actions"><button class="btn-ghost" id="rebalBtn">${icon('repeat', 16)}再平衡計算</button><button class="btn-ghost" id="editTargets">${icon('settings', 16)}設定目標配置</button><button class="btn" id="addAcc">${icon('plus', 16)}新增帳戶</button></div>
       </div>
 
       <aside class="assets-scope-note" aria-label="資產配置資料口徑">
         <strong>資料口徑</strong>
-        <p>股票與債券由「投資組合」的持股自動換算併入；銀行與現金請到「<a href="#bank">銀行帳戶</a>」管理。黃金、房產、保單現值、其他資產與負債則在本頁維護。</p>
+        <p>${SCOPE_HTML}</p>
       </aside>
 
+      <div class="ov-board">
       <section class="asset-kpi-frame" aria-label="資產摘要">
-        <div class="asset-kpi"><span>總資產</span><strong class="pos">${wan(alloc.assets)}</strong></div>
-        <div class="asset-kpi"><span>總負債</span><strong class="neg">${wan(alloc.liabilities)}</strong></div>
-        <div class="asset-kpi"><span>淨資產 <small>（含現金）</small></span><strong>${wan(alloc.netWorth)}</strong></div>
+        <div class="asset-kpi"><span>總資產</span><strong class="pos">${big(wan(alloc.assets))}</strong></div>
+        <div class="asset-kpi"><span>總負債</span><strong class="neg">${big(wan(alloc.liabilities))}</strong></div>
+        <div class="asset-kpi"><span>淨資產 <small>（含現金）</small></span><strong>${big(wan(alloc.netWorth))}</strong></div>
       </section>
 
       <section class="assets-layout">
         <article class="asset-panel asset-chart-panel">
-          <div class="assets-panel-head"><div><span class="assets-eyebrow">配置概況</span><h2>資產分布</h2></div><span class="assets-panel-note">含現金</span></div>
+          <div class="assets-panel-head"><div><span class="assets-eyebrow">配置概況</span><h2>${icon('pie', 20)}資產分布</h2></div><span class="assets-panel-note">含現金</span></div>
           <div class="chart-box asset-chart-box"><canvas id="pie"></canvas></div>
+          <div class="ov-alloc assets-ring">${distributionHtml(alloc.byClass, colorOf)}</div>
         </article>
         <article class="asset-panel asset-target-panel">
-          <div class="assets-panel-head"><div><span class="assets-eyebrow">配置檢查</span><h2>實際配置 vs 目標</h2></div><span class="assets-panel-note">偏離門檻 ${db.settings.allocationDriftPct || 5}%</span></div>
-          <div class="asset-allocation-list">
-            ${orderAllocationRows(a.rows).filter(r => r.value > 0 || r.targetPct > 0).map(r => {
+          <div class="assets-panel-head"><div><span class="assets-eyebrow">配置檢查</span><h2>${icon('scale', 20)}實際配置 vs 目標</h2></div><span class="assets-panel-note">偏離門檻 ${db.settings.allocationDriftPct || 5}%</span></div>
+          <div class="asset-allocation-list" style="--track:${TRACK}">
+            ${rows.map(r => {
           const off = Math.abs(r.diff) >= (db.settings.allocationDriftPct || 5);
           const fromPf = ['股票', '債券'].includes(r.class);
-          return `<div class="asset-allocation-row">
+          return `<div class="asset-allocation-row" style="--c:${colorOf(r.class)}">
             <div class="asset-allocation-head">
               <div class="asset-allocation-name"><strong>${esc(r.class)}</strong>${fromPf ? `<a href="#ib" class="drill-link" title="此數字由投資組合的持股自動換算，點此看明細">投資組合 →</a>` : ''}</div>
-              <div class="asset-allocation-values"><strong>${r.actualPct.toFixed(1)}%</strong><span>目標 ${r.targetPct}%</span>${off ? `<span class="tag amber">偏離 ${r.diff > 0 ? '+' : ''}${r.diff.toFixed(1)}%</span>` : ''}</div>
+              <div class="asset-allocation-values"><strong>${r.actualPct.toFixed(1)}%</strong><span>目標 ${r.targetPct}%</span>${off ? `<span class="tag amber">偏離 ${r.diff > 0 ? '+' : '−'}${Math.abs(r.diff).toFixed(1)}%</span>` : ''}</div>
             </div>
             <div class="asset-allocation-track">
               <span class="asset-allocation-fill" style="--allocation-width:${Math.min(r.actualPct, 100)}%"></span>
@@ -80,16 +101,23 @@ export async function renderAssets(canCommit = () => true) {
       </section>
 
       <section class="assets-details">
-        <div class="assets-details-head"><div><span class="assets-eyebrow">帳戶明細</span><h2>其他資產與負債</h2></div><p>證券投資、房產與負債等；銀行帳戶見「<a href="#bank">銀行帳戶</a>」</p></div>
+        <div class="assets-details-head"><div><span class="assets-eyebrow">帳戶明細</span><h2>${icon('files', 20)}其他資產與負債</h2></div><p>證券投資、房產與負債等；銀行帳戶見「<a href="#bank">銀行帳戶</a>」</p></div>
         <div class="tbl-wrap">
           <table class="assets-account-table"><thead><tr><th>帳戶</th><th>類別</th><th>資產類別</th><th class="num">餘額</th><th></th></tr></thead>
           <tbody>${nonCash.map(accRow).join('') || `<tr><td colspan="5" class="empty">尚無非現金帳戶。銀行/現金帳戶請到「銀行帳戶」頁。</td></tr>`}</tbody></table>
         </div>
       </section>
+      </div>
     </div>
   `;
 
   drawPie(alloc.byClass);
+  pairRing(view());
+  byId('assetScope').onclick = () => {
+    openInfo('數字從哪裡來？', `<p class="assets-scope-text">${SCOPE_HTML}</p>`, { size: 'sm' });
+    const root = byId('modal-root');
+    root.querySelector('.info-body a').onclick = () => root.querySelector('[data-close]').click();   // 換頁不會自己關窗
+  };
   byId('addAcc').onclick = () => openAccForm();
   byId('editTargets').onclick = () => openTargets(db.assetTargets || []);
   byId('rebalBtn').onclick = () => openRebalance(a.rows);

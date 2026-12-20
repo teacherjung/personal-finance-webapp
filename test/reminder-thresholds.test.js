@@ -293,14 +293,14 @@ test('提醒｜資產配置偏離：恰好等於門檻要出現、差 0.1% 不�
     '前端：偏離時那一條進度條要換成橘色（顏色若改成另外算一份判準、與標籤走散，這條會紅）');
   assert.match(stock.text, standalonePct('50.0'), 'fixture 自我驗證：股票那一條真的是 50.0%');
   assert.match(stock.text, standalonePct('55'), 'fixture 自我驗證：股票那一條的目標真的是 55%（偏離恰好 −5.0%）');
-  assert.equal(driftTag(stock), '偏離 -5.0%',
+  assert.equal(driftTag(stock), '偏離 −5.0%',
     '前端：恰好 −5.0% 也要標偏離（前端那份拿掉 Math.abs 時會紅）');
   assert.equal(assertBarPaint(stock, boundaryHtml, true, '前端：負偏離那一條的進度條同樣要橘'), painted,
     '同一頁上有的條有 CHART 顏色、有的沒有（要有人回來看）');
   assert.match(bond.text, standalonePct('0.0'),
     'fixture 自我驗證：債券那一條真的是 0.0%（value=0 的那一格；`-20.0%` 的尾巴不算數）');
   assert.match(bond.text, standalonePct('20'), 'fixture 自我驗證：債券那一條的目標真的是 20%');
-  assert.equal(driftTag(bond), '偏離 -20.0%',
+  assert.equal(driftTag(bond), '偏離 −20.0%',
     '前端：目標 20% 卻一張都沒買也要標偏離（判準多一個 `r.value > 0` 的合取子時只有這裡會紅——後端提醒、資產頁不標＝兩頁打架）');
   assert.equal(assertBarPaint(bond, boundaryHtml, true, '前端：這一格的進度條同樣要橘（0% 也是偏離）'), painted,
     '同一頁上有的條有 CHART 顏色、有的沒有（要有人回來看）');
@@ -345,7 +345,7 @@ test('提醒｜資產配置偏離：恰好等於門檻要出現、差 0.1% 不�
   assert.notEqual(reworded, boundaryHtml,
     '等價案例沒改到東西——版面上已經沒有任何「非類別名稱」的中文字（整段改寫成英文？）要有人回來換一個等價改寫');
   for (const [cls, actual, target, drift] of /** @type {[string, string, string, string][]} */ ([
-    ['現金', '50.0', '45', '+5.0'], ['股票', '50.0', '55', '-5.0'], ['債券', '0.0', '20', '-20.0'],
+    ['現金', '50.0', '45', '+5.0'], ['股票', '50.0', '55', '−5.0'], ['債券', '0.0', '20', '−20.0'],
   ])) {
     const row = allocRow(reworded, cls);
     assert.match(row.text, standalonePct(actual), `等價案例：文案全換掉後，「${cls}」那一條的實際比例照樣定位得到`);
@@ -365,7 +365,7 @@ test('提醒｜資產配置偏離：恰好等於門檻要出現、差 0.1% 不�
     '等價案例：頁面上多一個「現金等價物」類別時，「現金」那一條的偏離標籤照舊讀得到'
     + '（上一版 `text.includes(cls)` 會把兩條算成重複列＝假紅）');
   assert.match(twinEquiv.text, standalonePct('10'), '等價案例：「現金等價物」那一條抓到的是它自己的目標 10%');
-  assert.equal(driftTag(twinEquiv), '偏離 -10.0%', '等價案例：「現金等價物」那一條有它自己的偏離標籤');
+  assert.equal(driftTag(twinEquiv), '偏離 −10.0%', '等價案例：「現金等價物」那一條有它自己的偏離標籤');
 
   // 使用者把類別**取名成帶百分比的字**（合法自由字串：`lib/schema.js` 的白名單原樣收下，
   // `public/modules/assets.js` 也照樣 esc 之後印出來）：名字裡的 `20%` 不可以被當成第三個欄位（#413 r25 Finding 1）。
@@ -378,7 +378,7 @@ test('提醒｜資產配置偏離：恰好等於門檻要出現、差 0.1% 不�
     '等價案例：類別名稱帶百分比時，那一條的實際比例（0.0%＝一張都沒買）照樣定位得到');
   assert.match(pctNameRow.text, standalonePct('10'),
     '等價案例：抓到的目標是這一條自己的 10%，不是名字裡那個 20%');
-  assert.equal(driftTag(pctNameRow), '偏離 -10.0%',
+  assert.equal(driftTag(pctNameRow), '偏離 −10.0%',
     '等價案例：類別叫「收益 20%」時偏離標籤照樣讀得到——'
     + '上一版對整層的文字數百分比，名字裡的 `20%` 加上實際／目標合計 3 個 ⇒ 定位不到 ⇒ 假紅（#413 r25 Finding 1）');
   // 同一頁上原本那幾條不可以被這個名字帶壞（名牌只在數自己那一條時被扣掉）
@@ -401,7 +401,7 @@ test('提醒｜資產配置偏離：恰好等於門檻要出現、差 0.1% 不�
       `等價案例（${kind}）：類別名稱帶多餘空白時，那一條的實際比例（0.0%）照樣定位得到`);
     assert.match(rawRow.text, standalonePct('10'),
       `等價案例（${kind}）：抓到的目標是這一條自己的 10%，不是名字裡那個 20%`);
-    assert.equal(driftTag(rawRow), '偏離 -10.0%',
+    assert.equal(driftTag(rawRow), '偏離 −10.0%',
       `等價案例（${kind}）：類別名稱帶多餘空白時偏離標籤照樣讀得到——`
       + '上一版只正規化畫面那一側、拿沒收過空白的類別名去比，一處名牌都認不出來 ⇒ 假紅（#413 r26 Finding）');
     assert.equal(driftTag(allocRow(rawHtml, '現金')), '偏離 +5.0%',
@@ -993,13 +993,13 @@ function normText(s) { return String(s ?? '').replace(/\s+/g, ' ').trim(); }
 
 /**
  * 一條配置列上的**兩個百分比欄位**（實際、目標）：`\d+(.\d+)?%` 而且前面**不接正負號**。
- * 帶號的那個（`偏離 +5.0%`／`偏離 -20.0%`）是標籤不是欄位，刻意排除。
+ * 帶號的那個（`偏離 +5.0%`／`偏離 −20.0%`）是標籤不是欄位，刻意排除。
  *
  * ⚠️ 這是 #413 r24 Finding 1 的修法：上一版的指紋是「目標 N%」這串**顯示文案**，
  *    於是把列內的「目標 45%」等價改寫成「規劃 45%」（數字、結構、判準、標籤全不動）就假紅。
  *    現在的指紋是「這一層帶著成對的兩個百分比欄位」——欄位**旁邊寫什麼字一律不影響**。
  */
-const FIELD_PCT = /(?<![-+\d.])\d+(\.\d+)?%/g;
+const FIELD_PCT = /(?<![-−+\d.])\d+(\.\d+)?%/g;
 
 /**
  * 名牌被扣掉之後留在原處的**隔板**：不是數字、不是 `%`、也不是正負號，
@@ -1094,7 +1094,7 @@ function classLabelNodes(root, cls) {
 function labelHost(node) { return node.nodeType === 3 ? node.parentElement : node; }
 
 /** 某個百分比**單獨**出現（前面不接數字／小數點／負號）：`0.0%` 不可以被 `-20.0%` 的尾巴冒充。 */
-function standalonePct(n) { return new RegExp(`(?<![-\\d.])${String(n).replace('.', '\\.')}%`); }
+function standalonePct(n) { return new RegExp(`(?<![-−\\d.])${String(n).replace('.', '\\.')}%`); }
 
 /** @type {Map<string, any>} */
 const snapshots = new Map();
