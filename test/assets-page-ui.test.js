@@ -240,6 +240,40 @@ test('再平衡試算：右上的鈕切過去切回來，賣的跟買的一樣�
   assert.deepEqual(writes, []);
 });
 
+test('金額很小也照寫，不會說成不用動或 0.0 萬：不到一千元寫元；一元都不差才是不用動', async () => {
+  const told = () => rows().map(({ el, name, now, aim, gap }) => [name, now, aim, gap, parseFloat(el.querySelector('.as-track i').style.width) > 0]);
+  await go(ledger({ assetTargets: goals({ 股票: 50, 現金: 50 }) }));
+  one('#rebalBtn').click();
+  for (const [cash, each] of /** @type {[number, string][]} */ ([[.0002, '1 元'], [.05, '250 元'], [.0998, '499 元'], [.1, '500 元'], [.1998, '999 元'], [.2, '0.1 萬']])) {
+    type(one('#asCash'), cash);
+    assert.deepEqual(told(), ['股票', '現金'].map(name => [name, '—', each, `+${each}`, true]), `投入 ${cash} 萬`);
+  }
+  const even = (/** @type {Record<string, number>} */ targets) => ledger({ accounts: [cash(5000)], holdings: [stock(5000)], assetTargets: goals(targets) });
+  const info = () => { one('[data-ov="plan"]').click(); const text = say('#modal-root .oi'); one('#modal-root .x-close').click(); return text; };
+  await go(even({ 股票: 51, 現金: 49 }));
+  one('#rebalBtn').click();
+  assert.deepEqual(told().map(each => each.slice(3)), [['+100 元', true], ['−100 元', true]]);
+  assert.match(row('現金').el.getAttribute('aria-label'), /−100 元$/);
+  assert.match(info(), /^\+100元拿變動最多的「股票」來說，要回到目標大約要增加這麼多。 有買有賣/, '兩邊寫成萬都是 0.5 萬，就不列一條看起來不用增減的算式');
+  for (const tail of [0, .2]) {
+    await go(ledger({ accounts: [cash(5000 - tail)], holdings: [stock(5000 + tail)], assetTargets: goals({ 股票: 50, 現金: 50 }) }));
+    one('#rebalBtn').click();
+    assert.deepEqual(told().map(each => each.slice(3)), [['不用動', false], ['不用動', false]]);
+    assert.match(info(), /^不用動每一類都剛好在目標上。 有買有賣/);
+  }
+  await go(ledger({ accounts: [cash(100_000)], assetTargets: goals({ 股票: 60, 現金: 40 }) }));
+  one('#rebalBtn').click();
+  assert.match(info(), /目標金額6\.0 萬−現在0 元＝要增減\+6\.0 萬/, '現在沒有的，算式裡寫 0 元');
+  await go(even({ 股票: 60, 現金: 40 }));
+  one('#rebalBtn').click();
+  assert.match(info(), /^\+0\.1萬.*目標金額0\.6 萬−現在0\.5 萬＝要增減\+0\.1 萬/);
+  await go(ledger({ accounts: [cash(99_700)], holdings: [stock(300)], assetTargets: goals({ 股票: .2, 現金: 99.8 }) }));
+  row('股票').el.click();
+  assert.equal(say('.ov-ring > div'), '股票<1%約 300 元');
+  one('[data-side="target"]').click();
+  assert.equal(say('.ov-ring > div'), '股票0.2%約 200 元');
+});
+
 test('試算說清楚哪些沒算進去：沒設目標的類別、目標加起來不是 100%', async () => {
   await go(FULL());
   one('#rebalBtn').click();
@@ -247,6 +281,9 @@ test('試算說清楚哪些沒算進去：沒設目標的類別、目標加起�
   const note = say('.as-note');
   for (const part of ['沒有設目標的不算進來：房產、黃金、<i>保單</i>、收藏。', '目標加起來是 60%，先照比例換算成 100%。', '不會下單', '沒有算稅和手續費']) assert.ok(note.includes(part), `${note} 要有「${part}」`);
   assert.equal(document.querySelector('.as-note i'), null);
+  await go(ledger({ accounts: [cash(100_000)], assetTargets: goals({ 股票: 33.3, 現金: 33.3, 債券: 33.33 }) }));
+  one('#rebalBtn').click();
+  assert.match(say('.as-note'), /目標加起來是 99\.93%，/);
 });
 
 test('點得開的字都有說明：標題對、有內容、沒有 NaN；資料來源裡的連結會關窗再過去', async () => {
