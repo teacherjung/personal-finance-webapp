@@ -127,8 +127,11 @@ test('三個月以內用每天的紀錄，跟這段期間的第一筆比；再�
   assert.deepEqual(dates('ytd'), dates('3m'), '今年還沒超過三個月時也看每天');
   assert.deepEqual(ranges['1w'].map(row => [row.from, row.amount, row.pct === null ? null : Math.round(row.pct * 10) / 10]), [['2026-03-13', null, null], ['2026-03-13', -110000, -10], ['2026-03-13', 100000, 9.1]]);
   assert.deepEqual([months(ranges['1y']).length, months(ranges.all).length, ranges.all[0].month], [12, 15, '2025-01']);
+  assert.equal(worthRanges([{ month: '', netWorth: 1 }, ...list], days, '2026-03', '2026-03-20').all.length, 15, '壞掉的列不影響「全部」從哪個月開始');
+  const rate = base => worthRanges([], daily([['2026-03-19', base], ['2026-03-20', 5]]), '2026-03', '2026-03-20')['1w'][1].pct;
+  assert.deepEqual([rate(0), rate(-10)], [null, 150], '第一筆是 0 就沒有增減率；從負的變正是變好');
   assert.deepEqual(months(worthRanges(list, days, '2026-06', '2026-06-20').ytd), ['2026-01', '2026-02', '2026-03']);
-  assert.deepEqual(worthRanges([snap('2026-03', 5), { month: '', netWorth: 1 }], [{ date: '2026-03-20', netWorth: null }], '2026-03', '2026-03-20'), { '1w': [], mtd: [], '1m': [], '3m': [], ytd: [], '1y': worthRows([snap('2026-03', 5)], '2026-03'), all: worthRows([snap('2026-03', 5)], '2026-03') }, '壞掉的列不算，也不影響「全部」從哪個月開始');
+  assert.deepEqual(worthRanges([snap('2026-03', 5), { month: '', netWorth: 1 }], [{ date: '2026-03-20', netWorth: null }], '2026-03', '2026-03-20'), { '1w': [], mtd: [], '1m': [], '3m': [], ytd: [], '1y': worthRows([snap('2026-03', 5)], '2026-03'), all: worthRows([snap('2026-03', 5)], '2026-03') }, '壞掉的列不算');
 });
 
 test('每天的走勢：照日期排（沒開 App 的日子直接連過去），直軸不從 0 開始但留一段，日期不會疊在一起', () => {
@@ -147,8 +150,12 @@ test('每天的走勢：照日期排（沒開 App 的日子直接連過去），
   for (const width of [270, 440, 560]) for (const active of [0, 1, 40, 88, 89]) {
     const drawn = nodes(trendSvg('worth', long, active, width, 1).svg), at = [...drawn.querySelectorAll('text.month')].map(n => Number(n.getAttribute('x'))).sort((a, b) => a - b);
     assert.equal(drawn.querySelectorAll('circle.dot').length, 1, '太密時只畫選到的點');
+    const height = Number(drawn.querySelector('svg').getAttribute('height')), floor = Number(drawn.querySelector('path[fill^="url"]').getAttribute('d').match(/V([\d.]+)H/)[1]), label = Number(drawn.querySelector('text.month').getAttribute('y'));
+    assert.ok(floor < label && label < height && height - label < 12, `底色到 ${floor}、日期在 ${label}、圖高 ${height}：底色不可以蓋過日期，跨年也不留年份那一行的空白`);
     assert.ok(at.length >= 3 && at.every((x, i) => !i || x - at[i - 1] >= 38), `${width}、選 ${active}：${at}`);
   }
+  const tall = (kind, data) => Number(nodes(trendSvg(kind, data, 0, 440, 1.2).svg).querySelector('svg').getAttribute('height'));
+  assert.equal(tall('flow', flowRows([flow('2026-03', 5, 1)], '2026-03')) - tall('worth', rows), 48, '日常收支要高出一排時間區間，兩張卡的底才會對齊');
   const one = trendSvg('worth', rows.slice(0, 1), 0, 440, 1);
   assert.doesNotMatch(one.svg, /NaN|Infinity|undefined/);
   assert.deepEqual(texts(statsHtml('worth', rows[0], deps)).slice(1), [['—', 'none'], ['—', 'none']], '期間的第一筆沒有得比');
@@ -222,25 +229,30 @@ test('選單固定月份；視窗變寬變窄只重畫圖，停在原來的月�
 });
 
 test('時間區間：按了換成那段期間、停在最新一筆；重畫後留在同一段期間與固定的日子；沒有紀錄的期間寫說明、不會壞掉', () => {
-  const { root, card, shown, fire, draw, data, dom } = mounted({}, [['2026-02-25', 100], ['2026-03-18', 99], ['2026-03-20', 120]]), press = range => card('worth').querySelector(`[data-range="${range}"]`).click();
-  const on = () => [...card('worth').querySelectorAll('[aria-pressed="true"]')].map(n => n.dataset.range), note = () => card('worth').querySelector('.ov-trend-note').textContent;
+  const { root, card, shown, fire, draw, data, dom } = mounted({}, [['2026-02-25', 100], ['2026-03-10', 98], ['2026-03-18', 99], ['2026-03-20', 120]]), press = range => card('worth').querySelector(`[data-range="${range}"]`).click();
+  const on = () => [...card('worth').querySelectorAll('[aria-pressed="true"]')].map(n => n.dataset.range), note = () => card('worth').querySelector('.ov-trend-note').textContent, errors = [];
+  dom.window.addEventListener('error', e => errors.push(e.message));
   assert.deepEqual([on(), note()], [['1y'], '每月快照']);
   fire('worth', 'click', 0);
   press('1m');
   assert.deepEqual([on(), note(), shown('worth')], [['1m'], '每日紀錄・沒開 App 的日子沒有', ['2026 年 3 月 20 日', '3/20 淨資產', '3/20']], '換期間不留在原本固定的月份');
-  assert.equal(card('worth').querySelectorAll('option').length, 3);
+  assert.equal(card('worth').querySelectorAll('option').length, 4);
   fire('worth', 'pointermove', 0);
   assert.equal(shown('worth')[2], '2/25');
-  fire('worth', 'click', 1);
+  fire('worth', 'click', 2);
   assert.match(card('worth').querySelector('.ov-trend-said').textContent, /^2026 年 3 月 18 日：3\/18 淨資產 99 萬，較 2\/25 −1\.0 萬，增減率 −1\.0%$/);
-  draw(keptTrends(root));
-  assert.deepEqual([on(), shown('worth')[2]], [['1m'], '3/18']);
+  for (let again = 0; again < 2; again++) {
+    draw(keptTrends(root));
+    assert.deepEqual([on(), shown('worth')[2]], [['1m'], '3/18']);
+  }
   press('1w');
   assert.equal(shown('worth')[2], '3/20');
+  assert.deepEqual(keptTrends(root).worth, { range: '1w', pinned: undefined }, '換了期間，之前固定的那一天就不算了');
   data.worth['1w'] = []; press('1y'); press('1w');
   assert.equal(card('worth').querySelector('.ov-trend-plot').textContent, '這段期間還沒有紀錄。');
   assert.equal(card('worth').querySelector('select').hidden, true);
   for (const type of ['pointermove', 'click', 'pointerleave']) card('worth').querySelector('.ov-trend-plot').dispatchEvent(Object.assign(new dom.window.MouseEvent(type, { bubbles: true }), { pointerType: 'mouse' }));
+  assert.deepEqual(errors, []);
   press('1y');
   assert.deepEqual([shown('worth')[0], card('worth').querySelector('select').hidden], ['2026 年 3 月', false]);
   assert.equal(card('flow').querySelectorAll('[data-range]').length, 0, '日常收支只有每月');

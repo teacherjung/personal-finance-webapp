@@ -55,7 +55,7 @@ function dayRows(daily, start, today) {
 
 /** 三個月以內看每天，再長就看每月（一年份的每天擠在這張卡裡點不準）。 @param {any[]} snapshots @param {any[]} daily @param {string} now @param {string} today @returns {Ranges} */
 export function worthRanges(snapshots, daily, now, today) {
-  const first = list(snapshots).map(row => String(row?.month)).filter(month => /^\d{4}-(0[1-9]|1[0-2])$/.test(month)).sort()[0] ?? now;
+  const first = list(snapshots).map(row => String(row?.month)).sort()[0] ?? now;
   const all = (Number(now.slice(0, 4)) - Number(first.slice(0, 4))) * 12 + Number(now.slice(5)) - Number(first.slice(5)) + 1;
   return Object.fromEntries(RANGES.map(([range]) => {
     const start = rangeStart(range, today);
@@ -265,7 +265,7 @@ export function mountTrends(root, data, deps, kept = {}) {
       menu.hidden = !rows.length;
       pinned = before < 0 ? startAt(rows) : before;
       if (rows.length) show(pinned);
-      else { stats.innerHTML = ''; plot.innerHTML = '<p class="ov-empty">這段期間還沒有紀錄。</p>'; }
+      else { active = pinned; stats.innerHTML = ''; plot.innerHTML = '<p class="ov-empty">這段期間還沒有紀錄。</p>'; }
     };
     const near = (/** @type {MouseEvent} */ e) => {
       const x = e.clientX - plot.getBoundingClientRect().left, far = centres.map(centre => centre === null ? Infinity : Math.abs(centre - x));
