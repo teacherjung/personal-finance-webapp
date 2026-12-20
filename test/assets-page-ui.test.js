@@ -556,12 +556,16 @@ test('銀行帳戶在銀行帳戶頁改成別的種類之後，這裡改得回�
   one('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
   assert.deepEqual(writes.map(({ method, path, body }) => [method, path, body.type, body.accountNo, 'clearAccountNo' in body]), [['PUT', '/api/accounts/m', 'cash', '', false]]);
   assert.equal(all('.as-table').length, 0, '變回銀行帳戶，就回到銀行帳戶頁');
+  const kept = `本題帳號-${Date.now()}`;
+  await go(ledger({ accounts: [{ id: 'm', name: '舊活存', type: 'other', class: '現金', balance: 500, accountNo: kept, accountNoSet: true, accountNoLast4: '1234' }] }));
+  one('[data-edit="m"]').click();
+  assert.equal(field('clearAccountNo').value, 'false');
+  type(field('balance'), 600);
+  one('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
+  assert.deepEqual([writes.length, 'accountNo' in writes[0].body, db.accounts[0].balance, db.accounts[0].accountNo], [1, false, 600, kept], '有存過帳號、沒勾清除：餘額改了，帳號還在');
   await go(ledger({ accounts: [{ id: 'm', name: '花瓶', type: 'other', class: '收藏', balance: 500 }] }));
   one('[data-edit="m"]').click();
   assert.equal(all('#f_clearAccountNo').length, 0, '沒有存過帳號，就不問要不要清');
-  type(field('balance'), 600);
-  one('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
-  assert.equal('accountNo' in writes[0].body, false, '沒勾就不碰帳號');
 });
 
 test('其他資產與負債：銀行帳戶不在這裡；欠款不管當初填正填負都寫成減的；新增、編輯、刪除都接得到', async () => {
