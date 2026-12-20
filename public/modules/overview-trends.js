@@ -2,7 +2,7 @@
 // 總覽的兩張走勢圖：淨資產、日常收支。前面都是純字串、零 DOM；最後的 mountTrends 才把滑過、點選、選單、時間區間接到畫面上。
 // 數字照 /api/summary 與 /api/dailyValues 給的畫，收支不在這裡重算。wan、icon 由呼叫端注入（鐵則 2）；插進畫面的文字只有月份與金額，沒有使用者打的字。
 
-import { dashboardCashflowSeries, dashboardMonthLabel, dashboardNetWorthChange, dashboardSnapshotSeries } from './dashboard-forest.js';
+import { dashboardCashflowSeries, dashboardMonthLabel, dashboardNetWorthChange, dashboardSnapshotSeries, isDashboardDate, isDashboardMonth } from './dashboard-forest.js';
 import { big, signed } from './overview-cards.js';
 import { FILL_BAD, FILL_GOOD, LINE_NET } from './theme.js';
 
@@ -46,7 +46,7 @@ export function rangeStart(range, today) {
 
 /** 一天一列，跟這段期間的第一筆比。 @param {any[]} daily @param {string} start @param {string} today @returns {Row[]} */
 function dayRows(daily, start, today) {
-  const rows = daily.filter(row => Number.isFinite(row?.netWorth) && row.date >= start && row.date <= today).sort((a, b) => a.date < b.date ? -1 : 1);
+  const rows = daily.filter(row => row.date >= start && row.date <= today).sort((a, b) => a.date < b.date ? -1 : 1);
   return rows.map(({ date, netWorth }, i) => {
     const base = rows[0].netWorth, amount = i ? netWorth - base : null;
     return { month: date.slice(0, 7), date, from: rows[0].date, line: netWorth, amount, pct: amount === null || !base ? null : amount / Math.abs(base) * 100 };
@@ -59,8 +59,9 @@ function dayRows(daily, start, today) {
  * @param {{ snapshots: any[], netWorth: number }} summary @param {any[]|null} daily null＝讀不到 @param {string} now @param {string} today @returns {Ranges}
  */
 export function worthRanges({ snapshots, netWorth }, daily, now, today) {
-  const days = list(daily), live = days.length ? [...days.filter(row => row?.date !== today), { date: today, netWorth }] : [];
-  const first = list(snapshots).map(row => String(row?.month)).sort()[0] ?? now;
+  const days = new Map(list(daily).filter(row => isDashboardDate(row?.date) && Number.isFinite(row.netWorth)).map(row => [row.date, row]));   // 一天只留一筆：匯入的備份可能重複
+  const live = days.size ? [...days.set(today, { date: today, netWorth }).values()] : [];
+  const first = list(snapshots).map(row => row?.month).filter(isDashboardMonth).sort()[0] ?? now;
   const all = (Number(now.slice(0, 4)) - Number(first.slice(0, 4))) * 12 + Number(now.slice(5)) - Number(first.slice(5)) + 1;
   return Object.fromEntries(RANGES.map(([range]) => {
     const start = rangeStart(range, today);
@@ -173,7 +174,7 @@ export function trendSvg(kind, rows, active, width, u) {
     const januaries = rows.flatMap((row, i) => row.month.endsWith('-01') ? [i] : []), spaced = (/** @type {number[]} */ list, /** @type {number} */ need) => {
       /** @type {number[]} */
       const kept = [];
-      for (const i of list) if (!kept.some(j => Math.abs(i - j) * span < need)) kept.push(i);
+      for (const i of list) if (!kept.some(j => Math.abs(put(at(i)) - put(at(j))) < need)) kept.push(i);   // 頭尾的字會往裡面推，要用推過的位置量
       return kept.sort((a, b) => a - b);
     };
     for (const i of spaced([active, ...januaries, ...rows.keys()], font * 2.6)) mark(at(i), `${Number(rows[i].month.slice(5))}月`, i === active ? 'month on' : dots[i] ? 'month' : 'month none');
@@ -225,6 +226,9 @@ export function trendsHtml(data, oneOffCount, { icon }) {
   return `<div class="ov ov-trends-wrap"><div class="ov-board"><div class="ov-trends">${cards}</div></div></div>`;
 }
 
+/** 視窗變寬變窄時重畫。只留最新這一份總覽的：每重畫一次就多掛一個的話，舊的圖與資料都收不掉。 */
+let onResize = () => {};
+
 /**
  * 兩張卡各管各的：pinned 是點了或選了的月份（或日子），active 是畫面上現在的那一個（滑過時暫時換掉）。
  * @param {ParentNode} root @param {{ worth: Ranges, flow: Row[] }} data @param {Deps} deps
@@ -232,6 +236,11 @@ export function trendsHtml(data, oneOffCount, { icon }) {
  * @param {() => Promise<Ranges>} reread 每天的紀錄讀不到時，「再試一次」重讀
  */
 export function mountTrends(root, data, deps, kept, reread) {
+  window.removeEventListener('resize', onResize);
+  /** @type {(() => void)[]} */
+  const redraws = [];
+  onResize = () => { for (const redraw of redraws) redraw(); };
+  window.addEventListener('resize', onResize);
   for (const node of root.querySelectorAll('[data-trend]')) {
     const card = /** @type {HTMLElement} */ (node), kind = /** @type {Kind} */ (card.dataset.trend), worth = kind === 'worth';
     const find = (/** @type {string} */ sel) => /** @type {any} */ (card.querySelector(sel)), menu = find('select'), stats = find('.ov-trend-stats'), plot = find('.ov-trend-plot'), said = find('.ov-trend-said');
@@ -296,11 +305,7 @@ export function mountTrends(root, data, deps, kept, reread) {
     plot.onpointermove = (/** @type {PointerEvent} */ e) => { if (rows.length && e.pointerType === 'mouse') { const i = near(e); if (i !== active) show(i); } };
     plot.onpointerleave = () => { if (active !== pinned) show(pinned); };
     plot.onclick = (/** @type {MouseEvent} */ e) => { if (rows.length) pin(near(e)); };
-    const onResize = () => {
-      if (!plot.isConnected) window.removeEventListener('resize', onResize);   // 總覽重畫或換頁之後，舊的這張不用再管
-      else if (plot.clientWidth !== width) draw();
-    };
-    window.addEventListener('resize', onResize);
+    redraws.push(() => { if (plot.clientWidth !== width) draw(); });
     open();
   }
 }

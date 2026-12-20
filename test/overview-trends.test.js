@@ -131,11 +131,13 @@ test('三個月以內用每天的紀錄，跟這段期間的第一筆比；再�
   assert.deepEqual(ranges['1w'].map(row => [row.from, row.amount, row.pct === null ? null : Math.round(row.pct * 10) / 10]), [['2026-03-13', null, null], ['2026-03-13', -110000, -10], ['2026-03-13', 100000, 9.1]]);
   assert.deepEqual([months(ranges['1y']).length, months(ranges.all).length, ranges.all[0].month], [12, 15, '2025-01']);
   assert.deepEqual(Object.entries(rangesOf(list, days, '2026-06', '2026-06-20', 120)).filter(([, { daily: each }]) => each).map(([range]) => range), ['1w', 'mtd', '1m', '3m']);
-  assert.equal(rowsOf([{ month: '', netWorth: 1 }, ...list], days, '2026-03', '2026-03-20', 120).all.length, 15, '壞掉的列不影響「全部」從哪個月開始');
+  for (const month of ['', '---', '0000-xx', undefined]) assert.equal(rowsOf([{ month, netWorth: 1 }, ...list], days, '2026-03', '2026-03-20', 120).all.length, 15, `壞掉的列不影響「全部」從哪個月開始：${month}`);
   const rate = base => rowsOf([], daily([['2026-03-19', base]]), '2026-03', '2026-03-20', 5)['1w'][1].pct;
   assert.deepEqual([rate(0), rate(-10)], [null, 150], '第一筆是 0 就沒有增減率；從負的變正是變好');
   assert.deepEqual(months(rowsOf(list, days, '2026-06', '2026-06-20', 120).ytd), ['2026-01', '2026-02', '2026-03']);
-  assert.deepEqual(rowsOf([], [{ date: '2026-03-18', netWorth: null }, null, ...daily([['2026-03-19', 3]])], '2026-03', '2026-03-20', 4)['1w'].map(row => row.date), ['2026-03-19', '2026-03-20'], '壞掉的列不算');
+  const bad = ['2026-03-99', '2026-03-1', '2026-03', '2026"<>', 20260319, undefined].map(date => ({ date, netWorth: 1 })), kept = rowsOf([], [{ date: '2026-03-18', netWorth: null }, null, ...bad, ...daily([['2026-03-19', 2], ['2026-03-19', 3]])], '2026-03', '2026-03-20', 4);
+  for (const range of ['1w', '3m']) assert.deepEqual(kept[range].map(row => [row.date, row.line]), [['2026-03-19', 30000], ['2026-03-20', 40000]], '壞掉的列不算；同一天重複就用後面那一筆');
+  assert.deepEqual(rowsOf([], bad, '2026-03', '2026-03-20', 4)['1w'], [], '只有壞掉的列，等於沒有紀錄');
 });
 
 test('今天那一點用總覽上面的淨資產，不用早先讀到的；沒有任何每天的紀錄就不無中生有；讀不到跟沒有紀錄分開', () => {
@@ -180,6 +182,13 @@ test('「全部」超過兩年：每年的一月標年份、不疊在一起；�
   const list = run(40), rows = worthRows(list.filter((_, i) => i !== 1).map((m, i) => snap(m, 100 + i)), '2026-03', 40), page = nodes(trendSvg('worth', rows, 39, 440, 1).svg);
   assert.deepEqual([...page.querySelectorAll('text.month')].map(n => n.textContent).filter(s => /^\d{4}$/.test(s)), ['2023', '2024', '2025', '2026']);
   assert.equal(page.querySelectorAll('circle.dot').length, 2, '選到的，加上第一個落單的');
+  for (const n of [14, 26, 40, 63, 120]) for (const width of [270, 440, 560]) for (const active of [0, 1, n - 2, n - 1]) {
+    const marks = [...nodes(trendSvg('worth', worthRows(run(n).map((m, i) => snap(m, 100 + i)), '2026-03', n), active, width, 1).svg).querySelectorAll('text.month')];
+    for (const year of [true, false]) {
+      const at = marks.filter(each => /^\d{4}$/.test(each.textContent) === year).map(each => [Number(each.getAttribute('x')), each.textContent]).sort((a, b) => a[0] - b[0]);
+      assert.ok(at.length && at.every(([x], i) => !i || x - at[i - 1][0] >= 29), `${n} 個月、寬 ${width}、選 ${active} 疊在一起：${at.join(' ')}`);
+    }
+  }
 });
 
 /** 把兩張卡掛在假頁面上；jsdom 量不到寬度，給一個可以改的。 */
