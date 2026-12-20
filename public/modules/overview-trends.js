@@ -257,6 +257,21 @@ export function mountTrends(root, data, deps, kept, reread) {
       if (i !== active) show(i);
       said.textContent = `${fullName(rows[i])}：${figures(kind, rows[i], deps).map(({ name, text }) => `${name} ${text === '—' ? '沒有資料可比' : text}`).join('，')}`;   // 滑過時不唸，固定了才唸
     };
+    let asking = false;
+    /** 重讀每天的紀錄。一次只送一個：等的時候換區間不會多送，舊的回應也就蓋不掉新的。 */
+    const retry = async () => {
+      if (asking) return;
+      asking = true;
+      find('.ov-trend-plot button').textContent = '讀取中…';
+      data.worth = await reread();
+      asking = false;
+      const again = find('.ov-trend-plot button');
+      if (!plot.isConnected || !again) return;   // 總覽重畫過，或已經換去看每月的：不用再畫
+      const held = again === card.ownerDocument.activeElement;   // 使用者移到別處、或開了視窗，就不搶焦點
+      open();
+      said.textContent = find('.ov-trend-plot button') ? '還是讀不到每天的紀錄。' : '每天的紀錄讀到了。';
+      if (held) (find('.ov-trend-plot button') ?? find('[aria-pressed="true"]')).focus();
+    };
     /** 照 mine 畫：停在固定的那一個，沒有或已經不在這段期間就停在最新的那一筆。 */
     const open = () => {
       const range = mine.range ?? FIRST_RANGE, shown = worth ? data.worth[range] : { daily: false, rows: data.flow };
@@ -270,16 +285,7 @@ export function mountTrends(root, data, deps, kept, reread) {
       if (rows.length) show(pinned);
       else { active = pinned; stats.innerHTML = ''; plot.innerHTML = `<p class="ov-empty">${shown.rows ? '這段期間還沒有紀錄。' : '暫時讀不到每天的紀錄。<button type="button" class="btn-link">再試一次</button>'}</p>`; }
       const again = find('.ov-trend-plot button');
-      if (again) again.onclick = async () => {
-        again.disabled = true;
-        data.worth = await reread();
-        const waiting = again.isConnected;   // 等的時候換了區間：照新的畫，但不搶走焦點
-        if (!plot.isConnected) return;
-        open();
-        if (!waiting) return;
-        said.textContent = find('.ov-trend-plot button') ? '還是讀不到每天的紀錄。' : '每天的紀錄讀到了。';
-        (find('.ov-trend-plot button') ?? find('[aria-pressed="true"]')).focus();
-      };
+      if (again) { again.onclick = retry; if (asking) again.textContent = '讀取中…'; }
     };
     const near = (/** @type {MouseEvent} */ e) => {
       const x = e.clientX - plot.getBoundingClientRect().left, far = centres.map(centre => centre === null ? Infinity : Math.abs(centre - x));

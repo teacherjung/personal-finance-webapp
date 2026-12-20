@@ -176,8 +176,13 @@ test('淨資產走勢的時間區間：總覽在後面重畫還是同一段；�
     assert.ok(el('[data-trend="flow"] .ov-trend-plot'));
     dailyFails = false;
     el('[data-trend="worth"] .ov-trend-plot button').click();
+    el('[data-ov="net"]').click();
+    await Promise.resolve();   // 視窗開好的下一拍才把焦點放進去
+    const close = el('#modal-root .x-close');
+    close.focus();
+    assert.equal(text('[data-trend="worth"] .ov-trend-plot button'), '讀取中…', '前提：視窗開好時還在等');
     await settle();
-    assert.deepEqual(shown(), want);
+    assert.deepEqual([shown(), document.activeElement === close], [want, true], '等的時候開了視窗：圖照樣補上，焦點留在視窗裡');
   } finally { dailyFails = false; }
 });
 

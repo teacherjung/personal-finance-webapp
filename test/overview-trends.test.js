@@ -151,6 +151,7 @@ test('每天的走勢：照日期排（沒開 App 的日子直接連過去），
   const rows = rowsOf([], daily([['2026-03-13', 440], ['2026-03-14', 441]]), '2026-03', '2026-03-20', 440.5)['1w'];
   const { svg, centres } = trendSvg('worth', rows, 2, 440, 1), page = nodes(svg);
   assert.ok(Math.abs((centres[2] - centres[1]) / (centres[1] - centres[0]) - 6) < .01, '隔六天的要隔六格');
+  assert.ok(centres[0] < 60 && centres[2] > 420 && centres[2] < 440, `畫滿整張圖的寬度：${centres}`);
   assert.equal(page.querySelectorAll('path.line').length, 1);
   assert.equal(page.querySelector('text.month.on').textContent, '3/20');
   const ticks = [...page.querySelectorAll('text.tick')].map(n => Number(n.textContent));
@@ -271,36 +272,63 @@ test('時間區間：按了換成那段期間、停在最新一筆；重畫後�
   assert.equal(card('flow').querySelectorAll('[data-range]').length, 0, '日常收支只有每月');
 });
 
+/** 每天的紀錄讀不到的兩張卡；answer 放行最早那一次重讀，null＝又失敗。 */
+function unread() {
+  /** @type {((days: any) => void)[]} */
+  const replies = [], kept = {}, page = mounted(kept, null, 103, data => new Promise(resolve => replies.push(days => resolve(days ? rangesOf([snap('2026-03', 103)], daily(days), '2026-03', '2026-03-20', 103) : data.worth))));
+  const find = sel => page.card('worth').querySelector(sel);
+  return { ...page, replies, kept, find, plot: () => find('.ov-trend-plot'), again: () => find('.ov-trend-plot button'), said: () => find('.ov-trend-said').textContent, focus: () => page.root.ownerDocument.activeElement,
+    press: range => { find(`[data-range="${range}"]`).focus(); find(`[data-range="${range}"]`).click(); }, answer: async days => { replies.shift()(days); await new Promise(resolve => setTimeout(resolve, 0)); } };
+}
+const YESTERDAY = [['2026-03-19', 90]];
+
 test('每天的紀錄讀不到：短區間照實說、可以再試一次，不說成沒有紀錄；每月的照畫；讀到了就畫出來', async () => {
-  const replies = [], { card, root, shown } = mounted({}, null, 103, data => new Promise(resolve => replies.push(days => resolve(days ? rangesOf([snap('2026-03', 103)], daily(days), '2026-03', '2026-03-20', 103) : data.worth))));
-  const press = range => card('worth').querySelector(`[data-range="${range}"]`).click(), plot = () => card('worth').querySelector('.ov-trend-plot'), again = () => plot().querySelector('button'), said = () => card('worth').querySelector('.ov-trend-said').textContent;
-  const answer = async days => { replies.pop()(days); await new Promise(resolve => setTimeout(resolve, 0)); }, focus = () => root.ownerDocument.activeElement;
+  const { shown, press, plot, find, again, answer, said, focus } = unread();
   assert.equal(shown('worth')[2], '3月');
   press('1w');
-  assert.deepEqual([plot().textContent, card('worth').querySelector('.ov-trend-note').textContent], ['暫時讀不到每天的紀錄。再試一次', '每日紀錄・沒開 App 的日子沒有']);
-  again().click();
-  assert.equal(again().disabled, true);
+  assert.deepEqual([plot().textContent, find('.ov-trend-note').textContent], ['暫時讀不到每天的紀錄。再試一次', '每日紀錄・沒開 App 的日子沒有']);
+  again().focus(); again().click();
+  assert.deepEqual([again().textContent, focus()], ['讀取中…', again()]);
   await answer(null);
-  assert.deepEqual([plot().textContent, again().disabled, said(), focus()], ['暫時讀不到每天的紀錄。再試一次', false, '還是讀不到每天的紀錄。', again()]);
+  assert.deepEqual([plot().textContent, said(), focus()], ['暫時讀不到每天的紀錄。再試一次', '還是讀不到每天的紀錄。', again()]);
   again().click();
-  await answer([['2026-03-19', 90]]);
+  await answer(YESTERDAY);
   assert.deepEqual([shown('worth'), said(), focus().dataset.range], [['2026 年 3 月 20 日', '3/20 淨資產', '3/20'], '每天的紀錄讀到了。', '1w']);
 });
 
-test('再試一次還在等的時候換了區間：讀到的照新的區間畫，不搶走焦點；總覽已經重畫過就不動', async () => {
-  const replies = [], kept = {}, { card, root, shown } = mounted(kept, null, 103, () => new Promise(resolve => replies.push(() => resolve(rangesOf([], daily([['2026-03-19', 90]]), '2026-03', '2026-03-20', 103)))));
-  const press = range => card('worth').querySelector(`[data-range="${range}"]`).click(), again = () => card('worth').querySelector('.ov-trend-plot button'), answer = async () => { replies.pop()(); await new Promise(resolve => setTimeout(resolve, 0)); };
+test('重讀還在等的時候：換區間也不會多送一個，讀到的照新的區間畫；換去看每月的就不動那張圖；總覽重畫過就算了', async () => {
+  const { shown, press, plot, again, answer, replies, kept, draw, card } = unread();
   press('1w'); again().click(); press('1m');
-  const menu = card('flow').querySelector('select');
-  menu.focus();
-  await answer();
-  assert.deepEqual([shown('worth')[2], root.ownerDocument.activeElement, kept.worth.range], ['3/20', menu, '1m']);
-  const other = mounted(kept, null, 103, () => new Promise(resolve => replies.push(() => resolve({}))));   // 這份畫了就會出錯
-  const gone = other.card('worth');
-  gone.querySelector('.ov-trend-plot button').click();
-  other.draw(kept);
-  await answer();
+  assert.equal(again().textContent, '讀取中…');
+  again().click();
+  assert.equal(replies.length, 1, '同時送兩個的話，先送的晚回來又失敗，會蓋掉已經讀到的');
+  await answer(null);
+  assert.equal(plot().textContent, '暫時讀不到每天的紀錄。再試一次');
+  again().click(); press('1y');
+  const svg = plot().firstChild;
+  await answer(YESTERDAY);
+  assert.equal(plot().firstChild, svg);
+  press('1m');
+  assert.deepEqual([shown('worth')[2], kept.worth.range], ['3/20', '1m'], '換回來就看得到剛才讀到的');
+  const other = unread(), gone = other.card('worth');
+  other.press('1w'); other.again().click(); other.draw(other.kept);
+  await other.answer(null);
   assert.equal(gone.querySelector('.ov-trend-said').textContent, '');
+  draw(kept);
+  assert.equal(card('worth').querySelectorAll('[aria-pressed="true"]').length, 1);
+});
+
+test('重讀完成時，使用者已經移到別處就不搶焦點：同一張卡的區間、另一張卡、總覽外面的視窗，讀到與又失敗都一樣', async () => {
+  for (const days of [YESTERDAY, null]) for (const where of ['區間', '另一張卡', '視窗']) {
+    const { press, again, answer, card, focus, dom, said } = unread(), dialog = dom.window.document.createElement('input');
+    dom.window.document.body.append(dialog);
+    press('1w'); again().focus(); again().click();
+    if (where === '區間') press('1m'); else (where === '視窗' ? dialog : card('flow').querySelector('select')).focus();
+    const at = focus();
+    await answer(days);
+    assert.ok(said(), '前提：真的重畫過');
+    assert.equal(focus(), at, `${where}、${days ? '讀到' : '又失敗'}`);
+  }
 });
 
 test('頁尾：有一次性才寫不含幾筆；沒資料的那張寫說明，不放選單與圖', () => {
