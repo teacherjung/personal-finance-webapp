@@ -173,6 +173,17 @@ test('門檻填到幾位小數都照寫，差距寫到看得出在門檻的哪�
   one('#modal-root .x-close').click();
 });
 
+test('類別不是字串（匯入的資料）也列得出裡面有什麼', async () => {
+  const at = (/** @type {string} */ id, /** @type {any} */ cls, /** @type {number} */ balance) => ({ id, name: `${id}甲`, type: 'property', class: cls, balance });
+  await go(ledger({ accounts: [at('數字', 7, 100_000), at('陣列', ['房產'], 200_000), at('字串', '房產', 300_000)] }));
+  assert.deepEqual(legend().map(([name]) => name), ['房產', '7']);
+  one('#view [data-ov="alloc"]').click();
+  const inside = (/** @type {string} */ name) => { all('#modal-root .oi-strip li button').find(each => words(each).startsWith(name)).click(); const list = all('#modal-root .oi-detail li').map(each => words(each)); all('#modal-root .oi-strip li button').find(each => words(each).startsWith(name)).click(); return list; };
+  assert.deepEqual(inside('房產'), ['字串甲30 萬', '陣列甲20 萬']);
+  assert.deepEqual(inside('7'), ['數字甲10 萬']);
+  one('#modal-root .x-close').click();
+});
+
 test('長條的方向跟寫出來的差距一致：加號往右、減號往左、0% 沒有長條', async () => {
   const book = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ c, /** @type {Record<string, number>} */ targets) => ledger({ accounts: [cash(b), { id: 'g', name: '金條', type: 'other', class: '黃金', balance: c }], holdings: [stock(a)], assetTargets: goals(targets) });
   /** @type {Set<string>} */ const seen = new Set();
@@ -242,6 +253,7 @@ test('再平衡試算：右上的鈕切過去切回來，賣的跟買的一樣�
   assert.deepEqual([say('#rebalBtn'), say('.as-right .ov-line [data-ov]')], ['回到配置檢查', '再平衡試算']);
   const told = () => rows().map(({ name, now, aim, gap }) => [name, now, aim, gap].map(each => each.replace(/\s/g, '')));
   assert.deepEqual(told(), [['股票', '50萬', '60萬', '+10萬'], ['現金', '50萬', '30萬', '−20萬'], ['債券', '—', '10萬', '+10萬']]);
+  assert.deepEqual(rows().map(({ el }) => parseFloat(el.querySelector('.as-track i').style.left) < 50), [false, true, false], '要賣的往左長、要買的往右長');
   one('[data-way="buy"]').click();
   assert.equal(document.activeElement, one('#asCash'));
   assert.match(say('.as-note'), /先填這次要投入多少錢/);
