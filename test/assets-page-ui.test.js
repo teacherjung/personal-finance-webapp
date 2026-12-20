@@ -27,7 +27,7 @@ const FULL = () => ledger({
 /** @type {{ method: string, path: string, body: any }[]} */ let writes = [];
 /** @type {Map<string, string>} */ const broken = new Map();
 /** @type {Promise<void>|null} */ let holdSummary = null;
-/** @type {Promise<void>|null} */ let holdWrite = null;
+/** 下一筆寫入先扣住，放行才回應；只扣一筆。 @type {Promise<void>|null} */ let holdWrite = null;
 /** @type {any} */ let app;
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setTimeout(r, 1)); };
 /** 假櫃檯只收這一頁會做的幾種寫入，別的一律算錯。 @param {string} method @param {string} path @param {any} body */
@@ -54,7 +54,9 @@ const go = async next => {
       if (method !== 'GET' && !BOOT.test(path)) {
         const body = init.body ? JSON.parse(init.body) : undefined;
         writes.push({ method, path, body });
-        if (holdWrite) await holdWrite;
+        const wait = holdWrite;
+        holdWrite = null;
+        if (wait) await wait;
         if (broken.has(path)) return reply({ error: broken.get(path) }, 500);
         write(method, path, body);
         return reply({});
@@ -529,6 +531,39 @@ test('設定目標：全部清掉＝不設目標；目標存好、門檻沒存�
   assert.deepEqual([say('#tSum'), one('#saveT').disabled], ['合計 0%，還差 100%', true], '本來就沒有，不能再存一次沒有');
 });
 
+test('設定目標：舊視窗的儲存晚回來，不會把後來存好的「差多少就提醒我」蓋回去', async () => {
+  await go(ledger({ accounts: [cash(100)], assetTargets: goals({ 現金: 100 }) }));
+  /** @type {() => void} */ let release = () => {};
+  holdWrite = new Promise(resolve => { release = () => resolve(); });
+  one('#editTargets').click();
+  type(one('#tLimit'), 8); one('#saveT').click(); await settle();
+  one('[data-cancel]').click();
+  one('#editTargets').click();
+  type(one('#tLimit'), 11); one('#saveT').click(); await settle();
+  assert.equal(db.settings.allocationDriftPct, 11);
+  release(); await settle();
+  assert.deepEqual(writes.filter(each => each.path === '/api/settings').map(each => each.body.allocationDriftPct), [11], '舊的那一次只存目標，門檻不再送');
+  assert.equal(db.settings.allocationDriftPct, 11);
+});
+
+test('銀行帳戶在銀行帳戶頁改成別的種類之後，這裡改得回去，也清得掉存過的帳號；新增的照樣不能選銀行帳戶', async () => {
+  await go(ledger({ accounts: [{ id: 'm', name: '舊活存', type: 'other', class: '現金', balance: 500, accountNoSet: true, accountNoLast4: '1234' }] }));
+  one('[data-edit="m"]').click();
+  const field = (/** @type {string} */ name) => one(`#f_${name}`);
+  assert.match(say('#modal-root form'), /清除已存的帳號（末四碼 1234）/);
+  field('type').value = 'cash'; field('type').dispatchEvent(new Event('change', { bubbles: true }));
+  field('clearAccountNo').value = 'true';
+  one('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
+  assert.deepEqual(writes.map(({ method, path, body }) => [method, path, body.type, body.accountNo, 'clearAccountNo' in body]), [['PUT', '/api/accounts/m', 'cash', '', false]]);
+  assert.equal(all('.as-table').length, 0, '變回銀行帳戶，就回到銀行帳戶頁');
+  await go(ledger({ accounts: [{ id: 'm', name: '花瓶', type: 'other', class: '收藏', balance: 500 }] }));
+  one('[data-edit="m"]').click();
+  assert.equal(all('#f_clearAccountNo').length, 0, '沒有存過帳號，就不問要不要清');
+  type(field('balance'), 600);
+  one('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
+  assert.equal('accountNo' in writes[0].body, false, '沒勾就不碰帳號');
+});
+
 test('其他資產與負債：銀行帳戶不在這裡；欠款不管當初填正填負都寫成減的；新增、編輯、刪除都接得到', async () => {
   await go(FULL());
   const table = () => all('.as-table tbody tr').map(each => words(each.querySelector('td')));
@@ -567,7 +602,7 @@ test('新增帳戶送出後換到別頁：存好了也不會把這一頁蓋回�
   fill(); await settle();
   one('#toast-root').innerHTML = '';
   location.hash = '#bank'; await settle();
-  holdWrite = null; release(); await settle();
+  release(); await settle();
   assert.deepEqual([writes.length, db.accounts.at(-1).name, say('#view h1'), all('.assets-page').length, toasts()], [1, '花瓶', '銀行帳戶', 0, '']);
   one('#modal-root').innerHTML = '';
   await go(FULL());

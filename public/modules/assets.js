@@ -88,18 +88,20 @@ function accRow(x, colors) {
 function typeLabel(t) { return (accountTypeOptions().find(a => a.value === t) || {}).label || t; }
 
 /** 選了種類就先幫他填好資產類別；自己改過的不動。 @type {Record<string, string>} */
-const CLASS_OF_TYPE = { property: '房產', 'insurance-cv': '保單', investment: '股票' };
-/** 這一頁登記的帳戶：不是銀行，所以不問帳號；負債不分資產類別，那一格收起來。 @param {any=} acc */
+const CLASS_OF_TYPE = { cash: '現金', property: '房產', 'insurance-cv': '保單', investment: '股票' };
+/** 這一頁登記的帳戶：新增的不是銀行，所以不問帳號；負債不分資產類別，那一格收起來。
+ *  編輯時還是可以改回銀行帳戶、清掉存過的帳號：在銀行帳戶頁改成別的種類之後，只剩這裡改得到它。 @param {any=} acc */
 function openOtherForm(acc) {
   const opened = currentNavSeq();
   openForm({
     title: acc ? '編輯帳戶' : '新增帳戶',
     fields: [
       { key: 'name', label: '名稱', type: 'text', required: true, placeholder: '例：自住房屋、房屋貸款', full: true },
-      { key: 'type', label: '種類', type: 'select', options: accountTypeOptions().filter(each => each.value !== 'cash') },
+      { key: 'type', label: '種類', type: 'select', options: acc ? accountTypeOptions() : accountTypeOptions().filter(each => each.value !== 'cash') },
       { key: 'class', label: '算在哪一類資產', type: 'text', placeholder: '例：房產、黃金、保單' },
       { key: 'balance', label: '金額', type: 'number', required: true, note: '負債直接填欠多少。' },
       { key: 'currency', label: '幣別', type: 'select', options: ACCOUNT_CURRENCIES },
+      ...(acc?.accountNoSet ? [{ key: 'clearAccountNo', label: `清除已存的帳號（末四碼 ${acc.accountNoLast4 || '****'}）`, type: 'checkbox', full: true }] : []),
     ],
     values: acc || { currency: 'TWD', type: 'property', class: CLASS_OF_TYPE.property },
     onMount: root => {
@@ -112,8 +114,10 @@ function openOtherForm(acc) {
       fit();
     },
     onSubmit: async (data) => {
-      if (acc) await api('/accounts/' + acc.id, { method: 'PUT', body: data });
-      else await api('/accounts', { method: 'POST', body: data });
+      const { clearAccountNo, ...body } = data;
+      if (clearAccountNo) body.accountNo = '';   // 送空字串＝清掉；沒勾就不送，原本存的帳號留著
+      if (acc) await api('/accounts/' + acc.id, { method: 'PUT', body });
+      else await api('/accounts', { method: 'POST', body });
       if (opened !== currentNavSeq()) return;   // 等的時候換頁了：不可以把這一頁蓋到別頁上
       toast('已儲存'); redraw();
     }
