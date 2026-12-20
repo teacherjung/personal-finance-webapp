@@ -11,18 +11,22 @@ import pendingRulings from '../tools/pending-rulings.js';
 
 const settings = JSON.parse(readFileSync(new URL('../settings.json', import.meta.url), 'utf8'));
 
-test('專案設定產出的分工為 Claude 實作、Antigravity 複審、Codex 掃描（本人 2026-12-18；Grok、Gemini 座位已退役），並保留 Claude CLI 掃描樣板', () => {
+test('專案設定產出的分工為 Claude 實作、Codex 複審、Antigravity 掃描（本人 2026-12-20；Grok、Gemini 座位已退役），並保留 Claude CLI 掃描樣板', () => {
   const rendered = settingsBuilder.build(settings);
   assert.equal(rendered, readFileSync(new URL('../PROJECT-SETTINGS.md', import.meta.url), 'utf8'));
-  assert.ok(rendered.includes('實作者＝Claude；複審者＝Antigravity'));
-  assert.ok(rendered.includes('- 掃描者識別值：Codex；怎麼起：Codex CLI（codex exec，唯讀沙箱）'));
-  // 本人 2026-12-18 指示新任務由 Codex 掃描；唯讀沙箱、兩份逐字相同
-  assert.equal(settings.scanner.participant, 'Codex');
-  assert.equal(settings.scanner.source, 'codex CLI');
-  assert.match(settings.scanner.command, / -s read-only -C \{scanTree\} -o \{outFile\} - < \{promptFile\}$/u);
-  assert.equal(settings.reviewers.find(item => item.participant === 'Codex').scanCommand, settings.scanner.command);
+  assert.ok(rendered.includes('實作者＝Claude；複審者＝Codex'));
+  assert.ok(rendered.includes('- 掃描者識別值：Antigravity；怎麼起：Antigravity CLI（agy，Gemini 4 Neon XHigh）'));
+  // 本人 2026-12-20 指示由 Antigravity 掃描；隔離箱、兩份逐字相同
+  assert.equal(settings.scanner.participant, 'Antigravity');
+  assert.equal(settings.scanner.source, 'Antigravity CLI');
+  assert.match(settings.scanner.command, /^node tools\/review-launch\.js --agy-exec --mode scan --cwd \{scanTree\} /u);
+  assert.equal(settings.reviewers.find(item => item.participant === 'Antigravity').scanCommand, settings.scanner.command);
   const usable = settings.participants.map(row => row.id);
-  assert.equal(reviewLaunch.resolveScannerSpec(settings, undefined, usable).scanner, 'Codex');
+  assert.equal(reviewLaunch.resolveScannerSpec(settings, undefined, usable).scanner, 'Antigravity');
+  // Antigravity 審的那一支改由 Codex 掃：指名它起的是唯讀沙箱那一行
+  const codexSpec = reviewLaunch.resolveScannerSpec(settings, 'Codex', usable);
+  assert.deepEqual([codexSpec.scanner, codexSpec.source, codexSpec.strongest, codexSpec.maxEffort], ['Codex', 'codex CLI', 'gpt-6-astra', 'max']);
+  assert.match(codexSpec.command, / -s read-only -C \{scanTree\} -o \{outFile\} - < \{promptFile\}$/u);
   // --scanner Claude 起的是 Claude 列的 scanCommand（Claude CLI 唯讀掃描；William 2026-11-29 指示登記的那一份）
   const spec = reviewLaunch.resolveScannerSpec(settings, 'Claude', usable);
   assert.equal(spec.scanner, 'Claude');
@@ -145,10 +149,10 @@ test('Gemini 座位已退役、官方 Claude／Codex CLI 設定符合契約', ()
   assert.throws(() => reviewLaunch.resolveScannerSpec(settings, 'Grok', settings.participants.map(row => row.id)), /--scanner 給的「Grok」是已退役的 Grok 座位/u);
   assert.ok(settings.participants.some(row => row.id === 'Grok') && settings.sources.some(row => row.string === 'Grok CLI'), '歷史留言的 Grok 身分照舊認：參與者與來源字串留著');
 
-  assert.equal(settings.defaultDivision.reviewer, 'Antigravity');
+  assert.equal(settings.defaultDivision.reviewer, 'Codex');
 });
 
-test('Sol 個案登記沿官方命令與收件防線，預設分工是 Claude 實作、Antigravity 複審', () => {
+test('Sol 個案登記沿官方命令與收件防線，預設分工是 Claude 實作、Codex 複審', () => {
   const sol = settings.reviewers.find(row => row.participant === 'Sol');
   assert.ok(sol, '必須登記本人指定的獨立 Sol 複審；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
   assert.ok(settings.participants.some(row => row.id === 'Sol'));
@@ -159,7 +163,7 @@ test('Sol 個案登記沿官方命令與收件防線，預設分工是 Claude �
   assert.equal(sol.source, 'codex CLI');
   assert.equal(sol.autoMode, '不使用自動模式');
   assert.equal(settings.defaultDivision.implementer, 'Claude');
-  assert.equal(settings.defaultDivision.reviewer, 'Antigravity');
+  assert.equal(settings.defaultDivision.reviewer, 'Codex');
   const { text: command } = reviewLaunch.substitute(sol.command, {
     model: sol.strongest, effort: sol.maxEffort, reviewTree: '/synthetic/review',
     outFile: '/synthetic/output.log', promptFile: '/synthetic/prompt.md',

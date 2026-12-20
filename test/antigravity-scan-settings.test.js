@@ -1,5 +1,5 @@
-// Antigravity（agy）那一列的設定考題：複審用 agy 自帶的沙箱（本人 2026-12-18 指示新任務由它複審），
-// 掃描走隔離箱（本人 2026-12-09 選 a，套件 #141 留言 7554390476、7557009198），用 --scanner Antigravity 指名。
+// Antigravity（agy）那一列的設定考題：掃描走隔離箱（本人 2026-12-09 選 a，套件 #141 留言 7554390476、7557009198），
+// 複審用 agy 自帶的沙箱（本人 2026-12-18），用 --reviewer Antigravity 指名。
 // 為什麼要釘：掃描指令要是改回直接起 agy、不經 --agy-exec，產生器與其他設定考題都照樣綠，隔離箱卻整個不見；
 // 複審那一行少了沙箱、放行多一條、拒絕少一條，也沒有別的考題會紅；版本改了卻沒記實測，放行範圍就對著沒量過的版本。
 // 本檔不守的：隔離箱本身的行為由共用檔 tests/agy-box.test.js 守；agy 在執行期是否照設定擋、網路搜尋，
@@ -27,7 +27,7 @@ function filledArgv() {
   return reviewLaunch.splitCommandArgs(reviewLaunch.substitute(row.scanCommand, tokens, '考題用的掃描指令').text, '考題用的掃描指令');
 }
 
-test('Antigravity 那一列：登記、來源字串、--scanner 指名時解得出它自己那一份；Grok 已退役、指名就拒', () => {
+test('Antigravity 那一列：登記、來源字串、它當預設掃描者時指名解得出登記的那一份；Grok 已退役、指名就拒', () => {
   assert.ok(row, 'settings.json 的 reviewers 缺 Antigravity 列');
   const who = settings.participants.find((p) => p.id === 'Antigravity');
   assert.ok(who && who.account === 'teacherjung', 'participants 要登記 Antigravity 與貼文帳號');
@@ -36,12 +36,12 @@ test('Antigravity 那一列：登記、來源字串、--scanner 指名時解得�
   assert.deepEqual(reviewLaunch.templateProblems(settings), []);
 
   const usable = settings.participants.map((p) => p.id);
-  assert.equal(reviewLaunch.resolveScannerSpec(settings, undefined, usable).scanner, 'Codex', '不帶 --scanner 用預設那一位');
+  assert.equal(reviewLaunch.resolveScannerSpec(settings, undefined, usable).scanner, 'Antigravity', '不帶 --scanner 用預設那一位');
   const spec = reviewLaunch.resolveScannerSpec(settings, 'Antigravity', usable);
   // gemini-4-neon-xhigh 配 --effort max 時 agy 直接報錯退出（2026-12-07 實測），所以最高推理登記 xhigh
   assert.deepEqual([spec.scanner, spec.origin, spec.strongest, spec.maxEffort, spec.source, spec.command],
-    ['Antigravity', 'reviewers', 'gemini-4-neon-xhigh', 'xhigh', 'Antigravity CLI', row.scanCommand]);
-  // 它不是預設掃描者，人讀的設定頁也要看得到它怎麼起掃描（tools/build-settings.js 另印的那一張）
+    ['Antigravity', 'scanner', 'gemini-4-neon-xhigh', 'xhigh', 'Antigravity CLI', row.scanCommand]);
+  // 人讀的設定頁也要看得到它怎麼起掃描（tools/build-settings.js 另印的那一張）：改由別人當預設掃描者時只剩這一處
   assert.match(fs.readFileSync(path.join(ROOT, 'PROJECT-SETTINGS.md'), 'utf8'), /它當掃描者時的啟動指令樣板[^\n]*\n\|---\|---\|\n(?:\|[^\n]*\n)*\| Antigravity \| node tools/u);
   // Grok 座位 2026-12-16 起退役、2026-12-17 拆掉 reviewers 那一列（停損線配套②）：--scanner Grok 要明確被拒
   assert.throws(() => reviewLaunch.resolveScannerSpec(settings, 'Grok', usable), /--scanner 給的「Grok」是已退役的 Grok 座位/u);
@@ -175,12 +175,16 @@ test('開工體檢用本專案的真設定：Antigravity 座位認得隔離箱�
   }
 });
 
-test('預設掃描者換回 Antigravity、停掃（記憶體裡改真設定、不寫檔）：換回去解出來的跟現在指名它的同一份、設定檢查沒有問題；停掃後指名也拒絕（FIN-076）', () => {
+test('預設掃描者換成 Codex、停掃（記憶體裡改真設定、不寫檔）：換過去之後指名 Antigravity，解出來的跟它當預設時同一份、設定檢查沒有問題；停掃後指名也拒絕（FIN-076）', () => {
   const usable = settings.participants.map((p) => p.id);
-  const named = reviewLaunch.resolveScannerSpec(settings, 'Antigravity', usable);
-  const back = { ...settings, scanner: { ...settings.scanner, participant: 'Antigravity', source: row.source, strongest: row.strongest, maxEffort: row.maxEffort, command: row.scanCommand } };
-  assert.deepEqual(reviewLaunch.templateProblems(back), []);
-  assert.deepEqual({ ...reviewLaunch.resolveScannerSpec(back, undefined, usable), origin: '' }, { ...named, origin: '' });
+  const byDefault = reviewLaunch.resolveScannerSpec(settings, undefined, usable);
+  const codex = settings.reviewers.find((r) => r.participant === 'Codex');
+  const swapped = { ...settings, scanner: { ...settings.scanner, participant: 'Codex', source: codex.source, strongest: codex.strongest, maxEffort: codex.maxEffort, command: codex.scanCommand } };
+  assert.deepEqual(reviewLaunch.templateProblems(swapped), []);
+  assert.equal(reviewLaunch.resolveScannerSpec(swapped, undefined, usable).scanner, 'Codex');
+  const named = reviewLaunch.resolveScannerSpec(swapped, 'Antigravity', usable);
+  assert.equal(named.origin, 'reviewers', '不是預設掃描者時，用它自己那一列的那一份');
+  assert.deepEqual({ ...named, origin: '' }, { ...byDefault, origin: '' });
   // 兩種停掃寫法（scanner.tool 或 scanner.participant 填「無」）：指名 Antigravity 都拒絕（套件 #149 r1 R1）
   const stopForms = {
     'tool 填「無」': { ...settings.scanner, tool: '無' },
