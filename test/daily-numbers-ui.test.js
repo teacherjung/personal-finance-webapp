@@ -85,13 +85,15 @@ test('總覽：還有高優先提醒沒處理時，小森森那張卡寫的就�
   assert.doesNotMatch(text('.ov-guide'), /一切正常|目前沒有要追蹤|從容/);
 });
 
-test('總覽最上面一排：總資產、淨資產、負債、本月變動各只放自己的數字；淨資產跟負債中間是占比', async () => {
+test('總覽最上面一排：總資產、淨資產、負債、本月變動各只放自己的數字，總資產下面多一行今天的日期；淨資產跟負債中間是占比', async () => {
   await boot();
   Object.assign(SUMMARY, { netWorth: 2500000, assets: 5700000, liabilities: 3200000,
     snapshots: [{ month: '2026-07', date: '2026-07-31', netWorth: 2400000 }, { month: '2026-08', date: '2026-08-02', netWorth: 2500000 }] });
   try {
     await go('#dashboard');
-    assert.deepEqual([...document.querySelectorAll('.ov-top .ov-hit')].map(n => String(n.textContent).replace(/\s+/g, ' ').trim()), ['總資產570萬', '淨資產250萬', '負債320萬', '本月淨資產變動+10萬+4.2%']);
+    const now = new Date(), two = (/** @type {number} */ n) => String(n).padStart(2, '0');
+    const today = `${now.getFullYear()}/${two(now.getMonth() + 1)}/${two(now.getDate())}（${'日一二三四五六'[now.getDay()]}）`;
+    assert.deepEqual([...document.querySelectorAll('.ov-top .ov-hit')].map(n => String(n.textContent).replace(/\s+/g, ' ').trim()), [`總資產570萬${today}`, '淨資產250萬', '負債320萬', '本月淨資產變動+10萬+4.2%']);
     assert.equal(text('.ov-share').trim(), '44%56%');
     // 洞察帶回今天、本週、自上次的變動與上次開啟時間，總覽都不顯示
     assert.doesNotMatch(text('#view'), /本週|自上次|上次開啟|比較區間|不等同投資報酬|紀律需注意/);

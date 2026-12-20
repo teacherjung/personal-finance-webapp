@@ -21,7 +21,7 @@ const tx = (/** @type {number} */ n, /** @type {string} */ type, /** @type {numb
 const ledger = (over = {}) => ({ settings: { usdTwd: 30, ...over.settings }, accounts: [], holdings: [], transactions: [], cards: [], insurance: [], subscriptions: [], snapshots: [], ...over, ...(over.settings ? { settings: { usdTwd: 30, ...over.settings } } : {}) });
 const NO_CHANGE = { status: 'missing-previous', amount: null, pct: null, current: null, previous: null };
 /** 跟 /api/summary 給前端的一樣。 @param {any} db @param {any} [change] @returns {any} */
-const summaryOf = (db, change = NO_CHANGE) => { const s = buildSummary(db); return { ...s, overview: buildOverview(db, s.reminders), change }; };
+const summaryOf = (db, change = NO_CHANGE) => { const s = buildSummary(db); return { ...s, overview: buildOverview(db, s.reminders), change, today: '2026-12-20' }; };
 const info = (/** @type {string} */ key, /** @type {any} */ s, v = {}) => { const it = overviewInfo(key, s, deps); assert.ok(it); const shown = it.show({ ...it.start, ...v }); return { ...shown, said: words(shown.live), notes: it.notes.map(n => n.join('：')).join('\n'), controls: it.controls ?? '' }; };
 
 test('每一類的合計加起來就是總資產，負債加起來就是總負債；固定五類都在、自己打的類別歸得到就歸、歸不到才多一個「其他」', () => {
@@ -92,7 +92,7 @@ test('百分比加起來剛好 100；很小的一類也可以是 0', () => {
 test('最上面那幾格：欠得比有的多、沒有資產、沒有支出紀錄、沒有前月紀錄，都有話說，不會寫出 NaN 或 Infinity', () => {
   const deep = summaryOf(ledger({ accounts: [{ name: 'a', type: 'cash', balance: 1_000_000 }, { name: 'b', type: 'liability', balance: -2_500_000 }] }));
   const top = words(overviewTopHtml(deep, deps));
-  assert.match(top, /總資產 100\.0 萬 淨資產 −150\.0 萬 負債 250\.0 萬 0% 250% 本月淨資產變動 尚無上月基準/);
+  assert.match(top, /總資產 100\.0 萬 2026\/12\/20（日） 淨資產 −150\.0 萬 負債 250\.0 萬 0% 250% 本月淨資產變動 尚無上月基準/);
   assert.match(overviewTopHtml(deep, deps), /flex:0\.0;[^>]*><\/b><b style="flex:100\.0;/, '長條整條都是負債');
   assert.match(top, /可支應生活 ： — /);
   assert.match(top, /無融資 自訂上限： 1\.30×/);
@@ -105,7 +105,11 @@ test('最上面那幾格：欠得比有的多、沒有資產、沒有支出紀�
   const shown = info('change', { ...none, change: { ...down, amount: -50_000, current: { date: '2026-12-19', netWorth: 950_000 }, previous: { date: '2026-11-30', netWorth: 1_000_000 } } });
   assert.deepEqual([shown.value, shown.said], ['−5.0 萬', '12/19 95.0 萬 − 11/30 100.0 萬 ＝ 變動 −5.0 萬']);
   assert.match(shown.live, /class="bad"/);
-  assert.match(overviewTopHtml({ ...none, change: down }, deps), /<p class="ov-v neg">−5\.0<small>萬<\/small><em>-1\.3%<\/em>/);
+  const tile = (/** @type {number} */ amount, /** @type {number|null} */ pct) => overviewTopHtml({ ...none, change: { ...down, amount, pct } }, { ...deps, icon: name => `(${name})` }).match(/本月淨資產變動.*?<p class="(.*?)<\/p>/)?.[1];
+  assert.equal(tile(-50_000, -1.25), 'ov-v neg">−5.0<small>萬</small><em class="down">(trending)−1.3%</em>');
+  assert.equal(tile(50_000, 1.25), 'ov-v pos">+5.0<small>萬</small><em>(trending)+1.3%</em>');
+  assert.equal(tile(0, 0), 'ov-v ">0.0<small>萬</small><em>0.0%</em>', '沒有變就沒有箭頭');
+  assert.equal(tile(50_000, null), 'ov-v pos">+5.0<small>萬</small>', '上個月是 0，除不出增減率');
 });
 
 test('融資槓桿：沒借款、借款中、超過上限、賠光都寫得對；指針不會跑出儀表', () => {

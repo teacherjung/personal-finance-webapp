@@ -212,7 +212,7 @@ export async function renderDashboard(beforeDraw) {
   const trends = { worth: worthRanges(s, daily, month, todayStr()), flow: flowRows(s.cashflowHistory, month) };
   const goalHtml = goalTrackingHtml(s.goalTrack, { wan, pct });
   const pnl = s.ib.totalPnl, fxFacts = fxFactHtml(s.defaultFx, s.missingFx);
-  const top = shown = { ...s, change: dashboardNetWorthChange(s.snapshots, month) }, cards = { esc, wan, money, icon };
+  const top = shown = { ...s, change: dashboardNetWorthChange(s.snapshots, month), today: todayStr() }, cards = { esc, wan, money, icon };
 
   view().innerHTML = `
     <section class="forest-overview ov" aria-label="理財中心總覽">

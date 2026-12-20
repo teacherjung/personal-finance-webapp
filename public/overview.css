@@ -14,7 +14,7 @@
 .ov-hit .ov-term:focus-visible::after, .ov-sub .ov-term:focus-visible, .ov-guide-foot .ov-term:focus-visible { outline: 2px solid var(--frame); outline-offset: -3px; }
 .ov-sub .ov-term { position: relative; z-index: 1; }
 .ov-v { display: flex; align-items: baseline; gap: calc(10 * var(--u)); margin: calc(1 * var(--u)) 0 0; font-family: var(--num); font-size: calc(35 * var(--u)); font-weight: 800; line-height: 1.22; font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }
-.ov-top .ov-v { flex-wrap: wrap; }   /* 變動到千萬等級時，百分比放不下就換行，不要凸出卡片 */
+.ov-top .ov-v { flex-wrap: wrap; }
 .ov-v small { font-family: var(--sans); font-size: calc(18 * var(--u)); font-weight: 700; letter-spacing: 0; }
 .ov-v.mid { margin-top: calc(9 * var(--u)); font-size: calc(29.5 * var(--u)); }
 .ov-v.mid small { font-size: calc(16 * var(--u)); }
@@ -22,6 +22,13 @@
 .ov-v.neg em { background: #FBE9E5; }
 .ov-v.words { font-family: var(--sans); font-size: calc(22 * var(--u)); font-weight: 700; line-height: 1.6; }
 .ov-v.mid.words { font-size: calc(24 * var(--u)); }
+@media (min-width: 821px) {   /* 日期、佔比長條、增減率：三張卡的最後一列在同一個高度 */
+  .ov-top .ov-v { row-gap: 0; }
+  .ov-top .ov-sub, .ov-top .ov-v em, .ov-share { height: calc(20 * var(--u)); margin: calc(6 * var(--u)) 0 0; line-height: calc(20 * var(--u)); }
+  .ov-top .ov-v em { display: flex; flex-basis: 100%; align-items: center; gap: calc(6 * var(--u)); padding: 0; background: none; letter-spacing: 0; }
+  .ov-top .ov-v em .ic { width: calc(17 * var(--u)); height: calc(17 * var(--u)); }
+}
+@media (max-width: 820px) { .ov-top .ov-sub, .ov-top .ov-v em .ic { display: none; } }   /* 手機先不動（C32） */
 .ov .pos { color: var(--good); }
 .ov .neg { color: var(--neg); }
 .ov-split { display: grid; grid-template-columns: 1fr 1fr; }
@@ -190,7 +197,7 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-rv-top .ov-v { flex-wrap: wrap; gap: 0 calc(7 * var(--u)); margin-top: calc(3 * var(--u)); }
 .ov-rv-top .ov-v em { display: inline-flex; align-items: center; gap: calc(5 * var(--u)); padding-inline: calc(9 * var(--u)); letter-spacing: 0; }
 .ov-rv-top .ov-v em .ic { width: calc(16 * var(--u)); height: calc(16 * var(--u)); }
-.ov-rv-top .ov-v em.down .ic { transform: scaleY(-1); }
+.ov-v em.down .ic { transform: scaleY(-1); }
 .ov-rv-top .ov-sub { margin-top: calc(4 * var(--u)); }
 .ov-rv-top .ov-sub span + span::before { content: '・'; }
 .ov-rv-mid { display: grid; grid-template-columns: 45fr 55fr; padding: calc(13 * var(--u)) 0 calc(15 * var(--u)); border-bottom: 1px solid var(--line); }
