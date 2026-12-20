@@ -151,25 +151,32 @@ let shownReview = null;
 const reviewKept = {};
 /** 他選了、還沒畫好的月份；live＝那次請求的回應還會被採用。 @type {{ month: string, live: () => boolean } | null} */
 let reviewGoing = null;
-const readReview = (/** @type {string|undefined} */ month) => api(`/monthly-review${month ? `?month=${encodeURIComponent(month)}` : ''}`);
+/** 問過幾次、畫面上那一份是第幾次問到的。先問的資料比較舊，晚回來也不可以蓋掉後問的；只看月份分不出新舊。 */
+let reviewReads = 0, shownRead = 0;
+/** @param {string|undefined} month */
+async function readReview(month) {
+  const read = ++reviewReads;
+  return { read, review: await api(`/monthly-review${month ? `?month=${encodeURIComponent(month)}` : ''}`) };
+}
 
-/** 卡片換成 month 問到的這一份；換了月份，比較與分類就從頭選。 @param {any} review @param {string|undefined} month */
-function wireMonthlyReview(review, month) {
+/** 卡片換成 month 問到的這一份；換了月份，比較與分類就從頭選。 @param {any} review @param {string|undefined} month @param {number} read */
+function wireMonthlyReview(review, month, read) {
   if (month !== reviewKept.month) {
     reviewKept.month = month;
     delete reviewKept.compare;
     delete reviewKept.pick;
   }
   shownReview = review;
+  shownRead = read;
   mountReview(byId('monthlyReviewBlock'), review, { esc, wan, money, icon }, reviewKept, { onMonth: selectMonthlyReview, openInfo });
 }
 
-/** 只換這張卡；焦點本來在卡裡的，放回同一個控制項。 @param {any} review @param {string|undefined} month */
-function renderMonthlyReview(review, month) {
+/** 只換這張卡；焦點本來在卡裡的，放回同一個控制項。 @param {any} review @param {string|undefined} month @param {number} read */
+function renderMonthlyReview(review, month, read) {
   const block = byId('monthlyReviewBlock'), at = /** @type {HTMLElement} */ (document.activeElement), held = block.contains(at) ? at.dataset.rv : '';
   block.innerHTML = monthlyReviewCardHtml(review, { esc, wan, money, icon });
   block.removeAttribute('aria-busy');
-  wireMonthlyReview(review, month);
+  wireMonthlyReview(review, month, read);
   if (held) /** @type {HTMLElement|null} */ (block.querySelector(`[data-rv="${held}"]`))?.focus({ preventScroll: true });
 }
 
@@ -179,14 +186,14 @@ async function selectMonthlyReview(month) {
   reviewGoing = { month, live };
   byId('monthlyReviewBlock').setAttribute('aria-busy', 'true');
   try {
-    const review = await readReview(month);
+    const { review, read } = await readReview(month);
     if (!live()) return;
-    renderMonthlyReview(review, month);
+    renderMonthlyReview(review, month, read);
     reviewGoing = null;
   } catch {
     if (!live()) return;
     reviewGoing = null;
-    renderMonthlyReview(shownReview, reviewKept.month);   // 選單退回畫面上的那個月
+    renderMonthlyReview(shownReview, reviewKept.month, shownRead);   // 選單退回畫面上的那個月
     toast('消費回顧切換失敗，請稍後再試。', true);
   }
 }
@@ -202,21 +209,21 @@ export async function renderDashboard(beforeDraw) {
   const isCurrent = () => seq === currentRouteSeq() && generation === renderGeneration;
   // /summary 與本機消費回顧並行；外部資料較慢的 /insights 仍在 bootSettled 後非阻塞補上。
   const asked = reviewGoing?.month ?? reviewKept.month, was = shownReview;
-  let s, review, daily;
-  try { [s, review, daily] = await Promise.all([api('/summary'), readReview(asked).catch(() => null), readDaily()]); }
+  let s, got, daily;
+  try { [s, got, daily] = await Promise.all([api('/summary'), readReview(asked).catch(() => null), readDaily()]); }
   catch (e) {
     if (!isCurrent()) return;   // 已經被後面那次取代：丟出去的話，router 會把新畫好的總覽換成「載入失敗」
     throw e;
   }
   if (!isCurrent()) return;   // 期間切走了頁、或又重畫了一次，就別動 DOM/圖表（Codex r10#6：router 事後檢查太晚，寫入在 render 內部）
   if (!s.overview) throw new Error('程式剛更新過，請把理財中心關掉、再打開一次。');   // 網頁是新的、後端還是更新前開著的那一個
-  // 讀資料的時候他可能換了月份。已經換好的，別蓋回原本那個月；還在換的，讓它自己畫完。這裡讀到的就是他要的那個月時用這一份，它比較新
-  const moved = shownReview !== was;
-  let reviewMonth = reviewKept.month;
-  if (review && (!moved || reviewMonth === asked)) {
+  // 讀資料的時候他可能換了月份：已經換好的比這裡問到的新，留著；還在換的，讓它自己畫完
+  let review = shownReview !== was ? shownReview : null, reviewMonth = reviewKept.month, read = shownRead;
+  if (got && got.read > shownRead) {
+    ({ review, read } = got);
     reviewMonth = asked;
     if (reviewGoing?.month === asked) { reviewGoing = null; ++monthlyReviewRequest; }
-  } else review = moved ? shownReview : null;
+  }
   beforeDraw?.();
 
   const cf = s.cashflow;
@@ -260,7 +267,7 @@ export async function renderDashboard(beforeDraw) {
   wireOverviewInfo();
   wireReminderCard(null, s.reminders);
   wireUpcomingRows();
-  wireMonthlyReview(review, reviewMonth);
+  wireMonthlyReview(review, reviewMonth, read);
   // 洞察在開機序列（五步全部）落定後才抓、抓到就地補上動態三段（不阻塞首屏、反映最新資料）。
   fetchInsightsOnce().then(ins => patchInsights(ins, s, isCurrent));
   watchBoot();

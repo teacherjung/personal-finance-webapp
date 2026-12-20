@@ -515,6 +515,67 @@ test('換月份問到的是舊數字、又比重畫晚回來：留著重畫讀�
   assert.match(text('.ov-rv-top > div:first-child'), fresh);
 });
 
+test('重畫先問、最晚回來，中間他換走又換回同一個月、讀到比較新的：留著新的數字', async () => {
+  await startReview();
+  pickMonth(2); await settle();
+  const release = await redrawBehind();
+  review.db.transactions.push({ ...review.db.transactions[4], id: 'late', amount: 1234, stmtRef: 'c|late' });
+  pickMonth(3); await settle();
+  pickMonth(2); await settle();
+  const fresh = new RegExp(`^${monthText(2)}總消費51,234元`);
+  assert.match(text('.ov-rv-top > div:first-child'), fresh);
+  release(); await settle();
+  assert.match(text('.ov-rv-top > div:first-child'), fresh);
+});
+
+test('換月份、總覽重畫亂序發生也亂序回來，每一步之間都有新的帳：同一個月的數字只會往新的走，最後停在他選的月份', async () => {
+  let seed = 20261221;
+  const roll = (/** @type {number} */ n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  for (let run = 0; run < 12; run++) {
+    await startReview();
+    /** @type {(() => void)[]} */ const held = [];
+    /** @type {Map<string, number>} */ const seen = new Map();
+    const hold = (/** @type {Promise<void>[]} */ queue) => queue.push(new Promise(resolve => held.push(() => resolve())));
+    /** @type {string[]} */ const steps = [];
+    let wanted = monthsAgo(1).slice(0, 7);
+    const look = async () => {
+      await settle();
+      const month = text('.ov-rv-top .ov-lab'), amount = Number(text('.ov-rv-top .ov-v').replace(/\D/g, ''));
+      assert.ok(amount >= (seen.get(month) ?? 0), `第 ${run} 輪 ${steps.join('→')}：${month} 從 ${seen.get(month)} 退回 ${amount}`);
+      seen.set(month, amount);
+    };
+    /** 晚問的常常先回來，才碰得到搶先後。 */
+    const release = async () => { const at = roll(3) ? held.length - 1 : roll(held.length); steps.push('放行'); held.splice(at, 1)[0](); await look(); };
+    for (let i = 0; i < 6; i++) {
+      for (const n of [1, 2]) review.db.transactions.push({ ...review.db.transactions[4], id: `r${i}-${n}`, date: monthsAgo(n), amount: 1000, stmtRef: `c|r${i}-${n}` });
+      if (roll(3)) {
+        const n = 1 + roll(2);
+        steps.push(`選${n}`); hold(review.hold); pickMonth(n); wanted = monthsAgo(n).slice(0, 7);
+        if (roll(4)) await release();
+      } else {
+        steps.push('重畫'); hold(holdSummary);
+        el('[data-ov="flow"]').click(); item('car').click(); puts.at(-1)?.release(); await settle();
+        el('#modal-root .x-close').click();
+      }
+      await look();
+    }
+    while (held.length) await release();
+    assert.deepEqual([el('[data-rv="month"]').value, el('#monthlyReviewBlock').hasAttribute('aria-busy')], [wanted, false], steps.join('→'));
+  }
+});
+
+test('真的分類剛好也叫「其餘 2 類」：選了最後合起來的那一組，重畫後還是那一組', async () => {
+  await startReview();
+  for (const each of review.db.transactions) if (each.category === '生活') each.category = '其餘 2 類';
+  await app.router(); await settle();
+  assert.deepEqual([text('[data-g="0"]').slice(0, 6), text('[data-g="5"]').slice(0, 6)], ['其餘 2 類', '其餘 2 類']);
+  for (const [at, want] of [['5', '其餘 2 類5%'], ['0', '其餘 2 類38%']]) {
+    el(`[data-g="${at}"]`).click();
+    await app.router(); await settle();
+    assert.deepEqual([text('.ov-rv-core'), [...document.querySelectorAll('[data-g][aria-pressed="true"]')].map(row => /** @type {HTMLElement} */ (row).dataset.g)], [want, [at]]);
+  }
+});
+
 test('換月份還沒回來就離開這一頁，回來時又讀不到：寫讀不到，不會鎖住；再讀一次就是他選的月份', async () => {
   await startReview();
   let month = () => {};

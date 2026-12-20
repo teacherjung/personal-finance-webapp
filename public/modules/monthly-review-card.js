@@ -69,9 +69,10 @@ export function reviewModel(review) {
   /** @type {Category[]} */
   const categories = review.selected?.categories ?? [];
   const head = categories.length > SHOWN ? categories.slice(0, SHOWN - 1) : categories, rest = categories.slice(head.length);   // 剛好六類就全列，不寫「其餘 1 類」
-  const groups = head.map(({ name, amount, pct }, i) => ({ name, amount, pct, color: SPEND_COLORS[i] }));
+  // key 只給「重畫後還停在同一類」用：有人真的把分類取名叫「其餘 2 類」，用名字認會認錯
+  const groups = head.map(({ name, amount, pct }, i) => ({ key: `=${name}`, name, amount, pct, color: SPEND_COLORS[i] }));
   const add = (/** @type {Category[]} */ list, /** @type {'amount'|'pct'} */ key) => list.reduce((n, each) => n + each[key], 0);
-  if (rest.length) groups.push({ name: `其餘 ${rest.length} 類`, amount: add(rest, 'amount'), pct: add(rest, 'pct'), color: SPEND_REST });
+  if (rest.length) groups.push({ key: 'rest', name: `其餘 ${rest.length} 類`, amount: add(rest, 'amount'), pct: add(rest, 'pct'), color: SPEND_REST });
   const onlyOneOff = months.filter(({ month }) => rowOf.get(month)?.onlyOneOff).map(({ month }) => monthlyReviewMonthLabel(month));
   const { income = 0, expense = 0, net = 0 } = review.selected?.cashflow ?? {};
   return {
@@ -265,7 +266,7 @@ export function mountReview(root, review, deps, kept, { onMonth, openInfo }) {
   const more = flap('all', 'rvAll');
   if (!more.button) return;   // 這個月沒有可分類的消費
   const rows = all('[data-g]'), arcs = all('[data-c]'), core = find('.ov-rv-core'), split = find('.ov-rv-split');
-  let picked = groups.findIndex(each => each.name === kept.pick);
+  let picked = groups.findIndex(each => each.key === kept.pick);
   const light = (/** @type {number} */ i) => {
     const { name, pct } = i < 0 ? top : groups[i];
     core.querySelector('span').textContent = name;
@@ -276,7 +277,7 @@ export function mountReview(root, review, deps, kept, { onMonth, openInfo }) {
   };
   const pick = (/** @type {number} */ i) => {
     picked = i === picked ? -1 : i;   // 再點同一類就放開
-    kept.pick = groups[picked]?.name;
+    kept.pick = groups[picked]?.key;
     for (const row of rows) row.setAttribute('aria-pressed', String(Number(row.dataset.g) === picked));
     light(picked);
     const { name, pct } = picked < 0 ? top : groups[picked];
