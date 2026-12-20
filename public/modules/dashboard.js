@@ -7,7 +7,7 @@ import { GOAL_TRACKING_INFO, goalTrackingHtml } from './goal-tracking.js';
 import { upcomingPaymentsHtml } from './upcoming-payments.js';
 import { allocationHtml, big, overviewTopHtml } from './overview-cards.js';
 import { openOverviewInfo } from './overview-windows.js';
-import { flowRows, keptMonths, mountTrends, trendsHtml, worthRows } from './overview-trends.js';
+import { flowRows, keptTrends, mountTrends, trendsHtml, worthRanges } from './overview-trends.js';
 import { openSubForm } from './subscriptions.js';   // 時間軸點一列＝開原本那三頁的編輯窗，不另做一份
 import { openCardForm } from './cards.js';
 import { openInsForm } from './insurance.js';
@@ -211,8 +211,8 @@ export async function renderDashboard(beforeDraw) {
   const isCurrent = () => seq === currentRouteSeq() && generation === renderGeneration;
   ++monthlyReviewRequest;   // 讓上一代總覽仍在路上的月份切換結果失效。
   // /summary 與本機月度回顧並行；外部資料較慢的 /insights 仍在 bootSettled 後非阻塞補上。
-  let s, review;
-  try { [s, review] = await Promise.all([api('/summary'), api('/monthly-review').catch(() => null)]); }
+  let s, review, daily;
+  try { [s, review, daily] = await Promise.all([api('/summary'), api('/monthly-review').catch(() => null), api('/dailyValues').catch(() => [])]); }
   catch (e) {
     if (!isCurrent()) return;   // 已經被後面那次取代：丟出去的話，router 會把新畫好的總覽換成「載入失敗」
     throw e;
@@ -224,7 +224,7 @@ export async function renderDashboard(beforeDraw) {
 
   const cf = s.cashflow;
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(cf?.month || '')) ? String(cf.month) : currentMonthKey();
-  const trends = { worth: worthRows(s.snapshots, month), flow: flowRows(s.cashflowHistory, month) }, kept = keptMonths(view());
+  const trends = { worth: worthRanges(s.snapshots, daily, month, todayStr()), flow: flowRows(s.cashflowHistory, month) }, kept = keptTrends(view());
   const goalHtml = goalTrackingHtml(s.goalTrack, { wan, pct });
   const pnl = s.ib.totalPnl, fxFacts = fxFactHtml(s.defaultFx, s.missingFx);
   const top = shown = { ...s, change: dashboardNetWorthChange(s.snapshots, month) }, cards = { esc, wan, money, icon };

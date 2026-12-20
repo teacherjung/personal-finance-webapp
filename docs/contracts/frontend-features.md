@@ -20,7 +20,7 @@
 
 **改這裡**：總覽的淨資產走勢、日常收支走勢
 
-**記得同步這裡**：畫法、選月份與滑過的行為都在 `public/modules/overview-trends.js`，樣式在 `public/overview.css` 的 `.ov-trend`，不用圖表套件。資料只讀 `GET /api/summary`：淨資產用 `snapshots`，日常收支用 `cashflowHistory`（後端已跳過一次性，筆數＝`oneOffCount`；口徑見 [收支契約](income-expense.md)），前端不重算；12 個日曆月的視窗與較上月的口徑用 `public/modules/dashboard-forest.js`，跟上面「本月淨資產變動」同一支。沒有資料的月份是 null，不當成零：頭尾的不畫，中間的留位置、線斷開、滑不到。固定的月份記在卡片的 `data-pinned`：總覽就地重畫時先用 `keptMonths` 記下來再交給 `mountTrends`，只留使用者自己動過的那一張。圖照容器寬度畫，視窗大小變了要重畫；放大倍率的算式跟 `public/overview.css` 的 `--u` 是同一條，改一邊要改另一邊。考題 `test/overview-trends.test.js`、`test/overview-ui.test.js`。
+**記得同步這裡**：畫法、選月份與滑過的行為都在 `public/modules/overview-trends.js`，樣式在 `public/overview.css` 的 `.ov-trend`，不用圖表套件。資料讀 `GET /api/summary` 與 `GET /api/dailyValues`：淨資產每月的用 `snapshots`、每天的用 `dailyValues`（見下面「淨值日線」），日常收支用 `cashflowHistory`（後端已跳過一次性，筆數＝`oneOffCount`；口徑見 [收支契約](income-expense.md)），前端不重算；日曆月的視窗與較上月的口徑用 `public/modules/dashboard-forest.js`，跟上面「本月淨資產變動」同一支。沒有資料的月份是 null，不當成零：頭尾的不畫，中間的留位置、線斷開、滑不到。時間區間的算法在 `rangeStart`、`worthRanges`：三個月以內一天一列，跟這段期間的第一筆比；再長用每月快照。同一天裡資產又改過、再開一次 App 時，每天的紀錄會更新、每月快照不會（`lib/services/snapshot.js` 的 `takeSnapshotIfDue`），兩種區間當天的數字可能差一點。每天的紀錄讀不到時，總覽其餘照常。使用者動過的區間與固定的月份或日子記在卡片的 `data-range`、`data-pinned`：總覽就地重畫時先用 `keptTrends` 記下來再交給 `mountTrends`。日常收支那張多畫的高度跟 `.ov-trend-ranges` 同高，兩張卡的底才會對齊，改一邊要改另一邊。圖照容器寬度畫，視窗大小變了要重畫；放大倍率的算式跟 `public/overview.css` 的 `--u` 是同一條，改一邊要改另一邊。考題 `test/overview-trends.test.js`、`test/overview-ui.test.js`。
 
 ## 未來付款時間軸
 
