@@ -206,7 +206,7 @@ export const statsHtml = (kind, row, deps) => figures(kind, row, deps).map(({ na
 
 const CARDS = /** @type {const} */ ([
   ['worth', '淨資產走勢', 'growth', 'calendar', '近 12 個月尚無淨資產快照；記錄後，這裡會顯示每月走勢。'],
-  ['flow', '日常收支走勢', 'cycle', 'receipt', '近 12 個月尚無銀行收支紀錄；有資料後，這裡會顯示每月收入、支出與淨現金流。'],
+  ['flow', '日常收支走勢', 'in-out', 'receipt', '近 12 個月尚無銀行收支紀錄；有資料後，這裡會顯示每月收入、支出與淨現金流。'],
 ]);
 
 /** @param {Row[]} rows */

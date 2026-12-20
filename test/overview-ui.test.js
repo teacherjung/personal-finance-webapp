@@ -131,7 +131,7 @@ test('標「一次性」：只送那一格；存好才換數字，視窗與後�
   assert.equal(document.activeElement, item('car'));
   assert.equal(text('#modal-root .oi-value'), '+3.0萬');
   assert.match(text('#modal-root .oi-aside'), /一次性 1 筆，合計 \+50 萬/);
-  assert.match(flowCard(), /前月現金流\+3\.0萬.*一次性 1 筆另計/);
+  assert.match(flowCard(), /前月現金流\+3\.0萬/);
   item('car').click();
   assert.deepEqual(puts[1].body, { oneOff: false });
   puts[1].release();
@@ -221,7 +221,7 @@ test('連標兩筆：先送的那次比較晚讀回來，不會把後面那筆�
   late();
   await settle();
   assert.deepEqual(said(), ['+8.0萬', 'false', 'false']);
-  assert.match(flowCard(), /\+8\.0萬.*一次性 2 筆另計/);
+  assert.match(flowCard(), /前月現金流\+8\.0萬/);
 });
 
 test('存的時候關了窗、換了頁、或另外開了別的窗：不會把視窗叫回來，也不會畫到別頁上', async () => {

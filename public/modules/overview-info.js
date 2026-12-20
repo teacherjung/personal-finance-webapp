@@ -110,7 +110,7 @@ export function overviewInfo(key, s, { esc, wan }) {
         },
         notes: [...notes, ['風險試算', `若維持保證金率為 ${maint}%，持股市值跌約 ${Math.round(line)}% 時可能被平倉。`]], go: ['#settings', '調整槓桿上限'], foot: '實際門檻以 IBKR 的即時保證金要求為準。' };
     },
-    flow: () => ({ title: '前月現金流', icon: 'cycle',
+    flow: () => ({ title: '前月現金流', icon: 'in-out',
       show: ({ more }) => {
         if (!flow.items.length) return { value: '尚未記帳', lead: `${dashboardMonthLabel(flow.month)}還沒有銀行收支紀錄。`, live: hint('匯入那個月的銀行對帳單，這裡就會有數字。') };
         const side = (/** @type {'income'|'expense'} */ type, /** @type {string} */ name) => {

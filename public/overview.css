@@ -59,6 +59,7 @@
 .ov-guide-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; color: var(--accent-ink); font-size: var(--t); line-height: 1.5; }
 .ov-guide-top time { color: var(--text-dim); font-family: var(--num); font-weight: 400; }
 .ov-guide-top b { display: flex; align-items: center; gap: calc(9 * var(--u)); white-space: nowrap; }
+@media (min-width: 821px) { .ov-guide-top b { font-size: calc(17.5 * var(--u)); } }   /* 跟「付款時程」「資產配置」的標題一樣大；手機先不動（C32） */
 .ov-guide-top .rb-pill { gap: 5px; padding: 0 calc(8 * var(--u)); font-size: max(11px, calc(11 * var(--u))); }
 .ov-guide h2 { margin: calc(5 * var(--u)) 0 calc(8 * var(--u)); font-size: calc(18 * var(--u)); line-height: 1.4; }
 .ov-guide-line { margin: calc(-5 * var(--u)) 0 calc(11 * var(--u)); color: var(--text-dim); font-size: var(--t); line-height: 1.5; }
@@ -94,13 +95,12 @@
 .ov-known > span { margin-left: calc(4 * var(--u)); padding-left: calc(16 * var(--u)); border-left: 1px solid var(--divider); color: var(--warn); font-weight: 700; }
 .ov-payments ul { margin: calc(5 * var(--u)) calc(-4 * var(--u)) 0; padding: 0; list-style: none; }
 .ov-payments li { position: relative; }
-.ov-payments li + li:not(.next + li)::after { content: ''; position: absolute; left: calc(36 * var(--u)); right: calc(5 * var(--u)); top: 0; height: 1px; background: var(--line); }
+.ov-payments li + li::after { content: ''; position: absolute; left: calc(36 * var(--u)); right: calc(5 * var(--u)); top: 0; height: 1px; background: var(--line); }
 .ov-pay { position: relative; display: grid; grid-template-columns: calc(67 * var(--u)) calc(84 * var(--u)) calc(54 * var(--u)) minmax(0, 1fr) auto; align-items: center; width: 100%; height: calc(43 * var(--u)); padding: 0 calc(12 * var(--u)) 0 calc(36 * var(--u)); border: 0; border-radius: calc(7 * var(--u)); background: none; color: var(--text); font: inherit; font-size: max(12px, calc(13 * var(--u))); font-weight: 700; text-align: left; cursor: pointer; }
 .ov-pay:hover { background: var(--cell-hover); }
 .ov-pay::before { content: ''; position: absolute; left: calc(17 * var(--u)); top: 0; bottom: 0; width: 1.5px; transform: translateX(-50%); background: #A89470; }
 li:first-child > .ov-pay::before { top: 50%; } li:last-child > .ov-pay::before { bottom: 50%; }
 .ov-pay::after { content: ''; position: absolute; left: calc(17 * var(--u)); top: 50%; box-sizing: border-box; width: calc(13 * var(--u)); height: calc(13 * var(--u)); border: 1.8px solid var(--frame); border-radius: 50%; background: var(--card); transform: translate(-50%, -50%); }
-li.next > .ov-pay { background: var(--cell-on); } li.next > .ov-pay:hover { background: #F8E2BA; }
 li.next > .ov-pay::after { background: var(--fill-accent); box-shadow: 0 0 0 calc(3.5 * var(--u)) #F3CF9C; }
 li.next .ov-days { color: var(--accent-ink); }
 .ov-days, .ov-date, .ov-amt { font-family: var(--num); font-variant-numeric: tabular-nums; white-space: nowrap; }

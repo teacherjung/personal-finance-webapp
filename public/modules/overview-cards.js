@@ -101,9 +101,9 @@ export function overviewTopHtml(s, deps) {
         ${assets > 0 ? ring([{ value: cash.total, color: colorOf('現金') }], assets, { r: 52, w: 10 }, `<span>占總資產</span><b>${whole(cash.total / assets * 100)}</b>`) : ''}</div>
       <div class="ov-hit"><div>${head('coins', term('leverage', '融資槓桿'), icon)}<p class="ov-v mid${lev === Infinity ? ' words' : ''}${lev > broker.cap ? ' neg' : ''}">${!ib.hasLoan ? '無融資' : lev === Infinity ? '淨值為負' : `${lev.toFixed(2)}×`}</p><p class="ov-sub${alarm ? ' neg' : ''}">${lev === Infinity ? '借款比股票還多，請確認 IBKR' : alarm ? leverageNote(s.reminders, ib.mcDist) : `自訂上限：<b>${broker.cap.toFixed(2)}×</b>`}</p></div>
         ${gauge(lev, broker.cap)}</div>
-      <div class="ov-hit"><div>${head('cycle', term('flow', '前月現金流'), icon)}${plain
+      <div class="ov-hit"><div>${head('in-out', term('flow', '前月現金流'), icon)}${plain
     ? `<p class="ov-v mid ${flow.net < 0 ? 'neg' : 'pos'}">${big(signed(flow.net, wan))}</p>` : `<p class="ov-v mid words">${flow.items.length ? '沒有平常收支' : '尚未記帳'}</p>`}
-        <p class="ov-sub">${dashboardMonthLabel(flow.month)}${flow.oneOff.count ? `<br>一次性 ${flow.oneOff.count} 筆另計` : ''}</p></div>${plain ? bars(flow.income, flow.expense, wan) : ''}</div>
+        <p class="ov-sub">${dashboardMonthLabel(flow.month)}</p></div>${plain ? bars(flow.income, flow.expense, wan) : ''}</div>
     </section>`;
 }
 

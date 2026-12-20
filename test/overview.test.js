@@ -7,6 +7,8 @@ import { buildSummary } from '../lib/derive.js';
 import { buildOverview } from '../lib/overview.js';
 import { allocationHtml, gauge, overviewTopHtml, shares } from '../public/modules/overview-cards.js';
 import { overviewInfo } from '../public/modules/overview-info.js';
+import { trendsHtml } from '../public/modules/overview-trends.js';
+import { icon } from '../public/modules/icons.js';
 
 const deps = { esc: (/** @type {any} */ v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), wan: (/** @type {number} */ n) => `${(n / 10000).toFixed(1).replace('-', '−')} 萬`, money: String, icon: () => '' };
 const words = (/** @type {string} */ html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -213,7 +215,7 @@ test('前月現金流視窗：一筆一顆開關、一次性是關的、名字�
 test('前月每一筆都標成一次性：卡片與視窗都說沒有平常收支，不寫 +0；開關還在，標錯了打得回來', () => {
   const s = summaryOf(ledger({ transactions: [tx(1, 'income', 90_000, { oneOff: true }), tx(1, 'expense', 20_000, { oneOff: true })] }));
   const top = overviewTopHtml(s, deps), shown = info('flow', s);
-  assert.match(words(top), /前月現金流 沒有平常收支 \d{4} 年 \d{1,2} 月 一次性 2 筆另計$/);
+  assert.match(words(top), /前月現金流 沒有平常收支 \d{4} 年 \d{1,2} 月$/);
   assert.doesNotMatch(top, /ov-bars/);
   assert.equal(shown.value, '沒有平常收支');
   assert.match(String(shown.lead), /每一筆都標成了一次性/);
@@ -222,7 +224,20 @@ test('前月每一筆都標成一次性：卡片與視窗都說沒有平常收�
   // 對照組：有一筆平常的就照算
   const mixed = summaryOf(ledger({ transactions: [tx(1, 'income', 90_000, { oneOff: true }), tx(1, 'expense', 20_000)] }));
   assert.match(overviewTopHtml(mixed, deps), /ov-bars/);
+  assert.doesNotMatch(words(overviewTopHtml(mixed, deps)), /一次性/, '卡片上不寫一次性，點開的說明才列');
+  assert.match(info('flow', mixed).live, /另外列出：一次性 1 筆/);
   assert.match(info('flow', mixed).live, /oi-eq/);
+});
+
+test('前月現金流的卡片、它的說明視窗、日常收支走勢用同一個圖示；總覽用到的圖示都畫得出來', () => {
+  const s = summaryOf(ledger()), named = { ...deps, icon: (/** @type {string} */ name) => `<svg data-icon="${name}"></svg>` };
+  const html = overviewTopHtml(s, named) + allocationHtml(s.overview.classes, s.assets, named) + trendsHtml({ worth: { '1y': { daily: false, rows: [] } }, flow: [] }, 0, named);
+  const before = (/** @type {string} */ title) => html.match(new RegExp(`data-icon="([^"]+)"></svg>(?:<[^>]+>)*${title}`))?.[1];
+  const shown = overviewInfo('flow', s, deps)?.icon;
+  assert.deepEqual([before('前月現金流'), before('日常收支走勢')], [shown, shown]);
+  const names = [...html.matchAll(/data-icon="([^"]+)"/g)].map(m => m[1]);
+  assert.ok(names.length >= 6);
+  for (const name of names) assert.match(icon(name), /<path|<rect|<circle|<ellipse/, name);
 });
 
 test('每一個說明都講得出話；沒有這個說明就回空', () => {
