@@ -29,7 +29,7 @@
 // - **`onMount` 的顯示／隱藏用真 DOM 驗**（jsdom；#520 r4 之後補上）。
 //   ⚠️ 這裡原本寫「不驗畫面，因為 `public/app.js` 頂層碰 document、node 裡 import 不進來」——
 //   前半句的**結論**是錯的（工作流 2026-08-28 實測：jsdom 已是 devDependency，`test/backup-export.test.js`
-//   與 `test/reminder-thresholds.test.js` 早就在用）。當時只靠一行原始碼 regex 守著，實測把
+//   早就在用）。當時只靠一行原始碼 regex 守著，實測把
 //   `other?.closest('div')` 改成 `root.querySelector('div')`（抓到 `.modal-bg`＝整個彈窗被隱藏）**當時的相關考卷全綠**。
 //   ⚠️ 誠實劃界：本檔在 jsdom 裡重建的是 `openForm` 產出的**那兩格欄位**，不是整支 `cards.js`
 //   （它 import `../app.js`，頂層讀 localStorage，node 裡 import 不進來——這句仍為真）。

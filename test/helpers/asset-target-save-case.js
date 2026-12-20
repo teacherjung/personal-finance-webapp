@@ -26,7 +26,8 @@ async function runCase() {
   const repo = await import(pathToFileURL(source + '/lib/repo.js').href);
   const db = repo.emptyDb();
   db.accounts = [{ id: 'synthetic-cash', name: '合成現金對照', type: 'cash', class: '現金', currency: 'TWD', balance: 1234 }];
-  db.assetTargets = [{ class: '現金', targetPct: 40 }];
+  const goals = cash => [{ class: '股票', targetPct: 100 - cash }, { class: '現金', targetPct: cash }];   // 設定視窗要剛好 100% 才存得了
+  db.assetTargets = goals(40);
   await repo.saveDb(db);
   try {
     const { app } = await import(pathToFileURL(source + '/server.js').href);
@@ -101,9 +102,11 @@ async function runCase() {
     };
     const writes = () => calls.filter(c => c.method === 'POST');
     const reads = () => calls.filter(c => c.method === 'GET').length;
-    const input = () => query('#tRows [data-k="targetPct"]');
+    const input = () => query('#tRows [data-name="現金"] [data-k="targetPct"]');
+    const fill = cash => { for (const { class: name, targetPct } of goals(cash)) { const box = query(`#tRows [data-name="${name}"] [data-k="targetPct"]`); box.value = String(targetPct); box.dispatchEvent(new win.Event('input', { bubbles: true })); } };
+    const shownGoal = () => [...document.querySelectorAll('#view .as-row')].find(row => row.querySelector('.as-name')?.textContent.trim() === '現金')?.querySelector('.as-aim')?.textContent;
     const originalDialog = openTargets(), oldClose = query('#modal-root .x-close').onclick;
-    input().value = '61';
+    fill(61);
     const save = query('#saveT'), oldSave = save.onclick;
     if (spec.mode === 'close' || spec.mode === 'stale-submit') {
       if (spec.mode === 'close') { await navigate('#cards'); oldClose(); assert.equal(el('#modal-root .modal'), null); }
@@ -120,12 +123,12 @@ async function runCase() {
       if (spec.mode === 'normal') await oldSave();
       await waitFor(() => postSeen);
       if (spec.phase === 'post' || spec.mode === 'background') {
-        assert.deepEqual(targetValues(await readTargets()), spec.outcome === 'failure' ? db.assetTargets : [{ class: '現金', targetPct: 61 }]);
+        assert.deepEqual(targetValues(await readTargets()), spec.outcome === 'failure' ? db.assetTargets : goals(61));
       }
       if (spec.mode === 'background') { await appModule.router(); releasePost(); }
       if (spec.mode === 'retry-read') {
         await waitFor(() => getSeen);
-        assert.equal(save.disabled, false); input().value = '72';
+        assert.equal(save.disabled, false); fill(72);
         const retryWork = save.onclick();
         await waitFor(() => writes().length === 2 && writes()[1].status === 200);
         const page = query('#view').firstElementChild, toast = query('#toast-root').innerHTML;
@@ -135,13 +138,13 @@ async function runCase() {
         assert.equal(query('#modal-root .modal'), originalDialog); assert.equal(input().value, '72'); assert.equal(save.disabled, true);
         releasePost(); await retryWork; await waitFor(() => pending.size === 0); await settle();
         assert.equal(el('#modal-root .modal'), null);
-        assert.match(query('.asset-allocation-list').textContent, /目標 72%/);
+        assert.equal(shownGoal(), '72%');
       } else if (spec.mode === 'stale') {
         if (spec.phase === 'get') await waitFor(() => getSeen);
         const action = spec.action;
         if (['reopen', 'other', 'cancel', 'opened-closed'].includes(action)) {
           el('#modal-root [data-cancel]')?.click();
-          if (action === 'reopen') { openTargets(); await settle(); input().value = '73'; input().focus(); }
+          if (action === 'reopen') { openTargets(); await settle(); fill(73); input().focus(); }
           if (action === 'other' || action === 'opened-closed') {
             appModule.openForm({ title: '本題新的表單', fields: [{ key: 'marker', label: '新輸入' }], onSubmit: () => {} });
             await settle();
@@ -170,7 +173,7 @@ async function runCase() {
         if (spec.mode === 'retry' || spec.mode === 'read-error' && spec.outcome === 'failure') {
           assert.equal(query('#modal-root .modal'), originalDialog); assert.equal(input().value, '61'); assert.equal(save.disabled, false);
           assert.match(query('#toast-root').textContent, /儲存目標配置時發生錯誤：本題合成保存失敗/);
-          if (spec.mode === 'retry') { input().value = '72'; await save.onclick(); await waitFor(() => pending.size === 0); await settle(); }
+          if (spec.mode === 'retry') { fill(72); await save.onclick(); await waitFor(() => pending.size === 0); await settle(); }
         }
         if (spec.outcome !== 'failure') {
           assert.equal(el('#modal-root .modal'), null);
@@ -178,13 +181,13 @@ async function runCase() {
           if (spec.mode === 'read-error') {
             assert.match(query('#toast-root').textContent, /畫面更新失敗/);
             assert.doesNotMatch(query('#toast-root').textContent, /儲存目標配置時發生錯誤/);
-          } else assert.match(query('.asset-allocation-list').textContent, new RegExp('目標 ' + (spec.mode === 'retry' ? 72 : 61) + '%'));
+          } else assert.equal(shownGoal(), (spec.mode === 'retry' ? 72 : 61) + '%');
         }
       }
       const retried = ['retry', 'retry-read'].includes(spec.mode);
       assert.equal(writes().length, retried ? 2 : 1);
-      assert.deepEqual(writes()[0].body, { targets: [{ class: '現金', targetPct: 61 }] });
-      assert.deepEqual(targetValues(await readTargets()), spec.outcome === 'failure' ? db.assetTargets : [{ class: '現金', targetPct: retried ? 72 : 61 }]);
+      assert.deepEqual(writes()[0].body, { targets: goals(61) });
+      assert.deepEqual(targetValues(await readTargets()), spec.outcome === 'failure' ? db.assetTargets : goals(retried ? 72 : 61));
     }
     assert.deepEqual((await repo.getDb()).accounts, db.accounts, '本題對照帳戶不能被配置保存改寫');
     assert.deepEqual(errors, []);

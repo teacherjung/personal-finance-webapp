@@ -6,7 +6,7 @@ import { monthlyReviewCardHtml, mountReview, reviewTurns } from './monthly-revie
 import { GOAL_TRACKING_INFO, goalTrackingHtml } from './goal-tracking.js';
 import { upcomingPaymentsHtml } from './upcoming-payments.js';
 import { allocationHtml, big, overviewTopHtml } from './overview-cards.js';
-import { openOverviewInfo } from './overview-windows.js';
+import { openOverviewInfo, pairRing } from './overview-windows.js';
 import { flowRows, mountTrends, trendsHtml, worthRanges } from './overview-trends.js';
 import { openSubForm } from './subscriptions.js';   // 時間軸點一列＝開原本那三頁的編輯窗，不另做一份
 import { openCardForm } from './cards.js';
@@ -256,11 +256,7 @@ function wireOverviewInfo() {
     const el = /** @type {HTMLElement} */ (node);
     el.onclick = () => { if (shown) openOverviewInfo(String(el.dataset.ov), shown, redrawOverview); };
   }
-  const parts = /** @type {HTMLElement[]} */ ([...board.querySelectorAll('.ov-alloc [data-c]')]);
-  for (const part of parts) {
-    part.onmouseenter = () => { for (const each of parts) each.classList.toggle('fade', each.dataset.c !== part.dataset.c); };
-    part.onmouseleave = () => { for (const each of parts) each.classList.remove('fade'); };
-  }
+  pairRing(board);
 }
 
 function wireUpcomingRows() {
@@ -337,7 +333,7 @@ async function redrawAfterUpcomingEdit(kind, id) {
 }
 
 /** 匯率就地標註（丙）：用了預設匯率＝照常計入、只提示；不支援的幣別＝無法換算、要講方向。 @param {any} defaultFx @param {any} missingFx */
-function fxFactHtml(defaultFx, missingFx) {
+export function fxFactHtml(defaultFx, missingFx) {
   let html = '';
   if (Array.isArray(defaultFx) && defaultFx.length) {
     const n = defaultFx.reduce((sum, m) => sum + Number(m?.count || 0), 0);
@@ -353,7 +349,7 @@ function fxFactHtml(defaultFx, missingFx) {
   return html;
 }
 
-function wireFxInfo() {
+export function wireFxInfo() {
   const el = byId('fxInfo');
   if (el) el.onclick = () => openInfo(FX_INFO_TITLE, FX_INFO_HTML, { size: 'sm' });
 }

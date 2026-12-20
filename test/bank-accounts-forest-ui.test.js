@@ -24,7 +24,7 @@ function summaryBlock(source) {
 
 function rowBlock(source) {
   const start = source.indexOf('function bankAccRow(');
-  const end = source.indexOf('\n\n// 再平衡計算器', start);
+  const end = source.indexOf('\n\n/** 設定目標', start);
   assert.ok(start >= 0 && end > start, '找不到銀行帳戶列正式函式');
   return source.slice(start, end);
 }

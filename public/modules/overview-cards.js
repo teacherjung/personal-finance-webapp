@@ -84,17 +84,20 @@ function shareHtml(assets, liabilities) {
   return `<div class="ov-share"><span class="pos">${whole(own)}</span><i aria-hidden="true"><b style="flex:${own.toFixed(1)};background:${POS}"></b><b style="flex:${Math.min(100, debt).toFixed(1)};background:${NEG}"></b></i><span class="neg">${debt > 100 ? whole(debt) : `${100 - Math.round(own)}%`}</span></div>`;
 }
 
-/** @param {Summary} s @param {Deps} deps */
-export function overviewTopHtml(s, deps) {
-  const { wan, icon } = deps, { assets, liabilities, netWorth, ib } = s, { cash, living, broker, flow } = s.overview, months = livingMonths(s.overview), plain = hasPlainFlow(s.overview);
-  const lev = !ib.hasLoan ? 1 : ib.equityWiped || ib.leverage === null ? Infinity : ib.leverage, alarm = s.reminders.some(r => r.key === 'ib-leverage' && r.level !== 'info');
-  return `<div class="ov-top">
-      <section class="ov-card ov-hit"><h2 class="ov-lab">${term('assets', '總資產')}</h2><p class="ov-v">${big(wan(assets))}</p><p class="ov-sub">${s.today.slice(0, 4)}/${upcomingDateLabel(s.today)}</p></section>
+/** 總資產、淨資產與負債兩張卡；資產配置頁也用。 @param {Pick<Summary, 'assets'|'liabilities'|'netWorth'|'today'>} s @param {Deps} deps */
+export const worthHtml = ({ assets, liabilities, netWorth, today }, { wan }) => `<section class="ov-card ov-hit"><h2 class="ov-lab">${term('assets', '總資產')}</h2><p class="ov-v">${big(wan(assets))}</p><p class="ov-sub">${today.slice(0, 4)}/${upcomingDateLabel(today)}</p></section>
       <section class="ov-card ov-split">
         <div class="ov-hit"><h2 class="ov-lab">${term('net', '淨資產')}</h2><p class="ov-v${netWorth < 0 ? ' neg' : ''}">${big(wan(netWorth))}</p></div>
         <div class="ov-hit"><h2 class="ov-lab">${term('debt', '負債')}</h2><p class="ov-v">${big(wan(liabilities))}</p></div>
         ${shareHtml(assets, liabilities)}
-      </section>
+      </section>`;
+
+/** @param {Summary} s @param {Deps} deps */
+export function overviewTopHtml(s, deps) {
+  const { wan, icon } = deps, { assets, ib } = s, { cash, living, broker, flow } = s.overview, months = livingMonths(s.overview), plain = hasPlainFlow(s.overview);
+  const lev = !ib.hasLoan ? 1 : ib.equityWiped || ib.leverage === null ? Infinity : ib.leverage, alarm = s.reminders.some(r => r.key === 'ib-leverage' && r.level !== 'info');
+  return `<div class="ov-top">
+      ${worthHtml(s, deps)}
       <section class="ov-card ov-hit"><h2 class="ov-lab">${term('change', '本月淨資產變動')}</h2>${changeHtml(s.change, deps)}</section>
     </div>
     <section class="ov-card ov-three">

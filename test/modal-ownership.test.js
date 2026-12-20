@@ -240,7 +240,7 @@ test('⭐ 接線｜「清除記住的帳單密碼」吃 currentNavSeq（同頁�
 // 五次修訂換來的掃法。⚠️ **先講清楚它守得住什麼**（本檔末有完整的誠實劃界，別再宣稱「逐函式切段」）：
 //   ①**最硬的一半＝釘住開窗寫入點的總數**：**偵測面內**多一個就轉紅，不管寫成哪種形狀
 //     （偵測面＝原始碼直接看得到 `class=…modal-bg`；動態組字／變數 class／className／public 外都在面外）。
-//   ②六個開窗點**逐一點名**驗「claim 在寫入之前」（r10：否則 openInfo 的 claim 會被 openForm 代打）。
+//   ②開窗點**逐一點名**驗「claim 在寫入之前」（r10：否則 openInfo 的 claim 會被 openForm 代打）。
 //   ③段落以**頂層大括號深度**切、**刻意不辨識任何函式寫法**（r12：只認 `function` 宣告時，塞在兩個
 //     開窗函式之間的**箭頭函式**開窗會被前一段吸收而假綠）。但**頂層以下切不開**——物件／class 的兩個
 //     方法、同一外層函式裡的兩個巢狀函式仍共用一段（r14 實測），attribution 會錯；那時靠①先轉紅。
@@ -249,8 +249,6 @@ const OPENERS = [
   ['public/app.js', 'openForm'],
   ['public/app.js', 'openInfo'],
   ['public/modules/modal-shell.js', 'openModalShell'],
-  ['public/modules/assets.js', 'openRebalance'],
-  ['public/modules/assets.js', 'openTargets'],
   ['public/modules/settings-store-rules.js', 'openRulePreview'],
 ];
 
@@ -390,7 +388,7 @@ test('⭐ 關門題的掃描器自身：沒 claim 的箭頭函式開窗必須被
   assert.deepEqual(scanOpeners(aliasAfterClaim).map(o => o.ok), [true], '先 claim 再宣告別名＝合法，不可假紅');
 });
 
-test('⭐ 接線｜六個開窗點**逐一**驗「先 claim 再寫入」（中央三窗不可被彼此代打）', () => {
+test('⭐ 接線｜每個開窗點**逐一**驗「先 claim 再寫入」（中央三窗不可被彼此代打）', () => {
   for (const [rel, fnName] of OPENERS) {
     const found = scanOpeners(readFileSync(join(ROOT, rel), 'utf8'));   // 傳原始碼：scanOpeners 自己有 blankNonCode（用 strip 會二次處理、行號還會漂）
     const hit = found.find(o => o.name === fnName);
@@ -399,7 +397,7 @@ test('⭐ 接線｜六個開窗點**逐一**驗「先 claim 再寫入」（中�
   }
 });
 
-test('⭐ 接線｜六個開窗點都接上同一份鍵盤與焦點管理，不可只修中央外殼', () => {
+test('⭐ 接線｜每個開窗點都接上同一份鍵盤與焦點管理，不可只修中央外殼', () => {
   for (const [rel, fnName] of OPENERS) {
     const src = readFileSync(join(ROOT, rel), 'utf8');
     const segment = topLevelSegments(src).find(s => s.name === fnName);
@@ -426,7 +424,7 @@ function listJs(dir) {
 // innerHTML 或 insertAdjacentHTML），只要多一個，這個數字就對不上、直接轉紅，逼人來這裡登記並補 claim。
 // ⚠️ **偵測面＝原始碼裡直接看得到 `class=…modal-bg`**；動態組字串、變數帶 class 名、`className` 指派、
 //   或 `public/` 以外開的窗都在偵測面外（r16/r18 誠實劃界，別再寫成「任何形狀」）。
-const EXPECTED_OPEN_WRITES = 6;
+const EXPECTED_OPEN_WRITES = 4;
 
 test('⭐ 接線｜全站開窗寫入點的**總數**被釘住（**偵測面內**任何形狀的新開窗點都會讓它轉紅）', () => {
   let total = 0;
@@ -455,7 +453,7 @@ test('⭐ 接線｜全站掃描：掃得到的開窗段落都要「先 claim 再
 });
 
 // ⚠️⚠️ **這道關門題的誠實劃界（r14，別再誇大它）**：
-//   **守得住的**：①開窗寫入點的總數（上面那題，**偵測面內**任何形狀都逃不掉）②點名表上這六個開窗點的
+//   **守得住的**：①開窗寫入點的總數（上面那題，**偵測面內**任何形狀都逃不掉）②點名表上這些開窗點的
 //     「claim 在寫入之前」（名字錨定，改名或拿掉 claim 都會紅）③頂層函式／頂層箭頭函式的新開窗點。
 //   **守不住的（已知盲點，Codex r14 實測）**：段落切法只看**頂層**大括號深度，所以
 //     **物件字面值／class 裡的兩個方法**、或**同一個外層函式裡的兩個巢狀函式**會共用同一段——

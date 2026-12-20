@@ -647,6 +647,7 @@ const MANIFEST = {
       '月度回顧總覽卡',
       '總覽上半部與說明視窗',
       '總覽的兩張走勢圖',
+      '資產配置頁',
       '未來付款時間軸',
       '訂閱續費日自動推進',
       '訂閱本月攤提',
@@ -681,6 +682,7 @@ const MANIFEST = {
       'lib/types.js',
       'public/app.js',
       'public/index.html',
+      'public/modules/assets-cards.js',
       'public/modules/assets.js',
       'public/modules/backup-export.js',
       'public/modules/boot-sequence.js',
@@ -701,6 +703,7 @@ const MANIFEST = {
       'public/modules/overview-trends.js',
       'public/modules/overview-windows.js',
       'public/modules/portfolio.js',
+      'public/modules/rebalance.js',
       'public/modules/reminder-board.js',
       'public/modules/securities.js',
       'public/modules/settings-store-rules.js',
@@ -716,6 +719,7 @@ const MANIFEST = {
       'public/styles.css',
       'server.js',
       'test/ai-consent.test.js',
+      'test/assets-page-ui.test.js',
       'test/cashflow-reload.test.js',
       'test/daily-numbers-ui.test.js',
       'test/daily-values.test.js',
@@ -1894,7 +1898,6 @@ const UNDECLARED_IMPORTED = [
   'public/modules/file-util.js',             // ← cashflow.js／securities.js／transactions-import.js
   'public/modules/icons.js',                 // ← app.js ＋十七個頁面模組（共用圖示）
   'public/modules/month-select.js',          // ← cashflow.js／transactions.js
-  'public/modules/rebalance.js',             // ← assets.js
   'public/modules/settings-store-table.js',  // ← settings.js
   'public/modules/subscriptions-report.js',  // ← subscriptions.js
   'public/modules/tx-sort.js',               // ← settings.js／cashflow.js／securities.js／transactions.js

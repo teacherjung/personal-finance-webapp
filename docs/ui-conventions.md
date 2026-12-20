@@ -75,7 +75,10 @@
 | 數字下面的小字；卡片角落的小字；小標籤 | `.ov-sub`；`.ov-note`；`.ov-count` |
 | 整格可以點、點了開說明 | `.ov-hit` 加 `term()` |
 | 圓環、半圓儀表、兩根柱子 | `ring()`、`gauge()`、`bars()` |
+| 圓環旁邊的清單，滑到一類其他類變淡 | `.ov-alloc` 那一組，接線用 `public/modules/overview-windows.js` 的 `pairRing()` |
 | 走勢圖（選月份或日子、滑過看數字、換時間區間） | `.ov-trend` 那一組，畫法與操作見 `public/modules/overview-trends.js` |
 | 說明視窗 | `.oi` 開頭那一組，內容寫法見 `public/modules/overview-info.js` |
 
-表裡有寫名字的函式都在 `public/modules/overview-cards.js`。
+表裡沒有另外寫檔名的函式都在 `public/modules/overview-cards.js`。
+
+**資產配置頁**（照這一節更新的第一頁）：上面兩張卡直接用總覽的 `worthHtml()`；下面一張大卡，左邊圓環、右邊一列一類，從中間往兩邊長的長條表示比目標少或多。五類照總覽的順序與顏色，自己打的類別排在後面，依序用 `SPEND_COLORS` 後面幾色；沒有資產也沒有目標的類別不列。每一列用細線隔開；目標 0% 的類別名稱變灰。標題與按鈕前面不放圖示（擁有者 2026-12-21 先在這一頁試，別頁照舊）。標題旁的「資料來源」與各個標題點開都是總覽那種說明視窗。
