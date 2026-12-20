@@ -51,7 +51,6 @@ async function boot() {
   for (const k of ['document', 'window', 'location', 'localStorage', 'HTMLElement', 'Element', 'Node', 'Event', 'CustomEvent', 'MutationObserver', 'requestAnimationFrame', 'getComputedStyle']) {
     Object.defineProperty(globalThis, k, { value: k === 'window' ? win : win[k], configurable: true, writable: true });
   }
-  Object.defineProperty(globalThis, 'matchMedia', { configurable: true, writable: true, value: () => ({ matches: false }) });   // 走勢圖讀「減少動態效果」，jsdom 沒有
   Object.defineProperty(globalThis, 'Chart', { configurable: true, writable: true, value: class { destroy() {} } });
   Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (/** @type {string} */ url, /** @type {any} */ init) => {
     const path = String(url).split('?')[0];
@@ -209,13 +208,13 @@ test('總覽：有外幣用預設匯率或幣別不支援時多一條提醒、�
 
 test('總覽的收支走勢：有標「一次性」的就寫圖裡不含幾筆，沒有就不提', async () => {
   await boot();
-  const said = () => [...document.querySelectorAll('.forest-panel-head p')].map(p => p.textContent).at(-1);
+  const said = () => text('[data-trend="flow"] .ov-trend-foot span');
   try {
     await go('#dashboard');
     assert.equal(said(), '銀行收支帳本');
     Object.assign(SUMMARY, { oneOffCount: 2 });
     await go('#dashboard');
-    assert.equal(said(), '銀行收支帳本，不含一次性 2 筆');
+    assert.equal(said(), '銀行收支帳本・不含一次性 2 筆');
   } finally { Reflect.deleteProperty(SUMMARY, 'oneOffCount'); }
 });
 

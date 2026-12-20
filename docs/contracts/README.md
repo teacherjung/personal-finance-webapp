@@ -93,6 +93,7 @@
 - `public/modules/boot-sequence.js`（開機自動更新依序跑＋等待上限＋總覽「自動更新檢查」那一行與展開後的文字——裁示 2026-09-29 乙、2026-09-30 兩則、#653 留言 5905965930 的格式）
 - `public/modules/cards.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/cashflow.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
+- `public/modules/dashboard-forest.js`（總覽的 12 個月視窗與較上月的口徑）
 - `public/modules/dashboard.js`（重繪／`parseLocalDate`）
 - `public/modules/form-options.js`（`openForm` 的 select 選項唯一實作——現在的值不在選項清單裡時保留它、不被瀏覽器靜靜換成第一項；**與收支多重命中**：收支的分類／子類下拉也走它）〔#409 補宣告（彈窗下拉的通用保留機制）〕
 - `public/modules/goal-tracking.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
@@ -104,6 +105,7 @@
 - `public/modules/monthly-review-card.js`（重繪／`parseLocalDate`）
 - `public/modules/overview-cards.js`（總覽上半部的卡片、圓環、儀表）
 - `public/modules/overview-info.js`（總覽說明視窗的內容與試算）
+- `public/modules/overview-trends.js`（總覽的兩張走勢圖：畫法、選月份、滑過）
 - `public/modules/overview-windows.js`（總覽說明視窗的拉桿、開關與存檔）
 - `public/modules/portfolio.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/reminder-board.js`（總覽「小森森提醒」那張卡與它開的兩個視窗）
@@ -132,6 +134,7 @@
 - `test/hosted-auth.test.js`
 - `test/local-index.test.js`
 - `test/modal-ownership.test.js`（世代行為＋接線形狀考題）〔籃C 補搬點名檔〕
+- `test/overview-trends.test.js`（走勢圖的缺月、刻度、月份標示與滑過點選）
 - `test/overview-ui.test.js`（總覽說明視窗接在頁面上：開關窗、試算、標一次性）
 - `test/overview.test.js`（總覽明細對得起總數、卡片與說明視窗在各種情況的文字）
 - `test/reminder-board.test.js`（提醒卡寫哪一件、數字怎麼算、明細怎麼排、後端給的日期與占比）

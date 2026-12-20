@@ -119,6 +119,49 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-more .ov-sub { margin-top: calc(2 * var(--u)); }
 .ov-more .ov-v { margin: 0; font-size: calc(22 * var(--u)); }
 .ov-more .ov-v small { font-size: calc(14 * var(--u)); }
+.ov-trends-wrap { margin-bottom: 16px; }
+.ov-trends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(14 * var(--u)); }
+.ov-trend { --trend: var(--good); --trend-soft: #D5E5D0; --trend-chip: #E6F0E2; --trend-ink: var(--good); display: flex; flex-direction: column; padding: calc(9 * var(--u)) calc(20 * var(--u)) calc(13 * var(--u)); }
+.ov-trend[data-trend="flow"] { --trend-soft: #CDDFEC; --trend-chip: #E4EFF9; --trend-ink: #3069A8; }
+.ov-trend > .ov-line:first-child { min-height: 44px; padding-bottom: calc(7 * var(--u)); border-bottom: 1px solid var(--line); }
+.ov-trend .ov-h { font-size: calc(17.5 * var(--u)); }
+.ov-trend .ov-h .ic { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
+.ov-trend select { width: auto; min-width: 0; margin-right: -10px; field-sizing: content; text-align-last: right; border-color: transparent; background-color: transparent; color: var(--text-dim); font-size: max(13px, calc(13.5 * var(--u))); font-weight: 600; cursor: pointer; }
+.ov-trend select:hover { background-color: var(--cell-hover); }
+.ov-trend-stats { display: grid; grid-template-columns: 36fr 32fr 32fr; padding: calc(13 * var(--u)) 0 calc(9 * var(--u)); }
+.ov-trend-stats > div { min-width: 0; }
+.ov-trend-stats > div + div { padding-left: calc(16 * var(--u)); border-left: 1px solid var(--line); }
+.ov-trend-stats .ov-lab { display: flex; align-items: center; gap: calc(6 * var(--u)); font-size: max(12px, calc(13 * var(--u))); }
+.ov-trend-stats .ov-lab i { position: relative; flex-shrink: 0; width: 10px; height: 10px; border-radius: 2px; }
+.ov-trend-stats .ov-lab i.line { width: 18px; height: 2px; background: var(--trend); }
+.ov-trend-stats .ov-lab i.line::after { content: ''; position: absolute; left: 5px; top: -3px; box-sizing: border-box; width: 8px; height: 8px; border: 2px solid var(--trend); border-radius: 50%; background: var(--card); }
+.ov-trend-stats .ov-v { gap: calc(5 * var(--u)); margin-top: calc(3 * var(--u)); font-size: calc(24 * var(--u)); }
+.ov-trend-stats .ov-v small { font-size: calc(14 * var(--u)); }
+.ov-trend-stats .ov-v.none { color: var(--text-dim); }
+.ov-trend-plot { cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.ov-trend-plot svg { display: block; overflow: visible; pointer-events: none; }
+.ov-trend-plot text { fill: var(--text-dim); font-family: var(--num); font-weight: 500; text-anchor: middle; }
+.ov-trend-plot .tick { text-anchor: end; }
+.ov-trend-plot .tick.zero, .ov-trend-plot .month.on { font-weight: 800; }
+.ov-trend-plot .month.on { fill: var(--trend-ink); }
+.ov-trend-plot .month.none { opacity: .55; }
+.ov-trend-plot .grid { stroke: #E8DFCB; }
+.ov-trend-plot .base { stroke: var(--divider); stroke-width: 1.4; }
+.ov-trend-plot rect.on { fill: #ECF1F5; }
+.ov-trend-plot .chip { fill: var(--trend-chip); }
+.ov-trend-plot .wash { stop-color: var(--trend); stop-opacity: .17; }
+.ov-trend-plot .wash.end { stop-opacity: .015; }
+.ov-trend-plot .drop { stroke: #8DB08C; stroke-width: 1.25; stroke-dasharray: 4 4; }
+.ov-trend-plot .line { fill: none; stroke: var(--trend); stroke-width: 2.7; stroke-linejoin: round; stroke-linecap: round; }
+.ov-trend-plot .line.open { stroke-dasharray: 1 6; }
+.ov-trend-plot g.open { opacity: .45; }
+.ov-trend-plot .halo { fill: var(--trend-soft); }
+.ov-trend-plot .dot { fill: var(--card); stroke: var(--trend); stroke-width: 2; }
+.ov-trend-plot .dot.on { fill: var(--trend); stroke: var(--card); stroke-width: 1.6; }
+.ov-trend-said { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ov-trend-foot { margin-top: auto; padding-top: calc(8 * var(--u)); color: var(--text-dim); font-size: var(--t); line-height: 1.5; white-space: nowrap; }
+.ov-trend-foot span { display: flex; align-items: center; gap: calc(6 * var(--u)); }
+.ov-trend-foot .ic { width: calc(16 * var(--u)); height: calc(16 * var(--u)); margin: 0; }
 @container (max-width: 860px) {
   .ov-v em { margin-left: 0; padding-inline: 7px; }
   .ov-v { gap: 6px; }
@@ -138,6 +181,7 @@ li.next .ov-days { color: var(--accent-ink); }
   .ov-three { gap: 16px; }
   .ov-three > div + div { border-left: 0; }
 }
+@media (max-width: 960px) { .ov-trends { grid-template-columns: 1fr; } }
 @media (max-width: 820px) { .ov-low { grid-template-columns: 1fr; } }   /* 付款時程在手機不顯示（C32），旁邊不要留一塊空白 */
 
 /* 說明視窗 */

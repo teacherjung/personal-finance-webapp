@@ -646,6 +646,7 @@ const MANIFEST = {
       'LOCAL HTML 資料指引',
       '月度回顧總覽卡',
       '總覽上半部與說明視窗',
+      '總覽的兩張走勢圖',
       '未來付款時間軸',
       '訂閱續費日自動推進',
       '訂閱本月攤提',
@@ -685,6 +686,7 @@ const MANIFEST = {
       'public/modules/boot-sequence.js',
       'public/modules/cards.js',
       'public/modules/cashflow.js',
+      'public/modules/dashboard-forest.js',
       'public/modules/dashboard.js',
       'public/modules/form-options.js',
       'public/modules/goal-tracking.js',
@@ -696,6 +698,7 @@ const MANIFEST = {
       'public/modules/monthly-review-card.js',
       'public/modules/overview-cards.js',
       'public/modules/overview-info.js',
+      'public/modules/overview-trends.js',
       'public/modules/overview-windows.js',
       'public/modules/portfolio.js',
       'public/modules/reminder-board.js',
@@ -724,6 +727,7 @@ const MANIFEST = {
       'test/hosted-auth.test.js',
       'test/local-index.test.js',
       'test/modal-ownership.test.js',
+      'test/overview-trends.test.js',
       'test/overview-ui.test.js',
       'test/overview.test.js',
       'test/reminder-board.test.js',
@@ -1886,7 +1890,6 @@ const UNDECLARED_IMPORTED = [
   // lib/routes/route-helpers.js＝P0.5 轉正（錯誤 code 通道入收支契約「匯入密碼池」節）——欠帳清單只出不進
   'lib/routes/stock-fundamentals.js',        // ← server.js（SEC 端點掛載）
   'lib/safe-map.js',                         // ← 七個後端檔（原型污染安全的 Map 包裝＝安全承重件）
-  'public/modules/dashboard-forest.js',      // ← dashboard.js
   'public/modules/file-util.js',             // ← cashflow.js／securities.js／transactions-import.js
   'public/modules/icons.js',                 // ← app.js ＋十七個頁面模組（共用圖示）
   'public/modules/month-select.js',          // ← cashflow.js／transactions.js

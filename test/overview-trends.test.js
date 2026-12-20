@@ -1,0 +1,177 @@
+// 總覽的兩張走勢圖（public/modules/overview-trends.js）：缺月、負數、單月、當月還沒過完，與滑過、點選、選單。
+// 守不到：真瀏覽器的排版、顏色與字寬（月份會不會疊在一起，這裡用字級估）；重畫後停在原來的月份在 test/overview-ui.test.js。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+import { axisTicks, flowRows, keptMonths, mountTrends, startAt, statsHtml, trendSvg, trendsHtml, worthRows } from '../public/modules/overview-trends.js';
+
+const wan = n => { const w = Math.abs(n) / 10000; return `${n < 0 ? '−' : ''}${w >= 10 ? Math.round(w).toLocaleString('en-US') : w.toFixed(1)} 萬`; };
+const deps = { wan, icon: name => `<svg class="ic" data-icon="${name}"></svg>` };
+const snap = (month, n) => ({ month, date: `${month}-15`, netWorth: n * 10000 });
+const flow = (month, income, expense) => ({ month, income: income * 10000, expense: expense * 10000, net: (income - expense) * 10000 });
+const months = rows => rows.map(row => row.month);
+const nodes = svg => new JSDOM(svg).window.document;
+const texts = html => [...nodes(html).querySelectorAll('.ov-v')].map(n => [n.textContent, n.className.replace('ov-v', '').trim()]);
+/** 每個月都有資料的 n 個月，最後一個月是 2026-03。 */
+const run = n => Array.from({ length: n }, (_, i) => { const k = 2026 * 12 + 2 - (n - 1 - i); return `${Math.floor(k / 12)}-${String(k % 12 + 1).padStart(2, '0')}`; });
+
+test('第一筆以前、最後一筆以後的月份不畫；中間缺的留著位置，折線在那裡斷開、也滑不到', () => {
+  const rows = worthRows([snap('2026-02', 100), snap('2026-03', 110), snap('2026-06', 130), snap('2026-07', 120)], '2026-09');
+  assert.deepEqual(months(rows), ['2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07']);
+  const { svg, centres } = trendSvg('worth', rows, 5, 500, 1), page = nodes(svg);
+  assert.deepEqual(centres.map(x => x === null), [false, false, true, true, false, false]);
+  assert.equal(page.querySelectorAll('path.line').length, 2, '缺月的兩邊要是兩段線');
+  assert.equal(page.querySelectorAll('circle.dot').length, 4, '缺月不可以畫點');
+  assert.equal(page.querySelectorAll('text.month.none').length, 2);
+  assert.deepEqual(rows.filter(row => row.line !== null).map(row => [row.amount, row.pct === null ? null : Math.round(row.pct * 10) / 10]), [[null, null], [100000, 10], [null, null], [-100000, -7.7]], '較上月只比緊鄰的上個月');
+  assert.deepEqual([...nodes(trendsHtml({ worth: rows, flow: [] }, 0, deps)).querySelectorAll('option')].map(n => n.value), ['0', '1', '4', '5'], '選單也不列缺的月份');
+  assert.deepEqual(worthRows([], '2026-09'), []);
+  assert.deepEqual(flowRows([], '2026-09'), []);
+});
+
+test('一開始停在最新一個過完的月份；只有這個月的資料就停在這個月；淨資產停在最新的快照', () => {
+  const history = [flow('2026-01', 5, 3), flow('2026-02', 5, 4), flow('2026-03', 0, 1)];
+  assert.equal(startAt(flowRows(history, '2026-03')), 1);
+  assert.equal(startAt(flowRows(history, '2026-04')), 2, '這個月還沒有收支時，上個月就是最新過完的');
+  assert.equal(startAt(flowRows([flow('2026-03', 5, 1)], '2026-03')), 0);
+  assert.equal(startAt(worthRows([snap('2026-02', 1), snap('2026-03', 2)], '2026-03')), 1);
+  assert.equal(startAt([]), -1);
+});
+
+test('還沒過完的月份：選單寫「還沒結束」，柱子變淡、連到它的線是虛線；過完的不會', () => {
+  const rows = flowRows([flow('2026-01', 5, 3), flow('2026-02', 5, 4), flow('2026-03', 0, 1)], '2026-03');
+  const options = [...nodes(trendsHtml({ worth: [], flow: rows }, 0, deps)).querySelectorAll('option')].map(n => n.textContent);
+  assert.deepEqual(options, ['2026 年 1 月', '2026 年 2 月', '2026 年 3 月（還沒結束）']);
+  const page = nodes(trendSvg('flow', rows, 1, 500, 1).svg);
+  assert.equal(page.querySelectorAll('g.open').length, 1);
+  assert.equal(page.querySelectorAll('path.line.open').length, 1);
+  const done = nodes(trendSvg('flow', flowRows([flow('2026-01', 5, 3), flow('2026-02', 5, 4)], '2026-03'), 1, 500, 1).svg);
+  assert.equal(done.querySelectorAll('.open').length, 0);
+});
+
+test('刻度：含 0、最多五條、間隔相等，而且包得住每一個值', () => {
+  for (const values of [[0], [0, 0], [5], [27770000], [-380000, 240000], [-12], [340000, -270000, 170000], [1, 99999999], [-1, -99999999], [70000, 90000]]) {
+    const ticks = axisTicks(values), step = ticks[1] - ticks[0];
+    assert.ok(ticks.length >= 2 && ticks.length <= 5, `${values}：${ticks}`);
+    assert.ok(ticks.includes(0), `${values}：${ticks}`);
+    assert.ok(ticks[0] <= Math.min(...values) && ticks.at(-1) >= Math.max(...values), `${values}：${ticks}`);
+    assert.ok(ticks.every((t, i) => !i || Math.abs(t - ticks[i - 1] - step) < step / 1e6), `${values}：${ticks}`);
+  }
+  assert.deepEqual(axisTicks([27770000]), [0, 10000000, 20000000, 30000000]);
+});
+
+test('各種月數與正負都畫在圖裡面：單月、全零、負的收入與支出，座標都是數字', () => {
+  const cases = [
+    ['worth', worthRows([snap('2026-03', 1768)], '2026-03')], ['worth', worthRows([snap('2026-02', -38), snap('2026-03', 24)], '2026-03')], ['worth', worthRows([snap('2026-03', 0)], '2026-03')],
+    ['flow', flowRows([flow('2026-03', 9, 3)], '2026-03')], ['flow', flowRows([flow('2026-02', 0, 0), flow('2026-03', 0, 0)], '2026-03')], ['flow', flowRows([flow('2026-02', -2, 5), flow('2026-03', 6, -14)], '2026-03')],
+    ['flow', flowRows(run(12).map((m, i) => flow(m, i * 3, 40 - i * 7)), '2026-03')],
+  ];
+  for (const [kind, rows] of cases) for (const width of [280, 520]) {
+    const { svg, centres } = trendSvg(kind, rows, rows.length - 1, width, 1), page = nodes(svg), height = Number(page.querySelector('svg').getAttribute('height'));
+    assert.doesNotMatch(svg, /NaN|Infinity|undefined/, months(rows).join());
+    assert.ok(centres.every(x => x > 0 && x < width));
+    for (const dot of page.querySelectorAll('circle')) { const y = Number(dot.getAttribute('cy')); assert.ok(y > 0 && y < height, `${kind} ${width}：${y}`); }
+  }
+  const bars = [...nodes(trendSvg('flow', cases[5][1], 1, 520, 1).svg).querySelectorAll('g path')].map(n => n.getAttribute('d').match(/^M\S+ ([\d.]+)V([\d.]+)q0 ([-\d.]+)/).slice(1).map(Number));
+  assert.deepEqual(bars.map(([zero, end]) => end > zero ? '往下' : '往上'), ['往下', '往上', '往上', '往下']);
+  assert.ok(bars.every(([zero, end, round]) => round * (end - zero) > 0), '圓角要在離零線遠的那一頭，再往外才是柱子的頂');
+});
+
+test('月份標示：選到的一定在，放不下時隔著標、不會疊在一起；跨年標出年份，同一年就不標', () => {
+  const rows = worthRows(run(12).map((m, i) => snap(m, 100 + i)), '2026-03');
+  for (const width of [270, 330, 430, 520]) for (let active = 0; active < rows.length; active++) {
+    const page = nodes(trendSvg('worth', rows, active, width, 1).svg), labels = [...page.querySelectorAll('text.month')].filter(n => n.textContent.endsWith('月')).map(n => [Number(n.getAttribute('x')), n.textContent]).sort((a, b) => a[0] - b[0]);
+    assert.equal(page.querySelector('text.month.on').textContent, `${Number(rows[active].month.slice(5))}月`);
+    assert.ok(labels.length >= 5, `${width}：只剩 ${labels.length} 個月份`);
+    for (let i = 1; i < labels.length; i++) assert.ok(labels[i][0] - labels[i - 1][0] >= 28, `${width}、選 ${active}：${labels[i - 1][1]} 和 ${labels[i][1]} 疊在一起`);
+  }
+  const years = svg => [...nodes(svg).querySelectorAll('text.month')].map(n => n.textContent).filter(t => /^\d{4}$/.test(t));
+  assert.deepEqual(years(trendSvg('worth', rows, 0, 520, 1).svg), ['2025', '2026']);
+  assert.deepEqual(years(trendSvg('worth', rows.slice(-3), 0, 520, 1).svg), []);
+});
+
+test('三個數字：線是綠的，只有變少才紅；沒有上個月寫「—」，上個月是 0 只有月增率「—」', () => {
+  const rows = worthRows([snap('2026-01', 0), snap('2026-02', 2277), snap('2026-03', 2177), snap('2026-05', -5), snap('2026-06', -4)], '2026-06'), at = month => texts(statsHtml('worth', rows.find(row => row.month === month), deps));
+  assert.deepEqual(at('2026-03'), [['2,177萬', ''], ['−100萬', 'neg'], ['−4.4%', 'neg']]);
+  assert.deepEqual(at('2026-01'), [['0.0萬', ''], ['—', 'none'], ['—', 'none']]);
+  assert.deepEqual(at('2026-02'), [['2,277萬', ''], ['+2,277萬', 'pos'], ['—', 'none']]);
+  assert.deepEqual(at('2026-05'), [['−5.0萬', ''], ['—', 'none'], ['—', 'none']]);
+  assert.deepEqual(at('2026-06'), [['−4.0萬', ''], ['+1.0萬', 'pos'], ['+20.0%', 'pos']], '負的變少是變好');
+  assert.equal(texts(statsHtml('worth', { month: '2026-03', line: 1, amount: -1, pct: -0.04 }, deps))[2][0], '0.0%', '四捨五入成 0 就不帶負號');
+});
+
+test('日常收支的淨現金流照正負用綠或紅，剛好打平不上色；收入綠、支出紅', () => {
+  const at = (income, expense) => texts(statsHtml('flow', { month: '2026-03', line: (income - expense) * 10000, bars: [income * 10000, expense * 10000] }, deps));
+  assert.deepEqual(at(17, 10), [['+7.0萬', 'pos'], ['17萬', 'pos'], ['10萬', 'neg']]);
+  assert.deepEqual(at(7, 17), [['−10萬', 'neg'], ['7.0萬', 'pos'], ['17萬', 'neg']]);
+  assert.deepEqual(at(7, 7)[0], ['0.0萬', '']);
+});
+
+/** 把兩張卡掛在假頁面上；jsdom 量不到寬度，給一個可以改的。 */
+function mounted(kept) {
+  const dom = new JSDOM('<main id="view"></main>'), root = dom.window.document.querySelector('#view'), size = { width: 440 };
+  Object.defineProperty(globalThis, 'window', { value: dom.window, configurable: true, writable: true });
+  Object.defineProperty(dom.window.HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => size.width });
+  const list = run(4), data = { worth: worthRows(list.map((m, i) => snap(m, 100 + i)), '2026-03'), flow: flowRows(list.map((m, i) => flow(m, 10 + i, 5)), '2026-03') };
+  const draw = keep => { root.innerHTML = trendsHtml(data, 0, deps); mountTrends(root, data, deps, keep); };
+  draw(kept);
+  const card = kind => root.querySelector(`[data-trend="${kind}"]`);
+  const shown = kind => { const el = card(kind); return [el.querySelector('select').selectedOptions[0].textContent.replace('（還沒結束）', ''), el.querySelector('.ov-lab').textContent, el.querySelector('text.month.on')?.textContent]; };
+  const fire = (kind, type, i, pointerType = 'mouse') => {
+    const plot = card(kind).querySelector('.ov-trend-plot'), width = size.width, centres = trendSvg(kind, data[kind], 0, width, .8).centres;
+    const e = new dom.window.MouseEvent(type, { bubbles: true, clientX: i === undefined ? 0 : centres[i] + 9 });
+    Object.defineProperty(e, 'pointerType', { value: pointerType });
+    plot.dispatchEvent(e);
+  };
+  return { dom, root, size, card, shown, fire, draw };
+}
+
+test('滑過只是暫時換月份，移開回到固定的；點了才固定；兩張卡互不影響', () => {
+  const { shown, fire, card } = mounted(), flowStart = shown('flow');
+  assert.deepEqual(shown('worth'), ['2026 年 3 月', '3 月淨資產', '3月']);
+  assert.deepEqual(flowStart, ['2026 年 2 月', '2 月淨現金流', '2月']);
+  fire('worth', 'pointermove', 0);
+  assert.deepEqual(shown('worth'), ['2025 年 12 月', '12 月淨資產', '12月']);
+  assert.equal(card('worth').querySelector('.ov-trend-said').textContent, '', '滑過時不唸');
+  fire('worth', 'pointerleave');
+  assert.deepEqual(shown('worth'), ['2026 年 3 月', '3 月淨資產', '3月']);
+  // 正在預覽的就是那個月時點下去，也要記成固定
+  fire('worth', 'pointermove', 1); fire('worth', 'click', 1); fire('worth', 'pointerleave');
+  assert.deepEqual(shown('worth'), ['2026 年 1 月', '1 月淨資產', '1月']);
+  assert.match(card('worth').querySelector('.ov-trend-said').textContent, /^2026 年 1 月：1 月淨資產 101 萬，較上月 \+1\.0 萬/);
+  assert.deepEqual(shown('flow'), flowStart);
+  fire('worth', 'pointermove', 3, 'touch');
+  assert.deepEqual(shown('worth')[0], '2026 年 1 月', '手指滑過去是在捲頁面，不換月份');
+  fire('worth', 'click', 3, 'touch');
+  assert.deepEqual(shown('worth')[0], '2026 年 3 月');
+});
+
+test('選單固定月份；視窗變寬變窄只重畫圖，停在原來的月份；拿掉的舊圖不再跟著動', () => {
+  const { dom, root, size, card, shown, fire, draw } = mounted(), menu = card('flow').querySelector('select');
+  menu.value = '0'; menu.dispatchEvent(new dom.window.Event('change'));
+  fire('flow', 'pointerleave');
+  assert.deepEqual(shown('flow'), ['2025 年 12 月', '12 月淨現金流', '12月']);
+  const resize = () => dom.window.dispatchEvent(new dom.window.Event('resize')), width = node => node.querySelector('.ov-trend-plot svg').getAttribute('width');
+  size.width = 300; resize();
+  assert.equal(width(card('flow')), '300');
+  assert.deepEqual(shown('flow'), ['2025 年 12 月', '12 月淨現金流', '12月']);
+  // 重畫前記下固定的月份：只有使用者自己動過的那一張
+  const old = card('flow'), kept = keptMonths(root);
+  assert.deepEqual(kept, { flow: '2025-12' });
+  draw(kept);
+  assert.deepEqual([shown('flow')[0], shown('worth')[0]], ['2025 年 12 月', '2026 年 3 月']);
+  assert.deepEqual(keptMonths(root), { flow: '2025-12' }, '再重畫一次也要記得');
+  size.width = 260; resize();
+  assert.deepEqual([width(old), width(card('flow'))], ['300', '260']);
+  draw({ flow: '2019-01' });
+  assert.equal(shown('flow')[0], '2026 年 2 月', '那個月不見了就回到預設');
+});
+
+test('頁尾：有一次性才寫不含幾筆；沒資料的那張寫說明，不放選單與圖', () => {
+  const rows = flowRows([flow('2026-02', 5, 3)], '2026-03'), foot = (...args) => [...nodes(trendsHtml(...args)).querySelectorAll('.ov-trend-foot')].map(n => [...n.children].map(c => c.textContent));
+  assert.deepEqual(foot({ worth: [], flow: rows }, 2, deps), [['每月快照', '新台幣（萬元）'], ['銀行收支帳本・不含一次性 2 筆', '新台幣（萬元）']]);
+  assert.equal(foot({ worth: [], flow: rows }, 0, deps)[1][0], '銀行收支帳本');
+  const none = [...nodes(trendsHtml({ worth: [], flow: [] }, 0, deps)).querySelectorAll('.ov-trend')];
+  assert.deepEqual(none.map(n => n.querySelector('.ov-empty').textContent.slice(0, 17)), ['近 12 個月尚無淨資產快照；記錄', '近 12 個月尚無銀行收支紀錄；有']);
+  assert.equal(none.flatMap(n => [...n.querySelectorAll('select, .ov-trend-plot')]).length, 0);
+});

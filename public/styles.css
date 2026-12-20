@@ -459,13 +459,6 @@ input:focus, select:focus, textarea:focus {
 .forest-fx-facts .needs-attention { color: var(--warn); font-weight: 700; }
 .forest-goal { margin-bottom: 16px; }
 .forest-goal .goal-track { margin: 0; padding: 0; border-top: 0; }
-.forest-trends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0 0 16px; }
-.forest-chart-panel { min-width: 0; padding: 18px 20px 14px; }
-.forest-panel-head { min-height: 50px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.forest-panel-head span { display: block; color: var(--accent-ink); font-size: 10.5px; font-weight: 750; }
-.forest-panel-head h2 { margin: 2px 0 0; font-family: var(--serif); font-size: 16px; line-height: 1.35; letter-spacing: 0; }
-.forest-panel-head > p { color: var(--text-dim); font-size: 10.5px; text-align: right; white-space: nowrap; }
-.forest-chart-box { position: relative; height: 238px; }
 .goal-track { flex: 1 0 100%; width: 100%; border-top: 1px solid var(--line); padding-top: 17px; margin-top: 1px; }
 .gt-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
 .gt-kicker { font-size: 10.5px; color: var(--text-dim); font-weight: 700; letter-spacing: 0; }
@@ -653,14 +646,7 @@ summary.boot-status-line:hover em { color: var(--accent-ink); }
   .mr-chart-panel { padding-right: 0; }
   .mr-category-panel { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
 }
-@media (max-width: 960px) {
-  .forest-trends { grid-template-columns: 1fr; }
-}
 @media (max-width: 600px) {
-  .forest-panel-head { min-height: 62px; }
-  .forest-panel-head h2 { font-size: 14px; }
-  .forest-chart-panel { padding: 16px 14px 12px; }
-  .forest-chart-box { height: 225px; }
   .rb-row { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   .etfck, .etfck dl, .etfck.is-new dl { display: block; }
   .etfck dl > div, .etfck.is-new dl > div { padding: 4px 0; border: 0; }

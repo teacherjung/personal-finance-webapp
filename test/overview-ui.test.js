@@ -139,6 +139,23 @@ test('標「一次性」：只送那一格；存好才換數字，視窗與後�
   assert.match(flowCard(), /\+53萬/);
 });
 
+test('走勢圖停在使用者選的月份：標「一次性」存好、總覽在後面重畫，還是那個月，數字與不含幾筆一起換', async () => {
+  await start();
+  const trend = () => /** @type {any} */ (document.querySelector('[data-trend="flow"]')), menu = () => trend().querySelector('select');
+  const month = (/** @type {number} */ n) => `${monthsAgo(n).slice(0, 4)} 年 ${Number(monthsAgo(n).slice(5, 7))} 月`, shown = () => [menu().selectedOptions[0].textContent, text('[data-trend="flow"] .ov-trend-stats > div:nth-child(2)'), text('[data-trend="flow"] .ov-trend-foot span')];
+  assert.deepEqual(shown(), [month(1), '收入58萬', '銀行收支帳本'], '前提：一開始停在前月');
+  menu().value = [...menu().options].find(o => o.textContent === month(3)).value;
+  menu().dispatchEvent(new globalThis.window.Event('change'));
+  assert.deepEqual(shown(), [month(3), '收入8.0萬', '銀行收支帳本']);
+  const before = trend();
+  el('[data-ov="flow"]').click();
+  item('car').click();
+  puts[0].release();
+  await settle();
+  assert.notEqual(trend(), before, '前提：總覽真的重畫過');
+  assert.deepEqual(shown(), [month(3), '收入8.0萬', '銀行收支帳本・不含一次性 1 筆']);
+});
+
 test('存不進去、或伺服器是舊版不認得這一格：說沒有存成，數字不變，還可以再按', async () => {
   for (const [status, reply] of [[500, { error: '合成的失敗' }], [200, { id: 'car' }]]) {
     await start();
