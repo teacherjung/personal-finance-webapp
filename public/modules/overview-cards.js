@@ -5,6 +5,7 @@
 
 import { dashboardMonthLabel, leverageNote } from './dashboard-forest.js';
 import { ASSET_CLASSES as CLASSES, FILL_BAD as NEG, FILL_GOOD as POS, TRACK } from './theme.js';
+import { upcomingDateLabel } from './upcoming-payments.js';
 
 /** @typedef {{ esc: (v: any) => string, wan: (n: number) => string, money: (n: number) => string, icon: (name: string, size?: number) => string }} Deps */
 
@@ -61,7 +62,7 @@ export function bars(income, expense, wan) {
 export const head = (/** @type {string} */ ic, /** @type {string} */ title, /** @type {Deps['icon']} */ icon) => `<h2 class="ov-h">${icon(ic, 21)}${title}</h2>`;
 
 /** @typedef {import('../../lib/derive.js').buildSummary} BuildSummary */
-/** @typedef {ReturnType<BuildSummary> & { overview: ReturnType<typeof import('../../lib/overview.js').buildOverview>, change: ReturnType<typeof import('./dashboard-forest.js').dashboardNetWorthChange> }} Summary /api/summary 加上前端算的本月變動 */
+/** @typedef {ReturnType<BuildSummary> & { overview: ReturnType<typeof import('../../lib/overview.js').buildOverview>, change: ReturnType<typeof import('./dashboard-forest.js').dashboardNetWorthChange>, today: string }} Summary /api/summary 加上前端算的本月變動與今天的日期（YYYY-MM-DD） */
 
 /** 可支應幾個月；沒有支出紀錄就除不出來。 @param {Summary['overview']} overview */
 const livingMonths = ({ cash, living }) => living.spend > 0 ? Math.floor(cash.total / living.spend) : null;
@@ -70,10 +71,10 @@ const livingMonths = ({ cash, living }) => living.spend > 0 ? Math.floor(cash.to
 export const hasPlainFlow = ({ flow }) => flow.items.some(each => !each.oneOff);
 
 /** @param {Summary['change']} change @param {Deps} deps */
-function changeHtml(change, { wan }) {
+function changeHtml(change, { wan, icon }) {
   if (change.amount === null) return `<p class="ov-v words">${change.status === 'missing-current' ? '尚待本月快照' : '尚無上月基準'}</p>`;
   const { amount, pct } = change;
-  return `<p class="ov-v ${amount < 0 ? 'neg' : amount > 0 ? 'pos' : ''}">${big(signed(amount, wan))}${pct === null ? '' : `<em>${pct > 0 ? '+' : ''}${pct.toFixed(1)}%</em>`}</p>`;
+  return `<p class="ov-v ${amount < 0 ? 'neg' : amount > 0 ? 'pos' : ''}">${big(signed(amount, wan))}${pct === null ? '' : `<em${pct < 0 ? ' class="down"' : ''}>${pct ? icon('trending', 18) : ''}${pct > 0 ? '+' : pct < 0 ? '−' : ''}${Math.abs(pct).toFixed(1)}%</em>`}</p>`;
 }
 
 /** 淨資產跟負債各占總資產多少；負債比資產多的時候，負債那段占滿、數字照實寫。 @param {number} assets @param {number} liabilities */
@@ -88,7 +89,7 @@ export function overviewTopHtml(s, deps) {
   const { wan, icon } = deps, { assets, liabilities, netWorth, ib } = s, { cash, living, broker, flow } = s.overview, months = livingMonths(s.overview), plain = hasPlainFlow(s.overview);
   const lev = !ib.hasLoan ? 1 : ib.equityWiped || ib.leverage === null ? Infinity : ib.leverage, alarm = s.reminders.some(r => r.key === 'ib-leverage' && r.level !== 'info');
   return `<div class="ov-top">
-      <section class="ov-card ov-hit"><h2 class="ov-lab">${term('assets', '總資產')}</h2><p class="ov-v">${big(wan(assets))}</p></section>
+      <section class="ov-card ov-hit"><h2 class="ov-lab">${term('assets', '總資產')}</h2><p class="ov-v">${big(wan(assets))}</p><p class="ov-sub">${s.today.slice(0, 4)}/${upcomingDateLabel(s.today)}</p></section>
       <section class="ov-card ov-split">
         <div class="ov-hit"><h2 class="ov-lab">${term('net', '淨資產')}</h2><p class="ov-v${netWorth < 0 ? ' neg' : ''}">${big(wan(netWorth))}</p></div>
         <div class="ov-hit"><h2 class="ov-lab">${term('debt', '負債')}</h2><p class="ov-v">${big(wan(liabilities))}</p></div>
@@ -101,9 +102,9 @@ export function overviewTopHtml(s, deps) {
         ${assets > 0 ? ring([{ value: cash.total, color: colorOf('現金') }], assets, { r: 52, w: 10 }, `<span>占總資產</span><b>${whole(cash.total / assets * 100)}</b>`) : ''}</div>
       <div class="ov-hit"><div>${head('coins', term('leverage', '融資槓桿'), icon)}<p class="ov-v mid${lev === Infinity ? ' words' : ''}${lev > broker.cap ? ' neg' : ''}">${!ib.hasLoan ? '無融資' : lev === Infinity ? '淨值為負' : `${lev.toFixed(2)}×`}</p><p class="ov-sub${alarm ? ' neg' : ''}">${lev === Infinity ? '借款比股票還多，請確認 IBKR' : alarm ? leverageNote(s.reminders, ib.mcDist) : `自訂上限：<b>${broker.cap.toFixed(2)}×</b>`}</p></div>
         ${gauge(lev, broker.cap)}</div>
-      <div class="ov-hit"><div>${head('cycle', term('flow', '前月現金流'), icon)}${plain
+      <div class="ov-hit"><div>${head('in-out', term('flow', '前月現金流'), icon)}${plain
     ? `<p class="ov-v mid ${flow.net < 0 ? 'neg' : 'pos'}">${big(signed(flow.net, wan))}</p>` : `<p class="ov-v mid words">${flow.items.length ? '沒有平常收支' : '尚未記帳'}</p>`}
-        <p class="ov-sub">${dashboardMonthLabel(flow.month)}${flow.oneOff.count ? `<br>一次性 ${flow.oneOff.count} 筆另計` : ''}</p></div>${plain ? bars(flow.income, flow.expense, wan) : ''}</div>
+        <p class="ov-sub">${dashboardMonthLabel(flow.month)}</p></div>${plain ? bars(flow.income, flow.expense, wan) : ''}</div>
     </section>`;
 }
 

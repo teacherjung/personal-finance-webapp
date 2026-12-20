@@ -7,6 +7,8 @@ import { buildSummary } from '../lib/derive.js';
 import { buildOverview } from '../lib/overview.js';
 import { allocationHtml, gauge, overviewTopHtml, shares } from '../public/modules/overview-cards.js';
 import { overviewInfo } from '../public/modules/overview-info.js';
+import { trendsHtml } from '../public/modules/overview-trends.js';
+import { icon } from '../public/modules/icons.js';
 
 const deps = { esc: (/** @type {any} */ v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), wan: (/** @type {number} */ n) => `${(n / 10000).toFixed(1).replace('-', '−')} 萬`, money: String, icon: () => '' };
 const words = (/** @type {string} */ html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -19,7 +21,7 @@ const tx = (/** @type {number} */ n, /** @type {string} */ type, /** @type {numb
 const ledger = (over = {}) => ({ settings: { usdTwd: 30, ...over.settings }, accounts: [], holdings: [], transactions: [], cards: [], insurance: [], subscriptions: [], snapshots: [], ...over, ...(over.settings ? { settings: { usdTwd: 30, ...over.settings } } : {}) });
 const NO_CHANGE = { status: 'missing-previous', amount: null, pct: null, current: null, previous: null };
 /** 跟 /api/summary 給前端的一樣。 @param {any} db @param {any} [change] @returns {any} */
-const summaryOf = (db, change = NO_CHANGE) => { const s = buildSummary(db); return { ...s, overview: buildOverview(db, s.reminders), change }; };
+const summaryOf = (db, change = NO_CHANGE) => { const s = buildSummary(db); return { ...s, overview: buildOverview(db, s.reminders), change, today: '2026-12-20' }; };
 const info = (/** @type {string} */ key, /** @type {any} */ s, v = {}) => { const it = overviewInfo(key, s, deps); assert.ok(it); const shown = it.show({ ...it.start, ...v }); return { ...shown, said: words(shown.live), notes: it.notes.map(n => n.join('：')).join('\n'), controls: it.controls ?? '' }; };
 
 test('每一類的合計加起來就是總資產，負債加起來就是總負債；固定五類都在、自己打的類別歸得到就歸、歸不到才多一個「其他」', () => {
@@ -90,7 +92,7 @@ test('百分比加起來剛好 100；很小的一類也可以是 0', () => {
 test('最上面那幾格：欠得比有的多、沒有資產、沒有支出紀錄、沒有前月紀錄，都有話說，不會寫出 NaN 或 Infinity', () => {
   const deep = summaryOf(ledger({ accounts: [{ name: 'a', type: 'cash', balance: 1_000_000 }, { name: 'b', type: 'liability', balance: -2_500_000 }] }));
   const top = words(overviewTopHtml(deep, deps));
-  assert.match(top, /總資產 100\.0 萬 淨資產 −150\.0 萬 負債 250\.0 萬 0% 250% 本月淨資產變動 尚無上月基準/);
+  assert.match(top, /總資產 100\.0 萬 2026\/12\/20（日） 淨資產 −150\.0 萬 負債 250\.0 萬 0% 250% 本月淨資產變動 尚無上月基準/);
   assert.match(overviewTopHtml(deep, deps), /flex:0\.0;[^>]*><\/b><b style="flex:100\.0;/, '長條整條都是負債');
   assert.match(top, /可支應生活 ： — /);
   assert.match(top, /無融資 自訂上限： 1\.30×/);
@@ -103,7 +105,11 @@ test('最上面那幾格：欠得比有的多、沒有資產、沒有支出紀�
   const shown = info('change', { ...none, change: { ...down, amount: -50_000, current: { date: '2026-12-19', netWorth: 950_000 }, previous: { date: '2026-11-30', netWorth: 1_000_000 } } });
   assert.deepEqual([shown.value, shown.said], ['−5.0 萬', '12/19 95.0 萬 − 11/30 100.0 萬 ＝ 變動 −5.0 萬']);
   assert.match(shown.live, /class="bad"/);
-  assert.match(overviewTopHtml({ ...none, change: down }, deps), /<p class="ov-v neg">−5\.0<small>萬<\/small><em>-1\.3%<\/em>/);
+  const tile = (/** @type {number} */ amount, /** @type {number|null} */ pct) => overviewTopHtml({ ...none, change: { ...down, amount, pct } }, { ...deps, icon: name => `(${name})` }).match(/本月淨資產變動.*?<p class="(.*?)<\/p>/)?.[1];
+  assert.equal(tile(-50_000, -1.25), 'ov-v neg">−5.0<small>萬</small><em class="down">(trending)−1.3%</em>');
+  assert.equal(tile(50_000, 1.25), 'ov-v pos">+5.0<small>萬</small><em>(trending)+1.3%</em>');
+  assert.equal(tile(0, 0), 'ov-v ">0.0<small>萬</small><em>0.0%</em>', '沒有變就沒有箭頭');
+  assert.equal(tile(50_000, null), 'ov-v pos">+5.0<small>萬</small>', '上個月是 0，除不出增減率');
 });
 
 test('融資槓桿：沒借款、借款中、超過上限、賠光都寫得對；指針不會跑出儀表', () => {
@@ -213,7 +219,7 @@ test('前月現金流視窗：一筆一顆開關、一次性是關的、名字�
 test('前月每一筆都標成一次性：卡片與視窗都說沒有平常收支，不寫 +0；開關還在，標錯了打得回來', () => {
   const s = summaryOf(ledger({ transactions: [tx(1, 'income', 90_000, { oneOff: true }), tx(1, 'expense', 20_000, { oneOff: true })] }));
   const top = overviewTopHtml(s, deps), shown = info('flow', s);
-  assert.match(words(top), /前月現金流 沒有平常收支 \d{4} 年 \d{1,2} 月 一次性 2 筆另計$/);
+  assert.match(words(top), /前月現金流 沒有平常收支 \d{4} 年 \d{1,2} 月$/);
   assert.doesNotMatch(top, /ov-bars/);
   assert.equal(shown.value, '沒有平常收支');
   assert.match(String(shown.lead), /每一筆都標成了一次性/);
@@ -222,7 +228,20 @@ test('前月每一筆都標成一次性：卡片與視窗都說沒有平常收�
   // 對照組：有一筆平常的就照算
   const mixed = summaryOf(ledger({ transactions: [tx(1, 'income', 90_000, { oneOff: true }), tx(1, 'expense', 20_000)] }));
   assert.match(overviewTopHtml(mixed, deps), /ov-bars/);
+  assert.doesNotMatch(words(overviewTopHtml(mixed, deps)), /一次性/, '卡片上不寫一次性，點開的說明才列');
+  assert.match(info('flow', mixed).live, /另外列出：一次性 1 筆/);
   assert.match(info('flow', mixed).live, /oi-eq/);
+});
+
+test('前月現金流的卡片、它的說明視窗、日常收支走勢用同一個圖示；總覽用到的圖示都畫得出來', () => {
+  const s = summaryOf(ledger()), named = { ...deps, icon: (/** @type {string} */ name) => `<svg data-icon="${name}"></svg>` };
+  const html = overviewTopHtml(s, named) + allocationHtml(s.overview.classes, s.assets, named) + trendsHtml({ worth: { '1y': { daily: false, rows: [] } }, flow: [] }, 0, named);
+  const before = (/** @type {string} */ title) => html.match(new RegExp(`data-icon="([^"]+)"></svg>(?:<[^>]+>)*${title}`))?.[1];
+  const shown = overviewInfo('flow', s, deps)?.icon;
+  assert.deepEqual([before('前月現金流'), before('日常收支走勢')], [shown, shown]);
+  const names = [...html.matchAll(/data-icon="([^"]+)"/g)].map(m => m[1]);
+  assert.ok(names.length >= 6);
+  for (const name of names) assert.match(icon(name), /<path|<rect|<circle|<ellipse/, name);
 });
 
 test('每一個說明都講得出話；沒有這個說明就回空', () => {

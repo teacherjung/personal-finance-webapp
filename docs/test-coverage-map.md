@@ -46,7 +46,7 @@ npm run test:coverage
 | 證券交易正規化與去重 | `lib/services/security-trades.js`（reconcileFingerprintRows） | `test/security-trades.test.js`（19 題，內容比對＋計數對帳）、`test/securities-contract.test.js`（schema 合約） | 強 |
 | 證券匯入、IB 雙寫與備份牆 | `lib/services/securities-import.js`、`lib/services/ib-sync.js`、`lib/store.js` 升級清掃 | `test/securities-import.test.js`（14 題：fail-closed／冪等／整批刪／備份牆／「securityTrades 不進現金流」不變式）、`test/securities-sync.test.js`（upsert 永不刪、⊆ 一致性、分原因跳過） | 強 |
 | IBKR Flex 現金流換匯與收益 | `lib/ib.js`、`lib/services/ib-sync.js` | 合成 Flex 報表鎖住持倉、期末現金、多幣別現金流、成交損益、缺匯率略過；fxToBase 換算比與 income 寫回（階段三 M3，`test/ib-fx-income.test.js`） | 中強；真實網路重試不列入單元覆蓋目標（`lib/routes/market.js` 報價 proxy 同此政策） |
-| 月度回顧＋退款配對抵減 | `lib/derive.js buildMonthlyReview`、`lib/services/statement-import.js` | `test/monthly-review*.test.js` 四檔（跨月抵回、部分退款不亂抵、一對一、先退後補自癒、HTTP 端點、呈現層） | 強 |
+| 月度回顧＋退款配對抵減 | `lib/derive.js buildMonthlyReview`、`lib/services/statement-import.js` | `test/monthly-review*.test.js`（跨月抵回、部分退款不亂抵、一對一、先退後補自癒、HTTP 端點、呈現層）；總覽「消費回顧」的操作在 `test/overview-ui.test.js` | 強 |
 | 目標追蹤 | `lib/derive.js computeGoalTracking`、`public/modules/goal-tracking.js` | `test/goal-tracking.test.js`（隔離端到端）＋UI 考題 | 強 |
 | 每日洞察引擎（差異引擎／書籤） | `lib/services/insights.js`、`lib/schema.js sanitizeInsightState` | `test/insights.test.js`（16 題）；行覆蓋 100% | 強 |
 | 快照與自動整理 | `lib/services/snapshot.js`、`normalizeIfRulesChanged` | `test/snapshot-safety.test.js`（跨 await 不整包蓋回、時鐘倒退——月快照＋日線兩道（階段三 H2）、三匯率留痕）、`test/auto-normalize-gate.test.js` | 強 |

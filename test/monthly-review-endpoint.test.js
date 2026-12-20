@@ -45,3 +45,21 @@ test('GET /api/monthly-review：最近已結清月預設選最新，交出退款
   assert.equal(body.unmatchedRefunds.total, 200);
   assert.equal(body.unmatchedRefunds.items[0].store, '別家退款');
 });
+
+test('匯入的備份沒有交易編號、或編號重複：未計入消費的筆數照實際有幾筆算', async () => {
+  const now = new Date(), last = new Date(now.getFullYear(), now.getMonth() - 1, 10);
+  const month = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}`;
+  const refund = { date: `${month}-10`, type: 'expense', ledger: 'cashflow', category: '生活', amount: -70, oneOff: true }, car = { date: `${month}-11`, type: 'income', ledger: 'cashflow', category: '其他', amount: 9000, oneOff: true };
+  for (const [name, transactions, excluded] of /** @type {[string, any[], any][]} */ ([
+    ['沒有編號', [refund], { count: 1, both: 1 }],
+    ['兩筆同一個編號', [{ ...refund, id: 'same' }, { ...car, id: 'same' }], { count: 2, both: 1 }],
+    ['各有各的編號', [{ ...refund, id: 'a' }, { ...car, id: 'b' }], { count: 2, both: 1 }],
+  ])) {
+    const saved = await fetch(`http://127.0.0.1:${port}/api/import`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...store.emptyDb(), transactions }) });
+    assert.equal(saved.status, 200, `${name}：${await saved.text()}`);
+    const body = await (await fetch(`http://127.0.0.1:${port}/api/monthly-review?month=${month}`)).json();
+    assert.equal(body.unmatchedRefunds.count, 1, name);
+    assert.deepEqual(body.excluded, excluded, name);
+    assert.equal('aside' in body, false);
+  }
+});

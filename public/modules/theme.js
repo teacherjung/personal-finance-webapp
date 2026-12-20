@@ -12,6 +12,8 @@ export const PALETTE = [CHART.red, CHART.blue, CHART.yellow, CHART.green, CHART.
 export const ASSET_CLASSES = /** @type {const} */ ([['股票', '#4F86C9'], ['現金', '#5A9E68'], ['債券', '#8A6BB0'], ['房產', '#A8532A'], ['黃金', '#D9A32B']]);
 export const FILL_GOOD = '#6F9A68', FILL_BAD = '#D27858', TRACK = '#EFE6CF';   // 收入與屬於自己的、支出與欠的、還沒填到的底
 export const LINE_NET = '#4C83C2';   // 淨現金流的折線（疊在收入、支出的柱子上）；淨資產的折線用 styles.css 的 --good
+// 消費回顧的分類色，由多到少依序用；排在後面的與「其餘 N 類」用 SPEND_REST。每一塊旁邊都有名稱與百分比，不單靠顏色分。
+export const SPEND_COLORS = ['#5587BE', '#509889', '#D5A03E', '#9179AE', '#DA875E', '#A77D43', '#6E8590', '#95A267', '#A7747C', '#617AA5'], SPEND_REST = '#A89D88';
 export const AXIS = '#8a887f', GRID = '#ece9e0';
 // 品牌珊瑚色（趨勢線/單色漸層專用；分類請用 CHART，語意請用 --pos/--neg/--warn）
 export const ACCENT = '#C96442', ACCENT_SOFT = 'rgba(201,100,66,.10)';

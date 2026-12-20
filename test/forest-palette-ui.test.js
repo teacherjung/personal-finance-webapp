@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
 const styles = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
@@ -54,14 +54,14 @@ test('UI5 暖米橘色票：紙張底不偏綠，品牌互動與主要按鈕拆�
   assert.equal(token('pos-soft').toLowerCase(), '#e3edcf');
 });
 
-test('UI5 暖米橘色票：綠色只供主要按鈕，導覽、排序、按鈕連結 focus 與提示走品牌橘', () => {
+test('UI5 暖米橘色票：綠色只供主要按鈕，導覽、排序與提示走品牌橘', () => {
   assert.match(ruleBody(styles, '.btn'), /background:\s*var\(--action\)/);
   assert.match(ruleBody(styles, '.btn:hover'), /background:\s*var\(--action-hover\)/);
   assert.doesNotMatch(ruleBody(styles, '.btn'), /var\(--accent\)/);
   assert.match(ruleBody(styles, '#nav a.active'), /color:\s*var\(--accent-ink\)/);
   assert.match(ruleBody(styles, '.sort-tri.active'), /color:\s*var\(--accent\)/);
   assert.match(ruleBody(styles, '.hint'), /background:\s*var\(--accent-soft\)/);
-  assert.match(ruleBody(styles, 'button:focus-visible, a:focus-visible, #nav a:focus-visible'), /outline:\s*3px solid var\(--accent\)/);
+  assert.match(ruleBody(styles, 'button:focus-visible, a:focus-visible, #nav a:focus-visible'), /outline:\s*2px dashed var\(--frame\)/);
   assert.match(ruleBody(styles, '.rb-done'), /color:\s*var\(--pos\)/);
   assert.match(tabs, /--workspace-tabs-accent:\s*var\(--accent\)/);
   assert.match(tabs, /--workspace-tabs-active-text:\s*var\(--accent-ink\)/);
@@ -132,7 +132,7 @@ test('10 種代表性表單欄位的 jsdom 計算值符合單線焦點設計', (
     'single dark focus line must remain visible on form controls');
 });
 
-test('UI5 暖米橘色票：橘色文字、按鈕連結的橘色 focus 與綠色按鈕維持可讀對比', () => {
+test('UI5 暖米橘色票：橘色文字、鍵盤焦點的深色虛線與綠色按鈕維持可讀對比', () => {
   for (const background of ['bg', 'card', 'card-2']) {
     assert.ok(contrast(token('accent-ink'), token(background)) >= 4.5,
       `--accent-ink must keep 4.5:1 contrast on --${background}`);
@@ -142,7 +142,7 @@ test('UI5 暖米橘色票：橘色文字、按鈕連結的橘色 focus 與綠色
   assert.ok(contrast('#ffffff', token('action')) >= 4.5, 'primary button text contrast');
   assert.ok(contrast('#ffffff', token('action-hover')) >= 4.5, 'hovered primary button text contrast');
   assert.ok(contrast(token('accent'), token('bg')) >= 3, 'coin orange effect contrast on page');
-  assert.ok(contrast(token('accent'), token('accent-soft')) >= 3, 'focus contrast on orange soft state');
+  for (const background of ['bg', 'card', 'accent-soft']) assert.ok(contrast(token('frame'), token(background)) >= 3, `鍵盤焦點的虛線在 --${background} 上要看得出來`);
 });
 
 test('UI5 暖米橘色票：個股研究與訂閱的小字使用可讀深橘，裝飾保留錢幣原色', () => {
@@ -175,4 +175,11 @@ test('UI5 暖米橘色票：個股研究與訂閱的小字使用可讀深橘，�
   assert.match(subscriptions, /st === 'ending' \? 'color:var\(--accent-ink\)'/);
   assert.doesNotMatch(subscriptions, /color:var\(--accent\)/,
     'subscription inline text must use the readable coin-orange ink');
+});
+
+test('全站沒有橘色的外框線：彈出的視窗、按鈕、連結、頁籤都一樣（擁有者 2026-12-20）', () => {
+  const dir = new URL('../public/', import.meta.url), files = readdirSync(dir).filter(name => name.endsWith('.css'));
+  const outlines = files.flatMap(name => (readFileSync(new URL(name, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').match(/outline(?:-color)?:[^;}]*/g) ?? []).map(rule => `${name}：${rule}`));
+  assert.ok(outlines.length > 5, '沒有抓到外框的寫法，這一題等於沒比');
+  assert.deepEqual(outlines.filter(rule => /accent|#dc5818|#b2430c|#8f3106|orange/i.test(rule)), []);
 });

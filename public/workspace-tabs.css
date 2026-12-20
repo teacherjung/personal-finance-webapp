@@ -72,7 +72,7 @@
 
 .workspace-tab:focus-visible {
   z-index: 5;
-  outline: 3px solid var(--workspace-tabs-accent, var(--accent));
+  outline: 2px dashed var(--frame);
   outline-offset: -5px;
 }
 
