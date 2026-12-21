@@ -133,7 +133,7 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-trend > .ov-line:first-child { min-height: 44px; padding-bottom: calc(7 * var(--u)); border-bottom: 1px solid var(--line); }
 .ov-trend .ov-h { font-size: calc(17.5 * var(--u)); }
 .ov-trend .ov-h .ic { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
-.ov-trend select { width: auto; min-width: 0; min-height: 0; margin-right: -10px; field-sizing: content; text-align-last: right; border-color: transparent; background-color: transparent; color: var(--text-dim); font-size: max(13px, calc(13.5 * var(--u))); font-weight: 600; cursor: pointer; }
+.ov-trend select { width: auto; min-width: 0; margin-right: -10px; field-sizing: content; text-align-last: right; border-color: transparent; background-color: transparent; color: var(--text-dim); font-size: max(13px, calc(13.5 * var(--u))); font-weight: 600; cursor: pointer; }
 .ov-trend select:hover { background-color: var(--cell-hover); }
 .ov-trend-stats { display: grid; grid-template-columns: 36fr 32fr 32fr; padding: calc(13 * var(--u)) 0 calc(9 * var(--u)); }
 .ov-trend-stats > div { min-width: 0; }
@@ -184,8 +184,9 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-rv .ic { flex-shrink: 0; margin: 0; }
 .ov-rv-head { min-height: 44px; padding-bottom: calc(7 * var(--u)); border-bottom: 1px solid var(--line); }
 .ov-rv-when { display: flex; align-items: center; color: var(--text-dim); }
-.ov-rv select { width: auto; min-width: 0; min-height: 0; field-sizing: content; border-color: transparent; background-color: transparent; color: var(--text-dim); cursor: pointer; }
+.ov-rv select { width: auto; min-width: 0; field-sizing: content; border-color: transparent; background-color: transparent; color: var(--text-dim); cursor: pointer; }
 .ov-rv select:hover { background-color: var(--cell-hover); }
+@media (min-width: 901px) { .ov-trend select, .ov-rv select { min-height: 0; } }   /* 這兩個下拉看起來像字，不吃按鈕格式的欄位高度；那段只在 901px 以上生效，所以這裡也只在 901px 以上取消 */
 .ov-rv-when select { text-align-last: right; font-size: max(13px, calc(13.5 * var(--u))); font-weight: 600; }
 .ov-rv .ov-rv-why { display: grid; place-items: center; width: 34px; height: 34px; margin-right: -8px; border-radius: 50%; }
 .ov-rv .ov-rv-why:hover { background: var(--cell-hover); color: var(--accent-ink); }
@@ -409,6 +410,7 @@ li.next .ov-days { color: var(--accent-ink); }
 .as-head > div:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 .as-source { display: inline-flex; align-items: center; gap: 6px; padding: 6px 4px; border: 0; background: none; color: var(--text-dim); font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
 .as-source:hover { color: var(--accent-ink); }
+@media (max-width: 900px) { .as-head .page-actions button { font-size: 14.5px; } }   /* 901px 以上跟全站的按鈕格式走；900px 以下保留這頁原本的字級（C32） */
 .ov-top.as-top { grid-template-columns: 310fr 635fr; }
 .as-main { display: grid; grid-template-columns: 31fr 69fr; padding: calc(15 * var(--u)) 0 calc(17 * var(--u)); }
 .as-main > div { min-width: 0; padding: 0 calc(20 * var(--u)); }

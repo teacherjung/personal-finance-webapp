@@ -859,7 +859,7 @@ th.sortable:hover .sort-tri { color: var(--text-dim); }
   .cashflow-period-desktop { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 18px; width: 100%; }
   .cashflow-period-selects { display: flex; align-items: center; gap: 8px; width: max(202px, calc(25% - 14px)); }
   .cashflow-period-selects .cashflow-select select {
-    font-family: var(--serif); font-size: 19px; font-weight: 700; height: var(--ctl-lg);
+    font-family: var(--serif); font-size: 19px; font-weight: 700; height: 43px;
     background: var(--card); border: 1px solid var(--line-2); padding: 5px 28px 5px 9px;
   }
   .cashflow-period-year { flex: 3 1 0; min-width: 0; }
@@ -1304,4 +1304,5 @@ tr.sec-detail > td { background: var(--card-2); font-size: 12.5px; }
     min-height: var(--ctl-md);
   }
   .page-head select { min-height: var(--ctl-lg); }
+  .cashflow-period-selects .cashflow-select select { height: var(--ctl-lg); }   /* 信用卡費頁的年月選單；821–900px 保留原本的 43（C32） */
 }
