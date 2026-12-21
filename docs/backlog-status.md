@@ -308,7 +308,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/21 銀行收支頁複審與掃描新增（5）
 
-- **FIN-153｜銀行收支頁只有圖示的按鈕，圖示偏左 3px**。位置：public/overview.css 的「銀行收支頁」段（`.cf-step`、`.cf-info`、`.cf-more`、`.cf-pager button`、`.cf-cell > .ic`、`.cf-quiet`）；原因是 public/styles.css 的共用 `button .ic { margin-right: 6px }`，這幾顆沒有歸零。2026-12-21 在 1440 寬量到月份前後箭頭的圖示左邊留 3、右邊留 9，`.cf-quiet` 的圖文間距疊成 12。完成條件：這幾顆的圖示置中、圖文間距回到 6，並給擁有者看過。值得做的時機：下一支動銀行收支頁樣式時，或擁有者驗收時看到。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 3 點。
+- **FIN-153｜銀行收支頁只有圖示的按鈕，圖示偏左 3px**。位置：public/overview.css 的「銀行收支頁」段（`.cf-step`、`.cf-info`、`.cf-more`、`.cf-pager button`、`.cf-cell > .ic`、`.cf-quiet`）；原因是 public/styles.css 的共用 `button .ic { margin-right: 6px }`，這幾顆沒有歸零。2026-12-21 在 1440 寬量到月份前後箭頭的圖示左邊留 3、右邊留 9，`.cf-quiet` 的圖文間距疊成 12。完成條件：這幾顆的圖示置中、圖文間距回到 6，並給擁有者看過。值得做的時機：下一支動銀行收支頁樣式時，或擁有者驗收時看到。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 3 點。 **12/21 已修、等擁有者看過**：擁有者選現在修（[裁示](https://github.com/teacherjung/personal-finance-webapp/pull/815#issuecomment-7913489024)）；[#815](https://github.com/teacherjung/personal-finance-webapp/pull/815) 把這幾處的圖示右邊距設 0，收入／支出圓圈裡的圖示同一個原因一起修；900px 以下照舊（C32）。
 
 - **FIN-154｜銀行收支頁明細在窄於 760px 的容器裡，兩側被切掉一點**。位置：public/overview.css 的 `@container (max-width: 760px)`：`.cf-led` 的左右內距改成 12px，`.cf-scope` 與 `.cf-led .tbl-wrap` 的負邊距仍是 `calc(-22 * var(--u))`；同一斷點的 `.c-act` 欄比「⋯」窄。完成條件：表格兩側不被切、「⋯」放得進那一欄。值得做的時機：手機版面一起設計時（C32）。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 4 點。
 
@@ -317,6 +317,8 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 - **FIN-156｜日常收入淨額為負時，主卡小字寫「收入可支應 -50% 的支出」**。位置：public/modules/cashflow-model.js 的 `cashflowCoverageText`。參考包同樣寫法；要一個月的日常收入加起來是負的才會出現。完成條件：收入不大於 0 時換一個說法並有考題，文字給擁有者看過。值得做的時機：真的出現這種月份，或下次改主卡文字時。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 6 點第 2 項。
 
 - **FIN-157｜收支契約同一段的欄位清單還寫「摘要＋備註」**。位置：docs/contracts/income-expense.md 寫「摘要與備註」的那一段：「預覽表固定五欄」與「不設說明跳窗」兩處。完成條件：描述現行欄名的地方統一成「摘要與備註」，歷史原話照舊。值得做的時機：下次改這段契約時。 來源：[#813 Codex r2](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909515995)、[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 6 點第 3 項。
+
+- **FIN-158｜桌機共用下拉箭頭的兩個前提沒有考題守：`appearance: none` 與只在 `forced-colors: none` 生效**。位置：public/styles.css 共用下拉箭頭那段 `@media (min-width: 901px) and (forced-colors: none)`；考題在 test/shared-style.test.js 題名關鍵字「桌機的下拉箭頭」。主幹原本就沒守：拿掉 `appearance: none` 會同時出現原生箭頭與畫的箭頭；拿掉 `forced-colors: none` 的條件，強制色彩模式下漸層被清掉、原生箭頭又被藏起來，下拉沒有箭頭。完成條件：兩處各有一題，拿掉就轉紅。值得做的時機：下次改共用下拉箭頭那段時。 來源：[#815 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/815#issuecomment-7914331795) 第 2 點第 1、2 項。
 
 ## 12/17 Grok 退役新增（2）
 

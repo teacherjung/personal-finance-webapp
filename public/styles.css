@@ -854,6 +854,12 @@ th.sortable:hover .sort-tri { color: var(--text-dim); }
   display: flex; align-items: center; color: var(--text); pointer-events: none;
 }
 .cashflow-select-arrow .ic { display: block; }
+/* 電腦版：包裝裡的箭頭跟共用下拉的箭頭一樣是 18px；right 各少 2，箭頭中心留在原位。900px 以下照舊（C32） */
+@media (min-width: 901px) {
+  .cashflow-select-arrow { right: 14px; }
+  .cashflow-period-selects .cashflow-select-arrow { right: 7px; }
+  .cashflow-select-arrow .ic { width: 18px; height: 18px; }
+}
 @media (min-width: 901px) {
   .cashflow-text-divider { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 2px; }
 }
@@ -1072,17 +1078,29 @@ tr.sec-detail > td { background: var(--card-2); font-size: 12.5px; }
 .sec-detail-grid { display: flex; gap: 8px 22px; flex-wrap: wrap; }
 .sec-detail-grid .lbl { color: var(--text-dim); margin-right: 5px; }
 
-/* 桌機沿用銀行收支的細線箭頭；已有圖示的包裝保留，避免疊出第二個箭頭。 */
+/* 桌機的下拉箭頭：照 icon('chevron-down', 18) 畫（public/modules/icons.js：路徑 m6 9 6 6 6-6、線寬 1.75，都在 24 格裡，縮成 18px）。
+   樣式檔不載圖（test/bank-accounts-asof-ui.test.js「畫面文字不可以住在 CSS」），所以用漸層畫：兩條斜線各占一個 4.5px 的方框，
+   兩端與轉角各補一個圓點當圓頭。只畫兩條斜線的話，尖端被方框切平，轉角缺一角。
+   --dd-x＝那顆 18px 圖示的右緣離選單右邊多遠，--dd-w＝線寬（1.75 × 18 ÷ 24）。
+   test/shared-style.test.js 從這幾層算回三個點與線寬，跟圖示庫比對。已有圖示的包裝保留，避免疊出第二個箭頭。 */
 @media (min-width: 901px) and (forced-colors: none) {
   select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not(.cashflow-select select) {
+    --dd-x: 14px;
+    --dd-w: 1.3125px;
     appearance: none;
     padding-right: 42px;
+    /* 依序：左斜線、右斜線、左端、轉角、右端 */
     background-image:
-      linear-gradient(45deg, transparent calc(50% - .5px), var(--text) calc(50% - .5px), var(--text) calc(50% + .5px), transparent calc(50% + .5px)),
-      linear-gradient(135deg, transparent calc(50% - .5px), var(--text) calc(50% - .5px), var(--text) calc(50% + .5px), transparent calc(50% + .5px));
+      linear-gradient(45deg, transparent calc(50% - var(--dd-w) / 2), var(--text) calc(50% - var(--dd-w) / 2), var(--text) calc(50% + var(--dd-w) / 2), transparent calc(50% + var(--dd-w) / 2)),
+      linear-gradient(135deg, transparent calc(50% - var(--dd-w) / 2), var(--text) calc(50% - var(--dd-w) / 2), var(--text) calc(50% + var(--dd-w) / 2), transparent calc(50% + var(--dd-w) / 2)),
+      radial-gradient(circle, var(--text) calc(var(--dd-w) / 2), transparent calc(var(--dd-w) / 2)),
+      radial-gradient(circle, var(--text) calc(var(--dd-w) / 2), transparent calc(var(--dd-w) / 2)),
+      radial-gradient(circle, var(--text) calc(var(--dd-w) / 2), transparent calc(var(--dd-w) / 2));
     background-repeat: no-repeat;
-    background-position: right 23px center, right 19px center;
-    background-size: 4px 4px;
+    background-size: 4.5px 4.5px, 4.5px 4.5px, 2px 2px, 2px 2px, 2px 2px;
+    /* 從右邊量寫成 calc(100% - …)：background-position-x 的「right 長度」寫法 Chrome 144 才支援，舊版會把五層都疊到最左邊 */
+    background-position-x: calc(100% - var(--dd-x) - 9px), calc(100% - var(--dd-x) - 4.5px), calc(100% - var(--dd-x) - 12.5px), calc(100% - var(--dd-x) - 8px), calc(100% - var(--dd-x) - 3.5px);
+    background-position-y: center, center, calc(50% - 2.25px), calc(50% + 2.25px), calc(50% - 2.25px);
     background-origin: border-box;
   }
   /* 帳務體檢的行內寬度上限須留出箭頭空間，避免裁掉預設選項。 */
