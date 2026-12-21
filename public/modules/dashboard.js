@@ -5,7 +5,7 @@ import { TIER_LABELS } from './signal-tiers.js';   // 估值檔位標籤（跳�
 import { monthlyReviewCardHtml, mountReview, reviewTurns } from './monthly-review-card.js';
 import { GOAL_TRACKING_INFO, goalTrackingHtml } from './goal-tracking.js';
 import { upcomingPaymentsHtml } from './upcoming-payments.js';
-import { allocationHtml, overviewTopHtml } from './overview-cards.js';
+import { allocationHtml, big, overviewTopHtml } from './overview-cards.js';
 import { openOverviewInfo, pairRing } from './overview-windows.js';
 import { flowRows, mountTrends, trendsHtml, worthRanges } from './overview-trends.js';
 import { openSubForm } from './subscriptions.js';   // 時間軸點一列＝開原本那三頁的編輯窗，不另做一份
@@ -206,7 +206,7 @@ export async function renderDashboard(beforeDraw) {
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(cf?.month || '')) ? String(cf.month) : currentMonthKey();
   const trends = { worth: worthRanges(s, daily, month, todayStr()), flow: flowRows(s.cashflowHistory, month) };
   const goalHtml = goalTrackingHtml(s.goalTrack, { wan, pct });
-  const fxFacts = fxFactHtml(s.defaultFx, s.missingFx);
+  const pnl = s.ib.totalPnl, fxFacts = fxFactHtml(s.defaultFx, s.missingFx);
   const top = shown = { ...s, change: dashboardNetWorthChange(s.snapshots, month), today: todayStr() }, cards = { esc, wan, money, icon };
 
   view().innerHTML = `
@@ -220,6 +220,10 @@ export async function renderDashboard(beforeDraw) {
             ${allocationHtml(top.overview.classes, top.assets, cards, s.ib)}
           </div>
           <section class="ov-card ov-payments upcoming-panel" aria-label="未來付款時間軸">${upcomingPaymentsHtml(s.upcomingPayments, { esc, money }, s.subscriptions)}</section>
+        </div>
+        <div class="ov-more">
+          <section class="ov-card"><div><h2 class="ov-lab">投資組合總值</h2><p class="ov-sub"><span class="${pnl >= 0 ? 'pos' : 'neg'}">未實現 ${pnl >= 0 ? '+' : ''}${wan(pnl)}</span>・${s.ib.count} 檔</p></div><p class="ov-v">${big(wan(s.ib.totalValue))}</p></section>
+          <section class="ov-card"><div><h2 class="ov-lab">每月固定訂閱</h2><p class="ov-sub">${s.subscriptions.count} 項・年化 ${money(s.subscriptions.yearly)}</p></div><p class="ov-v">${big(money(s.subscriptions.monthly))}</p></section>
         </div>
       </div>
     </section>

@@ -304,6 +304,25 @@ test('資產配置底下一列：投資組合幾檔可以點開、未實現損�
   assert.equal(s.ib.items.length, s.ib.count);
 });
 
+test('這個月才停用、停用前幾天還攤到錢的訂閱：合計照算，清單也列出來並標「這個月停用」，清單加起來等於合計；項數只算還在用的；只剩它時底下那一列照樣放', async () => {
+  const { upcomingPaymentsHtml } = await import('../public/modules/upcoming-payments.js');
+  // 停用日放在這個月 1 號：今天不管是幾號都已經停了，攤提照天數算還有 1 天的錢
+  const ended = { name: '年繳停了', amount: 3720, cycle: 'yearly', since: on(12).slice(0, 7), status: 'ended', endsOn: on(0, 1) };
+  const only = summaryOf(ledger({ subscriptions: [ended] }));
+  assert.equal(only.subscriptions.count, 0);
+  assert.ok(only.subscriptions.monthly > 0);
+  assert.equal(only.subscriptions.items.reduce((sum, each) => sum + each.monthly, 0), only.subscriptions.monthly);
+  assert.match(upcomingPaymentsHtml({ horizonDays: 30, items: [] }, { esc: String, money: String }, only.subscriptions), /ov-foot/, '還有錢要算就要看得到');
+  const both = summaryOf(ledger({ subscriptions: [ended, { name: '月繳', amount: 100, cycle: 'monthly', since: '2026-01' }, { name: '早就停了', amount: 999, cycle: 'yearly', since: on(12).slice(0, 7), status: 'ended', endsOn: on(2, 1) }] }));
+  assert.equal(both.subscriptions.count, 1);
+  assert.equal(both.subscriptions.items.reduce((sum, each) => sum + each.monthly, 0), both.subscriptions.monthly, '清單加起來等於合計');
+  assert.deepEqual(both.subscriptions.items.map((/** @type {any} */ each) => [each.name, each.ended]), [['月繳', false], ['年繳停了', true]], '這個月沒攤到錢的停用訂閱不列');
+  const shown = info('subs', both);
+  assert.match(shown.lead, /^1 項，平均每月要付的錢。這個月停用的，停用前的天數也算在裡面。$/);
+  assert.match(shown.live, /年繳停了 <small>這個月停用<\/small>/);
+  assert.doesNotMatch(info('subs', summaryOf(ledger({ subscriptions: [{ name: '月繳', amount: 100, cycle: 'monthly', since: '2026-01' }] }))).lead + info('subs', summaryOf(ledger({ subscriptions: [{ name: '月繳', amount: 100, cycle: 'monthly', since: '2026-01' }] }))).live, /停用/);
+});
+
 test('固定訂閱視窗：全部列出每一項多少錢、多久一次；不是月繳的另寫換成每月多少；項數跟卡片同一個篩選、合計跟每月平均同一個算法', () => {
   const sub = (/** @type {string} */ name, /** @type {number} */ amount, /** @type {string} */ cycle, more = {}) => ({ name, amount, cycle, since: '2026-01', ...more });
   const subscriptions = [sub('月繳', 300, 'monthly'), sub('年繳', 1200, 'yearly'), sub('季繳', 900, 'quarterly'), sub('<i>壞</i>', 100, 'monthly'), sub('停了', 999, 'monthly', { status: 'ended' }), ...Array.from({ length: 4 }, (_, i) => sub(`其他${i}`, 50, 'monthly'))];

@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { readFileSync } from 'node:fs';
 import { fakeOverview } from './helpers/overview-fake.js';
 
 const SUMMARY = {
@@ -179,8 +180,23 @@ test('總覽資產配置底下的未實現損益用「萬」、單位縮小一�
     const foot = el('.ov-alloc .ov-foot');
     assert.equal(foot.textContent.replace(/\s+/g, ' ').trim(), '投資組合 3 檔未實現損益 −12萬');
     assert.equal(foot.querySelector('b.neg small').textContent, '萬');
-    assert.equal(el('.ov-more'), null);
   } finally { SUMMARY.ib = before; SUMMARY.assets = 0; }
+});
+
+test('手機寬度那排摘要：投資組合總值用「萬」、每月固定訂閱寫完整金額；桌機寬度藏起來（數字已在兩張卡的底下那一列），手機寬度付款時程照樣藏', async () => {
+  await boot();
+  const [ib, subs] = [SUMMARY.ib, SUMMARY.subscriptions];
+  SUMMARY.ib = { ...ib, totalPnl: -123456, totalValue: 4567890, count: 3, hasLoan: false, items: [] };
+  SUMMARY.subscriptions = { monthly: 1337.5, count: 4, yearly: 16050, items: [] };
+  try {
+    await go('#dashboard');
+    const [worth, monthly] = document.querySelectorAll('.ov-more .ov-card');
+    assert.equal(worth.textContent.replace(/\s+/g, ' ').trim(), '投資組合總值未實現 −12 萬・3 檔457萬');
+    assert.equal(monthly.textContent.replace(/\s+/g, ' ').trim(), '每月固定訂閱4 項・年化 16,050 元1,338元');
+    const css = readFileSync(new URL('../public/overview.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.match(css, /^@media \(min-width: 821px\) \{ \.ov-more \{ display: none; \} \}$/m);
+    assert.doesNotMatch(css.replace(/@media \(min-width: 821px\) \{[^\n]*\}\s*\}/g, ''), /\.ov-more \{[^}]*display: none/, '手機寬度不可藏');
+  } finally { SUMMARY.ib = ib; SUMMARY.subscriptions = subs; }
 });
 
 test('總覽付款時程底下的訂閱金額寫完整金額，不用「萬」', async () => {
