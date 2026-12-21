@@ -32,7 +32,7 @@ test('共用的值只寫一份：總覽的樣式檔、卡片與走勢圖的程�
   assert.match(shared.find(([name]) => name === '--num')?.[1] ?? '', /^"ov-round"/, '--num 要先用圓體');
   assert.doesNotMatch(overview, /@font-face/, '圓體不要在總覽再宣告一次');
   assert.equal(cards.CLASSES, theme.ASSET_CLASSES, '資產類別的順序與顏色要讀 public/modules/theme.js');
-  const fills = [...theme.ASSET_CLASSES.map(([, color]) => color), theme.FILL_GOOD, theme.FILL_BAD, theme.TRACK, theme.LINE_NET], code = (read('public/modules/overview-cards.js') + read('public/modules/overview-trends.js')).toLowerCase();
+  const fills = [...theme.ASSET_CLASSES.map(([, color]) => color), theme.FILL_GOOD, theme.FILL_BAD, theme.TRACK, theme.GRID, theme.LINE_NET], code = (read('public/modules/overview-cards.js') + read('public/modules/overview-trends.js')).toLowerCase();
   assert.deepEqual(fills.filter(color => code.includes(color.toLowerCase())), [], '這些圖色要從 public/modules/theme.js 讀');
 });
 
@@ -387,4 +387,46 @@ test('下拉在版面上的寬度與位置：電腦版包了一層之後，原�
   // 信用卡費頁年、月照 3:2 分，月份要放得下「12 月」；本題不量字寬，只守電腦版的下限
   assert.equal(at('#period', 'width'), 'max(224px, calc(25% - 14px))');
   assert.equal(at('#period', 'width', 860), 'max(202px, calc(25% - 14px))', '821–900px 照舊');
+});
+
+test('淨資產與總負債那張卡：電腦版左右各一半是一整格，滑到哪一半就整半邊填淺底，長條只留那一邊的顏色、另一邊的百分比變灰；用鍵盤移到時長條與百分比也一樣；900px 以下不變（C32）', () => {
+  const doc = new JSDOM(`<main class="ov"><div class="ov-top">${cards.worthHtml({ assets: 1000, liabilities: 250, netWorth: 750, today: '2026-12-21' }, { wan: String })}</div></main>`).window.document;
+  const split = doc.querySelector('.ov-split'), [own, debt] = doc.querySelectorAll('.ov-share b'), [ownPct, debtPct] = doc.querySelectorAll('.ov-share span');
+  const cells = [...split.querySelectorAll(':scope > .ov-hit')], terms = cells.map(cell => cell.querySelector('.ov-lab .ov-term'));
+  assert.deepEqual(terms.map(term => term.textContent), ['淨資產', '總負債'], '左邊淨資產、右邊總負債');
+  assert.deepEqual([ownPct.className, debtPct.className], ['pos', 'neg']);
+  // 顏色寫在變數裡、不寫死 background，樣式檔才換得掉
+  assert.deepEqual([own, debt].map(seg => [seg.style.getPropertyValue('--seg'), seg.style.getPropertyValue('background')]), [[theme.FILL_GOOD, ''], [theme.FILL_BAD, '']]);
+  assert.equal(doc.querySelector('.ov-share').style.getPropertyValue('--seg-off'), theme.GRID);
+  // jsdom 沒有滑鼠、鍵盤焦點與 ::after：把樣式裡的 :hover、:focus-visible、::after 換成記號，再把記號加到要模擬的元素上
+  const marked = width => [styles, read('public/overview.css')].flatMap(text => rulesAt(text.replace(/:hover\b/g, '.t-hover').replace(/:focus-visible\b/g, '.t-focus').replace(/::after\b/g, '.t-after'), width));
+  const look = (width, index, how) => {
+    for (const term of terms) term.classList.remove('t-hover', 't-focus', 't-after');
+    if (index !== undefined) terms[index].classList.add(how);
+    const rules = marked(width);
+    return { bar: [own, debt].map(seg => resolve(seg, 'background', rules)), pct: [ownPct, debtPct].map(span => resolve(span, 'color', rules)), fill: resolve(split, 'background', rules), cells: cells.map(cell => resolve(cell, 'background', rules)) };
+  };
+  const plain = { bar: ['var(--seg)', 'var(--seg)'], pct: ['var(--good)', 'var(--neg)'], fill: 'var(--card)', cells: ['（沒套）', '（沒套）'] };
+  assert.deepEqual(look(1440), plain, '沒滑過時照平常');
+  const ownFill = 'linear-gradient(to right, var(--cell-hover) 50%, var(--card) 50%)', debtFill = 'linear-gradient(to right, var(--card) 50%, var(--cell-hover) 50%)';
+  assert.deepEqual(look(1440, 0, 't-hover'), { bar: ['var(--seg)', 'var(--seg-off)'], pct: ['var(--good)', 'var(--text-dim)'], fill: ownFill, cells: ['none', '（沒套）'] }, '滑到淨資產那一半');
+  assert.deepEqual(look(1440, 1, 't-hover'), { bar: ['var(--seg-off)', 'var(--seg)'], pct: ['var(--text-dim)', 'var(--neg)'], fill: debtFill, cells: ['（沒套）', 'none'] }, '滑到總負債那一半');
+  // 鍵盤移到：長條與百分比照滑過的樣子，底色不填（焦點另有外框）
+  assert.deepEqual(look(1440, 0, 't-focus'), { ...plain, bar: ['var(--seg)', 'var(--seg-off)'], pct: ['var(--good)', 'var(--text-dim)'] }, '鍵盤移到淨資產');
+  assert.deepEqual(look(1440, 1, 't-focus'), { ...plain, bar: ['var(--seg-off)', 'var(--seg)'], pct: ['var(--text-dim)', 'var(--neg)'] }, '鍵盤移到總負債');
+  for (const how of ['t-hover', 't-focus']) for (const index of [0, 1]) {
+    const narrow = look(860, index, how);
+    assert.deepEqual([narrow.bar, narrow.pct, narrow.fill], [plain.bar, plain.pct, plain.fill], `${how}：900px 以下長條、百分比、整半邊的底都不變`);
+  }
+  assert.deepEqual(look(860, 0, 't-hover').cells, ['var(--cell-hover)', '（沒套）'], '900px 以下照舊只填那一格');
+  // 點得到、滑得到的範圍：字的 ::after 對整張卡定位，左右各占一半（長條那一列也在裡面）
+  const area = width => terms.map((term, index) => { look(width, index, 't-after'); return resolve(term, 'inset', marked(width)); });
+  assert.deepEqual(area(1440), ['0 50% 0 0', '0 0 0 50%']);
+  assert.deepEqual(area(860), ['0', '0'], '900px 以下照舊只蓋那一格');
+  const rules = pageRules(1440);
+  assert.deepEqual([resolve(split, 'position', rules), ...cells.map(cell => resolve(cell, 'position', rules))], ['relative', 'static', 'static']);
+  // 50% 要剛好落在分隔線上：兩欄一樣寬、卡片左右內距一樣、分隔線是右邊那格的左框
+  assert.equal(resolve(split, 'grid-template-columns', rules), '1fr 1fr');
+  assert.equal(resolve(split, 'padding-left', rules), resolve(split, 'padding-right', rules));
+  assert.match(resolve(cells[1], 'border-left', rules), /^1px solid /);
 });

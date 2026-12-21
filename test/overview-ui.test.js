@@ -100,7 +100,7 @@ test('拉桿、開關、點圖例：只在視窗裡試算，什麼都不存；�
   const pay = el('#modal-root input[name="pay"]');
   pay.value = '20';
   pay.dispatchEvent(new globalThis.Event('input', { bubbles: true }));
-  assert.match(text('#modal-root .oi-live'), /總資產50萬−負債0\.0萬＝淨資產50萬/);
+  assert.match(text('#modal-root .oi-live'), /總資產50萬−總負債0\.0萬＝淨資產50萬/);
   assert.equal(text('#modal-root output[data-out="pay"]'), '還 20 萬');
   el('#modal-root .x-close').click();
   el('[data-ov="assets"]').click();
@@ -251,7 +251,7 @@ test('存的時候關了窗、換了頁、或另外開了別的窗：不會把�
   el('[data-ov="debt"]').click();
   puts[0].release();
   await settle();
-  assert.equal(text('#modal-root h2'), '負債');
+  assert.equal(text('#modal-root h2'), '總負債');
   assert.equal(text('#modal-root .oi-value'), '20萬');
 
   await start();

@@ -340,7 +340,7 @@ test('點得開的字都有說明：標題對、有內容、沒有 NaN；資料�
   await go(FULL());
   const open = (/** @type {string} */ name) => { one(`#view [data-ov="${name}"]`).click(); const text = [say('#modal-root h2'), say('#modal-root .oi')]; assert.doesNotMatch(text[1], /NaN|undefined|Infinity/); assert.ok(!all('#modal-root .oi i, #modal-root .oi b').some(each => words(each) === '保單' || words(each) === '自住'), '使用者打的字有跳脫'); return text; };
   const shut = () => { one('#modal-root .x-close').click(); assert.equal(all('#modal-root .modal').length, 0); };
-  for (const [name, title, part] of [['assets', '總資產', ''], ['net', '淨資產', ''], ['debt', '負債', ''], ['alloc', '資產分布', ''], ['check', '配置檢查', '差 5% 以上就標成橘色']]) {
+  for (const [name, title, part] of [['assets', '總資產', ''], ['net', '淨資產', ''], ['debt', '總負債', ''], ['alloc', '資產分布', ''], ['check', '配置檢查', '差 5% 以上就標成橘色']]) {
     const [head, body] = open(name);
     assert.equal(head, title); assert.ok(body.includes(part), body);
     assert.equal(all('#modal-root a[href="#assets"]').length, 0, '已經在這一頁，不用再叫人過去');

@@ -1,3 +1,4 @@
+// @ts-check
 // 單選下拉的箭頭：每個單選下拉外面包一層 <span class="sel">，裡面放圖示庫的 chevron-down，
 // 跟信用卡費頁的年、月下拉（public/modules/transactions.js 的 .cashflow-select）同一個圖示。
 // 為什麼不在樣式檔畫：樣式檔不載圖（test/bank-accounts-asof-ui.test.js「畫面文字不可以住在 CSS」），
@@ -27,7 +28,8 @@ export function wrapSelects(root) {
     // 頁面重畫後會把焦點還給同一個下拉（public/modules/cashflow.js 換月份後還焦點），這裡在那之後才跑：
     // 一般的搬動會讓焦點掉到頁面上，用 moveBefore 搬焦點留著；瀏覽器沒有 moveBefore 就搬完再聚焦回去。
     const focused = doc.activeElement === sel;
-    if (typeof box.moveBefore === 'function') box.moveBefore(sel, null);
+    const mover = /** @type {{ moveBefore?: (node: Node, child: Node | null) => void }} */ (/** @type {unknown} */ (box));   // TypeScript 的 DOM 型別還沒有 moveBefore
+    if (typeof mover.moveBefore === 'function') mover.moveBefore(sel, null);
     else box.append(sel);
     if (focused && doc.activeElement !== sel) sel.focus({ preventScroll: true });
     box.insertAdjacentHTML('beforeend', ARROW);

@@ -56,12 +56,12 @@ export function overviewInfo(key, s, { esc, wan }) {
       const most = Math.floor(Math.min(cash.total, liabilities) / M);
       return { title: '淨資產', icon: 'scale', start: { pay: 0 }, controls: most >= 1 ? slider('pay', '試試看：用現金還掉一些負債', 0, most, 1, 0) : '',
         show: ({ pay }) => ({ value: wan(netWorth), lead: netWorth < 0 ? '全部賣掉也不夠還清欠的錢。' : '把欠的都還掉之後，真正屬於你的。',
-          live: equation([['總資產', wan(assets - pay * M)], '−', ['負債', wan(liabilities - pay * M)], '＝', ['淨資產', wan(netWorth)]], netWorth < 0 ? 'bad' : 'good')
+          live: equation([['總資產', wan(assets - pay * M)], '−', ['總負債', wan(liabilities - pay * M)], '＝', ['淨資產', wan(netWorth)]], netWorth < 0 ? 'bad' : 'good')
             + strip([{ name: '屬於你的', value: netWorth, color: OWN, text: wan(netWorth) }, { name: '要還的', value: liabilities - pay * M, color: LOAN, text: wan(liabilities - pay * M) }])
             + (most >= 1 ? out('pay', pay ? `還 ${pay} 萬` : '還沒還') + hint(pay ? '總資產和負債一起變少，<b>淨資產不變</b>。' : '拉拉看：還錢的時候，淨資產會變嗎？') : '') }),
         notes: [['上限分母', '個股、國家、股票總曝險的上限，都拿這個數字當分母。'], ['還款', '還本金不會改變淨資產；付利息會變少。']], go: ['#assets', '查看資產配置'] };
     },
-    debt: () => ({ title: '負債', icon: 'card',
+    debt: () => ({ title: '總負債', icon: 'card',
       show: () => ({ value: wan(liabilities), lead: debts.length ? '還欠別人的錢。' : '目前沒有登記的負債。', live: debts.length ? detail(debts) : '' }),
       notes: [['算在內', '房貸、貸款、券商借款，還有餘額是負數的帳戶。'], ['不算在內', '還沒繳的卡費。要算進來，先登記成「信用卡未繳餘額」帳戶。']], go: ['#assets', '查看資產配置'] }),
     change: () => {

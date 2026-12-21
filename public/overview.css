@@ -35,7 +35,25 @@
 .ov-split > .ov-hit + .ov-hit { padding-left: calc(22 * var(--u)); border-left: 1px solid var(--line); }
 .ov-share { grid-column: 1 / -1; display: flex; align-items: center; gap: calc(14 * var(--u)); margin-top: calc(6 * var(--u)); font-family: var(--num); font-size: max(12px, calc(13.5 * var(--u))); font-weight: 800; }
 .ov-share i { display: flex; flex: 1; gap: 2px; height: calc(9 * var(--u)); overflow: hidden; border-radius: 9px; }
-.ov-share b { display: block; }
+.ov-share b { display: block; background: var(--seg); transition: background-color .15s; }
+/* 電腦版的淨資產與總負債：卡片左右各一半都是一整格，長條那一列也算，滑到哪一半就整半邊填淺底、可以點。
+   點的範圍是字的 ::after 撐開的，所以改成對整張卡定位（inset 左右各留一半）。卡片左右內距一樣，50% 剛好落在中間那條分隔線上，
+   淺底用整張卡的漸層畫，才填得到卡片邊、圓角也跟著卡片。
+   滑過（或用鍵盤移到）淨資產那半，長條只留綠的那段、總負債的百分比變灰；總負債那半反過來。900px 以下不加（C32） */
+.ov-share span { transition: color .15s; }
+@media (min-width: 901px) {
+  .ov-split { position: relative; }
+  .ov-split > .ov-hit { position: static; }
+  .ov-split > .ov-hit:nth-child(1) .ov-lab .ov-term::after { inset: 0 50% 0 0; border-radius: calc(7 * var(--u)) 0 0 calc(7 * var(--u)); }
+  .ov-split > .ov-hit:nth-child(2) .ov-lab .ov-term::after { inset: 0 0 0 50%; border-radius: 0 calc(7 * var(--u)) calc(7 * var(--u)) 0; }
+  .ov-split > .ov-hit:has(.ov-lab .ov-term:hover) { background: none; }
+  .ov-split:has(> .ov-hit:nth-child(1) .ov-lab .ov-term:hover) { background: linear-gradient(to right, var(--cell-hover) 50%, var(--card) 50%); }
+  .ov-split:has(> .ov-hit:nth-child(2) .ov-lab .ov-term:hover) { background: linear-gradient(to right, var(--card) 50%, var(--cell-hover) 50%); }
+  .ov-split:has(> .ov-hit:nth-child(1) .ov-term:is(:hover, :focus-visible)) .ov-share .debt,
+  .ov-split:has(> .ov-hit:nth-child(2) .ov-term:is(:hover, :focus-visible)) .ov-share .own { background: var(--seg-off); }
+  .ov-split:has(> .ov-hit:nth-child(1) .ov-term:is(:hover, :focus-visible)) .ov-share .neg,
+  .ov-split:has(> .ov-hit:nth-child(2) .ov-term:is(:hover, :focus-visible)) .ov-share .pos { color: var(--text-dim); }
+}
 .ov-three { display: grid; grid-template-columns: 300fr 296fr 363fr; padding: calc(15 * var(--u)) 0; }
 .ov-three > div { display: flex; align-items: center; justify-content: space-between; min-width: 0; padding: 0 calc(22 * var(--u)); }
 .ov-three > div > div:first-child { align-self: flex-start; }

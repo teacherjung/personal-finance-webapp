@@ -92,8 +92,8 @@ test('百分比加起來剛好 100；很小的一類也可以是 0', () => {
 test('最上面那幾格：欠得比有的多、沒有資產、沒有支出紀錄、沒有前月紀錄，都有話說，不會寫出 NaN 或 Infinity', () => {
   const deep = summaryOf(ledger({ accounts: [{ name: 'a', type: 'cash', balance: 1_000_000 }, { name: 'b', type: 'liability', balance: -2_500_000 }] }));
   const top = words(overviewTopHtml(deep, deps));
-  assert.match(top, /總資產 100\.0 萬 2026\/12\/20（日） 淨資產 −150\.0 萬 負債 250\.0 萬 0% 250% 本月淨資產變動 尚無上月基準/);
-  assert.match(overviewTopHtml(deep, deps), /flex:0\.0;[^>]*><\/b><b style="flex:100\.0;/, '長條整條都是負債');
+  assert.match(top, /總資產 100\.0 萬 2026\/12\/20（日） 淨資產 −150\.0 萬 總負債 250\.0 萬 0% 250% 本月淨資產變動 尚無上月基準/);
+  assert.match(overviewTopHtml(deep, deps), /class="own" style="[^"]*flex:0\.0"><\/b><b class="debt" style="[^"]*flex:100\.0"/, '長條整條都是負債');
   assert.match(top, /可支應生活 ： — /);
   assert.match(top, /無融資 自訂上限： 1\.30×/);
   assert.match(top, /前月現金流 尚未記帳 \d{4} 年 \d{1,2} 月$/);
@@ -200,7 +200,7 @@ test('融資槓桿的試算：跌多少會超過上限、跌到哪裡可能被�
 
 test('淨資產的試算：用現金還債，兩邊一起變少、淨資產不變；沒有現金或沒有負債就不放那一條', () => {
   const s = summaryOf(ledger({ accounts: [{ name: 'a', type: 'cash', balance: 500_000 }, { name: 'b', type: 'liability', balance: -200_000 }] }));
-  assert.match(info('net', s, { pay: 20 }).said, /^總資產 30\.0 萬 − 負債 0\.0 萬 ＝ 淨資產 30\.0 萬/);
+  assert.match(info('net', s, { pay: 20 }).said, /^總資產 30\.0 萬 − 總負債 0\.0 萬 ＝ 淨資產 30\.0 萬/);
   assert.match(info('net', s).controls, /max="20"/, '最多還到沒有負債');
   assert.equal(info('net', summaryOf(ledger({ accounts: [{ name: 'a', type: 'cash', balance: 500_000 }] }))).controls, '');
 });
