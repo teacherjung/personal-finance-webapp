@@ -1,5 +1,5 @@
 // 真 DOM＋合成 fetch：驗證儲存、重讀與切頁的結果；不讀本機資料、不連外。
-// 每題重種資料並明確選年月、金流與排序；共享 import 僅為載入 app 的循環模組圖。
+// 每題重種資料並明確選月份、明細範圍與排序；共享 import 僅為載入 app 的循環模組圖。
 // node --test 的檔案行程隔離承擔全域 DOM 清理；本檔不驗瀏覽器的版面尺寸。
 /* global document, window, HTMLElement, Element */
 import test, { beforeEach, afterEach } from 'node:test';
@@ -33,6 +33,8 @@ const readError = () => json({ error: '合成錯誤 <img src=x onerror=alert(1)>
 const settle = async () => { for (let n = 0; n < 4; n++) await new Promise(r => setTimeout(r, 0)); };
 const el = selector => document.querySelector(selector);
 const text = selector => el(selector)?.textContent ?? '';
+// 編輯、刪除鈕在點開才看得到的第二列；金額與摘要在看得到的那一列。
+const rowText = id => el(`tbody tr.cf-row[data-row="${id}"]`)?.textContent ?? '';
 const reads = () => calls.filter(x => x.method === 'GET' && x.path === '/api/transactions').length;
 const writes = () => calls.filter(x => x.method !== 'GET');
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
@@ -145,15 +147,15 @@ beforeEach(async () => {
   batchReadQueue = []; batchDeleteQueue = new Map(); failBatchReads = false; batchReplyOverride = false; batchReply = null; batchBodies = [];
   document.getElementById('modal-root').replaceChildren();
   await navigate('#cards'); await navigate('#cashflow');
-  await select('yearSelDesktop', '2025'); await select('monthSelDesktop', '03');
-  await click('.cashflow-stat-action[data-flow="expense"]');
+  await select('monthPick', '2025-03');
+  await click('.cf-sum [data-flow="expense"]');
   if (el('.sort-tri.active').parentElement.dataset.sort !== 'amount') await click('[data-sort="amount"]');
   if (text('.sort-tri.active') !== '▲') await click('[data-sort="amount"]');
   document.getElementById('toast-root').replaceChildren(); calls = [];
 });
 afterEach(() => assert.deepEqual(windowErrors, [], '頁面事件處理不得留下未捕捉錯誤'));
 function snapshot() {
-  return { period: ['yearSelDesktop', 'monthSelDesktop', 'yearSel', 'monthSel'].map(id => document.getElementById(id).value), amounts: [...document.querySelectorAll('.cashflow-stat .stat')].map(x => x.textContent), ids: [...document.querySelectorAll('tbody [data-edit]')].map(x => x.dataset.edit), pressed: [...document.querySelectorAll('[data-flow][aria-pressed="true"]')].map(x => x.dataset.flow), sort: el('.sort-tri.active').parentElement.dataset.sort, direction: text('.sort-tri.active') };
+  return { period: [document.getElementById('monthPick').value], amounts: [...document.querySelectorAll('.cf-sum :is(.ov-v, .cf-amt)')].map(x => x.textContent), ids: [...document.querySelectorAll('tbody [data-edit]')].map(x => x.dataset.edit), pressed: [...document.querySelectorAll('[data-flow][aria-pressed="true"]')].map(x => x.dataset.flow), sort: el('.sort-tri.active').parentElement.dataset.sort, direction: text('.sort-tri.active') };
 }
 async function submit(method) {
   if (method === 'PUT') await click(`tbody [data-edit="${serial}-a"]`);
@@ -184,8 +186,8 @@ for (const method of ['PUT', 'POST']) test(`儲存 ${method} 後讀取失敗：�
   assert.equal(reads(), 3); assert.equal(writes().length, 1);
   assert.ok(calls.slice(readStart).every(x => x.method === 'GET'));
   assert.equal(el('#cashflowReadError'), null);
-  if (method === 'POST') { await click('.cashflow-stat-action[data-flow="income"]'); assert.ok(snapshot().ids.includes(`${serial}-new`)); }
-  assert.match(el(`tbody [data-edit="${stored.id}"]`).closest('tr').textContent, /35,000/);
+  if (method === 'POST') { await click('.cf-sum [data-flow="income"]'); assert.ok(snapshot().ids.includes(`${serial}-new`)); }
+  assert.match(rowText(stored.id), /35,000/);
   failReads = true; await renderCashflow();
   assert.doesNotMatch(text('#cashflowReadError'), /資料已儲存/, '成功重讀後的一般失敗不再沿用舊寫入警示');
 });
@@ -261,11 +263,11 @@ test('舊快照在新增確認後仍不得再送出編輯', async () => {
   assert.notEqual(rows.find(x => x.id === `${serial}-a`).summary, '本題新增之後的舊表單');
 });
 
-test('非預設年月、金流、排序：每個失敗操作均回復成功畫面與內部狀態', async () => {
-  assert.deepEqual(snapshot().period, ['2025', '03', '2025', '03']);
+test('非預設月份、明細範圍、排序：每個失敗操作均回復成功畫面與內部狀態', async () => {
+  assert.deepEqual(snapshot().period, ['2025-03']);
   assert.deepEqual(snapshot().ids, [`${serial}-b`, `${serial}-a`]);
   assert.equal(snapshot().sort, 'amount'); assert.equal(snapshot().direction, '▲');
-  for (const act of [() => select('yearSelDesktop', '2026'), () => select('monthSelDesktop', '12'), () => click('.cashflow-stat-action[data-flow="income"]'), () => click('[data-sort="date"]'), () => click('[data-sort="amount"]')]) {
+  for (const act of [() => select('monthPick', '2026-08'), () => click('#cfNext'), () => click('.cf-sum [data-flow="income"]'), () => select('cfScope', 'all'), () => click('[data-sort="date"]'), () => click('[data-sort="amount"]')]) {
     const before = snapshot(), count = reads(); failReads = true;
     await act(); assert.equal(reads(), count + 1); assert.deepEqual(snapshot(), before);
     document.getElementById('toast-root').replaceChildren(); assert.match(text('#cashflowReadError'), /載入失敗/);
@@ -362,7 +364,7 @@ test('返回頁在寫入確認前開始的讀取晚回：持續提示直到新�
     const count = reads();
     readWait.resolve(); await returning; await settle();
     assert.equal(reads(), count); assert.equal(writes().length, 1);
-    assert.match(el(`tbody [data-edit="${serial}-a"]`).closest('tr').textContent, /21,000/);
+    assert.match(rowText(`${serial}-a`), /21,000/);
     assert.match(text('#cashflowReadError'), /資料已儲存，畫面尚未更新/);
     await click(`tbody [data-edit="${serial}-a"]`);
     const oldForm = el('#modal-root form');
@@ -525,7 +527,7 @@ for (const legacy of [false, true]) test(`回傳列已新但讀取開始早於${
     el('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
     assert.equal(rows.find(x => x.id === `${serial}-a`).amount, 35000);
     await click('#modal-root [data-cancel]'); await navigate('#cards'); await navigate('#cashflow');
-    assert.match(el(`tbody [data-edit="${serial}-a"]`).closest('tr').textContent, /35,000/);
+    assert.match(rowText(`${serial}-a`), /35,000/);
     const before = workspaceWithoutNotice(), count = reads();
     wait.resolve(); await settle();
     assert.equal(writes().length, 1); assert.equal(reads(), count); assert.equal(workspaceWithoutNotice(), before);
@@ -624,7 +626,7 @@ test('第二階段｜正式匯入確認後 GET 失敗保留舊列表，重讀不
   assert.equal(writes().length, 1); assert.equal(reads(), 3);
   assert.equal(el('#cashflowReadError'), null);
   assert.ok(snapshot().ids.includes(`${serial}-import`));
-  assert.match(el(`tbody [data-edit="${serial}-import"]`).closest('tr').textContent, /42,000/);
+  assert.match(rowText(`${serial}-import`), /42,000/);
 });
 
 test('第二階段｜原工作區仍在頁內的讀取失敗保留原通知', async () => {
@@ -653,7 +655,7 @@ for (const path of ['/api/transactions', '/api/accounts', '/api/categories', '/a
   try { wait.resolve(); await settle(); }
   finally { wait.resolve(); await settle(); }
   assert.equal(el('#cashflowReadError'), null);
-  assert.match(el(`tbody [data-edit="${serial}-a"]`).closest('tr').textContent, /57,000/);
+  assert.match(rowText(`${serial}-a`), /57,000/);
   const newer = el('.cashflow-workspace');
   oldCallback(); await settle(); assert.equal(reads(), count + 1);
   failReads = true; await app.router(); await settle();
@@ -686,7 +688,7 @@ for (const importPending of [false, true]) test(`第二階段｜離頁返回沒�
     failReads = false; await click('#retryCashflowRead');
     assert.equal(el('#cashflowReadError'), null); assert.ok(el('.cashflow-ledger'));
     if (importPending) {
-      await click('.cashflow-stat-action[data-flow="expense"]');
+      await click('.cf-sum [data-flow="expense"]');
       assert.ok(snapshot().ids.includes(`${serial}-import`));
     }
     assert.equal(writes().length, beforeWrites);
@@ -704,7 +706,7 @@ for (const lateFails of [false, true]) test(`第二階段｜同頁 router 舊${l
   const before = document.getElementById('view').innerHTML;
   try { wait.resolve(); await pending; await settle(); assert.equal(document.getElementById('view').innerHTML, before); assert.equal(el('.cashflow-workspace'), newest); }
   finally { wait.resolve(); await pending; }
-  assert.match(el(`tbody [data-edit="${serial}-a"]`).closest('tr').textContent, /59,000/);
+  assert.match(rowText(`${serial}-a`), /59,000/);
 });
 
 for (const hostChange of [false, true]) test(`第二階段｜${hostChange ? 'host 換成同名新容器' : '成功節點被移到別處'}不借舊快照或舊重試`, async () => {
@@ -1474,7 +1476,7 @@ test('單筆刪除｜另一筆確認取消不奪走已接受刪除的呈現資�
 
 test('單筆刪除｜在途換頁返回的新列仍不能重送同id', async () => {
   const wait = holdDeletion('a', true); await deleteRow(); await navigate('#cards'); await navigate('#cashflow');
-  await select('yearSelDesktop', '2025'); await select('monthSelDesktop', '03');
+  await select('monthPick', '2025-03');
   await deleteRow(); const count = deleteCount(); wait.resolve(); await settle();
   assert.equal(rows.some(row => row.id === `${serial}-a`), false); assert.equal(count, 1); assert.equal(deleteCount(), 1);
   assert.match(text('#cashflowReadError'), /資料已刪除/);
@@ -1906,67 +1908,65 @@ test('批次刪除｜批次GET開始修訂不足時，主列表先完成也不�
   } finally { first.resolve(); second.resolve(); batchRead.resolve(json([])); await settle(); }
 });
 
-for (const suffix of ['Desktop', '']) for (const order of ['年後月', '月後年']) {
-  test(`年月連選｜${suffix || '另一組'} ${order}讀同組現值，舊回覆不蓋新期間`, async () => {
-    const targetId = `${serial}-period-target`;
-    rows.push({ ...rows[0], id: `${serial}-period-march`, date: '2026-03-03', amount: 333 },
-      { ...rows[0], id: targetId, date: '2026-12-04', amount: 444, summary: '本題新期間內容' });
-    await renderCashflow();
-    await select('yearSelDesktop', '2025'); await select('monthSelDesktop', '03');
-    const yearId = `yearSel${suffix}`, monthId = `monthSel${suffix}`;
-    assert.ok([...document.getElementById(yearId).options].some(option => option.value === '2026'));
-    assert.ok([...document.getElementById(monthId).options].some(option => option.value === '12'));
-    calls = [];
-    const pending = deferred(), completed = [];
-    readQueue.push(async result => {
-      await pending.promise;
-      completed.push('舊');
-      return json(result.map(row => row.id === targetId ? { ...row, summary: '本題舊回覆', amount: 999 } : row));
-    }, result => { completed.push('新'); return json(result); });
-    try {
-      if (order === '年後月') { await select(yearId, '2026'); await select(monthId, '12'); }
-      else { await select(monthId, '12'); await select(yearId, '2026'); }
-      assert.equal(reads(), 2);
-      assert.deepEqual(completed, ['新']);
-      assert.deepEqual(snapshot().period, ['2026', '12', '2026', '12']);
-      assert.deepEqual(snapshot().ids, [targetId]);
-      assert.equal(el('.cashflow-summary').getAttribute('aria-label'), '2026 年 12 月銀行收支摘要');
-      assert.match(el(`tbody [data-edit="${targetId}"]`).closest('tr').textContent, /本題新期間內容/);
-      assert.match(el(`tbody [data-edit="${targetId}"]`).closest('tr').textContent, /444/);
-      const accepted = snapshot();
-      pending.resolve(); await settle();
-      assert.deepEqual(completed, ['新', '舊']);
-      assert.deepEqual(snapshot(), accepted);
-      assert.match(el(`tbody [data-edit="${targetId}"]`).closest('tr').textContent, /本題新期間內容/);
-      assert.doesNotMatch(text('#view'), /本題舊回覆/);
-      assert.equal(reads(), 2); assert.equal(writes().length, 0);
-    } finally { pending.resolve(); await settle(); }
-  });
-}
-
-test('年月連選｜單次換年缺原月份時回退該年最新月', async () => {
-  assert.deepEqual(snapshot().period, ['2025', '03', '2025', '03']);
-  await select('yearSelDesktop', '2026');
-  assert.deepEqual(snapshot().period, ['2026', '08', '2026', '08']);
-  assert.deepEqual(snapshot().ids, [`${serial}-e`]);
-  assert.equal(reads(), 1);
-  await select('yearSelDesktop', '2025');
-  assert.deepEqual(snapshot().period, ['2025', '12', '2025', '12']);
-  assert.equal(el('.cashflow-summary').getAttribute('aria-label'), '2025 年 12 月銀行收支摘要');
-  assert.equal(reads(), 2); assert.equal(writes().length, 0);
+for (const how of ['選單', '下一個月']) test(`月份｜用${how}換月，舊回覆不蓋新期間`, async () => {
+  const targetId = `${serial}-period-target`;
+  rows.push({ ...rows[0], id: targetId, date: '2025-12-04', amount: 444, summary: '本題新期間內容' });
+  await renderCashflow();
+  await select('monthPick', '2025-03');
+  assert.equal(el('#cfNext').dataset.month, '2025-12', '下一個月只走有紀錄的月份');
+  calls = [];
+  const pending = deferred(), completed = [];
+  readQueue.push(async result => {
+    await pending.promise;
+    completed.push('舊');
+    return json(result.map(row => row.id === targetId ? { ...row, summary: '本題舊回覆', amount: 999 } : row));
+  }, result => { completed.push('新'); return json(result); });
+  try {
+    renderCashflow();
+    if (how === '選單') await select('monthPick', '2025-12'); else await click('#cfNext');
+    assert.equal(reads(), 2);
+    assert.deepEqual(completed, ['新']);
+    assert.deepEqual(snapshot().period, ['2025-12']);
+    assert.equal(el('#cfScope').value, 'daily', '換月回到日常收支');
+    assert.equal(el('.cashflow-summary').getAttribute('aria-label'), '2025 年 12 月銀行收支摘要');
+    assert.match(rowText(targetId), /本題新期間內容/);
+    assert.match(rowText(targetId), /444/);
+    const accepted = snapshot();
+    pending.resolve(); await settle();
+    assert.deepEqual(completed, ['新', '舊']);
+    assert.deepEqual(snapshot(), accepted);
+    assert.match(rowText(targetId), /本題新期間內容/);
+    assert.doesNotMatch(text('#view'), /本題舊回覆/);
+    assert.equal(reads(), 2); assert.equal(writes().length, 0);
+  } finally { pending.resolve(); await settle(); }
 });
 
-test('年月連選｜空資料只提供目前期間，既有選擇仍唯讀', async () => {
+test('月份｜前後月只在有紀錄的月份之間走，到頭停用', async () => {
+  assert.deepEqual([...el('#monthPick').options].map(option => option.value), ['2026-08', '2025-12', '2025-03']);
+  assert.deepEqual(snapshot().period, ['2025-03']);
+  assert.equal(el('#cfPrev').disabled, true); assert.equal(el('#cfPrev').dataset.month, undefined);
+  await click('#cfNext');
+  assert.deepEqual(snapshot().period, ['2025-12']);
+  assert.deepEqual(snapshot().ids, [`${serial}-d`]);
+  await click('#cfNext');
+  assert.deepEqual(snapshot().period, ['2026-08']);
+  assert.equal(el('#cfNext').disabled, true);
+  await click('#cfPrev');
+  assert.deepEqual(snapshot().period, ['2025-12']);
+  assert.equal(el('.cashflow-summary').getAttribute('aria-label'), '2025 年 12 月銀行收支摘要');
+  assert.equal(reads(), 3); assert.equal(writes().length, 0);
+});
+
+test('月份｜空資料只提供目前期間，前後月停用，既有選擇仍唯讀', async () => {
   const before = snapshot().period;
   rows = []; await renderCashflow(); calls = [];
   assert.deepEqual(snapshot().period, before);
-  for (const id of ['yearSelDesktop', 'monthSelDesktop', 'yearSel', 'monthSel']) {
-    const control = document.getElementById(id);
-    assert.equal(control.options.length, 1);
-    assert.equal(control.options[0].value, control.value);
-  }
-  await select('yearSelDesktop', before[0]); await select('monthSelDesktop', before[1]);
-  assert.equal(reads(), 2); assert.equal(writes().length, 0);
+  const control = document.getElementById('monthPick');
+  assert.equal(control.options.length, 1);
+  assert.equal(control.options[0].value, control.value);
+  assert.equal(el('#cfPrev').disabled, true); assert.equal(el('#cfNext').disabled, true);
+  await select('monthPick', before[0]);
+  assert.equal(reads(), 1); assert.equal(writes().length, 0);
   assert.deepEqual(snapshot().period, before); assert.deepEqual(snapshot().ids, []);
   assert.match(text('.cashflow-empty-state'), /尚無銀行收支/);
   assert.equal(el('#cashflowReadError'), null);
@@ -2073,4 +2073,97 @@ for (const kind of ['external', 'duplicate-notice', 'duplicate-button', 'detache
     wait.resolve(); await pending;
     assert.equal(writes().length, 0);
   } finally { wait.resolve(); await pending; if (notice.parentNode === document.body) notice.remove(); other?.remove(); await settle(); }
+});
+
+// ---- 明細（照參考包重做後）：範圍、帳戶、搜尋、分頁、展開列。每題自己種資料，不靠前一題留下的狀態。
+async function seedLedger(count = 12) {
+  for (let n = 1; n <= count; n++) {
+    rows.push({ ...fixture()[0], id: `${serial}-L${n}`, date: `2025-03-${String(n + 10).padStart(2, '0')}`, amount: 100 + n,
+      account: n % 2 ? '甲帳戶' : '乙帳戶', summary: `本題第${n}筆`, remark: n === 3 ? '本題備註關鍵字' : '' });
+  }
+  await renderCashflow();
+  calls = [];
+}
+const ledgerIds = () => [...document.querySelectorAll('tbody tr.cf-row')].map(row => row.dataset.row);
+const typeInto = (/** @type {string} */ value) => {
+  const box = el('#cfSearch'); box.focus(); box.value = value; box.setSelectionRange(value.length, value.length);
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+};
+
+test('明細｜搜尋、選帳戶、翻頁只重畫明細、不重讀；搜尋框是同一個、焦點留著', async () => {
+  await seedLedger();
+  assert.equal(el('#cfScope').value, 'expense');
+  assert.equal(text('.cf-count'), '14 筆');
+  assert.equal(ledgerIds().length, 10); assert.match(text('.cf-pager span'), /^1–10 筆，共 14 筆$/);
+  await click('.cf-pager [aria-label="第 2 頁"]');
+  assert.equal(ledgerIds().length, 4); assert.match(text('.cf-pager span'), /^11–14 筆，共 14 筆$/);
+  assert.equal(document.activeElement, el('.cf-pager [aria-current="page"]'), '翻頁後焦點留在新的頁碼上');
+  const box = el('#cfSearch'), summaryCard = el('.cf-sum');
+  typeInto('本題第1'); await settle();
+  assert.equal(el('#cfSearch'), box); assert.equal(document.activeElement, box);
+  assert.equal(el('.cf-sum'), summaryCard, '主卡沒有被重畫');
+  assert.deepEqual(ledgerIds().sort(), [`${serial}-L1`, `${serial}-L10`, `${serial}-L11`, `${serial}-L12`].sort());
+  assert.equal(text('.cf-count'), '4 筆'); assert.equal(el('.cf-pager nav'), null, '搜尋從第 1 頁開始，只剩一頁');
+  assert.match(text('.cf-scope'), /支出合計−434 元/);
+  typeInto('本題備註關鍵字'); await settle();
+  assert.deepEqual(ledgerIds(), [`${serial}-L3`], '備註也搜得到');
+  typeInto(''); await select('cfAccount', 'a:乙帳戶');
+  assert.equal(ledgerIds().length, 6); assert.ok(ledgerIds().every(id => /-L(2|4|6|8|10|12)$/.test(id)));
+  assert.match(text('.cf-scope'), /支出合計−642 元/);
+  assert.equal(reads(), 0, '搜尋、帳戶、翻頁都不重新讀資料'); assert.equal(writes().length, 0);
+  typeInto('不存在的字'); await settle();
+  assert.match(text('.cashflow-empty-state'), /找不到符合條件的交易/);
+});
+
+test('明細｜摘要上的收入、內轉、一次性：只看那一種並清掉帳戶與搜尋，再點一次回到日常；用選單換範圍則保留', async () => {
+  await seedLedger(2);
+  rows.push({ ...fixture()[0], id: `${serial}-once`, date: '2025-03-20', type: 'income', amount: 5000, oneOff: true, summary: '本題一次性' },
+    { ...fixture()[0], id: `${serial}-move`, date: '2025-03-21', type: 'transfer', subcategory: '內轉出', amount: 800, summary: '本題內轉' });
+  await renderCashflow(); calls = [];
+  await select('cfAccount', 'a:甲帳戶'); typeInto('本題'); await settle();
+  await select('cfScope', 'all');
+  assert.equal(el('#cfAccount').value, 'a:甲帳戶'); assert.equal(el('#cfSearch').value, '本題', '用選單換範圍保留帳戶與搜尋');
+  for (const [flow, scope, only] of [['income', 'income', `${serial}-c`], ['once', 'once', `${serial}-once`], ['transfer', 'transfer', `${serial}-move`]]) {
+    await select('cfAccount', 'a:甲帳戶'); typeInto('本題'); await settle();
+    await click(`.cf-sum [data-flow="${flow}"]`);
+    assert.equal(el('#cfScope').value, scope); assert.equal(el('#cfAccount').value, ''); assert.equal(el('#cfSearch').value, '');
+    assert.equal(el(`.cf-sum [data-flow="${flow}"]`).getAttribute('aria-pressed'), 'true');
+    assert.ok(ledgerIds().includes(only)); assert.ok(ledgerIds().every(id => rows.find(row => row.id === id)?.type === (flow === 'transfer' ? 'transfer' : flow === 'once' ? 'income' : 'income')));
+    assert.match(text('#cfBack'), /回到日常收支/);
+    if (flow === 'once') assert.equal(document.querySelector('tbody .cf-oneoff'), null, '只看一次性時每一列都是，不再逐列標');
+  }
+  assert.match(text('.cf-scope'), /內轉合計（只計轉出）800 元/);
+  await click('.cf-sum [data-flow="transfer"]');
+  assert.equal(el('#cfScope').value, 'daily', '再點同一格回到日常');
+  assert.equal(el('.cf-scope'), null, '日常又沒有篩選時不顯示合計列');
+  assert.ok(!ledgerIds().includes(`${serial}-once`) && !ledgerIds().includes(`${serial}-move`), '日常不含一次性與內轉');
+});
+
+test('明細｜換月回到日常、全部帳戶、第 1 頁，搜尋清空', async () => {
+  await seedLedger();
+  await click('.cf-pager [aria-label="第 2 頁"]'); await select('cfAccount', 'a:甲帳戶'); typeInto('本題'); await settle();
+  await select('monthPick', '2025-12');
+  assert.equal(el('#cfScope').value, 'daily'); assert.equal(el('#cfAccount').value, ''); assert.equal(el('#cfSearch').value, '');
+  assert.deepEqual(ledgerIds(), [`${serial}-d`]);
+  await select('monthPick', '2025-03');
+  assert.equal(el('.cf-pager [aria-current="page"]')?.textContent ?? '1', '1');
+});
+
+test('明細｜點一列展開完整內容，編輯與刪除在展開那一列；一次只開一列，再點收起', async () => {
+  const detail = id => el(`tbody tr.cf-row[data-row="${id}"]`).nextElementSibling;
+  const more = id => el(`tbody tr.cf-row[data-row="${id}"] .cf-more`);
+  assert.equal(detail(`${serial}-a`).hidden, true); assert.equal(more(`${serial}-a`).getAttribute('aria-expanded'), 'false');
+  el(`tbody tr.cf-row[data-row="${serial}-a"] td`).click(); await settle();
+  assert.equal(detail(`${serial}-a`).hidden, false); assert.equal(more(`${serial}-a`).getAttribute('aria-expanded'), 'true');
+  assert.match(detail(`${serial}-a`).textContent, /2025\/03\/04.*合成帳戶.*居住 \/ 房租/);
+  assert.ok(detail(`${serial}-a`).querySelector(`[data-edit="${serial}-a"]`)); assert.ok(detail(`${serial}-a`).querySelector(`[data-del="${serial}-a"]`));
+  await click(`tbody tr.cf-row[data-row="${serial}-b"] .cf-more`);
+  assert.equal(detail(`${serial}-a`).hidden, true, '一次只開一列'); assert.equal(detail(`${serial}-b`).hidden, false);
+  await click(`tbody tr.cf-row[data-row="${serial}-b"] .cf-more`);
+  assert.equal(detail(`${serial}-b`).hidden, true);
+  assert.equal(reads(), 0); assert.equal(writes().length, 0);
+  el(`tbody tr.cf-row[data-row="${serial}-a"] td`).click(); await settle();
+  await click(`[data-del="${serial}-a"]`);
+  assert.equal(rows.some(row => row.id === `${serial}-a`), false, '從展開那一列刪除照舊會刪');
+  assert.equal(writes().length, 1);
 });

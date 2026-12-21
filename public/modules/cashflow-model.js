@@ -17,10 +17,94 @@ export function cashflowMonthSummary(transactions, month, transferSubcategories 
     .reduce((total, t) => total + Number(t.amount || 0), 0);
   const income = sum('income', false), expense = sum('expense', false);
   const oneOff = { count: monthRows.filter(isOneOff).length, net: sum('income', true) - sum('expense', true) };
-  const transfer = monthRows
-    .filter(t => t.type === 'transfer' && isTransferOut(t, transferSubcategories))
+  const transfer = transferOutTotal(monthRows, transferSubcategories);
+  const dailyCount = monthRows.filter(t => cashflowInScope(t, 'daily')).length;
+  return { monthRows, income, expense, transfer, net: income - expense, oneOff, dailyCount };
+}
+
+/** 內轉只加總確認是轉出的那幾筆（William 2026-10-02 裁示）。 @param {any[]} rows @param {{label:string,role?:'out'|'in'|'settle'}[]} [subs] */
+export function transferOutTotal(rows, subs = []) {
+  return rows.filter(t => t?.type === 'transfer' && isTransferOut(t, subs))
     .reduce((sum, t) => sum + Number(t.amount || 0), 0);
-  return { monthRows, income, expense, transfer, net: income - expense, oneOff };
+}
+
+/** 明細的六種範圍，依參考包的順序。「日常」＝收入與支出、扣掉一次性；內轉與一次性都不算在日常裡。 */
+export const CASHFLOW_SCOPES = /** @type {const} */ ([
+  ['daily', '日常收支'], ['income', '日常收入'], ['expense', '日常支出'], ['transfer', '內轉'], ['once', '一次性收支'], ['all', '全部交易'],
+]);
+
+/** @param {any} t @param {string} scope */
+export function cashflowInScope(t, scope) {
+  const plain = !isOneOff(t);
+  if (scope === 'income') return t?.type === 'income' && plain;
+  if (scope === 'expense') return t?.type === 'expense' && plain;
+  if (scope === 'transfer') return t?.type === 'transfer';
+  if (scope === 'once') return isOneOff(t);
+  if (scope === 'all') return true;
+  return (t?.type === 'income' || t?.type === 'expense') && plain;
+}
+
+/**
+ * 主卡左邊那一行小字。比例最後才四捨五入；收入確實比較少卻進位成 100% 時寫「逾 99%」，有收入卻進位成 0% 時寫「不到 1%」。
+ * @param {{dailyCount:number, income:number, expense:number, net:number}} summary @param {(n:number) => string} money 元的格式器（含「元」）由呼叫端給：本檔不 import app.js
+ */
+export function cashflowCoverageText({ dailyCount, income, expense, net }, money) {
+  if (!dailyCount) return '尚無日常收支';
+  if (!(expense > 0)) return '沒有日常支出';
+  if (income === expense) return '收支平衡';
+  if (income > expense) return `結餘 ${money(net)}`;
+  const rate = Math.round(income / expense * 100);
+  return `收入可支應 ${rate >= 100 ? '逾 99%' : rate === 0 && income > 0 ? '不到 1%' : `${rate}%`} 的支出`;
+}
+
+/** 帳戶選單的值：空字串＝全部帳戶，其餘一律加前綴，帳戶名剛好叫什麼都不會跟「全部」撞在一起。 @param {unknown} name */
+export const cashflowAccountKey = (name) => `a:${typeof name === 'string' ? name : ''}`;
+
+/** 這個月出現過的帳戶，照名稱排；沒有填帳戶的排最後。 @param {any[]} rows @returns {{value:string, label:string}[]} */
+export function cashflowAccountChoices(rows) {
+  const names = [...new Set(rows.map(t => (typeof t?.account === 'string' ? t.account : '')))];
+  const named = names.filter(Boolean).sort((a, b) => a.localeCompare(b, 'zh-Hant-TW'));
+  return [...named.map(name => ({ value: cashflowAccountKey(name), label: name })),
+    ...(names.includes('') ? [{ value: cashflowAccountKey(''), label: '（不指定）' }] : [])];
+}
+
+/**
+ * 明細先篩選（範圍、帳戶、關鍵字），之後才算筆數、小計、排序與分頁。
+ * 關鍵字比對畫面上看得到的字：摘要、備註、分類、子分類、帳戶與日期（2026-11-30 與 11/30 兩種寫法）。
+ * @param {any[]} rows @param {{scope:string, account:string, query:string}} filter
+ */
+export function cashflowLedgerRows(rows, { scope, account, query }) {
+  const q = String(query || '').trim().toLowerCase();
+  return rows.filter(t => {
+    if (!cashflowInScope(t, scope)) return false;
+    if (account && cashflowAccountKey(t?.account) !== account) return false;
+    if (!q) return true;
+    const { summary, note } = cashflowDescriptionLines(t);
+    return [summary, note, t?.category, t?.subcategory, t?.account, t?.date, cashflowDateLabel(t?.date)]
+      .map(part => (typeof part === 'string' ? part : '')).join('\n').toLowerCase().includes(q);
+  });
+}
+
+/**
+ * 篩選後那一段的合計：內轉只計轉出（同月摘要），其餘照收入加、支出減；「全部交易」不含內轉。
+ * @param {any[]} rows 已篩選 @param {string} scope @param {{label:string,role?:'out'|'in'|'settle'}[]} [subs]
+ * @returns {{label:string, amount:number, signed:boolean}}
+ */
+export function cashflowSubtotal(rows, scope, subs = []) {
+  if (scope === 'transfer') return { label: '內轉合計（只計轉出）', amount: transferOutTotal(rows, subs), signed: false };
+  const net = rows.reduce((sum, t) => sum + (t?.type === 'income' ? Number(t.amount || 0) : t?.type === 'expense' ? -Number(t.amount || 0) : 0), 0);
+  const label = { income: '收入合計', expense: '支出合計', once: '一次性淨額', all: '收支淨額（含一次性，不含內轉）' }[scope] || '篩選後淨額';
+  return { label, amount: net, signed: true };
+}
+
+/** 每頁幾筆：參考包的原型是 6 筆，正式帳本一個月常有幾十筆，先放 10 筆。 */
+export const CASHFLOW_PAGE_SIZE = 10;
+
+/** 頁碼超出範圍就拉回來（刪掉最後一頁唯一一筆時）。 @param {number} count @param {number} page @param {number} [size] */
+export function cashflowPage(count, page, size = CASHFLOW_PAGE_SIZE) {
+  const pages = Math.max(1, Math.ceil(count / size));
+  const at = Math.min(Math.max(0, Math.floor(Number(page) || 0)), pages - 1);
+  return { page: at, pages, start: at * size, end: Math.min(count, (at + 1) * size) };
 }
 
 /** 原始方向比可編輯的子分類可靠；缺方向時才退回內轉子分類角色。 @param {any} t @param {{label:string,role?:'out'|'in'|'settle'}[]} subs */
@@ -316,7 +400,7 @@ export async function bankUploadGate({ fetchMode, withTimeout, timeoutMs, navSeq
  * 1. busy 在 await **之前**檢查並上鎖（審查 r1 抓到：不鎖的話 await 窗口內連點開出兩條
  *    流程，晚回的那條重開視窗、把使用者已選的檔案洗掉）；已上鎖＝整段不做、**不碰鎖**
  *    （被擋下的那一下若順手解鎖，第三下就闖進來了——鎖的所有權屬於第一條流程）。
- *    ⚠️ 鎖是注入的讀寫對，**不掛在按鈕元素上**（審查 r3 抓到：月份／金流篩選會同路由
+ *    ⚠️ 鎖是注入的讀寫對，**不掛在按鈕元素上**（審查 r3 抓到：換月份或明細範圍會同路由
  *    重繪整頁、換掉按鈕元素，掛在元素上的鎖跟著蒸發，兩顆新舊按鈕可以同時各開一窗）。
  * 2. 把關（問模式）回來後**先看 stale 再開窗**——等待期間切了頁，這一窗不屬於眼前的
  *    畫面，一個窗都不准開。

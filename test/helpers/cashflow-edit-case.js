@@ -99,12 +99,12 @@ async function runCase() {
       for (let i = 0; i < 500; i++) { if (predicate()) return; await new Promise(r => timer(r, 10)); }
       assert.fail('表單操作未完成：' + JSON.stringify(errors));
     };
-    await waitFor(() => document.querySelector('#yearSelDesktop') && pending.size === 0);
-    for (const [id, value] of [['yearSelDesktop', '2026'], ['monthSelDesktop', '10']]) {
+    await waitFor(() => document.querySelector('#monthPick') && pending.size === 0);
+    for (const [id, value] of [['monthPick', '2026-10']]) {
       query('#' + id).value = value; query('#' + id).dispatchEvent(new Event('change', { bubbles: true }));
       await waitFor(() => pending.size === 0); await settle();
     }
-    query('.cashflow-stat-action[data-flow="expense"]').click();
+    query('.cf-sum [data-flow="expense"]').click();
     await waitFor(() => pending.size === 0); await settle();
     const openedRows = parsedRows;
     if (scenario === 'post') query('#addCf').click();

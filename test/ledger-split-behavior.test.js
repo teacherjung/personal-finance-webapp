@@ -90,46 +90,61 @@ const text = (sel) => document.querySelector(sel)?.textContent ?? null;
 const rowIds = () => [...document.querySelectorAll('tbody [data-edit]')].map(el => el.dataset.edit).sort();
 const rowIdsInOrder = () => [...document.querySelectorAll('tbody [data-edit]')].map(el => el.dataset.edit);
 const settleRender = async () => { await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0)); };
+const pick = async (/** @type {string} */ id, /** @type {string} */ value) => {
+  const el = document.getElementById(id);
+  el.value = value;
+  el.dispatchEvent(new globalThis.Event('change', { bubbles: true }));
+  await settleRender();
+};
+const cfRow = (/** @type {string} */ id) => document.querySelector(`tbody tr.cf-row[data-row="${id}"]`);
+const summaryAmounts = () => [...document.querySelectorAll('.cf-sum :is(.ov-v, .cf-amt)')].map(el => el.textContent);
+// 銀行收支頁的月份與範圍是模組層級的狀態，跨題會留著：動過的題在收尾時回到固定月份的日常收支
+const backToDaily = async () => {
+  const month = document.getElementById('monthPick');
+  if (month && month.value !== MONTH && [...month.options].some(option => option.value === MONTH)) await pick('monthPick', MONTH);
+  if (document.getElementById('cfScope') && document.getElementById('cfScope').value !== 'daily') await pick('cfScope', 'daily');
+};
 
-test('銀行收支副標：三個詞各開說明窗，關窗歸還焦點且不切換金流', async () => {
+test('銀行收支說明：淨現金流旁的 ⓘ 開說明窗，收入、支出、內轉、一次性的口徑都在，關窗歸還焦點且不切換範圍', async () => {
   await boot();
   const { renderCashflow } = await import('../public/modules/cashflow.js');
   await renderCashflow();
   const expectedRows = rowIds();
-  const expectedAmounts = [...document.querySelectorAll('.cashflow-stat .stat')].map(el => el.textContent);
-  assert.equal(text('.cashflow-head .cashflow-desktop-only'), '掌握每月的真實現金流（收入、支出、內轉）');
-  assert.equal(text('.cashflow-head .cashflow-mobile-only'), '以銀行對帳單為準的真實現金流：收入、支出、內轉');
-  const cases = [
-    ['income', '收入', /所選月份.*收入.*薪資/, /內轉.*不算收入/],
-    ['expense', '支出', /所選月份.*支出.*房租/, /信用卡刷卡消費另列在信用卡帳本.*銀行實際扣繳卡費/],
-    ['transfer', '內轉', /內轉不列入收入與支出.*不影響淨現金流/, /摘要卡只計轉出金額.*列表則同時顯示轉入與轉出/],
-  ];
+  const amounts = () => [...document.querySelectorAll('.cf-sum :is(.ov-v, .cf-amt)')].map(el => el.textContent);
+  const expectedAmounts = amounts();
+  const opener = document.getElementById('cfNetInfo');
+  assert.equal(opener?.tagName, 'BUTTON');
+  assert.equal(opener.getAttribute('type'), 'button');
+  assert.equal(opener.getAttribute('aria-haspopup'), 'dialog');
+  assert.match(opener.getAttribute('aria-label'), /日常淨現金流/);
   try {
-    for (const [flow, label, first, second] of cases) {
-      const opener = document.getElementById(`cashflowInfo-${flow}`);
-      assert.equal(opener?.tagName, 'BUTTON');
-      assert.equal(opener.getAttribute('type'), 'button');
-      assert.equal(opener.getAttribute('aria-haspopup'), 'dialog');
-      assert.equal(opener.textContent, label);
-      opener.focus();
-      opener.click();
-      await settleRender();
-      assert.equal(text('#modal-root [role="dialog"] h2'), label);
-      assert.ok(document.querySelector('#modal-root [role="dialog"]').classList.contains('cashflow-flow-info-modal'));
-      const explanation = text('#modal-root .info-body');
-      assert.match(explanation, first);
-      assert.match(explanation, second);
-      if (flow === 'transfer') assert.match(explanation, /無法確認是轉出.*不計入內轉摘要金額/);
-      document.querySelector('#modal-root [data-close]').click();
-      await settleRender();
-      assert.equal(document.querySelector('#modal-root .modal'), null);
-      assert.equal(document.activeElement, opener);
-      assert.deepEqual(rowIds(), expectedRows);
-      assert.deepEqual([...document.querySelectorAll('.cashflow-stat .stat')].map(el => el.textContent), expectedAmounts);
-      assert.equal(document.querySelector('.cashflow-stat-action[aria-pressed="true"]').getAttribute('data-flow'), 'all');
-    }
+    opener.focus();
+    opener.click();
+    await settleRender();
+    assert.equal(text('#modal-root [role="dialog"] h2'), '日常淨現金流');
+    const explanation = text('#modal-root .oi');
+    // 精確金額用元：收入、支出照本月日常的合計（同摘要卡），淨額＝收入減支出
+    assert.match(explanation, new RegExp(`收入${(BANK_INCOME).toLocaleString('en-US')} ?元`));
+    assert.match(explanation, new RegExp(`支出${(BANK_EXPENSE).toLocaleString('en-US')} ?元`));
+    assert.match(explanation, new RegExp(`淨額\\+${(BANK_INCOME - BANK_EXPENSE).toLocaleString('en-US')} ?元`));
+    const note = (/** @type {string} */ name) => [...document.querySelectorAll('#modal-root .oi-notes dt')].find(dt => dt.textContent === name)?.nextElementSibling?.textContent || '';
+    assert.match(note('收入'), /薪資/); assert.match(note('收入'), /內轉，不算收入/);
+    assert.match(note('支出'), /房租/); assert.match(note('支出'), /刷卡消費另列在信用卡費頁.*銀行實際扣繳卡費/);
+    assert.match(note('內轉'), /不算收入也不算支出.*不影響淨現金流/);
+    assert.match(note('內轉'), /只計轉出/);
+    assert.match(note('內轉'), /看不出是轉出的，不計入/);
+    assert.match(note('內轉'), /內轉明細則轉入、轉出都列/);
+    assert.match(note('一次性'), /不算在日常收支裡/);
+    document.querySelector('#modal-root .x-close').click();
+    await settleRender();
+    assert.equal(document.querySelector('#modal-root .modal'), null);
+    assert.equal(document.activeElement, opener);
+    assert.deepEqual(rowIds(), expectedRows);
+    assert.deepEqual(amounts(), expectedAmounts);
+    assert.equal(document.getElementById('cfScope').value, 'daily');
+    assert.equal(document.querySelector('.cf-sum [aria-pressed="true"]'), null);
   } finally {
-    document.querySelector('#modal-root [data-close]')?.click();
+    document.querySelector('#modal-root .x-close')?.click();
     await settleRender();
   }
 });
@@ -138,74 +153,70 @@ test('銀行收支頁內 renderCashflow 重繪：等待期間入口焦點保留�
   await boot();
   const { renderCashflow } = await import('../public/modules/cashflow.js');
   const originalFetch = globalThis.fetch;
-  for (const flow of ['income', 'expense', 'transfer']) {
-    for (const opened of [false, true]) {
-      await renderCashflow();
-      const opener = document.getElementById(`cashflowInfo-${flow}`);
-      let release;
-      const delayed = new Promise(resolve => { release = resolve; });
-      let reads = 0;
-      globalThis.fetch = async (url, init) => {
-        if (String(url).split('?')[0] === '/api/transactions') { reads++; await delayed; }
-        return originalFetch(url, init);
-      };
-      document.getElementById('monthSelDesktop').focus();
-      const pending = renderCashflow();
-      try {
-        assert.equal(reads, 1, '先開始讀取，再於等待期間移動焦點');
-        opener.focus();
-        if (opened) { opener.click(); await settleRender(); }
-        const focused = document.activeElement;
-        if (opened) assert.ok(document.getElementById('modal-root').contains(focused));
-        const previousMonth = document.getElementById('monthSelDesktop');
-        release();
-        await pending;
-        assert.notEqual(document.getElementById('monthSelDesktop'), previousMonth, '背景確實完成重繪');
-        if (opened) assert.equal(document.activeElement, focused, '背景重繪不搶走窗內焦點');
-        else assert.equal(document.activeElement, document.getElementById(`cashflowInfo-${flow}`));
-        if (opened) {
-          document.querySelector('#modal-root [data-close]').click();
-          await settleRender();
-        }
-        assert.equal(document.activeElement, document.getElementById(`cashflowInfo-${flow}`));
-        assert.equal(document.activeElement.isConnected, true);
-      } finally {
-        release();
-        await pending;
-        globalThis.fetch = originalFetch;
-        document.querySelector('#modal-root [data-close]')?.click();
+  for (const opened of [false, true]) {
+    await renderCashflow();
+    const opener = document.getElementById('cfNetInfo');
+    let release;
+    const delayed = new Promise(resolve => { release = resolve; });
+    let reads = 0;
+    globalThis.fetch = async (url, init) => {
+      if (String(url).split('?')[0] === '/api/transactions') { reads++; await delayed; }
+      return originalFetch(url, init);
+    };
+    document.getElementById('monthPick').focus();
+    const pending = renderCashflow();
+    try {
+      assert.equal(reads, 1, '先開始讀取，再於等待期間移動焦點');
+      opener.focus();
+      if (opened) { opener.click(); await settleRender(); }
+      const focused = document.activeElement;
+      if (opened) assert.ok(document.getElementById('modal-root').contains(focused));
+      const previousMonth = document.getElementById('monthPick');
+      release();
+      await pending;
+      assert.notEqual(document.getElementById('monthPick'), previousMonth, '背景確實完成重繪');
+      if (opened) assert.equal(document.activeElement, focused, '背景重繪不搶走窗內焦點');
+      else assert.equal(document.activeElement, document.getElementById('cfNetInfo'));
+      if (opened) {
+        document.querySelector('#modal-root .x-close').click();
         await settleRender();
       }
+      assert.equal(document.activeElement, document.getElementById('cfNetInfo'));
+      assert.equal(document.activeElement.isConnected, true);
+    } finally {
+      release();
+      await pending;
+      globalThis.fetch = originalFetch;
+      document.querySelector('#modal-root .x-close')?.click();
+      await settleRender();
     }
   }
 });
 
-test('銀行收支控制項重繪：卡片順序、選取與焦點保留；焦點移出頁面時不搶回', async () => {
+test('銀行收支控制項重繪：主卡按鈕順序、選取與焦點保留；焦點移出頁面時不搶回', async () => {
   await boot();
   const { renderCashflow } = await import('../public/modules/cashflow.js');
   const original = API['/api/transactions'];
   API['/api/transactions'] = structuredClone(FIXTURE.filter(t => t.date.startsWith(MONTH)));
   try {
     await renderCashflow();
-    assert.deepEqual([...document.querySelectorAll('.cashflow-stat-action')].map(el => el.dataset.flow),
-      ['all', 'income', 'expense', 'transfer'], '卡片的 DOM 與桌機視覺順序相同');
-    for (const selector of ['.cashflow-stat-action', '.cashflow-flow-control .chip']) {
-      for (const flow of ['income', 'expense', 'transfer', 'all']) {
-        const button = document.querySelector(`${selector}[data-flow="${flow}"]`);
-        button.focus();
-        button.click();
-        await settleRender();
-        const replacement = document.querySelector(`${selector}[data-flow="${flow}"]`);
-        assert.notEqual(replacement, button, '確實走過會替換控制項的重繪');
-        assert.equal(document.activeElement, replacement);
-        assert.equal(replacement.getAttribute('aria-pressed'), 'true');
-        assert.equal(document.querySelectorAll('.cashflow-stat-action[aria-pressed="true"]').length, 1);
-        for (const [kind, expected] of Object.entries({ net: '+3.3 萬', income: '6.0 萬', expense: '2.7 萬', transfer: '2.0 萬' })) {
-          assert.equal(text(`[data-kind="${kind}"] .stat`), expected, `${selector} ${flow} 篩選不改整月摘要金額`);
-        }
-      }
+    assert.deepEqual([...document.querySelectorAll('.cf-sum [data-flow]')].map(el => el.dataset.flow),
+      ['income', 'expense', 'transfer', 'once'], '按鈕的 DOM 順序與畫面順序相同');
+    const whole = summaryAmounts();
+    assert.deepEqual(whole, ['+3.3萬', '6.0萬', '2.7萬', '2.0萬', '—']);
+    for (const flow of ['income', 'expense', 'transfer', 'once']) {
+      const button = document.querySelector(`.cf-sum [data-flow="${flow}"]`);
+      button.focus();
+      button.click();
+      await settleRender();
+      const replacement = document.querySelector(`.cf-sum [data-flow="${flow}"]`);
+      assert.notEqual(replacement, button, '確實走過會替換控制項的重繪');
+      assert.equal(document.activeElement, replacement);
+      assert.equal(replacement.getAttribute('aria-pressed'), 'true');
+      assert.equal(document.querySelectorAll('.cf-sum [aria-pressed="true"]').length, 1);
+      assert.deepEqual(summaryAmounts(), whole, `只看 ${flow} 不改整月摘要金額`);
     }
-    for (const id of ['yearSelDesktop', 'monthSelDesktop', 'yearSel', 'monthSel']) {
+    for (const id of ['monthPick', 'cfScope']) {
       const select = document.getElementById(id);
       select.focus();
       select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -213,15 +224,15 @@ test('銀行收支控制項重繪：卡片順序、選取與焦點保留；焦�
       assert.notEqual(document.getElementById(id), select);
       assert.equal(document.activeElement, document.getElementById(id));
     }
-    document.querySelector('.cashflow-stat-action').focus();
+    document.querySelector('.cf-sum [data-flow="income"]').focus();
     const pending = renderCashflow();
     document.getElementById('snapshotBtn').focus();
     await pending;
     assert.equal(document.activeElement, document.getElementById('snapshotBtn'));
   } finally {
     API['/api/transactions'] = original;
-    document.querySelector('.cashflow-flow-control .chip[data-flow="all"]')?.click();
-    await settleRender();
+    await renderCashflow();
+    await backToDaily();
   }
 });
 
@@ -245,12 +256,12 @@ test('銀行收支同頁重繪：晚回的舊資料不可覆蓋新資料或搶�
     await renderCashflow();
     assert.equal(readCount, 2, '兩代請求都確實開始');
     assert.deepEqual(rowIds(), ['new-response']);
-    document.querySelector('.cashflow-stat-action[data-flow="all"]').focus();
+    document.getElementById('cfNetInfo').focus();
     const focused = document.activeElement;
     release();
     await older;
     assert.deepEqual(rowIds(), ['new-response']);
-    assert.equal(text('[data-kind="income"] .stat'), '2.0 萬');
+    assert.equal(text('.cf-bar.income .cf-amt'), '2.0萬');
     assert.equal(document.activeElement, focused);
   } finally {
     release();
@@ -322,7 +333,7 @@ test('銀行收支篩選失敗：保留已載入的控制項與明細，重試�
     return originalFetch(url, init);
   };
   try {
-    document.querySelector('.cashflow-stat-action[data-flow="income"]').click();
+    document.querySelector('.cf-sum [data-flow="income"]').click();
     await settleRender();
     assert.equal(reads, 1);
     assert.equal(document.querySelector('.cashflow-workspace'), before);
@@ -330,22 +341,22 @@ test('銀行收支篩選失敗：保留已載入的控制項與明細，重試�
     assert.match(text('#toast-root .err'), /載入失敗：合成失敗 <img/);
     assert.equal(document.querySelector('#toast-root img'), null);
     fails = false;
-    document.querySelector('.cashflow-stat-action[data-flow="income"]').click();
+    document.querySelector('.cf-sum [data-flow="income"]').click();
     await settleRender();
     assert.equal(reads, 2);
     assert.notEqual(document.querySelector('.cashflow-workspace'), before);
     assert.deepEqual(rowIds(), ['b1']);
-    assert.equal(document.querySelector('.cashflow-stat-action[aria-pressed="true"]').dataset.flow, 'income');
+    assert.equal(document.querySelector('.cf-sum [aria-pressed="true"]').dataset.flow, 'income');
+    assert.equal(document.getElementById('cfScope').value, 'income');
   } finally {
     globalThis.fetch = originalFetch;
     await renderCashflow();
-    document.querySelector('.cashflow-stat-action[data-flow="all"]')?.click();
+    await backToDaily();
     document.getElementById('toast-root').replaceChildren();
-    await settleRender();
   }
 });
 
-test('銀行收支頁內讀取失敗：年月、金流與排序一起回復成功狀態，重選相同條件可成功', async () => {
+test('銀行收支頁內讀取失敗：月份、範圍與排序一起回復成功狀態，重選相同條件可成功', async () => {
   await boot();
   const { renderCashflow } = await import('../public/modules/cashflow.js');
   const originalFetch = globalThis.fetch;
@@ -353,19 +364,11 @@ test('銀行收支頁內讀取失敗：年月、金流與排序一起回復成�
   API['/api/transactions'] = [...structuredClone(FIXTURE), {
     id: 'july', date: '2026-07-02', ledger: 'cashflow', type: 'income', amount: 1234, summary: '合成七月收入',
   }];
-  const select = async (id, value) => {
-    const el = document.getElementById(id);
-    el.value = value;
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-    await settleRender();
-  };
   const reset = async () => {
     globalThis.fetch = originalFetch;
     await renderCashflow();
-    await select('yearSelDesktop', '2026');
-    await select('monthSelDesktop', '08');
-    document.querySelector('.cashflow-stat-action[data-flow="all"]').click();
-    await settleRender();
+    await pick('monthPick', MONTH);
+    await pick('cfScope', 'all');
     if (text('[data-sort="date"] .sort-tri.active') !== '▼') {
       document.querySelector('[data-sort="date"]').click();
       await settleRender();
@@ -373,27 +376,31 @@ test('銀行收支頁內讀取失敗：年月、金流與排序一起回復成�
     document.getElementById('toast-root').replaceChildren();
   };
   const snapshot = () => ({
-    period: ['yearSelDesktop', 'monthSelDesktop', 'yearSel', 'monthSel'].map(id => document.getElementById(id).value),
-    months: [...document.getElementById('monthSelDesktop').options].map(option => option.value),
-    amount: [...document.querySelectorAll('.cashflow-stat .stat')].map(el => el.textContent),
+    month: document.getElementById('monthPick').value,
+    months: [...document.getElementById('monthPick').options].map(option => option.value),
+    amount: summaryAmounts(),
     rows: rowIdsInOrder(),
+    scope: document.getElementById('cfScope').value,
     pressed: [...document.querySelectorAll('[data-flow][aria-pressed="true"]')].map(el => el.dataset.flow),
     sort: document.querySelector('.sort-tri.active').parentElement.dataset.sort,
     direction: text('.sort-tri.active'),
   });
   const cases = [
-    ...['yearSelDesktop', 'yearSel'].map(id => ({ id, value: '2025', rows: ['y1'], period: ['2025', '12', '2025', '12'] })),
-    ...['monthSelDesktop', 'monthSel'].map(id => ({ id, value: '07', rows: ['july'], period: ['2026', '07', '2026', '07'] })),
-    ...['.cashflow-stat-action', '.cashflow-flow-control .chip'].flatMap(selector => [
-      ['income', ['b1']], ['expense', ['b2', 'b3', 'b5', 'm1']], ['transfer', ['b4']], ['all', [...CASH_MONTH_IDS].sort()],
-    ].map(([flow, rows]) => ({ selector: `${selector}[data-flow="${flow}"]`, rows }))),
+    { id: 'monthPick', value: '2025-12', rows: ['y1'], month: '2025-12' },
+    { id: 'monthPick', value: '2026-07', rows: ['july'], month: '2026-07' },
+    { selector: '#cfPrev', rows: ['july'], month: '2026-07' },
+    ...[['income', ['b1']], ['expense', ['b2', 'b3', 'b5', 'm1']], ['transfer', ['b4']]]
+      .map(([flow, rows]) => ({ selector: `.cf-sum [data-flow="${flow}"]`, rows })),
+    { id: 'cfScope', value: 'daily', rows: ['b1', 'b2', 'b3', 'b5', 'm1'] },
+    { id: 'cfScope', value: 'income', rows: ['b1'] },
     { selector: '[data-sort="amount"]', rows: [...CASH_MONTH_IDS].sort(), order: ['b1', 'b4', 'b2', 'b3', 'b5', 'm1'] },
   ];
   try {
     for (const entry of cases) {
       await reset();
       const before = snapshot();
-      assert.deepEqual(before.period, ['2026', '08', '2026', '08']);
+      assert.equal(before.month, MONTH);
+      assert.equal(before.scope, 'all');
       let reads = 0;
       globalThis.fetch = async (url, init) => {
         if (String(url).split('?')[0] !== '/api/transactions') return originalFetch(url, init);
@@ -402,7 +409,7 @@ test('銀行收支頁內讀取失敗：年月、金流與排序一起回復成�
           { status: 500, headers: { 'Content-Type': 'application/json' } });
       };
       const act = async () => {
-        if (entry.id) await select(entry.id, entry.value);
+        if (entry.id) await pick(entry.id, entry.value);
         else { document.querySelector(entry.selector).click(); await settleRender(); }
       };
       await act();
@@ -414,12 +421,13 @@ test('銀行收支頁內讀取失敗：年月、金流與排序一起回復成�
       assert.deepEqual(snapshot(), before, '再次成功重繪仍是回復後的狀態，沒有藏著失敗的選擇');
       await act();
       assert.deepEqual(rowIds(), entry.rows, '重選相同條件確實成功');
-      if (entry.period) assert.deepEqual(snapshot().period, entry.period);
+      if (entry.month) assert.equal(snapshot().month, entry.month);
       if (entry.order) assert.deepEqual(rowIdsInOrder(), entry.order);
     }
   } finally {
     API['/api/transactions'] = originalRows;
     await reset();
+    await backToDaily();
   }
 });
 
@@ -491,59 +499,44 @@ test('銀行收支頁：支出只算現金流帳本（房租＋繳卡費＋手�
   assert.notDeepEqual(remarkOrder, legacyOrder, '排序夾具：第二行與舊 note 必須不同序');
   const { renderCashflow } = await import('../public/modules/cashflow.js');
   await renderCashflow();
-  assert.equal(document.querySelector('#yearSel').value, MONTH.slice(0, 4));
-  assert.equal(document.querySelector('#monthSel').value, MONTH.slice(5, 7));
-  assert.equal(document.querySelector('#yearSelDesktop').value, MONTH.slice(0, 4));
-  assert.equal(document.querySelector('#monthSelDesktop').value, MONTH.slice(5, 7));
-  assert.equal(document.querySelector('.cashflow-period-desktop .chip-row'), null, '桌機不再有獨立的金流按鈕列');
-  assert.equal(document.querySelector('.cashflow-controls .chip-row')?.getAttribute('aria-label'), '金流篩選', '手機保留原本的金流按鈕列');
-  for (const [kind, flow] of [['income', 'income'], ['expense', 'expense'], ['transfer', 'transfer'], ['net', 'all']]) {
-    assert.equal(document.querySelector(`.cashflow-stat[data-kind="${kind}"] .cashflow-stat-action`)?.getAttribute('data-flow'), flow,
-      `${kind} 摘要卡應對應 ${flow} 明細`);
-  }
-  assert.equal(document.querySelector('.cashflow-stat[data-kind="net"] .cashflow-stat-action')?.getAttribute('aria-pressed'), 'true');
-  assert.equal(text('[data-kind="expense"] .stat'), '2.7 萬', `支出＝wan(${BANK_EXPENSE})：房租＋繳卡費＋b5＋手動聚餐；任何一筆刷卡混進來就不是 2.7`);
-  assert.equal(text('[data-kind="income"] .stat'), '6.0 萬', `收入＝wan(${BANK_INCOME})`);
-  assert.equal(text('[data-kind="transfer"] .stat'), '2.0 萬', '月摘要的內轉卡要顯示轉出金額');
-  assert.equal(text('[data-kind="net"] .stat'), '+3.3 萬', `結餘＝+wan(${BANK_INCOME - BANK_EXPENSE})`);
-  assert.match(text('.cashflow-stat[data-kind="transfer"] h3'), /內轉 只計轉出/);
-  assert.equal(text('.cashflow-stat[data-kind="net"] .cashflow-desktop-only'), '淨現金流');
-  assert.equal(text('.cashflow-stat[data-kind="net"] .cashflow-mobile-only'), '結餘');
-  assert.equal(document.querySelector('.cashflow-stat-action[data-flow="all"]').getAttribute('aria-label'), '淨現金流，顯示全部明細');
-  assert.equal(text('.cashflow-summary-head p.cashflow-mobile-only'), '內轉不列入收入與支出');
-  assert.equal(document.querySelector('.cashflow-stat-action[data-flow="transfer"]').getAttribute('title'),
-    '內轉只計轉出；內轉不列入收入與支出。顯示全部內轉明細');
-  assert.deepEqual(rowIds(), CASH_MONTH_IDS, '明細＝所選月份六筆現金流；繳卡費 b3 留在這頁、去年 y1 不混進來');
+  assert.equal(document.querySelector('#monthPick').value, MONTH);
+  assert.deepEqual([...document.querySelectorAll('.cf-sum [data-flow]')].map(el => el.dataset.flow), ['income', 'expense', 'transfer', 'once']);
+  assert.equal(document.querySelector('.cf-sum [aria-pressed="true"]'), null, '預設看日常收支，主卡上沒有按下的');
+  assert.equal(text('.cf-bar.expense .cf-amt'), '2.7萬', `支出＝wan(${BANK_EXPENSE})：房租＋繳卡費＋b5＋手動聚餐；任何一筆刷卡混進來就不是 2.7`);
+  assert.equal(text('.cf-bar.income .cf-amt'), '6.0萬', `收入＝wan(${BANK_INCOME})`);
+  assert.equal(text('.cf-sum [data-flow="transfer"] .cf-amt'), '2.0萬', '內轉格只計轉出金額');
+  assert.equal(text('.cf-sum .ov-v'), '+3.3萬', `日常淨現金流＝+wan(${BANK_INCOME - BANK_EXPENSE})`);
+  assert.equal(document.querySelector('.cf-sum [data-flow="transfer"]').getAttribute('aria-label'), '內轉 20,000 元（只計轉出），只看內轉明細');
+  assert.equal(text('.cf-sum-foot > span'), '未計入日常收支');
+  assert.equal(text('.cf-sum [data-flow="transfer"] small'), '只計轉出', '內轉格上看得到只計轉出，不必開說明才知道（收支記帳與匯入契約「銀行收支月摘要的內轉金額」）');
+  assert.deepEqual(rowIds(), ['b1', 'b2', 'b3', 'b5', 'm1'], '日常明細＝所選月份的收入與支出；繳卡費 b3 留在這頁，內轉 b4 與去年 y1 不混進來');
   const ledgerSection = document.querySelector('.cashflow-ledger-section');
-  assert.equal(document.querySelector('.cashflow-summary').nextElementSibling, ledgerSection, '摘要 DOM 要排在明細區塊前面');
-  assert.ok(ledgerSection?.firstElementChild?.classList.contains('cashflow-controls'), '篩選要在明細區塊最上方');
-  assert.ok(ledgerSection?.querySelector('.cashflow-controls')?.nextElementSibling?.classList.contains('cashflow-mobile-only'));
-  assert.equal(text('.cashflow-ledger-head h2'), '收支明細');
-  assert.equal(text('.cashflow-ledger-head [aria-live="polite"]'), `${CASH_MONTH_IDS.length} 筆`);
+  assert.ok(document.querySelector('.cf-sum').compareDocumentPosition(ledgerSection) & 4, '主卡排在明細前面');
+  assert.ok(ledgerSection.querySelector('.cf-filters').compareDocumentPosition(ledgerSection.querySelector('table')) & 4, '篩選在明細表上方');
+  assert.equal(text('#cashflow-ledger-title').replace(text('.cf-count'), ''), '交易明細');
+  assert.equal(text('.cf-count'), '5 筆');
 
-  document.querySelector('.cashflow-stat[data-kind="income"] .cashflow-stat-action')?.click();
+  for (const [flow, ids] of [['income', ['b1']], ['expense', ['b2', 'b3', 'b5', 'm1']], ['transfer', ['b4']]]) {
+    document.querySelector(`.cf-sum [data-flow="${flow}"]`).click();
+    await settleRender();
+    assert.deepEqual(rowIds(), ids, `點${flow}只顯示那一種明細`);
+    assert.equal(document.querySelector(`.cf-sum [data-flow="${flow}"]`).getAttribute('aria-pressed'), 'true');
+  }
+  document.querySelector('.cf-sum [data-flow="transfer"]').click();
   await settleRender();
-  assert.deepEqual(rowIds(), ['b1'], '點收入卡應只顯示收入明細');
-  assert.equal(document.querySelector('.cashflow-stat[data-kind="income"] .cashflow-stat-action')?.getAttribute('aria-pressed'), 'true');
-  document.querySelector('.cashflow-stat[data-kind="expense"] .cashflow-stat-action')?.click();
-  await settleRender();
-  assert.deepEqual(rowIds(), ['b2', 'b3', 'b5', 'm1'], '點支出卡應只顯示支出明細');
-  document.querySelector('.cashflow-stat[data-kind="transfer"] .cashflow-stat-action')?.click();
-  await settleRender();
-  assert.deepEqual(rowIds(), ['b4'], '點內轉卡應只顯示內轉明細');
-  document.querySelector('.cashflow-stat[data-kind="net"] .cashflow-stat-action')?.click();
-  await settleRender();
-  assert.deepEqual(rowIds(), CASH_MONTH_IDS, '點淨現金流卡應恢復全部明細');
+  assert.deepEqual(rowIds(), ['b1', 'b2', 'b3', 'b5', 'm1'], '再點一次回到日常收支');
+  await pick('cfScope', 'all');
+  assert.deepEqual(rowIds(), CASH_MONTH_IDS, '全部交易＝所選月份六筆現金流');
 
   API['/api/transactions'].push({ id: 'b6', date: '2026-08-19', ledger: 'cashflow', source: 'bank',
     type: 'transfer', dir: 'in', category: '內轉', subcategory: '內轉入', amount: 30000,
     account: '台新活存', bankSummary: '合成轉入', bankNote: '' });
   await renderCashflow();
-  assert.equal(text('[data-kind="transfer"] .stat'), '2.0 萬', '同月轉入不應把內轉卡加大');
+  assert.equal(text('.cf-sum [data-flow="transfer"] .cf-amt'), '2.0萬', '同月轉入不應把內轉格加大');
   API['/api/transactions'] = API['/api/transactions'].filter(t => t.id !== 'b6');
   await renderCashflow();
 
-  const b3 = document.querySelector('[data-edit="b3"]')?.closest('tr');
+  const b3 = cfRow('b3');
   assert.equal(b3?.querySelector('td')?.textContent, '8/12', '日期格真的接上月／日格式器');
   assert.equal(b3?.querySelector('.cf-note-summary')?.textContent, 'A-summary');
   assert.equal(b3?.querySelector('.cf-note-remark')?.textContent, 'B-note');
@@ -552,28 +545,16 @@ test('銀行收支頁：支出只算現金流帳本（房租＋繳卡費＋手�
 
   document.querySelector('th[data-sort="note"]')?.click();
   await settleRender();
-  assert.deepEqual(rowIdsInOrder(), ['b3', 'b1', 'b2', 'b4', 'b5', 'm1'], '收支說明升冪要依畫面第一行，不依第二行備註或隱藏的 note');
+  assert.deepEqual(rowIdsInOrder(), ['b3', 'b1', 'b2', 'b4', 'b5', 'm1'], '摘要升冪要依畫面第一行，不依第二行備註或隱藏的 note');
 
-  const year = document.querySelector('#yearSelDesktop');
-  year.value = '2025';
-  year.dispatchEvent(new globalThis.Event('change', { bubbles: true }));
-  await settleRender();
-  assert.equal(document.querySelector('#yearSel').value, '2025');
-  assert.equal(document.querySelector('#yearSelDesktop').value, '2025');
-  assert.equal(document.querySelector('#monthSel').value, '12', '所選年份沒有原月份時，退到該年最新月份');
-  assert.equal(document.querySelector('#monthSelDesktop').value, '12');
-  assert.equal(text('.cashflow-summary-head strong'), '2025 年 12 月');
+  await pick('monthPick', '2025-12');
+  assert.equal(document.querySelector('#monthPick').value, '2025-12');
+  assert.equal(document.querySelector('.cf-sum').getAttribute('aria-label'), '2025 年 12 月銀行收支摘要');
   assert.deepEqual(rowIds(), ['y1']);
-
-  const month = document.querySelector('#monthSelDesktop');
-  month.value = '03';
-  month.dispatchEvent(new globalThis.Event('change', { bubbles: true }));
-  await settleRender();
-  assert.equal(document.querySelector('#yearSel').value, '2025', '換月份不可跳回最新年份');
-  assert.equal(document.querySelector('#monthSel').value, '03');
-  assert.equal(document.querySelector('#monthSelDesktop').value, '03');
-  assert.equal(text('.cashflow-summary-head strong'), '2025 年 3 月');
+  await pick('monthPick', '2025-03');
+  assert.equal(document.querySelector('.cf-sum').getAttribute('aria-label'), '2025 年 3 月銀行收支摘要');
   assert.deepEqual(rowIds(), ['y2']);
+  await pick('monthPick', MONTH);
 });
 
 test('銀行收支整頁：只剩一欄帳單文字時，第一行退讀舊說明、第二行顯示破折號', async () => {
@@ -589,7 +570,7 @@ test('銀行收支整頁：只剩一欄帳單文字時，第一行退讀舊說�
     await renderCashflow();
     assert.deepEqual(rowIds(), ['half-note', 'half-summary'], '兩種半份資料都必須真的出現在整頁');
     for (const [id, firstLine] of [['half-summary', '只有摘要時的舊說明'], ['half-note', '只有備註時的舊說明']]) {
-      const row = document.querySelector(`[data-edit="${id}"]`)?.closest('tr');
+      const row = cfRow(id);
       assert.equal(row?.querySelector('.cf-note-summary')?.textContent, firstLine, `${id} 不可拿半份帳單文字充當完整原文`);
       assert.equal(row?.querySelector('.cf-note-remark')?.textContent, '—', `${id} 沒有可用第二行時須顯示破折號`);
     }
@@ -613,7 +594,7 @@ test('銀行收支整頁：第二行缺值或明確清空都顯示破折號', as
     await renderCashflow();
     assert.deepEqual(rowIds(), ['bank-empty', 'cleared-remark', 'manual-empty']);
     for (const [id, firstLine] of [['manual-empty', '舊手動第一行'], ['bank-empty', '銀行摘要'], ['cleared-remark', '自訂摘要']]) {
-      const row = document.querySelector(`[data-edit="${id}"]`)?.closest('tr');
+      const row = cfRow(id);
       assert.equal(row?.querySelector('.cf-note-summary')?.textContent, firstLine);
       assert.equal(row?.querySelector('.cf-note-remark')?.textContent, '—', `${id} 的第二行不能空白，也不能蓋回原始備註`);
     }
@@ -623,11 +604,11 @@ test('銀行收支整頁：第二行缺值或明確清空都顯示破折號', as
   }
 });
 
-test('銀行收支整頁：換年仍有相同月份時保留月份，不跳到該年最新月份', async () => {
+test('銀行收支整頁：月份選單列出每個有紀錄的月份（新到舊），選哪個月就切到哪個月', async () => {
   await boot();
   const { renderCashflow } = await import('../public/modules/cashflow.js');
   const original = API['/api/transactions'];
-  const base = { ledger: 'cashflow', type: 'expense', amount: 100, account: '合成帳戶', note: '年月篩選合成資料' };
+  const base = { ledger: 'cashflow', type: 'expense', amount: 100, account: '合成帳戶', note: '月份選單合成資料' };
   try {
     API['/api/transactions'] = [
       { ...base, id: 'new-aug', date: '2026-08-04' },
@@ -635,25 +616,18 @@ test('銀行收支整頁：換年仍有相同月份時保留月份，不跳到�
       { ...base, id: 'old-dec', date: '2025-12-04' },
     ];
     await renderCashflow();
-    const year = document.querySelector('#yearSel');
-    year.value = '2026';
-    year.dispatchEvent(new globalThis.Event('change', { bubbles: true }));
-    await settleRender();
-    assert.equal(document.querySelector('#monthSel').value, '08');
+    await pick('monthPick', '2026-08');
     assert.deepEqual(rowIds(), ['new-aug'], '先確定起點是 2026 年 8 月');
-
-    const otherYear = document.querySelector('#yearSel');
-    otherYear.value = '2025';
-    otherYear.dispatchEvent(new globalThis.Event('change', { bubbles: true }));
-    await settleRender();
-    assert.equal(document.querySelector('#yearSel').value, '2025');
-    assert.deepEqual([...document.querySelector('#monthSel').options].map(option => option.value), ['12', '08'], '目標年份另有更新月份，才能辨認是否保留原月份');
-    assert.equal(document.querySelector('#monthSel').value, '08', '換年保留同樣存在的 8 月，不可無條件跳到 12 月');
-    assert.equal(text('.cashflow-summary-head strong'), '2025 年 8 月');
+    assert.deepEqual([...document.querySelector('#monthPick').options].map(option => option.value), ['2026-08', '2025-12', '2025-08'],
+      '跨年的月份都在同一個選單，沒有紀錄的月份不列');
+    await pick('monthPick', '2025-08');
+    assert.equal(document.querySelector('#monthPick').value, '2025-08');
+    assert.equal(document.querySelector('.cf-sum').getAttribute('aria-label'), '2025 年 8 月銀行收支摘要');
     assert.deepEqual(rowIds(), ['old-aug'], '明細也必須真的切到去年 8 月');
   } finally {
     API['/api/transactions'] = original;
     await renderCashflow();
+    await backToDaily();
   }
 });
 
@@ -814,10 +788,7 @@ test('編輯收支：桌機欄位成對排列，摘要與備註分開寫，舊�
   await boot();
   const { renderCashflow } = await import('../public/modules/cashflow.js');
   await renderCashflow();
-  const year = document.querySelector('#yearSel');
-  year.value = '2026';
-  year.dispatchEvent(new globalThis.Event('change', { bubbles: true }));
-  await settleRender();
+  await backToDaily();
 
   document.querySelector('[data-edit="b2"]')?.click();
   const labels = [...document.querySelectorAll('#modalForm .form-grid > div > label')].map(el => el.textContent);
@@ -842,7 +813,7 @@ test('編輯收支：桌機欄位成對排列，摘要與備註分開寫，舊�
   assert.equal(Object.hasOwn(lastWrite.body, 'note'), false, '兩行都不可寫入舊說明');
   assert.equal(Object.hasOwn(lastWrite.body, 'bankSummary'), false, '帳單摘要原文不可回送寫入');
   assert.equal(Object.hasOwn(lastWrite.body, 'bankNote'), false, '帳單原文不可回送寫入');
-  const saved = document.querySelector('[data-edit="b2"]')?.closest('tr');
+  const saved = cfRow('b2');
   assert.equal(saved?.querySelector('.cf-note-summary')?.textContent, '自己寫的摘要');
   assert.equal(saved?.querySelector('.cf-note-remark')?.textContent, '自己補充的備註');
 
@@ -873,7 +844,9 @@ test('標成一次性：只送這一格；上面的收入、支出跳過它，�
   await boot();
   const { renderCashflow } = await import('../public/modules/cashflow.js');
   await renderCashflow();
-  const amount = (/** @type {string} */ kind) => text(`.cashflow-stat[data-kind="${kind}"] .stat`);
+  // 標成一次性的那筆離開日常收支，內轉本來就不在日常：用「全部交易」才看得到這幾列
+  await pick('cfScope', 'all');
+  const amount = (/** @type {string} */ flow) => text(`.cf-bar.${flow} .cf-amt`);
   const before = amount('expense');
   const mark = async (/** @type {string} */ id, /** @type {string} */ value) => {
     document.querySelector(`[data-edit="${id}"]`)?.click();
@@ -883,10 +856,11 @@ test('標成一次性：只送這一格；上面的收入、支出跳過它，�
   };
   await mark('b2', 'true');
   assert.deepEqual(lastWrite, { path: '/api/transactions/b2', body: { oneOff: true } });
-  assert.equal(amount('expense'), '1.2 萬', '支出 27,200 扣掉一次性的 15,000');
-  assert.equal(amount('income'), '6.0 萬');
-  assert.match(text('.cashflow-oneoff'), /一次性 1 筆，合計 −1.5 萬/);
-  assert.equal(document.querySelector('[data-edit="b2"]')?.closest('tr')?.querySelector('.cf-oneoff')?.textContent, '一次性');
+  assert.equal(amount('expense'), '1.2萬', '支出 27,200 扣掉一次性的 15,000');
+  assert.equal(amount('income'), '6.0萬');
+  assert.match(document.querySelector('.cf-sum [data-flow="once"]').getAttribute('aria-label'), /^一次性收支 1 筆，淨額 −15,000 元，/);
+  assert.equal(text('.cf-sum [data-flow="once"] .cf-amt'), '−1.5萬');
+  assert.equal(cfRow('b2')?.querySelector('.cf-oneoff')?.textContent, '一次性');
 
   document.querySelector('[data-edit="b4"]')?.click();
   const box = document.querySelector('#f_oneOff').closest('.full');
@@ -914,7 +888,8 @@ test('標成一次性：只送這一格；上面的收入、支出跳過它，�
   await mark('b2', 'true');
   await mark('b2', 'false');
   assert.equal(amount('expense'), before);
-  assert.equal(document.querySelector('.cashflow-oneoff, .cf-oneoff'), null);
+  assert.equal(document.querySelector('.cf-oneoff'), null);
+  await backToDaily();
 });
 
 test('內轉身上留著標記：改回支出看得到「是」，選「否」真的送出去；沒去動就照舊不送', async () => {
@@ -922,6 +897,7 @@ test('內轉身上留著標記：改回支出看得到「是」，選「否」�
   const { renderCashflow } = await import('../public/modules/cashflow.js');
   API['/api/transactions'].push({ ...FIXTURE.find(t => t.id === 'b2'), id: 'left', type: 'transfer', category: '內轉', subcategory: '內轉出', oneOff: true });
   await renderCashflow();
+  await pick('cfScope', 'all');
   const back = async (/** @type {string|null} */ choose) => {
     document.querySelector('[data-edit="left"]')?.click();
     document.querySelector('#f_flow').value = 'expense';
@@ -938,8 +914,10 @@ test('內轉身上留著標記：改回支出看得到「是」，選「否」�
   API['/api/transactions'] = API['/api/transactions'].map(t => t.id === 'left' ? { ...t, type: 'transfer', category: '內轉' } : t);
   await renderCashflow();
   assert.equal((await back('false')).oneOff, false);
-  assert.equal(document.querySelector('[data-edit="left"]')?.closest('tr')?.querySelector('.cf-oneoff'), null);
+  assert.equal(cfRow('left')?.querySelector('.cf-oneoff'), null);
   API['/api/transactions'] = API['/api/transactions'].filter(t => t.id !== 'left');
+  await renderCashflow();
+  await backToDaily();
 });
 
 test('舊版服務忽略新欄位時不可誤報儲存成功，編輯窗須保留', async () => {
@@ -954,7 +932,7 @@ test('舊版服務忽略新欄位時不可誤報儲存成功，編輯窗須保�
   await settleRender();
   assert.ok(document.querySelector('#modal-root #modalForm'), '未儲存的新文字必須留在表單內');
   assert.match(text('#toast-root .toast:last-child'), /摘要.*備註.*未儲存/);
-  const row = document.querySelector('[data-edit="b3"]')?.closest('tr');
+  const row = cfRow('b3');
   assert.equal(row?.querySelector('.cf-note-summary')?.textContent, 'A-summary');
   assert.equal(row?.querySelector('.cf-note-remark')?.textContent, 'B-note');
   legacyDropCashflowText = false;
