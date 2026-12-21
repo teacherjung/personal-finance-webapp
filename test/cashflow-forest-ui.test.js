@@ -128,14 +128,14 @@ test('銀行收支接線（字面釘：只掃原始碼字串；分堆結果的�
   assert.match(source, /<h2 class="ov-lab">日常淨現金流<button type="button" class="cf-info" id="cfNetInfo" aria-haspopup="dialog"/);
   assert.match(source, /cashflowCoverageText\(\{ dailyCount, income, expense, net \}, money\)/);
   assert.match(source, /th\('date', '日期'\)/);
-  assert.match(source, /th\('note', '摘要＋備註'\)/);
+  assert.match(source, /th\('note', '摘要與備註'\)/);
   assert.doesNotMatch(source, /th\('note', '收支說明'\)/);
   assert.match(source, /th\('account', '銀行帳戶'\)/);
   assert.match(source, /th\('category', '分類'\)/);
   assert.match(source, /th\('amount', '金額（元）', 'num'\)/);
   assert.match(source, /class="cf-note-summary"/);
   assert.match(source, /class="cf-note-remark"/);
-  assert.match(source, /<th>日期<\/th><th>銀行帳戶<\/th><th>摘要＋備註<\/th><th>分類<\/th><th class="num">金額<\/th>/, '匯入預覽表不在這支改動範圍');
+  assert.match(source, /<th>日期<\/th><th>銀行帳戶<\/th><th>摘要與備註<\/th><th>分類<\/th><th class="num">金額<\/th>/, '匯入預覽表不在這支改動範圍');
   assert.match(source, /cashflowDateLabel\(x\.date\)/);
   assert.match(source, /cashflowDescriptionLines\(x\)/);
   assert.match(source, /`\$\{data\.periodLabel\}尚無銀行收支`/);
@@ -157,7 +157,7 @@ test('銀行收支樣式：頁面本身的樣子住 overview.css，跟信用卡�
   }
   // 信用卡費頁的年月下拉與對帳單預覽還在用這幾條
   assert.match(css, /@media \(min-width: 821px\) \{[\s\S]*?\.cashflow-period-selects \{[^}]*width: max\(202px, calc\(25% - 14px\)\)/);
-  assert.match(css, /\.cashflow-period-selects \.cashflow-select select \{[^}]*height: 43px/);
+  assert.match(css, /\.cashflow-period-selects \.cashflow-select select \{[^}]*height: var\(--ctl-lg\)/, '信用卡費頁的年月選單讀共用的大那一級');
   assert.match(css, /\.cashflow-period-year \{[^}]*flex: 3 1 0/);
   assert.match(css, /\.cashflow-period-month \{[^}]*flex: 2 1 0/);
   assert.match(css, /\.cashflow-select-arrow \{[^}]*pointer-events: none/);

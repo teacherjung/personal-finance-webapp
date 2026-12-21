@@ -882,7 +882,7 @@ const MANIFEST = {
       'test/ledger-split-behavior.test.js',   // 批四 4A：兩頁分堆的行為考題（jsdom 載整張路由圖）
       'test/manual-balance-date.test.js',   // 手動章：蓋章與之後匯入對帳單誰算數
       'test/multi-currency-account.test.js',   // P2-1 配方快取（2026-08-15，格式 A 拍板）
-      'test/note-naming.test.js',   // 預覽與收支明細統一「摘要＋備註」，顯示值與帳單原文分開
+      'test/note-naming.test.js',   // 預覽與收支明細統一「摘要與備註」，顯示值與帳單原文分開
       'test/one-off.test.js',
       'test/parse-recipe-card.test.js',
       'test/parse-recipe-store.test.js',   // P2-1 配方快取（2026-08-15，格式 A 拍板）

@@ -133,7 +133,7 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-trend > .ov-line:first-child { min-height: 44px; padding-bottom: calc(7 * var(--u)); border-bottom: 1px solid var(--line); }
 .ov-trend .ov-h { font-size: calc(17.5 * var(--u)); }
 .ov-trend .ov-h .ic { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
-.ov-trend select { width: auto; min-width: 0; margin-right: -10px; field-sizing: content; text-align-last: right; border-color: transparent; background-color: transparent; color: var(--text-dim); font-size: max(13px, calc(13.5 * var(--u))); font-weight: 600; cursor: pointer; }
+.ov-trend select { width: auto; min-width: 0; min-height: 0; margin-right: -10px; field-sizing: content; text-align-last: right; border-color: transparent; background-color: transparent; color: var(--text-dim); font-size: max(13px, calc(13.5 * var(--u))); font-weight: 600; cursor: pointer; }
 .ov-trend select:hover { background-color: var(--cell-hover); }
 .ov-trend-stats { display: grid; grid-template-columns: 36fr 32fr 32fr; padding: calc(13 * var(--u)) 0 calc(9 * var(--u)); }
 .ov-trend-stats > div { min-width: 0; }
@@ -184,7 +184,7 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-rv .ic { flex-shrink: 0; margin: 0; }
 .ov-rv-head { min-height: 44px; padding-bottom: calc(7 * var(--u)); border-bottom: 1px solid var(--line); }
 .ov-rv-when { display: flex; align-items: center; color: var(--text-dim); }
-.ov-rv select { width: auto; min-width: 0; field-sizing: content; border-color: transparent; background-color: transparent; color: var(--text-dim); cursor: pointer; }
+.ov-rv select { width: auto; min-width: 0; min-height: 0; field-sizing: content; border-color: transparent; background-color: transparent; color: var(--text-dim); cursor: pointer; }
 .ov-rv select:hover { background-color: var(--cell-hover); }
 .ov-rv-when select { text-align-last: right; font-size: max(13px, calc(13.5 * var(--u))); font-weight: 600; }
 .ov-rv .ov-rv-why { display: grid; place-items: center; width: 34px; height: 34px; margin-right: -8px; border-radius: 50%; }
@@ -409,7 +409,6 @@ li.next .ov-days { color: var(--accent-ink); }
 .as-head > div:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 .as-source { display: inline-flex; align-items: center; gap: 6px; padding: 6px 4px; border: 0; background: none; color: var(--text-dim); font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
 .as-source:hover { color: var(--accent-ink); }
-.as-head .page-actions button { font-size: 14.5px; }
 .ov-top.as-top { grid-template-columns: 310fr 635fr; }
 .as-main { display: grid; grid-template-columns: 31fr 69fr; padding: calc(15 * var(--u)) 0 calc(17 * var(--u)); }
 .as-main > div { min-width: 0; padding: 0 calc(20 * var(--u)); }
@@ -541,15 +540,16 @@ li.next .ov-days { color: var(--accent-ink); }
 /* ---------- 銀行收支頁 ---------- 照 William 給的範例（參考包 bank-cashbook）；卡片、字級、數字、說明視窗都用上面總覽的，這裡只寫這一頁多出來的 */
 .cf-head { align-items: center; margin-bottom: 18px; }
 .cf-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
-.cf-month { display: inline-flex; align-items: center; border: 1.5px solid var(--divider); border-radius: 10px; background: var(--card); }
-.cf-month select { min-width: 0; padding: 7px 6px; border: 0; background: none; color: var(--text); font: inherit; font-size: 15px; font-weight: 700; text-align: center; cursor: pointer; }
-.cf-step { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; background: none; color: var(--text); cursor: pointer; }
+.cf-month { display: inline-flex; align-items: center; height: var(--ctl-lg); border: 1.5px solid var(--divider); border-radius: 10px; background: var(--card); }
+.cf-month select { min-width: 0; min-height: 0; height: 100%; padding: 0 4px; border: 0; background: none; color: var(--text); font: inherit; font-family: var(--num); font-size: 14px; font-weight: 700; text-align: center; cursor: pointer; }
+/* 箭頭貼著月份字：共用下拉右邊留的位置給有框的選單用，這裡框在外層。用 id 才蓋得過 styles.css 那條共用規則 */
+.cf-month #monthPick { padding-right: 24px; background-position: right 11px center, right 7px center; }
+.cf-step { display: grid; flex: none; place-items: center; width: 30px; height: 100%; padding: 0; border: 0; background: none; color: var(--text); cursor: pointer; }
 .cf-step:first-child { border-radius: 8px 0 0 8px; }
 .cf-step:last-child { border-radius: 0 8px 8px 0; }
 .cf-step:hover:not(:disabled) { background: var(--cell-hover); color: var(--accent-ink); }
 .cf-step:disabled { color: var(--divider); cursor: default; }
 .cf-head .page-actions { align-items: center; }
-.cf-head .page-actions button { font-size: 14.5px; }
 .cf-quiet { display: inline-flex; align-items: center; gap: 6px; padding: 6px 4px; border: 0; background: none; color: var(--text-dim); font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
 .cf-quiet:hover { color: var(--accent-ink); }
 
@@ -595,11 +595,11 @@ li.next .ov-days { color: var(--accent-ink); }
 .cf-led-head h2 { display: flex; align-items: baseline; gap: 10px; margin: 0; font-family: var(--sans); font-size: calc(17.5 * var(--u)); font-weight: 700; }
 .cf-count { color: var(--text-dim); font-family: var(--num); font-size: max(13px, calc(14 * var(--u))); font-weight: 700; }
 .cf-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.cf-filters select { width: auto; min-width: 120px; padding: 6px 34px 6px 12px; border: 1.5px solid var(--box-line); border-radius: 8px; background-color: var(--card); font-size: 14px; font-weight: 700; }
+.cf-filters select { width: auto; min-width: 0; height: var(--ctl-md); padding-block: 0; padding-left: 12px; border: 1.5px solid var(--box-line); border-radius: 8px; background-color: var(--card); font-size: 14px; font-weight: 700; }
 .cf-filters select.on { border-color: #8DB086; background-color: var(--good-bg); color: var(--good); }
-.cf-search { display: flex; align-items: center; gap: 6px; width: 220px; margin: 0; padding: 0 10px; border: 1.5px solid var(--box-line); border-radius: 8px; background: var(--card); color: var(--text-dim); }
+.cf-search { display: flex; align-items: center; gap: 6px; width: 165px; height: var(--ctl-md); margin: 0; padding: 0 10px; border: 1.5px solid var(--box-line); border-radius: 8px; background: var(--card); color: var(--text-dim); }
 .cf-search:focus-within { border-color: var(--frame); }
-.cf-search input { flex: 1; min-width: 0; padding: 6px 0; border: 0; background: none; box-shadow: none; font-size: 14px; }
+.cf-search input { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; font-size: 14px; }
 .cf-search input:focus { outline: none; box-shadow: none; }
 .cf-scope { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 calc(-22 * var(--u)); padding: calc(10 * var(--u)) calc(22 * var(--u)); border-top: 1px solid var(--box-line); background: #F7F4E6; color: var(--text-dim); font-size: max(13px, calc(14 * var(--u))); }
 .cf-scope b { margin-left: 14px; font-family: var(--num); font-size: max(14px, calc(15.5 * var(--u))); font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -647,7 +647,7 @@ li.next .ov-days { color: var(--accent-ink); }
 .cf-table tbody tr:last-child td { border-bottom: 0; }
 .cf-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: calc(10 * var(--u)) 4px 0; border-top: 1px solid var(--line); color: var(--text-dim); font-size: max(13px, calc(13.5 * var(--u))); font-weight: 700; }
 .cf-pager nav { display: flex; gap: 4px; }
-.cf-pager button { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 6px; border: 1.5px solid transparent; border-radius: 8px; background: none; color: var(--text); font: inherit; font-family: var(--num); cursor: pointer; }
+.cf-pager button { display: grid; place-items: center; min-width: var(--ctl-sm); height: var(--ctl-sm); padding: 0 6px; border: 1.5px solid transparent; border-radius: 8px; background: none; color: var(--text); font: inherit; font-family: var(--num); cursor: pointer; }
 .cf-pager button:hover:not(:disabled) { background: var(--cell-hover); }
 .cf-pager button[aria-current="page"] { background: #486F36; color: #fff; }
 .cf-pager button:disabled { color: var(--divider); cursor: default; }

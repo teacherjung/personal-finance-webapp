@@ -172,7 +172,7 @@
   display: flex; align-items: center; justify-content: flex-end; gap: 6px;
   margin-top: auto; padding: 10px 16px; border-top: 1px solid var(--line);
 }
-.insurance-policy-actions button { width: 34px; height: 32px; padding: 0; }
+.insurance-policy-actions button { width: 34px; height: var(--ctl-sm); padding: 0; }
 
 .insurance-empty {
   grid-column: 1 / -1; min-height: 180px; padding: 30px 22px; display: flex;

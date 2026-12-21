@@ -588,7 +588,7 @@ function ledgerBodyHtml(th) {
       <button type="button" data-page="${page - 1}" aria-label="上一頁"${page === 0 ? ' disabled' : ''}>${icon('chevron-left', 16)}</button>${numbers.map(i => `<button type="button" data-page="${i}" aria-label="第 ${i + 1} 頁"${i === page ? ' aria-current="page"' : ''}>${i + 1}</button>`).join('')}<button type="button" data-page="${page + 1}" aria-label="下一頁"${page === pages - 1 ? ' disabled' : ''}>${icon('chevron-right', 16)}</button></nav>` : ''}</div>` : '';
   return `${scope}<div class="tbl-wrap cashflow-ledger"><table class="cf-table">
       <colgroup><col class="c-day"><col class="c-note"><col class="c-acct"><col class="c-cat"><col class="c-amt"><col class="c-act"></colgroup>
-      <thead><tr>${th('date', '日期')}${th('note', '摘要＋備註')}${th('account', '銀行帳戶')}${th('category', '分類')}${th('amount', '金額（元）', 'num')}<th aria-label="動作"></th></tr></thead>
+      <thead><tr>${th('date', '日期')}${th('note', '摘要與備註')}${th('account', '銀行帳戶')}${th('category', '分類')}${th('amount', '金額（元）', 'num')}<th aria-label="動作"></th></tr></thead>
       <tbody>${sorted.slice(start, end).map(rowHtml).join('') || `<tr><td colspan="6" class="empty"><div class="cashflow-empty-state"><img src="assets/guide-return-neutral.webp" alt=""><div><strong>${esc(empty[0])}</strong>${empty[1] ? `<span>${esc(empty[1])}</span>` : ''}</div></div></td></tr>`}</tbody></table></div>${pager}`;
 }
 
@@ -895,7 +895,7 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
     <div class="section-title">交易明細</div>
     <p class="bank-preview-flow-counts"><span class="pos">收入 <b>${c.income || 0}</b> 筆</span>・<span class="neg">支出 <b>${c.expense || 0}</b> 筆</span>・<span class="bank-preview-transfer-count">內轉 <b>${c.transfer || 0}</b> 筆</span></p>
     ${c.similar ? bankSimilarWarningHtml(c.similar) : ''}
-    ${previewTx.length ? `<div class="tbl-wrap" style="max-height:46vh;overflow:auto"><table><thead><tr><th>日期</th><th>銀行帳戶</th><th>摘要＋備註</th><th>分類</th><th class="num">金額</th></tr></thead>
+    ${previewTx.length ? `<div class="tbl-wrap" style="max-height:46vh;overflow:auto"><table><thead><tr><th>日期</th><th>銀行帳戶</th><th>摘要與備註</th><th>分類</th><th class="num">金額</th></tr></thead>
     <tbody>${previewTx.map((/** @type {any} */ x) => {
       const description = cashflowDescriptionLines(x);
       const descriptionTitle = [description.summary, description.note].filter(Boolean).join('｜');

@@ -8,7 +8,7 @@
   font-size: 11px; font-weight: 800;
 }
 .securities-page-head .page-actions .btn,
-.securities-page-head .page-actions .btn-ghost { min-height: 40px; border-radius: 8px; }
+.securities-page-head .page-actions .btn-ghost { min-height: var(--ctl-lg); border-radius: 8px; }
 
 .securities-notice {
   display: flex; align-items: center; gap: 9px; margin-bottom: 16px; padding: 11px 14px;
@@ -48,7 +48,7 @@
   grid-column: 2; display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
 }
 .securities-empty-actions .btn,
-.securities-empty-actions .btn-ghost { min-height: 40px; border-radius: 8px; }
+.securities-empty-actions .btn-ghost { min-height: var(--ctl-lg); border-radius: 8px; }
 
 .securities-boundary {
   display: flex; align-items: flex-start; gap: 12px; padding: 13px 16px;
@@ -99,13 +99,13 @@
 .securities-filter-section .sec-toolbar > div { gap: 5px; }
 .securities-filter-section .sec-toolbar label { margin-bottom: 0; font-size: 11px; font-weight: 700; }
 .securities-filter-section .sec-toolbar select,
-.securities-filter-section .sec-toolbar input { height: 38px; border-color: var(--line-2); border-radius: 8px; }
+.securities-filter-section .sec-toolbar input { height: var(--ctl-md); border-color: var(--line-2); border-radius: 8px; }
 .securities-filter-section .sec-period-filter { min-width: 268px; }
 .securities-filter-section .sec-search-filter { margin-left: auto; }
 .securities-filter-section .sec-toolbar #secSearch { width: 170px; }
 .securities-filter-section .chip-row { gap: 5px; flex-wrap: nowrap; }
 .securities-filter-section .chip {
-  min-height: 38px; padding: 6px 10px; color: var(--text-dim); background: var(--bg);
+  min-height: var(--ctl-md); padding: 6px 10px; color: var(--text-dim); background: var(--bg);
   border: 1px solid var(--line-2); border-radius: 8px; box-shadow: none;
 }
 .securities-filter-section .chip:hover { color: var(--text); background: var(--accent-soft); }
@@ -141,7 +141,7 @@
 }
 .securities-filter-empty strong { color: var(--text); font-family: var(--serif); font-size: 17px; }
 .securities-filter-empty p { margin-top: 4px; color: var(--text-dim); font-size: 11.5px; line-height: 1.6; }
-.securities-filter-empty .btn-ghost { min-height: 40px; border-radius: 8px; }
+.securities-filter-empty .btn-ghost { min-height: var(--ctl-lg); border-radius: 8px; }
 
 @media (max-width: 1080px) {
   .securities-filter-section .sec-search-filter { margin-left: 0; }
