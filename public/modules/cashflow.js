@@ -558,8 +558,8 @@ function summaryCardHtml({ income, expense, transfer, net, oneOff, dailyCount, m
         </div>
         <div class="cf-sum-foot">
           <span>未計入日常收支</span>
-          <button type="button" class="cf-cell" ${pressed('transfer')} aria-label="內轉${moved ? ` ${money(transfer)}（只計轉出）` : '：沒有紀錄'}，${flowFilter === 'transfer' ? '回到日常收支' : '只看內轉明細'}">${icon('swap', 18)}<b>內轉</b><small>只計轉出</small><span class="cf-amt">${moved ? big(wan(transfer)) : '—'}</span>${icon('chevron-right', 16)}</button>
-          <button type="button" class="cf-cell" ${pressed('once')} aria-label="一次性收支 ${oneOff.count} 筆${oneOff.count ? `，淨額 ${oneOff.net > 0 ? '+' : ''}${money(oneOff.net)}` : ''}，${flowFilter === 'once' ? '回到日常收支' : '只看一次性明細'}">${icon('calendar', 18)}<b>一次性收支</b><small>${oneOff.count} 筆</small><span class="cf-amt">${oneOff.count ? big(signed(oneOff.net, wan)) : '—'}</span>${icon('chevron-right', 16)}</button>
+          <button type="button" class="cf-cell" ${pressed('transfer')} aria-label="內轉${moved ? ` ${money(transfer)}（只計轉出）` : '：沒有紀錄'}，${flowFilter === 'transfer' ? '回到日常收支' : '只看內轉明細'}"><b>內轉</b><small>只計轉出</small><span class="cf-amt">${moved ? big(wan(transfer)) : '—'}</span>${icon('chevron-right', 16)}</button>
+          <button type="button" class="cf-cell" ${pressed('once')} aria-label="一次性收支 ${oneOff.count} 筆${oneOff.count ? `，淨額 ${oneOff.net > 0 ? '+' : ''}${money(oneOff.net)}` : ''}，${flowFilter === 'once' ? '回到日常收支' : '只看一次性明細'}"><b>一次性收支</b><small>${oneOff.count} 筆</small><span class="cf-amt">${oneOff.count ? big(signed(oneOff.net, wan)) : '—'}</span>${icon('chevron-right', 16)}</button>
         </div>
       </section>`;
 }

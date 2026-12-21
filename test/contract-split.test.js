@@ -687,6 +687,7 @@ const MANIFEST = {
       'public/modules/backup-export.js',
       'public/modules/boot-sequence.js',
       'public/modules/cards.js',
+      'public/modules/cashflow-model.js',
       'public/modules/cashflow.js',
       'public/modules/dashboard-forest.js',
       'public/modules/dashboard.js',
@@ -720,6 +721,7 @@ const MANIFEST = {
       'server.js',
       'test/ai-consent.test.js',
       'test/assets-page-ui.test.js',
+      'test/cashflow-ledger-view.test.js',
       'test/cashflow-reload.test.js',
       'test/daily-numbers-ui.test.js',
       'test/daily-values.test.js',
@@ -869,6 +871,7 @@ const MANIFEST = {
       'test/card-last-four.test.js',
       'test/cashflow-bank-upload.test.js',   // 疑似重複的收支行為＋預覽文案（與雲端多重命中）
       'test/cashflow-forest-ui.test.js',
+      'test/cashflow-ledger-view.test.js',
       'test/cashflow-text-rules.test.js',
       'test/cd-split.test.js',   // P2-1 配方快取（2026-08-15，格式 A 拍板）
       'test/codex-r10.test.js',

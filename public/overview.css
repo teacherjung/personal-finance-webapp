@@ -581,11 +581,10 @@ li.next .ov-days { color: var(--accent-ink); }
 .cf-sum-foot { display: grid; grid-template-columns: 33fr 33.5fr 33.5fr; align-items: stretch; border-top: 1px solid var(--line); }
 .cf-sum-foot > span { display: flex; align-items: center; padding: 0 calc(22 * var(--u)); color: var(--text-dim); font-size: max(12px, calc(13 * var(--u))); font-weight: 700; white-space: nowrap; }
 .cf-sum .cf-cell { display: flex; align-items: center; gap: calc(9 * var(--u)); min-width: 0; min-height: calc(50 * var(--u)); padding: 0 calc(18 * var(--u)) 0 calc(22 * var(--u)); border: 0; border-left: 1px solid var(--line); background: none; text-align: left; }
-.cf-cell > .ic:first-child { flex-shrink: 0; width: calc(19 * var(--u)); height: calc(19 * var(--u)); color: var(--text-dim); }
 .cf-cell b { font-size: max(13px, calc(14.5 * var(--u))); white-space: nowrap; }
 .cf-cell small { color: var(--text-dim); font-size: max(12px, calc(13 * var(--u))); font-weight: 700; white-space: nowrap; }
 .cf-cell .cf-amt { margin-left: auto; font-size: max(13px, calc(17 * var(--u))); }
-.cf-cell > .ic:last-child { flex-shrink: 0; width: calc(15 * var(--u)); height: calc(15 * var(--u)); color: var(--text-dim); }
+.cf-cell > .ic { flex-shrink: 0; width: calc(15 * var(--u)); height: calc(15 * var(--u)); color: var(--text-dim); }
 .cf-sum :is(.cf-bar, .cf-cell):hover { background: var(--cell-hover); }
 .cf-sum :is(.cf-bar, .cf-cell)[aria-pressed="true"] { background: var(--cell-on); }
 .cf-sum-foot > .cf-cell:last-child { border-bottom-right-radius: calc(7 * var(--u)); }

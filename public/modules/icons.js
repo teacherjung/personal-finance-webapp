@@ -54,7 +54,6 @@ const P = {
   bars: '<rect x="3" y="14" width="4" height="7" rx="1"/><rect x="10" y="9" width="4" height="12" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/>',
   'arrow-up-right': '<path d="M7 17 17 7"/><path d="M8 7h9v9"/>',
   'arrow-down-left': '<path d="M17 7 7 17"/><path d="M16 17H7V8"/>',
-  swap: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
   more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
   coins: '<ellipse cx="10" cy="7" rx="6.5" ry="2.7"/><path d="M3.5 7v9.5c0 1.5 2.9 2.7 6.5 2.7s6.5-1.2 6.5-2.7V7"/><path d="M3.5 11.8c0 1.5 2.9 2.7 6.5 2.7s6.5-1.2 6.5-2.7"/><path d="m19 2.5 3.5 3.5"/><path d="M22.5 2.5 19 6"/>',
   scale: '<path d="M12 4v16"/><path d="M8 20h8"/><path d="M5 6.500h14"/><path d="m5 6.500-2.500 6.500h5Z"/><path d="m19 6.500-2.500 6.500h5Z"/>',
