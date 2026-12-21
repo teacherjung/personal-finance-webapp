@@ -9,6 +9,16 @@ import { big, colorOf, hasPlainFlow, monthsLabel, shares, signed } from './overv
 /** @typedef {import('./overview-cards.js').Summary} Summary */
 /** @typedef {{ title: string, icon?: string, art?: string, start?: Record<string, any>, controls?: string, show: (v: Record<string, any>) => { value: string, lead: string, live: string }, notes: [string, string][], go?: [string, string], foot?: string }} Info art＝有插圖（public/assets/info-名稱.webp） */
 const OWN = '#5A9E68', LOAN = '#CB7747', FOREIGN = '#4F86C9', M = 10_000;
+/** 固定訂閱清單的一列：名字、多少錢多久一次；這個月的錢跟平常不一樣就寫這個月多少，年繳這類寫換成每月多少。
+ * 週期查表用 Object.hasOwn：週期是存起來的文字，`toString` 這類名字會撈到原型上的函式（鐵則 3.5）；查不到的照原文寫，空的不寫斜線。
+ * @param {Summary['subscriptions']['items']} items @param {{ esc: Deps['esc'], money: Deps['money'] }} deps */
+const subsList = (items, { esc, money }) => items.length ? `<ul class="oi-detail oi-all">${items.map(each => {
+  const known = Object.hasOwn(CYCLE, each.cycle), cycle = known ? CYCLE[/** @type {keyof typeof CYCLE} */ (each.cycle)] : esc(each.cycle);
+  const tag = each.note === 'ending' ? ' <small>這個月停用</small>' : each.note === 'later' ? ' <small>還沒開始</small>' : '';
+  const extra = each.monthly !== each.full ? `（這個月 ${money(each.monthly)}）` : known && each.cycle !== 'monthly' && each.monthly !== 0 ? `（每月 ${money(each.monthly)}）` : '';
+  return `<li><span>${esc(each.name || '（未命名）')}${tag}</span><b>${money(each.amount)}<small>${cycle ? `／${cycle}` : ''}${extra}</small></b></li>`;
+}).join('')}</ul>` : '';
+
 const CYCLE = /** @type {Record<string, string>} */ ({ monthly: '月', quarterly: '季', semiannual: '半年', yearly: '年', lifetime: '買斷' });
 const SHOWN = 6;   // 清單先列幾筆，其餘收成一列
 
@@ -141,11 +151,11 @@ export function overviewInfo(key, s, { esc, wan, money }) {
       notes: [['ETF', '看它買的是什麼：股票型算股票、債券型算債券、黃金型算黃金。'], ['跟紀律檢查', '投資組合頁除的是淨資產；有借款時，那邊的百分比會比較大。']], go: ['#assets', '查看資產配置'] }),
     holdings: () => ({ title: '投資組合', icon: 'growth',
       show: () => ({ value: wan(s.ib.totalValue), lead: `${s.ib.count} 檔，照市值由大到小。`,
-        live: `<ul class="oi-detail oi-all">${s.ib.items.map(each => `<li><span>${esc(each.symbol)}${each.name && each.name !== each.symbol ? ` <small>${esc(each.name)}</small>` : ''}</span><b>${wan(each.value)}<small>${s.ib.totalValue > 0 ? ` ${(each.value / s.ib.totalValue * 100).toFixed(1)}%` : ''}</small></b></li>`).join('')}</ul>` }),
+        live: s.ib.items.length ? `<ul class="oi-detail oi-all">${s.ib.items.map(each => `<li><span>${esc(each.symbol)}${each.name && each.name !== each.symbol ? ` <small>${esc(each.name)}</small>` : ''}</span><b>${wan(each.value)}<small>${s.ib.totalValue > 0 ? ` ${(each.value / s.ib.totalValue * 100).toFixed(1)}%` : ''}</small></b></li>`).join('')}</ul>` : '' }),
       notes: [['市值', '股價乘股數；外幣照設定的匯率換成台幣。'], ['百分比', '占投資組合總值，不是占總資產。']], go: ['#ib', '查看投資組合'] }),
     subs: () => ({ title: '固定訂閱', icon: 'repeat',
-      show: () => ({ value: money(s.subscriptions.monthly), lead: `${s.subscriptions.count} 項，平均每月要付的錢。${s.subscriptions.items.some(each => each.ended) ? '這個月停用的，停用前的天數也算在裡面。' : ''}`,
-        live: `<ul class="oi-detail oi-all">${s.subscriptions.items.map(each => `<li><span>${esc(each.name || '（未命名）')}${each.ended ? ' <small>這個月停用</small>' : ''}</span><b>${money(each.amount)}<small>／${CYCLE[each.cycle] ?? esc(each.cycle)}${each.cycle !== 'monthly' && each.monthly !== 0 ? `（每月 ${money(each.monthly)}）` : ''}</small></b></li>`).join('')}</ul>` }),
+      show: () => ({ value: money(s.subscriptions.monthly), lead: `${s.subscriptions.count} 項，平均每月要付的錢。${s.subscriptions.items.some(each => each.note === 'ending') ? '這個月停用的，只算停用前的天數。' : ''}${s.subscriptions.items.some(each => each.note === 'later') ? '還沒開始的，這個月不算。' : ''}`,
+        live: subsList(s.subscriptions.items, { esc, money }) }),
       notes: [['每月平均', '年繳、半年繳、季繳的除成每月再加起來；買斷的不算。'], ['年化', '每月平均乘 12。']], go: ['#subscriptions', '查看訂閱追蹤'] }),
     pay: () => ({ title: '付款時程', icon: 'calendar',
       show: () => ({ value: `${s.upcomingPayments?.horizonDays ?? 30} 天內`, lead: '接下來要付的固定款項：卡費、訂閱、保費。', live: '' }),

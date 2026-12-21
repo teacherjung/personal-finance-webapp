@@ -97,3 +97,25 @@ test('頁面一開就觀察整個 body，在第一次畫頁面之前', () => {
   const watch = app.search(/^watchSelects\(document\.body\);$/m), first = app.search(/^router\(\);$/m);
   assert.ok(watch >= 0 && first >= 0 && watch < first, 'watchSelects(document.body) 要寫在最上層、在第一次 router() 之前');
 });
+
+test('加進來又馬上被拿掉的下拉不包、也不丟錯；同一批後面真正掛上去的照包（瀏覽器原生 moveBefore 對沒掛在頁面上的節點會丟錯）', async () => {
+  const doc = page('<div id="host"></div>');
+  const view = doc.defaultView;
+  // 照瀏覽器的規格：要搬的節點或目的地沒掛在頁面上就丟 HierarchyRequestError
+  view.Element.prototype.moveBefore = function (node, child) {
+    if (!this.isConnected || !node.isConnected) throw new view.DOMException('not connected', 'HierarchyRequestError');
+    this.insertBefore(node, child);
+  };
+  const loose = doc.createElement('select');
+  assert.doesNotThrow(() => wrapSelects(loose), '直接拿沒掛上去的下拉來包也不丟錯');
+  assert.equal(loose.parentElement, null, '沒掛上去的不包');
+  const observer = watchSelects(doc.body);
+  try {
+    const host = doc.getElementById('host');
+    host.insertAdjacentHTML('beforeend', '<div id="gone"><select id="brief"></select></div>');
+    doc.getElementById('gone').remove();
+    host.insertAdjacentHTML('beforeend', '<select id="stays"></select>');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.ok(arrowOf(doc.getElementById('stays')), '同一批後面真正掛上去的下拉照包');
+  } finally { observer.disconnect(); delete view.Element.prototype.moveBefore; }
+});

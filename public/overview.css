@@ -270,6 +270,8 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-rv [hidden] { display: none; }
 .ov-rv .ov-ring { width: min(100%, calc(188 * var(--u))); justify-self: center; }
 .ov-rv .ov-ring > div { pointer-events: none; }
+/* 資產配置的圓環中間那層蓋在整個圓環上；不放掉滑鼠，滑到圓環那一段就碰不到底下的那一段 */
+.ov-alloc .ov-ring > div { pointer-events: none; }
 .ov-rv .ov-ring circle:first-child { stroke: none; }   /* 每一塊中間露出卡片的白，不要露出底圈 */
 .ov-rv circle[data-c] { cursor: pointer; transition: opacity .12s; }
 .ov-rv circle.fade { opacity: .42; }

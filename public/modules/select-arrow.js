@@ -11,8 +11,11 @@ import { icon } from './icons.js';
 const ARROW = `<span class="sel-arrow" aria-hidden="true">${icon('chevron-down', 18)}</span>`;
 
 /** 已經有自己的箭頭的（信用卡費頁、銀行收支表單的 .cashflow-select）不再包，避免兩個箭頭。
+ * 沒掛在頁面上的也不包：觀察者晚一拍才跑，加進來又馬上被拿掉的下拉還會出現在 addedNodes；
+ * 瀏覽器原生的 moveBefore 對沒掛在頁面上的節點會丟錯，丟了就中斷這一批，後面真正掛上去的下拉都包不到。
+ * 之後再掛上去時觀察者會再看到它一次。
  * @param {HTMLSelectElement} sel */
-const needsArrow = sel => !sel.multiple && !(sel.size > 1) && !sel.parentElement?.matches('.sel, .cashflow-select');
+const needsArrow = sel => sel.isConnected && !sel.multiple && !(sel.size > 1) && !sel.parentElement?.matches('.sel, .cashflow-select');
 
 /** 把 root 本身或裡面還沒包的單選下拉包起來。
  * @param {Node} root */
