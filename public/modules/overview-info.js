@@ -154,7 +154,7 @@ export function overviewInfo(key, s, { esc, wan, money }) {
         live: s.ib.items.length ? `<ul class="oi-detail oi-all">${s.ib.items.map(each => `<li><span>${esc(each.symbol)}${each.name && each.name !== each.symbol ? ` <small>${esc(each.name)}</small>` : ''}</span><b>${wan(each.value)}<small>${s.ib.totalValue > 0 ? ` ${(each.value / s.ib.totalValue * 100).toFixed(1)}%` : ''}</small></b></li>`).join('')}</ul>` : '' }),
       notes: [['市值', '股價乘股數；外幣照設定的匯率換成台幣。'], ['百分比', '占投資組合總值，不是占總資產。']], go: ['#ib', '查看投資組合'] }),
     subs: () => ({ title: '固定訂閱', icon: 'repeat',
-      show: () => ({ value: money(s.subscriptions.monthly), lead: `${s.subscriptions.count} 項，平均每月要付的錢。${s.subscriptions.items.some(each => each.note === 'ending') ? '這個月停用的，只算停用前的天數。' : ''}${s.subscriptions.items.some(each => each.note === 'later') ? '還沒開始的，這個月不算。' : ''}`,
+      show: () => ({ value: money(s.subscriptions.monthly), lead: `${s.subscriptions.count} 項，平均每月要付的錢。${s.subscriptions.items.some(each => each.note === 'ending' && each.cycle === 'monthly') ? '月繳的，停用那個月不算。' : ''}${s.subscriptions.items.some(each => each.note === 'ending' && each.cycle !== 'monthly' && each.cycle !== 'lifetime') ? '年繳、季繳這類，停用那個月只算停用前的天數。' : ''}${s.subscriptions.items.some(each => each.note === 'later') ? '還沒開始的，這個月不算。' : ''}`,
         live: subsList(s.subscriptions.items, { esc, money }) }),
       notes: [['每月平均', '年繳、半年繳、季繳的除成每月再加起來；買斷的不算。'], ['年化', '每月平均乘 12。']], go: ['#subscriptions', '查看訂閱追蹤'] }),
     pay: () => ({ title: '付款時程', icon: 'calendar',

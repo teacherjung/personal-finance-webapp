@@ -324,7 +324,7 @@ test('這個月才停用、停用前幾天還攤到錢的訂閱：合計照算�
   assert.equal(both.subscriptions.items.reduce((sum, each) => sum + each.monthly, 0), both.subscriptions.monthly, '清單加起來等於合計');
   assert.deepEqual(both.subscriptions.items.map((/** @type {any} */ each) => [each.name, each.note]), [['月繳', ''], ['年繳停了', 'ending']], '這個月沒攤到錢的停用訂閱不列');
   const shown = info('subs', both);
-  assert.match(shown.lead, /^1 項，平均每月要付的錢。這個月停用的，只算停用前的天數。$/);
+  assert.match(shown.lead, /^1 項，平均每月要付的錢。年繳、季繳這類，停用那個月只算停用前的天數。$/);
   assert.match(shown.live, /年繳停了 <small>這個月停用<\/small>/);
   // 寫入端收得下負的金額；負的也照算進合計，清單跟底下那一列就要跟著列，不能只認大於零的
   const minus = { ...ended, name: '負的停了', amount: -3720 };
@@ -337,16 +337,18 @@ test('這個月才停用、停用前幾天還攤到錢的訂閱：合計照算�
   assert.doesNotMatch(info('subs', summaryOf(ledger({ subscriptions: [{ name: '月繳', amount: 100, cycle: 'monthly', since: '2026-01' }] }))).lead + info('subs', summaryOf(ledger({ subscriptions: [{ name: '月繳', amount: 100, cycle: 'monthly', since: '2026-01' }] }))).live, /停用/);
 });
 
-test('固定訂閱清單：這個月稍後才停用、還沒開始的也標原因並寫這個月多少，清單加起來等於合計；週期查表不撈原型、空的不寫斜線；沒有東西就不畫空框', () => {
-  const end = new Date(NOW.getFullYear(), NOW.getMonth() + 1, 0), next = new Date(NOW.getFullYear(), NOW.getMonth() + 1, 1);
-  const ymd = (/** @type {Date} */ d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const since = on(12).slice(0, 7);
-  const s = summaryOf(ledger({ subscriptions: [
-    { name: '月底停月繳', amount: 390, cycle: 'monthly', since, status: 'ending', endsOn: ymd(end) },
-    { name: '月底停年繳', amount: 3720, cycle: 'yearly', since, status: 'ending', endsOn: ymd(end) },
-    { name: '下個月才開始', amount: 200, cycle: 'monthly', since: ymd(next).slice(0, 7) },
+test('固定訂閱清單：這個月稍後才停用、還沒開始的也標原因並寫這個月多少，清單加起來等於合計；說明照週期分開寫；週期查表不撈原型、空的不寫斜線；沒有東西就不畫空框', (t) => {
+  // 時鐘釘在月中：「稍後才停用」要今天在停用日之前；停用日當天的情況在本題最後另外驗
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 15, 12) });
+  const since = '2026-01';
+  const subs = [
+    { name: '月底停月繳', amount: 390, cycle: 'monthly', since, status: 'ending', endsOn: '2026-12-31' },
+    { name: '月底停年繳', amount: 3720, cycle: 'yearly', since, status: 'ending', endsOn: '2026-12-31' },
+    { name: '下個月才開始', amount: 200, cycle: 'monthly', since: '2027-01' },
     { name: '怪週期', amount: 50, cycle: JSON.parse('"toString"'), since },
-    { name: '沒週期', amount: 60, cycle: '', since }] }));
+    { name: '沒週期', amount: 60, cycle: '', since }];
+  const s = summaryOf(ledger({ subscriptions: [
+    ...subs] }));
   const items = s.subscriptions.items;
   assert.equal(items.reduce((sum, each) => sum + each.monthly, 0), s.subscriptions.monthly, '清單加起來等於合計');
   const shown = info('subs', s);
@@ -356,9 +358,15 @@ test('固定訂閱清單：這個月稍後才停用、還沒開始的也標原�
   assert.equal(rows['下個月才開始'], '下個月才開始 還沒開始 200 ／月（這個月 0）');
   assert.equal(rows['怪週期'], '怪週期 50 ／toString', '不撈原型上的函式');
   assert.equal(rows['沒週期'], '沒週期 60', '空的週期不寫斜線');
-  assert.match(shown.lead, /這個月停用的，只算停用前的天數。還沒開始的，這個月不算。$/);
+  assert.match(shown.lead, /月繳的，停用那個月不算。年繳、季繳這類，停用那個月只算停用前的天數。還沒開始的，這個月不算。$/, '月繳跟年繳停用那個月的算法不一樣，說明分開寫');
+  const onlyMonthly = summaryOf(ledger({ subscriptions: [subs[0], { name: '月繳', amount: 100, cycle: 'monthly', since }] }));
+  assert.match(info('subs', onlyMonthly).lead, /^2 項，平均每月要付的錢。月繳的，停用那個月不算。$/, '只有月繳停用時不寫按天數');
   const none = summaryOf(ledger({}));
   assert.equal(info('subs', none).live + info('holdings', none).live, '', '沒有東西就不畫空框');
+  // 停用日當天：月繳已經停了、這個月又不算錢，就不列；年繳停在月底，這個月整月都算，照列
+  t.mock.timers.setTime(new Date(2026, 11, 31, 12).getTime());
+  const last = summaryOf(ledger({ subscriptions: subs.slice(0, 2) })).subscriptions.items.map((/** @type {any} */ each) => each.name);
+  assert.deepEqual(last, ['月底停年繳']);
 });
 
 test('固定訂閱視窗：全部列出每一項多少錢、多久一次；不是月繳的另寫換成每月多少；項數跟卡片同一個篩選、合計跟每月平均同一個算法', () => {
