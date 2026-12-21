@@ -217,9 +217,9 @@ export async function renderDashboard(beforeDraw) {
         <div class="ov-low">
           <div class="ov-left">
             <section class="ov-card ov-guide" id="insightBlock">${reminderCardHtml(s.reminders, null, todayStr(), deps())}</section>
-            ${allocationHtml(top.overview.classes, top.assets, cards)}
+            ${allocationHtml(top.overview.classes, top.assets, cards, s.ib)}
           </div>
-          <section class="ov-card ov-payments upcoming-panel" aria-label="未來付款時間軸">${upcomingPaymentsHtml(s.upcomingPayments, { esc, money })}</section>
+          <section class="ov-card ov-payments upcoming-panel" aria-label="未來付款時間軸">${upcomingPaymentsHtml(s.upcomingPayments, { esc, money }, s.subscriptions)}</section>
         </div>
         <div class="ov-more">
           <section class="ov-card"><div><h2 class="ov-lab">投資組合總值</h2><p class="ov-sub"><span class="${pnl >= 0 ? 'pos' : 'neg'}">未實現 ${pnl >= 0 ? '+' : ''}${wan(pnl)}</span>・${s.ib.count} 檔</p></div><p class="ov-v">${big(wan(s.ib.totalValue))}</p></section>

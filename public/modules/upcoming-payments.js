@@ -41,25 +41,34 @@ export function upcomingHeadline(items) {
   return `${upcomingDaysLabel(Number(next.days))}要繳${what}${sameDay > 1 ? `等 ${sameDay} 筆` : ''}`;
 }
 
+/** 底下那一列：固定訂閱幾項（點了看是哪幾項）、每月合計（點了換成年化）。沒有訂閱就不放。
+    兩個金額都先畫好、由 aria-pressed 決定顯示哪一個：切換時不用重算，也不會跟後端的合計講不同的數字。
+    @param {{count:number, monthly:number, yearly:number}|undefined} subs @param {(n:number)=>string} money */
+const subsFoot = (subs, money) => subs && subs.count > 0 ? `<div class="ov-foot">${term('subs', `固定訂閱 <b>${subs.count}</b> 項`)}<button type="button" class="ov-cycle" aria-pressed="false" title="點一下切換每月或年化"><span class="m">每月 <b>${big(money(subs.monthly))}</b></span><span class="y">年化 <b>${big(money(subs.yearly))}</b></span>${icon('repeat', 17)}</button></div>` : '';
+
 /**
  * @param {any} data /api/summary 的 upcomingPayments
  * @param {{esc:(s:any)=>string, money:(n:number)=>string}} fmt
+ * @param {{count:number, monthly:number, yearly:number}} [subs] /api/summary 的 subscriptions
  * @returns {string}
  */
-export function upcomingPaymentsHtml(data, { esc, money }) {
+export function upcomingPaymentsHtml(data, { esc, money }, subs) {
   const items = Array.isArray(data?.items) ? data.items : [], title = head('calendar', term('pay', '付款時程'), icon);
-  if (!items.length) return `<div class="ov-line">${title}</div><p class="ov-empty">未來 ${Number(data?.horizonDays) || 30} 天沒有登記的卡費、續費或保費。</p>`;
+  if (!items.length) return `<div class="ov-line">${title}</div><p class="ov-empty">未來 ${Number(data?.horizonDays) || 30} 天沒有登記的卡費、續費或保費。</p>${subsFoot(subs, money)}`;
   const unknown = Number(data?.unknownAmountCount) || 0;
-  const rows = items.map((it) => {
+  const rows = items.map((it, i) => {
     const known = Object.hasOwn(KIND, it.kind);
-    const date = esc(upcomingDateLabel(it.date)).replace(/（.）$/, '<i>$&</i>');
-    const cells = `<span class="ov-days">${esc(upcomingDaysLabel(Number(it.days)))}</span><span class="ov-date">${date}</span><em${known ? ` class="upc-k-${it.kind}"` : ''}>${known ? KIND[it.kind].label : '其他'}</em><b>${esc(it.name || '（未命名）')}</b><span class="ov-amt">${it.amount == null ? '' : money(Number(it.amount))}</span>`;
+    // 同一天的第二筆起不再寫天數與日期、也不畫點：時間軸上一天只有一個點（後端已照日期排好，同一天必定相鄰）
+    const same = i > 0 && it.date === items[i - 1].date;
+    const date = same ? '' : esc(upcomingDateLabel(it.date)).replace(/（.）$/, '<i>$&</i>');
+    const cells = `<span class="ov-days">${same ? '' : esc(upcomingDaysLabel(Number(it.days)))}</span><span class="ov-date">${date}</span><em${known ? ` class="upc-k-${it.kind}"` : ''}>${known ? KIND[it.kind].label : '其他'}</em><b>${esc(it.name || '（未命名）')}</b><span class="ov-amt">${it.amount == null ? '' : money(Number(it.amount))}</span>`;
     // 認不得的種類沒有對應的編輯窗，照樣列出來、但不做成按鈕；卡費沒有金額時那一格放連結，連結不能包在按鈕裡，所以疊在按鈕外面
-    return `<li${it.date === items[0].date ? ' class="next"' : ''}>${known
+    const cls = [it.date === items[0].date ? 'next' : '', same ? 'same' : ''].filter(Boolean).join(' ');
+    return `<li${cls ? ` class="${cls}"` : ''}>${known
       ? `<button type="button" class="ov-pay" data-upc-kind="${it.kind}" data-upc-id="${esc(String(it.id ?? ''))}" title="點一下編輯">${cells}</button>`
       : `<div class="ov-pay">${cells}</div>`}${it.amount == null ? `<a href="#transactions">${icon('receipt', 17)}查看帳單</a>` : ''}</li>`;
   }).join('');
   return `<div class="ov-line">${title}<span class="ov-count">共 ${items.length} 筆</span></div>
     <p class="ov-known">已知金額 <b>${big(money(Number(data?.total) || 0))}</b>${unknown ? `<span>另有 ${unknown} 筆卡費待確認</span>` : ''}</p>
-    <ul>${rows}</ul>`;
+    <ul>${rows}</ul>${subsFoot(subs, money)}`;
 }

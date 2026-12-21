@@ -64,6 +64,8 @@
 .ov-h .ic { flex-shrink: 0; width: calc(18 * var(--u)); height: calc(18 * var(--u)); margin: 0; }
 .ov-sub { margin: calc(9 * var(--u)) 0 0; color: var(--text-dim); font-size: var(--t); line-height: 1.5; white-space: nowrap; }
 .ov-sub b { font-family: var(--num); font-weight: 400; }
+/* 現金餘額旁的預備金勳章：寬度跟原本那個圓環一樣，這一格才不會變寬或變窄 */
+.ov-badge { display: block; flex-shrink: 0; width: calc(88 * var(--u)); height: auto; }
 .ov-ring { position: relative; flex-shrink: 0; width: calc(88 * var(--u)); }
 .ov-ring svg { display: block; width: 100%; }
 .ov-ring > div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.3; }
@@ -138,6 +140,20 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-payments li > a { position: absolute; right: calc(12 * var(--u)); top: 50%; display: inline-flex; align-items: center; gap: calc(6 * var(--u)); transform: translateY(-50%); color: var(--text-dim); font-size: max(12px, calc(13 * var(--u))); text-decoration: none; }
 .ov-payments li > a:hover { color: var(--accent-ink); text-decoration: underline; }
 .ov-payments li > a .ic { margin: 0; }
+.ov-payments li.same > .ov-pay::after { display: none; }   /* 同一天只畫一個點 */
+.ov-payments li.same::after { left: calc(187 * var(--u)); }      /* 同一天之間的分隔線從種類那一欄起，日期欄留白看得出是同一天 */
+/* 資產配置、付款時程最下面那一列；卡片拉高時貼在底部，兩張卡的底線才會對齊。
+   只在桌機寬度改 display：付款時程在手機寬度靠 display: none 藏起來（C32），全寬的 display 會蓋掉它 */
+@media (min-width: 821px) { section.ov-alloc, section.ov-payments { display: flex; flex-direction: column; } }
+.ov-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: calc(10 * var(--u)); border-top: 1px solid var(--line); color: var(--text-dim); font-size: var(--t); }
+.ov-alloc .ov-alloc-body, .ov-payments ul, .ov-payments .ov-empty { margin-bottom: calc(10 * var(--u)); }
+.ov-foot b { color: var(--text); font-family: var(--num); font-variant-numeric: tabular-nums; }
+.ov-foot b.pos { color: var(--pos); } .ov-foot b.neg { color: var(--neg); }
+.ov-foot .ov-term b { color: inherit; }
+.ov-cycle { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--text-dim); font: inherit; cursor: pointer; }
+.ov-cycle:hover, .ov-cycle:hover b { color: var(--accent-ink); }
+.ov-cycle .ic { margin: 0; }
+.ov-cycle[aria-pressed="true"] .m, .ov-cycle[aria-pressed="false"] .y { display: none; }
 .ov-empty { margin: calc(12 * var(--u)) 0 0; color: var(--text-dim); font-size: var(--t); }
 .ov-more { display: grid; grid-template-columns: 1fr 1fr; gap: calc(14 * var(--u)); }
 .ov-more .ov-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: calc(10 * var(--u)) calc(20 * var(--u)); }
@@ -381,6 +397,9 @@ li.next .ov-days { color: var(--accent-ink); }
 .oi-detail li { display: flex; justify-content: space-between; margin: 0; padding: 7px 0; }
 .oi-detail li + li { border-top: 1px solid var(--line); }
 .oi-detail b { font-family: var(--num); }
+.oi-detail small { margin-left: 4px; color: var(--text-dim); font-family: var(--sans); font-size: 13px; font-weight: 400; }
+.oi-detail li > span { min-width: 0; padding-right: 12px; }
+.oi-all { max-height: 360px; overflow-y: auto; }   /* 全部列出、不收成「其他幾項」：持股與訂閱可能比六筆多 */
 .oi-try { display: grid; gap: 12px; margin-top: 16px; padding: 14px 18px 16px; border: 2px solid #E9C88F; border-radius: 12px; background: var(--cell-hover); }
 .oi-slide { display: block; font-size: 15px; font-weight: 700; }
 .oi-slide > span { display: flex; justify-content: space-between; }

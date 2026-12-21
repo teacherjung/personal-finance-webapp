@@ -117,11 +117,11 @@ test('拉桿、開關、點圖例：只在視窗裡試算，什麼都不存；�
   await start();
   el('[data-ov="months"]').click();
   const foreign = () => [text('#modal-root .oi-value'), el('#modal-root [data-toggle="foreign"]').getAttribute('aria-checked')];
-  assert.deepEqual(foreign(), ['72個月', 'true']);
+  assert.deepEqual(foreign(), ['6年', 'true']);
   el('#modal-root [data-toggle="foreign"]').click();
-  assert.deepEqual(foreign(), ['48個月', 'false']);
+  assert.deepEqual(foreign(), ['4年', 'false']);
   el('#modal-root [data-toggle="foreign"]').click();
-  assert.deepEqual(foreign(), ['72個月', 'true']);
+  assert.deepEqual(foreign(), ['6年', 'true']);
   DB.accounts.splice(DB.accounts.indexOf(usd), 1);
   assert.equal(puts.length, 0);
 });
@@ -295,8 +295,28 @@ test('滑過資產配置的一類，其他類變淡；離開就恢復', async ()
   row.dispatchEvent(new globalThis.Event('mouseenter'));
   assert.equal(row.classList.contains('fade'), false);
   assert.equal(document.querySelectorAll('.ov-alloc .fade').length, document.querySelectorAll('.ov-alloc [data-c]').length - 2, '那一類的圖跟字都不淡');
+  assert.equal(text('.ov-alloc .ov-ring > div'), '現金60萬元', '圓環中間換成那一類');
   row.dispatchEvent(new globalThis.Event('mouseleave'));
   assert.equal(el('.ov-alloc .fade'), null);
+  assert.equal(text('.ov-alloc .ov-ring > div'), '總資產70萬元', '離開就換回總資產');
+  el('.ov-alloc circle[data-c="房產"]').dispatchEvent(new globalThis.Event('mouseenter'));
+  assert.equal(text('.ov-alloc .ov-ring > div'), '房產10萬元', '滑到圓環上那一段也一樣');
+});
+
+test('付款時程底下的每月／年化：點一下換、再點換回來；總覽重畫之後照上次選的', async () => {
+  DB.subscriptions.push({ id: 'sub-cycle', name: '影音', amount: 300, cycle: 'monthly', since: '2026-01' });
+  try {
+    await start();
+    const cycle = () => el('.ov-cycle').getAttribute('aria-pressed');
+    assert.equal(cycle(), 'false');
+    assert.match(text('.ov-payments .ov-foot'), /固定訂閱 1 項/);
+    el('.ov-cycle').click();
+    assert.equal(cycle(), 'true');
+    await start();
+    assert.equal(cycle(), 'true', '重畫之後還是年化');
+    el('.ov-cycle').click();
+    assert.equal(cycle(), 'false');
+  } finally { DB.subscriptions.length = 0; }
 });
 
 test('網頁更新了、後端還是更新前開著的那一個：講得出要重開，不是一串英文', async () => {

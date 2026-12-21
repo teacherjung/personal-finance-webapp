@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSummary } from '../lib/derive.js';
 import { buildOverview } from '../lib/overview.js';
-import { allocationHtml, gauge, overviewTopHtml, shares } from '../public/modules/overview-cards.js';
+import { allocationHtml, gauge, monthsLabel, overviewTopHtml, shares } from '../public/modules/overview-cards.js';
 import { overviewInfo } from '../public/modules/overview-info.js';
 import { trendsHtml } from '../public/modules/overview-trends.js';
 import { icon } from '../public/modules/icons.js';
@@ -48,10 +48,12 @@ test('每一類的合計加起來就是總資產，負債加起來就是總負�
 test('名字存成了不能轉成文字的東西：照樣算得出來，名字留空', () => {
   const name = JSON.parse('{"toString":null}');
   const s = summaryOf(ledger({ accounts: [{ name, type: 'cash', balance: 900 }, { name, type: 'property', balance: 500 }, { name, type: 'liability', balance: -100 }],
-    holdings: [{ symbol: 'VT', name, currency: 'TWD', price: 10, quantity: 2, avgCost: 1 }], transactions: [tx(1, 'expense', 30, { summary: '', category: name })] }));
+    holdings: [{ symbol: 'VT', name, currency: 'TWD', price: 10, quantity: 2, avgCost: 1 }], subscriptions: [{ name, amount: 10, cycle: name, since: '2026-01' }], transactions: [tx(1, 'expense', 30, { summary: '', category: name })] }));
   assert.deepEqual(s.overview.classes.map((/** @type {any} */ c) => c.inside), [[['VT', 20]], [['', 900]], [], [['', 500]], []]);
   assert.deepEqual([s.overview.debts, s.overview.cash.accounts[0].name, s.overview.flow.items[0].name], [[['', 100]], '', '（沒有摘要）']);
   assert.match(info('debt', s).said, /（未命名）/);
+  assert.deepEqual([s.ib.items[0].name, s.subscriptions.items[0].name, s.subscriptions.items[0].cycle], ['', '', ''], '投資組合、固定訂閱的清單也不會因為名字整頁算不出來');
+  assert.match(info('subs', s).live, /（未命名）/);
 });
 
 test('前月現金流：只列前月的銀行收入與支出，刷卡、自己轉帳、別的月份都不列；一次性列得到、合計不算', () => {
@@ -163,18 +165,18 @@ test('可支應生活：所有現金除以平常支出，拉動支出、收入�
 });
 
 test('可支應生活：剛好整除時，卡片、視窗、提醒都算成同一個月數；每月只花幾百元時寫元，不寫 0 萬', () => {
-  for (const [spend, goal] of [[32_000, 6], [49_000, 3], [57_000, 12]]) {
+  for (const [spend, goal, label] of /** @type {[number, number, string][]} */ ([[32_000, 6, '6 個月'], [49_000, 3, '3 個月'], [57_000, 12, '1 年']])) {
     const s = summaryOf(ledger({ settings: { emergencyFundMonths: goal }, accounts: [{ name: '台幣', type: 'cash', balance: spend * goal }], transactions: [1, 2, 3].map(n => tx(n, 'expense', spend)) }));
     const top = overviewTopHtml(s, deps), shown = info('months', s);
-    assert.ok(words(top).includes(`可支應生活 ： ${goal} 個月`), String(spend));
-    assert.equal(shown.value, `${goal} 個月`);
+    assert.ok(words(top).includes(`可支應生活 ： ${label}`), String(spend));
+    assert.equal(shown.value, label);
     assert.doesNotMatch(shown.live + top, /class="bad"|：<b class="neg"/);
     assert.equal(s.reminders.some((/** @type {any} */ r) => r.key === 'emergency-fund-low'), false);
-    assert.equal(info('months', s, { spend: spend / 10_000 }).value, `${goal} 個月`, '拉桿停在同一個數字');
+    assert.equal(info('months', s, { spend: spend / 10_000 }).value, label, '拉桿停在同一個數字');
   }
   const small = summaryOf(ledger({ accounts: [{ name: '台幣', type: 'cash', balance: 100_000 }], subscriptions: [{ name: '影音', amount: 390, cycle: 'monthly', status: 'active' }] }));
   const shown = info('months', small);
-  assert.equal(shown.value, '256 個月');
+  assert.equal(shown.value, '21 年 4 個月');
   assert.equal(shown.lead, '假設從今天起沒有收入，每月仍支出 390 元。');
   assert.match(shown.said, /÷ 平均每月支出 390 元 ＝/);
   assert.doesNotMatch(shown.lead + shown.said, / 0 萬/);
@@ -242,6 +244,81 @@ test('前月現金流的卡片、它的說明視窗、日常收支走勢用同�
   const names = [...html.matchAll(/data-icon="([^"]+)"/g)].map(m => m[1]);
   assert.ok(names.length >= 6);
   for (const name of names) assert.match(icon(name), /<path|<rect|<circle|<ellipse/, name);
+});
+
+test('可支應生活滿一年就寫幾年幾個月：卡片跟說明視窗寫成同一個字', () => {
+  assert.deepEqual([0, 1, 11, 12, 13, 24, 37].map(monthsLabel), ['0 個月', '1 個月', '11 個月', '1 年', '1 年 1 個月', '2 年', '3 年 1 個月']);
+  const s = summaryOf(ledger({ accounts: [{ name: '台幣', type: 'cash', balance: 37 * 50_000 }], transactions: [1, 2, 3].map(n => tx(n, 'expense', 50_000)) }));
+  assert.match(words(overviewTopHtml(s, deps)), /可支應生活 ： 3 年 1 個月 /);
+  assert.equal(info('months', s).value, '3 年 1 個月');
+  assert.match(info('months', s).said, /＝ 可支應時間 3 年 1 個月/);
+});
+
+test('現金餘額旁的預備金勳章：到目標是綠的「充足」、不到是紅的「不足」、算不出月數就不放；不再放占總資產的圓環', () => {
+  const at = (/** @type {number} */ months, goal = 6) => overviewTopHtml(summaryOf(ledger({ settings: { emergencyFundMonths: goal }, accounts: [{ name: '台幣', type: 'cash', balance: months * 50_000 }], transactions: [1, 2, 3].map(n => tx(n, 'expense', 50_000)) })), deps);
+  const badge = (/** @type {string} */ html) => html.match(/<img class="ov-badge" src="([^"]+)" alt="([^"]+)">/)?.slice(1);
+  assert.deepEqual(badge(at(6)), ['assets/fund-ok.svg', '預備金充足'], '剛好到目標算充足，跟數字不標紅同一條線');
+  assert.deepEqual(badge(at(5)), ['assets/fund-low.svg', '預備金不足']);
+  assert.deepEqual(badge(at(5, 3)), ['assets/fund-ok.svg', '預備金充足'], '看的是自己設的目標');
+  assert.match(at(5), /可支應生活<\/button>：<b class="neg">/, '勳章紅的時候，月數也是紅的');
+  const noSpend = overviewTopHtml(summaryOf(ledger({ accounts: [{ name: '台幣', type: 'cash', balance: 100_000 }] })), deps);
+  assert.match(words(noSpend), /可支應生活 ： — /);
+  assert.equal(badge(noSpend), undefined, '沒有支出紀錄就不亮綠的');
+  assert.doesNotMatch(at(6) + at(5), /ov-ring|占總資產/);
+});
+
+test('「無融資」跟「尚未記帳」、「淨值為負」用同一級字', () => {
+  const s = summaryOf(ledger({ accounts: [{ name: '台幣', type: 'cash', balance: 100_000 }] }));
+  const html = overviewTopHtml(s, deps), cls = (/** @type {string} */ text) => html.match(new RegExp(`<p class="([^"]+)">${text}</p>`))?.[1];
+  assert.equal(cls('無融資'), 'ov-v mid words');
+  assert.equal(cls('尚未記帳'), 'ov-v mid words');
+});
+
+test('現金餘額、融資槓桿的卡片跟各自的說明視窗用同一個圖示；導覽列的銀行收支不跟著換', () => {
+  const s = summaryOf(ledger({ accounts: [{ name: '台幣', type: 'cash', balance: 100_000 }] }));
+  const html = overviewTopHtml(s, { ...deps, icon: (/** @type {string} */ name) => `<svg data-icon="${name}"></svg>` });
+  const before = (/** @type {string} */ title) => html.match(new RegExp(`data-icon="([^"]+)"></svg>(?:<[^>]+>)*${title}`))?.[1];
+  assert.deepEqual([before('現金餘額'), before('融資槓桿')], ['lucide-wallet', 'seesaw']);
+  assert.deepEqual([overviewInfo('cash', s, deps)?.icon, overviewInfo('leverage', s, deps)?.icon], ['lucide-wallet', 'seesaw']);
+  assert.notEqual(icon('lucide-wallet'), icon('wallet'));
+});
+
+test('資產配置底下一列：投資組合幾檔可以點開、未實現損益照正負上色；沒有持股就不放。每一類帶著滑過時圓環中間要寫的金額', () => {
+  const holdings = Array.from({ length: 8 }, (_, i) => ({ symbol: `S${i}`, name: i === 0 ? '<b>壞名字</b>' : `第 ${i} 檔`, quantity: 1, price: (i + 1) * 10_000, cost: (i + 1) * 12_000 }));
+  const s = summaryOf(ledger({ accounts: [{ name: '台幣', type: 'cash', balance: 100_000 }], holdings }));
+  const html = allocationHtml(s.overview.classes, s.assets, deps, s.ib);
+  assert.match(html, /<div class="ov-foot"><button type="button" class="ov-term" data-ov="holdings">投資組合 <b>8<\/b> 檔<\/button><span>未實現損益 <b class="neg">−7\.2<small>萬<\/small><\/b><\/span><\/div>/);
+  assert.match(html, /<li data-c="現金" data-v="10\.0" /);
+  const up = summaryOf(ledger({ accounts: [{ name: '台幣', type: 'cash', balance: 100_000 }], holdings: [{ symbol: 'A', quantity: 1, price: 30_000, cost: 10_000 }] }));
+  assert.match(allocationHtml(up.overview.classes, up.assets, deps, up.ib), /未實現損益 <b class="pos">\+2\.0<small>萬/);
+  const none = summaryOf(ledger({ accounts: [{ name: '台幣', type: 'cash', balance: 100_000 }] }));
+  assert.doesNotMatch(allocationHtml(none.overview.classes, none.assets, deps, none.ib) + allocationHtml(s.overview.classes, s.assets, deps), /ov-foot/);
+
+  const shown = info('holdings', s);
+  assert.equal(shown.value, '36.0 萬');
+  assert.equal(shown.lead, '8 檔，照市值由大到小。');
+  const rows = [...shown.live.matchAll(/<li>(.*?)<\/li>/g)].map(m => words(m[1]));
+  assert.equal(rows.length, 8, '全部列出，不收成「其他幾項」');
+  assert.equal(rows[0], 'S7 第 7 檔 8.0 萬 22.2%');
+  assert.ok(!shown.live.includes('<b>壞名字'), '名字要跳脫');
+  assert.equal(s.ib.items.length, s.ib.count);
+});
+
+test('固定訂閱視窗：全部列出每一項多少錢、多久一次；不是月繳的另寫換成每月多少；項數跟卡片同一個篩選、合計跟每月平均同一個算法', () => {
+  const sub = (/** @type {string} */ name, /** @type {number} */ amount, /** @type {string} */ cycle, more = {}) => ({ name, amount, cycle, since: '2026-01', ...more });
+  const subscriptions = [sub('月繳', 300, 'monthly'), sub('年繳', 1200, 'yearly'), sub('季繳', 900, 'quarterly'), sub('<i>壞</i>', 100, 'monthly'), sub('停了', 999, 'monthly', { status: 'ended' }), ...Array.from({ length: 4 }, (_, i) => sub(`其他${i}`, 50, 'monthly'))];
+  const s = summaryOf(ledger({ subscriptions }));
+  const shown = info('subs', s);
+  assert.equal(s.subscriptions.count, 8);
+  assert.equal(s.subscriptions.items.length, 8, '停掉的不列，跟項數一樣');
+  assert.equal(s.subscriptions.items.reduce((sum, each) => sum + each.monthly, 0), s.subscriptions.monthly);
+  assert.equal(shown.value, '1000');
+  assert.equal(shown.lead, '8 項，平均每月要付的錢。');
+  const rows = [...shown.live.matchAll(/<li>(.*?)<\/li>/g)].map(m => words(m[1]));
+  assert.equal(rows.length, 8, '全部列出，不收成「其他幾項」');
+  assert.deepEqual(rows.slice(0, 2), ['月繳 300 ／月', '季繳 900 ／季（每月 300）'], '每月多的排前面');
+  assert.ok(rows.includes('年繳 1200 ／年（每月 100）'));
+  assert.ok(!shown.live.includes('<i>壞') && shown.live.includes('&lt;i'), '名字要跳脫');
 });
 
 test('每一個說明都講得出話；沒有這個說明就回空', () => {

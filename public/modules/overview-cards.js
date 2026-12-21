@@ -67,6 +67,12 @@ export const head = (/** @type {string} */ ic, /** @type {string} */ title, /** 
 /** 可支應幾個月；沒有支出紀錄就除不出來。 @param {Summary['overview']} overview */
 const livingMonths = ({ cash, living }) => living.spend > 0 ? Math.floor(cash.total / living.spend) : null;
 
+/** 幾個月寫成幾年幾個月：37 個月一眼看不出是三年多。卡片與說明視窗共用，兩邊才會寫成同一個字。 @param {number} months 整數 */
+export const monthsLabel = (months) => months < 12 ? `${months} 個月` : `${Math.floor(months / 12)} 年${months % 12 ? ` ${months % 12} 個月` : ''}`;
+
+/** 預備金夠不夠的勳章；算不出月數（沒有支出紀錄）就不放，免得沒根據也亮綠色。 @param {number|null} months @param {number} goal */
+const fundBadge = (months, goal) => months === null ? '' : months < goal ? '<img class="ov-badge" src="assets/fund-low.svg" alt="預備金不足">' : '<img class="ov-badge" src="assets/fund-ok.svg" alt="預備金充足">';
+
 /** 前月有沒有平常的收支；整個月都標成一次性的話，寫「+0」會像是收支剛好打平。 @param {Summary['overview']} overview */
 export const hasPlainFlow = ({ flow }) => flow.items.some(each => !each.oneOff);
 
@@ -95,16 +101,16 @@ export const worthHtml = ({ assets, liabilities, netWorth, today }, { wan }) => 
 
 /** @param {Summary} s @param {Deps} deps */
 export function overviewTopHtml(s, deps) {
-  const { wan, icon } = deps, { assets, ib } = s, { cash, living, broker, flow } = s.overview, months = livingMonths(s.overview), plain = hasPlainFlow(s.overview);
+  const { wan, icon } = deps, { ib } = s, { cash, living, broker, flow } = s.overview, months = livingMonths(s.overview), plain = hasPlainFlow(s.overview);
   const lev = !ib.hasLoan ? 1 : ib.equityWiped || ib.leverage === null ? Infinity : ib.leverage, alarm = s.reminders.some(r => r.key === 'ib-leverage' && r.level !== 'info');
   return `<div class="ov-top">
       ${worthHtml(s, deps)}
       <section class="ov-card ov-hit"><h2 class="ov-lab">${term('change', '本月淨資產變動')}</h2>${changeHtml(s.change, deps)}</section>
     </div>
     <section class="ov-card ov-three">
-      <div class="ov-hit"><div>${head('wallet', term('cash', '現金餘額'), icon)}<p class="ov-v mid">${big(wan(cash.total))}</p><p class="ov-sub">${term('months', '可支應生活')}：<b${months !== null && months < living.goal ? ' class="neg"' : ''}>${months === null ? '—' : `${months} 個月`}</b></p></div>
-        ${assets > 0 ? ring([{ value: cash.total, color: colorOf('現金') }], assets, { r: 52, w: 10 }, `<span>占總資產</span><b>${whole(cash.total / assets * 100)}</b>`) : ''}</div>
-      <div class="ov-hit"><div>${head('coins', term('leverage', '融資槓桿'), icon)}<p class="ov-v mid${lev === Infinity ? ' words' : ''}${lev > broker.cap ? ' neg' : ''}">${!ib.hasLoan ? '無融資' : lev === Infinity ? '淨值為負' : `${lev.toFixed(2)}×`}</p><p class="ov-sub${alarm ? ' neg' : ''}">${lev === Infinity ? '借款比股票還多，請確認 IBKR' : alarm ? leverageNote(s.reminders, ib.mcDist) : `自訂上限：<b>${broker.cap.toFixed(2)}×</b>`}</p></div>
+      <div class="ov-hit"><div>${head('lucide-wallet', term('cash', '現金餘額'), icon)}<p class="ov-v mid">${big(wan(cash.total))}</p><p class="ov-sub">${term('months', '可支應生活')}：<b${months !== null && months < living.goal ? ' class="neg"' : ''}>${months === null ? '—' : monthsLabel(months)}</b></p></div>
+        ${fundBadge(months, living.goal)}</div>
+      <div class="ov-hit"><div>${head('seesaw', term('leverage', '融資槓桿'), icon)}<p class="ov-v mid${lev === Infinity || !ib.hasLoan ? ' words' : ''}${lev > broker.cap ? ' neg' : ''}">${!ib.hasLoan ? '無融資' : lev === Infinity ? '淨值為負' : `${lev.toFixed(2)}×`}</p><p class="ov-sub${alarm ? ' neg' : ''}">${lev === Infinity ? '借款比股票還多，請確認 IBKR' : alarm ? leverageNote(s.reminders, ib.mcDist) : `自訂上限：<b>${broker.cap.toFixed(2)}×</b>`}</p></div>
         ${gauge(lev, broker.cap)}</div>
       <div class="ov-hit"><div>${head('in-out', term('flow', '前月現金流'), icon)}${plain
     ? `<p class="ov-v mid ${flow.net < 0 ? 'neg' : 'pos'}">${big(signed(flow.net, wan))}</p>` : `<p class="ov-v mid words">${flow.items.length ? '沒有平常收支' : '尚未記帳'}</p>`}
@@ -112,14 +118,17 @@ export function overviewTopHtml(s, deps) {
     </section>`;
 }
 
-/** @param {Summary['overview']['classes']} classes @param {number} assets @param {Deps} deps */
-export function allocationHtml(classes, assets, { wan, icon }) {
+/** 底下那一列：投資組合幾檔（點了看是哪幾檔）、未實現損益；沒有持股就不放。 @param {Summary['ib']|undefined} ib @param {Deps['wan']} wan */
+const holdingsFoot = (ib, wan) => ib && ib.count > 0 ? `<div class="ov-foot">${term('holdings', `投資組合 <b>${ib.count}</b> 檔`)}<span>未實現損益 <b class="${ib.totalPnl < 0 ? 'neg' : 'pos'}">${big(signed(ib.totalPnl, wan))}</b></span></div>` : '';
+
+/** @param {Summary['overview']['classes']} classes @param {number} assets @param {Deps} deps @param {Summary['ib']} [ib] */
+export function allocationHtml(classes, assets, { wan, icon }, ib) {
   const title = `<div class="ov-line">${head('pie', term('alloc', '資產配置'), icon)}<span class="ov-note">按總資產計算</span></div>`;
   if (!(assets > 0)) return `<section class="ov-card ov-alloc">${title}<p class="ov-empty">還沒有資產資料。</p></section>`;
   const part = shares(classes.map(each => each.value), assets);
   const rows = classes.map(({ name, value }, i) => value > 0
-    ? `<li data-c="${name}" style="--c:${colorOf(name)}"><i></i><b>${name}</b><span>${wan(value)}</span><span>${part[i]}%</span></li>`
+    ? `<li data-c="${name}" data-v="${wan(value).replace(/ 萬$/, '')}" style="--c:${colorOf(name)}"><i></i><b>${name}</b><span>${wan(value)}</span><span>${part[i]}%</span></li>`
     : `<li class="none"><i></i><b>${name}</b><span>—</span><span>—</span></li>`).join('');
   return `<section class="ov-card ov-alloc">${title}
-      <div class="ov-alloc-body">${ring(classes.map(({ name, value }) => ({ name, value, color: colorOf(name) })), assets, { r: 62, w: 17, gap: classes.filter(each => each.value > 0).length > 1 ? 2 : 0 }, `<span>總資產</span><b>${wan(assets).replace(' 萬', '')}</b><span>萬元</span>`)}<ul>${rows}</ul></div></section>`;
+      <div class="ov-alloc-body">${ring(classes.map(({ name, value }) => ({ name, value, color: colorOf(name) })), assets, { r: 62, w: 17, gap: classes.filter(each => each.value > 0).length > 1 ? 2 : 0 }, `<span>總資產</span><b>${wan(assets).replace(' 萬', '')}</b><span>萬元</span>`)}<ul>${rows}</ul></div>${holdingsFoot(ib, wan)}</section>`;
 }
