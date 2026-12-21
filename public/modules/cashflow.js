@@ -466,7 +466,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
               <label class="cf-search">${icon('search', 16)}<input id="cfSearch" type="search" placeholder="搜尋摘要、備註" aria-label="搜尋交易" autocomplete="off" value="${esc(ledgerQuery)}"></label>
             </div>
           </div>
-          <div class="cf-led-body">${ledgerBodyHtml(th)}</div>
+          <div class="cf-led-body">${ledgerBodyHtml(th, flowFilter, listSort)}</div>
         </section>
       </div>
     </div>
@@ -564,21 +564,25 @@ function summaryCardHtml({ income, expense, transfer, net, oneOff, dailyCount, m
       </section>`;
 }
 
-/** 明細：先篩選、再算筆數與小計、最後排序與分頁（參考包「交易清單」那一列）。 @param {ReturnType<typeof thBuilder>} th */
-function ledgerBodyHtml(th) {
+/**
+ * 明細：先篩選、再算筆數與小計、最後排序與分頁（參考包「交易清單」那一列）。
+ * 範圍與排序由呼叫端給：本機重畫要用畫面那一份的，不是還在讀取中的新選擇（見 repaintLedger）。
+ * @param {ReturnType<typeof thBuilder>} th @param {string} flow @param {{key:string, dir:string}} sort
+ */
+function ledgerBodyHtml(th, flow, sort) {
   const data = ledgerData;
   if (!data) return '';
-  const rows = cashflowLedgerRows(data.monthRows, { scope: flowFilter, account: ledgerAccount, query: ledgerQuery });
+  const rows = cashflowLedgerRows(data.monthRows, { scope: flow, account: ledgerAccount, query: ledgerQuery });
   // 排序鍵跟著顯示文字，避免另存摘要後仍按帳單原文排序。
-  const sorted = sortRows(listSort.key === 'note' ? rows.map(t => ({ ...t, note: cashflowDescriptionLines(t).summary })) : rows, listSort);
+  const sorted = sortRows(sort.key === 'note' ? rows.map(t => ({ ...t, note: cashflowDescriptionLines(t).summary })) : rows, sort);
   const { page, pages, start, end } = cashflowPage(sorted.length, ledgerPage);
   ledgerPage = page;
-  const narrowed = !!ledgerAccount || !!ledgerQuery.trim(), scopeName = CASHFLOW_SCOPES.find(([value]) => value === flowFilter)?.[1] || '日常收支';
+  const narrowed = !!ledgerAccount || !!ledgerQuery.trim(), scopeName = CASHFLOW_SCOPES.find(([value]) => value === flow)?.[1] || '日常收支';
   let scope = '';
-  if (flowFilter !== 'daily' || narrowed) {
-    const sub = cashflowSubtotal(rows, flowFilter, data.subs);
+  if (flow !== 'daily' || narrowed) {
+    const sub = cashflowSubtotal(rows, flow, data.subs);
     const tone = sub.signed && sub.amount < 0 ? ' class="neg"' : sub.signed && sub.amount > 0 ? ' class="pos"' : '';
-    scope = `<div class="cf-scope"><span>${rows.length ? `${sub.label}<b${tone}>${sub.signed && sub.amount > 0 ? '+' : ''}${money(sub.amount)}</b>` : esc(scopeName)}</span><button type="button" class="cf-back" id="cfBack">${flowFilter === 'daily' ? '清除篩選' : '回到日常收支'}</button></div>`;
+    scope = `<div class="cf-scope"><span>${rows.length ? `${sub.label}<b${tone}>${sub.signed && sub.amount > 0 ? '+' : ''}${money(sub.amount)}</b>` : esc(scopeName)}</span><button type="button" class="cf-back" id="cfBack">${flow === 'daily' ? '清除篩選' : '回到日常收支'}</button></div>`;
   }
   const empty = narrowed ? ['找不到符合條件的交易', '換個關鍵字或帳戶試試。']
     : data.monthRows.length ? [`這個月沒有${scopeName}紀錄`, '']
@@ -589,11 +593,11 @@ function ledgerBodyHtml(th) {
   return `${scope}<div class="tbl-wrap cashflow-ledger"><table class="cf-table">
       <colgroup><col class="c-day"><col class="c-note"><col class="c-acct"><col class="c-cat"><col class="c-amt"><col class="c-act"></colgroup>
       <thead><tr>${th('date', '日期')}${th('note', '摘要與備註')}${th('account', '銀行帳戶')}${th('category', '分類')}${th('amount', '金額（元）', 'num')}<th aria-label="動作"></th></tr></thead>
-      <tbody>${sorted.slice(start, end).map(rowHtml).join('') || `<tr><td colspan="6" class="empty"><div class="cashflow-empty-state"><img src="assets/guide-return-neutral.webp" alt=""><div><strong>${esc(empty[0])}</strong>${empty[1] ? `<span>${esc(empty[1])}</span>` : ''}</div></div></td></tr>`}</tbody></table></div>${pager}`;
+      <tbody>${sorted.slice(start, end).map(t => rowHtml(t, flow)).join('') || `<tr><td colspan="6" class="empty"><div class="cashflow-empty-state"><img src="assets/guide-return-neutral.webp" alt=""><div><strong>${esc(empty[0])}</strong>${empty[1] ? `<span>${esc(empty[1])}</span>` : ''}</div></div></td></tr>`}</tbody></table></div>${pager}`;
 }
 
-/** 一筆兩列：看得到的那一列，和點「⋯」才打開的完整內容與編輯、刪除。第二行沒有備註時顯示「—」（收支記帳與匯入契約「帳單原文摘要與備註分兩欄留底」）。 @param {any} t */
-function rowHtml(t) {
+/** 一筆兩列：看得到的那一列，和點「⋯」才打開的完整內容與編輯、刪除。第二行沒有備註時顯示「—」（收支記帳與匯入契約「帳單原文摘要與備註分兩欄留底」）。 @param {any} t @param {string} flow */
+function rowHtml(t, flow) {
   const f = flowOf(t), { summary, note } = cashflowDescriptionLines(t), id = esc(t.id), open = openRow === t.id, mark = cashflowCategoryMark(t);
   const text = (/** @type {unknown} */ v) => (typeof v === 'string' ? v : '');
   const category = [text(t.category), text(t.subcategory)].filter(Boolean);
@@ -603,19 +607,24 @@ function rowHtml(t) {
     <td class="cashflow-description-cell"><div class="cf-name"><span class="cf-mark" style="--tone:${esc(mark.tone)}" aria-hidden="true">${icon(mark.icon, 18)}</span><div class="cf-note" title="${esc([summary, note].filter(Boolean).join('｜'))}"><span class="cf-note-summary">${esc(summary || '—')}</span><span class="cf-note-remark">${esc(note || '—')}</span></div></div></td>
     <td class="cashflow-account-cell" title="${esc(text(t.account))}">${esc(text(t.account) || '—')}</td>
     <td class="cf-cat">${category.map(esc).join('<i>/</i>') || '—'}</td>
-    <td class="num nowrap cf-amt ${f.cls}">${f.sign}${money(t.amount).replace(/ 元$/, '')}${isOneOff(t) && flowFilter !== 'once' ? '<span class="cf-oneoff">一次性</span>' : ''}</td>
+    <td class="num nowrap cf-amt ${f.cls}">${f.sign}${money(t.amount).replace(/ 元$/, '')}${isOneOff(t) && flow !== 'once' ? '<span class="cf-oneoff">一次性</span>' : ''}</td>
     <td class="cf-act"><button type="button" class="cf-more" data-more="${id}" aria-expanded="${open}" aria-controls="cf-more-${id}" aria-label="${open ? '收合' : '查看或編輯'}：${esc(summary || f.label)}">${icon(open ? 'chevron-up' : 'more', 18)}</button></td>
   </tr>
   <tr class="cf-detail" id="cf-more-${id}"${open ? '' : ' hidden'}><td colspan="6"><div><span>${detail}</span><div class="row-actions"><button type="button" class="btn-link btn-sm" data-edit="${esc(t.id)}">${icon('edit', 15)}編輯</button><button type="button" class="btn-danger btn-sm" data-del="${esc(t.id)}">${icon('trash', 15)}刪除</button></div></div></td></tr>`;
 }
 
-/** 搜尋、帳戶、翻頁：用同一份資料重畫明細，不重新讀取；畫面已經換成別份就不動。 @param {CashflowWorkspace} state */
+/**
+ * 搜尋、帳戶、翻頁：用同一份資料重畫明細，不重新讀取；畫面已經換成別份就不動。
+ * 範圍與排序用這份畫面載入時的 state.flow／state.sort：換範圍或排序的讀取還在途時，全域變數已是新選擇，
+ * 拿它重畫舊資料，讀取失敗回復選單後，明細、筆數、合計會跟選單對不上（Codex 在 #813 r1 實測過）。
+ * @param {CashflowWorkspace} state
+ */
 function repaintLedger(state) {
   if (currentWorkspace() !== state || !state.success) return;
   state.ledger = { account: ledgerAccount, query: ledgerQuery, page: ledgerPage };
   const body = /** @type {HTMLElement|null} */ (state.node.querySelector('.cf-led-body'));
   if (!body) return;
-  body.innerHTML = ledgerBodyHtml(thBuilder(listSort));
+  body.innerHTML = ledgerBodyHtml(thBuilder(state.sort), state.flow, state.sort);
   state.ledger.page = ledgerPage;
   bindLedger(state);
 }
@@ -625,7 +634,7 @@ function bindLedger(state) {
   const data = ledgerData, node = state.node;
   if (!data) return;
   const count = node.querySelector('.cf-count');
-  if (count) count.textContent = `${cashflowLedgerRows(data.monthRows, { scope: flowFilter, account: ledgerAccount, query: ledgerQuery }).length} 筆`;
+  if (count) count.textContent = `${cashflowLedgerRows(data.monthRows, { scope: state.flow, account: ledgerAccount, query: ledgerQuery }).length} 筆`;
   bindSortClicks(/** @type {HTMLElement} */ (node.querySelector('.cf-led-body')), listSort, () => { ledgerPage = 0; openRow = null; renderCashflow(); });
   const back = byId('cfBack');
   if (back) back.onclick = () => { flowFilter = 'daily'; ledgerAccount = ''; ledgerQuery = ''; ledgerPage = 0; openRow = null; renderCashflow(); };
