@@ -318,7 +318,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-157｜收支契約同一段的欄位清單還寫「摘要＋備註」**。位置：docs/contracts/income-expense.md 寫「摘要與備註」的那一段：「預覽表固定五欄」與「不設說明跳窗」兩處。完成條件：描述現行欄名的地方統一成「摘要與備註」，歷史原話照舊。值得做的時機：下次改這段契約時。 來源：[#813 Codex r2](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909515995)、[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 6 點第 3 項。
 
-- **FIN-158｜桌機共用下拉箭頭的兩個前提沒有考題守：`appearance: none` 與只在 `forced-colors: none` 生效**。位置：public/styles.css 共用下拉箭頭那段 `@media (min-width: 901px) and (forced-colors: none)`；考題在 test/shared-style.test.js 題名關鍵字「桌機的下拉箭頭」。主幹原本就沒守：拿掉 `appearance: none` 會同時出現原生箭頭與畫的箭頭；拿掉 `forced-colors: none` 的條件，強制色彩模式下漸層被清掉、原生箭頭又被藏起來，下拉沒有箭頭。完成條件：兩處各有一題，拿掉就轉紅。值得做的時機：下次改共用下拉箭頭那段時。 來源：[#815 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/815#issuecomment-7914331795) 第 2 點第 1、2 項。
+- **FIN-158｜桌機共用下拉箭頭的兩個前提沒有考題守：`appearance: none` 與只在 `forced-colors: none` 生效**。位置：public/styles.css 共用下拉箭頭那段 `@media (min-width: 901px) and (forced-colors: none)`；考題在 test/shared-style.test.js 題名關鍵字「桌機的下拉箭頭」。主幹原本就沒守：拿掉 `appearance: none` 會同時出現原生箭頭與畫的箭頭；拿掉 `forced-colors: none` 的條件，強制色彩模式下漸層被清掉、原生箭頭又被藏起來，下拉沒有箭頭。完成條件：兩處各有一題，拿掉就轉紅。值得做的時機：下次改共用下拉箭頭那段時。 來源：[#815 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/815#issuecomment-7914331795) 第 2 點第 1、2 項。 **12/21 結案**：下拉箭頭改成圖示（`public/modules/select-arrow.js` 包的 `.sel`），`appearance: none` 有題守（test/shared-style.test.js 題名關鍵字「下拉箭頭：電腦版每個單選下拉」）；不再用漸層畫，強制色彩模式也就不必另設條件。
 
 ## 12/17 Grok 退役新增（2）
 

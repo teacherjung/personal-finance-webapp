@@ -348,6 +348,7 @@ input:focus, select:focus, textarea:focus {
 .rule-row input, .rule-row select { padding: 5px 8px; font-size: 12.5px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--card); color: var(--text); }
 .rule-row input { flex: 1; min-width: 0; }
 .rule-row select { flex-shrink: 0; width: auto; }   /* 蓋回全域 select{width:100%}：不蓋的話「包含」下拉獨吞整列、把兩個輸入格擠成看不見的細縫（使用者回報 2026-07-25） */
+.rule-row .sel { flex-shrink: 0; }   /* 搬到 .sel：電腦版包了一層之後，不縮的是外面這層 */
 .rule-row .btn-icon { flex-shrink: 0; }
 @media (min-width: 901px) { .cat-name, .sub-name, .rule-row input, .rule-row select { min-height: 0; } }   /* 清單裡的小輸入列跟 28px 的小圖示鈕排在一起，不吃按鈕格式的欄位高度（那段只在 901px 以上生效） */
 @media (max-width: 640px) { .rule-row { flex-wrap: wrap; } .rule-row input { flex-basis: 100%; } }
@@ -846,7 +847,11 @@ th.sortable:hover .sort-tri { color: var(--text-dim); }
   .cashflow-period-month { flex: 2 1 0; min-width: 0; }
   .cashflow-period-selects .cashflow-select-arrow { right: 9px; }
 }
-@media (min-width: 901px) { .cashflow-period-selects .cashflow-select select { height: var(--ctl-lg); } }   /* 銀行收支與信用卡費頁的年月選單：電腦版讀大的那一級，821–900px 保留上面的 43（C32） */
+@media (min-width: 901px) {
+  .cashflow-period-selects .cashflow-select select { height: var(--ctl-lg); }   /* 銀行收支與信用卡費頁的年月選單：電腦版讀大的那一級，821–900px 保留上面的 43（C32） */
+  /* 年、月照 3:2 分，月份要放得下「12 月」（19px 粗體約 47px＋左右內距 37＋框 2），合計至少 224；202 時視窗 1200px 以下月份字被箭頭切掉 */
+  .cashflow-period-selects { width: max(224px, calc(25% - 14px)); }
+}
 .cashflow-select { position: relative; }
 .cashflow-select select { appearance: none; padding-right: 42px; }
 .cashflow-select-arrow {
@@ -1078,31 +1083,19 @@ tr.sec-detail > td { background: var(--card-2); font-size: 12.5px; }
 .sec-detail-grid { display: flex; gap: 8px 22px; flex-wrap: wrap; }
 .sec-detail-grid .lbl { color: var(--text-dim); margin-right: 5px; }
 
-/* 桌機的下拉箭頭：照 icon('chevron-down', 18) 畫（public/modules/icons.js：路徑 m6 9 6 6 6-6、線寬 1.75，都在 24 格裡，縮成 18px）。
-   樣式檔不載圖（test/bank-accounts-asof-ui.test.js「畫面文字不可以住在 CSS」），所以用漸層畫：兩條斜線各占一個 4.5px 的方框，
-   兩端與轉角各補一個圓點當圓頭。只畫兩條斜線的話，尖端被方框切平，轉角缺一角。
-   --dd-x＝那顆 18px 圖示的右緣離選單右邊多遠，--dd-w＝線寬（1.75 × 18 ÷ 24）。
-   test/shared-style.test.js 從這幾層算回三個點與線寬，跟圖示庫比對。已有圖示的包裝保留，避免疊出第二個箭頭。 */
-@media (min-width: 901px) and (forced-colors: none) {
-  select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not(.cashflow-select select) {
-    --dd-x: 14px;
-    --dd-w: 1.3125px;
-    appearance: none;
-    padding-right: 42px;
-    /* 依序：左斜線、右斜線、左端、轉角、右端 */
-    background-image:
-      linear-gradient(45deg, transparent calc(50% - var(--dd-w) / 2), var(--text) calc(50% - var(--dd-w) / 2), var(--text) calc(50% + var(--dd-w) / 2), transparent calc(50% + var(--dd-w) / 2)),
-      linear-gradient(135deg, transparent calc(50% - var(--dd-w) / 2), var(--text) calc(50% - var(--dd-w) / 2), var(--text) calc(50% + var(--dd-w) / 2), transparent calc(50% + var(--dd-w) / 2)),
-      radial-gradient(circle, var(--text) calc(var(--dd-w) / 2), transparent calc(var(--dd-w) / 2)),
-      radial-gradient(circle, var(--text) calc(var(--dd-w) / 2), transparent calc(var(--dd-w) / 2)),
-      radial-gradient(circle, var(--text) calc(var(--dd-w) / 2), transparent calc(var(--dd-w) / 2));
-    background-repeat: no-repeat;
-    background-size: 4.5px 4.5px, 4.5px 4.5px, 2px 2px, 2px 2px, 2px 2px;
-    /* 從右邊量寫成 calc(100% - …)：background-position-x 的「right 長度」寫法 Chrome 144 才支援，舊版會把五層都疊到最左邊 */
-    background-position-x: calc(100% - var(--dd-x) - 9px), calc(100% - var(--dd-x) - 4.5px), calc(100% - var(--dd-x) - 12.5px), calc(100% - var(--dd-x) - 8px), calc(100% - var(--dd-x) - 3.5px);
-    background-position-y: center, center, calc(50% - 2.25px), calc(50% + 2.25px), calc(50% - 2.25px);
-    background-origin: border-box;
-  }
+/* 單選下拉的箭頭：public/modules/select-arrow.js 把每個單選下拉包進 .sel，放圖示庫的 chevron-down 18px，
+   跟信用卡費頁年、月下拉（.cashflow-select）同一個圖示、同樣離右邊 14px。
+   900px 以下這一層不佔位置、箭頭不顯示，下拉維持瀏覽器自己的樣子（C32）。箭頭是圖示不是背景，強制色彩模式下照樣看得到。
+   .sel 是 grid：裡面的下拉撐滿它，所以原本寫在下拉上、決定它在版面上多寬的規則，要搬到 .sel 上（各頁樣式檔裡標了「搬到 .sel」的那幾條）。 */
+.sel { display: contents; }
+.sel-arrow { display: none; }
+@media (min-width: 901px) {
+  .sel { display: grid; position: relative; }
+  .sel:has(> select[hidden]) { display: none; }
+  /* 選擇器的權重跟原本畫箭頭的那條一樣高，各頁寫在下拉上的 padding 縮寫才蓋不掉右邊留給箭頭的 42px */
+  .sel > select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) { appearance: none; padding-right: 42px; }
+  .sel-arrow { display: flex; position: absolute; top: 50%; right: 14px; transform: translateY(-50%); color: var(--text); pointer-events: none; }
+  .sel-arrow .ic { display: block; width: 18px; height: 18px; }
   /* 帳務體檢的行內寬度上限須留出箭頭空間，避免裁掉預設選項。 */
   .health-acts select { max-width: calc(9em + 24px) !important; }
 }
