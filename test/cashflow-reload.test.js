@@ -284,6 +284,7 @@ function ledgerView() {
   const active = el('.sort-tri.active');
   return {
     scope: document.getElementById('cfScope').value, account: document.getElementById('cfAccount').value, query: document.getElementById('cfSearch').value,
+    accountOn: document.getElementById('cfAccount').classList.contains('on'),
     ids: [...document.querySelectorAll('tbody tr.cf-row')].map(x => x.dataset.row), count: text('.cf-count'), subtotal: text('.cf-scope'),
     pager: text('.cf-pager > span'), sort: active?.parentElement.dataset.sort, direction: active?.textContent,
   };
@@ -320,6 +321,72 @@ for (const pending of ['範圍', '排序']) for (const local of ['搜尋', '帳�
   assert.equal(el('#cashflowReadError'), null);
   assert.deepEqual(shown, ledgerView(), '失敗後看到的明細，就是回復後的條件成功讀取時的樣子');
   assert.equal(shown.direction, '▲');
+});
+
+// 換月、主卡捷徑、回到日常收支會在讀取前先清掉帳戶、搜尋與頁碼；這時舊畫面上的帳戶與搜尋仍有值，
+// 本機重畫若讀到被清掉的條件，明細會丟掉選單上還看得到的篩選，失敗回復也會拿錯的條件。
+for (const pending of ['換月', '主卡捷徑', '回到日常']) for (const local of ['搜尋', '帳戶', '翻頁']) for (const fails of [true, false]) test(`${pending}讀取在途時${local}，讀取${fails ? '失敗：明細跟回復的選單一致' : '成功：新畫面照樣清掉帳戶與搜尋'}`, async () => {
+  rows.find(x => x.id === `${serial}-a`).account = '本題另一帳戶';
+  const b = rows.find(x => x.id === `${serial}-b`);
+  for (let i = 0; i < 10; i++) rows.push({ ...b, id: `${serial}-x${i}`, amount: 100 + i });
+  await renderCashflow();
+  const mine = [...document.querySelectorAll('#cfAccount option')].find(x => x.textContent.includes('合成帳戶'));
+  const other = [...document.querySelectorAll('#cfAccount option')].find(x => x.textContent.includes('本題另一帳戶'));
+  assert.ok(mine && other, '帳戶選單有本題的兩個帳戶');
+  await select('cfAccount', mine.value);
+  const box = document.getElementById('cfSearch');
+  box.value = '2025-03-11'; box.dispatchEvent(new Event('input', { bubbles: true })); await settle();
+  assert.equal(text('.cf-count'), '11 筆', '起點：帳戶與搜尋都有值，而且有第 2 頁');
+  const start = ledgerView(), count = reads();
+  const wait = deferred();
+  readQueue.push(async data => { await wait.promise; return fails ? readError() : json(data); });
+  try {
+    if (pending === '換月') await select('monthPick', '2025-12');
+    else if (pending === '主卡捷徑') await click('.cf-sum [data-flow="income"]');
+    else await click('#cfBack');
+    assert.equal(reads(), count + 1, '讀取確實發出了，而且還在途');
+    if (local === '搜尋') { box.value = '2025-03-04'; box.dispatchEvent(new Event('input', { bubbles: true })); await settle(); }
+    else if (local === '帳戶') await select('cfAccount', other.value);
+    else await click('.cf-pager [data-page="1"]');
+    assert.equal(reads(), count + 1, '搜尋、帳戶、翻頁不重新讀取');
+    assert.notDeepEqual(ledgerView().ids, start.ids, `${local}確實重畫了明細`);
+  } finally { wait.resolve(); await settle(); }
+  if (!fails) {
+    // 舊畫面上的操作只屬於舊畫面：讀取前已清掉的帳戶與搜尋，不因為在途時動了舊畫面又回來
+    assert.equal(el('#cashflowReadError'), null);
+    const now = ledgerView();
+    assert.deepEqual([now.account, now.query, now.accountOn], ['', '', false]);
+    return;
+  }
+  assert.match(text('#cashflowReadError'), /載入失敗/);
+  const shown = ledgerView();
+  failReads = false; await click('#retryCashflowRead');
+  assert.equal(el('#cashflowReadError'), null);
+  assert.deepEqual(shown, ledgerView(), '失敗後看到的明細，就是回復後的條件成功讀取時的樣子');
+});
+
+test('展開的列在讀取在途或失敗後：點一次就收合，一次只開一列', async () => {
+  const openRows = () => [...document.querySelectorAll('tr.cf-row.open')].map(x => x.dataset.row);
+  const [first, second] = [...document.querySelectorAll('tr.cf-row')].map(x => x.dataset.row);
+  await click(`.cf-more[data-more="${first}"]`);
+  assert.deepEqual(openRows(), [first]);
+  const wait = deferred();
+  readQueue.push(async () => { await wait.promise; return readError(); });
+  try {
+    await select('cfScope', 'income');
+    assert.deepEqual(openRows(), [first], '讀取在途時舊畫面仍開著這一列');
+    await click(`.cf-more[data-more="${first}"]`);
+    assert.deepEqual(openRows(), [], '在途時點一次就收合');
+    await click(`.cf-more[data-more="${first}"]`);
+    assert.deepEqual(openRows(), [first]);
+  } finally { wait.resolve(); await settle(); }
+  assert.match(text('#cashflowReadError'), /載入失敗/);
+  failReads = true; await select('cfScope', 'all');
+  assert.deepEqual(openRows(), [first], '再一次讀取失敗後，回復的畫面仍開著這一列');
+  await click(`.cf-more[data-more="${second}"]`);
+  assert.deepEqual(openRows(), [second], '換開別列，原本那列要收起來');
+  await click(`.cf-more[data-more="${second}"]`);
+  assert.deepEqual(openRows(), [], '點一次就收合');
 });
 
 for (const oldFails of [false, true]) test(`舊${oldFails ? '失敗' : '成功'}晚回：不能覆蓋較新的${oldFails ? '成功' : '失敗'}與提示`, async () => {

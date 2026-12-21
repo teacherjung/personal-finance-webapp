@@ -395,6 +395,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
         byId('monthPick').value = monthFilter;
         byId('cfScope').value = flowFilter;
         byId('cfAccount').value = ledgerAccount;
+        byId('cfAccount').classList.toggle('on', !!ledgerAccount);
         byId('cfSearch').value = ledgerQuery;
         const pending = pendingCashflowMessage(saved);
         const message = `${pending || '畫面暫時無法更新，以下是上次成功載入的內容'}。載入失敗：${e.message}`;
@@ -432,6 +433,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   // 換了月份，原本選的帳戶這個月可能沒有紀錄：退回全部，免得明細無故是空的
   if (ledgerAccount && !accountChoices.some(choice => choice.value === ledgerAccount)) ledgerAccount = '';
   ledgerData = { monthRows: summary.monthRows, subs, all, accounts, dataRevision, periodLabel };
+  const ledger = { account: ledgerAccount, query: ledgerQuery, page: ledgerPage };
 
   // 在換掉 DOM 前才取焦點，避免等待資料期間使用者已移到別處卻被拉回。
   const active = document.activeElement;
@@ -466,12 +468,13 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
               <label class="cf-search">${icon('search', 16)}<input id="cfSearch" type="search" placeholder="搜尋摘要、備註" aria-label="搜尋交易" autocomplete="off" value="${esc(ledgerQuery)}"></label>
             </div>
           </div>
-          <div class="cf-led-body">${ledgerBodyHtml(th, flowFilter, listSort)}</div>
+          <div class="cf-led-body">${ledgerBodyHtml(th, flowFilter, listSort, ledger)}</div>
         </section>
       </div>
     </div>
   `;
   });
+  ledgerPage = ledger.page;   // 頁碼超出範圍時 ledgerBodyHtml 已拉回最後一頁
 
   if (infoButton) byId('cfNetInfo')?.replaceWith(infoButton);
   byId('addCf').onclick = () => openCashflowForm(null, accounts);
@@ -500,7 +503,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
     renderCashflow();
   };
   bindSortClicks(view(), listSort, () => { ledgerPage = 0; openRow = null; renderCashflow(); });
-  renderedState = { month: monthFilter, flow: flowFilter, sort: { ...listSort }, ledger: { account: ledgerAccount, query: ledgerQuery, page: ledgerPage },
+  renderedState = { month: monthFilter, flow: flowFilter, sort: { ...listSort }, ledger: { ...ledger },
     nav, revision: dataRevision, error: '', node: host.querySelector('.cashflow-workspace'), visit, route: seq, success: true };
   failedState = null;
   readRevision = dataRevision;
@@ -510,14 +513,11 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   }
   const state = renderedState;
   byId('cfAccount').onchange = (e) => {
-    ledgerAccount = /** @type {HTMLSelectElement} */ (e.target).value; ledgerPage = 0; openRow = null;
-    /** @type {HTMLElement} */ (e.target).classList.toggle('on', !!ledgerAccount);
-    repaintLedger(state);
+    const account = /** @type {HTMLSelectElement} */ (e.target).value;
+    /** @type {HTMLElement} */ (e.target).classList.toggle('on', !!account);
+    localLedger(state, { account, page: 0 });
   };
-  byId('cfSearch').oninput = (e) => {
-    ledgerQuery = /** @type {HTMLInputElement} */ (e.target).value; ledgerPage = 0; openRow = null;
-    repaintLedger(state);
-  };
+  byId('cfSearch').oninput = (e) => localLedger(state, { query: /** @type {HTMLInputElement} */ (e.target).value, page: 0 });
   bindLedger(state);
   if (focusedControl) {
     const replacement = focusedControl.id ? byId(focusedControl.id)
@@ -566,18 +566,20 @@ function summaryCardHtml({ income, expense, transfer, net, oneOff, dailyCount, m
 
 /**
  * 明細：先篩選、再算筆數與小計、最後排序與分頁（參考包「交易清單」那一列）。
- * 範圍與排序由呼叫端給：本機重畫要用畫面那一份的，不是還在讀取中的新選擇（見 repaintLedger）。
+ * 範圍、排序、帳戶、搜尋與頁碼由呼叫端給：本機重畫要用畫面那一份的，不是還在讀取中的新選擇（見 localLedger）。
+ * 頁碼超出範圍時拉回最後一頁，寫回 ledger.page。
  * @param {ReturnType<typeof thBuilder>} th @param {string} flow @param {{key:string, dir:string}} sort
+ * @param {{account:string, query:string, page:number}} ledger
  */
-function ledgerBodyHtml(th, flow, sort) {
+function ledgerBodyHtml(th, flow, sort, ledger) {
   const data = ledgerData;
   if (!data) return '';
-  const rows = cashflowLedgerRows(data.monthRows, { scope: flow, account: ledgerAccount, query: ledgerQuery });
+  const rows = cashflowLedgerRows(data.monthRows, { scope: flow, account: ledger.account, query: ledger.query });
   // 排序鍵跟著顯示文字，避免另存摘要後仍按帳單原文排序。
   const sorted = sortRows(sort.key === 'note' ? rows.map(t => ({ ...t, note: cashflowDescriptionLines(t).summary })) : rows, sort);
-  const { page, pages, start, end } = cashflowPage(sorted.length, ledgerPage);
-  ledgerPage = page;
-  const narrowed = !!ledgerAccount || !!ledgerQuery.trim(), scopeName = CASHFLOW_SCOPES.find(([value]) => value === flow)?.[1] || '日常收支';
+  const { page, pages, start, end } = cashflowPage(sorted.length, ledger.page);
+  ledger.page = page;
+  const narrowed = !!ledger.account || !!ledger.query.trim(), scopeName = CASHFLOW_SCOPES.find(([value]) => value === flow)?.[1] || '日常收支';
   let scope = '';
   if (flow !== 'daily' || narrowed) {
     const sub = cashflowSubtotal(rows, flow, data.subs);
@@ -614,18 +616,29 @@ function rowHtml(t, flow) {
 }
 
 /**
- * 搜尋、帳戶、翻頁：用同一份資料重畫明細，不重新讀取；畫面已經換成別份就不動。
- * 範圍與排序用這份畫面載入時的 state.flow／state.sort：換範圍或排序的讀取還在途時，全域變數已是新選擇，
- * 拿它重畫舊資料，讀取失敗回復選單後，明細、筆數、合計會跟選單對不上（Codex 在 #813 r1 實測過）。
- * @param {CashflowWorkspace} state
+ * 搜尋、帳戶、翻頁：先改這份畫面自己的條件（state.ledger），用同一份資料重畫明細，不重新讀取。
+ * 模組變數是「下一次讀取要用的條件」：換月、主卡捷徑、回到日常收支在讀取前就把它清空，換範圍、排序在讀取前就換成新選擇，
+ * 那時舊畫面還能操作。重畫只看 state，模組變數只在跟這份畫面原本一致的那幾格才跟著改；
+ * 否則讀取失敗回復時，選單、明細、筆數與合計會分屬兩份條件（#813 r1 與掃描第 1 點都實測過）。
+ * @param {CashflowWorkspace} state @param {Partial<CashflowWorkspace['ledger']>} change
  */
+function localLedger(state, change) {
+  if (currentWorkspace() !== state || !state.success) return;
+  const before = state.ledger;
+  state.ledger = { ...before, ...change };
+  openRow = null;
+  repaintLedger(state);
+  if (ledgerAccount === before.account) ledgerAccount = state.ledger.account;
+  if (ledgerQuery === before.query) ledgerQuery = state.ledger.query;
+  if (ledgerPage === before.page) ledgerPage = state.ledger.page;
+}
+
+/** 用這份畫面載入時的範圍、排序與 state.ledger 重畫明細區；畫面已經換成別份就不動。 @param {CashflowWorkspace} state */
 function repaintLedger(state) {
   if (currentWorkspace() !== state || !state.success) return;
-  state.ledger = { account: ledgerAccount, query: ledgerQuery, page: ledgerPage };
   const body = /** @type {HTMLElement|null} */ (state.node.querySelector('.cf-led-body'));
   if (!body) return;
-  body.innerHTML = ledgerBodyHtml(thBuilder(state.sort), state.flow, state.sort);
-  state.ledger.page = ledgerPage;
+  body.innerHTML = ledgerBodyHtml(thBuilder(state.sort), state.flow, state.sort, state.ledger);
   bindLedger(state);
 }
 
@@ -634,25 +647,23 @@ function bindLedger(state) {
   const data = ledgerData, node = state.node;
   if (!data) return;
   const count = node.querySelector('.cf-count');
-  if (count) count.textContent = `${cashflowLedgerRows(data.monthRows, { scope: state.flow, account: ledgerAccount, query: ledgerQuery }).length} 筆`;
+  if (count) count.textContent = `${cashflowLedgerRows(data.monthRows, { scope: state.flow, account: state.ledger.account, query: state.ledger.query }).length} 筆`;
   bindSortClicks(/** @type {HTMLElement} */ (node.querySelector('.cf-led-body')), listSort, () => { ledgerPage = 0; openRow = null; renderCashflow(); });
   const back = byId('cfBack');
   if (back) back.onclick = () => { flowFilter = 'daily'; ledgerAccount = ''; ledgerQuery = ''; ledgerPage = 0; openRow = null; renderCashflow(); };
   node.querySelectorAll('.cf-pager [data-page]').forEach(b => /** @type {HTMLElement} */ (b).onclick = () => {
-    ledgerPage = Number(/** @type {HTMLElement} */ (b).dataset.page); openRow = null;
-    repaintLedger(state);
+    localLedger(state, { page: Number(/** @type {HTMLElement} */ (b).dataset.page) });
     /** @type {HTMLElement|null} */ (node.querySelector('.cf-pager [aria-current="page"]'))?.focus({ preventScroll: true });
   });
   const toggle = (/** @type {string} */ id) => {
     const row = [...node.querySelectorAll('tr.cf-row')].find(tr => /** @type {HTMLElement} */ (tr).dataset.row === id);
     const more = /** @type {HTMLElement|null} */ (row?.querySelector('.cf-more') || null), detail = row?.nextElementSibling;
     if (!row || !more || !(detail instanceof HTMLElement) || !detail.classList.contains('cf-detail')) return;
-    if (openRow && openRow !== id) {
-      const was = [...node.querySelectorAll('tr.cf-row.open')].find(tr => /** @type {HTMLElement} */ (tr).dataset.row === openRow);
-      if (was) setOpen(/** @type {HTMLElement} */ (was), false);
-    }
-    openRow = openRow === id ? null : id;
-    setOpen(/** @type {HTMLElement} */ (row), openRow === id);
+    // 開著哪一列以畫面為準：讀取前 openRow 已清空，在途或讀取失敗後舊畫面仍可能開著一列，照變數判斷會點兩次才收合、或兩列同時開著。
+    const wasOpen = row.classList.contains('open');
+    node.querySelectorAll('tr.cf-row.open').forEach(tr => { if (tr !== row) setOpen(/** @type {HTMLElement} */ (tr), false); });
+    setOpen(/** @type {HTMLElement} */ (row), !wasOpen);
+    openRow = wasOpen ? null : id;
   };
   node.querySelectorAll('tr.cf-row').forEach(tr => /** @type {HTMLElement} */ (tr).onclick = (e) => {
     // 點到同一列裡的按鈕（「⋯」）由按鈕自己處理，不重複切換
