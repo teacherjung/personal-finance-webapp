@@ -201,7 +201,7 @@ function currentWorkspace() {
   return state && visitIsCurrent(state.visit) && state.node.parentNode === state.visit.host
     && state.visit.host.querySelector('.cashflow-workspace') === state.node ? state : null;
 }
-/** 淨現金流說明視窗的註記：收入、支出、內轉、一次性各一條（四條放在同一個說明窗，內轉的口徑就不會散在別處）。 */
+/** 淨現金流說明視窗的註記：收入、支出、內轉、一次性各一條（放在同一個說明窗，內轉的口徑就不會散在別處）。 */
 const NET_NOTES = /** @type {[string, string][]} */ ([
   ['收入', '列為「收入」的紀錄，例如薪資、股息或利息。自己的帳戶互相轉入的錢屬於內轉，不算收入。'],
   ['支出', '列為「支出」的紀錄，例如房租、生活費或繳信用卡帳單。刷卡消費另列在信用卡費頁，銀行實際扣繳卡費時才算這裡的支出，同一筆錢不會算兩次。'],

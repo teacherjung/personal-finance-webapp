@@ -2075,7 +2075,7 @@ for (const kind of ['external', 'duplicate-notice', 'duplicate-button', 'detache
   } finally { wait.resolve(); await pending; if (notice.parentNode === document.body) notice.remove(); other?.remove(); await settle(); }
 });
 
-// ---- 明細（照參考包重做後）：範圍、帳戶、搜尋、分頁、展開列。每題自己種資料，不靠前一題留下的狀態。
+// ---- 明細：範圍、帳戶、搜尋、分頁、展開列。每題自己種資料，不靠前一題留下的狀態。
 async function seedLedger(count = 12) {
   for (let n = 1; n <= count; n++) {
     rows.push({ ...fixture()[0], id: `${serial}-L${n}`, date: `2025-03-${String(n + 10).padStart(2, '0')}`, amount: 100 + n,

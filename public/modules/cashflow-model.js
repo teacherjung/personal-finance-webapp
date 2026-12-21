@@ -28,7 +28,7 @@ export function transferOutTotal(rows, subs = []) {
     .reduce((sum, t) => sum + Number(t.amount || 0), 0);
 }
 
-/** 明細的六種範圍，依參考包的順序。「日常」＝收入與支出、扣掉一次性；內轉與一次性都不算在日常裡。 */
+/** 明細的範圍，依參考包的順序。「日常」＝收入與支出、扣掉一次性；內轉與一次性都不算在日常裡。 */
 export const CASHFLOW_SCOPES = /** @type {const} */ ([
   ['daily', '日常收支'], ['income', '日常收入'], ['expense', '日常支出'], ['transfer', '內轉'], ['once', '一次性收支'], ['all', '全部交易'],
 ]);
@@ -57,7 +57,7 @@ export function cashflowCoverageText({ dailyCount, income, expense, net }, money
   return `收入可支應 ${rate >= 100 ? '逾 99%' : rate === 0 && income > 0 ? '不到 1%' : `${rate}%`} 的支出`;
 }
 
-/** 帳戶選單的值：空字串＝全部帳戶，其餘一律加前綴，帳戶名剛好叫什麼都不會跟「全部」撞在一起。 @param {unknown} name */
+/** 帳戶選單的值：空字串＝全部帳戶，其餘加前綴，帳戶名剛好叫什麼都不會跟「全部」撞在一起。 @param {unknown} name */
 export const cashflowAccountKey = (name) => `a:${typeof name === 'string' ? name : ''}`;
 
 /** 這個月出現過的帳戶，照名稱排；沒有填帳戶的排最後。 @param {any[]} rows @returns {{value:string, label:string}[]} */
@@ -97,7 +97,7 @@ export function cashflowSubtotal(rows, scope, subs = []) {
   return { label, amount: net, signed: true };
 }
 
-/** 每頁幾筆：參考包的原型是 6 筆，正式帳本一個月常有幾十筆，先放 10 筆。 */
+/** 每頁幾筆：比參考包的原型多，因為正式帳本一個月常有幾十筆。 */
 export const CASHFLOW_PAGE_SIZE = 10;
 
 /** 頁碼超出範圍就拉回來（刪掉最後一頁唯一一筆時）。 @param {number} count @param {number} page @param {number} [size] */

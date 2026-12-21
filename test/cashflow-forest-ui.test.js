@@ -151,7 +151,7 @@ test('銀行收支樣式：頁面本身的樣子住 overview.css，跟信用卡�
   assert.match(css, /\.cashflow-workspace \{ width: 100%; \}/);
   assert.match(css, /^\.info-link \{[^}]*font: inherit; color: inherit;[^}]*text-decoration: none;/m);
   assert.match(css, /^\.info-link:hover \{ color: var\(--accent-ink\); \}/m);
-  // 舊的四張摘要卡、手機 chip 與三個副標說明鈕已經拿掉，樣式也跟著拿掉，免得有人以為還在用
+  // 舊版面的摘要卡、手機 chip 與副標說明鈕的樣式不留：留著會讓人以為還有地方在用
   for (const removed of ['cashflow-summary-grid', 'cashflow-stat', 'cashflow-flow-control', 'cashflow-controls', 'cashflow-flow-info', 'cashflow-period-desktop', 'cashflow-summary-head', 'cashflow-ledger-head']) {
     assert.doesNotMatch(css + ov, new RegExp(`\\.${removed}\\b`), `.${removed} 不再有樣式`);
   }

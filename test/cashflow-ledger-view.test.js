@@ -1,5 +1,5 @@
 // @ts-check
-// 銀行收支頁照參考包重做後的純計算：主卡那一行小字、明細的六種範圍、帳戶與搜尋、篩選後的合計、分頁。
+// 銀行收支頁的純計算：主卡那一行小字、明細的範圍、帳戶與搜尋、篩選後的合計、分頁。
 // 畫面怎麼接這些函式由 test/cashflow-reload.test.js 的「明細」幾題守；本檔只管算出來的東西對不對。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -51,7 +51,7 @@ test('主卡小字跟月摘要接得起來：只有一次性與內轉的月份�
   assert.equal(cashflowCoverageText(all, money), '收入可支應 73% 的支出');
 });
 
-test('明細六種範圍：日常不含一次性與內轉；一次性只收收入與支出；全部什麼都有', () => {
+test('明細的範圍：日常不含一次性與內轉；一次性只收收入與支出；全部什麼都有', () => {
   assert.deepEqual(CASHFLOW_SCOPES.map(([value]) => value), ['daily', 'income', 'expense', 'transfer', 'once', 'all']);
   const pick = (/** @type {string} */ scope) => ids(ROWS.filter(t => cashflowInScope(t, scope)));
   assert.equal(pick('daily'), 'e1,e2,i1');
