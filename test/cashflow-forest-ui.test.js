@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { applyLearnedBankToDb } from '../lib/services/bank-import.js';
 import { emptyDb } from '../lib/store.js';
-import { icon } from '../public/modules/icons.js';
 import {
   cashflowDateLabel,
   cashflowDescriptionLines,
@@ -101,154 +100,83 @@ test('銀行收支明細：銀行匯入顯示原始摘要與備註，舊資料�
   });
 });
 
-test('銀行收支接線（字面釘：只掃原始碼字串；分堆結果的行為題在 test/ledger-split-behavior.test.js）：摘要卡金流按鈕、手機 chip、清單元素與文案各有一處', () => {
+test('銀行收支接線（字面釘：只掃原始碼字串；分堆結果的行為題在 test/ledger-split-behavior.test.js，明細的篩選與分頁在 test/cashflow-reload.test.js）：主卡、明細工具列、清單元素與文案各有一處', () => {
   const source = readFileSync(join(ROOT, 'public/modules/cashflow.js'), 'utf8');
   assert.match(source, /allRaw\.filter\(t => !isCardTx\(t\)\)/);
-  for (const flow of ['all', 'income', 'expense', 'transfer']) {
-    assert.match(source, new RegExp(`flowTab\\('${flow}'`));
-  }
-  for (const id of ['yearSel', 'monthSel', 'uploadBank', 'bankBatches', 'addCf']) {
+  assert.match(source, /step\('cfPrev', older, '上一個有紀錄的月份', 'chevron-left'\)/);
+  assert.match(source, /step\('cfNext', newer, '下一個有紀錄的月份', 'chevron-right'\)/);
+  for (const id of ['monthPick', 'cfNetInfo', 'uploadBank', 'bankBatches', 'addCf', 'cfScope', 'cfAccount', 'cfSearch', 'cfBack']) {
     assert.match(source, new RegExp(`id="${id}"`));
   }
-  for (const id of ['yearSelDesktop', 'monthSelDesktop']) {
-    assert.match(source, new RegExp(`id="${id}"`));
+  for (const removed of ['yearSel', 'monthSel', 'yearSelDesktop', 'monthSelDesktop', 'cashflowInfo-', 'cashflow-stat-action', 'flowTab']) {
+    assert.doesNotMatch(source, new RegExp(removed), `舊版面的 ${removed} 不再出現`);
   }
   const actions = source.match(/<div class="page-actions">([\s\S]*?)<\/div>/)?.[1] || '';
-  assert.ok(actions.indexOf('id="bankBatches"') < actions.indexOf('id="addCf"'));
-  assert.ok(actions.indexOf('id="addCf"') < actions.indexOf('id="uploadBank"'));
-  assert.match(source, /data-edit=/);
-  assert.match(source, /data-del=/);
-  assert.match(source, /class="cashflow-workspace"/);
-  assert.match(source, /class="cashflow-summary"/);
-  assert.match(source, /cashflowMonthSummary\(all, monthFilter, Array\.isArray\(transferRes\) \? transferRes : \[\]\)/);
-  assert.match(source, /const netTone = net >= 0 \? 'pos' : 'neg';/);
-  assert.match(source, /data-kind="net" data-tone="\$\{netTone\}"/);
-  assert.match(source, /class="stat sm \$\{netTone\}"/);
-  assert.ok(source.indexOf('class="cashflow-summary"') < source.indexOf('class="cashflow-controls"'),
-    '摘要區塊要排在年／月／金流篩選上方');
-  assert.match(source, /<section class="cashflow-ledger-section" aria-label="銀行收支列表">\s*<section class="cashflow-controls"/,
-    '篩選與收支明細應共用同一區塊');
-  assert.match(source, /class="cashflow-ledger-head cashflow-mobile-only"/);
-  assert.match(source, /<h2 id="cashflow-ledger-title">收支明細<\/h2>/);
-  assert.match(source, /\$\{rows.length\} 筆/);
+  assert.ok(actions.indexOf('id="bankBatches"') < actions.indexOf('id="uploadBank"'), '參考包順序：匯入紀錄、上傳對帳單、記一筆');
+  assert.ok(actions.indexOf('id="uploadBank"') < actions.indexOf('id="addCf"'));
+  assert.match(source, /data-edit="\$\{esc\(t\.id\)\}"/);
+  assert.match(source, /data-del="\$\{esc\(t\.id\)\}"/);
+  assert.match(source, /class="cashflow-workspace ov"/);
+  assert.match(source, /class="ov-card cashflow-summary cf-sum"/);
+  assert.match(source, /const summary = cashflowMonthSummary\(all, monthFilter, subs\);/);
+  assert.match(source, /const subs = Array\.isArray\(transferRes\) \? transferRes : \[\];/);
+  assert.ok(source.indexOf('${summaryCardHtml(summary, periodLabel)}') < source.indexOf('class="ov-card cashflow-ledger-section cf-led"'),
+    '主卡排在明細上方');
+  assert.match(source, /<h2 id="cashflow-ledger-title">交易明細<span class="cf-count" aria-live="polite"><\/span><\/h2>/);
   assert.match(source, /const periodLabel = cashflowPeriodLabel\(monthFilter\);/);
-  assert.match(source, /掌握每月的真實現金流（\$\{FLOW_INFO.map/);
-  assert.match(source, /class="cashflow-mobile-only">以銀行對帳單為準的真實現金流：收入、支出、內轉<\/p>/);
-  assert.doesNotMatch(source, /以銀行對帳單為準的真實現金流：收入、支出、帳戶互轉/);
-  assert.match(source, /<strong>\$\{esc\(periodLabel\)\}<\/strong>/);
-  assert.match(source, /class="cashflow-period-desktop"/);
-  assert.match(source, /class="cashflow-period-mobile"/);
-  assert.match(source, /class="cashflow-mobile-only">內轉不列入收入與支出<\/p>/);
-  assert.match(source, /data-kind="transfer"><h3>內轉 <small class="cashflow-mobile-only">只計轉出<\/small><\/h3>/);
-  assert.match(source, /data-kind="net"[^>]*><h3 class="cashflow-desktop-only">淨現金流<\/h3>/);
-  assert.match(source, /class="cashflow-stat-action" data-flow="\$\{flow\}"/);
-  assert.match(source, /aria-pressed="\$\{flowFilter === flow\}">\$\{icon\('search', 22\)\}<\/button>/);
-  const searchIcon = icon('search', 22);
-  assert.match(searchIcon, /<circle cx="11" cy="11" r="8"\/>/);
-  assert.match(searchIcon, /<path d="m21 21-4.3-4.3"\/>/);
-  assert.doesNotMatch(source, /class="cashflow-period-desktop"[\s\S]*?class="cashflow-flow-control"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>\s*<div class="cashflow-summary-grid">/);
-  for (const removedCopy of ['收支期間', '以銀行對帳單為準；內轉不列入收入與支出',
-    '匯入與手動記錄', '不含帳戶內轉', '收入減支出']) {
-    assert.doesNotMatch(source, new RegExp(removedCopy));
-  }
-  assert.match(source, /cashflow-control-label">金流</);
-  assert.doesNotMatch(source, /明細金流/);
+  assert.match(source, /<span>未計入日常收支<\/span>/);
+  assert.match(source, /<h2 class="ov-lab">日常淨現金流<button type="button" class="cf-info" id="cfNetInfo" aria-haspopup="dialog"/);
+  assert.match(source, /cashflowCoverageText\(\{ dailyCount, income, expense, net \}, money\)/);
   assert.match(source, /th\('date', '日期'\)/);
-  assert.doesNotMatch(source, /th\('date', '收支日'\)/);
-  assert.match(source, /class="muted nowrap cashflow-account-cell"/);
-  assert.match(source, /th\('note', '摘要＋備註'\)/);
+  assert.match(source, /th\('note', '摘要與備註'\)/);
   assert.doesNotMatch(source, /th\('note', '收支說明'\)/);
+  assert.match(source, /th\('account', '銀行帳戶'\)/);
+  assert.match(source, /th\('category', '分類'\)/);
+  assert.match(source, /th\('amount', '金額（元）', 'num'\)/);
   assert.match(source, /class="cf-note-summary"/);
   assert.match(source, /class="cf-note-remark"/);
-  assert.match(source, /<th>日期<\/th><th>銀行帳戶<\/th><th>摘要＋備註<\/th><th>分類<\/th><th class="num">金額<\/th>/);
+  assert.match(source, /<th>日期<\/th><th>銀行帳戶<\/th><th>摘要與備註<\/th><th>分類<\/th><th class="num">金額<\/th>/, '匯入預覽表不在這支改動範圍');
   assert.match(source, /cashflowDateLabel\(x\.date\)/);
   assert.match(source, /cashflowDescriptionLines\(x\)/);
-  assert.match(source, /<strong>\$\{esc\(periodLabel\)\}尚無銀行收支<\/strong>/);
+  assert.match(source, /`\$\{data\.periodLabel\}尚無銀行收支`/);
   assert.doesNotMatch(source, /本月尚無銀行收支/);
-  assert.doesNotMatch(source, /<div class="card cashflow-stat"/);
   assert.doesNotMatch(source, /到「信用卡費」上傳信用卡帳單/);
   assert.match(source, /src="assets\/guide-return-neutral\.webp"/);
 });
 
-test('銀行收支樣式：桌機四張可互動摘要卡、手機篩選、帳戶單行與說明雙行都固定', () => {
-  const css = readFileSync(join(ROOT, 'public/styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.match(css, /\.cashflow-workspace/);
+test('銀行收支樣式：頁面本身的樣子住 overview.css，跟信用卡費頁、對帳單預覽共用的留在 styles.css', () => {
+  const strip = (/** @type {string} */ css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = strip(readFileSync(join(ROOT, 'public/styles.css'), 'utf8'));
+  const ov = strip(readFileSync(join(ROOT, 'public/overview.css'), 'utf8'));
+  assert.match(css, /\.cashflow-workspace \{ width: 100%; \}/);
   assert.match(css, /^\.info-link \{[^}]*font: inherit; color: inherit;[^}]*text-decoration: none;/m);
   assert.match(css, /^\.info-link:hover \{ color: var\(--accent-ink\); \}/m);
-  assert.match(css, /\.cashflow-flow-info:focus-visible \{ outline: 2px dashed var\(--frame\); outline-offset: 2px; \}/);
-  assert.match(css, /\.cashflow-flow-info-modal:focus \{ outline: none; \}/);
-  assert.match(css, /\.cashflow-flow-info-modal button:focus-visible \{ outline: 2px dashed var\(--frame\); outline-offset: 2px; \}/);
-  assert.match(css, /\.cashflow-summary-grid \{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);[^}]*border: 2px solid var\(--frame\)/);
-  assert.match(css, /@media \(min-width: 821px\) \{[\s\S]*?\.cashflow-summary-grid \{[^}]*gap: 12px;[^}]*border: 0;/);
-  assert.match(css, /\.cashflow-summary-grid > \.cashflow-stat \{[^}]*border: 2px solid var\(--frame\)/);
-  assert.match(css, /\.cashflow-stat-action \{[^}]*display: none/);
-  assert.match(css, /\.cashflow-summary-grid > \.cashflow-stat:hover \{[^}]*translateY\(-2px\)/);
-  assert.match(css, /\.cashflow-summary-grid > \.cashflow-stat:active \{[^}]*translate\(3px, 3px\);[^}]*box-shadow: 1px 1px/);
-  assert.doesNotMatch(css, /\.cashflow-summary-grid > \.cashflow-stat(?:::before|\.is-active::before) \{[^}]*opacity:/);
-  assert.doesNotMatch(css, /\.cashflow-summary-grid > \.cashflow-stat(?:::after|\.is-active::after) \{/);
-  assert.match(css, /\.cashflow-stat-action > \.ic \{[^}]*color: var\(--accent\);[^}]*width: 22px; height: 22px; opacity: 0;/);
-  assert.match(css, /\.cashflow-stat-action > \.ic \{[^}]*stroke-width: 2\.75;/);
-  assert.match(css, /\.cashflow-stat-action\[aria-pressed="true"\] > \.ic \{ opacity: 1;/);
-  assert.doesNotMatch(css, /\.cashflow-summary-grid > \.cashflow-stat(?:\.is-active|:focus-within) \{[^}]*background:/);
-  const reducedMotion = css.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/)?.[1] || '';
-  assert.match(reducedMotion, /\.cashflow-summary-grid > \.cashflow-stat,\s*\.cashflow-stat-action > \.ic\s*\{\s*transition:\s*none;/);
-  assert.match(reducedMotion, /\.cashflow-summary-grid > \.cashflow-stat:hover,\s*\.cashflow-summary-grid > \.cashflow-stat:active\s*\{\s*transform:\s*none;/);
-  assert.match(css, /\.cashflow-desktop-only \{ display: none; \}/);
-  assert.match(css, /@media \(min-width: 821px\) \{\s*\.cashflow-workspace \.cashflow-mobile-only \{ display: none; \}\s*\.cashflow-workspace \.cashflow-desktop-only \{ display: revert; \}/);
-  assert.match(css, /\.cashflow-stat\[data-kind="income"\]::before \{ background: var\(--pos\); \}/);
-  assert.match(css, /\.cashflow-stat\[data-kind="expense"\]::before \{ background: var\(--neg\); \}/);
+  // 舊版面的摘要卡、手機 chip 與副標說明鈕的樣式不留：留著會讓人以為還有地方在用
+  for (const removed of ['cashflow-summary-grid', 'cashflow-stat', 'cashflow-flow-control', 'cashflow-controls', 'cashflow-flow-info', 'cashflow-period-desktop', 'cashflow-summary-head', 'cashflow-ledger-head']) {
+    assert.doesNotMatch(css + ov, new RegExp(`\\.${removed}\\b`), `.${removed} 不再有樣式`);
+  }
+  // 信用卡費頁的年月下拉與對帳單預覽還在用這幾條
+  assert.match(css, /@media \(min-width: 821px\) \{[\s\S]*?\.cashflow-period-selects \{[^}]*width: max\(202px, calc\(25% - 14px\)\)/);
+  assert.match(css, /\.cashflow-period-selects \.cashflow-select select \{[^}]*height: var\(--ctl-lg\)/, '信用卡費頁的年月選單讀共用的大那一級');
+  assert.match(css, /\.cashflow-period-year \{[^}]*flex: 3 1 0/);
+  assert.match(css, /\.cashflow-period-month \{[^}]*flex: 2 1 0/);
+  assert.match(css, /\.cashflow-select-arrow \{[^}]*pointer-events: none/);
   assert.match(css, /--cashflow-neutral: #858585;/);
-  assert.match(css, /\.cashflow-stat\[data-kind="transfer"\]::before \{ background: var\(--cashflow-neutral\); \}/);
-  assert.match(css, /\.cashflow-stat\[data-kind="transfer"\] \.stat \{ color: var\(--cashflow-neutral\); \}/);
-  assert.match(css, /\.cashflow-stat\[data-kind="net"\]\[data-tone="pos"\]::before \{ background: var\(--pos\); \}/);
-  assert.match(css, /\.cashflow-stat\[data-kind="net"\]\[data-tone="neg"\]::before \{ background: var\(--neg\); \}/);
-  assert.match(css, /\.cashflow-stat:not\(\[data-kind="income"\]\) \{ border-left: 2px solid var\(--frame\); \}/);
-  assert.match(css, /\.cashflow-stat\[data-kind="net"\] \{ order: 1; \}/);
-  assert.match(css, /\.cashflow-stat-action:focus-visible \{ outline: 2px dashed var\(--frame\); outline-offset: -7px; \}/);
-  assert.match(css, /\.cashflow-controls \{[\s\S]*border: 2px solid var\(--frame\)/);
-  assert.match(css, /\.cashflow-controls \{[\s\S]*grid-template-columns: minmax\(130px, 180px\) minmax\(130px, 180px\) minmax\(0, 1fr\)/);
-  assert.match(css, /\.cashflow-controls \{[^}]*align-items: start/,
-    '年份、月份、金流三組從頂端對齊，標題才會落在同一水平線');
-  assert.match(css, /@media \(min-width: 821px\) \{\s*\.cashflow-ledger-section \{[^}]*border: 2px solid var\(--frame\)/);
-  assert.match(css, /\.cashflow-ledger-section \.cashflow-ledger \{[^}]*border: 0/);
-  assert.match(css, /\.cashflow-period-desktop \{ display: none; \}/);
-  assert.match(css, /@media \(min-width: 821px\) \{[\s\S]*\.cashflow-period-desktop \{[^}]*display: flex/);
-  const desktopSummaryStyle = css.split('@media (min-width: 821px) {')[1]?.split('@media (min-width: 821px) and (max-width: 960px)')[0] || '';
-  assert.match(desktopSummaryStyle, /\.cashflow-summary-head \{ margin-bottom: 14px; \}/);
-  assert.match(desktopSummaryStyle, /\.cashflow-summary \{ margin-bottom: 20px; \}/);
-  assert.match(desktopSummaryStyle, /\.cashflow-period-selects \{[^}]*width: max\(202px, calc\(25% - 14px\)\)/);
-  assert.match(desktopSummaryStyle, /grid-template-columns: minmax\(0, 1fr\) 8px repeat\(3, minmax\(0, 1fr\)\)/);
-  for (const [kind, column] of [['net', 1], ['income', 3], ['expense', 4], ['transfer', 5]]) {
-    assert.match(desktopSummaryStyle, new RegExp(`\\.cashflow-stat\\[data-kind="${kind}"\\] \\{[^}]*grid-column: ${column};`));
-  }
-  assert.match(desktopSummaryStyle, /\.cashflow-stat\[data-kind="net"\]::before \{ display: none; \}/);
-  assert.match(desktopSummaryStyle, /\.cashflow-period-year \{[^}]*flex: 3 1 0/);
-  assert.match(desktopSummaryStyle, /\.cashflow-period-month \{[^}]*flex: 2 1 0/);
-  assert.match(desktopSummaryStyle, /\.cashflow-period-selects \.cashflow-select select \{[^}]*height: 43px/);
-  assert.match(desktopSummaryStyle, /\.cashflow-summary-grid > \.cashflow-stat \{[^}]*box-shadow: var\(--shadow\)/);
-  for (const [column, width] of [[1, '8%'], [2, '16%'], [3, '23%'], [4, '9%'], [5, '12%'], [6, '22%'], [7, '10%']]) {
-    assert.match(desktopSummaryStyle, new RegExp(`\\.cashflow-ledger th:nth-child\\(${column}\\) \\{ width: ${width.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}; \\}`));
-  }
-  const desktopLedgerStyle = css.replace(/\/\*[\s\S]*?\*\//g, '')
-    .match(/@media \(min-width: 821px\) \{\s*\.cashflow-ledger-section \{[\s\S]*?^\}/m)?.[0] || '';
-  assert.match(desktopLedgerStyle,
-    /\.cashflow-ledger-section \.cashflow-ledger table \{ table-layout: fixed; width: 100%; min-width: 0; \}/,
-    '明細按容器寬度分配固定比例，切換金流不被文字推寬，也不以最小寬度撐出視窗');
-  assert.match(desktopSummaryStyle, /\.cashflow-stat-action \{[^}]*display: block/);
-  assert.doesNotMatch(desktopSummaryStyle, /\.cashflow-period-desktop \.cashflow-flow-control/);
-  assert.match(css, /@media \(min-width: 821px\) \{[\s\S]*\.cashflow-ledger-section \.cashflow-controls \{[^}]*display: none/);
-  assert.match(css, /\.cashflow-ledger-head \{ display: flex;[^}]*margin-bottom: 10px;/);
-  assert.match(css, /\.cashflow-ledger-title \{ display: flex; align-items: center; gap: 9px; \}/);
-  assert.match(css, /\.cashflow-ledger-head h2 \{[^}]*font-size: 19px;/);
-  assert.match(css, /\.cashflow-ledger-section \.cashflow-ledger th \{ border-bottom: 2px solid var\(--frame\); \}/);
-  assert.match(css, /@media \(min-width: 641px\) and \(max-width: 960px\) \{[\s\S]*\.cashflow-flow-control \{ grid-column: 1 \/ -1; \}/);
-  assert.match(css, /\.cashflow-flow-control \.chip-row \{[\s\S]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
-  assert.match(css, /\.cashflow-flow-control \.chip:hover \{ background: var\(--card\); \}/);
-  assert.match(css, /\.cashflow-account-cell \{[^}]*white-space: nowrap/);
+  assert.match(css, /\.bank-preview-transfer-count \{ color: var\(--cashflow-neutral\); \}/);
+  assert.match(css, /\.cashflow-desktop-only \{ display: none; \}/);
+  assert.match(css, /@media \(min-width: 821px\) \{\s*\.cashflow-workspace \.cashflow-desktop-only \{ display: revert; \}/);
   assert.match(css, /\.cf-note-summary, \.cf-note-remark \{[^}]*display: block/);
-  assert.match(css, /\.cf-note-summary \{[^}]*font-weight: 400/,
-    '摘要與備註維持層次但不用粗體強調摘要');
-  assert.match(css, /@media \(max-width: 640px\)/);
-  assert.match(css, /\.cashflow-summary-grid \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/);
-  assert.match(css, /\.cashflow-ledger table \{ min-width: 720px; \}/);
+  assert.match(css, /\.cashflow-empty-state \{[^}]*display: inline-flex/);
+  // 這一頁：主卡左三右七、收入綠支出紅、明細欄寬固定、目前那一頁用主按鈕的綠
+  assert.match(ov, /\.cf-sum-top \{[^}]*grid-template-columns: 33fr 67fr/);
+  assert.match(ov, /\.cf-sum-foot \{[^}]*grid-template-columns: 33fr 33\.5fr 33\.5fr/, '下面一列的第一格跟上面的淨額對齊');
+  assert.match(ov, /\.cf-bar\.income \{ --fill: #6F9A68; \}/);
+  assert.match(ov, /\.cf-bar\.expense \{ --fill: #D27858; \}/);
+  assert.match(ov, /\.cf-bar\.income \.cf-amt \{ color: var\(--good\); \}/);
+  assert.match(ov, /\.cf-bar\.expense \.cf-amt \{ color: var\(--bad\); \}/);
+  assert.match(ov, /\.cf-table \{ width: 100%; table-layout: fixed; \}/);
+  assert.match(ov, /\.cf-pager button\[aria-current="page"\] \{ background: #486F36; color: #fff; \}/);
+  assert.match(ov, /@container \(max-width: 760px\) \{[\s\S]*?\.cf-sum-top \{ grid-template-columns: 1fr; \}/, '窄的時候主卡改上下排，不擠壞（手機另外設計前，C32）');
+  assert.ok(ov.includes('.cf-head {'));
+  assert.doesNotMatch(ov.slice(ov.indexOf('.cf-head {')), /outline:[^;]*(--accent|#DC5818)/, '不加橘色焦點框（C36）');
 });

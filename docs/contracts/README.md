@@ -93,6 +93,7 @@
 - `public/modules/backup-export.js`（匯出「先驗再存」與提示文案——#417）
 - `public/modules/boot-sequence.js`（開機自動更新依序跑＋等待上限＋總覽「自動更新檢查」那一行與展開後的文字——裁示 2026-09-29 乙、2026-09-30 兩則、#653 留言 5905965930 的格式）
 - `public/modules/cards.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
+- `public/modules/cashflow-model.js`（銀行收支明細的範圍、搜尋、合計與分頁）
 - `public/modules/cashflow.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/dashboard-forest.js`（總覽的 12 個月視窗與較上月的口徑）
 - `public/modules/dashboard.js`（重繪／`parseLocalDate`）
@@ -126,6 +127,7 @@
 - `server.js`
 - `test/ai-consent.test.js`（`openInfo({actionsHtml})` 的固定動作列考題——**與收支、雲端多重命中**）〔籃C 補搬點名檔〕
 - `test/assets-page-ui.test.js`（資產配置頁跑起來：顏色、數字、標出來的類別跟提醒一致、試算、說明視窗、設定目標與帳戶表單）
+- `test/cashflow-ledger-view.test.js`（銀行收支明細的純計算——**與收支多重命中**）
 - `test/cashflow-reload.test.js`（銀行收支重讀失敗、唯讀重試與跨頁競態）
 - `test/daily-numbers-ui.test.js`（總覽的提醒區、設定頁匯率格、訂閱頁舊記帳清單）
 - `test/daily-values.test.js`
@@ -239,6 +241,7 @@
 - `test/card-last-four.test.js`（helper／後綴 builder 行為題＋行級接線掃描）
 - `test/cashflow-bank-upload.test.js`（跨版式疑似重複的預覽文案與接線——**與雲端多重命中**）〔疑似重複提醒（2026-08-12）〕
 - `test/cashflow-forest-ui.test.js`
+- `test/cashflow-ledger-view.test.js`（明細的內轉合計只計轉出——**與前端多重命中**）
 - `test/cashflow-text-rules.test.js`（摘要／備註分開套用、未來匯入與原文不變）
 - `test/cd-split.test.js`（定存分開列管：解析 kind/period／cdKey 建戶與精確更新／到期不動／matchAccount 護欄／預覽＝套用／對帳閘跳過定存列）〔疑似重複提醒（2026-08-12）〕
 - `test/codex-r10.test.js`（types/server 類＝**多重命中**）〔籃C 補搬點名檔〕〔帳號 UI／型別／直接考題〕

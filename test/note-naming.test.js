@@ -1,4 +1,4 @@
-// 名詞統一（William 2026-10-02 更新）：銀行預覽與收支明細都叫「摘要＋備註」。
+// 名詞統一（William 2026-10-02 統一欄名，2026-12-21 改成「與」）：銀行預覽與收支明細都叫「摘要與備註」。
 // 預覽顯示套用文字規則後會入帳的兩行；帳單原文另行留底。
 // 整理後的 `note` 仍供匯入與學習使用，不冒充帳單原文。
 import test from 'node:test';
@@ -42,10 +42,10 @@ const SHELL = Object.freeze({
 const wrap = (/** @type {any[]} */ rows) =>
   ({ ...SHELL, transactions: { counts: { expense: rows.length }, rows } });
 
-test('統一欄名｜預覽表與收支頁都叫「摘要＋備註」，預覽固定五欄', () => {
-  assert.match(src(), /<th>日期<\/th><th>銀行帳戶<\/th><th>摘要＋備註<\/th><th>分類<\/th><th class="num">金額<\/th>/u,
-    '★預覽表＝日期、銀行帳戶、摘要＋備註、分類、金額');
-  assert.match(src(), /th\('note', '摘要＋備註'\)/u, '★收支頁欄名同步更新');
+test('統一欄名｜預覽表與收支頁都叫「摘要與備註」，預覽固定五欄', () => {
+  assert.match(src(), /<th>日期<\/th><th>銀行帳戶<\/th><th>摘要與備註<\/th><th>分類<\/th><th class="num">金額<\/th>/u,
+    '★預覽表＝日期、銀行帳戶、摘要與備註、分類、金額');
+  assert.match(src(), /th\('note', '摘要與備註'\)/u, '★收支頁欄名同步更新');
   assert.match(src(), /cashflowDescriptionLines\(t\)/u,
     '★收支明細要透過兩行顯示函式讀可編輯文字，未設定時才讀帳單原文');
 });
@@ -89,10 +89,10 @@ test('行為｜已學列保留「已學」標籤，文字規則後的摘要與�
   assert.match(html, /合成無整理摘要/u, '★note 缺席的列退回 summary——留白比顯示原文更糟');
 });
 
-test('銀行收支頁不設「摘要＋備註」說明窗', () => {
+test('銀行收支頁不設「摘要與備註」說明窗', () => {
   const s = src();
   assert.doesNotMatch(s, /id="noteNamingInfo"|function openNoteNamingInfo\(/u);
-  assert.doesNotMatch(s, /「摘要＋備註」是什麼？/u);
+  assert.doesNotMatch(s, /「摘要[＋與]備註」是什麼？/u);
 });
 
 test('預覽統計只留收入、支出、內轉筆數，三種顏色各自對應', () => {

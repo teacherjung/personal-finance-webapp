@@ -306,6 +306,18 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-152｜投資組合頁「上限」那一欄沒有變成灰字**。位置：public/styles.css 的 `.cap-row .rv-sep`、`.cap-row .rv-cap`。兩條都讀 `var(--muted)`，這個變數沒有定義，所以那兩格照外層的深色字顯示；同一檔的 `.muted` 用的是 `--text-dim`。只影響字的深淺，數字沒有錯。完成條件：改讀有定義的變數，並給擁有者看過。值得做的時機：投資組合頁照總覽更新時一起改。 來源：[#808](https://github.com/teacherjung/personal-finance-webapp/pull/808) 修 Antigravity r1 時查到，主幹原本就有。
 
+## 12/21 銀行收支頁複審與掃描新增（5）
+
+- **FIN-153｜銀行收支頁只有圖示的按鈕，圖示偏左 3px**。位置：public/overview.css 的「銀行收支頁」段（`.cf-step`、`.cf-info`、`.cf-more`、`.cf-pager button`、`.cf-cell > .ic`、`.cf-quiet`）；原因是 public/styles.css 的共用 `button .ic { margin-right: 6px }`，這幾顆沒有歸零。2026-12-21 在 1440 寬量到月份前後箭頭的圖示左邊留 3、右邊留 9，`.cf-quiet` 的圖文間距疊成 12。完成條件：這幾顆的圖示置中、圖文間距回到 6，並給擁有者看過。值得做的時機：下一支動銀行收支頁樣式時，或擁有者驗收時看到。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 3 點。
+
+- **FIN-154｜銀行收支頁明細在窄於 760px 的容器裡，兩側被切掉一點**。位置：public/overview.css 的 `@container (max-width: 760px)`：`.cf-led` 的左右內距改成 12px，`.cf-scope` 與 `.cf-led .tbl-wrap` 的負邊距仍是 `calc(-22 * var(--u))`；同一斷點的 `.c-act` 欄比「⋯」窄。完成條件：表格兩側不被切、「⋯」放得進那一欄。值得做的時機：手機版面一起設計時（C32）。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 4 點。
+
+- **FIN-155｜「清除篩選」在日常收支時仍重新讀一次資料**。位置：public/modules/cashflow.js 的 `bindLedger` 裡 `#cfBack`。範圍已是日常收支、只篩了帳戶或搜尋時，清掉這兩格可以只在本機重畫；現在會重讀五支資料、整頁重畫，讀取失敗時要手動清空搜尋框。完成條件：日常收支下的清除不重新讀，有考題守。值得做的時機：下次改明細的篩選時。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 5 點。
+
+- **FIN-156｜日常收入淨額為負時，主卡小字寫「收入可支應 -50% 的支出」**。位置：public/modules/cashflow-model.js 的 `cashflowCoverageText`。參考包同樣寫法；要一個月的日常收入加起來是負的才會出現。完成條件：收入不大於 0 時換一個說法並有考題，文字給擁有者看過。值得做的時機：真的出現這種月份，或下次改主卡文字時。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 6 點第 2 項。
+
+- **FIN-157｜收支契約同一段的欄位清單還寫「摘要＋備註」**。位置：docs/contracts/income-expense.md 寫「摘要與備註」的那一段：「預覽表固定五欄」與「不設說明跳窗」兩處。完成條件：描述現行欄名的地方統一成「摘要與備註」，歷史原話照舊。值得做的時機：下次改這段契約時。 來源：[#813 Codex r2](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909515995)、[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 6 點第 3 項。
+
 ## 12/17 Grok 退役新增（2）
 
 - **FIN-127｜理財的 Grok 腳本與考題座位已退，只剩當 Gemini 那一族的相依**。位置：scripts 底下 grok 開頭的各檔與 audit-grok-scan.js、test 底下 grok 開頭的各題與它們的夾具，以及引用它們的 gemini 各檔、test/ignore-positions.test.js（引用 grok-bump.js）；另有設定的風險表與忽略清單、驗收表考題、package.json 的 `grok:bump`。要清就把共用函式搬到中性名稱、刪 Grok 專用部分，或連 Gemini 那一族整族一起退；這一支（[#783](https://github.com/teacherjung/personal-finance-webapp/pull/783)）照 [Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)不刪、不搬、不改名、不擴充，停損線試行期間也不主動修補。值得做的時候：本人決定 Gemini 那一族也退役（整族一次刪，不必搬函式）；為了別的理由本來就要改這些檔；它們的考題在不同場正式執行裡第二次擋住推送或合併（那時先把「Gemini 那一族留不留」列給本人，不為它另開重構）；停損線 2027-02-11 到期檢討時還沒動，就把 Gemini 那一族留不留列給本人。 來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。

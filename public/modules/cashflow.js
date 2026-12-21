@@ -10,9 +10,12 @@ import { icon } from './icons.js';
 import { isCardTx, isOneOff } from './categories.js';
 import { sortRows, thBuilder, bindSortClicks } from './tx-sort.js';
 import { fileToBase64 } from './file-util.js';
-import { deriveMonths, deriveYears, fallbackMonth, monthNumbersForYear, monthNumberOptionsHtml, yearOptionsHtml } from './month-select.js';
+import { deriveMonths, fallbackMonth } from './month-select.js';
+import { big, signed } from './overview-cards.js';
+import { openPlainInfo } from './overview-windows.js';
+import { TRACK } from './theme.js';
 import { openModalShell } from './modal-shell.js';
-import { cashflowDateLabel, cashflowDescriptionLines, cashflowTextKey, cashflowMonthSummary, cashflowPeriodLabel, bankUploadGate, runBankUpload, REMEMBER_PW_LABEL, openWhenOnPage, BANK_UPLOAD_FILE_LABEL, BANK_UPLOAD_SUBMIT_LABEL, BANK_UPLOAD_BUSY_LABEL, bankPreviewFootnote, bankBlockedWarningHtml, bankApplyLabel, bankApplyDoneText, bankSimilarWarningHtml, bankSimilarTagHtml, bankSkipSimilarOptionHtml, bankCardLedgerNote, bankBatchCountText, bankBatchDeleteConfirmText } from './cashflow-model.js';
+import { cashflowDateLabel, cashflowDescriptionLines, cashflowTextKey, cashflowMonthSummary, cashflowPeriodLabel, CASHFLOW_SCOPES, cashflowCoverageText, cashflowAccountChoices, cashflowLedgerRows, cashflowSubtotal, cashflowPage, cashflowCategoryMark, bankUploadGate, runBankUpload, REMEMBER_PW_LABEL, openWhenOnPage, BANK_UPLOAD_FILE_LABEL, BANK_UPLOAD_SUBMIT_LABEL, BANK_UPLOAD_BUSY_LABEL, bankPreviewFootnote, bankBlockedWarningHtml, bankApplyLabel, bankApplyDoneText, bankSimilarWarningHtml, bankSimilarTagHtml, bankSkipSimilarOptionHtml, bankCardLedgerNote, bankBatchCountText, bankBatchDeleteConfirmText } from './cashflow-model.js';
 import { selectOptionsHtml, effectiveSelectValue, subcategoryOptionsHtml } from './form-options.js';
 import { gateSummaryHtml } from './reconcile-summary.js';
 import { snapshotUpload, previewBody, applyBody, runAiFallback, shouldOfferAi, shouldAskBeforeSend, aiErrorText, isAiTicketDeadCode, aiConsentBodyHtml, aiPreviewBadgeHtml, recipePreviewBadgeHtml, AI_CONSENT_TITLE, AI_CONSENT_SUBMIT_LABEL, AI_CONSENT_BUSY_LABEL, AI_PREVIEW_LOST_TEXT } from './ai-consent.js';   // AI 同意路線（P1b-2）：判準與文案的家
@@ -24,7 +27,14 @@ import { defaultWithTimeout, MODE_TIMEOUT_MS } from './backup-export.js';
 /** @type {string[]} */ let transferSubs = ['內轉出', '內轉入', '交割'];   // 內轉子分類（可全編輯，使用者定 2026-07-21）；renderCashflow 從 /transfer-subcategories 載入現行清單
 
 let monthFilter = monthKey();
-let flowFilter = 'all';   // 金流篩選：all / income / expense / transfer
+let flowFilter = 'daily';   // 明細範圍：CASHFLOW_SCOPES 的值；換月回到日常
+let ledgerAccount = '';    // 帳戶篩選：空字串＝全部，其餘是 cashflowAccountKey
+let ledgerQuery = '';
+let ledgerPage = 0;
+/** @type {string|null} */ let openRow = null;   // 展開看完整內容、編輯、刪除的那一筆
+/** 搜尋、選帳戶、翻頁只重畫明細，不重新讀資料：記住最後一次讀到的那一份。
+ * @type {{monthRows:any[], subs:any[], all:any[], accounts:any[], dataRevision:number, periodLabel:string}|null} */
+let ledgerData = null;
 let renderGeneration = 0;
 let editRevision = 0;
 let unconfirmedRevision = 0;
@@ -44,7 +54,7 @@ const cashflowDeletes = new Map();
 let readRevision = 0;
 const listSort = { key: 'date', dir: 'desc' };
 /** @typedef {{hash: string, nav: number, host: HTMLElement}} CashflowVisit */
-/** @typedef {{month: string, flow: string, sort: {key: string, dir: string}, nav: number, revision: number, error: string, node: HTMLElement, visit: CashflowVisit, route: number, success: boolean}} CashflowWorkspace */
+/** @typedef {{month: string, flow: string, sort: {key: string, dir: string}, ledger: {account: string, query: string, page: number}, nav: number, revision: number, error: string, node: HTMLElement, visit: CashflowVisit, route: number, success: boolean}} CashflowWorkspace */
 /** @type {CashflowVisit|null} */ let cashflowVisit = null;
 /** @type {CashflowWorkspace|null} */
 let renderedState = null;
@@ -191,15 +201,13 @@ function currentWorkspace() {
   return state && visitIsCurrent(state.visit) && state.node.parentNode === state.visit.host
     && state.visit.host.querySelector('.cashflow-workspace') === state.node ? state : null;
 }
-const FLOW_INFO = [
-  ['income', '收入', `<p>這裡的收入，是所選月份在銀行收支中列為「收入」的紀錄，例如薪資、股息或利息。</p>
-    <p>自己的帳戶互相轉入的錢屬於「內轉」，不算收入。</p>`],
-  ['expense', '支出', `<p>這裡的支出，是所選月份在銀行收支中列為「支出」的紀錄，例如房租、生活費或繳信用卡帳單。</p>
-    <p>信用卡刷卡消費另列在信用卡帳本；銀行實際扣繳卡費時，才計入這裡的支出，避免把同一筆錢算兩次。</p>`],
-  ['transfer', '內轉', `<p>內轉是自己的帳戶之間移動資金，例如銀行帳戶互轉，或銀行與證券帳戶間的劃撥。內轉不列入收入與支出，也不影響淨現金流。</p>
-    <p>內轉摘要卡只計轉出金額；內轉列表則同時顯示轉入與轉出。例如轉出 1 萬元、另一個帳戶轉入 1 萬元，摘要卡只算 1 萬元。</p>
-    <p>如果舊紀錄或手動記帳無法確認是轉出，就不計入內轉摘要金額。</p>`],
-];
+/** 淨現金流說明視窗的註記：收入、支出、內轉、一次性各一條（放在同一個說明窗，內轉的口徑就不會散在別處）。 */
+const NET_NOTES = /** @type {[string, string][]} */ ([
+  ['收入', '列為「收入」的紀錄，例如薪資、股息或利息。自己的帳戶互相轉入的錢屬於內轉，不算收入。'],
+  ['支出', '列為「支出」的紀錄，例如房租、生活費或繳信用卡帳單。刷卡消費另列在信用卡費頁，銀行實際扣繳卡費時才算這裡的支出，同一筆錢不會算兩次。'],
+  ['內轉', '自己的帳戶之間移動資金，例如帳戶互轉、銀行與證券帳戶間的劃撥；不算收入也不算支出，也不影響淨現金流。上面「內轉」那一格的金額只計轉出：轉出 1 萬、另一個帳戶轉入 1 萬，只算 1 萬；舊紀錄或手動記帳看不出是轉出的，不計入這個金額。內轉明細則轉入、轉出都列。'],
+  ['一次性', '標成一次性的收入或支出（例如賣大東西、整修房子）另外列，不算在日常收支裡。'],
+]);
 
 /** 金流別（顯示/篩選用）：income/expense/transfer → 中文＋顏色 class。 @param {any} t */
 function flowOf(t) {
@@ -216,7 +224,7 @@ function showCashflowReadError(message, state, generation, allWidths = false, fo
     notice.id = 'cashflowReadError';
     notice.className = 'hint cashflow-desktop-only';
     notice.setAttribute('role', 'alert');
-    state.node.insertBefore(notice, state.node.querySelector('.cashflow-summary'));
+    state.node.insertBefore(notice, state.node.querySelector(':scope > .ov-board'));
   }
   // 這個失敗工作區若已無其他可見退路，後續重試或晚回確認不能再藏掉提示。
   if (allWidths) notice.classList.remove('cashflow-desktop-only');
@@ -383,8 +391,12 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
         monthFilter = saved.month;
         flowFilter = saved.flow;
         Object.assign(listSort, saved.sort);
-        for (const id of ['yearSel', 'yearSelDesktop']) byId(id).value = monthFilter.slice(0, 4);
-        for (const id of ['monthSel', 'monthSelDesktop']) byId(id).value = monthFilter.slice(5, 7);
+        ({ account: ledgerAccount, query: ledgerQuery, page: ledgerPage } = saved.ledger);
+        byId('monthPick').value = monthFilter;
+        byId('cfScope').value = flowFilter;
+        byId('cfAccount').value = ledgerAccount;
+        byId('cfAccount').classList.toggle('on', !!ledgerAccount);
+        byId('cfSearch').value = ledgerQuery;
         const pending = pendingCashflowMessage(saved);
         const message = `${pending || '畫面暫時無法更新，以下是上次成功載入的內容'}。載入失敗：${e.message}`;
         showCashflowReadError(message, saved, generation, !!detachedByRouter, focusJob);
@@ -394,7 +406,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
         retryFocusMutation(focusJob, host, () => {
           host.innerHTML = '<div class="cashflow-workspace"><div class="page-head cashflow-head"><h1>銀行收支</h1></div></div>';
         });
-        failedState = { month: monthFilter, flow: flowFilter, sort: { ...listSort }, nav, revision: readRevision,
+        failedState = { month: monthFilter, flow: flowFilter, sort: { ...listSort }, ledger: { account: ledgerAccount, query: ledgerQuery, page: ledgerPage }, nav, revision: readRevision,
           error: e.message, node: host.querySelector('.cashflow-workspace'), visit, route: seq, success: false };
         const pending = pendingCashflowMessage(failedState);
         showCashflowReadError(`${pending || '暫時無法載入銀行收支'}。載入失敗：${e.message}`, failedState, generation, true, focusJob);
@@ -412,166 +424,282 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   const all = allRaw.filter(t => !isCardTx(t));   // 只吃現金流帳本
   const months = deriveMonths(all);
   monthFilter = fallbackMonth(monthFilter, months);
-  const selectedYear = monthFilter.slice(0, 4);
-  const selectedMonth = monthFilter.slice(5, 7);
-  const years = deriveYears(months);
-  const monthsInYear = monthNumbersForYear(months, selectedYear);
-
   const th = thBuilder(listSort);
   // 所選月份摘要（內轉不進收入/支出加總，只影響帳戶間流動——與後端 derive.computeCashflow 同口徑）
-  const { monthRows, income, expense, transfer, net, oneOff } = cashflowMonthSummary(all, monthFilter, Array.isArray(transferRes) ? transferRes : []);
-  const netTone = net >= 0 ? 'pos' : 'neg';
+  const subs = Array.isArray(transferRes) ? transferRes : [];
+  const summary = cashflowMonthSummary(all, monthFilter, subs);
   const periodLabel = cashflowPeriodLabel(monthFilter);
-  // 篩選金流後再排序
-  const filteredRows = monthRows.filter(t => flowFilter === 'all'
-    || (flowFilter === 'transfer' ? t.type === 'transfer' : t.type === flowFilter));
-  // 排序鍵跟著顯示文字，避免另存摘要後仍按帳單原文排序。
-  const sortableRows = listSort.key === 'note'
-    ? filteredRows.map(t => ({ ...t, note: cashflowDescriptionLines(t).summary }))
-    : filteredRows;
-  const rows = sortRows(sortableRows, listSort);
-
-  const flowTab = (val, label) => `<button class="chip${flowFilter === val ? ' active' : ''}" data-flow="${val}" aria-pressed="${flowFilter === val}">${label}</button>`;
-  const statAction = (flow, label) => `<button type="button" class="cashflow-stat-action" data-flow="${flow}" aria-label="${flow === 'all' ? '淨現金流，顯示全部明細' : `顯示${label}明細`}" title="${flow === 'transfer' ? '內轉只計轉出；內轉不列入收入與支出。顯示全部內轉明細' : `顯示${label}明細`}" aria-pressed="${flowFilter === flow}">${icon('search', 22)}</button>`;
+  const accountChoices = cashflowAccountChoices(summary.monthRows);
+  // 換了月份，原本選的帳戶這個月可能沒有紀錄：退回全部，免得明細無故是空的
+  if (ledgerAccount && !accountChoices.some(choice => choice.value === ledgerAccount)) ledgerAccount = '';
+  ledgerData = { monthRows: summary.monthRows, subs, all, accounts, dataRevision, periodLabel };
+  const ledger = { account: ledgerAccount, query: ledgerQuery, page: ledgerPage };
 
   // 在換掉 DOM 前才取焦點，避免等待資料期間使用者已移到別處卻被拉回。
   const active = document.activeElement;
   const focusedControl = active instanceof HTMLElement && view().contains(active)
-    && active.matches('#yearSel, #monthSel, #yearSelDesktop, #monthSelDesktop, .cashflow-stat-action, .cashflow-flow-control .chip, .cashflow-flow-info')
+    && active.matches('#monthPick, #cfPrev, #cfNext, #cfScope, #cfAccount, #cfSearch, #cfNetInfo, #cfBack, .cf-sum [data-flow]')
     ? active : null;
-  const infoButtons = [...view().querySelectorAll('.cashflow-flow-info')];
+  // 打字中的搜尋框也算：重畫後游標放回原位（不用 HTMLInputElement：測試環境只掛了 HTMLElement）
+  // 說明鈕沿用同一顆：開著的說明窗關掉時要把焦點還給它，重畫換成新的一顆就還不回去
+  const infoButton = view().querySelector('#cfNetInfo');
+  const caret = active instanceof HTMLElement && active.id === 'cfSearch' ? /** @type {HTMLInputElement} */ (active).selectionStart : null;
 
   beginRetryFocusCommit(focusJob, flight);
   retryFocusMutation(focusJob, host, () => {
   view().innerHTML = `
-    <div class="cashflow-workspace">
-      <div class="page-head cashflow-head">
-        <div><h1>銀行收支</h1><p class="cashflow-desktop-only">掌握每月的真實現金流（${FLOW_INFO.map(([flow, label]) => `<button type="button" class="info-link cashflow-flow-info" id="cashflowInfo-${flow}" aria-haspopup="dialog">${label}</button>`).join('、')}）</p><p class="cashflow-mobile-only">以銀行對帳單為準的真實現金流：收入、支出、內轉</p></div>
+    <div class="cashflow-workspace ov">
+      <div class="page-head cashflow-head cf-head">
+        <div class="cf-title"><h1>銀行收支</h1>${monthPickerHtml(months, monthFilter)}</div>
         <div class="page-actions">
-          ${all.some(t => t.source === 'bank') ? `<button class="btn-ghost btn-eq" id="bankBatches">${icon('history', 16)}匯入紀錄</button>` : ''}
-          <button class="btn btn-eq" id="addCf">${icon('plus', 16)}記一筆</button>
-          <button class="btn btn-upload" id="uploadBank">${icon('upload', 16)}上傳銀行對帳單</button>
+          ${all.some(t => t.source === 'bank') ? `<button type="button" class="cf-quiet" id="bankBatches">${icon('history', 16)}匯入紀錄</button>` : ''}
+          <button type="button" class="btn-ghost cf-outline" id="uploadBank">${icon('upload', 16)}上傳對帳單</button>
+          <button type="button" class="btn" id="addCf">${icon('plus', 16)}記一筆</button>
         </div>
       </div>
-
-      <section class="cashflow-summary" aria-label="${esc(periodLabel)}銀行收支摘要">
-        <div class="cashflow-summary-head">
-          <div class="cashflow-period-mobile"><strong>${esc(periodLabel)}</strong></div>
-          <p class="cashflow-mobile-only">內轉不列入收入與支出</p>
-          <div class="cashflow-period-desktop">
-            <div class="cashflow-period-selects" role="group" aria-label="收支月份">
-              <div class="cashflow-select cashflow-period-year"><select id="yearSelDesktop" aria-label="年份">${yearOptionsHtml(years, selectedYear, esc)}</select><span class="cashflow-select-arrow" aria-hidden="true">${icon('chevron-down', 14)}</span></div>
-              <div class="cashflow-select cashflow-period-month"><select id="monthSelDesktop" aria-label="月份">${monthNumberOptionsHtml(monthsInYear, selectedMonth, esc)}</select><span class="cashflow-select-arrow" aria-hidden="true">${icon('chevron-down', 14)}</span></div>
+      <div class="ov-board" style="--track:${TRACK}">
+        ${summaryCardHtml(summary, periodLabel)}
+        <section class="ov-card cashflow-ledger-section cf-led" aria-label="銀行收支列表">
+          <div class="cf-led-head">
+            <h2 id="cashflow-ledger-title">交易明細<span class="cf-count" aria-live="polite"></span></h2>
+            <div class="cf-filters">
+              <select id="cfScope" class="${flowFilter === 'daily' ? '' : 'on'}" aria-label="交易範圍">${CASHFLOW_SCOPES.map(([value, label]) => `<option value="${value}"${value === flowFilter ? ' selected' : ''}>${label}</option>`).join('')}</select>
+              <select id="cfAccount" class="${ledgerAccount ? 'on' : ''}" aria-label="銀行帳戶"><option value="">全部帳戶</option>${accountChoices.map(choice => `<option value="${esc(choice.value)}"${choice.value === ledgerAccount ? ' selected' : ''}>${esc(choice.label)}</option>`).join('')}</select>
+              <label class="cf-search">${icon('search', 16)}<input id="cfSearch" type="search" placeholder="搜尋摘要、備註" aria-label="搜尋交易" autocomplete="off" value="${esc(ledgerQuery)}"></label>
             </div>
           </div>
-        </div>
-        <div class="cashflow-summary-grid">
-          <div class="cashflow-stat" data-kind="net" data-tone="${netTone}"><h3 class="cashflow-desktop-only">淨現金流</h3><h3 class="cashflow-mobile-only">結餘</h3><div class="stat sm ${netTone}">${net >= 0 ? '+' : ''}${wan(net)}</div>${statAction('all', '全部')}</div>
-          <div class="cashflow-stat" data-kind="income"><h3>收入</h3><div class="stat sm pos">${wan(income)}</div>${statAction('income', '收入')}</div>
-          <div class="cashflow-stat" data-kind="expense"><h3>支出</h3><div class="stat sm neg">${wan(expense)}</div>${statAction('expense', '支出')}</div>
-          <div class="cashflow-stat" data-kind="transfer"><h3>內轉 <small class="cashflow-mobile-only">只計轉出</small></h3><div class="stat sm">${wan(transfer)}</div>${statAction('transfer', '內轉')}</div>
-        </div>
-        ${oneOff.count ? `<p class="cashflow-oneoff">另有一次性 ${oneOff.count} 筆，合計 <b>${oneOff.net > 0 ? '+' : ''}${wan(oneOff.net)}</b>，不算在上面的數字裡</p>` : ''}
-      </section>
-
-      <section class="cashflow-ledger-section" aria-label="銀行收支列表">
-        <section class="cashflow-controls" aria-label="銀行收支篩選">
-          <div class="cashflow-control">
-            <label for="yearSel">年份</label>
-            <div class="cashflow-select"><select id="yearSel">${yearOptionsHtml(years, selectedYear, esc)}</select><span class="cashflow-select-arrow" aria-hidden="true">${icon('chevron-down', 14)}</span></div>
-          </div>
-          <div class="cashflow-control">
-            <label for="monthSel">月份</label>
-            <div class="cashflow-select"><select id="monthSel">${monthNumberOptionsHtml(monthsInYear, selectedMonth, esc)}</select><span class="cashflow-select-arrow" aria-hidden="true">${icon('chevron-down', 14)}</span></div>
-          </div>
-          <div class="cashflow-control cashflow-flow-control">
-            <span class="cashflow-control-label">金流</span>
-            <div class="chip-row" role="group" aria-label="金流篩選">${flowTab('all', '全部')}${flowTab('income', '收入')}${flowTab('expense', '支出')}${flowTab('transfer', '內轉')}</div>
-          </div>
+          <div class="cf-led-body">${ledgerBodyHtml(th, flowFilter, listSort, ledger)}</div>
         </section>
-        <div class="cashflow-ledger-head cashflow-mobile-only">
-          <div class="cashflow-ledger-title"><h2 id="cashflow-ledger-title">收支明細</h2><span aria-live="polite">${rows.length} 筆</span></div>
-        </div>
-        <div class="tbl-wrap cashflow-ledger">
-          <table><thead><tr>${th('date', '日期')}${th('account', '銀行帳戶')}${th('note', '摘要＋備註')}${th('category', '分類')}${th('subcategory', '子分類')}${th('amount', '金額', 'num')}<th></th></tr></thead>
-          <tbody>${rows.map(rowHtml).join('') || `<tr><td colspan="7" class="empty"><div class="cashflow-empty-state"><img src="assets/guide-return-neutral.webp" alt=""><div><strong>${esc(periodLabel)}尚無銀行收支</strong><span>可用右上角「記一筆」手動新增，或上傳銀行對帳單。</span></div></div></td></tr>`}</tbody></table>
-        </div>
-      </section>
+      </div>
     </div>
   `;
   });
+  ledgerPage = ledger.page;   // 頁碼超出範圍時 ledgerBodyHtml 已拉回最後一頁
 
-  // 頁內 renderCashflow 會替換 DOM；保留節點，讓已開啟的說明窗仍持有入口。router 先清空頁面的路徑不在此保護內。
-  for (const button of infoButtons) byId(button.id)?.replaceWith(button);
+  if (infoButton) byId('cfNetInfo')?.replaceWith(infoButton);
   byId('addCf').onclick = () => openCashflowForm(null, accounts);
-  for (const [flow, label, body] of FLOW_INFO) {
-    byId(`cashflowInfo-${flow}`).onclick = () => {
-      openInfo(label, body);
-      byId('modal-root').querySelector('.modal')?.classList.add('cashflow-flow-info-modal');
-    };
-  }
   byId('uploadBank').onclick = () => openBankUpload();
   { const bb = byId('bankBatches'); if (bb) bb.onclick = () => openBankBatchManager(bb); }
-  for (const id of ['yearSel', 'yearSelDesktop']) {
-    byId(id).onchange = (e) => {
-      const year = /** @type {HTMLSelectElement} */ (e.target).value;
-      const availableMonths = monthNumbersForYear(months, year);
-      const selected = byId(id === 'yearSelDesktop' ? 'monthSelDesktop' : 'monthSel').value;
-      const month = availableMonths.includes(selected) ? selected : (availableMonths[0] || selected);
-      monthFilter = `${year}-${month}`;
-      renderCashflow();
-    };
-  }
-  for (const id of ['monthSel', 'monthSelDesktop']) {
-    byId(id).onchange = (e) => {
-      const year = byId(id === 'monthSelDesktop' ? 'yearSelDesktop' : 'yearSel').value;
-      monthFilter = `${year}-${/** @type {HTMLSelectElement} */ (e.target).value}`;
-      renderCashflow();
-    };
-  }
-  view().querySelectorAll('[data-flow]').forEach(b => /** @type {HTMLElement} */ (b).onclick = () => {
-    flowFilter = /** @type {HTMLElement} */ (b).dataset.flow || 'all'; renderCashflow();
+  byId('cfNetInfo').onclick = () => openNetInfo(summary, periodLabel);
+  const goMonth = (/** @type {string} */ month) => {
+    if (!month) return;
+    monthFilter = month;
+    // 換月回到日常、全部帳戶、第 1 頁（參考包「月份選擇器」那一列）
+    flowFilter = 'daily'; ledgerAccount = ''; ledgerQuery = ''; ledgerPage = 0; openRow = null;
+    renderCashflow();
+  };
+  byId('monthPick').onchange = (e) => goMonth(/** @type {HTMLSelectElement} */ (e.target).value);
+  for (const id of ['cfPrev', 'cfNext']) byId(id).onclick = () => goMonth(byId(id).dataset.month || '');
+  // 摘要上的收入、支出、內轉、一次性：點了只看那一種、清掉帳戶與搜尋；再點同一個回到日常
+  view().querySelectorAll('.cf-sum [data-flow]').forEach(b => /** @type {HTMLElement} */ (b).onclick = () => {
+    const flow = /** @type {HTMLElement} */ (b).dataset.flow || 'daily';
+    flowFilter = flowFilter === flow ? 'daily' : flow;
+    ledgerAccount = ''; ledgerQuery = ''; ledgerPage = 0; openRow = null;
+    renderCashflow();
   });
-  bindSortClicks(view(), listSort, renderCashflow);
-  view().querySelectorAll('[data-edit]').forEach(b => /** @type {HTMLElement} */ (b).onclick = () => openCashflowForm(all.find(t => t.id === /** @type {HTMLElement} */ (b).dataset.edit), accounts, all, dataRevision));
-  if (focusedControl) {
-    const selector = focusedControl.classList.contains('cashflow-stat-action') ? '.cashflow-stat-action' : '.cashflow-flow-control .chip';
-    const replacement = focusedControl.id ? byId(focusedControl.id)
-      : [...view().querySelectorAll(selector)].find(el => /** @type {HTMLElement} */ (el).dataset.flow === focusedControl.dataset.flow);
-    replacement?.focus({ preventScroll: true });
-  }
-  renderedState = { month: monthFilter, flow: flowFilter, sort: { ...listSort }, nav, revision: dataRevision, error: '',
-    node: host.querySelector('.cashflow-workspace'), visit, route: seq, success: true };
+  // 用選單換範圍：帳戶與搜尋留著，從第 1 頁開始
+  byId('cfScope').onchange = (e) => {
+    flowFilter = /** @type {HTMLSelectElement} */ (e.target).value; ledgerPage = 0; openRow = null;
+    renderCashflow();
+  };
+  bindSortClicks(view(), listSort, () => { ledgerPage = 0; openRow = null; renderCashflow(); });
+  renderedState = { month: monthFilter, flow: flowFilter, sort: { ...listSort }, ledger: { ...ledger },
+    nav, revision: dataRevision, error: '', node: host.querySelector('.cashflow-workspace'), visit, route: seq, success: true };
   failedState = null;
   readRevision = dataRevision;
   coverBankBatchResults('mainPending', dataRevision);
   for (const [id, revision] of confirmedCashflowDeletes) {
     if (revision <= dataRevision) confirmedCashflowDeletes.delete(id);
   }
-  const deleteState = renderedState;
-  deleteState.node.querySelectorAll('[data-del]').forEach(b => {
-    const button = /** @type {HTMLElement} */ (b), row = button.closest('tr');
-    const tx = all.find(item => item.id === button.dataset.del);
-    button.onclick = () => { if (tx && row && all.filter(item => item.id === tx.id).length === 1) return deleteCashflowRow(tx, button, row, deleteState); };
-  });
+  const state = renderedState;
+  byId('cfAccount').onchange = (e) => {
+    const account = /** @type {HTMLSelectElement} */ (e.target).value;
+    /** @type {HTMLElement} */ (e.target).classList.toggle('on', !!account);
+    localLedger(state, { account, page: 0 });
+  };
+  byId('cfSearch').oninput = (e) => localLedger(state, { query: /** @type {HTMLInputElement} */ (e.target).value, page: 0 });
+  bindLedger(state);
+  if (focusedControl) {
+    const replacement = focusedControl.id ? byId(focusedControl.id)
+      : [...view().querySelectorAll('.cf-sum [data-flow]')].find(el => /** @type {HTMLElement} */ (el).dataset.flow === focusedControl.dataset.flow);
+    replacement?.focus({ preventScroll: true });
+    if (caret !== null && replacement?.id === 'cfSearch') /** @type {HTMLInputElement} */ (replacement).setSelectionRange(caret, caret);
+  }
   // 讀取開始後才確認的寫入，可能尚未包含在這份回覆裡。
   showPendingCashflowWrite(focusJob);
   completeRetryFocus(focusJob, flight, renderedState);
 }
 
-function rowHtml(t) {
-  const f = flowOf(t);
-  const description = cashflowDescriptionLines(t);
-  const descriptionTitle = [description.summary, description.note].filter(Boolean).join('｜');
-  return `<tr>
-    <td class="nowrap">${esc(cashflowDateLabel(t.date))}</td>
-    <td class="muted nowrap cashflow-account-cell" title="${esc(t.account || '')}">${esc(t.account || '—')}</td>
-    <td class="muted cashflow-description-cell"><div class="cf-note" title="${esc(descriptionTitle)}"><span class="cf-note-summary">${esc(description.summary || '—')}</span><span class="cf-note-remark">${esc(description.note || '—')}</span></div></td>
-    <td>${esc(t.category || '—')}</td>
-    <td class="muted">${esc(t.subcategory || '—')}</td>
-    <td class="num nowrap ${f.cls}">${f.sign}${money(t.amount)}${isOneOff(t) ? '<span class="cf-oneoff">一次性</span>' : ''}</td>
-    <td><div class="row-actions"><button class="btn-link btn-sm" data-edit="${esc(t.id)}" title="編輯">${icon('edit', 15)}</button><button class="btn-danger btn-sm" data-del="${esc(t.id)}" title="刪除">${icon('trash', 15)}</button></div></td>
-  </tr>`;
+/** 前後月只在有紀錄的月份之間走，跟選單列出的月份一致。 @param {string[]} months 新→舊 @param {string} cur */
+function monthPickerHtml(months, cur) {
+  const list = months.length ? months : [cur], at = months.indexOf(cur);
+  const older = at >= 0 && at < months.length - 1 ? months[at + 1] : '', newer = at > 0 ? months[at - 1] : '';
+  const step = (/** @type {string} */ id, /** @type {string} */ to, /** @type {string} */ label, /** @type {string} */ ic) =>
+    `<button type="button" class="cf-step" id="${id}" aria-label="${label}"${to ? ` data-month="${esc(to)}"` : ' disabled'}>${icon(ic, 18)}</button>`;
+  return `<div class="cf-month" role="group" aria-label="收支月份">${step('cfPrev', older, '上一個有紀錄的月份', 'chevron-left')}<select id="monthPick" aria-label="月份">${list.map(month => `<option value="${esc(month)}"${month === cur ? ' selected' : ''}>${esc(cashflowPeriodLabel(month))}</option>`).join('')}</select>${step('cfNext', newer, '下一個有紀錄的月份', 'chevron-right')}</div>`;
+}
+
+/** @param {ReturnType<typeof cashflowMonthSummary>} summary @param {string} periodLabel */
+function summaryCardHtml({ income, expense, transfer, net, oneOff, dailyCount, monthRows }, periodLabel) {
+  const has = dailyCount > 0, top = Math.max(income, expense);
+  const pressed = (/** @type {string} */ flow) => `data-flow="${flow}" aria-pressed="${flowFilter === flow}"`;
+  const bar = (/** @type {'income'|'expense'} */ flow, /** @type {string} */ label, /** @type {number} */ value, /** @type {string} */ ic) =>
+    `<button type="button" class="cf-bar ${flow}" ${pressed(flow)} aria-label="${label}${has ? ` ${money(value)}` : '：沒有紀錄'}，${flowFilter === flow ? '回到日常收支' : `只看${label}明細`}">
+      <span class="cf-dot">${icon(ic, 18)}</span><b>${label}</b><span class="cf-track"><i style="width:${top > 0 ? value / top * 100 : 0}%"></i></span><span class="cf-amt">${has ? big(wan(value)) : '—'}</span></button>`;
+  const moved = monthRows.some(t => t.type === 'transfer');
+  return `<section class="ov-card cashflow-summary cf-sum" aria-label="${esc(periodLabel)}銀行收支摘要">
+        <div class="cf-sum-top">
+          <div class="cf-net">
+            <h2 class="ov-lab">日常淨現金流<button type="button" class="cf-info" id="cfNetInfo" aria-haspopup="dialog" aria-label="日常淨現金流的精確金額與算法">${icon('info', 18)}</button></h2>
+            <p class="ov-v${has && net < 0 ? ' neg' : has && net > 0 ? ' pos' : ''}">${has ? big(signed(net, wan)) : '—'}</p>
+            <p class="ov-sub">${esc(cashflowCoverageText({ dailyCount, income, expense, net }, money))}</p>
+          </div>
+          <div class="cf-bars">${bar('income', '收入', income, 'arrow-down-left')}${bar('expense', '支出', expense, 'arrow-up-right')}</div>
+        </div>
+        <div class="cf-sum-foot">
+          <span>未計入日常收支</span>
+          <button type="button" class="cf-cell" ${pressed('transfer')} aria-label="內轉${moved ? ` ${money(transfer)}（只計轉出）` : '：沒有紀錄'}，${flowFilter === 'transfer' ? '回到日常收支' : '只看內轉明細'}"><b>內轉</b><small>只計轉出</small><span class="cf-amt">${moved ? big(wan(transfer)) : '—'}</span>${icon('chevron-right', 16)}</button>
+          <button type="button" class="cf-cell" ${pressed('once')} aria-label="一次性收支 ${oneOff.count} 筆${oneOff.count ? `，淨額 ${oneOff.net > 0 ? '+' : ''}${money(oneOff.net)}` : ''}，${flowFilter === 'once' ? '回到日常收支' : '只看一次性明細'}"><b>一次性收支</b><small>${oneOff.count} 筆</small><span class="cf-amt">${oneOff.count ? big(signed(oneOff.net, wan)) : '—'}</span>${icon('chevron-right', 16)}</button>
+        </div>
+      </section>`;
+}
+
+/**
+ * 明細：先篩選、再算筆數與小計、最後排序與分頁（參考包「交易清單」那一列）。
+ * 範圍、排序、帳戶、搜尋與頁碼由呼叫端給：本機重畫要用畫面那一份的，不是還在讀取中的新選擇（見 localLedger）。
+ * 頁碼超出範圍時拉回最後一頁，寫回 ledger.page。
+ * @param {ReturnType<typeof thBuilder>} th @param {string} flow @param {{key:string, dir:string}} sort
+ * @param {{account:string, query:string, page:number}} ledger
+ */
+function ledgerBodyHtml(th, flow, sort, ledger) {
+  const data = ledgerData;
+  if (!data) return '';
+  const rows = cashflowLedgerRows(data.monthRows, { scope: flow, account: ledger.account, query: ledger.query });
+  // 排序鍵跟著顯示文字，避免另存摘要後仍按帳單原文排序。
+  const sorted = sortRows(sort.key === 'note' ? rows.map(t => ({ ...t, note: cashflowDescriptionLines(t).summary })) : rows, sort);
+  const { page, pages, start, end } = cashflowPage(sorted.length, ledger.page);
+  ledger.page = page;
+  const narrowed = !!ledger.account || !!ledger.query.trim(), scopeName = CASHFLOW_SCOPES.find(([value]) => value === flow)?.[1] || '日常收支';
+  let scope = '';
+  if (flow !== 'daily' || narrowed) {
+    const sub = cashflowSubtotal(rows, flow, data.subs);
+    const tone = sub.signed && sub.amount < 0 ? ' class="neg"' : sub.signed && sub.amount > 0 ? ' class="pos"' : '';
+    scope = `<div class="cf-scope"><span>${rows.length ? `${sub.label}<b${tone}>${sub.signed && sub.amount > 0 ? '+' : ''}${money(sub.amount)}</b>` : esc(scopeName)}</span><button type="button" class="cf-back" id="cfBack">${flow === 'daily' ? '清除篩選' : '回到日常收支'}</button></div>`;
+  }
+  const empty = narrowed ? ['找不到符合條件的交易', '換個關鍵字或帳戶試試。']
+    : data.monthRows.length ? [`這個月沒有${scopeName}紀錄`, '']
+      : [`${data.periodLabel}尚無銀行收支`, '可用右上角「記一筆」手動新增，或上傳銀行對帳單。'];
+  const numbers = Array.from({ length: pages }, (_, i) => i).filter(i => pages <= 5 || Math.abs(i - page) <= 2 || (page < 2 && i < 5) || (page > pages - 3 && i >= pages - 5));
+  const pager = rows.length ? `<div class="cf-pager"><span>${start + 1}–${end} 筆，共 ${rows.length} 筆</span>${pages > 1 ? `<nav aria-label="明細分頁">
+      <button type="button" data-page="${page - 1}" aria-label="上一頁"${page === 0 ? ' disabled' : ''}>${icon('chevron-left', 16)}</button>${numbers.map(i => `<button type="button" data-page="${i}" aria-label="第 ${i + 1} 頁"${i === page ? ' aria-current="page"' : ''}>${i + 1}</button>`).join('')}<button type="button" data-page="${page + 1}" aria-label="下一頁"${page === pages - 1 ? ' disabled' : ''}>${icon('chevron-right', 16)}</button></nav>` : ''}</div>` : '';
+  return `${scope}<div class="tbl-wrap cashflow-ledger"><table class="cf-table">
+      <colgroup><col class="c-day"><col class="c-note"><col class="c-acct"><col class="c-cat"><col class="c-amt"><col class="c-act"></colgroup>
+      <thead><tr>${th('date', '日期')}${th('note', '摘要與備註')}${th('account', '銀行帳戶')}${th('category', '分類')}${th('amount', '金額（元）', 'num')}<th aria-label="動作"></th></tr></thead>
+      <tbody>${sorted.slice(start, end).map(t => rowHtml(t, flow)).join('') || `<tr><td colspan="6" class="empty"><div class="cashflow-empty-state"><img src="assets/guide-return-neutral.webp" alt=""><div><strong>${esc(empty[0])}</strong>${empty[1] ? `<span>${esc(empty[1])}</span>` : ''}</div></div></td></tr>`}</tbody></table></div>${pager}`;
+}
+
+/** 一筆兩列：看得到的那一列，和點「⋯」才打開的完整內容與編輯、刪除。第二行沒有備註時顯示「—」（收支記帳與匯入契約「帳單原文摘要與備註分兩欄留底」）。 @param {any} t @param {string} flow */
+function rowHtml(t, flow) {
+  const f = flowOf(t), { summary, note } = cashflowDescriptionLines(t), id = esc(t.id), open = openRow === t.id, mark = cashflowCategoryMark(t);
+  const text = (/** @type {unknown} */ v) => (typeof v === 'string' ? v : '');
+  const category = [text(t.category), text(t.subcategory)].filter(Boolean);
+  const detail = [text(t.date).replaceAll('-', '/'), text(t.account), category.join(' / '), note].filter(Boolean).map(esc).join('<i>·</i>');
+  return `<tr class="cf-row${open ? ' open' : ''}" data-row="${id}">
+    <td class="nowrap cf-day">${esc(cashflowDateLabel(t.date))}</td>
+    <td class="cashflow-description-cell"><div class="cf-name"><span class="cf-mark" style="--tone:${esc(mark.tone)}" aria-hidden="true">${icon(mark.icon, 18)}</span><div class="cf-note" title="${esc([summary, note].filter(Boolean).join('｜'))}"><span class="cf-note-summary">${esc(summary || '—')}</span><span class="cf-note-remark">${esc(note || '—')}</span></div></div></td>
+    <td class="cashflow-account-cell" title="${esc(text(t.account))}">${esc(text(t.account) || '—')}</td>
+    <td class="cf-cat">${category.map(esc).join('<i>/</i>') || '—'}</td>
+    <td class="num nowrap cf-amt ${f.cls}">${f.sign}${money(t.amount).replace(/ 元$/, '')}${isOneOff(t) && flow !== 'once' ? '<span class="cf-oneoff">一次性</span>' : ''}</td>
+    <td class="cf-act"><button type="button" class="cf-more" data-more="${id}" aria-expanded="${open}" aria-controls="cf-more-${id}" aria-label="${open ? '收合' : '查看或編輯'}：${esc(summary || f.label)}">${icon(open ? 'chevron-up' : 'more', 18)}</button></td>
+  </tr>
+  <tr class="cf-detail" id="cf-more-${id}"${open ? '' : ' hidden'}><td colspan="6"><div><span>${detail}</span><div class="row-actions"><button type="button" class="btn-link btn-sm" data-edit="${esc(t.id)}">${icon('edit', 15)}編輯</button><button type="button" class="btn-danger btn-sm" data-del="${esc(t.id)}">${icon('trash', 15)}刪除</button></div></div></td></tr>`;
+}
+
+/**
+ * 搜尋、帳戶、翻頁：先改這份畫面自己的條件（state.ledger），用同一份資料重畫明細，不重新讀取。
+ * 模組變數是「下一次讀取要用的條件」：換月、主卡捷徑、回到日常收支在讀取前就把它清空，換範圍、排序在讀取前就換成新選擇，
+ * 那時舊畫面還能操作。重畫只看 state，模組變數只在跟這份畫面原本一致的那幾格才跟著改；
+ * 否則讀取失敗回復時，選單、明細、筆數與合計會分屬兩份條件（#813 r1 與掃描第 1 點都實測過）。
+ * @param {CashflowWorkspace} state @param {Partial<CashflowWorkspace['ledger']>} change
+ */
+function localLedger(state, change) {
+  if (currentWorkspace() !== state || !state.success) return;
+  const before = state.ledger;
+  state.ledger = { ...before, ...change };
+  openRow = null;
+  repaintLedger(state);
+  if (ledgerAccount === before.account) ledgerAccount = state.ledger.account;
+  if (ledgerQuery === before.query) ledgerQuery = state.ledger.query;
+  if (ledgerPage === before.page) ledgerPage = state.ledger.page;
+}
+
+/** 用這份畫面載入時的範圍、排序與 state.ledger 重畫明細區；畫面已經換成別份就不動。 @param {CashflowWorkspace} state */
+function repaintLedger(state) {
+  if (currentWorkspace() !== state || !state.success) return;
+  const body = /** @type {HTMLElement|null} */ (state.node.querySelector('.cf-led-body'));
+  if (!body) return;
+  body.innerHTML = ledgerBodyHtml(thBuilder(state.sort), state.flow, state.sort, state.ledger);
+  bindLedger(state);
+}
+
+/** @param {CashflowWorkspace} state */
+function bindLedger(state) {
+  const data = ledgerData, node = state.node;
+  if (!data) return;
+  const count = node.querySelector('.cf-count');
+  if (count) count.textContent = `${cashflowLedgerRows(data.monthRows, { scope: state.flow, account: state.ledger.account, query: state.ledger.query }).length} 筆`;
+  bindSortClicks(/** @type {HTMLElement} */ (node.querySelector('.cf-led-body')), listSort, () => { ledgerPage = 0; openRow = null; renderCashflow(); });
+  const back = byId('cfBack');
+  if (back) back.onclick = () => { flowFilter = 'daily'; ledgerAccount = ''; ledgerQuery = ''; ledgerPage = 0; openRow = null; renderCashflow(); };
+  node.querySelectorAll('.cf-pager [data-page]').forEach(b => /** @type {HTMLElement} */ (b).onclick = () => {
+    localLedger(state, { page: Number(/** @type {HTMLElement} */ (b).dataset.page) });
+    /** @type {HTMLElement|null} */ (node.querySelector('.cf-pager [aria-current="page"]'))?.focus({ preventScroll: true });
+  });
+  const toggle = (/** @type {string} */ id) => {
+    const row = [...node.querySelectorAll('tr.cf-row')].find(tr => /** @type {HTMLElement} */ (tr).dataset.row === id);
+    const more = /** @type {HTMLElement|null} */ (row?.querySelector('.cf-more') || null), detail = row?.nextElementSibling;
+    if (!row || !more || !(detail instanceof HTMLElement) || !detail.classList.contains('cf-detail')) return;
+    // 開著哪一列以畫面為準：讀取前 openRow 已清空，在途或讀取失敗後舊畫面仍可能開著一列，照變數判斷會點兩次才收合、或兩列同時開著。
+    const wasOpen = row.classList.contains('open');
+    node.querySelectorAll('tr.cf-row.open').forEach(tr => { if (tr !== row) setOpen(/** @type {HTMLElement} */ (tr), false); });
+    setOpen(/** @type {HTMLElement} */ (row), !wasOpen);
+    openRow = wasOpen ? null : id;
+  };
+  node.querySelectorAll('tr.cf-row').forEach(tr => /** @type {HTMLElement} */ (tr).onclick = (e) => {
+    // 點到同一列裡的按鈕（「⋯」）由按鈕自己處理，不重複切換
+    if (/** @type {HTMLElement} */ (e.target).closest('button, a, input, select')) return;
+    toggle(/** @type {HTMLElement} */ (tr).dataset.row || '');
+  });
+  node.querySelectorAll('.cf-more').forEach(b => /** @type {HTMLElement} */ (b).onclick = () => toggle(/** @type {HTMLElement} */ (b).dataset.more || ''));
+  node.querySelectorAll('[data-edit]').forEach(b => /** @type {HTMLElement} */ (b).onclick = () => openCashflowForm(data.all.find(t => t.id === /** @type {HTMLElement} */ (b).dataset.edit), data.accounts, data.all, data.dataRevision));
+  node.querySelectorAll('[data-del]').forEach(b => {
+    const button = /** @type {HTMLElement} */ (b), row = button.closest('tr');
+    const tx = data.all.find(item => item.id === button.dataset.del);
+    button.onclick = () => { if (tx && row && data.all.filter(item => item.id === tx.id).length === 1) return deleteCashflowRow(tx, button, row, state); };
+  });
+}
+
+/** @param {HTMLElement} row @param {boolean} open */
+function setOpen(row, open) {
+  const more = row.querySelector('.cf-more'), detail = row.nextElementSibling;
+  row.classList.toggle('open', open);
+  if (detail instanceof HTMLElement) detail.hidden = !open;
+  if (more) {
+    more.setAttribute('aria-expanded', String(open));
+    more.setAttribute('aria-label', `${open ? '收合' : '查看或編輯'}${(more.getAttribute('aria-label') || '').replace(/^[^：]*/, '')}`);
+    more.innerHTML = icon(open ? 'chevron-up' : 'more', 18);
+  }
+}
+
+/** 主卡標題旁的 ⓘ：用元看精確的收入、支出與淨額，再列要知道的事（總覽說明視窗的寫法）。
+ * @param {ReturnType<typeof cashflowMonthSummary>} summary @param {string} periodLabel */
+function openNetInfo({ income, expense, net, dailyCount, oneOff }, periodLabel) {
+  const cell = (/** @type {string} */ name, /** @type {string} */ value, tone = '') => `<span${tone ? ` class="${tone}"` : ''}><small>${name}</small><b>${big(value)}</b></span>`;
+  openPlainInfo({ title: '日常淨現金流', notes: NET_NOTES, show: () => dailyCount
+    ? { value: signed(net, wan), lead: `${periodLabel}銀行帳上，日常的收入減支出。`,
+      live: `<div class="oi-eq">${cell('收入', money(income))}<i>−</i>${cell('支出', money(expense))}<i>＝</i>${cell('淨額', `${net > 0 ? '+' : ''}${money(net)}`, net < 0 ? 'bad' : 'good')}</div>`
+        + (oneOff.count ? `<p class="oi-aside">另外列出：一次性 ${oneOff.count} 筆，合計 <b>${oneOff.net > 0 ? '+' : ''}${money(oneOff.net)}</b></p>` : '') }
+    : { value: '—', lead: `${periodLabel}還沒有日常收支。`, live: '' } });
 }
 
 // 銀行帳戶下拉＝資產配置的現金帳戶（三層重構：收支的帳戶與帳戶明細連動）＋保留現有值。
@@ -605,7 +733,7 @@ function subOptionsFor(flow, parent, cur = '') {
 
 // ---- 上傳銀行對帳單（三層重構 stage 2：概要區→更新/建立帳戶餘額）----
 // fileToBase64 已歸戶 file-util.js（系統優化 U1）
-// 上傳窗的連點鎖＝模組層級（不掛在按鈕元素上：月份／金流篩選會同路由重繪整頁、
+// 上傳窗的連點鎖＝模組層級（不掛在按鈕元素上：換月份或明細範圍會同路由重繪整頁、
 // 換掉 #uploadBank 元素，掛在元素上的鎖會跟著蒸發——審查 r3 實測兩顆新舊按鈕各開一窗）。
 let bankUploadBusy = false;
 
@@ -787,7 +915,7 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
     <div class="section-title">交易明細</div>
     <p class="bank-preview-flow-counts"><span class="pos">收入 <b>${c.income || 0}</b> 筆</span>・<span class="neg">支出 <b>${c.expense || 0}</b> 筆</span>・<span class="bank-preview-transfer-count">內轉 <b>${c.transfer || 0}</b> 筆</span></p>
     ${c.similar ? bankSimilarWarningHtml(c.similar) : ''}
-    ${previewTx.length ? `<div class="tbl-wrap" style="max-height:46vh;overflow:auto"><table><thead><tr><th>日期</th><th>銀行帳戶</th><th>摘要＋備註</th><th>分類</th><th class="num">金額</th></tr></thead>
+    ${previewTx.length ? `<div class="tbl-wrap" style="max-height:46vh;overflow:auto"><table><thead><tr><th>日期</th><th>銀行帳戶</th><th>摘要與備註</th><th>分類</th><th class="num">金額</th></tr></thead>
     <tbody>${previewTx.map((/** @type {any} */ x) => {
       const description = cashflowDescriptionLines(x);
       const descriptionTitle = [description.summary, description.note].filter(Boolean).join('｜');

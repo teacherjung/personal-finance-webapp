@@ -189,7 +189,7 @@ test('接線｜cashflow.js 把模組層級的鎖／真把關／真開窗接進 r
   const src = stripComments(readFileSync(join(ROOT, 'public/modules/cashflow.js'), 'utf8'));
   assert.match(src, /return runBankUpload\(\{/,
     '開窗要走共用編排——時序散寫回 cashflow.js 的話，行為題就打不到正式那一份');
-  // 鎖必須是模組層級變數、不掛按鈕元素：同路由重繪（改月份／金流篩選）會換掉 #uploadBank，
+  // 鎖必須是模組層級變數、不掛按鈕元素：同路由重繪（換月份或明細範圍）會換掉 #uploadBank，
   // 掛在元素上的鎖跟著蒸發＝新舊按鈕各開一窗。
   assert.match(src, /^let bankUploadBusy = false;/m, '連點鎖要住在模組層級（重繪換掉按鈕也不蒸發）');
   assert.match(src, /busy:\s*\{ get:\s*\(\)\s*=>\s*bankUploadBusy, set:\s*\(v\)\s*=>\s*\{ bankUploadBusy = v; \} \}/,
