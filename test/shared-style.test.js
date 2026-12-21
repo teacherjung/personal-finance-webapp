@@ -133,16 +133,48 @@ function specificity(selector) {
   return sum;
 }
 const safeMatches = (el, selector) => { try { return el.matches(selector); } catch { return false; } };
+// 空白斷開，但括號裡的不斷（max(13px, calc(…)) 算一個）
+function tokens(value) {
+  const out = [];
+  let depth = 0, cur = '';
+  for (const ch of value.trim()) {
+    if (ch === '(') depth += 1;
+    if (ch === ')') depth -= 1;
+    if (/\s/.test(ch) && depth === 0) { if (cur) out.push(cur); cur = ''; } else cur += ch;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+const CSS_WIDE = /^(inherit|initial|unset|revert)$/;
+// 縮寫要拆開來看：padding: 0 14px 會改到 padding-left，font: … 會改到 font-size；同一條裡後寫的蓋前寫的
+function sourcesFor(prop) {
+  const side = prop.match(/^padding-(top|right|bottom|left)$/)?.[1];
+  if (side) {
+    const at = { top: 0, right: 1, bottom: 2, left: 3 }[side];
+    const four = value => { if (CSS_WIDE.test(value)) return value; const [t, r = t, b = t, l = r] = tokens(value); return [t, r, b, l][at]; };
+    const inline = value => { if (CSS_WIDE.test(value)) return value; const [start, end = start] = tokens(value); return side === 'left' ? start : side === 'right' ? end : undefined; };
+    return [[prop, value => value], ['padding', four], ['padding-inline', inline]];
+  }
+  if (prop === 'font-size') {
+    const fromFont = value => (CSS_WIDE.test(value) ? value : tokens(value).map(t => t.split('/')[0]).find(t => /^(\d*\.?\d+(px|em|rem|%|pt)|(x{0,2}-)?(small|large)|medium|larger|smaller|(calc|max|min|clamp)\(.*\))$/.test(t)));
+    return [[prop, value => value], ['font', fromFont]];
+  }
+  return [[prop, value => value]];
+}
 // 照瀏覽器的規矩挑出贏的那一條：!important 先、權重高的先、一樣重時後寫的贏
 function resolve(el, prop, rules) {
+  const sources = new Map(sourcesFor(prop));
   let best = null;
   for (const rule of rules) {
-    if (!rule.decls.has(prop)) continue;
     const hits = rule.selectors.filter(sel => safeMatches(el, sel));
     if (!hits.length) continue;
-    const raw = rule.decls.get(prop), important = /!important$/.test(raw);
     const spec = hits.map(specificity).reduce((m, x) => (compare(x, m) > 0 ? x : m));
-    if (!best || important > best.important || (important === best.important && compare(spec, best.spec) >= 0)) best = { spec, important, value: raw.replace(/\s*!important$/, '') };
+    for (const [name, raw] of rule.decls) {
+      if (!sources.has(name)) continue;
+      const important = /!important$/.test(raw), value = sources.get(name)(raw.replace(/\s*!important$/, ''));
+      if (value === undefined) continue;
+      if (!best || important > best.important || (important === best.important && compare(spec, best.spec) >= 0)) best = { spec, important, value };
+    }
   }
   return best?.value ?? '（沒套）';
 }
@@ -188,13 +220,13 @@ test('按鈕與欄位的固定格式：三級高度寫在 :root、電腦版套�
   // 1440 寬時，兩張樣式表一起照瀏覽器的規矩疊，看每個代表元素最後拿到什麼
   const [got, want] = lookup(sampleDoc(), pageRules(1440), [
     ['html', '--ctl-lg', '42px'],
-    ['#btn', 'min-height', 'var(--ctl-lg)'], ['#btn', 'padding', '0 14px'], ['#btn', 'font-size', '15px'],
+    ['#btn', 'min-height', 'var(--ctl-lg)'], ['#btn', 'padding-left', '14px'], ['#btn', 'padding-right', '14px'], ['#btn', 'font-size', '15px'],
     ['#ghost', 'min-height', 'var(--ctl-lg)'], ['#modalBtn', 'min-height', 'var(--ctl-lg)'], ['#asHead', 'font-size', '15px'],
     ['#sm', 'min-height', 'var(--ctl-sm)'], ['#ghostSm', 'min-height', 'var(--ctl-sm)'],
     // 只有圖示的按鈕要正方形，不能靠同時掛 .btn-ghost 才撐高
-    ['#iconGhost', 'width', 'var(--ctl-lg)'], ['#iconGhost', 'height', 'var(--ctl-lg)'], ['#iconOnly', 'height', 'var(--ctl-lg)'], ['#iconOnly', 'padding', '0'],
+    ['#iconGhost', 'width', 'var(--ctl-lg)'], ['#iconGhost', 'height', 'var(--ctl-lg)'], ['#iconOnly', 'height', 'var(--ctl-lg)'], ['#iconOnly', 'padding-left', '0'], ['#iconOnly', 'padding-right', '0'],
     // 頁面定了寬度的兩種，左右再留白會把字擠成兩行
-    ['#eq', 'padding', '0'], ['#upload', 'padding', '0'], ['#upload', 'min-height', 'var(--ctl-lg)'],
+    ['#eq', 'padding-left', '0'], ['#eq', 'padding-right', '0'], ['#upload', 'padding-left', '0'], ['#upload', 'padding-right', '0'], ['#upload', 'min-height', 'var(--ctl-lg)'],
     ['#sel', 'min-height', 'var(--ctl-md)'], ['#bare', 'min-height', 'var(--ctl-md)'], ['#modalInput', 'min-height', 'var(--ctl-md)'],
     ...['text', 'search', 'number', 'date', 'month', 'email', 'password', 'url', 'tel'].map(type => [`#t-${type}`, 'min-height', 'var(--ctl-md)']),
     ['#headSel', 'min-height', 'var(--ctl-lg)'], ['#cardPick', 'height', 'var(--ctl-lg)'],
@@ -231,7 +263,7 @@ test('按鈕與欄位的固定格式：900px 以下維持各頁原本的大小�
     const [got, want] = lookup(doc, pageRules(width), [
       ['html', '--ctl-lg', '40px'],
       ['#asHead', 'font-size', '14.5px'],   // 資產配置頁頁首按鈕保留原本的字級，不退回共用 button 的 13px
-      ['#btn', 'padding', '8px 16px'], ['#btn', 'min-height', '（沒套）'], ['#sel', 'min-height', '（沒套）'],
+      ['#btn', 'padding-left', '16px'], ['#btn', 'min-height', '（沒套）'], ['#sel', 'min-height', '（沒套）'],
       ['#ovTrend', 'min-height', '（沒套）'], ['#ovRv', 'min-height', '（沒套）'], ['#rbGo', 'min-height', '（沒套）'], ['#asCash', 'min-height', '（沒套）'],
       ['#catName', 'min-height', '（沒套）'], ['#subName', 'min-height', '（沒套）'], ['#ruleInput', 'min-height', '（沒套）'],
     ]);
