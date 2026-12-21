@@ -320,6 +320,14 @@ test('這個月才停用、停用前幾天還攤到錢的訂閱：合計照算�
   const shown = info('subs', both);
   assert.match(shown.lead, /^1 項，平均每月要付的錢。這個月停用的，停用前的天數也算在裡面。$/);
   assert.match(shown.live, /年繳停了 <small>這個月停用<\/small>/);
+  // 寫入端收得下負的金額；負的也照算進合計，清單跟底下那一列就要跟著列，不能只認大於零的
+  const minus = { ...ended, name: '負的停了', amount: -3720 };
+  const mixed = summaryOf(ledger({ subscriptions: [minus, { name: '月繳', amount: 100, cycle: 'monthly', since: '2026-01' }] }));
+  assert.equal(mixed.subscriptions.items.reduce((sum, each) => sum + each.monthly, 0), mixed.subscriptions.monthly);
+  assert.match(info('subs', mixed).live, /負的停了 <small>這個月停用<\/small>/);
+  const alone = summaryOf(ledger({ subscriptions: [minus] }));
+  assert.ok(alone.subscriptions.monthly < 0 && alone.subscriptions.count === 0);
+  assert.match(upcomingPaymentsHtml({ horizonDays: 30, items: [] }, { esc: String, money: String }, alone.subscriptions), /ov-foot/, '只剩負的也要看得到');
   assert.doesNotMatch(info('subs', summaryOf(ledger({ subscriptions: [{ name: '月繳', amount: 100, cycle: 'monthly', since: '2026-01' }] }))).lead + info('subs', summaryOf(ledger({ subscriptions: [{ name: '月繳', amount: 100, cycle: 'monthly', since: '2026-01' }] }))).live, /停用/);
 });
 

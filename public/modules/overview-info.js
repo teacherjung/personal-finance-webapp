@@ -145,7 +145,7 @@ export function overviewInfo(key, s, { esc, wan, money }) {
       notes: [['市值', '股價乘股數；外幣照設定的匯率換成台幣。'], ['百分比', '占投資組合總值，不是占總資產。']], go: ['#ib', '查看投資組合'] }),
     subs: () => ({ title: '固定訂閱', icon: 'repeat',
       show: () => ({ value: money(s.subscriptions.monthly), lead: `${s.subscriptions.count} 項，平均每月要付的錢。${s.subscriptions.items.some(each => each.ended) ? '這個月停用的，停用前的天數也算在裡面。' : ''}`,
-        live: `<ul class="oi-detail oi-all">${s.subscriptions.items.map(each => `<li><span>${esc(each.name || '（未命名）')}${each.ended ? ' <small>這個月停用</small>' : ''}</span><b>${money(each.amount)}<small>／${CYCLE[each.cycle] ?? esc(each.cycle)}${each.cycle !== 'monthly' && each.monthly > 0 ? `（每月 ${money(each.monthly)}）` : ''}</small></b></li>`).join('')}</ul>` }),
+        live: `<ul class="oi-detail oi-all">${s.subscriptions.items.map(each => `<li><span>${esc(each.name || '（未命名）')}${each.ended ? ' <small>這個月停用</small>' : ''}</span><b>${money(each.amount)}<small>／${CYCLE[each.cycle] ?? esc(each.cycle)}${each.cycle !== 'monthly' && each.monthly !== 0 ? `（每月 ${money(each.monthly)}）` : ''}</small></b></li>`).join('')}</ul>` }),
       notes: [['每月平均', '年繳、半年繳、季繳的除成每月再加起來；買斷的不算。'], ['年化', '每月平均乘 12。']], go: ['#subscriptions', '查看訂閱追蹤'] }),
     pay: () => ({ title: '付款時程', icon: 'calendar',
       show: () => ({ value: `${s.upcomingPayments?.horizonDays ?? 30} 天內`, lead: '接下來要付的固定款項：卡費、訂閱、保費。', live: '' }),
