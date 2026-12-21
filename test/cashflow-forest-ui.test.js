@@ -224,7 +224,7 @@ test('銀行收支樣式：桌機四張可互動摘要卡、手機篩選、帳�
   assert.match(desktopSummaryStyle, /\.cashflow-stat\[data-kind="net"\]::before \{ display: none; \}/);
   assert.match(desktopSummaryStyle, /\.cashflow-period-year \{[^}]*flex: 3 1 0/);
   assert.match(desktopSummaryStyle, /\.cashflow-period-month \{[^}]*flex: 2 1 0/);
-  assert.match(desktopSummaryStyle, /\.cashflow-period-selects \.cashflow-select select \{[^}]*height: 43px/);
+  assert.match(desktopSummaryStyle, /\.cashflow-period-selects \.cashflow-select select \{[^}]*height: var\(--ctl-lg\)/, '信用卡費頁的年月選單讀共用的大那一級');
   assert.match(desktopSummaryStyle, /\.cashflow-summary-grid > \.cashflow-stat \{[^}]*box-shadow: var\(--shadow\)/);
   for (const [column, width] of [[1, '8%'], [2, '16%'], [3, '23%'], [4, '9%'], [5, '12%'], [6, '22%'], [7, '10%']]) {
     assert.match(desktopSummaryStyle, new RegExp(`\\.cashflow-ledger th:nth-child\\(${column}\\) \\{ width: ${width.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}; \\}`));
