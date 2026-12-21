@@ -1,5 +1,6 @@
 // @ts-check
 import { isOneOff } from './categories.js';
+import { FILL_GOOD, SPEND_COLORS, SPEND_REST } from './theme.js';
 import { birthText } from './recipe-birth-text.js';   // 規則卡出生結果的白話句（後端只給代碼；2026-08-19）
 
 /**
@@ -462,4 +463,23 @@ export async function runCardUpload({ busy, navSeq, loadCards, openUploadForm, w
     openUploadForm(cards);
     return 'opened';
   } finally { busy.set(false); }
+}
+
+const [BLUE, TEAL, GOLD, PURPLE, ORANGE, BROWN, SLATE, OLIVE, ROSE, INDIGO] = SPEND_COLORS;
+/**
+ * 明細每一列前面的小圖示：照大分類挑形狀與顏色。分類名稱在旁邊那一欄，這個圖只是讓人一眼好認，
+ * 所以自己加的分類不另外猜，一律用灰色收據；顏色從 theme.js 的同一組色盤取，不另外調。
+ * 用 Map 查：分類名是使用者打的字，叫 toString、__proto__ 也只會落到預設（AGENTS 鐵則 3.5）。
+ */
+const CATEGORY_MARKS = new Map([
+  ['被動', ['lucide-coins', GOLD]], ['工作', ['briefcase', FILL_GOOD]],
+  ['生活', ['shopping-bag', BLUE]], ['居住', ['house', ORANGE]], ['飲食', ['utensils', BROWN]], ['交通', ['car', SLATE]],
+  ['學習', ['graduation-cap', PURPLE]], ['養育', ['baby', OLIVE]], ['娛樂', ['ticket', ROSE]], ['健康', ['heart-pulse', TEAL]],
+  ['保險', ['lucide-shield', INDIGO]], ['社交', ['gift', ROSE]],
+]);
+/** @param {any} t @returns {{ icon: string, tone: string }} */
+export function cashflowCategoryMark(t) {
+  if (t?.type === 'transfer') return { icon: 'arrow-left-right', tone: SPEND_REST };
+  const hit = typeof t?.category === 'string' ? CATEGORY_MARKS.get(t.category) : undefined;
+  return hit ? { icon: hit[0], tone: hit[1] } : { icon: 'receipt-text', tone: SPEND_REST };
 }

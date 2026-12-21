@@ -542,6 +542,16 @@ test('銀行收支頁：支出只算現金流帳本（房租＋繳卡費＋手�
   assert.equal(b3?.querySelector('.cf-note-remark')?.textContent, 'B-note');
   assert.ok(b3?.querySelector('.cf-note')?.firstElementChild?.classList.contains('cf-note-summary'), '摘要必須是第一行');
   assert.ok(b3?.querySelector('.cf-note')?.lastElementChild?.classList.contains('cf-note-remark'), '備註必須是第二行');
+  const { icon } = await import('../public/modules/icons.js');
+  // 每一列前面的分類小圖示真的接上分類：沒分類的帳單列 b3 與內轉 b4 各落到自己的預設，對照表本身由 cashflow-ledger-view 守
+  for (const [id, shape] of [['b1', 'briefcase'], ['b2', 'house'], ['b3', 'receipt-text'], ['b4', 'arrow-left-right'], ['m1', 'utensils']]) {
+    const mark = cfRow(id)?.querySelector('.cf-name > .cf-mark');
+    const drawn = document.createElement('template');
+    drawn.innerHTML = icon(shape, 18);   // 經過一次瀏覽器解析再比，自閉合標籤的寫法才一致
+    assert.equal(mark?.innerHTML, drawn.innerHTML, `${id} 前面是 ${shape}`);
+    assert.equal(mark?.getAttribute('aria-hidden'), 'true', '分類名稱就在同一列的分類欄，圖示不再唸一次');
+    assert.match(mark?.getAttribute('style') ?? '', /^--tone:#[0-9A-F]{6}$/i);
+  }
 
   document.querySelector('th[data-sort="note"]')?.click();
   await settleRender();

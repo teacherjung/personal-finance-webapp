@@ -106,7 +106,7 @@ DELETE 接受時取得呈現 owner；較新標記、刪除或一般呈現接管�
 
 **銀行收支選月份**：月份是一個 select 加前後月按鈕，選項只列有紀錄的月份（新到舊），前後月在這些月份之間走、到頭停用；空資料時只提供目前期間、前後月停用。換月一律回到日常收支、全部帳戶、第一頁並清空搜尋；完整讀取後仍沿既有 fallbackMonth。原 render／route guard、失敗恢復與排序保持；不增加帳本寫入或手機版面改動。行為題在 `test/cashflow-reload.test.js` 的「月份｜」各題；舊的年、月兩個選單的沿革見[年月選擇計畫](../cashflow-period-selection-plan.md)。
 
-**銀行收支明細的範圍、帳戶、搜尋與分頁**：範圍（日常收支、日常收入、日常支出、內轉、一次性收支、全部交易）存在模組狀態，換範圍會重新讀資料；帳戶、搜尋與翻頁只在已讀到的這個月明細上重畫明細區，不重新讀、不重畫主卡，搜尋框維持同一個元素與游標位置。主卡上的收入、支出、內轉、一次性是捷徑：換範圍並清掉帳戶與搜尋，再點一次回到日常收支；範圍選單則保留帳戶與搜尋。篩選與排序後才分頁，頁碼超出時夾回最後一頁。純計算在 `public/modules/cashflow-model.js`（`cashflowInScope`、`cashflowLedgerRows`、`cashflowSubtotal`、`cashflowPage`），考題 `test/cashflow-ledger-view.test.js`；接線與不重讀由 `test/cashflow-reload.test.js` 的「明細｜」各題守。
+**銀行收支明細的範圍、帳戶、搜尋與分頁**：範圍（日常收支、日常收入、日常支出、內轉、一次性收支、全部交易）存在模組狀態，換範圍會重新讀資料；帳戶、搜尋與翻頁只在已讀到的這個月明細上重畫明細區，不重新讀、不重畫主卡，搜尋框維持同一個元素與游標位置。主卡上的收入、支出、內轉、一次性是捷徑：換範圍並清掉帳戶與搜尋，再點一次回到日常收支；範圍選單則保留帳戶與搜尋。篩選與排序後才分頁，頁碼超出時夾回最後一頁。每一列前面的分類小圖示由 `cashflowCategoryMark` 照大分類查（用 `Map`，分類名是使用者打的字，保留字只會落到預設灰色收據；鐵則 3.5），內轉看交易種類、不看分類名。純計算在 `public/modules/cashflow-model.js`（`cashflowInScope`、`cashflowLedgerRows`、`cashflowSubtotal`、`cashflowPage`、`cashflowCategoryMark`），考題 `test/cashflow-ledger-view.test.js`；接線與不重讀由 `test/cashflow-reload.test.js` 的「明細｜」各題守。
 
 **銀行收支重讀失敗**：`public/modules/cashflow.js` 在五個列表資料 GET 全部成功後，私有保留一份實際工作區節點、月份、明細範圍（含帳戶與搜尋）、排序與讀取開始時的修訂。同次進頁的頁內讀取或同頁 `router()` 先清空再讀取失敗，可恢復相符的成功列表與摘要；真換頁、快速離開再返回、完整 hash／nav／host 身分失效則不復活前次節點。節點已移到其他容器時不能取回；較慢舊成功／失敗不得覆蓋新版、條件或提示。等待中的 router 載入畫面照舊，不承諾節點從未脫離或焦點從未中斷。
 

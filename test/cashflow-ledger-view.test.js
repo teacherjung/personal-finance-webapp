@@ -1,12 +1,15 @@
 // @ts-check
-// 銀行收支頁的純計算：主卡那一行小字、明細的範圍、帳戶與搜尋、篩選後的合計、分頁。
+// 銀行收支頁的純計算：主卡那一行小字、明細的範圍、帳戶與搜尋、篩選後的合計、分頁、每一列前面的分類小圖示。
 // 畫面怎麼接這些函式由 test/cashflow-reload.test.js 的「明細」幾題守；本檔只管算出來的東西對不對。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CASHFLOW_SCOPES, cashflowAccountChoices, cashflowAccountKey, cashflowCoverageText, cashflowInScope, cashflowLedgerRows,
+  CASHFLOW_SCOPES, cashflowAccountChoices, cashflowAccountKey, cashflowCategoryMark, cashflowCoverageText, cashflowInScope, cashflowLedgerRows,
   cashflowMonthSummary, cashflowPage, cashflowSubtotal, transferOutTotal,
 } from '../public/modules/cashflow-model.js';
+import { EXPENSE_TREE, INCOME_TREE } from '../public/modules/categories.js';
+import { icon } from '../public/modules/icons.js';
+import { SPEND_REST } from '../public/modules/theme.js';
 // 跟 app.js 的 money() 同一種寫法；app.js 一載入就要瀏覽器環境，這裡只要格式。
 const money = (/** @type {number} */ n) => `${n < 0 ? '−' : ''}${Math.round(Math.abs(n)).toLocaleString('en-US')} 元`;
 
@@ -102,3 +105,31 @@ test('分頁：每頁 10 筆，頁碼超出範圍拉回最後一頁，沒有資�
   assert.deepEqual(cashflowPage(16, Number.NaN), { page: 0, pages: 2, start: 0, end: 10 });
   assert.deepEqual(cashflowPage(12, 1, 6), { page: 1, pages: 2, start: 6, end: 12 });
 });
+
+test('分類小圖示：內建大分類各有一個畫得出來的形狀；內轉、自己加的分類與保留字各落到該去的預設', () => {
+  const drawn = (/** @type {string} */ name) => /<(path|circle|rect)/.test(icon(name));
+  const builtIn = [...new Set([...Object.keys(EXPENSE_TREE), ...Object.keys(INCOME_TREE)])].filter(c => c !== '其他');
+  const shapes = new Set();
+  for (const category of builtIn) {
+    const mark = cashflowCategoryMark({ type: 'expense', category });
+    assert.notEqual(mark.icon, 'receipt-text', `${category} 要有自己的圖示`);
+    assert.ok(drawn(mark.icon), `${category} 的 ${mark.icon} 在 icons.js 要有形狀，否則畫面上是空框`);
+    assert.match(mark.tone, /^#[0-9A-F]{6}$/i);
+    shapes.add(mark.icon);
+  }
+  assert.equal(shapes.size, builtIn.length, '每個內建大分類的形狀都不一樣');
+  assert.ok(drawn('receipt-text') && drawn('arrow-left-right'));
+
+  assert.deepEqual(cashflowCategoryMark({ type: 'transfer', category: '內轉' }), { icon: 'arrow-left-right', tone: SPEND_REST });
+  assert.deepEqual(cashflowCategoryMark({ type: 'transfer', category: '生活' }), { icon: 'arrow-left-right', tone: SPEND_REST }, '內轉看種類，不看分類名');
+  const fallback = { icon: 'receipt-text', tone: SPEND_REST };
+  for (const category of ['其他', '寵物', '', undefined, 42]) {
+    assert.deepEqual(cashflowCategoryMark({ type: 'expense', category }), fallback, `${String(category)} 沒有對應：灰色收據`);
+  }
+  // 分類名是使用者打的字；保留字要用 JSON.parse 才做得出「自有的 __proto__ 鍵」（AGENTS 鐵則 3.5）
+  for (const category of JSON.parse('["__proto__","toString","constructor","hasOwnProperty"]')) {
+    assert.deepEqual(cashflowCategoryMark({ type: 'expense', category }), fallback, `${category} 不可撈到物件原型上的東西`);
+  }
+  assert.deepEqual(cashflowCategoryMark(undefined), fallback);
+});
+

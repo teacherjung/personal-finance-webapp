@@ -623,6 +623,10 @@ li.next .ov-days { color: var(--accent-ink); }
 .cf-table tr.cf-row.open td { border-bottom: 0; }
 .cf-table .cf-day { color: var(--text-dim); font-family: var(--num); font-variant-numeric: tabular-nums; }
 .cf-table .cf-note { min-width: 0; max-width: none; }
+.cf-name { display: flex; align-items: center; gap: calc(12 * var(--u)); min-width: 0; }
+/* 分類小圖示：顏色只給一個 --tone（theme.js 的色盤），淺底與深一點的線條都從它調出來，不另外定色 */
+.cf-mark { flex-shrink: 0; display: grid; place-items: center; width: max(30px, calc(34 * var(--u))); height: max(30px, calc(34 * var(--u))); border-radius: calc(9 * var(--u)); color: color-mix(in srgb, var(--tone) 72%, #000); background: color-mix(in srgb, var(--tone) 21%, #fff); }
+.cf-mark .ic { width: max(16px, calc(18 * var(--u))); height: max(16px, calc(18 * var(--u))); }
 .cf-table .cf-note-remark { font-size: max(12px, calc(12.5 * var(--u))); }
 .cf-table .cashflow-account-cell { overflow: hidden; text-overflow: ellipsis; }
 .cf-table .cf-cat { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

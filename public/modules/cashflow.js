@@ -15,7 +15,7 @@ import { big, signed } from './overview-cards.js';
 import { openPlainInfo } from './overview-windows.js';
 import { TRACK } from './theme.js';
 import { openModalShell } from './modal-shell.js';
-import { cashflowDateLabel, cashflowDescriptionLines, cashflowTextKey, cashflowMonthSummary, cashflowPeriodLabel, CASHFLOW_SCOPES, cashflowCoverageText, cashflowAccountChoices, cashflowLedgerRows, cashflowSubtotal, cashflowPage, bankUploadGate, runBankUpload, REMEMBER_PW_LABEL, openWhenOnPage, BANK_UPLOAD_FILE_LABEL, BANK_UPLOAD_SUBMIT_LABEL, BANK_UPLOAD_BUSY_LABEL, bankPreviewFootnote, bankBlockedWarningHtml, bankApplyLabel, bankApplyDoneText, bankSimilarWarningHtml, bankSimilarTagHtml, bankSkipSimilarOptionHtml, bankCardLedgerNote, bankBatchCountText, bankBatchDeleteConfirmText } from './cashflow-model.js';
+import { cashflowDateLabel, cashflowDescriptionLines, cashflowTextKey, cashflowMonthSummary, cashflowPeriodLabel, CASHFLOW_SCOPES, cashflowCoverageText, cashflowAccountChoices, cashflowLedgerRows, cashflowSubtotal, cashflowPage, cashflowCategoryMark, bankUploadGate, runBankUpload, REMEMBER_PW_LABEL, openWhenOnPage, BANK_UPLOAD_FILE_LABEL, BANK_UPLOAD_SUBMIT_LABEL, BANK_UPLOAD_BUSY_LABEL, bankPreviewFootnote, bankBlockedWarningHtml, bankApplyLabel, bankApplyDoneText, bankSimilarWarningHtml, bankSimilarTagHtml, bankSkipSimilarOptionHtml, bankCardLedgerNote, bankBatchCountText, bankBatchDeleteConfirmText } from './cashflow-model.js';
 import { selectOptionsHtml, effectiveSelectValue, subcategoryOptionsHtml } from './form-options.js';
 import { gateSummaryHtml } from './reconcile-summary.js';
 import { snapshotUpload, previewBody, applyBody, runAiFallback, shouldOfferAi, shouldAskBeforeSend, aiErrorText, isAiTicketDeadCode, aiConsentBodyHtml, aiPreviewBadgeHtml, recipePreviewBadgeHtml, AI_CONSENT_TITLE, AI_CONSENT_SUBMIT_LABEL, AI_CONSENT_BUSY_LABEL, AI_PREVIEW_LOST_TEXT } from './ai-consent.js';   // AI 同意路線（P1b-2）：判準與文案的家
@@ -594,13 +594,13 @@ function ledgerBodyHtml(th) {
 
 /** 一筆兩列：看得到的那一列，和點「⋯」才打開的完整內容與編輯、刪除。第二行沒有備註時顯示「—」（收支記帳與匯入契約「帳單原文摘要與備註分兩欄留底」）。 @param {any} t */
 function rowHtml(t) {
-  const f = flowOf(t), { summary, note } = cashflowDescriptionLines(t), id = esc(t.id), open = openRow === t.id;
+  const f = flowOf(t), { summary, note } = cashflowDescriptionLines(t), id = esc(t.id), open = openRow === t.id, mark = cashflowCategoryMark(t);
   const text = (/** @type {unknown} */ v) => (typeof v === 'string' ? v : '');
   const category = [text(t.category), text(t.subcategory)].filter(Boolean);
   const detail = [text(t.date).replaceAll('-', '/'), text(t.account), category.join(' / '), note].filter(Boolean).map(esc).join('<i>·</i>');
   return `<tr class="cf-row${open ? ' open' : ''}" data-row="${id}">
     <td class="nowrap cf-day">${esc(cashflowDateLabel(t.date))}</td>
-    <td class="cashflow-description-cell"><div class="cf-note" title="${esc([summary, note].filter(Boolean).join('｜'))}"><span class="cf-note-summary">${esc(summary || '—')}</span><span class="cf-note-remark">${esc(note || '—')}</span></div></td>
+    <td class="cashflow-description-cell"><div class="cf-name"><span class="cf-mark" style="--tone:${esc(mark.tone)}" aria-hidden="true">${icon(mark.icon, 18)}</span><div class="cf-note" title="${esc([summary, note].filter(Boolean).join('｜'))}"><span class="cf-note-summary">${esc(summary || '—')}</span><span class="cf-note-remark">${esc(note || '—')}</span></div></div></td>
     <td class="cashflow-account-cell" title="${esc(text(t.account))}">${esc(text(t.account) || '—')}</td>
     <td class="cf-cat">${category.map(esc).join('<i>/</i>') || '—'}</td>
     <td class="num nowrap cf-amt ${f.cls}">${f.sign}${money(t.amount).replace(/ 元$/, '')}${isOneOff(t) && flowFilter !== 'once' ? '<span class="cf-oneoff">一次性</span>' : ''}</td>
