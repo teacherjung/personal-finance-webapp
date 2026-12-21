@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as theme from '../public/modules/theme.js';
 import * as cards from '../public/modules/overview-cards.js';
+import { icon } from '../public/modules/icons.js';
 import { JSDOM } from 'jsdom';
 
 const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
@@ -148,12 +149,21 @@ function tokens(value) {
 const CSS_WIDE = /^(inherit|initial|unset|revert)$/;
 // 縮寫要拆開來看：padding: 0 14px 會改到 padding-left，font: … 會改到 font-size；同一條裡後寫的蓋前寫的
 function sourcesFor(prop) {
-  const side = prop.match(/^padding-(top|right|bottom|left)$/)?.[1];
+  const [, box, side] = prop.match(/^(padding|margin)-(top|right|bottom|left)$/) ?? [];
   if (side) {
     const at = { top: 0, right: 1, bottom: 2, left: 3 }[side];
     const four = value => { if (CSS_WIDE.test(value)) return value; const [t, r = t, b = t, l = r] = tokens(value); return [t, r, b, l][at]; };
     const inline = value => { if (CSS_WIDE.test(value)) return value; const [start, end = start] = tokens(value); return side === 'left' ? start : side === 'right' ? end : undefined; };
-    return [[prop, value => value], ['padding', four], ['padding-inline', inline]];
+    return [[prop, value => value], [box, four], [`${box}-inline`, inline]];
+  }
+  // background 縮寫會把沒寫到的分項重設：圖拿縮寫裡的 url()／漸層，沒有就是 none；其他分項不細拆，標出來讓比對看得到。
+  // background-position 縮寫同時蓋掉 -x 與 -y
+  if (/^background-(image|position|position-x|position-y|size|repeat)$/.test(prop)) {
+    const fromShorthand = value => (CSS_WIDE.test(value) ? value : prop === 'background-image'
+      ? tokens(value).find(t => /^(url|(repeating-)?(linear|radial|conic)-gradient)\(/.test(t)) ?? 'none'
+      : '（被 background 縮寫重設）');
+    const axis = /-[xy]$/.test(prop) ? [['background-position', value => (CSS_WIDE.test(value) ? value : '（被 background-position 縮寫蓋過）')]] : [];
+    return [[prop, value => value], ['background', fromShorthand], ...axis];
   }
   if (prop === 'font-size') {
     const fromFont = value => (CSS_WIDE.test(value) ? value : tokens(value).map(t => t.split('/')[0]).find(t => /^(\d*\.?\d+(px|em|rem|%|pt)|(x{0,2}-)?(small|large)|medium|larger|smaller|(calc|max|min|clamp)\(.*\))$/.test(t)));
@@ -270,4 +280,126 @@ test('按鈕與欄位的固定格式：900px 以下維持各頁原本的大小�
     assert.deepEqual(got, want, `${width}px 寬時的大小`);
   }
   assert.equal(resolve(doc.querySelector('#cardPick'), 'height', pageRules(860)), '43px', '銀行收支與信用卡費頁的年月選單在 821–900px 保留原本的 43');
+});
+
+test('樣式解析器：縮寫寫在權重高的那條時，分項跟著縮寫走', () => {
+  const doc = new JSDOM('<div class="a b"><i id="x"></i></div>').window.document, el = doc.querySelector('.a');
+  const rules = rulesOf('.a { background-image: url(x.svg); margin-right: 6px } .a.b { background: none; margin: 0 4px }');
+  assert.equal(resolve(el, 'background-image', rules), 'none', 'background: none 把圖拿掉');
+  assert.equal(resolve(el, 'background-position', rules), '（被 background 縮寫重設）');
+  assert.equal(resolve(el, 'background-position-x', rulesOf('.a.b { background-position: 0 0 } .a { background-position-x: right 3px }')), '（被 background-position 縮寫蓋過）');
+  assert.equal(resolve(el, 'margin-right', rules), '4px', 'margin: 0 4px 的右邊是 4px');
+  assert.equal(resolve(el, 'margin-right', rulesOf('.a.b { margin-inline: 2px 8px } .a { margin-right: 6px }')), '8px', 'margin-inline 的第二個值是右邊');
+});
+
+// 銀行收支頁的標記：照 public/modules/cashflow.js 的樣子挑會被共用 button .ic 影響的幾種；#icBtn 是有字的對照組
+const cashflowDoc = () => new JSDOM(`<main>
+  <div class="cf-title"><div class="cf-month"><button class="cf-step"><svg class="ic" id="icStep"></svg></button><select id="monthPick"></select></div></div>
+  <div class="page-actions"><button class="cf-quiet"><svg class="ic" id="icQuiet"></svg>匯入紀錄</button><button class="btn"><svg class="ic" id="icBtn"></svg>記一筆</button></div>
+  <div class="cf-sum">
+    <h2 class="ov-lab">日常淨現金流<button class="cf-info"><svg class="ic" id="icInfo"></svg></button></h2>
+    <button class="cf-bar income"><span class="cf-dot"><svg class="ic" id="icDot"></svg></span><b>收入</b></button>
+    <div class="cf-sum-foot"><button class="cf-cell"><b>內轉</b><svg class="ic" id="icCell"></svg></button></div>
+  </div>
+  <div class="cf-filters"><select id="cfScope"></select></div>
+  <table class="cf-table"><tbody><tr><td class="cf-act"><button class="cf-more"><svg class="ic" id="icMore"></svg></button></td></tr></tbody></table>
+  <div class="cf-pager"><nav><button data-page="0"><svg class="ic" id="icPager"></svg></button></nav></div>
+  <div class="cashflow-select"><select id="wrapped"></select><span class="cashflow-select-arrow" id="wrapArrow"><svg class="ic" id="icWrap"></svg></span></div>
+  <div class="cashflow-period-selects"><div class="cashflow-select"><select id="periodSel"></select><span class="cashflow-select-arrow" id="periodArrow"></span></div></div>
+</main>`).window.document;
+const px = value => Number(String(value).match(/^(-?\d*\.?\d+)px$/)?.[1] ?? NaN);
+
+test('銀行收支頁只有圖示的按鈕：電腦版圖示右邊不留空、置中，有字的按鈕照舊留 6；900px 以下照舊（C32）', () => {
+  const doc = cashflowDoc(), icons = ['#icStep', '#icInfo', '#icDot', '#icMore', '#icPager', '#icCell', '#icQuiet'];
+  const [got, want] = lookup(doc, pageRules(1440), [...icons.map(sel => [sel, 'margin-right', '0']), ['#icBtn', 'margin-right', '6px']]);
+  assert.deepEqual(got, want, '1440 寬時圖示的右邊距');
+  for (const width of [860, 390]) {
+    const [was, keep] = lookup(doc, pageRules(width), [...icons, '#icBtn'].map(sel => [sel, 'margin-right', '6px']));
+    assert.deepEqual(was, keep, `${width}px 寬時照舊`);
+  }
+  // 範例標記要跟頁面一樣：這幾種在 cashflow.js 裡，圖示是按鈕（或圓圈）裡的最後一樣東西，「匯入紀錄」是圖示在前、字在後
+  const js = read('public/modules/cashflow.js');
+  for (const re of [
+    /class="cf-step"[^\n]*?>\$\{icon\(ic, \d+\)\}<\/button>/, /class="cf-info"[^\n]*?>\$\{icon\('info', \d+\)\}<\/button>/,
+    /<span class="cf-dot">\$\{icon\(ic, \d+\)\}<\/span>/, /class="cf-more"[^\n]*?>\$\{icon\([^\n]*?\)\}<\/button>/,
+    /class="cf-pager"[\s\S]*?aria-label="上一頁"[^>\n]*>\$\{icon\('chevron-left', \d+\)\}<\/button>/,
+    /class="cf-cell"[^\n]*?\$\{icon\('chevron-right', \d+\)\}<\/button>/, /class="cf-quiet"[^>\n]*>\$\{icon\('history', \d+\)\}匯入紀錄<\/button>/,
+  ]) assert.match(js, re, '範例標記跟 cashflow.js 對不上，這一題就沒在比真的頁面');
+});
+
+// 算 calc() 的長度：先把 var(--x) 換成這個元素拿到的值，再只准數字、px 與四則運算
+const length = (expr, el, rules) => {
+  const text = expr.replace(/var\((--[\w-]+)\)/g, (_, name) => resolve(el, name, rules)).replace(/^calc/, '').replace(/px/g, '');
+  assert.match(text, /^[\d.\s+\-*/()]+$/, `算不出長度：${expr}`);
+  return Function(`return (${text});`)();
+};
+// 共用下拉的箭頭從背景的五層算回來：三個點（離選單右緣多遠、離垂直中線多遠）、線寬、每層用的顏色
+function drawnArrow(el, rules) {
+  const at = prop => resolve(el, prop, rules), list = prop => splitSelectors(at(prop));
+  const images = list('background-image'), sizes = list('background-size'), xs = list('background-position-x'), ys = list('background-position-y');
+  assert.equal(images.length, 5, `箭頭要五層（兩條斜線、三個圓點），拿到：${images.length}`);
+  assert.ok(sizes.length === 5 && xs.length === 5 && ys.length === 5, '大小與位置要一層一個');
+  const width = length(at('--dd-w'), el, rules), boxes = images.map((image, i) => {
+    const [w, h] = sizes[i].split(' ').map(px), x = xs[i].match(/^right (.+)$/)?.[1], y = ys[i];
+    assert.ok(x, `第 ${i + 1} 層要從右邊量：${xs[i]}`);
+    const right = length(x, el, rules), mid = y === 'center' ? 0 : length(y.replace('50%', '0'), el, rules);
+    return { image, w, h, right, mid, cx: right + w / 2 };
+  });
+  const band = /^linear-gradient\((\d+)deg, transparent calc\(50% - var\(--dd-w\) \/ 2\), var\(--text\) calc\(50% - var\(--dd-w\) \/ 2\), var\(--text\) calc\(50% \+ var\(--dd-w\) \/ 2\), transparent calc\(50% \+ var\(--dd-w\) \/ 2\)\)$/;
+  const dot = /^radial-gradient\(circle, var\(--text\) calc\(var\(--dd-w\) \/ 2\), transparent calc\(var\(--dd-w\) \/ 2\)\)$/;
+  const [left, right, ...dots] = boxes;
+  assert.equal(left.image.match(band)?.[1], '45', '第一層是左斜線（\\ 方向，線寬 --dd-w、顏色 --text）');
+  assert.equal(right.image.match(band)?.[1], '135', '第二層是右斜線（/ 方向）');
+  for (const d of dots) {
+    assert.match(d.image, dot, '後三層是圓點（直徑 --dd-w、顏色 --text）');
+    assert.ok(d.w >= width && d.h >= width, '圓點的方框要放得下整個圓');
+  }
+  // 斜線是方框的對角線，方框要是正方形才是 45 度
+  for (const b of [left, right]) assert.equal(b.w, b.h, '斜線的方框要是正方形');
+  const ends = {
+    leftBand: [[left.right + left.w, left.mid - left.h / 2], [left.right, left.mid + left.h / 2]],
+    rightBand: [[right.right, right.mid - right.h / 2], [right.right + right.w, right.mid + right.h / 2]],
+    dots: dots.map(d => [d.cx, d.mid]),
+  };
+  return { width, ends };
+}
+
+test('桌機的下拉箭頭：照圖示庫 18px 的 chevron-down 畫（三個點、線寬、圓頭），顏色是 --text；月份選單與自己包圖示的下拉跟它對齊；900px 以下不套', () => {
+  const doc = cashflowDoc(), rules = pageRules(1440), at = (sel, prop, r = rules) => resolve(doc.querySelector(sel), prop, r);
+  assert.doesNotMatch(noComment(styles), /\burl\s*\(/, '樣式檔不載圖（test/bank-accounts-asof-ui.test.js），箭頭用漸層畫');
+
+  // 圖示庫那顆：路徑的三個點縮成 18px，線寬一起縮
+  const lib = JSDOM.fragment(icon('chevron-down', 18)).querySelector('svg'), size = Number(lib.getAttribute('width'));
+  const scale = size / Number(lib.getAttribute('viewBox').split(' ')[3]), d = lib.querySelector('path')?.getAttribute('d') ?? '';
+  assert.match(d, /^m[\d.]+ [\d.]+ [\d.]+ [\d.]+ [\d.]+-[\d.]+$/, `chevron-down 的路徑要是「起點、往右下、往右上」三段：${d}`);
+  const [x0, y0, dx1, dy1, dx2, dy2] = d.slice(1).replace(/-/g, ' -').trim().split(/\s+/).map(Number);
+  const icon3 = [[x0, y0], [x0 + dx1, y0 + dy1], [x0 + dx1 + dx2, y0 + dy1 + dy2]].map(([x, y]) => [x * scale, y * scale]);
+  assert.equal(lib.getAttribute('stroke-linecap'), 'round');
+  assert.equal(lib.getAttribute('stroke-linejoin'), 'round');
+
+  for (const [sel, room] of [['#cfScope', 42], ['#monthPick', 24]]) {
+    const el = doc.querySelector(sel), arrow = drawnArrow(el, rules), dx = length(at(sel, '--dd-x'), el, rules);
+    // 圖示放在右緣離選單右邊 --dd-x、上下置中的 18px 方框裡
+    const want = icon3.map(([x, y]) => [dx + size - x, y - size / 2]);
+    const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
+    assert.ok(near(arrow.ends.dots.flat(), want.flat()), `${sel} 的三個圓點要在圖示庫的三個點上：${JSON.stringify(arrow.ends.dots)} vs ${JSON.stringify(want)}`);
+    assert.ok(near(arrow.ends.leftBand.flat(), [...want[0], ...want[1]]), `${sel} 的左斜線要從左端畫到轉角`);
+    assert.ok(near(arrow.ends.rightBand.flat(), [...want[2], ...want[1]]), `${sel} 的右斜線要從右端畫到轉角`);
+    assert.ok(Math.abs(arrow.width - Number(lib.getAttribute('stroke-width')) * scale) < 1e-9, `${sel} 的線寬要等於圖示庫的線寬縮成 18px`);
+    assert.equal(px(at(sel, 'padding-right')), room, `${sel} 右邊留給箭頭的空白`);
+    assert.ok(want[0][0] + arrow.width / 2 < room, `${sel} 的箭頭左緣要在右邊留白以內，字才不會壓到`);
+  }
+
+  // 自己包圖示的下拉：不疊第二個箭頭；電腦版圖示一樣是 18px，箭頭中心跟共用下拉同一處
+  const shared = doc.querySelector('#cfScope'), center = length(at('#cfScope', '--dd-x'), shared, rules) + size / 2;
+  assert.ok(!/gradient/.test(at('#wrapped', 'background-image')), '已經有圖示的下拉不再畫背景箭頭');
+  assert.equal(px(at('#icWrap', 'width')), size, '包裝裡的箭頭跟共用下拉一樣大');
+  assert.equal(px(at('#wrapArrow', 'right')) + px(at('#icWrap', 'width')) / 2, center, '包裝裡的箭頭中心跟共用下拉同一處');
+  // 900px 以下照舊（C32）：包裝裡的圖示回到標記寫的 14px（cashflow.js、transactions.js 的 icon('chevron-down', 14)），right 也回到原本的值；電腦版換大小後中心不動
+  const narrow = pageRules(860);
+  assert.equal(at('#icWrap', 'width', narrow), '（沒套）');
+  for (const sel of ['#wrapArrow', '#periodArrow']) {
+    assert.equal(px(at(sel, 'right', narrow)) + 14 / 2, px(at(sel, 'right')) + px(at('#icWrap', 'width')) / 2, `${sel} 電腦版換大小後中心留在原位`);
+  }
+  for (const width of [860, 390]) assert.ok(!/gradient/.test(at('#cfScope', 'background-image', pageRules(width))), `${width}px 寬時不套共用箭頭（C32）`);
 });

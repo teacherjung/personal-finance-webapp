@@ -545,7 +545,7 @@ li.next .ov-days { color: var(--accent-ink); }
 .cf-month { display: inline-flex; align-items: center; height: var(--ctl-lg); border: 1.5px solid var(--divider); border-radius: 10px; background: var(--card); }
 .cf-month select { min-width: 0; min-height: 0; height: 100%; padding: 0 4px; border: 0; background: none; color: var(--text); font: inherit; font-family: var(--num); font-size: 14px; font-weight: 700; text-align: center; cursor: pointer; }
 /* 箭頭貼著月份字：共用下拉右邊留的位置給有框的選單用，這裡框在外層。用 id 才蓋得過 styles.css 那條共用規則 */
-.cf-month #monthPick { padding-right: 24px; background-position: right 11px center, right 7px center; }
+.cf-month #monthPick { --dd-x: 2px; padding-right: 24px; }
 .cf-step { display: grid; flex: none; place-items: center; width: 30px; height: 100%; padding: 0; border: 0; background: none; color: var(--text); cursor: pointer; }
 .cf-step:first-child { border-radius: 8px 0 0 8px; }
 .cf-step:last-child { border-radius: 0 8px 8px 0; }
@@ -653,6 +653,10 @@ li.next .ov-days { color: var(--accent-ink); }
 .cf-pager button:hover:not(:disabled) { background: var(--cell-hover); }
 .cf-pager button[aria-current="page"] { background: #486F36; color: #fff; }
 .cf-pager button:disabled { color: var(--divider); cursor: default; }
+/* 共用的 button .ic 右邊留 6 給後面的字（styles.css）。這幾處的圖示後面沒有字、或已經用 gap 隔開：留著的話置中的圖示偏左 3、圖文間距變 12。900px 以下照舊（C32） */
+@media (min-width: 901px) {
+  :is(.cf-step, .cf-info, .cf-dot, .cf-more, .cf-pager button, .cf-quiet) .ic, .cf-cell > .ic { margin-right: 0; }
+}
 @container (max-width: 760px) {
   .cf-sum-top { grid-template-columns: 1fr; }
   .cf-sum-top > div + div { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); border-left: 0; }
