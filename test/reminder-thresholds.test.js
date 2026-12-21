@@ -309,7 +309,7 @@ test('訂閱｜停用當天不算使用中：後端 subActive 與前端 subStatu
   const today = todayIso();
   const tomorrow = daysFromNow(1);
 
-  // 後端：總覽「每月固定訂閱」的項數
+  // 後端：總覽付款時程底下「固定訂閱 N 項」的項數
   assert.equal(summaryOf(subOn(today)).subscriptions.count, 0,
     '後端：停用日就是今天＝已經不算使用中');
   assert.equal(summaryOf(subOn(tomorrow)).subscriptions.count, 1,

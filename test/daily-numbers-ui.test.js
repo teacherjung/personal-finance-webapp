@@ -169,27 +169,29 @@ test('總覽的投資上限：從「持續追蹤」看得到；「查看規則�
   } finally { SUMMARY.reminders = before; }
 });
 
-test('總覽「投資組合總值」用「萬」，單位縮小一號；未實現損益寫在下面', async () => {
+test('總覽資產配置底下的未實現損益用「萬」、單位縮小一號；下面不再另放投資組合總值那張卡', async () => {
   await boot();
   const before = SUMMARY.ib;
-  SUMMARY.ib = { totalPnl: -123456, totalValue: 4567890, count: 3, hasLoan: false };
+  SUMMARY.ib = { ...before, totalPnl: -123456, totalValue: 4567890, count: 3, hasLoan: false, items: [] };
+  SUMMARY.assets = 4567890;   // 沒有資產時資產配置整張只寫「還沒有資產資料」，底下那一列也不放
   try {
     await go('#dashboard');
-    const card = el('.ov-more .ov-card');
-    assert.equal(card.textContent.replace(/\s+/g, ' ').trim(), '投資組合總值未實現 −12 萬・3 檔457萬');
-    assert.equal(card.querySelector('.ov-v small').textContent, '萬');
-  } finally { SUMMARY.ib = before; }
+    const foot = el('.ov-alloc .ov-foot');
+    assert.equal(foot.textContent.replace(/\s+/g, ' ').trim(), '投資組合 3 檔未實現損益 −12萬');
+    assert.equal(foot.querySelector('b.neg small').textContent, '萬');
+    assert.equal(el('.ov-more'), null);
+  } finally { SUMMARY.ib = before; SUMMARY.assets = 0; }
 });
 
-test('總覽「每月固定訂閱」寫完整金額，不用「萬」', async () => {
+test('總覽付款時程底下的訂閱金額寫完整金額，不用「萬」', async () => {
   await boot();
   const before = SUMMARY.subscriptions;
-  SUMMARY.subscriptions = { monthly: 1337.5, count: 4, yearly: 16050 };
+  SUMMARY.subscriptions = { monthly: 1337.5, count: 4, yearly: 16050, items: [] };
   try {
     await go('#dashboard');
-    const card = [...document.querySelectorAll('.ov-more .ov-card')].at(-1);
-    assert.equal(String(card?.textContent).replace(/\s+/g, ' ').trim(), '每月固定訂閱4 項・年化 16,050 元1,338元');
-    assert.equal(card?.querySelector('.ov-v small')?.textContent, '元');
+    const foot = el('.ov-payments .ov-foot');
+    assert.equal(String(foot?.textContent).replace(/\s+/g, ' ').trim(), '固定訂閱 4 項每月 1,338元年化 16,050元');
+    assert.deepEqual([...foot.querySelectorAll('.ov-cycle small')].map(x => x.textContent), ['元', '元']);
   } finally { SUMMARY.subscriptions = before; }
 });
 

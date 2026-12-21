@@ -155,11 +155,6 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-cycle .ic { margin: 0; }
 .ov-cycle[aria-pressed="true"] .m, .ov-cycle[aria-pressed="false"] .y { display: none; }
 .ov-empty { margin: calc(12 * var(--u)) 0 0; color: var(--text-dim); font-size: var(--t); }
-.ov-more { display: grid; grid-template-columns: 1fr 1fr; gap: calc(14 * var(--u)); }
-.ov-more .ov-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: calc(10 * var(--u)) calc(20 * var(--u)); }
-.ov-more .ov-sub { margin-top: calc(2 * var(--u)); }
-.ov-more .ov-v { margin: 0; font-size: calc(22 * var(--u)); }
-.ov-more .ov-v small { font-size: calc(14 * var(--u)); }
 .ov-trends-wrap { margin-bottom: 16px; }
 .ov-trends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(14 * var(--u)); }
 .ov-trend { --trend: var(--good); --trend-soft: #D5E5D0; --trend-chip: #E6F0E2; --trend-ink: var(--good); display: flex; flex-direction: column; padding: calc(9 * var(--u)) calc(20 * var(--u)) calc(13 * var(--u)); }
@@ -327,7 +322,7 @@ li.next .ov-days { color: var(--accent-ink); }
   .ov-guide-foot .rb-go { margin: 7px 0 0 auto; }
 }
 @container (max-width: 640px) {
-  .ov-top, .ov-three, .ov-low, .ov-more { grid-template-columns: 1fr; }
+  .ov-top, .ov-three, .ov-low { grid-template-columns: 1fr; }
   .ov-three { gap: 16px; }
   .ov-three > div + div { border-left: 0; }
   .ov-rv { --side: 14px; }
