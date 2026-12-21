@@ -308,7 +308,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/21 銀行收支頁複審與掃描新增（5）
 
-- **FIN-153｜銀行收支頁只有圖示的按鈕，圖示偏左 3px**。位置：public/overview.css 的「銀行收支頁」段（`.cf-step`、`.cf-info`、`.cf-more`、`.cf-pager button`、`.cf-cell > .ic`、`.cf-quiet`）；原因是 public/styles.css 的共用 `button .ic { margin-right: 6px }`，這幾顆沒有歸零。2026-12-21 在 1440 寬量到月份前後箭頭的圖示左邊留 3、右邊留 9，`.cf-quiet` 的圖文間距疊成 12。完成條件：這幾顆的圖示置中、圖文間距回到 6，並給擁有者看過。值得做的時機：下一支動銀行收支頁樣式時，或擁有者驗收時看到。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 3 點。
+- **FIN-153｜銀行收支頁只有圖示的按鈕，圖示偏左 3px**。位置：public/overview.css 的「銀行收支頁」段（`.cf-step`、`.cf-info`、`.cf-more`、`.cf-pager button`、`.cf-cell > .ic`、`.cf-quiet`）；原因是 public/styles.css 的共用 `button .ic { margin-right: 6px }`，這幾顆沒有歸零。2026-12-21 在 1440 寬量到月份前後箭頭的圖示左邊留 3、右邊留 9，`.cf-quiet` 的圖文間距疊成 12。完成條件：這幾顆的圖示置中、圖文間距回到 6，並給擁有者看過。值得做的時機：下一支動銀行收支頁樣式時，或擁有者驗收時看到。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 3 點。 **12/21 已修、等擁有者看過**：擁有者選現在修（[裁示](https://github.com/teacherjung/personal-finance-webapp/pull/815#issuecomment-7913489024)）；[#815](https://github.com/teacherjung/personal-finance-webapp/pull/815) 把這幾處的圖示右邊距設 0，收入／支出圓圈裡的圖示同一個原因一起修；900px 以下照舊（C32）。
 
 - **FIN-154｜銀行收支頁明細在窄於 760px 的容器裡，兩側被切掉一點**。位置：public/overview.css 的 `@container (max-width: 760px)`：`.cf-led` 的左右內距改成 12px，`.cf-scope` 與 `.cf-led .tbl-wrap` 的負邊距仍是 `calc(-22 * var(--u))`；同一斷點的 `.c-act` 欄比「⋯」窄。完成條件：表格兩側不被切、「⋯」放得進那一欄。值得做的時機：手機版面一起設計時（C32）。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 4 點。
 
