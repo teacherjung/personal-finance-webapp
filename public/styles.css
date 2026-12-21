@@ -1098,7 +1098,8 @@ tr.sec-detail > td { background: var(--card-2); font-size: 12.5px; }
       radial-gradient(circle, var(--text) calc(var(--dd-w) / 2), transparent calc(var(--dd-w) / 2));
     background-repeat: no-repeat;
     background-size: 4.5px 4.5px, 4.5px 4.5px, 2px 2px, 2px 2px, 2px 2px;
-    background-position-x: right calc(var(--dd-x) + 9px), right calc(var(--dd-x) + 4.5px), right calc(var(--dd-x) + 12.5px), right calc(var(--dd-x) + 8px), right calc(var(--dd-x) + 3.5px);
+    /* 從右邊量寫成 calc(100% - …)：background-position-x 的「right 長度」寫法 Chrome 144 才支援，舊版會把五層都疊到最左邊 */
+    background-position-x: calc(100% - var(--dd-x) - 9px), calc(100% - var(--dd-x) - 4.5px), calc(100% - var(--dd-x) - 12.5px), calc(100% - var(--dd-x) - 8px), calc(100% - var(--dd-x) - 3.5px);
     background-position-y: center, center, calc(50% - 2.25px), calc(50% + 2.25px), calc(50% - 2.25px);
     background-origin: border-box;
   }

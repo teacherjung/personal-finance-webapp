@@ -158,7 +158,7 @@ function sourcesFor(prop) {
   }
   // background 縮寫會把沒寫到的分項重設：圖拿縮寫裡的 url()／漸層，沒有就是 none；其他分項不細拆，標出來讓比對看得到。
   // background-position 縮寫同時蓋掉 -x 與 -y
-  if (/^background-(image|position|position-x|position-y|size|repeat)$/.test(prop)) {
+  if (/^background-(image|position|position-x|position-y|size|repeat|origin)$/.test(prop)) {
     const fromShorthand = value => (CSS_WIDE.test(value) ? value : prop === 'background-image'
       ? tokens(value).find(t => /^(url|(repeating-)?(linear|radial|conic)-gradient)\(/.test(t)) ?? 'none'
       : '（被 background 縮寫重設）');
@@ -340,9 +340,10 @@ function drawnArrow(el, rules) {
   assert.equal(images.length, 5, `箭頭要五層（兩條斜線、三個圓點），拿到：${images.length}`);
   assert.ok(sizes.length === 5 && xs.length === 5 && ys.length === 5, '大小與位置要一層一個');
   const width = length(at('--dd-w'), el, rules), boxes = images.map((image, i) => {
-    const [w, h] = sizes[i].split(' ').map(px), x = xs[i].match(/^right (.+)$/)?.[1], y = ys[i];
-    assert.ok(x, `第 ${i + 1} 層要從右邊量：${xs[i]}`);
-    const right = length(x, el, rules), mid = y === 'center' ? 0 : length(y.replace('50%', '0'), el, rules);
+    // 從右邊量只認 calc(100% - …)：「right 長度」寫在 background-position-x 裡，Chrome 144 以前不認
+    const [w, h] = sizes[i].split(' ').map(px), x = xs[i], y = ys[i];
+    assert.match(x, /^calc\(100% - [^%]+\)$/, `第 ${i + 1} 層要寫成 calc(100% - …)：${x}`);
+    const right = -length(x.replace('100%', '0'), el, rules), mid = y === 'center' ? 0 : length(y.replace('50%', '0'), el, rules);
     return { image, w, h, right, mid, cx: right + w / 2 };
   });
   const band = /^linear-gradient\((\d+)deg, transparent calc\(50% - var\(--dd-w\) \/ 2\), var\(--text\) calc\(50% - var\(--dd-w\) \/ 2\), var\(--text\) calc\(50% \+ var\(--dd-w\) \/ 2\), transparent calc\(50% \+ var\(--dd-w\) \/ 2\)\)$/;
@@ -379,6 +380,8 @@ test('桌機的下拉箭頭：照圖示庫 18px 的 chevron-down 畫（三個點
 
   for (const [sel, room] of [['#cfScope', 42], ['#monthPick', 24]]) {
     const el = doc.querySelector(sel), arrow = drawnArrow(el, rules), dx = length(at(sel, '--dd-x'), el, rules);
+    // 五層不能鋪滿整格才畫得出一個箭頭；從框的外緣量，才跟包裝裡的箭頭同一個起點（框線 1.5～2px）
+    assert.deepEqual([at(sel, 'background-repeat'), at(sel, 'background-origin')], ['no-repeat', 'border-box'], `${sel} 的箭頭不鋪滿、從外緣量`);
     // 圖示放在右緣離選單右邊 --dd-x、上下置中的 18px 方框裡
     const want = icon3.map(([x, y]) => [dx + size - x, y - size / 2]);
     const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
@@ -393,7 +396,7 @@ test('桌機的下拉箭頭：照圖示庫 18px 的 chevron-down 畫（三個點
   // 自己包圖示的下拉：不疊第二個箭頭；電腦版圖示一樣是 18px，箭頭中心跟共用下拉同一處
   const shared = doc.querySelector('#cfScope'), center = length(at('#cfScope', '--dd-x'), shared, rules) + size / 2;
   assert.ok(!/gradient/.test(at('#wrapped', 'background-image')), '已經有圖示的下拉不再畫背景箭頭');
-  assert.equal(px(at('#icWrap', 'width')), size, '包裝裡的箭頭跟共用下拉一樣大');
+  assert.deepEqual([px(at('#icWrap', 'width')), px(at('#icWrap', 'height'))], [size, size], '包裝裡的箭頭跟共用下拉一樣大（寬高都要改：標記寫 14，只改一邊會照小的那邊縮）');
   assert.equal(px(at('#wrapArrow', 'right')) + px(at('#icWrap', 'width')) / 2, center, '包裝裡的箭頭中心跟共用下拉同一處');
   // 900px 以下照舊（C32）：包裝裡的圖示回到標記寫的 14px（cashflow.js、transactions.js 的 icon('chevron-down', 14)），right 也回到原本的值；電腦版換大小後中心不動
   const narrow = pageRules(860);
