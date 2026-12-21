@@ -186,6 +186,7 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-rv-when { display: flex; align-items: center; color: var(--text-dim); }
 .ov-rv select { width: auto; min-width: 0; field-sizing: content; border-color: transparent; background-color: transparent; color: var(--text-dim); cursor: pointer; }
 .ov-rv select:hover { background-color: var(--cell-hover); }
+@media (min-width: 901px) { .ov-trend select, .ov-rv select, .ov-guide-foot .rb-go, .as-tools input { min-height: 0; } }   /* 卡片裡看起來像字的下拉、列尾的小按鈕、再平衡試算列的金額格，不吃按鈕格式的最低高度；那段只在 901px 以上生效，所以這裡也只在 901px 以上取消 */
 .ov-rv-when select { text-align-last: right; font-size: max(13px, calc(13.5 * var(--u))); font-weight: 600; }
 .ov-rv .ov-rv-why { display: grid; place-items: center; width: 34px; height: 34px; margin-right: -8px; border-radius: 50%; }
 .ov-rv .ov-rv-why:hover { background: var(--cell-hover); color: var(--accent-ink); }
@@ -409,7 +410,7 @@ li.next .ov-days { color: var(--accent-ink); }
 .as-head > div:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 .as-source { display: inline-flex; align-items: center; gap: 6px; padding: 6px 4px; border: 0; background: none; color: var(--text-dim); font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
 .as-source:hover { color: var(--accent-ink); }
-.as-head .page-actions button { font-size: 14.5px; }
+@media (max-width: 900px) { .as-head .page-actions button { font-size: 14.5px; } }   /* 901px 以上跟全站的按鈕格式走；900px 以下保留這頁原本的字級（C32） */
 .ov-top.as-top { grid-template-columns: 310fr 635fr; }
 .as-main { display: grid; grid-template-columns: 31fr 69fr; padding: calc(15 * var(--u)) 0 calc(17 * var(--u)); }
 .as-main > div { min-width: 0; padding: 0 calc(20 * var(--u)); }

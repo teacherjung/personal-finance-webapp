@@ -29,6 +29,11 @@
   --serif: "Arial Rounded MT Bold", "PingFang TC", "Microsoft JhengHei", sans-serif;
   --sans: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", "Helvetica Neue", system-ui, sans-serif;
 
+  /* 按鈕與欄位的固定高度（三級）：怎麼用＝docs/ui-conventions.md「按鈕與欄位的固定格式」；電腦版的套用規則緊接在基本按鈕樣式（.icon-btn）後面 */
+  --ctl-lg: 40px;   /* 大：頁首的動作鈕與月份選單、表單底下的儲存鈕；電腦版改成 42，手機維持各頁原本的 40（C32） */
+  --ctl-md: 38px;   /* 中：篩選下拉、搜尋框、表單欄位 */
+  --ctl-sm: 32px;   /* 小：表格裡的小按鈕、分頁 */
+
   /* 總覽定案的樣式：其他分頁更新時用這一組。哪個用在哪＝docs/ui-conventions.md「照總覽更新其他分頁」。
      另外取名、不去改上面那些值：上面的值全站都讀，一改就全部一起變，沒辦法一頁一頁來。 */
   --num: "ov-round", "Arial Rounded MT Bold", "PingFang TC", "Microsoft JhengHei", sans-serif;
@@ -262,6 +267,24 @@ button:focus-visible, a:focus-visible, #nav a:focus-visible { outline: 2px dashe
 .btn-link:hover { text-decoration: underline; }
 .icon-btn { width: 38px; height: 38px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 
+/* 按鈕與欄位的固定高度（電腦版）：比照銀行收支參考包的比例，高度固定三級（:root 的 --ctl-lg／--ctl-md／--ctl-sm）。
+   放在基本按鈕樣式後面、各頁樣式前面，都是一個 class 的權重：同樣權重時頁面自己的寫法在後面，仍以頁面為準。
+   側欄有自己的一把尺，不套；900px 以下維持原樣（C32）。怎麼用＝docs/ui-conventions.md「按鈕與欄位的固定格式」。 */
+@media (min-width: 901px) {
+  :root { --ctl-lg: 42px; }
+  :where(main, .modal-bg) .btn, :where(main, .modal-bg) .btn-ghost {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: var(--ctl-lg); padding: 0 14px; border-radius: 8px; font-size: 15px; line-height: 1.3;
+  }
+  :where(main, .modal-bg) .btn-sm { min-height: var(--ctl-sm); padding: 0 11px; font-size: 12.5px; }
+  :where(main, .modal-bg) .icon-btn { width: var(--ctl-lg); height: var(--ctl-lg); padding: 0; }   /* 只有圖示的按鈕是正方形，左右留白會把圖示擠掉 */
+  :where(main, .modal-bg) :is(.btn-eq, .btn-upload) { padding: 0; }   /* 這兩種的寬度在上面寫定，左右再留白會把字擠成兩行 */
+  :where(main, .modal-bg) :where(select:not([multiple]), input:not([type]), input:is([type="text"], [type="search"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="url"], [type="tel"])) {
+    min-height: var(--ctl-md);
+  }
+  .page-head select { min-height: var(--ctl-lg); }
+}
+
 label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 6px; font-weight: 500; }
 input, select, textarea {
   width: 100%; background: var(--card); border: 2px solid var(--line-2); color: var(--text);
@@ -327,6 +350,7 @@ input:focus, select:focus, textarea:focus {
 .rule-row input { flex: 1; min-width: 0; }
 .rule-row select { flex-shrink: 0; width: auto; }   /* 蓋回全域 select{width:100%}：不蓋的話「包含」下拉獨吞整列、把兩個輸入格擠成看不見的細縫（使用者回報 2026-07-25） */
 .rule-row .btn-icon { flex-shrink: 0; }
+@media (min-width: 901px) { .cat-name, .sub-name, .rule-row input, .rule-row select { min-height: 0; } }   /* 清單裡的小輸入列跟 28px 的小圖示鈕排在一起，不吃按鈕格式的欄位高度（那段只在 901px 以上生效） */
 @media (max-width: 640px) { .rule-row { flex-wrap: wrap; } .rule-row input { flex-basis: 100%; } }
 /* 規則預覽的不可逆警告（學習表衝突）：唯一「刪掉規則也救不回來」的效果，視覺上要跳出來 */
 .rule-warn { border: 1px solid var(--warn); border-left-width: 3px; border-radius: 10px; padding: 11px 14px; margin-bottom: 12px; background: var(--card-2); font-size: 12.5px; }
@@ -904,6 +928,7 @@ th.sortable:hover .sort-tri { color: var(--text-dim); }
   .cashflow-ledger th, .cashflow-ledger td { padding-inline: clamp(6px, 1vw, 14px); }
   .cashflow-ledger .cf-note { min-width: 0; max-width: none; }
 }
+@media (min-width: 901px) { .cashflow-period-selects .cashflow-select select { height: var(--ctl-lg); } }   /* 銀行收支與信用卡費頁的年月選單：電腦版讀大的那一級，821–900px 保留上面的 43（C32） */
 @media (prefers-reduced-motion: reduce) {
   .cashflow-summary-grid > .cashflow-stat,
   .cashflow-stat-action > .ic { transition: none; }
