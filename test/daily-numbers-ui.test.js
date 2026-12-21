@@ -174,7 +174,7 @@ test('總覽資產配置底下的未實現損益用「萬」、單位縮小一�
   await boot();
   const before = SUMMARY.ib;
   SUMMARY.ib = { ...before, totalPnl: -123456, totalValue: 4567890, count: 3, hasLoan: false, items: [] };
-  SUMMARY.assets = 4567890;   // 沒有資產時資產配置整張只寫「還沒有資產資料」，底下那一列也不放
+  SUMMARY.assets = 4567890;   // 給一個正的總資產，資產配置才畫得出圓環與清單；底下那一列不看總資產，零的情況由 overview.test.js 守
   try {
     await go('#dashboard');
     const foot = el('.ov-alloc .ov-foot');

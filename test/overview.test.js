@@ -283,7 +283,7 @@ test('現金餘額、融資槓桿的卡片跟各自的說明視窗用同一個�
   assert.notEqual(icon('lucide-wallet'), icon('wallet'));
 });
 
-test('資產配置底下一列：投資組合幾檔可以點開、未實現損益照正負上色；沒有持股就不放。每一類帶著滑過時圓環中間要寫的金額', () => {
+test('資產配置底下一列：投資組合幾檔可以點開、未實現損益照正負上色；0 檔、總資產是零都照放，沒給持股資料才不放。每一類帶著滑過時圓環中間要寫的金額', () => {
   const holdings = Array.from({ length: 8 }, (_, i) => ({ symbol: `S${i}`, name: i === 0 ? '<b>壞名字</b>' : `第 ${i} 檔`, quantity: 1, price: (i + 1) * 10_000, cost: (i + 1) * 12_000 }));
   const s = summaryOf(ledger({ accounts: [{ name: '台幣', type: 'cash', balance: 100_000 }], holdings }));
   const html = allocationHtml(s.overview.classes, s.assets, deps, s.ib);
