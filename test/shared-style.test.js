@@ -51,8 +51,8 @@ test('「照總覽更新其他分頁」那一節：共用的每一個都寫了�
 // 刻意不讀 --ctl-* 的控制項高度：每一條都要說得出為什麼；新寫的請改讀變數，不要加進來
 const KEEP_HEIGHT = [
   'overview.css｜.as-main .as-legend button｜height: 34px',   // 資產配置頁圓環旁的圖例，不是按鈕格式裡的那三種
-  'styles.css｜.cashflow-period-selects .cashflow-select select｜height: 43px',   // 信用卡費頁的年月選單在 821–900px 的大小（C32）；電腦版由檔尾改成 --ctl-lg
-  'styles.css｜.icon-btn｜height: 38px',   // 900px 以下原本的大小（C32）；電腦版由檔尾的 .icon-btn 改成 --ctl-lg
+  'styles.css｜.cashflow-period-selects .cashflow-select select｜height: 43px',   // 銀行收支與信用卡費頁的年月選單在 821–900px 的大小（C32）；電腦版另一條改成 --ctl-lg
+  'styles.css｜.icon-btn｜height: 38px',   // 900px 以下原本的大小（C32）；電腦版由按鈕格式那段的 .icon-btn 改成 --ctl-lg
   'styles.css｜.sidebar-foot .btn-ghost｜height: 40px',   // 側欄有自己的一把尺
   'styles.css｜.portfolio-holdings-workspace .portfolio-holdings-table .row-actions button｜height: 30px',   // 900px 以下的緊湊列；電腦版由 .btn-sm 的最低高度撐到 --ctl-sm
 ];
@@ -89,59 +89,131 @@ function mediaBlocks(text) {
   }
   return blocks;
 }
-const declIn = (rules, selector, prop) => rules.filter(r => r.selectors.includes(selector) && r.decls.has(prop)).map(r => r.decls.get(prop));
+// 只認寬度條件；列印、指標、動畫偏好這類一律當不成立
+const mediaMatches = (query, width) => {
+  const conds = [...query.matchAll(/\((min|max)-width:\s*(\d+)px\)/g)];
+  if (!conds.length || /print|hover|pointer|prefers|orientation|height/.test(query)) return false;
+  return conds.every(([, kind, px]) => (kind === 'min' ? width >= Number(px) : width <= Number(px)));
+};
+// 某個寬度下真的會套的規則，照檔案裡的先後排好
+function rulesAt(text, width) {
+  const css = noComment(text), out = [];
+  let pos = 0;
+  for (const b of mediaBlocks(text)) {
+    out.push(...rulesOf(css.slice(pos, b.at)));
+    if (mediaMatches(b.query, width)) out.push(...rulesOf(b.body));
+    pos = b.end;
+  }
+  return [...out, ...rulesOf(css.slice(pos))];
+}
+const compare = (x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+// 選擇器的權重（id, class／屬性／偽類, 元素）：:where() 算 0，:is()／:not()／:has() 取裡面最重的一個
+function specificity(selector) {
+  const sum = [0, 0, 0];
+  let rest = '';
+  for (let i = 0; i < selector.length; i += 1) {
+    const fn = selector.slice(i).match(/^:(where|is|not|has)\(/);
+    if (!fn) { rest += selector[i]; continue; }
+    let depth = 0, j = i + fn[0].length - 1;
+    for (; j < selector.length; j += 1) { if (selector[j] === '(') depth += 1; else if (selector[j] === ')' && (depth -= 1) === 0) break; }
+    if (fn[1] !== 'where') {
+      const inner = splitSelectors(selector.slice(i + fn[0].length, j)).map(specificity).reduce((m, x) => (compare(x, m) > 0 ? x : m), [0, 0, 0]);
+      inner.forEach((n, k) => { sum[k] += n; });
+    }
+    rest += ' ';
+    i = j;
+  }
+  const count = (re, k) => { rest = rest.replace(re, () => { sum[k] += 1; return ' '; }); };
+  count(/\[[^\]]*\]/g, 1);
+  count(/::[\w-]+/g, 2);
+  count(/#[\w-]+/g, 0);
+  count(/\.[\w-]+/g, 1);
+  count(/:[\w-]+(\([^)]*\))?/g, 1);
+  count(/(^|[\s>+~])[a-zA-Z][\w-]*/g, 2);
+  return sum;
+}
+const safeMatches = (el, selector) => { try { return el.matches(selector); } catch { return false; } };
+// 照瀏覽器的規矩挑出贏的那一條：!important 先、權重高的先、一樣重時後寫的贏
+function resolve(el, prop, rules) {
+  let best = null;
+  for (const rule of rules) {
+    if (!rule.decls.has(prop)) continue;
+    const hits = rule.selectors.filter(sel => safeMatches(el, sel));
+    if (!hits.length) continue;
+    const raw = rule.decls.get(prop), important = /!important$/.test(raw);
+    const spec = hits.map(specificity).reduce((m, x) => (compare(x, m) > 0 ? x : m));
+    if (!best || important > best.important || (important === best.important && compare(spec, best.spec) >= 0)) best = { spec, important, value: raw.replace(/\s*!important$/, '') };
+  }
+  return best?.value ?? '（沒套）';
+}
+// 頁面用到的兩張樣式表（index.html 先載 styles.css、再載 overview.css），在某個寬度下會套的全部規則
+const pageRules = width => [...rulesAt(styles, width), ...rulesAt(read('public/overview.css'), width)];
+// 代表元素：照各頁真正的標記排，讓頁面自己的規則有機會蓋過共用格式
+const sampleDoc = () => new JSDOM(`<main>
+  <div class="page-head as-head"><div class="page-actions"><button id="asHead" class="btn-ghost">設定目標</button></div></div>
+  <button id="btn" class="btn">新增持股</button><button id="ghost" class="btn-ghost">匯入紀錄</button>
+  <button id="sm" class="btn-link btn-sm">編輯</button><button id="ghostSm" class="btn-ghost btn-sm">更新</button>
+  <button id="iconGhost" class="btn-ghost icon-btn">i</button><button id="iconOnly" class="icon-btn">i</button>
+  <button id="eq" class="btn btn-eq">記一筆</button><button id="upload" class="btn btn-upload">上傳</button>
+  <button id="plain">x</button><select id="sel"></select><select id="multi" multiple></select>
+  <input id="bare"><input id="check" type="checkbox"><input id="file" type="file">
+  ${['text', 'search', 'number', 'date', 'month', 'email', 'password', 'url', 'tel'].map(type => `<input id="t-${type}" type="${type}">`).join('')}
+  <div class="page-head"><select id="headSel"></select></div>
+  <div class="cashflow-period-selects"><div class="cashflow-select"><select id="cardPick"></select></div></div>
+  <div class="ph-head"><button id="phAdd" class="btn-ghost ph-add">新增想法</button></div>
+  <div class="ph-actions"><button id="phEdit" class="btn-ghost">更新想法</button></div>
+  <div class="ov-trend"><select id="ovTrend"></select></div><div class="ov-rv"><select id="ovRv"></select></div>
+  <p class="ov-guide-foot"><a id="rbGo" class="btn-ghost rb-go">查看帳單</a></p>
+  <div class="as-tools"><label>這次投入<input id="asCash" type="number"></label></div>
+</main>
+<div class="modal-bg"><button id="modalBtn" class="btn">儲存</button><input id="modalInput" type="text">
+  <input id="catName" class="cat-name"><span class="sub-chip"><input id="subName" class="sub-name"></span>
+  <div class="rule-row"><input id="ruleInput"><select id="ruleSel"></select></div></div>
+<aside class="sidebar"><button id="sideBtn" class="btn-ghost">記錄本月快照</button></aside>`).window.document;
+const lookup = (doc, rules, want) => [
+  want.map(([sel, prop]) => `${sel} ${prop}: ${resolve(doc.querySelector(sel), prop, rules)}`),
+  want.map(([sel, prop, value]) => `${sel} ${prop}: ${value}`),
+];
 
-test('按鈕與欄位的固定格式：三級高度寫在 :root、電腦版套到全站的按鈕與欄位，各頁樣式不另外寫死控制項的高度', () => {
+test('按鈕與欄位的固定格式：三級高度寫在 :root、電腦版套到全站的按鈕與欄位，頁面自己的寫法仍然算數', () => {
   const css = noComment(styles);
   const rootBody = css.match(/:root \{([^}]*)\}/)?.[1] ?? '';
   for (const [name, px] of [['--ctl-lg', 40], ['--ctl-md', 38], ['--ctl-sm', 32]]) assert.match(rootBody, new RegExp(`${name}: ${px}px;`), `${name} 要寫在 :root`);
 
-  // 檔尾那段：從它的標題註解之後的第一個 @media 開始，取到配對的大括號為止
-  const from = styles.indexOf('/* ---------- 按鈕與欄位的固定高度');
-  assert.ok(from >= 0, 'styles.css 檔尾要有「按鈕與欄位的固定高度」那段');
-  const block = mediaBlocks(styles.slice(from))[0];
-  assert.equal(block?.query, '@media (min-width: 901px)', '固定格式只在電腦版生效；900px 以下維持原樣（C32）');
-  const rules = rulesOf(block.body);
+  // 格式那段：從它的標題註解之後的第一個 @media 開始，取到配對的大括號為止
+  const from = styles.indexOf('/* 按鈕與欄位的固定高度（電腦版）');
+  assert.ok(from >= 0, 'styles.css 要有「按鈕與欄位的固定高度（電腦版）」那段');
+  assert.equal(mediaBlocks(styles.slice(from))[0]?.query, '@media (min-width: 901px)', '固定格式只在電腦版生效；900px 以下維持原樣（C32）');
 
-  // 拿代表的元素，照那段規則由上往下套（同一段裡後寫的蓋前寫的），看每個元素最後拿到什麼
-  const doc = new JSDOM(`<main>
-    <button id="btn" class="btn">記一筆</button><button id="ghost" class="btn-ghost">匯入紀錄</button>
-    <button id="sm" class="btn-link btn-sm">編輯</button><button id="ghostSm" class="btn-ghost btn-sm">更新</button>
-    <button id="icon" class="btn-ghost icon-btn">i</button><button id="upload" class="btn btn-upload">上傳</button>
-    <button id="plain">x</button><select id="sel"></select><select id="multi" multiple></select>
-    <input id="bare"><input id="check" type="checkbox"><input id="file" type="file">
-    ${['text', 'search', 'number', 'date', 'month', 'email', 'password', 'url', 'tel'].map(type => `<input id="t-${type}" type="${type}">`).join('')}
-    <div class="page-head"><select id="headSel"></select></div>
-    <div class="cashflow-period-selects"><div class="cashflow-select"><select id="cardPick"></select></div></div>
-  </main>
-  <div class="modal-bg"><button id="modalBtn" class="btn">儲存</button><input id="modalInput" type="text"></div>
-  <aside class="sidebar"><button id="sideBtn" class="btn-ghost">記錄本月快照</button></aside>`).window.document;
-  const applied = (el, prop) => {
-    let value = '（沒套）';
-    for (const r of rules) if (r.decls.has(prop) && r.selectors.some(sel => el.matches(sel))) value = r.decls.get(prop);
-    return value;
-  };
-  const want = [
+  // 1440 寬時，兩張樣式表一起照瀏覽器的規矩疊，看每個代表元素最後拿到什麼
+  const [got, want] = lookup(sampleDoc(), pageRules(1440), [
     ['html', '--ctl-lg', '42px'],
     ['#btn', 'min-height', 'var(--ctl-lg)'], ['#btn', 'padding', '0 14px'], ['#btn', 'font-size', '15px'],
-    ['#ghost', 'min-height', 'var(--ctl-lg)'], ['#modalBtn', 'min-height', 'var(--ctl-lg)'],
+    ['#ghost', 'min-height', 'var(--ctl-lg)'], ['#modalBtn', 'min-height', 'var(--ctl-lg)'], ['#asHead', 'font-size', '15px'],
     ['#sm', 'min-height', 'var(--ctl-sm)'], ['#ghostSm', 'min-height', 'var(--ctl-sm)'],
-    ['#icon', 'width', 'var(--ctl-lg)'], ['#icon', 'padding', '0'],   // 只有圖示的按鈕要正方形，不然左右留白會把圖示擠掉
-    ['#upload', 'min-height', 'var(--ctl-lg)'], ['#upload', 'padding', '0'],   // 上傳鈕自己定了寬度，左右再留白會把字擠成兩行
+    // 只有圖示的按鈕要正方形，不能靠同時掛 .btn-ghost 才撐高
+    ['#iconGhost', 'width', 'var(--ctl-lg)'], ['#iconGhost', 'height', 'var(--ctl-lg)'], ['#iconOnly', 'height', 'var(--ctl-lg)'], ['#iconOnly', 'padding', '0'],
+    // 頁面定了寬度的兩種，左右再留白會把字擠成兩行
+    ['#eq', 'padding', '0'], ['#upload', 'padding', '0'], ['#upload', 'min-height', 'var(--ctl-lg)'],
     ['#sel', 'min-height', 'var(--ctl-md)'], ['#bare', 'min-height', 'var(--ctl-md)'], ['#modalInput', 'min-height', 'var(--ctl-md)'],
     ...['text', 'search', 'number', 'date', 'month', 'email', 'password', 'url', 'tel'].map(type => [`#t-${type}`, 'min-height', 'var(--ctl-md)']),
     ['#headSel', 'min-height', 'var(--ctl-lg)'], ['#cardPick', 'height', 'var(--ctl-lg)'],
+    // 頁面自己同樣權重的寫法寫在後面，要蓋得過共用格式：投資哲學那一區兩顆鈕同字級
+    ['#phAdd', 'font-size', '13px'], ['#phEdit', 'font-size', '13px'],
+    // 卡片與清單裡的小東西不吃最低高度
+    ['#ovTrend', 'min-height', '0'], ['#ovRv', 'min-height', '0'], ['#rbGo', 'min-height', '0'], ['#asCash', 'min-height', '0'],
+    ['#catName', 'min-height', '0'], ['#subName', 'min-height', '0'], ['#ruleInput', 'min-height', '0'], ['#ruleSel', 'min-height', '0'],
     ['#plain', 'min-height', '（沒套）'], ['#multi', 'min-height', '（沒套）'], ['#check', 'min-height', '（沒套）'],
     ['#file', 'min-height', '（沒套）'], ['#sideBtn', 'min-height', '（沒套）'],   // 側欄有自己的一把尺
-  ];
-  assert.deepEqual(want.map(([sel, prop]) => `${sel} ${prop}: ${applied(doc.querySelector(sel), prop)}`),
-    want.map(([sel, prop, value]) => `${sel} ${prop}: ${value}`), '電腦版每一種控制項拿到的大小');
+  ]);
+  assert.deepEqual(got, want, '電腦版每一種控制項拿到的大小');
 
+  // 按鈕類選擇器（寫明 button、btn、input、select、.chip 的）不另外寫死 30–44px 的高度；元件自己命名的按鈕不在這個掃描裡
   const hard = [];
   for (const file of readdirSync(new URL('../public/', import.meta.url)).filter(name => name.endsWith('.css'))) {
     for (const [, selector, body] of noComment(read(`public/${file}`)).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       if (!/button|btn|input|select|\.chip/.test(selector)) continue;   // btn 不加點：.icon-btn 這種也算
-      for (const [decl, px] of body.matchAll(/(?:min-)?height:\s*(\d+(?:\.\d+)?)px/g)) {
+      for (const [decl, px] of body.matchAll(/(?<![\w-])(?:min-)?height:\s*(\d+(?:\.\d+)?)px/g)) {
         if (Number(px) >= 30 && Number(px) <= 44) hard.push(`${file}｜${selector.trim().replace(/\s+/g, ' ')}｜${decl}`);
       }
     }
@@ -154,20 +226,16 @@ test('按鈕與欄位的固定格式：三級高度寫在 :root、電腦版套�
 });
 
 test('按鈕與欄位的固定格式：900px 以下維持各頁原本的大小（C32），電腦版才換', () => {
-  const ovRaw = read('public/overview.css');
-  const ovBlocks = mediaBlocks(ovRaw);
-  const ovIn = query => rulesOf(ovBlocks.filter(b => b.query === query).map(b => b.body).join('\n'));
-  // 不在任何 @media 裡的規則＝手機與電腦都吃
-  let ovTop = noComment(ovRaw);
-  for (const b of [...ovBlocks].reverse()) ovTop = ovTop.slice(0, b.at) + ovTop.slice(b.end);
-  const top = rulesOf(ovTop);
-
-  assert.deepEqual(declIn(ovIn('@media (max-width: 900px)'), '.as-head .page-actions button', 'font-size'), ['14.5px'], '資產配置頁頁首按鈕在 900px 以下保留原本的字級，不退回共用 button 的 13px');
-  assert.deepEqual(declIn(top, '.as-head .page-actions button', 'font-size'), [], '這條寫在所有寬度都會蓋掉電腦版的 15');
-  for (const sel of ['.ov-trend select', '.ov-rv select']) {
-    assert.deepEqual(declIn(ovIn('@media (min-width: 901px)'), sel, 'min-height'), ['0'], `${sel} 看起來像字，電腦版不吃欄位高度`);
-    assert.deepEqual(declIn(top, sel, 'min-height'), [], `${sel} 在手機不另外設最低高度`);
+  const doc = sampleDoc();
+  for (const width of [860, 390]) {
+    const [got, want] = lookup(doc, pageRules(width), [
+      ['html', '--ctl-lg', '40px'],
+      ['#asHead', 'font-size', '14.5px'],   // 資產配置頁頁首按鈕保留原本的字級，不退回共用 button 的 13px
+      ['#btn', 'padding', '8px 16px'], ['#btn', 'min-height', '（沒套）'], ['#sel', 'min-height', '（沒套）'],
+      ['#ovTrend', 'min-height', '（沒套）'], ['#ovRv', 'min-height', '（沒套）'], ['#rbGo', 'min-height', '（沒套）'], ['#asCash', 'min-height', '（沒套）'],
+      ['#catName', 'min-height', '（沒套）'], ['#subName', 'min-height', '（沒套）'], ['#ruleInput', 'min-height', '（沒套）'],
+    ]);
+    assert.deepEqual(got, want, `${width}px 寬時的大小`);
   }
-  assert.deepEqual(declIn(rulesOf(mediaBlocks(styles).filter(b => b.query === '@media (min-width: 821px)').map(b => b.body).join('\n')), '.cashflow-period-selects .cashflow-select select', 'height'),
-    ['43px'], '信用卡費頁的年月選單在 821–900px 保留原本的 43');
+  assert.equal(resolve(doc.querySelector('#cardPick'), 'height', pageRules(860)), '43px', '銀行收支與信用卡費頁的年月選單在 821–900px 保留原本的 43');
 });
