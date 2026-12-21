@@ -636,7 +636,7 @@ li.next .ov-days { color: var(--accent-ink); }
 .cf-table td.cf-amt { font-size: max(14px, calc(16 * var(--u))); }
 .cf-table td.cf-amt.muted { color: var(--text-dim); }
 .cf-table .cf-act { text-align: right; }
-.cf-more { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 99px; background: none; color: var(--text-dim); cursor: pointer; }
+.cf-more { display: inline-grid; place-items: center; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border: 0; border-radius: 99px; background: none; color: var(--text-dim); cursor: pointer; }
 .cf-more:hover { background: var(--cell-on); color: var(--accent-ink); }
 .cf-detail td { padding: 0 calc(18 * var(--u)) 12px calc(22 * var(--u)); background: var(--cell-hover); }
 .cf-detail td > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 2px 0 4px; }
