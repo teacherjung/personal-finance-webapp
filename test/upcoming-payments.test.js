@@ -385,14 +385,16 @@ test('呈現層｜同一天的付款只畫一個點：第二筆起不寫天數�
   assert.match(css, /li\.same > \.ov-pay::after \{ display: none; \}/, 'same 那一列不畫點');
 });
 
-test('呈現層｜底下一列：固定訂閱幾項可以點開；每月與年化兩個金額都先畫好，由 aria-pressed 決定看哪一個；沒有訂閱就不放', () => {
+test('呈現層｜底下一列：固定訂閱幾項可以點開；每月與年化兩個金額都先畫好，由 aria-pressed 決定看哪一個；0 項、合計是負的都照放，沒給訂閱資料才不放', () => {
   const data = { horizonDays: 30, total: 0, unknownAmountCount: 0, items: [{ kind: 'subscription', id: 's', name: 'A', date: '2026-12-27', days: 6, amount: 1 }] };
   const html = upcomingPaymentsHtml(data, { esc, money }, { count: 11, monthly: 2761, yearly: 33132 });
   assert.match(html, /<div class="ov-foot"><button type="button" class="ov-term" data-ov="subs">固定訂閱 <b>11<\/b> 項<\/button>/);
   assert.match(html, /<button type="button" class="ov-cycle" aria-pressed="false"[^>]*><span class="m">每月 <b>2,761<small>元<\/small><\/b><\/span>/);
   assert.match(html, /<span class="y">年化 <b>33,132<small>元<\/small><\/b><\/span>/);
   assert.match(upcomingPaymentsHtml({ horizonDays: 30, items: [] }, { esc, money }, { count: 2, monthly: 1, yearly: 12 }), /ov-empty.*ov-foot/s, '還沒有要付的也照樣放');
-  assert.doesNotMatch(upcomingPaymentsHtml(data, { esc, money }, { count: 0, monthly: 0, yearly: 0 }) + upcomingPaymentsHtml(data, { esc, money }), /ov-foot/);
+  assert.match(upcomingPaymentsHtml(data, { esc, money }, { count: 0, monthly: 0, yearly: 0 }), /固定訂閱 <b>0<\/b> 項.*每月 <b>0/, '沒有訂閱也照放，跟原本那排一樣');
+  assert.match(upcomingPaymentsHtml(data, { esc, money }, { count: 0, monthly: -150, yearly: -1800 }), /每月 <b>-150/, '合計是負的也照放');
+  assert.doesNotMatch(upcomingPaymentsHtml(data, { esc, money }), /ov-foot/, '沒給訂閱資料才不放');
   const css = readFileSync(new URL('../public/overview.css', import.meta.url), 'utf8');
   assert.match(css, /\.ov-cycle\[aria-pressed="true"\] \.m, \.ov-cycle\[aria-pressed="false"\] \.y \{ display: none; \}/);
 });

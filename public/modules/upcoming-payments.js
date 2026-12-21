@@ -41,10 +41,11 @@ export function upcomingHeadline(items) {
   return `${upcomingDaysLabel(Number(next.days))}要繳${what}${sameDay > 1 ? `等 ${sameDay} 筆` : ''}`;
 }
 
-/** 底下那一列：固定訂閱幾項（點了看是哪幾項）、每月合計（點了換成年化）。沒有訂閱就不放。
+/** 底下那一列：固定訂閱幾項（點了看是哪幾項）、每月合計（點了換成年化）。原本下面那排「每月固定訂閱」不看資料一律放，
+    這一列接手之後也不看項數、不看金額正負（0 項、合計是負的都照放），才不會有哪一種資料狀態把數字弄丟。
     兩個金額都先畫好、由 aria-pressed 決定顯示哪一個：切換時不用重算，也不會跟後端的合計講不同的數字。
     @param {{count:number, monthly:number, yearly:number}|undefined} subs @param {(n:number)=>string} money */
-const subsFoot = (subs, money) => subs && (subs.count > 0 || subs.monthly !== 0) ? `<div class="ov-foot">${term('subs', `固定訂閱 <b>${subs.count}</b> 項`)}<button type="button" class="ov-cycle" aria-pressed="false" title="點一下切換每月或年化"><span class="m">每月 <b>${big(money(subs.monthly))}</b></span><span class="y">年化 <b>${big(money(subs.yearly))}</b></span>${icon('repeat', 17)}</button></div>` : '';
+const subsFoot = (subs, money) => subs ? `<div class="ov-foot">${term('subs', `固定訂閱 <b>${subs.count}</b> 項`)}<button type="button" class="ov-cycle" aria-pressed="false" title="點一下切換每月或年化"><span class="m">每月 <b>${big(money(subs.monthly))}</b></span><span class="y">年化 <b>${big(money(subs.yearly))}</b></span>${icon('repeat', 17)}</button></div>` : '';
 
 /**
  * @param {any} data /api/summary 的 upcomingPayments

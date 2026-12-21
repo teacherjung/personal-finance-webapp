@@ -118,13 +118,15 @@ export function overviewTopHtml(s, deps) {
     </section>`;
 }
 
-/** 底下那一列：投資組合幾檔（點了看是哪幾檔）、未實現損益；沒有持股就不放。 @param {Summary['ib']|undefined} ib @param {Deps['wan']} wan */
-const holdingsFoot = (ib, wan) => ib && ib.count > 0 ? `<div class="ov-foot">${term('holdings', `投資組合 <b>${ib.count}</b> 檔`)}<span>未實現損益 <b class="${ib.totalPnl < 0 ? 'neg' : 'pos'}">${big(signed(ib.totalPnl, wan))}</b></span></div>` : '';
+/** 底下那一列：投資組合幾檔（點了看是哪幾檔）、未實現損益。原本下面那排「投資組合總值」不看資料一律放，
+ * 這一列接手之後也不看檔數、不看總資產（0 檔、市值是零都照放），才不會有哪一種資料狀態把數字弄丟。
+ * @param {Summary['ib']|undefined} ib @param {Deps['wan']} wan */
+const holdingsFoot = (ib, wan) => ib ? `<div class="ov-foot">${term('holdings', `投資組合 <b>${ib.count}</b> 檔`)}<span>未實現損益 <b class="${ib.totalPnl < 0 ? 'neg' : 'pos'}">${big(signed(ib.totalPnl, wan))}</b></span></div>` : '';
 
 /** @param {Summary['overview']['classes']} classes @param {number} assets @param {Deps} deps @param {Summary['ib']} [ib] */
 export function allocationHtml(classes, assets, { wan, icon }, ib) {
   const title = `<div class="ov-line">${head('pie', term('alloc', '資產配置'), icon)}<span class="ov-note">按總資產計算</span></div>`;
-  if (!(assets > 0)) return `<section class="ov-card ov-alloc">${title}<p class="ov-empty">還沒有資產資料。</p></section>`;
+  if (!(assets > 0)) return `<section class="ov-card ov-alloc">${title}<p class="ov-empty">還沒有資產資料。</p>${holdingsFoot(ib, wan)}</section>`;
   const part = shares(classes.map(each => each.value), assets);
   const rows = classes.map(({ name, value }, i) => value > 0
     ? `<li data-c="${name}" data-v="${wan(value).replace(/ 萬$/, '')}" style="--c:${colorOf(name)}"><i></i><b>${name}</b><span>${wan(value)}</span><span>${part[i]}%</span></li>`

@@ -292,7 +292,12 @@ test('資產配置底下一列：投資組合幾檔可以點開、未實現損�
   const up = summaryOf(ledger({ accounts: [{ name: '台幣', type: 'cash', balance: 100_000 }], holdings: [{ symbol: 'A', quantity: 1, price: 30_000, cost: 10_000 }] }));
   assert.match(allocationHtml(up.overview.classes, up.assets, deps, up.ib), /未實現損益 <b class="pos">\+2\.0<small>萬/);
   const none = summaryOf(ledger({ accounts: [{ name: '台幣', type: 'cash', balance: 100_000 }] }));
-  assert.doesNotMatch(allocationHtml(none.overview.classes, none.assets, deps, none.ib) + allocationHtml(s.overview.classes, s.assets, deps), /ov-foot/);
+  assert.match(allocationHtml(none.overview.classes, none.assets, deps, none.ib), /投資組合 <b>0<\/b> 檔/, '沒有持股也照放，跟原本那排一樣');
+  assert.doesNotMatch(allocationHtml(s.overview.classes, s.assets, deps), /ov-foot/, '沒給持股資料才不放');
+  // 持股市值是零、又沒有別的資產：圓環畫不出來（還沒有資產資料），底下那一列照樣要有
+  const zero = summaryOf(ledger({ holdings: [{ symbol: 'VT', name: 'Zero', quantity: 1, price: 0, cost: 30_000 }] }));
+  assert.equal(zero.assets, 0);
+  assert.match(allocationHtml(zero.overview.classes, zero.assets, deps, zero.ib), /還沒有資產資料。<\/p><div class="ov-foot"><button type="button" class="ov-term" data-ov="holdings">投資組合 <b>1<\/b> 檔<\/button><span>未實現損益 <b class="neg">−3\.0/);
 
   const shown = info('holdings', s);
   assert.equal(shown.value, '36.0 萬');
@@ -324,7 +329,7 @@ test('這個月才停用、停用前幾天還攤到錢的訂閱：合計照算�
   const minus = { ...ended, name: '負的停了', amount: -3720 };
   const mixed = summaryOf(ledger({ subscriptions: [minus, { name: '月繳', amount: 100, cycle: 'monthly', since: '2026-01' }] }));
   assert.equal(mixed.subscriptions.items.reduce((sum, each) => sum + each.monthly, 0), mixed.subscriptions.monthly);
-  assert.match(info('subs', mixed).live, /負的停了 <small>這個月停用<\/small>/);
+  assert.match(info('subs', mixed).live, /負的停了 <small>這個月停用<\/small><\/span><b>-3720<small>／年（每月 -[\d.]+）/, '負的也寫換成每月多少');
   const alone = summaryOf(ledger({ subscriptions: [minus] }));
   assert.ok(alone.subscriptions.monthly < 0 && alone.subscriptions.count === 0);
   assert.match(upcomingPaymentsHtml({ horizonDays: 30, items: [] }, { esc: String, money: String }, alone.subscriptions), /ov-foot/, '只剩負的也要看得到');

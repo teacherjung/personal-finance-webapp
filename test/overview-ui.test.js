@@ -73,14 +73,14 @@ async function start() {
   await settle();
 }
 
-test('十個可以點的字都開得出自己的視窗，按叉關得掉；從視窗去別頁會把視窗關掉', async () => {
+test('每一個可以點的字都開得出自己的視窗，按叉關得掉；從視窗去別頁會把視窗關掉', async () => {
   await start();
   const keys = [...document.querySelectorAll('.ov [data-ov]')].map(n => /** @type {HTMLElement} */ (n).dataset.ov);
-  assert.deepEqual([...new Set(keys)].sort(), ['alloc', 'assets', 'cash', 'change', 'debt', 'flow', 'leverage', 'months', 'net', 'pay']);
+  assert.deepEqual([...new Set(keys)].sort(), ['alloc', 'assets', 'cash', 'change', 'debt', 'flow', 'holdings', 'leverage', 'months', 'net', 'pay', 'subs']);
   for (const key of keys) {
     const entry = el(`[data-ov="${key}"]`);
     entry.focus(); entry.click();
-    assert.equal(text('#modal-root h2'), key === 'months' ? '可支應生活' : entry.textContent, '標題就是點的那個字');
+    assert.equal(text('#modal-root h2'), ({ months: '可支應生活', holdings: '投資組合', subs: '固定訂閱' })[key] ?? entry.textContent, '標題就是點的那個字');
     assert.ok(el('#modal-root h2 svg.ic'), `${key}：總覽的說明視窗，標題前面有圖示`);
     assert.ok(text('#modal-root .oi-value') && text('#modal-root .oi-say'), key);
     el('#modal-root .x-close').click();
