@@ -509,11 +509,45 @@ test('整個連接器登記：forbidden.safeServers 的集合等於核准快照'
   assert.ok(Array.isArray(forbidden.safeServers), 'forbidden.safeServers 必須是陣列' + SAFE_SERVERS_HINT);
   const names = forbidden.safeServers;
   assert.ok(names.every((name) => typeof name === 'string'), '連接器登記名應為字串' + SAFE_SERVERS_HINT);
-  assert.equal(names.length, 26, '整個連接器登記的數量與核准快照不符' + SAFE_SERVERS_HINT);
+  assert.equal(names.length, 27, '整個連接器登記的數量與核准快照不符' + SAFE_SERVERS_HINT);
   assert.equal(new Set(names).size, names.length, '整個連接器登記有重複' + SAFE_SERVERS_HINT);
   const digest = createHash('sha256').update(`${[...names].sort().join('\n')}\n`).digest('hex');
-  assert.equal(digest, '329a12c339bf6bb18531cf2274b668c6aa45a2be4fd3d46bd3ec57bb48266b64',
+  assert.equal(digest, 'c212f68ec33fbff64f6baa72f86931556210c36a8a9eab2785be6f03b6d326dd',
     '整個連接器登記與核准快照不符；更換集合須連授權證據核對' + SAFE_SERVERS_HINT);
+});
+
+// 長期記憶連接器整個登記成不碰錢（本人 2026-12-22 回「要」；留痕與射程見 docs/money-guard-operations.md「長期記憶連接器」那一段）。
+// 只斷言「這幾支放行」分不出放行是哪一欄給的：拿掉 safeServers 那一筆要照登記制擋，才證明靠的是這一筆、不是別處多開了一道門。
+test('長期記憶：mcp__memory__ 底下的工具由整個連接器登記放行；拿掉那一筆就照登記制擋，近似名與大小寫變體照擋', () => {
+  const forbidden = projectForbidden();
+  assert.ok(forbidden.safeServers.includes('memory'), '前提：memory 要登記在 safeServers' + SAFE_SERVERS_HINT);
+  assert.ok(!forbidden.servers.some((s) => s.toLowerCase() === 'memory'), 'memory 不可同時登記成碰錢（servers）' + SAFE_SERVERS_HINT);
+  const withoutMemory = { ...forbidden, safeServers: forbidden.safeServers.filter((s) => s !== 'memory') };
+  // 記憶工具在 Claude Code 裡實際叫得到的名字（本人回答時，這個工作階段看得到的六支）
+  for (const tool of ['memory_list', 'memory_read', 'memory_write', 'memory_str_replace', 'memory_append', 'memory_delete']) {
+    const name = `mcp__memory__${tool}`;
+    assert.ok(!forbidden.allowedTools.includes(name), `前提：${name} 不靠個別登記` + EXACT_REGISTRATION_HINT);
+    assert.equal(decide(name, forbidden).deny, false, `記憶工具沒放行：${name}` + SAFE_SERVERS_HINT);
+    const before = decide(name, withoutMemory);
+    assert.equal(before.deny, true, `前提：拿掉 memory 那一筆後要擋：${name}` + SAFE_SERVERS_HINT);
+    assert.equal(reasonClass(before.why), 'registry', `前提：拿掉 memory 那一筆後應走登記制：${name}` + SAFE_SERVERS_HINT);
+  }
+  for (const near of ['mcp__memoryx__memory_list', 'mcp__Memory__memory_list', 'mcp__memory_list__x']) {
+    const result = decide(near, forbidden);
+    assert.equal(result.deny, true, `近似名被放行：${near}` + SAFE_SERVERS_HINT);
+    assert.equal(reasonClass(result.why), 'registry', `近似名應由登記制拒絕：${near}` + SAFE_SERVERS_HINT);
+  }
+  // 接線層：只改清單、沒重印釘指紋那一行，記憶工具在真的攔截器上照舊被擋，上面的判斷層照樣綠。所以用本樹造的暫存複本實跑那一行
+  const pinnedHooks = (loadSettings()?.hooks?.PreToolUse ?? [])
+    .filter((e) => claudeMatcherHits(e.matcher, 'mcp__memory__memory_write'))
+    .flatMap((e) => e.hooks ?? [])
+    .filter((h) => h?.type === 'command' && typeof h.command === 'string' && h.command.includes(PINNED_MARK));
+  assert.ok(pinnedHooks.length >= 1, '找不到 matcher 接得住記憶工具的釘指紋那一行' + PIN_LINE_HINT);
+  for (const hook of pinnedHooks) {
+    assert.equal(probe(hook, JSON.stringify({ tool_name: 'mcp__memory__memory_write', tool_input: {} })), 'allow', '釘指紋那一行沒放行記憶工具' + PIN_LINE_HINT);
+    const reason = pinnedDenyReason(hook, 'mcp__memoryx__memory_list', '釘指紋那一行放行了沒登記的近似名 mcp__memoryx__memory_list' + PIN_LINE_HINT);
+    assert.equal(reasonClass(reason), 'registry', `釘指紋那一行擋近似名的理由應是登記制（「${reason.slice(0, 80)}」）` + PIN_LINE_HINT);
+  }
 });
 
 test('個別工具登記：代表名依完整登記通過，缺字、大小寫變體及同連接器未知名仍由登記制拒絕', () => {

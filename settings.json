@@ -310,7 +310,8 @@
    "ccd_window",
    "node_repl",
    "computer-use",
-   "openaiDeveloperDocs"
+   "openaiDeveloperDocs",
+   "memory"
   ],
   "allowlist": [
    "get_account_balances",
