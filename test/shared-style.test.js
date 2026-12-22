@@ -430,3 +430,36 @@ test('淨資產與總負債那張卡：電腦版左右各一半是一整格，�
   assert.equal(resolve(split, 'padding-left', rules), resolve(split, 'padding-right', rules));
   assert.match(resolve(cells[1], 'border-left', rules), /^1px solid /);
 });
+
+test('現金餘額、融資槓桿、前月現金流那張卡：電腦版三格一樣寬、左右留白一樣，右邊的圖放在剩下的空間正中間；滑過時淺底填到卡片上下緣；手機寬度不變（C32）', () => {
+  const cell = pic => `<div class="ov-hit"><div><h2 class="ov-h"><button class="ov-term">字</button></h2></div>${pic}</div>`;
+  const doc = new JSDOM(`<main class="ov"><div class="ov-board"><section class="ov-card ov-three">${cell('<img class="ov-badge">')}${cell('<svg class="ov-gauge"></svg>')}${cell('<div class="ov-bars"></div>')}</section></div></main>`).window.document;
+  const card = doc.querySelector('.ov-three'), cells = [...card.children], pics = cells.map(c => c.lastElementChild), terms = cells.map(c => c.querySelector('.ov-term'));
+  // 本檔的 rulesAt 不認 @container，會把裡面的規則當成一律套用；這裡把它當成同寬的 @media（總覽比頁面窄，同一個頁寬下真正套到的 @container 只會更多）
+  const marked = width => [styles, read('public/overview.css')].flatMap(text => rulesAt(text.replace(/@container\b/g, '@media').replace(/:hover\b/g, '.t-hover').replace(/::after\b/g, '.t-after'), width));
+  const look = width => {
+    const rules = marked(width), sides = el => ['top', 'right', 'bottom', 'left'].map(side => resolve(el, `padding-${side}`, rules));
+    return {
+      columns: resolve(card, 'grid-template-columns', rules), card: sides(card), overflow: resolve(card, 'overflow', rules),
+      cells: cells.map(sides), pics: pics.map(pic => [resolve(pic, 'margin-left', rules), resolve(pic, 'margin-right', rules)]),
+    };
+  };
+  const pad = n => `calc(${n} * var(--u))`;
+  assert.deepEqual(look(1440), {
+    columns: '1fr 1fr 1fr', card: ['0', '0', '0', '0'], overflow: 'hidden',
+    cells: cells.map(() => [pad(15), pad(24), pad(15), pad(24)]), pics: pics.map(() => ['auto', 'auto']),
+  }, '1440 寬時');
+  assert.deepEqual(look(860), {
+    columns: '1fr 1fr 1fr', card: ['0', '0', '0', '0'], overflow: 'hidden',
+    cells: cells.map(() => [pad(15), '14px', pad(15), '14px']), pics: pics.map(() => ['auto', 'auto']),
+  }, '821–900px 也是電腦版，只有左右留白照原本窄版的 14px');
+  const phone = look(800);
+  assert.deepEqual([phone.columns, phone.card, phone.overflow], ['300fr 296fr 363fr', [pad(15), '0', pad(15), '0'], '（沒套）'], '820px 以下（手機）照舊');
+  assert.ok(phone.cells.every(([top, right, bottom, left]) => top === bottom && top !== pad(15) && right === '14px' && left === '14px'), '手機：格子上下不加留白');
+  assert.ok(phone.pics.flat().every(m => m !== 'auto'), '手機：右邊的圖不置中');
+  // 滑過：整格（含上下留白）填淺底；點得到的範圍是字的 ::after 蓋滿整格，不留圓角，才不會在卡片邊緣露出缺角
+  terms[0].classList.add('t-hover', 't-after');
+  const rules = marked(1440);
+  assert.deepEqual(cells.map(c => resolve(c, 'background', rules)), ['var(--cell-hover)', '（沒套）', '（沒套）']);
+  assert.deepEqual([resolve(terms[0], 'inset', rules), resolve(terms[0], 'border-radius', rules)], ['0', '0']);
+});
