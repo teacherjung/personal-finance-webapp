@@ -466,6 +466,14 @@ test('總負債視窗的「券商借款」：全部是券商借款時開頭那�
   assert.match(both.html, /<b>房貸<\/b><\/div>/, '房貸那一列不標');
 });
 
+test('總負債視窗的負債名稱會跳脫：只有一筆（只寫名稱）、多筆（帶金額）兩種列都是', () => {
+  const bad = { name: '<img src=x onerror=1>', type: 'liability', class: '房貸', balance: -500 };
+  for (const accounts of [[bad], [bad, { name: '信貸', type: 'liability', balance: -900 }]]) {
+    const { html } = screen('debt', summaryOf(ledger({ accounts })));
+    assert.ok(!html.includes('<img src=x') && html.includes('&lt;img src=x'), `負債名稱要跳脫（${accounts.length} 筆）`);
+  }
+});
+
 test('固定訂閱有買斷、或有這個月才停用還攤到錢的：項數跟卡片同一個數，差在哪寫出來；只有買斷時付款時程的「訂閱」不做成按鈕', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 20, 12) });
   const sub = (/** @type {string} */ name, /** @type {number} */ amount, /** @type {string} */ cycle, more = {}) => ({ name, amount, cycle, since: '2026-01', ...more });
