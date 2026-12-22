@@ -1,9 +1,10 @@
 // @ts-check
-// 總覽上那些可以點的字：開哪個視窗、視窗裡怎麼拉怎麼點。內容在 overview-info.js，這裡只接事件。
-import { api, esc, money, toast, wan } from '../app.js';
+// 總覽上那些可以點的字：開哪個視窗、視窗裡怎麼拉怎麼點。內容在 overview-dialogs.js（可支應生活在 overview-info.js），這裡只接事件。
+import { api, bindBackdropClose, esc, money, wan } from '../app.js';
 import { openModalShell } from './modal-shell.js';
 import { icon } from './icons.js';
 import { big } from './overview-cards.js';
+import { applyPatch, changeSetOf, DIALOGS, dialogScreen, segmentAt } from './overview-dialogs.js';
 import { overviewInfo, overviewInfoHtml } from './overview-info.js';
 
 /** @typedef {import('./overview-cards.js').Summary} Summary */
@@ -50,57 +51,239 @@ export function openPlainInfo(info) {
 }
 
 /**
+ * 還沒換成 overview-dialogs.js 那一套的說明（可支應生活）：拉桿、開關只是試算，不寫回帳本。
  * @param {string} key 哪一個說明 @param {Summary} summary 目前畫面上的那一份
- * @param {() => void} onLedgerChange 在視窗裡標了「一次性」、已經存好：請總覽重畫
  * @param {Partial<import('./overview-info.js').Info>} [own] 別頁的卡片用另一個名字、或不要圖示時
  */
-export function openOverviewInfo(key, summary, onLedgerChange, own) {
-  let s = summary, info = overviewInfo(key, s, deps());
+export function openOverviewInfo(key, summary, own) {
+  const info = overviewInfo(key, summary, deps());
   if (!info) return;
   /** @type {Record<string, any>} */
   const v = { ...info.start };
-  const box = openShell({ ...info, ...own }), find = (/** @type {string} */ sel) => /** @type {any} */ (box.querySelector(sel)), saving = new Set();
-  let reads = 0;
+  const box = openShell({ ...info, ...own }), find = (/** @type {string} */ sel) => /** @type {any} */ (box.querySelector(sel));
 
   const draw = () => {
-    if (!info) return;
     const { value, lead, live } = info.show(v), at = document.activeElement?.closest?.('.oi-live') ? /** @type {HTMLElement} */ (document.activeElement).dataset : null;
     find('.oi-value').innerHTML = big(value).replace(/ (年|個月)(?= |$)/g, '<small>$1</small>');
     find('.oi-say').textContent = lead;
     find('.oi-live').innerHTML = live;
     for (const out of /** @type {HTMLElement[]} */ ([...box.querySelectorAll('.oi-out')])) { const show = find(`output[data-out="${out.dataset.for}"]`); if (show) show.textContent = out.textContent; }
     // 重畫會把按到的那顆換掉，焦點要放回同一顆，鍵盤才能接著按
-    if (at) [...find('.oi-live').querySelectorAll('button')].find(b => (at.set && b.dataset.set === at.set) || (at.item && b.dataset.item === at.item))?.focus({ preventScroll: true });
+    if (at?.toggle) [...find('.oi-live').querySelectorAll('button')].find(b => b.dataset.toggle === at.toggle)?.focus({ preventScroll: true });
   };
-
-  /** 標或取消「一次性」：存好才重新讀數字；連點同一筆時，等上一次回來再說。 @param {string} id */
-  const mark = async (id) => {
-    const item = s.overview.flow.items.find(each => each.id === id);
-    if (!item || saving.has(id)) return;
-    saving.add(id);
-    try {
-      const saved = await api(`/transactions/${encodeURIComponent(id)}`, { method: 'PUT', body: { oneOff: !item.oneOff } });
-      if ((saved?.oneOff === true) === item.oneOff) throw new Error('伺服器沒有存進去');
-    } catch (e) {
-      saving.delete(id);
-      toast(`沒有存成：${/** @type {any} */ (e).message}`, true);
-      return;
-    }
-    onLedgerChange();
-    const read = ++reads;
-    try {
-      const fresh = await api('/summary');
-      if (read === reads) { s = { ...fresh, change: s.change }; info = overviewInfo(key, s, deps()); draw(); }   // 又標了一筆：交給後面那次
-    } catch { if (box.isConnected) toast('已經存好，但數字沒有更新，請重新整理頁面。', true); }   // 不說「重新打開視窗」：視窗用的是總覽手上那一份，總覽也沒讀到時，重開還是舊的
-    finally { saving.delete(id); }
-  };
-
   box.oninput = (/** @type {Event} */ e) => { const at = /** @type {HTMLInputElement} */ (e.target); if (at.type === 'range') { v[at.name] = Number(at.value); draw(); } };
   box.onclick = (/** @type {Event} */ e) => {
-    const at = /** @type {HTMLElement} */ (e.target), set = /** @type {HTMLElement|null} */ (at.closest('[data-set]')), flip = /** @type {HTMLElement|null} */ (at.closest('[data-toggle]')), item = /** @type {HTMLElement|null} */ (at.closest('[data-item]'));
-    if (set) { const text = String(set.dataset.set), colon = text.indexOf(':'), name = text.slice(0, colon), value = text.slice(colon + 1); v[name] = v[name] === value ? undefined : value; draw(); }
+    const flip = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-toggle]'));
     if (flip) { const name = String(flip.dataset.toggle); v[name] = !v[name]; flip.setAttribute('aria-checked', String(v[name])); draw(); }
-    if (item) mark(String(item.dataset.item));
   };
   draw();
+}
+
+/**
+ * 說明視窗（overview-dialogs.js 那一套）：一個視窗裡可以往下點到子畫面、按返回回來，只有一層遮罩。
+ * 外殼（遮罩、焦點留在窗裡、Tab 轉圈、關窗後焦點回原處）用共用的 openModalShell；
+ * Esc 與點背景是「返回上一層」，在最上層才關；存檔中不能關也不能返回。
+ * 試算（拉桿、上限、展開、月年切換）只改畫面；會寫回帳本的只有「調整收支分類」按下「儲存分類」那一下。
+ * @param {string} key 哪一個入口（DIALOGS 裡的名字） @param {Summary} summary 目前畫面上的那一份
+ * @param {() => void} onLedgerChange 分類存好之後，請開窗的那一頁重畫
+ * @param {{ title?: string, daily?: import('./overview-dialogs.js').Daily, notes?: [string, string][], plain?: boolean, ordered?: boolean }} [own] title＝資產配置那個畫面在別頁的名字（從總資產跳過去也一樣）；銀行收支頁帶選好的期間與自己的口徑說明；
+ *   plain＝不放圖示（資產配置頁：擁有者 2026-12-21 說這一頁與它開的視窗拿掉圖示看看，插圖不算圖示照放）；ordered＝類別照給的順序，不照金額重排
+ * @returns {boolean} 有這個視窗、開了
+ */
+export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
+  if (!DIALOGS.has(key)) return false;
+  const { root, close } = openModalShell({ title: '', bodyHtml: '<div class="fd-body"></div><div class="fd-announce" role="status" aria-live="polite"></div>', backdrop: false });
+  const dialog = /** @type {HTMLElement} */ (root.querySelector('.modal')), head = /** @type {HTMLElement} */ (root.querySelector('.modal-head'));
+  const title = /** @type {HTMLElement} */ (head.querySelector('h2')), x = /** @type {HTMLButtonElement} */ (head.querySelector('.x-close'));
+  const body = /** @type {HTMLElement} */ (root.querySelector('.fd-body')), announce = /** @type {HTMLElement} */ (root.querySelector('.fd-announce'));
+  // 標題列：左邊圖示（子畫面換成返回）＋標題，接著日期或月年切換，最右邊關閉。h2 與 × 沿用外殼那兩個，aria-labelledby、Esc 才對得到
+  const left = Object.assign(document.createElement('div'), { className: 'fd-headleft' }), lead = Object.assign(document.createElement('span'), { className: 'fd-lead' });
+  const date = Object.assign(document.createElement('span'), { className: 'fd-date' }), extra = Object.assign(document.createElement('span'), { className: 'fd-extra' });
+  left.append(lead, title);
+  head.prepend(left);
+  x.before(date, extra);
+  x.classList.add('fd-plain');
+  x.setAttribute('aria-label', '關閉跳窗');
+  if (!own.plain) x.innerHTML = icon('x', 20);
+  dialog.classList.add('fd');
+  // 不放圖示時，一列一列的格子少了最左邊那一格：樣式表照這個記號少排一條軌道，金額才留在最右邊（不然整排往左擠到名稱旁邊）
+  if (own.plain) dialog.classList.add('fd-noglyph');
+
+  let s = summary, busy = false;
+  /** @type {{ id: string, state: Record<string, any>, from: string }[]} */
+  const stack = [{ id: key, state: {}, from: '' }];
+  /** @type {import('./overview-dialogs.js').Screen|null} */
+  let screen = null;
+  /** 資產配置滑到第幾類（null＝沒有）。 @type {number|null} */
+  let hovered = null;
+  const hoverAt = (/** @type {number|null} */ i) => { if (i === hovered || !screen?.hover) return; hovered = i; applyPatch(dialog, screen.hover(i)); };
+  const top = () => stack[stack.length - 1];
+  const say = (/** @type {string} */ text) => { announce.textContent = text; };
+  const setBusy = (/** @type {boolean} */ on) => {
+    busy = on;
+    dialog.setAttribute('aria-busy', String(on));
+    x.disabled = on;
+    const back = /** @type {HTMLButtonElement|null} */ (lead.querySelector('button'));
+    if (back) back.disabled = on;
+  };
+
+  /** @param {string} [focus] 畫好之後焦點放哪一顆（data-focus） @param {boolean} [fresh] 換了畫面：捲回最上面 */
+  const draw = (focus = '', fresh = false) => {
+    const at = top();
+    screen = dialogScreen(at.id, s, at.state, own.plain ? { ...deps(), icon: () => '' } : deps(), own);
+    if (!screen) return;
+    lead.innerHTML = stack.length > 1
+      ? `<button type="button" class="fd-plain fd-return" data-act="back" data-focus="back" aria-label="返回上一個畫面">${own.plain ? '返回' : icon('arrow-left', 20)}</button>`
+      : own.plain ? '' : `<span class="fd-symbol" aria-hidden="true">${icon(screen.icon ?? 'info', 21)}</span>`;
+    title.textContent = screen.title;
+    date.textContent = screen.date ?? '';
+    extra.innerHTML = screen.head ?? '';
+    const kept = dialog.scrollTop, was = hovered;
+    body.innerHTML = `<section class="fd-screen fd-${at.id}">${screen.html}</section>`;
+    if (own.plain) for (const box of body.querySelectorAll('.fd-glyph')) box.remove();   // 圖示拿掉了，底色方塊也不留
+    if (screen.live) applyPatch(dialog, screen.live(at.state));
+    // 畫面整個重畫過：滑鼠還停在同一類上的話，淡掉的效果要再套一次（點一類展開明細時就是這樣）。
+    // was 要在換掉內容之前記：被換掉的那一列有焦點時，瀏覽器會在換的當下送 focusout
+    hovered = null;
+    if (was !== null) hoverAt(was);
+    setBusy(busy);
+    // 編輯分類、改試算上限時按 × 是退一層（草稿、試算還在），讀出來也要說是返回
+    x.setAttribute('aria-label', at.id === 'edit' || at.state.setting ? '返回上一層' : '關閉跳窗');
+    dialog.scrollTop = fresh ? 0 : kept;
+    const target = /** @type {HTMLButtonElement|null} */ (focus ? dialog.querySelector(`[data-focus="${focus}"]`) : null);
+    if (target && !target.disabled) target.focus({ preventScroll: !fresh });
+    // 按的那一顆重畫後不能按了（翻到最後一頁的「下一頁」）：焦點留在視窗上，不掉到窗外的頁面
+    else if (focus && !dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
+    if (fresh) say(screen.title);
+  };
+  /** 往下一層：返回時焦點回到按的那一顆。 @param {string} id @param {string} from */
+  const go = (id, from) => {
+    if (busy) return;
+    stack.push({ id, state: id === 'edit' ? { draft: new Map() } : {}, from });
+    draw('back', true);
+  };
+  const back = () => {
+    if (busy) return;
+    const at = top();
+    if (at.state.setting) { at.state.setting = false; draw('limit'); return; }
+    if (stack.length > 1) { const gone = /** @type {typeof at} */ (stack.pop()); draw(gone.from, true); return; }
+    close();
+  };
+  x.onclick = () => { if (top().id === 'edit' || top().state.setting) back(); else if (!busy) close(); };
+  bindBackdropClose(root, back);
+  // Esc 是返回上一層。掛在 document 的捕獲階段：點了窗裡的字、焦點掉回 body 時，事件不經過視窗，
+  // 只掛在視窗上的話會由外殼（app.js 掛在 document 的 Esc）去點 ×，子畫面就整窗關掉。存檔中照樣接走、什麼都不做
+  const onEscape = (/** @type {KeyboardEvent} */ e) => {
+    if (!dialog.isConnected) { document.removeEventListener('keydown', onEscape, true); return; }   // 關了或被別的視窗接手
+    if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault(); e.stopPropagation();
+    back();
+  };
+  document.addEventListener('keydown', onEscape, true);
+
+  /** 照順序一筆一筆存；存之前先拿最新的一份核對每一筆原本的分類，被別處改過就停下來。 */
+  const commit = async () => {
+    const at = top(), flow = s.overview.flow;
+    if (busy || at.id !== 'edit') return;
+    const changes = changeSetOf(flow, at.state.draft);
+    if (!changes.length) return;
+    const keep = (/** @type {any} */ fresh) => /** @type {Summary} */ ({ ...fresh, change: s.change, today: s.today });   // 本月變動與今天是前端自己算的，/summary 沒有
+    at.state.alert = ''; at.state.busy = true;
+    setBusy(true); draw('save');
+    let problem = '', saved = 0, stale = false;
+    try {
+      const latest = await api('/summary'), now = new Map(latest.overview.flow.items.map((/** @type {any} */ item) => [item.id, item.oneOff]));
+      if (latest.overview.flow.month !== flow.month || changes.some(c => now.get(c.id) !== c.from)) {
+        s = keep(latest);
+        problem = '帳本在這段時間有變動，已重新讀取最新的分類。請再看一次，確認後再按儲存。';
+      } else {
+        for (const c of changes) {
+          if (!dialog.isConnected) break;   // 視窗已經不在頁面上（被關掉或被別的視窗接手）：剩下的不再送
+          const reply = await api(`/transactions/${encodeURIComponent(c.id)}`, { method: 'PUT', body: { oneOff: c.to } });
+          if ((reply?.oneOff === true) !== c.to) throw new Error('伺服器沒有存進去');
+          saved++;
+        }
+      }
+    } catch (e) {
+      problem = `有 ${changes.length - saved} 筆沒有存成（${/** @type {any} */ (e).message}）。已保留草稿，可以再按一次儲存。`;
+    }
+    if (saved) {
+      onLedgerChange();
+      // 有存好的就重讀：存好的那幾筆變成帳本的樣子，草稿裡只剩還沒存的。一筆都沒存成就不必讀，畫面照舊
+      try { s = keep(await api('/summary')); } catch {
+        stale = true;
+        if (problem) problem = '無法確認儲存結果。已保留草稿，請先核對帳本再重試。';
+      }
+    }
+    at.state.busy = false;
+    setBusy(false);
+    if (!dialog.isConnected || top() !== at) return;
+    if (problem) { at.state.alert = problem; draw('save'); return; }
+    stack.pop();
+    // 存好了卻讀不到新數字：上一層的數字還是舊的，就不說「已更新」，要他整頁重新整理（只重開視窗拿到的也是舊的那一份）
+    top().state.saved = stale ? `已經存好 ${changes.length} 筆，但數字沒有更新，請重新整理頁面。` : `已更新 ${changes.length} 筆的分類。`;
+    draw('go-edit', true);
+    say('已更新日常收支分類');
+  };
+
+  /** 圓環上點到或滑到第幾類；點在中間的洞或圓環外面回 null。 @param {HTMLElement} wheel @param {MouseEvent} e */
+  const wheelIndex = (wheel, e) => {
+    const box = wheel.getBoundingClientRect(), dx = (e.clientX - box.left) / box.width - .5, dy = (e.clientY - box.top) / box.height - .5, r = Math.hypot(dx, dy);
+    return r >= .35 && r <= .5 ? segmentAt(String(wheel.dataset.values).split(',').map(Number), Math.atan2(dx, -dy) / (2 * Math.PI)) : null;
+  };
+  // 資產配置：滑到哪一類（清單那一列或圓環那一段），其他類淡掉、圓環中間換成那一類，跟總覽卡片的 pairRing 同一種效果。
+  // 手指點的不算：點一下是展開明細，淡掉的效果會黏在畫面上
+  let byKey = false;   // 這一次是不是鍵盤移過去的：focusout 只收鍵盤開的，滑鼠點完焦點留在那一列不算
+  dialog.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch' || !screen?.hover) return;
+    byKey = false;
+    const target = /** @type {HTMLElement} */ (e.target), row = /** @type {HTMLElement|null} */ (target.closest('[data-act="pick"]'));
+    const wheel = /** @type {HTMLElement|null} */ (target.closest('[data-act="wheel"]'));
+    hoverAt(row ? Number(row.dataset.pick) : wheel ? wheelIndex(wheel, e) : null);
+  });
+  dialog.addEventListener('pointerleave', () => hoverAt(null));
+  // 用鍵盤移到那一列也一樣；滑鼠點的不算（點完焦點留在那一列，移開滑鼠就該恢復）
+  const byKeyboard = (/** @type {Element} */ el) => { try { return el.matches(':focus-visible'); } catch { return false; } };
+  dialog.addEventListener('focusin', (e) => {
+    const row = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest?.('[data-act="pick"]'));
+    if (row && byKeyboard(row)) { byKey = true; hoverAt(Number(row.dataset.pick)); }
+  });
+  dialog.addEventListener('focusout', () => { if (byKey) { byKey = false; hoverAt(null); } });
+
+  dialog.addEventListener('click', (e) => {
+    const el = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-act]'));
+    if (!el || !dialog.contains(el) || /** @type {HTMLButtonElement} */ (el).disabled || busy) return;
+    const at = top(), { act = '', focus = '' } = el.dataset;
+    const pick = (/** @type {number} */ i) => { at.state.pick = at.state.pick === i ? undefined : i; draw(`pick-${i}`); };
+    if (act === 'back') back();
+    else if (act === 'go') go(String(el.dataset.go), focus);
+    else if (act === 'pick') pick(Number(el.dataset.pick));
+    else if (act === 'wheel') { const i = wheelIndex(el, e); if (i !== null) pick(i); }
+    else if (act === 'open') { const which = el.dataset.open === 'foreign' ? 'foreign' : 'local'; at.state[which] = !at.state[which]; draw(focus); }
+    else if (act === 'year') { at.state.year = el.dataset.year === 'true'; draw(focus); say(at.state.year ? '全年合計' : '每月平均'); }
+    else if (act === 'limit') { at.state.setting = !at.state.setting; draw(at.state.setting ? 'cap' : 'limit'); }
+    else if (act === 'tab') { at.state.income = el.dataset.side === 'true'; at.state.page = 0; draw(focus); }
+    else if (act === 'choice') { at.state.draft.set(String(el.dataset.id), el.dataset.once === 'true'); at.state.alert = ''; draw(focus); }
+    else if (act === 'page') { at.state.page = Number(at.state.page || 0) + Number(el.dataset.dir); draw(focus); }
+    else if (act === 'save') commit();
+  });
+  dialog.addEventListener('input', (e) => {
+    const at = /** @type {HTMLInputElement} */ (e.target);
+    if (at.type !== 'range' || !screen?.live) return;
+    top().state[at.name] = Number(at.value);
+    applyPatch(dialog, screen.live(top().state));
+  });
+  dialog.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const form = /** @type {HTMLFormElement} */ (e.target), input = /** @type {HTMLInputElement|null} */ (form.querySelector('#fd-cap'));
+    if (form.dataset.act !== 'cap' || !input) return;
+    const value = Number(input.value);
+    if (!Number.isFinite(value) || value < 1 || value > 10 || Math.abs(value * 100 - Math.round(value * 100)) > 1e-7) { input.reportValidity?.(); return; }
+    Object.assign(top().state, { cap: value, setting: false });
+    draw('limit');
+    say(`試算上限已改為 ${value.toFixed(2)} 倍`);
+  });
+  draw('', true);
+  x.focus({ preventScroll: true });
+  return true;
 }

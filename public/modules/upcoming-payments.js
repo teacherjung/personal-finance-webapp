@@ -1,5 +1,5 @@
 // @ts-check
-// 總覽「付款時程」卡片的純呈現層（說明視窗在 overview-info.js 的 pay）：只接 /api/summary 的 upcomingPayments（lib/derive.js
+// 總覽「付款時程」卡片的純呈現層（說明視窗在 overview-dialogs.js 的 pay）：只接 /api/summary 的 upcomingPayments（lib/derive.js
 // computeUpcomingPayments 算好的結果），整理成 HTML。不碰 DOM／API，也不重算哪些項目要收、合計多少——
 // 收錄判準與合計的單一真相在後端，前端再算一次就會跟提醒牆、訂閱頁講不同的話。
 // 依賴（esc、money）由呼叫端注入：本檔被 dashboard.js 匯入，若直接 import app.js 會撞循環 import（鐵則 2）。

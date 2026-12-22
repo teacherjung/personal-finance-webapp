@@ -1,0 +1,480 @@
+/* 總覽、資產配置頁、銀行收支頁的說明視窗（public/modules/overview-dialogs.js 排版、overview-windows.js 開窗）。
+   照 Codex 做的參考包 finance-dialogs 的 finance-dialogs.css 搬過來：顏色、字級、留白、斷點照它，選擇器改成只管 .modal.fd 裡面；
+   字型用這個網站自己的，不另外下載字型；焦點框沿用全站的。按鈕與輸入欄的高度改讀全站三級（--ctl-lg／md；參考包寫死 40／36／43／42）。
+   斷點量的是遮罩的寬度（container fd），手機上就是螢幕寬。 */
+.modal-bg:has(> .modal.fd) { container: fd / inline-size; padding: 12px 14px 16px 10px; }
+.modal.fd {
+  --fd-ink: #352c21; --fd-muted: #70644f; --fd-edge: #392f21; --fd-paper: #fffdf7; --fd-cream: #fbf3df; --fd-rule: #e3d6bc;
+  --fd-pine: #476c34; --fd-green: #397446; --fd-red: #ad4532; --fd-ochre: #9d521f; --fd-stock: #5288c7; --fd-cash: #589964;
+  --fd-debt: #cb7847; --fd-rose: #ce6b56; --fd-mist: #eef4e7; --fd-shade: #e2cea5; --fd-sand: #f6edd8;
+  --fd-text: clamp(15px, 2.35cqi, 17px); --fd-minor: clamp(13px, 2.05cqi, 15px); --fd-pad: clamp(16px, 4cqi, 30px); --fd-space: clamp(17px, 3.2cqi, 23px);
+  width: 100%; max-width: 645px; max-height: calc(100vh - 38px); max-height: calc(100dvh - 38px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow: auto; overscroll-behavior: contain; scroll-padding-top: 78px; scroll-margin-top: 12px; isolation: isolate;
+  background: var(--fd-paper); border: 2px solid var(--fd-edge); border-radius: 15px; box-shadow: 4px 5px 0 var(--fd-shade);
+  color: var(--fd-ink); font-family: var(--sans); font-size: var(--fd-text); line-height: 1.52; font-weight: 500; letter-spacing: .005em;
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color-scheme: light;
+}
+.modal.fd *, .modal.fd *::before, .modal.fd *::after { box-sizing: border-box; min-width: 0; }
+.modal.fd [hidden] { display: none !important; }
+.modal.fd .modal-head { position: sticky; top: 0; z-index: 2; background: var(--fd-paper); display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-height: 66px; padding: 9px calc(var(--fd-pad) - 10px) 9px var(--fd-pad); border-bottom: 1px solid var(--fd-rule); }
+.modal.fd .modal-head h2 { font-family: var(--sans); font-size: clamp(19px, 3.15cqi, 23px); font-weight: 800; line-height: 1.32; white-space: nowrap; margin: 0; color: var(--fd-ink); }
+.fd .fd-headleft { flex: 1; gap: 11px; }
+.fd .fd-lead, .fd .fd-extra { display: contents; }   /* 返回鈕、月年切換直接排進標題列，手機窄版的格子才排得到它們 */
+.fd .fd-symbol { display: grid; place-items: center; font-size: 21px; }
+.fd .fd-symbol .ic { stroke-width: 1.9; }
+.fd .fd-date { font-size: var(--fd-minor); color: var(--fd-muted); white-space: nowrap; font-weight: 600; }
+.fd .fd-plain { height: 44px; width: 44px; flex: none; border-radius: 9px; justify-content: center; color: var(--fd-muted); font-size: 19px; padding: 0; }
+.fd .fd-plain:hover, .fd .fd-plain:active { background: var(--fd-sand); color: var(--fd-ink); }
+.fd .fd-return { margin-left: -10px; margin-right: -5px; }
+.modal.fd .modal-body { padding: var(--fd-space) var(--fd-pad) calc(var(--fd-space) + 3px); }
+.fd .fd-screen { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fd-space); }
+/* 全站的 button .ic 會往右推 6px、往下沉；這裡的圖示跟著字級走，間距交給外層的 gap */
+.fd .ic { flex: none; width: 1.16em; height: 1.16em; margin: 0; vertical-align: middle; stroke-width: 1.95; }
+/* 全站表格、標籤的底色、框線、字級是給資料表用的，這裡的表格自己排 */
+.fd :is(th, td) { background: none; border: 0; padding: 0; text-align: inherit; letter-spacing: inherit; }
+.fd label { display: inline; }
+.fd .fd-amount, .fd :is(.fd-figures, .fd-dates, .fd-source, .fd-wheel, .fd-draft, .fd-outcome, .fd-period) strong { font-family: var(--num); }
+.fd .fd-bar-net, .fd .fd-dot.fd-dot-net { background: var(--fd-cash); }
+.fd .fd-bar-debt, .fd .fd-dot.fd-dot-debt { background: var(--fd-debt); }
+.fd .fd-tx em { font-style: normal; font-size: .86em; font-weight: 650; color: var(--fd-ochre); margin-left: 4px; }
+
+.fd :is(h2,p,small,b,strong,output,th,td,button,input,select,label){font:inherit;letter-spacing:inherit;color:inherit;line-height:inherit;margin:0}
+.fd :is(button,select){appearance:none;background:transparent;border:0;padding:0;touch-action:manipulation}
+.fd button:disabled{cursor:default;opacity:.44}
+.fd :is(b,strong){font-weight:780}
+
+.fd .fd-pos{color:var(--fd-green)}
+.fd .fd-neg{color:var(--fd-red)}
+.fd .fd-small{font-size:var(--fd-minor);color:var(--fd-muted)}
+.fd .fd-announce{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+.fd :where(.fd-headleft,.fd-plain,.fd-line,.fd-actions,.fd-footer,.fd-hero,.fd-jump,.fd-text,.fd-confirm,.fd-outcome,.fd-outcome>div,.fd-end,.fd-paging button,.fd-formline,.fd-excluded,.fd-draft,.fd-changebuttons,.fd-switch){display:flex;align-items:center}
+.fd :where(.fd-line,.fd-footer,.fd-hero,.fd-outcome,.fd-excluded,.fd-draft){justify-content:space-between;gap:12px}
+
+
+
+
+
+
+
+
+
+
+
+
+.fd .fd-hero{gap:14px}
+.fd .fd-hero>div:first-child{flex:1 1 auto}
+.fd .fd-basic{padding-block:4px}
+.fd .fd-amount{font-size:clamp(34px,7.6cqi,52px);font-weight:860;line-height:1.15;letter-spacing:-.034em;white-space:nowrap}
+.fd .fd-amount small{font-size:.51em;font-weight:780;letter-spacing:0}
+.fd .fd-times{font-size:.9em;font-weight:830}
+.fd .fd-hero p{margin-top:9px;color:#5e513f;line-height:1.6;text-wrap:pretty}
+.fd .fd-art{width:clamp(88px,20cqi,138px);position:relative;overflow:hidden;flex:none;align-self:center;mix-blend-mode:darken;aspect-ratio:180 / 166}
+.fd .fd-art img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none;margin:0}
+.fd .fd-hero.fd-summary{
+  --figure:clamp(84px,17cqi,121px);
+  display:grid;grid-template-columns:minmax(0,1fr) var(--figure);
+  align-items:start;gap:0 14px;
+}
+.fd .fd-summary>div:first-child{padding-top:clamp(4px,1.05cqi,8px)}
+.fd .fd-summary>.fd-art{
+  width:100%;aspect-ratio:180/166;align-self:start;grid-column:2;grid-row:1;
+}
+.fd .fd-wallet{aspect-ratio:195 / 168;width:clamp(84px,18cqi,126px)}
+.fd .fd-balance{aspect-ratio:204 / 140;width:clamp(96px,23cqi,161px)}
+.fd .fd-rowlist{border-block:1px solid var(--fd-rule)}
+.fd .fd-source{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px;padding:15px 0}
+.fd .fd-source+.fd-source,.fd .fd-rowlist .fd-expand:last-of-type{border-top:1px solid var(--fd-rule)}
+.fd .fd-glyph{width:41px;height:41px;display:grid;place-items:center;border-radius:11px;font-size:19px}
+.fd .fd-blue-bg{background:#e9eff7;color:#406ea3}
+.fd .fd-green-bg{background:#e4f1e3;color:#42774b}
+.fd .fd-orange-bg{background:#f8e8d3;color:#a05d29}
+.fd .fd-source div small{display:block;margin-top:2px;font-size:var(--fd-minor);color:var(--fd-muted);font-weight:530}
+.fd .fd-source strong,.fd .fd-dates strong{font-size:clamp(20px,3.6cqi,26px);font-weight:810;letter-spacing:-.017em;white-space:nowrap}
+.fd :is(.fd-source,.fd-figures,.fd-dates) strong small{font-size:.76em;font-weight:720}
+.fd .fd-source-quiet{padding:15px 17px;background:#faf3e4;border-radius:10px;grid-template-columns:auto 1fr}
+.fd .fd-footer{flex-wrap:wrap;font-size:var(--fd-minor);color:var(--fd-muted)}
+.fd :is(.fd-jump,.fd-text,.fd-confirm){gap:6px;min-height:var(--ctl-lg);border-radius:8px;padding:7px 14px;font-weight:760;font-size:clamp(15px,2.25cqi,16px);line-height:1.3;white-space:nowrap;justify-content:center}
+.fd .fd-jump,.fd .fd-confirm{border:1.6px solid var(--fd-edge);box-shadow:2.5px 3px 0 var(--fd-shade)}
+.fd .fd-jump{background:#fcf1d7;color:var(--fd-ink);margin-left:auto}
+.fd .fd-jump:hover{background:#f7e5be}
+.fd .fd-confirm{background:var(--fd-pine);color:#fffefa}
+.fd .fd-confirm:hover:not(:disabled){background:#395b29}
+.fd .fd-text{color:var(--fd-muted)}
+.fd .fd-text:hover{background:var(--fd-sand)}
+.fd .fd-defs{display:grid;gap:13px;border-top:1px solid var(--fd-rule);padding-top:var(--fd-space)}
+.fd .fd-defs>div{display:grid;grid-template-columns:6em minmax(0,1fr);gap:14px;font-size:clamp(14px,2.3cqi,16.5px);line-height:1.65;text-wrap:pretty}
+.fd .fd-defs b{color:var(--fd-muted);font-weight:740}
+.fd .fd-note{color:var(--fd-muted);font-size:var(--fd-minor);line-height:1.68;text-wrap:pretty}
+.fd .fd-note b{font-weight:730;color:var(--fd-ink)}
+.fd .fd-dates,.fd .fd-figures{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center;border:1px solid var(--fd-rule);border-radius:11px;padding:13px 10px;background:#fcf7e9}
+.fd .fd-dates>div,.fd .fd-figures>*{display:flex;flex-direction:column;justify-content:center;gap:3px}
+.fd .fd-dates>div>span,.fd .fd-figures>*>span{font-size:var(--fd-minor);font-weight:640;color:var(--fd-muted)}
+.fd .fd-dates>.ic{color:#89785a;font-size:21px}
+.fd .fd-figures{grid-template-columns:repeat(3,minmax(0,1fr));padding:12px 3px}
+.fd .fd-figures>*{position:relative;align-items:center}
+.fd .fd-figures>*+*:before{content:"";position:absolute;border-left:1px solid var(--fd-rule);top:5px;bottom:5px;left:0}
+.fd .fd-figures strong{font-size:clamp(18px,3.55cqi,25px);line-height:1.35;white-space:nowrap;font-weight:780;letter-spacing:-.02em}
+.fd .fd-limit .ic{width:.96em;height:.96em;vertical-align:-.08em}
+.fd .fd-limit:hover span{color:var(--fd-pine)}
+.fd .fd-setlimit{display:grid;gap:8px;padding-bottom:15px;border-bottom:1px solid var(--fd-rule)}
+.fd .fd-formline{gap:10px;flex-wrap:wrap}
+.fd .fd-formline label{font-weight:680}
+.fd #fd-cap{width:6em;height:var(--ctl-md);font-size:17px;font-weight:680;padding:6px 8px;border:1px solid #bcaa89;border-radius:7px;background:#fffefb}
+.fd .fd-actions{margin-left:auto;gap:4px}
+.fd .fd-trial{display:grid;gap:11px}
+.fd .fd-caption{font-size:clamp(16px,2.65cqi,19px);font-weight:770;line-height:1.28}
+.fd .fd-caption output{font-size:1.16em;font-weight:800;white-space:nowrap;color:var(--fd-ochre)}
+.fd .fd-slider{position:relative;--progress:40%;--track:#c16b2f}
+.fd .fd-slider input{display:block;width:100%;height:var(--ctl-md);appearance:none;-webkit-appearance:none;touch-action:pan-y;background:transparent;border:none;margin:0;padding:0;accent-color:var(--track)}
+.fd .fd-slider input::-webkit-slider-runnable-track{height:8px;border-radius:8px;background:linear-gradient(to right,var(--track) 0 var(--progress),#eee4d1 var(--progress) 100%)}
+.fd .fd-slider input::-moz-range-track{height:8px;border-radius:8px;background:linear-gradient(to right,var(--track) 0 var(--progress),#eee4d1 var(--progress) 100%)}
+.fd .fd-slider input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:22px;height:22px;box-shadow:0 1px 3px #70451c44;background:#fffdf7;border:5px solid var(--track);border-radius:50%;margin-top:-7px}
+.fd .fd-slider input::-moz-range-thumb{width:13px;height:13px;border:5px solid var(--track);background:#fffdf7;border-radius:50%;box-shadow:0 1px 3px #70451c44}
+/* 全站的輸入欄一有焦點就圈深色實線（styles.css 的 input:focus），套在拉桿上會把整條軌道框起來；拉桿不圈，
+   用鍵盤移過來時改在圓鈕外面加一圈深色，看得出焦點在這裡，滑鼠拖的時候什麼都不加 */
+.fd .fd-slider input:focus{outline:none}
+.fd .fd-slider input:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px #fffdf7,0 0 0 4px var(--frame)}
+.fd .fd-slider input:focus-visible::-moz-range-thumb{box-shadow:0 0 0 2px #fffdf7,0 0 0 4px var(--frame)}
+.fd .fd-extremes{font-size:var(--fd-minor);font-weight:600;line-height:1.28;color:var(--fd-muted)}
+.fd [data-k="drop-track"] .fd-extremes{position:relative;padding-top:4px}
+.fd .fd-breakpoint{font-weight:710;color:#7b511e;text-align:center}
+.fd [data-k="drop-track"][data-mark=true] .fd-extremes:before{content:"";width:0;height:0;position:absolute;left:clamp(8px,var(--break),calc(100% - 8px));transform:translateX(-50%);top:-9px;border-bottom:7px solid #77552c;border-left:5px solid transparent;border-right:5px solid transparent;pointer-events:none}
+.fd .fd-outcome{margin-top:3px;background:var(--fd-mist);color:var(--fd-green);padding:12px 17px;border-radius:10px;line-height:1.3;flex-wrap:wrap;gap:6px 10px}
+.fd .fd-outcome[data-state=over]{color:var(--fd-red);background:#faebe2}
+.fd .fd-outcome[data-state=near]{color:var(--fd-ochre);background:#faf0d7}
+.fd .fd-outcome>div{gap:12px;flex-wrap:wrap}
+.fd .fd-outcome span{color:var(--fd-ink);font-size:var(--fd-text);font-weight:690}
+.fd .fd-outcome strong{font-size:clamp(23px,4.5cqi,32px);font-weight:830}
+.fd .fd-outcome b{font-size:var(--fd-text);font-weight:730}
+.fd .fd-relation{display:grid;gap:9px}
+.fd .fd-stack{display:flex;gap:0;height:17px;width:100%;border-radius:5px;overflow:hidden}
+.fd .fd-bar-debt{min-width:3px}
+.fd .fd-keyline{font-size:var(--fd-minor);font-weight:680}
+.fd .fd-dot{display:inline-block;background:var(--fd-cash);width:.75em;height:.75em;border-radius:3px;flex:none;margin-right:.52em;vertical-align:.015em}
+.fd .fd-net-trial{border-top:1px solid var(--fd-rule);padding-top:var(--fd-space)}
+.fd .fd-matrix{width:100%;border-collapse:collapse;text-align:right;font-size:var(--fd-text);line-height:1.42}
+.fd .fd-matrix th,.fd .fd-matrix td{padding:8px 9px;text-align:right;border:0;vertical-align:middle;white-space:nowrap}
+.fd .fd-matrix tr>*:first-child{text-align:left}
+.fd .fd-matrix thead th{color:var(--fd-muted);font-size:var(--fd-minor);font-weight:640}
+.fd .fd-matrix tbody tr{border-top:1px solid var(--fd-rule)}
+.fd .fd-matrix tbody td:last-child{font-weight:760}
+.fd .fd-matrix tbody tr:last-child{font-weight:770;background:var(--fd-mist);color:var(--fd-green)}
+.fd .fd-allocation{display:grid;grid-template-columns:35% minmax(0,1fr);gap:clamp(20px,5cqi,35px);align-items:center}
+.fd .fd-wheel{width:min(100%,192px);aspect-ratio:1;display:grid;place-items:center;justify-self:center;border-radius:50%;background:var(--fd-sand)}
+.fd .fd-wheel>div{width:70%;aspect-ratio:1;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.18;background:var(--fd-paper)}
+.fd .fd-wheel>div>span{font-size:var(--fd-minor);color:var(--fd-muted);font-weight:620}
+.fd .fd-wheel strong{font-size:clamp(22px,4.65cqi,32px);font-weight:820;margin:2px 0}
+.fd .fd-legend{display:grid}
+.fd .fd-allocrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,.85fr) 18px;width:100%;gap:7px;align-items:center;text-align:right;padding:9px 4px;white-space:nowrap;min-height:42px;line-height:1.4;font-weight:670}
+.fd .fd-allocrow>*:first-child{text-align:left}
+.fd .fd-allocrow .ic{font-size:14px;color:var(--fd-muted)}
+.fd .fd-allocrow.fd-small{font-weight:600;min-height:30px;border-bottom:1px solid var(--fd-rule);padding:4px 4px 9px}
+.fd button.fd-allocrow{min-height:49px;border-bottom:1px solid #efe4cd}
+.fd .fd-none{color:#989280;font-weight:540;min-height:37px;padding-block:7px}
+.fd .fd-none span:first-child{padding-left:1.27em}
+.fd :is(.fd-expand,.fd-allocrow):is([aria-expanded=true],:hover):is(button){background:#faf3e3}
+.fd :is(.fd-expand,.fd-allocrow)[aria-expanded=true]>.ic{transform:rotate(180deg)}
+/* 滑到一類時其他類淡掉：跟總覽卡片的 .ov-alloc .fade 同一個濃度與速度（參考包沒有這個效果；速度寫在下面減少動態那一段） */
+.fd .fd-allocrow.fd-fade{opacity:.28}
+.fd .fd-expand{grid-template-columns:auto 1fr auto auto;text-align:left;width:100%;font-weight:710}
+.fd .fd-expand>.ic{color:var(--fd-muted)}
+/* 不放圖示的視窗（overview-windows.js 的 plain）：圖示那一格不畫，軌道跟著少一條，金額才排在最後一格、靠右。
+   可展開的那種列（.fd-expand）只在現金視窗，不放圖示的那一頁開不到，所以沒有對應的一條 */
+.fd.fd-noglyph .fd-source{grid-template-columns:1fr auto}
+.fd.fd-noglyph .fd-source-quiet{grid-template-columns:1fr}
+.fd .fd-detail{padding:12px 17px;border-radius:10px;background:#f8f2e3;font-size:var(--fd-minor)}
+.fd .fd-detail .fd-line{min-height:32px}
+.fd .fd-detailhead{color:var(--fd-muted);font-size:var(--fd-minor);margin-bottom:6px}
+.fd .fd-rowlist .fd-detail{margin-bottom:12px}
+.fd .fd-pairs{display:grid;gap:16px}
+.fd .fd-pair{display:grid;grid-template-columns:2.6em minmax(20px,1fr) 7em;align-items:center;gap:10px}
+.fd .fd-pair>span{font-weight:680}
+.fd .fd-pair>div{height:13px;background:#f1e9d8;border-radius:5px;overflow:hidden}
+.fd .fd-pair>div>div{height:100%;border-radius:4px}
+.fd .fd-income{background:var(--fd-cash)}
+.fd .fd-expense{background:var(--fd-rose)}
+.fd .fd-pair b{text-align:right;font-weight:775;white-space:nowrap}
+.fd .fd-pairs[data-large=true] .fd-pair{grid-template-columns:2.6em minmax(18px,1fr) 8.7em}
+.fd .fd-excluded{background:var(--fd-sand);border-radius:9px;line-height:1.5;padding:12px 16px;flex-wrap:wrap;gap:4px 12px;font-size:var(--fd-minor);color:#69583d}
+.fd .fd-excluded b{font-size:var(--fd-text);color:var(--fd-ink);margin-left:auto;white-space:nowrap}
+.fd .fd-flow-defs{border:0;padding-top:0}
+.fd .fd-flow-defs>div{grid-template-columns:7em minmax(0,1fr)}
+.fd .fd-end{justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.fd .fd-draft{gap:8px 14px;flex-wrap:wrap}
+.fd .fd-draft>div{display:grid;gap:3px}
+.fd .fd-draft>div span,.fd .fd-draft>span{font-size:var(--fd-minor);color:var(--fd-muted)}
+.fd .fd-draft strong{font-size:clamp(24px,4.9cqi,34px);line-height:1.2}
+.fd .fd-switch{background:var(--fd-sand);padding:3px;gap:3px;border-radius:10px}
+.fd .fd-switch button{flex:1;min-height:var(--ctl-lg);border-radius:7px;color:var(--fd-muted);font-weight:690}
+.fd .fd-switch button[aria-pressed=true]{background:var(--fd-paper);color:var(--fd-ink);box-shadow:0 1px 3px #92763549}
+.fd .fd-editbar{font-size:var(--fd-minor);color:var(--fd-muted);margin-bottom:-13px}
+.fd .fd-editrow{display:grid;grid-template-columns:1fr auto;gap:6px 16px;align-items:center;min-height:65px;padding:10px 0;border-top:1px solid var(--fd-rule)}
+.fd .fd-editrow:last-child{border-bottom:1px solid var(--fd-rule)}
+.fd .fd-tx{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:2px 8px}
+.fd .fd-tx span{font-size:var(--fd-minor)}
+.fd .fd-tx b{font-size:var(--fd-text);white-space:nowrap}
+.fd .fd-changebuttons{border:1px solid #d4c29e;border-radius:9px;padding:2px;background:var(--fd-paper)}
+.fd .fd-changebuttons button{min-height:var(--ctl-md);min-width:65px;border-radius:6px;font-size:var(--fd-minor);font-weight:660;padding:3px 8px;color:var(--fd-muted)}
+.fd .fd-changebuttons button[aria-pressed=true]{background:var(--fd-pine);color:var(--fd-paper)}
+.fd .fd-changebuttons button:last-child[aria-pressed=true]{background:#f6e3c6;color:#85491e}
+.fd .fd-paging{font-size:var(--fd-minor);color:var(--fd-muted);margin-top:-13px}
+.fd .fd-paging button{min-height:var(--ctl-lg);gap:2px}
+.fd .fd-period{font-size:clamp(24px,4.5cqi,32px);font-weight:790;line-height:1.25}
+.fd .fd-period strong{font-size:1.43em;font-weight:850}
+.fd .fd-schedule-list{background:#fbf5e7;border-radius:10px;display:grid;padding:4px 17px}
+.fd .fd-schedule-list>:is(div,button){display:grid;grid-template-columns:auto 1fr auto;gap:11px;align-items:center;min-height:50px;text-align:left}
+.fd .fd-schedule-list>:is(div,button)+:is(div,button){border-top:1px solid var(--fd-rule)}
+.fd .fd-schedule-list .ic{color:var(--fd-pine)}
+.fd .fd-schedule-list span{color:var(--fd-muted)}
+.fd .fd-to-sub span{display:flex;align-items:center;gap:4px;color:var(--fd-pine);font-weight:680}
+.fd .fd-to-sub:hover span{text-decoration:underline;text-underline-offset:3px}
+.modal.fd .modal-head:has(.fd-sub-switch:not([hidden])){display:flex;align-items:center}
+.modal.fd .modal-head:has(.fd-sub-switch:not([hidden])) .fd-date{display:none}
+.fd .fd-sub-switch{flex:none;gap:3px;background:#f2ead7}
+.fd .fd-sub-switch button{min-width:5.9em;min-height:var(--ctl-md);padding:2px 8px;font-size:var(--fd-minor);white-space:nowrap}
+.fd .fd-sub-switch button[aria-pressed=true]{background:var(--fd-pine);color:var(--fd-paper);box-shadow:0 1px 2px #6653322b}
+.fd .fd-sub-switch button:not([aria-pressed=true]):hover{background:#fbf6eb}
+.fd .fd-short-key{display:none}
+.fd .fd-cost-unit{font-size:.83em}
+.fd .fd-fees{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left;font-variant-numeric:tabular-nums}
+.fd .fd-fees .fd-percent-col{width:32%}
+.fd .fd-fees .fd-total-col{width:24%}
+.fd .fd-fees tr{border-bottom:1px solid var(--fd-rule)}
+.fd .fd-fees :is(th,td){text-align:right;vertical-align:middle;padding:11px 0}
+.fd .fd-fees th:first-child{text-align:left}
+.fd .fd-fees thead th{padding:0 0 9px;font-size:var(--fd-minor);line-height:1.4;font-weight:650;color:var(--fd-muted)}
+.fd .fd-fees td:last-child{font-size:clamp(19px,3.15cqi,23px);font-weight:800;white-space:nowrap;letter-spacing:-.015em}
+.fd .fd-fees td:last-child small{font-size:.77em;font-weight:670}
+.fd .fd-fees .fd-about{font-size:var(--fd-minor);color:var(--fd-muted);font-weight:580;letter-spacing:0}
+.fd .fd-service{display:flex;align-items:center;gap:clamp(8px,1.75cqi,13px);text-align:left}
+.fd .fd-service .fd-glyph{flex:none}
+.fd .fd-service b{display:block;font-weight:730;line-height:1.38}
+.fd .fd-service small{display:block;color:var(--fd-muted);font-size:var(--fd-minor);line-height:1.35;font-weight:520;margin-top:3px}
+.fd .fd-shareline{display:grid;grid-template-columns:minmax(0,1fr) 2.8em;align-items:center;gap:9px;color:#5f533f;font-weight:650;font-size:clamp(14px,2.34cqi,16px)}
+.fd .fd-meter{height:9px;overflow:hidden;border-radius:5px;background:#f0e8d5}
+.fd .fd-meter span{display:block;height:100%;border-radius:5px;background:var(--fd-cash)}
+.fd .fd-sub-footer p{flex:1 1 220px;line-height:1.6;text-wrap:pretty}
+.fd .fd-billing-compare{grid-template-columns:1fr 1fr;padding-block:15px}
+.fd .fd-tracking-list{display:grid;gap:var(--fd-space)}
+.fd .fd-billing-title{font-weight:720;color:var(--fd-muted);font-size:var(--fd-minor);padding-bottom:7px;border-bottom:1px solid var(--fd-rule)}
+.fd .fd-billing-row{padding:10px 0;border-bottom:1px solid var(--fd-rule);gap:8px}
+.fd .fd-billing-row strong{font-size:clamp(17px,3cqi,22px);white-space:nowrap}
+@container fd (max-width:570px){
+  .modal.fd{--fd-pad:19px;--fd-space:18px;--fd-text:15px;--fd-minor:13.5px}
+  .modal.fd{border-radius:12px;box-shadow:3px 4px 0 var(--fd-shade)}
+  .modal.fd .modal-head{gap:5px;min-height:58px;padding-block:5px}
+  .fd .fd-headleft{gap:8px}
+  .fd .fd-symbol{font-size:17px}
+  .fd .fd-amount{font-size:38px}
+  .fd .fd-amount[data-long=true]{font-size:clamp(29px,7.5cqi,36px)}
+  .fd .fd-hero{gap:9px}
+  .fd .fd-hero p{font-size:15px;line-height:1.52;margin-top:6px;text-wrap:initial}
+  .fd .fd-figures{padding:11px 0}
+  .fd .fd-figures>*>span{font-size:13px}
+  .fd .fd-figures strong{font-size:clamp(18px,4.7cqi,22px)}
+  .fd .fd-source{gap:10px}
+  .fd .fd-glyph{width:36px;height:36px;font-size:17px;border-radius:9px}
+  .fd .fd-source strong{font-size:20px}
+  .fd .fd-allocation{grid-template-columns:minmax(0,1fr);gap:12px}
+  .fd .fd-wheel{width:138px}
+  .fd .fd-wheel strong{font-size:25px}
+  .fd .fd-allocrow{padding:5px 3px;min-height:33px}
+  .fd .fd-defs>div{grid-template-columns:5.5em minmax(0,1fr);gap:12px;line-height:1.58;font-size:14.5px;text-wrap:initial}
+  .fd .fd-flow-defs>div{grid-template-columns:6.1em minmax(0,1fr)}
+  .fd .fd-outcome{padding:12px 13px}
+  .fd .fd-outcome>div{gap:7px}
+  .fd .fd-outcome b{font-size:14px}
+  .fd .fd-dates>div>span{font-size:13px}
+  .fd .fd-excluded{padding:11px 12px;gap:6px}
+  .fd .fd-excluded b{font-size:15px}
+  .fd .fd-editrow{gap:6px 11px}
+  .fd .fd-tx{display:grid;justify-content:start}
+  .fd .fd-changebuttons button{min-width:57px;padding:4px 7px}
+  .fd .fd-switch button{font-size:15px}
+  .fd .fd-sub-switch button{font-size:14px;min-width:5.3em}
+  .fd .fd-fees .fd-percent-col{width:27%}
+  .fd .fd-fees .fd-total-col{width:25%}
+  .fd .fd-fees td:last-child{font-size:19px}
+  .fd .fd-shareline{gap:4px}
+  .fd .fd-meter{height:7px}
+  .fd .fd-fees :is(th,td){padding-block:10px}
+  .fd .fd-sub-footer{gap:13px}
+  .fd .fd-pair{grid-template-columns:2.3em minmax(0,1fr) 6.2em;gap:7px}
+  .fd .fd-pairs[data-large=true] .fd-pair{grid-template-columns:2.3em minmax(0,1fr) 7.45em}
+}
+@container fd (max-width:407px){
+  .modal.fd{--fd-pad:16px;--fd-space:16px}
+  .modal.fd .modal-head{display:grid;grid-template-columns:1fr auto;gap:1px 5px;padding-block:10px}
+  .fd .fd-date{grid-column:1;grid-row:2;margin-left:28px;font-size:13px}
+  .modal.fd .x-close{grid-column:2;grid-row:1/3;align-self:start}
+  .fd .fd-date:empty{display:none}
+  .fd .fd-headleft{min-height:26px}
+  .modal.fd .modal-head:has(.fd-date:empty){padding-block:6px}
+  .modal.fd .modal-head:has(.fd-date:empty) .fd-headleft{grid-row:1/3}
+  .fd .fd-source-quiet{padding-inline:10px}
+  .fd .fd-figures>*>span{font-size:12.5px}
+  .fd .fd-hero p{font-size:14.5px}
+  .fd .fd-schedule-list{padding-inline:11px}
+  .fd .fd-figures strong{font-size:17px}
+  .fd .fd-amount{font-size:36px}
+  .fd .fd-editrow{gap:5px 8px}
+  .fd .fd-defs>div{gap:7px}
+  .fd .fd-changebuttons button{min-width:53px}
+  .fd .fd-matrix :is(td,th){padding:8px 5px}
+  .fd .fd-dates{padding:13px 4px}
+  .fd .fd-dates>div>span{font-size:12.5px}
+  .fd .fd-dates>.ic{font-size:16px}
+  .fd .fd-amount[data-long=true]{font-size:30px}
+  .fd .fd-end{gap:4px}
+  .fd .fd-source{gap:8px}
+  .fd .fd-outcome{gap:7px;padding:11px}
+  .fd .fd-line.fd-caption output{font-size:17px}
+}
+@container fd (max-width:355px){
+  .modal.fd{--fd-pad:13px;--fd-minor:13px;--fd-space:15px}
+  .fd .fd-hero{gap:5px}
+  .fd .fd-balance{width:81px}
+  .fd .fd-wallet{width:72px}
+  .fd .fd-hero .fd-amount{font-size:33px}
+  .fd .fd-hero .fd-amount[data-long=true]{font-size:27px}
+  .fd .fd-glyph{width:31px;height:31px;font-size:15px}
+  .fd .fd-source strong{font-size:18px}
+  .fd .fd-source>span{font-size:14px}
+  .fd .fd-excluded b{margin-left:0}
+  .fd .fd-outcome b{font-size:13px}
+  .fd .fd-text{padding-inline:7px}
+  .fd .fd-confirm{padding-inline:10px}
+  .fd .fd-defs>div{grid-template-columns:minmax(0,1fr);gap:1px}
+  .fd .fd-matrix{font-size:14px}
+}
+@container fd (max-width:480px){
+  .fd .fd-sub-switch button{min-width:3.55em;font-size:14.5px;padding-inline:4px}
+  .fd .fd-sub-switch .fd-long-key{display:none}
+  .fd .fd-sub-switch .fd-short-key{display:inline}
+  .fd .fd-fees .fd-percent-col{width:22%}
+  .fd .fd-fees .fd-total-col{width:28%}
+  .fd .fd-fees .fd-service{gap:8px}
+  .fd .fd-fees .fd-shareline{display:flex;flex-direction:column-reverse;align-items:flex-end;gap:5px}
+  .fd .fd-meter{width:90%;height:6px}
+  .fd .fd-fees td:last-child{font-size:18px}
+  .fd .fd-sub-footer p{flex:0 0 100%}
+  .fd .fd-sub-footer .fd-jump{width:100%}
+  .fd .fd-hero.fd-summary{
+    --figure:clamp(67px,19cqi,85px);
+    grid-template-rows:calc(var(--figure) * 166 / 180) auto;
+    gap:7px 12px;
+  }
+  .fd .fd-summary>div:first-child{display:contents}
+  .fd .fd-summary .fd-amount{grid-column:1;grid-row:1;align-self:center}
+  .fd .fd-summary p{grid-column:1 / -1;grid-row:2;margin:0;text-wrap:balance}
+}
+@container fd (max-width:368px){
+  .fd .fd-sub-switch button{min-width:44px;font-size:14px}
+  .fd .fd-fees .fd-service{gap:5px}
+  .fd .fd-service b{font-size:14.5px}
+  .fd .fd-fees .fd-percent-col{width:18%}
+  .fd .fd-fees .fd-total-col{width:29%}
+  .fd .fd-fees td:last-child{font-size:17px}
+}
+@media (pointer:coarse){
+  .fd :is(.fd-jump,.fd-confirm,.fd-text,.fd-changebuttons button,.fd-switch button,.fd-paging button,.fd-slider input){min-height:44px}
+}
+@media (prefers-reduced-motion:no-preference){
+  .fd .fd-outcome{transition:background-color .15s,color .15s}
+  .fd .fd-allocrow{transition:background-color .15s,color .15s,opacity .12s}
+  .fd .fd-pair>div>div{transition:width .2s}
+}
+.fd .fd-stock-foot{margin:10px 0 3px;padding-top:12px;border-top:1px solid var(--fd-rule)}
+.fd .fd-top-share{color:#325e94;white-space:nowrap}
+.fd .fd-holdings .fd-pf-share-col{width:42%}
+.fd .fd-holdings .fd-pf-value-col{width:22%}
+.fd .fd-holdings tbody :is(td,th){height:clamp(47px,7.3cqi,54px);padding:8px 0}
+/* 代號欄比參考包寬一點、代號不折行：六個字的代號（00720B、SPACEX）在參考包的 4.05em 會從中間斷開；
+   再長的代號把自己那一列的名字往右推，不斷字也不疊到名字上 */
+.fd .fd-identity{display:grid;align-items:baseline;grid-template-columns:minmax(4.7em,max-content) minmax(0,1fr);gap:5px;padding-right:6px;line-height:1.35}
+.fd .fd-identity b{font-weight:800;letter-spacing:.008em;white-space:nowrap}
+.fd .fd-identity small{color:var(--fd-muted);font-size:var(--fd-minor);font-weight:540}
+.fd .fd-pf-weight{display:grid;grid-template-columns:minmax(0,1fr) 2.9em;align-items:center;gap:12px;font-weight:720}
+.fd .fd-pf-track{display:block;line-height:0}
+.fd .fd-pf-track i{display:block;height:clamp(8px,1.5cqi,11px);background:var(--fd-stock);border-radius:3px 6px 6px 3px}
+.fd .fd-pf-group .fd-pf-track i{background:#a8a092}
+.fd .fd-pf-group th{color:#655b4a;white-space:normal}
+.fd .fd-pf-group th b{font-weight:700}
+.fd .fd-pf-data{width:100%;border-collapse:collapse;table-layout:fixed;text-align:right;font-size:clamp(15px,2.3cqi,16.5px);font-variant-numeric:tabular-nums}
+.fd .fd-pf-data .fd-pf-money{width:19%}
+.fd .fd-pf-data .fd-pf-single{width:17%}
+.fd .fd-pf-data .fd-pf-sum{width:20%}
+.fd .fd-pf-data tr{border-bottom:1px solid var(--fd-rule)}
+.fd .fd-pf-data :is(th,td){text-align:right;vertical-align:middle;line-height:1.35;padding:9px 0;font-weight:630}
+.fd .fd-pf-data th:first-child{text-align:left}
+.fd .fd-pf-data thead th{font-size:var(--fd-minor);font-weight:650;color:var(--fd-muted);padding-top:0}
+.fd .fd-pf-data td{white-space:nowrap}
+.fd .fd-pf-data td:last-child{color:#325e94;font-weight:775}
+.fd .fd-pf-data td small{font-size:.87em;color:var(--fd-muted)}
+.fd .fd-pf-data .fd-identity small{font-size:clamp(13px,2cqi,14.5px)}
+.fd .fd-pf-help{display:grid;gap:6px}
+.fd .fd-pf-help summary{display:flex;align-items:center;gap:6px;min-height:44px;font-size:var(--fd-minor);list-style:none;color:var(--fd-pine);font-weight:710}
+.fd .fd-pf-help summary::-webkit-details-marker{display:none}
+.fd .fd-pf-help details[open] summary .ic{transform:rotate(180deg)}
+.fd .fd-pf-help .fd-defs{gap:9px;padding-top:14px}
+@container fd (max-width:570px){
+  .fd .fd-holdings .fd-pf-share-col{width:38%}
+  .fd .fd-holdings .fd-pf-value-col{width:24%}
+  .fd .fd-identity{grid-template-columns:minmax(0,1fr);gap:1px}
+  .fd .fd-pf-weight{gap:7px;grid-template-columns:minmax(0,1fr) 2.6em}
+  .fd .fd-pf-data .fd-pf-money{width:22%}
+  .fd .fd-pf-data .fd-pf-single{width:19%}
+  .fd .fd-pf-data .fd-pf-sum{width:23%}
+  .fd .fd-pf-data :is(th,td){padding-block:6px}
+  .fd .fd-pf-data .fd-identity small{font-size:13px}
+  .fd .fd-pf-figures strong{font-size:clamp(16px,4.6cqi,20px)}
+}
+@container fd (max-width:395px){
+  .fd .fd-holdings .fd-pf-share-col{width:37%}
+  .fd .fd-holdings .fd-pf-value-col{width:28%}
+  .fd .fd-pf-weight{gap:5px}
+  .fd .fd-pf-data{font-size:14px}
+  .fd .fd-pf-data .fd-pf-money{width:23%}
+  .fd .fd-pf-data .fd-pf-single{width:20%}
+  .fd .fd-pf-data .fd-pf-sum{width:23%}
+}
+
+.fd button:not(:disabled),.fd :is(summary,input[type=range],.fd-wheel){cursor:pointer}
+
+.fd .fd-empty{border-radius:10px;background:var(--fd-sand);padding:16px;color:var(--fd-muted)}
+.fd .fd-error{color:var(--fd-red);font-weight:700}
+.fd .fd-edit-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--fd-space);border:0;padding:0;margin:0}
+.fd .fd-edit-fields:disabled{opacity:.74}
+.fd .fd-red-bg{background:#f8e8e0;color:#99493f}
+.fd .fd-yellow-bg{background:#fbf0c8;color:#72561b}
+.fd .fd-outcome[data-state=missing]{background:#faebe2;color:var(--fd-red)}
+.fd .fd-sub-switch[role=group]{flex-shrink:0}
+.fd .fd-amount[data-long=true]{font-size:clamp(26px,6.3cqi,45px)}
+.fd .fd-bar-net{min-width:1px}
+.fd .fd-figures>*{min-width:0}
+.fd .fd-stack span:not([hidden])+span:not([hidden]){box-shadow:inset 2px 0 var(--fd-paper)}
+
+.fd .fd-amount{white-space:normal;overflow-wrap:anywhere;text-wrap:balance}
+.fd :is(.fd-amount small,.fd-billing-row strong,.fd-pf-data td,.fd-fees td:last-child,.fd-pair b,.fd-matrix td,.fd-source strong,.fd-figures strong,.fd-allocrow>span:nth-child(2)){white-space:normal;overflow-wrap:anywhere}
+.fd .fd-matrix{table-layout:fixed}
+.fd .fd-matrix th:first-child{width:26%}
+.fd .fd-detail .fd-line>b{text-align:right;flex-shrink:0}
+.fd .fd-excluded b{white-space:normal}
+.fd .fd-hero.fd-summary>.fd-art{min-width:0}
+.fd .fd-hero.fd-summary>.fd-portfolio-art img{transform:scale(1.032)}
+.fd .fd-summary .fd-amount{line-height:1.15}
+.fd .fd-identity small{overflow-wrap:anywhere}
+
+.fd .fd-slider input:disabled{opacity:.5;cursor:default}
+.fd .fd-pay .fd-schedule-list>button{width:100%}
+@container fd (max-width:355px){
+ .fd h2{font-size:18px}
+ .fd .fd-fees td:last-child{font-size:16px}
+ .fd .fd-sub-switch button{min-width:40px}
+ .fd .fd-lev-figures strong{font-size:16px}
+ .fd .fd-pf-data{font-size:13.5px}
+ .fd .fd-pf-data thead th{font-size:12px}
+ .fd .fd-pf-group th{white-space:normal}
+ .fd .fd-source strong{font-size:17px}
+ .fd .fd-schedule-list>:is(div,button){gap:7px}
+}

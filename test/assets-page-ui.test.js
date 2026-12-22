@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { readFileSync } from 'node:fs';
 import { buildSummary } from '../lib/derive.js';
 import { buildOverview } from '../lib/overview.js';
 import { ASSET_CLASSES, SPEND_COLORS } from '../public/modules/theme.js';
@@ -178,7 +179,8 @@ test('類別不是字串（匯入的資料）也列得出裡面有什麼', async
   await go(ledger({ accounts: [at('數字', 7, 100_000), at('陣列', ['房產'], 200_000), at('字串', '房產', 300_000)] }));
   assert.deepEqual(legend().map(([name]) => name), ['房產', '7']);
   one('#view [data-ov="alloc"]').click();
-  const inside = (/** @type {string} */ name) => { all('#modal-root .oi-strip li button').find(each => words(each).startsWith(name)).click(); const list = all('#modal-root .oi-detail li').map(each => words(each)); all('#modal-root .oi-strip li button').find(each => words(each).startsWith(name)).click(); return list; };
+  const row = (/** @type {string} */ name) => all('#modal-root [data-act="pick"]').find(each => words(each).startsWith(name));
+  const inside = (/** @type {string} */ name) => { row(name).click(); const list = all('#modal-root .fd-detail .fd-line').map(each => words(each)); row(name).click(); return list; };
   assert.deepEqual(inside('房產'), ['字串甲30 萬', '陣列甲20 萬']);
   assert.deepEqual(inside('7'), ['數字甲10 萬']);
   one('#modal-root .x-close').click();
@@ -338,7 +340,7 @@ test('試算說清楚哪些沒算進去：沒設目標的類別、目標加起�
 
 test('點得開的字都有說明：標題對、有內容、沒有 NaN；資料來源裡的連結會關窗再過去', async () => {
   await go(FULL());
-  const open = (/** @type {string} */ name) => { one(`#view [data-ov="${name}"]`).click(); const text = [say('#modal-root h2'), say('#modal-root .oi')]; assert.doesNotMatch(text[1], /NaN|undefined|Infinity/); assert.ok(!all('#modal-root .oi i, #modal-root .oi b').some(each => words(each) === '保單' || words(each) === '自住'), '使用者打的字有跳脫'); return text; };
+  const open = (/** @type {string} */ name) => { one(`#view [data-ov="${name}"]`).click(); const text = [say('#modal-root h2'), say('#modal-root :is(.oi, .fd-screen)')]; assert.doesNotMatch(text[1], /NaN|undefined|Infinity/); assert.ok(!all('#modal-root :is(.oi, .fd-screen) :is(i, b)').some(each => words(each) === '保單' || words(each) === '自住'), '使用者打的字有跳脫'); return text; };
   const shut = () => { one('#modal-root .x-close').click(); assert.equal(all('#modal-root .modal').length, 0); };
   for (const [name, title, part] of [['assets', '總資產', ''], ['net', '淨資產', ''], ['debt', '總負債', ''], ['alloc', '資產分布', ''], ['check', '配置檢查', '差 5% 以上就標成橘色']]) {
     const [head, body] = open(name);
@@ -358,27 +360,26 @@ test('點得開的字都有說明：標題對、有內容、沒有 NaN；資料�
   assert.deepEqual([all('#modal-root .modal').length, say('#view h1')], [0, '銀行帳戶']);
 });
 
-test('資產分布的說明跟卡片同一種分法：類別、百分比、顏色都一樣，點了看得到那一類裡面有什麼', async () => {
+test('資產分布的說明跟卡片同一種分法：類別、百分比、顏色都一樣，點了看得到那一類裡面有什麼；總資產也照這一頁的類別列', async () => {
   const other = (/** @type {string} */ id, /** @type {string} */ name, /** @type {number} */ balance) => ({ id, name: `${name}甲`, type: 'other', class: name, balance });
   await go(ledger({ accounts: [other('p', '保單', 24_700), other('q', 'a:b"<i>', 24_700)], holdings: [stock(50_500), { symbol: 'GLD', name: '黃金', currency: 'TWD', price: 100, quantity: 1, avgCost: 1 }] }));
   const card = legend(), colors = all('.as-legend button').map(colorOf);
   assert.deepEqual(card.map(([name]) => name), ['股票', '黃金', '保單', 'a:b"<i>']);
-  for (const key of ['alloc', 'assets']) {
-    one(`#view [data-ov="${key}"]`).click();
-    const parts = all('#modal-root .oi-strip li button');
-    assert.deepEqual(parts.map(each => words(each).replace(/ [^ ]+( 萬)?$/, '')), card.map(([name]) => name), key);
-    if (key === 'alloc') assert.deepEqual(parts.map(each => words(each.querySelector('b'))), card.map(([, text]) => text));
-    const paint = document.createElement('i');
-    assert.deepEqual(parts.map(each => each.querySelector('i').style.background), colors.map(each => { paint.style.background = each; return paint.style.background; }), key);
-    parts[3].click();
-    assert.match(say('#modal-root .oi-detail'), /^a:b"<i>甲/);
-    assert.deepEqual(all('#modal-root .oi-strip li button').map(each => each.getAttribute('aria-pressed')), ['false', 'false', 'false', 'true']);
-    if (key === 'alloc') {
-      all('#modal-root .oi-strip li button')[1].click();
-      assert.match(say('#modal-root .oi'), /^<1%黃金占總資產不到百分之 1。/);
-    }
-    one('#modal-root .x-close').click();
-  }
+  one('#view [data-ov="alloc"]').click();
+  const parts = () => all('#modal-root [data-act="pick"]');
+  assert.deepEqual(parts().map(each => words(each.querySelector('span'))), card.map(([name]) => name));
+  assert.deepEqual(parts().map(each => words(each.querySelector('b'))), card.map(([, text]) => text), '百分比跟卡片一樣（黃金不到 1% 也一樣寫）');
+  const paint = document.createElement('i');
+  assert.deepEqual(parts().map(each => each.querySelector('.fd-dot').style.background), colors.map(each => { paint.style.background = each; return paint.style.background; }));
+  parts()[3].click();
+  assert.match(say('#modal-root .fd-detail'), /^a:b"<i>明細 ?a:b"<i>甲/);
+  assert.deepEqual(parts().map(each => each.getAttribute('aria-expanded')), ['false', 'false', 'false', 'true']);
+  one('#modal-root .x-close').click();
+  one('#view [data-ov="assets"]').click();
+  assert.deepEqual(all('#modal-root .fd-source b').map(words), card.map(([name]) => name), '總資產也照這一頁自己打的類別列');
+  one('#modal-root [data-go="alloc"]').click();
+  assert.deepEqual([say('#modal-root h2'), say('#modal-root .fd-return')], ['資產分布', '返回'], '從總資產跳過去也叫資產分布；返回寫成字');
+  one('#modal-root .x-close').click();
 });
 
 test('設定目標：加起來剛好 100% 才能存，哪裡不對就寫哪裡；自己的類別可以加；門檻有改才另外存；存完畫面跟著換', async () => {
@@ -517,11 +518,47 @@ test('這一頁與它開的視窗都不放圖示', async () => {
   assert.equal(icons(), 0);
   for (const name of ['assets', 'net', 'debt', 'alloc', 'plan', 'source']) {
     one(`#view [data-ov="${name}"]`).click();
-    assert.deepEqual([icons(), all('#modal-root .oi').length], [0, 1], name);
+    assert.deepEqual([icons(), all('#modal-root :is(.oi, .fd-screen)').length, all('#modal-root .fd-glyph').length], [0, 1, 0], name);
     one('#modal-root .x-close').click();
   }
   one('#editTargets').click();
   assert.equal(icons(), 0);
+});
+
+// 圖示是拿掉的、不是藏起來：格子的欄數沒跟著少，金額會被排進中間那一格、貼在名稱旁邊、上下對不齊。
+// jsdom 不排版、量不到位置，所以量「欄數＝那一列實際有幾格東西」：對得上，金額才落在最後那一條靠右的軌道
+test('不放圖示的視窗，一列一列的金額還是排在最右邊：格子的欄數跟那一列實際有的東西一樣多', async () => {
+  await go(FULL());
+  one('#rebalBtn').click();   // 試算那一面才有「試算」那個入口
+  const style = Object.assign(document.createElement('style'), { textContent: readFileSync(new URL('../public/overview-dialogs.css', import.meta.url), 'utf8') });
+  document.head.append(style);
+  try {
+    const amounts = new Set();
+    const check = (/** @type {string} */ where) => {
+      for (const row of all('#modal-root .fd-source')) {
+        const tracks = globalThis.getComputedStyle(row).gridTemplateColumns.trim().split(/\s+/);
+        assert.equal(tracks.length, row.children.length, `${where}：「${row.textContent.trim().slice(0, 12)}」那一列有 ${row.children.length} 格東西，卻排了 ${tracks.length} 條軌道（${tracks.join(' ')}）`);
+        if (row.lastElementChild?.tagName === 'STRONG') amounts.add(where);
+      }
+    };
+    for (const name of ['assets', 'net', 'debt', 'alloc', 'plan', 'source']) {
+      one(`#view [data-ov="${name}"]`).click();
+      check(name);
+      for (const to of all('#modal-root [data-act="go"]').map(each => each.dataset.go)) {
+        one(`#modal-root [data-act="go"][data-go="${to}"]`).click();
+        check(`${name} → ${to}`);
+        one('#modal-root [data-act="back"]').click();
+      }
+      one('#modal-root .x-close').click();
+    }
+    assert.ok(amounts.has('assets') && amounts.has('debt'), `前提：總資產與總負債那兩個視窗都要有帶金額的列（有的：${[...amounts].join('、')}）`);
+    // 只有一筆負債時，那一列只寫名稱、不重複金額（金額已經是上面的大字），只剩一格東西
+    await go(ledger({ accounts: [cash(200_000), { id: 'a5', name: '房貸', type: 'liability', class: '房貸', balance: 300_000 }] }));
+    one('#view [data-ov="debt"]').click();
+    assert.equal(all('#modal-root .fd-source-quiet').length, 1, '前提：只有一筆負債時是只寫名稱的那一種列');
+    check('debt（一筆）');
+    one('#modal-root .x-close').click();
+  } finally { style.remove(); }
 });
 
 test('設定目標：全部清掉＝不設目標；目標存好、門檻沒存成要照實說，再按一次會補上', async () => {

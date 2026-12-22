@@ -1,6 +1,6 @@
 // 總覽定案的樣式（字體、顏色、積木）給其他分頁照著用：名字對得上、值只寫一份。
 // 守不到：畫面好不好看、別的分頁有沒有照著用；styles.css 自己讀的變數；變數在那個位置讀不讀得到（例如 --u 只在 .ov-board 裡面有）；
-// 說明視窗自己的長條色與月數格（overview-info.js 的 OWN、FOREIGN，.oi-months、.oi-cap）跟資產類別同色，意思不同，各寫各的。
+// 可支應生活視窗自己的月數格（.oi-months、.oi-cap）跟資產類別同色，意思不同，各寫各的。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -51,6 +51,7 @@ test('「照總覽更新其他分頁」那一節：共用的每一個都寫了�
 // 刻意不讀 --ctl-* 的控制項高度：每一條都要說得出為什麼；新寫的請改讀變數，不要加進來
 const KEEP_HEIGHT = [
   'overview.css｜.as-main .as-legend button｜height: 34px',   // 資產配置頁圓環旁的圖例，不是按鈕格式裡的那三種
+  'overview-dialogs.css｜.fd :is(.fd-jump,.fd-confirm,.fd-text,.fd-changebuttons button,.fd-switch button,.fd-paging button,.fd-slider input)｜min-height:44px',   // 說明視窗在觸控螢幕上的點擊目標（參考包 finance-dialogs 的規格），不是按鈕格式裡的那三種
   'styles.css｜.cashflow-period-selects .cashflow-select select｜height: 43px',   // 銀行收支與信用卡費頁的年月選單在 821–900px 的大小（C32）；電腦版另一條改成 --ctl-lg
   'styles.css｜.icon-btn｜height: 38px',   // 900px 以下原本的大小（C32）；電腦版由按鈕格式那段的 .icon-btn 改成 --ctl-lg
   'styles.css｜.sidebar-foot .btn-ghost｜height: 40px',   // 側欄有自己的一把尺
@@ -249,11 +250,12 @@ test('按鈕與欄位的固定格式：三級高度寫在 :root、電腦版套�
   ]);
   assert.deepEqual(got, want, '電腦版每一種控制項拿到的大小');
 
-  // 按鈕類選擇器（寫明 button、btn、input、select、.chip 的）不另外寫死 30–44px 的高度；元件自己命名的按鈕不在這個掃描裡
+  // 按鈕類選擇器（寫明 button、btn、input、select、.chip 的，加上總覽跳窗自己命名的動作鈕與試算上限欄）不另外寫死 30–44px 的高度；
+  // 其他元件自己命名的按鈕不在這個掃描裡
   const hard = [];
   for (const file of readdirSync(new URL('../public/', import.meta.url)).filter(name => name.endsWith('.css'))) {
     for (const [, selector, body] of noComment(read(`public/${file}`)).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      if (!/button|btn|input|select|\.chip/.test(selector)) continue;   // btn 不加點：.icon-btn 這種也算
+      if (!/button|btn|input|select|\.chip|\.fd-(?:jump|text|confirm)\b|#fd-cap\b/.test(selector)) continue;   // btn 不加點：.icon-btn 這種也算
       for (const [decl, px] of body.matchAll(/(?<![\w-])(?:min-)?height:\s*(\d+(?:\.\d+)?)px/g)) {
         if (Number(px) >= 30 && Number(px) <= 44) hard.push(`${file}｜${selector.trim().replace(/\s+/g, ' ')}｜${decl}`);
       }
@@ -429,4 +431,50 @@ test('淨資產與總負債那張卡：電腦版左右各一半是一整格，�
   assert.equal(resolve(split, 'grid-template-columns', rules), '1fr 1fr');
   assert.equal(resolve(split, 'padding-left', rules), resolve(split, 'padding-right', rules));
   assert.match(resolve(cells[1], 'border-left', rules), /^1px solid /);
+});
+
+test('現金餘額、融資槓桿、前月現金流那張卡：電腦版三格一樣寬、左右留白一樣，右邊的圖靠右、跟數字到左邊線一樣遠；滑過時淺底填到卡片上下緣；手機寬度不變（C32）', () => {
+  const cell = pic => `<div class="ov-hit"><div><h2 class="ov-h"><button class="ov-term">字</button></h2></div>${pic}</div>`;
+  const doc = new JSDOM(`<main class="ov"><div class="ov-board"><section class="ov-card ov-three">${cell('<img class="ov-badge">')}${cell('<svg class="ov-gauge"></svg>')}${cell('<div class="ov-bars"></div>')}</section></div></main>`).window.document;
+  const card = doc.querySelector('.ov-three'), cells = [...card.children], pics = cells.map(c => c.lastElementChild), terms = cells.map(c => c.querySelector('.ov-term'));
+  // 本檔的 rulesAt 不認 @container，會把裡面的規則當成一律套用；這裡把它當成同寬的 @media（總覽比頁面窄，同一個頁寬下真正套到的 @container 只會更多）
+  const marked = width => [styles, read('public/overview.css')].flatMap(text => rulesAt(text.replace(/@container\b/g, '@media').replace(/:hover\b/g, '.t-hover').replace(/::after\b/g, '.t-after'), width));
+  const look = width => {
+    const rules = marked(width), sides = el => ['top', 'right', 'bottom', 'left'].map(side => resolve(el, `padding-${side}`, rules));
+    return {
+      columns: resolve(card, 'grid-template-columns', rules), card: sides(card), overflow: resolve(card, 'overflow', rules),
+      cells: cells.map(sides), pics: pics.map(pic => [resolve(pic, 'margin-left', rules), resolve(pic, 'margin-right', rules)]),
+    };
+  };
+  const pad = n => `calc(${n} * var(--u))`;
+  assert.deepEqual(look(1440), {
+    columns: '1fr 1fr 1fr', card: ['0', '0', '0', '0'], overflow: 'hidden',
+    cells: cells.map(() => [pad(15), pad(24), pad(15), pad(24)]), pics: pics.map(() => ['auto', '0']),
+  }, '1440 寬時');
+  // 收入、支出兩根靠近一點（William 要的是靠近、不是拉開）：這條要寫得比基本的 .ov-bars 重，不然會被它蓋掉
+  assert.equal(resolve(pics[2], 'width', marked(1440)), pad(100));
+  assert.deepEqual(look(860), {
+    columns: '1fr 1fr 1fr', card: ['0', '0', '0', '0'], overflow: 'hidden',
+    cells: cells.map(() => [pad(15), '14px', pad(15), '14px']), pics: pics.map(() => ['auto', '0']),
+  }, '821–900px 也是電腦版，只有左右留白照原本窄版的 14px');
+  const phone = look(800);
+  assert.deepEqual([phone.columns, phone.card, phone.overflow], ['300fr 296fr 363fr', [pad(15), '0', pad(15), '0'], '（沒套）'], '820px 以下（手機）照舊');
+  assert.ok(phone.cells.every(([top, right, bottom, left]) => top === bottom && top !== pad(15) && right === '14px' && left === '14px'), '手機：格子上下不加留白');
+  assert.ok(phone.pics.every(([left]) => left !== 'auto'), '手機：右邊的圖不另外推到右邊');
+  // 滑過：整格（含上下留白）填淺底；點得到的範圍是字的 ::after 蓋滿整格，不留圓角，才不會在卡片邊緣露出缺角
+  terms[0].classList.add('t-hover', 't-after');
+  const rules = marked(1440);
+  assert.deepEqual(cells.map(c => resolve(c, 'background', rules)), ['var(--cell-hover)', '（沒套）', '（沒套）']);
+  assert.deepEqual([resolve(terms[0], 'inset', rules), resolve(terms[0], 'border-radius', rules)], ['0', '0']);
+});
+
+test('跳窗的拉桿有焦點時不框整條（全站輸入欄的深色實線不套上去）；用鍵盤移過來改在圓鈕外面加一圈', () => {
+  const doc = new JSDOM('<div class="modal fd"><div class="fd-slider"><input id="slide" type="range"></div><input id="field"></div>').window.document;
+  // jsdom 沒有焦點：把 :focus 換成記號再加到元素上（先換 :focus-visible，免得被吃掉一半）
+  const rules = [styles, read('public/overview-dialogs.css')].flatMap(text => rulesAt(text.replace(/:focus-visible\b/g, '.t-fv').replace(/:focus\b/g, '.t-focus'), 1440));
+  const outline = (/** @type {string} */ id) => { const el = doc.getElementById(id); el.classList.add('t-focus'); return resolve(el, 'outline', rules); };
+  assert.equal(outline('field'), '2px solid var(--frame)', '對照：跳窗裡一般的輸入欄有焦點照樣是深色實線，這一題讀得到全站那一條');
+  assert.equal(outline('slide'), 'none', '拉桿有焦點不框');
+  const ring = rulesOf(read('public/overview-dialogs.css')).filter(rule => rule.selectors.some(sel => /\.fd-slider input:focus-visible::-(webkit-slider|moz-range)-thumb$/.test(sel)) && /var\(--frame\)/.test(rule.decls.get('box-shadow') ?? ''));
+  assert.equal(ring.length, 2, '用鍵盤移過來時圓鈕外面那一圈：Chrome、Firefox 各一條');
 });

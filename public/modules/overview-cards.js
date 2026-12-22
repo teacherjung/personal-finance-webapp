@@ -1,7 +1,7 @@
 // @ts-check
 // 總覽上半部的排版：總資產、淨資產與總負債、本月變動、現金、融資槓桿、前月現金流、資產配置。
 // 純字串、零 DOM：數字由後端算好（lib/derive.js 的 buildSummary＋lib/overview.js）。esc、wan、money、icon 由呼叫端注入（鐵則 2）。
-// 有 data-ov 的字可以點，說明在 overview-info.js。
+// 有 data-ov 的字可以點，視窗內容在 overview-dialogs.js（可支應生活在 overview-info.js）。
 
 import { dashboardMonthLabel, leverageNote } from './dashboard-forest.js';
 import { ASSET_CLASSES as CLASSES, FILL_BAD as NEG, FILL_GOOD as POS, GRID, TRACK } from './theme.js';
@@ -108,7 +108,7 @@ export function overviewTopHtml(s, deps) {
       <section class="ov-card ov-hit"><h2 class="ov-lab">${term('change', '本月淨資產變動')}</h2>${changeHtml(s.change, deps)}</section>
     </div>
     <section class="ov-card ov-three">
-      <div class="ov-hit"><div>${head('lucide-wallet', term('cash', '現金餘額'), icon)}<p class="ov-v mid">${big(wan(cash.total))}</p><p class="ov-sub">${term('months', '可支應生活')}：<b${months !== null && months < living.goal ? ' class="neg"' : ''}>${months === null ? '—' : monthsLabel(months)}</b></p></div>
+      <div class="ov-hit"><div>${head('lucide-wallet', term('cash', '現金餘額'), icon)}<p class="ov-v mid">${big(wan(cash.total))}</p><p class="ov-sub">${term('months', `可支應生活：<b${months !== null && months < living.goal ? ' class="neg"' : ''}>${months === null ? '—' : monthsLabel(months)}</b>`)}</p></div>
         ${fundBadge(months, living.goal)}</div>
       <div class="ov-hit"><div>${head('seesaw', term('leverage', '融資槓桿'), icon)}<p class="ov-v mid${lev === Infinity || !ib.hasLoan ? ' words' : ''}${lev > broker.cap ? ' neg' : ''}">${!ib.hasLoan ? '無融資' : lev === Infinity ? '淨值為負' : `${lev.toFixed(2)}×`}</p><p class="ov-sub${alarm ? ' neg' : ''}">${lev === Infinity ? '借款比股票還多，請確認 IBKR' : alarm ? leverageNote(s.reminders, ib.mcDist) : `自訂上限：<b>${broker.cap.toFixed(2)}×</b>`}</p></div>
         ${gauge(lev, broker.cap)}</div>
@@ -125,6 +125,8 @@ const holdingsFoot = (ib, wan) => ib ? `<div class="ov-foot">${term('holdings', 
 
 /** @param {Summary['overview']['classes']} classes @param {number} assets @param {Deps} deps @param {Summary['ib']} [ib] */
 export function allocationHtml(classes, assets, { wan, icon }, ib) {
+  // 金額大的排上面，圓環從十二點鐘順時鐘也照這個順序；一樣多的照原本的類別順序（sort 是穩定的），沒有金額的排最後
+  classes = [...classes].sort((a, b) => (b.value > 0 ? b.value : 0) - (a.value > 0 ? a.value : 0));
   const title = `<div class="ov-line">${head('pie', term('alloc', '資產配置'), icon)}<span class="ov-note">按總資產計算</span></div>`;
   if (!(assets > 0)) return `<section class="ov-card ov-alloc">${title}<p class="ov-empty">還沒有資產資料。</p>${holdingsFoot(ib, wan)}</section>`;
   const part = shares(classes.map(each => each.value), assets);

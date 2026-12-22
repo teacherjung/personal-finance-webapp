@@ -320,6 +320,14 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-158｜桌機共用下拉箭頭的兩個前提沒有考題守：`appearance: none` 與只在 `forced-colors: none` 生效**。位置：public/styles.css 共用下拉箭頭那段 `@media (min-width: 901px) and (forced-colors: none)`；考題在 test/shared-style.test.js 題名關鍵字「桌機的下拉箭頭」。主幹原本就沒守：拿掉 `appearance: none` 會同時出現原生箭頭與畫的箭頭；拿掉 `forced-colors: none` 的條件，強制色彩模式下漸層被清掉、原生箭頭又被藏起來，下拉沒有箭頭。完成條件：兩處各有一題，拿掉就轉紅。值得做的時機：下次改共用下拉箭頭那段時。 來源：[#815 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/815#issuecomment-7914331795) 第 2 點第 1、2 項。 **12/21 結案**：下拉箭頭改成圖示（`public/modules/select-arrow.js` 包的 `.sel`），`appearance: none` 有題守（test/shared-style.test.js 題名關鍵字「下拉箭頭：電腦版每個單選下拉」）；不再用漸層畫，強制色彩模式也就不必另設條件。
 
+## 12/22 總覽跳窗複審新增（3）
+
+- **FIN-159｜總覽跳窗「還清」的整萬金額沒走全站的金額格式器**。位置：public/modules/overview-dialogs.js 的 `exact()`，還清金額剛好整萬時直接用 `toLocaleString('en-US')` 拼「萬」；test/overview.test.js 題名關鍵字「跳窗裡的金額都走全站的格式器」沒涵蓋淨資產視窗的整萬情境。現在的輸出跟全站一樣，只有全站改千分位寫法時這裡才會不同。完成條件：整萬那一支也走 `deps.money`，考題補淨資產視窗的整萬情境。值得做的時機：下次動到總覽跳窗的金額寫法時。 來源：[#817 Antigravity r5](https://github.com/teacherjung/personal-finance-webapp/pull/817#issuecomment-7955581774) 發現 1。
+
+- **FIN-160｜現金視窗展開明細的帳戶名稱跳脫沒有專屬考題**。位置：public/modules/overview-dialogs.js 現金視窗展開明細那一列（帳戶名稱與幣別都有 `esc()`）；test/overview.test.js、test/overview-ui.test.js 沒有放 HTML 標籤名稱的斷言，拿掉那一處跳脫考題照綠。正式碼有跳脫，審查者實測沒有被插入程式碼。完成條件：補一題含標籤的帳戶名稱，拿掉跳脫會紅。值得做的時機：下次動到現金視窗或那兩支考題檔時。 來源：[#817 Antigravity r5](https://github.com/teacherjung/personal-finance-webapp/pull/817#issuecomment-7955581774) 發現 2。
+
+- **FIN-161｜總覽說明視窗的檔頭註解還說銀行收支頁用 `openPlainInfo`**。位置：public/modules/overview-info.js 檔頭。銀行收支頁的說明已改開總覽的日常收支視窗，呼叫端只剩資產配置頁。只有註解過時，行為不受影響。完成條件：註解只提資產配置頁。值得做的時機：下次動到這個檔時順手。 來源：[#817 Antigravity r5](https://github.com/teacherjung/personal-finance-webapp/pull/817#issuecomment-7955581774) 發現 3。
+
 ## 12/17 Grok 退役新增（2）
 
 - **FIN-127｜理財的 Grok 腳本與考題座位已退，只剩當 Gemini 那一族的相依**。位置：scripts 底下 grok 開頭的各檔與 audit-grok-scan.js、test 底下 grok 開頭的各題與它們的夾具，以及引用它們的 gemini 各檔、test/ignore-positions.test.js（引用 grok-bump.js）；另有設定的風險表與忽略清單、驗收表考題、package.json 的 `grok:bump`。要清就把共用函式搬到中性名稱、刪 Grok 專用部分，或連 Gemini 那一族整族一起退；這一支（[#783](https://github.com/teacherjung/personal-finance-webapp/pull/783)）照 [Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)不刪、不搬、不改名、不擴充，停損線試行期間也不主動修補。值得做的時候：本人決定 Gemini 那一族也退役（整族一次刪，不必搬函式）；為了別的理由本來就要改這些檔；它們的考題在不同場正式執行裡第二次擋住推送或合併（那時先把「Gemini 那一族留不留」列給本人，不為它另開重構）；停損線 2027-02-11 到期檢討時還沒動，就把 Gemini 那一族留不留列給本人。 來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。

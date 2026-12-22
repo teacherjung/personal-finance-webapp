@@ -1,5 +1,5 @@
 // @ts-check
-// 總覽的說明視窗接在真的頁面上：點得開、拉桿會算、開關會存；標「一次性」存好之後，視窗跟總覽的數字都換成後端重算過的。
+// 總覽的說明視窗接在真的頁面上：點得開、一層層往下點再退回來、拉桿會算；調整收支分類先留草稿、按儲存才寫入，存好之後視窗跟總覽的數字都換成後端重算過的。
 // 做法：jsdom 載入整張 app.js，假櫃檯拿一份記憶體帳本、用真的 buildSummary＋buildOverview 算 /summary。不可與別的考題合檔。
 // 守不到：真瀏覽器的排版與顏色；真的資料庫（PUT /transactions 的規則在 test/one-off.test.js）。
 /* global document, location */
@@ -29,7 +29,6 @@ const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r =>
 const el = (/** @type {string} */ sel) => /** @type {any} */ (document.querySelector(sel));
 const text = (/** @type {string} */ sel) => String(el(sel)?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const flowCard = () => text('.ov-three > div:nth-child(3)');
-const item = (/** @type {string} */ id) => el(`#modal-root [data-item="${id}"]`);
 
 async function start() {
   for (const t of DB.transactions) delete t.oneOff;
@@ -73,6 +72,29 @@ async function start() {
   await settle();
 }
 
+/** 前月現金流→調整收支分類，把 id 那一筆點成日常或一次性（只是草稿）；那一筆在另一個頁籤就先換過去。 */
+const classify = (/** @type {string} */ id, once = true) => {
+  if (text('#modal-root h2') !== '調整收支分類') el('#modal-root [data-go="edit"]').click();
+  const find = () => el(`#modal-root [data-act="choice"][data-id="${id}"][data-once="${once}"]`);
+  if (!find()) el('#modal-root [data-act="tab"][aria-pressed="false"]').click();
+  find().click();
+};
+/** 按儲存，等存之前核對的那一次讀完、第一筆送出去。 */
+const save = async () => { el('#modal-root [data-act="save"]').click(); await settle(); };
+const alert = () => text('#modal-root [role="alert"]');
+/** 讓總覽在後面重畫的一種做法：把賣車換成另一種分類並存好。holdRedraw 在送出之後、放行之前才擋，擋到的就是存好後總覽重讀的那一次（存之前核對的那一次已經讀完）。 */
+async function flipCar(holdRedraw = () => {}) {
+  el('[data-ov="flow"]').click();
+  el('#modal-root [data-go="edit"]').click();
+  const flip = () => el('#modal-root [data-act="choice"][data-id="car"][aria-pressed="false"]').click(), sent = puts.length;
+  flip(); await save();
+  // 前一次重畫還沒回來時，總覽手上（也就是視窗拿到）的是舊的分類：存之前核對會擋下來、讀回最新的，照最新的再換一次
+  if (puts.length === sent) { assert.match(alert(), /帳本在這段時間有變動/); flip(); await save(); }
+  holdRedraw();
+  puts.at(-1)?.release(); await settle();
+  el('#modal-root .x-close').click();
+}
+
 test('每一個可以點的字都開得出自己的視窗，按叉關得掉；從視窗去別頁會把視窗關掉', async () => {
   await start();
   const keys = [...document.querySelectorAll('.ov [data-ov]')].map(n => /** @type {HTMLElement} */ (n).dataset.ov);
@@ -81,35 +103,51 @@ test('每一個可以點的字都開得出自己的視窗，按叉關得掉；�
     const entry = el(`[data-ov="${key}"]`);
     entry.focus(); entry.click();
     assert.equal(text('#modal-root h2'), ({ months: '可支應生活', holdings: '投資組合', subs: '固定訂閱' })[key] ?? entry.textContent, '標題就是點的那個字');
-    assert.ok(el('#modal-root h2 svg.ic'), `${key}：總覽的說明視窗，標題前面有圖示`);
-    assert.ok(text('#modal-root .oi-value') && text('#modal-root .oi-say'), key);
+    if (key === 'months') assert.ok(el('#modal-root h2 svg.ic') && text('#modal-root .oi-value'), '可支應生活：參考包沒有這一個，還是原本的說明視窗');
+    else assert.ok(el('#modal-root .modal.fd .fd-symbol svg.ic') && text('#modal-root .fd-screen'), `${key}：新的說明視窗，標題前面有圖示`);
     el('#modal-root .x-close').click();
     await settle();
     assert.equal(text('#modal-root'), '');
     assert.equal(document.activeElement, entry, '焦點回到剛剛點的字');
   }
-  el('[data-ov="cash"]').click();
-  el('#modal-root a[href="#bank"]').click();
+  el('[data-ov="months"]').click();
+  el('#modal-root a[href^="#"]').click();
   assert.equal(text('#modal-root'), '');
   await settle();
 });
 
-test('拉桿、開關、點圖例：只在視窗裡試算，什麼都不存；重畫之後焦點還在同一顆', async () => {
+test('一層一層往下點、按 Esc 一層一層退回來，焦點回到按的那一顆；最上層再按才關窗', async () => {
+  await start();
+  const card = el('[data-ov="assets"]');
+  card.focus(); card.click();
+  for (const [go, title] of [['alloc', '資產配置']]) { el(`#modal-root [data-go="${go}"]`).click(); assert.equal(text('#modal-root h2'), title); }
+  assert.equal(document.activeElement, el('#modal-root [data-act="back"]'), '換畫面後焦點在返回');
+  const esc = () => document.activeElement?.dispatchEvent(new globalThis.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  esc();
+  assert.deepEqual([text('#modal-root h2'), document.activeElement === el('#modal-root [data-go="alloc"]')], ['總資產', true]);
+  esc();
+  await settle();
+  assert.deepEqual([text('#modal-root'), document.activeElement === card], ['', true]);
+});
+
+test('拉桿、點圖例、外幣開關：只在視窗裡試算，什麼都不存；重畫之後焦點還在同一顆', async () => {
   await start();
   el('[data-ov="net"]').click();
-  const pay = el('#modal-root input[name="pay"]');
-  pay.value = '20';
+  const pay = el('#fd-pay');
+  pay.value = pay.max;
   pay.dispatchEvent(new globalThis.Event('input', { bubbles: true }));
-  assert.match(text('#modal-root .oi-live'), /總資產50萬−總負債0\.0萬＝淨資產50萬/);
-  assert.equal(text('#modal-root output[data-out="pay"]'), '還 20 萬');
+  assert.equal(text('#modal-root [data-k="paid"]'), '20 萬', '最多還到沒有負債');
+  assert.deepEqual([...document.querySelectorAll('#modal-root .fd-matrix td[data-k]')].map(td => String(td.textContent).replace(/\s+/g, ' ').trim()), ['50 萬', '0 元', '50 萬'], '還清後：資產、負債一起少 20 萬，淨資產不變');
+  assert.deepEqual([text('#modal-root [data-k="net-share"]'), text('#modal-root [data-k="debt-share"]'), el('#modal-root [data-k="debt-bar"]').hidden], ['100%', '0%', true]);
   el('#modal-root .x-close').click();
-  el('[data-ov="assets"]').click();
-  el('#modal-root [data-set="pick:現金"]').focus();
-  el('#modal-root [data-set="pick:現金"]').click();
-  assert.match(text('#modal-root .oi-detail'), /甲銀行60 萬/);
-  assert.equal(document.activeElement, el('#modal-root [data-set="pick:現金"]'));
-  el('#modal-root [data-set="pick:現金"]').click();
-  assert.equal(el('#modal-root .oi-detail'), null, '再點一次收起來');
+  el('[data-ov="alloc"]').click();
+  const cash = () => el('#modal-root [data-act="pick"][data-pick="0"]');
+  assert.match(text('#modal-root .fd-legend, #modal-root [data-pick="0"]'), /現金/, '前提：金額最多的排第一');
+  cash().focus(); cash().click();
+  assert.match(text('#modal-root .fd-screen'), /甲銀行60 萬/);
+  assert.equal(document.activeElement, cash());
+  cash().click();
+  assert.doesNotMatch(text('#modal-root .fd-screen'), /甲銀行/, '再點一次收起來');
   el('#modal-root .x-close').click();
 
   const usd = { name: '美元', type: 'cash', class: '現金', currency: 'USD', balance: 10_000 };
@@ -126,31 +164,129 @@ test('拉桿、開關、點圖例：只在視窗裡試算，什麼都不存；�
   assert.equal(puts.length, 0);
 });
 
-test('標「一次性」：只送那一格；存好才換數字，視窗與後面的總覽一起變；再按一次可以改回來', async () => {
+test('視窗裡其他會動的按鈕：訂閱換月年、展開現金、改試算上限、點圓環那一段、分類清單翻頁；都只在視窗裡變、焦點留在按的那一顆，什麼都不存', async () => {
+  const added = /** @type {Record<string, any[]>} */ ({
+    subscriptions: [{ id: 'sub-m', name: '影音', amount: 300, cycle: 'monthly', since: '2026-01' }, { id: 'sub-y', name: '雲端', amount: 1200, cycle: 'yearly', since: '2026-01' }],
+    accounts: [{ name: 'IBKR', type: 'cash', ibCashCur: 'USD', currency: 'USD', balance: -10_000 }],
+    holdings: [{ symbol: 'VT', name: '全球', currency: 'USD', price: 100, quantity: 1000, avgCost: 90, source: 'ib' }],
+    transactions: Array.from({ length: 4 }, (_, i) => ({ id: `extra${i}`, date, type: 'expense', amount: 1000 + i, summary: `雜支${i}` })),
+  });
+  for (const [key, list] of Object.entries(added)) DB[key].push(...list);
+  try {
+    await start();
+    const screenText = () => text('#modal-root .fd-screen');
+    const focusOn = (/** @type {string} */ key) => document.activeElement === el(`#modal-root [data-focus="${key}"]`);
+    const closeLabel = () => el('#modal-root .x-close').getAttribute('aria-label');
+
+    el('[data-ov="subs"]').click();
+    assert.match(screenText(), /400 元／月/, '前提：先看每月平均');
+    el('#modal-root [data-act="year"][data-year="true"]').click();
+    assert.match(screenText(), /4,800 元／年.*全年費用/);
+    assert.deepEqual([el('#modal-root [data-act="year"][data-year="true"]').getAttribute('aria-pressed'), focusOn('year-true')], ['true', true], '換成全年，焦點還在全年那一顆');
+    el('#modal-root .x-close').click();
+
+    el('[data-ov="cash"]').click();
+    const local = () => el('#modal-root [data-act="open"][data-open="local"]');
+    assert.deepEqual([local().getAttribute('aria-expanded'), el('#fd-local-detail').hidden], ['false', true]);
+    local().click();
+    assert.deepEqual([local().getAttribute('aria-expanded'), el('#fd-local-detail').hidden, focusOn('open-local')], ['true', false, true], '點了展開台幣帳戶');
+    assert.match(text('#fd-local-detail'), /甲銀行/);
+    el('#modal-root .x-close').click();
+
+    el('[data-ov="leverage"]').click();
+    const cap = () => text('#modal-root .fd-limit strong'), submit = () => el('#fd-setlimit').dispatchEvent(new globalThis.Event('submit', { bubbles: true, cancelable: true }));
+    assert.equal(cap(), '1.30×', '前提：沒設過就是預設上限');
+    el('#modal-root [data-act="limit"]').click();
+    assert.deepEqual([el('#fd-setlimit').hidden, document.activeElement === el('#fd-cap'), closeLabel()], [false, true, '返回上一層'], '打開試算上限：焦點在欄位，× 是返回');
+    el('#fd-cap').value = '0.5';
+    submit();
+    assert.deepEqual([el('#fd-setlimit').hidden, cap()], [false, '1.30×'], '不合理的上限不收');
+    el('#fd-cap').value = '2';
+    submit();
+    assert.deepEqual([el('#fd-setlimit').hidden, cap(), focusOn('limit'), closeLabel()], [true, '2.00×', true, '關閉跳窗'], '套用之後照新上限算，焦點回到自訂上限');
+    el('#modal-root .x-close').click();
+
+    el('[data-ov="alloc"]').click();
+    const wheel = el('#modal-root .fd-wheel'), at = (/** @type {number} */ x, /** @type {number} */ y) => wheel.dispatchEvent(new globalThis.window.MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+    const stocks = () => el('#modal-root [data-act="pick"][data-pick="0"]');
+    assert.match(stocks().textContent, /股票/, '前提：金額最多的是股票');
+    wheel.getBoundingClientRect = () => /** @type {DOMRect} */ ({ left: 0, top: 0, width: 100, height: 100 });
+    const closed = screenText();
+    at(50, 50);
+    assert.equal(screenText(), closed, '點中間的洞什麼都不開');
+    at(55, 5);   // 正上方偏右一點：圓環上第一段
+    assert.notEqual(screenText(), closed, '點圓環那一段＝點那一類，展開明細');
+    assert.match(screenText(), /全球|VT/);
+    el('#modal-root .x-close').click();
+
+    el('[data-ov="flow"]').click();
+    el('#modal-root [data-act="go"][data-go="edit"]').click();
+    assert.equal(closeLabel(), '返回上一層', '編輯分類時按 × 是退一層');
+    const expense = () => el('#modal-root [data-act="tab"][data-side="false"]');
+    if (expense().getAttribute('aria-pressed') !== 'true') expense().click();
+    const paging = () => text('#modal-root .fd-paging span');
+    assert.equal(paging(), '1 / 2 頁', '前提：支出 5 筆，一頁 4 筆');
+    el('#modal-root [data-act="page"][data-dir="1"]').click();
+    assert.equal(paging(), '2 / 2 頁');
+    assert.match(text('#modal-root .fd-items'), /雜支0/, '翻到第二頁看到最小的那一筆');
+    const box = el('#modal-root .modal');
+    assert.equal(document.activeElement, box, '「下一頁」翻到底不能按了：焦點留在視窗上，不掉到頁面後面');
+    const escape = () => document.activeElement?.dispatchEvent(new globalThis.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    escape();
+    assert.equal(text('#modal-root h2'), '前月現金流', '這時按 Esc 退一層，不是整窗關掉');
+    el('#modal-root .x-close').click();
+
+    // 點了窗裡的字，焦點掉回頁面（body）：Esc 還是退一層，退到最上層再按才關
+    el('[data-ov="subs"]').click();
+    el('#modal-root [data-act="go"][data-go="tracking"]').click();
+    assert.equal(text('#modal-root h2'), '訂閱追蹤');
+    /** @type {any} */ (document.activeElement).blur();
+    assert.equal(document.activeElement, document.body, '前提：焦點在 body');
+    escape();
+    assert.equal(text('#modal-root h2'), '固定訂閱', '子畫面退回上一層');
+    /** @type {any} */ (document.activeElement).blur();
+    escape();
+    assert.equal(text('#modal-root'), '', '最上層再按 Esc 才關');
+  } finally {
+    for (const [key, list] of Object.entries(added)) for (const each of list) DB[key].splice(DB[key].indexOf(each), 1);
+  }
+  assert.equal(puts.length, 0, '什麼都沒存');
+});
+
+test('調整收支分類：點了只是草稿，按儲存才送；連點只送一次；存好才換數字，回到前月現金流、後面的總覽一起變；再改回來也一樣', async () => {
   await start();
   assert.match(flowCard(), /前月現金流\+53萬/);
   el('[data-ov="flow"]').click();
   await settle();   // 開窗後焦點先落在視窗本身，等它落完
-  assert.match(text('#modal-root .oi-items'), /賣車比平常大很多50 萬/);
-  item('car').focus(); item('car').click(); item('car').click();
+  el('#modal-root [data-go="edit"]').click();
+  assert.match(text('#modal-root .fd-items'), /賣車 比平常大很多\+500,000 元/);
+  classify('car');
+  assert.equal(puts.length, 0, '點了只是草稿');
+  assert.match(text('#modal-root .fd-draft'), /\+30,000 元調整 1 筆 · 淨額 −500,000 元/);
+  el('#modal-root [data-act="save"]').click();
+  el('#modal-root [data-act="save"]').click();
+  await settle();
   assert.deepEqual(puts.map(p => [p.path, p.body]), [['/transactions/car', { oneOff: true }]], '還沒回來之前連點只送一次');
-  assert.equal(item('car').getAttribute('aria-checked'), 'true', '還沒存好不先改畫面');
+  assert.deepEqual([text('#modal-root h2'), text('#modal-root [data-act="save"]')], ['調整收支分類', '儲存中…'], '還沒存好不離開');
+  assert.match(flowCard(), /\+53萬/, '還沒存好不先改數字');
   puts[0].release();
   await settle();
-  assert.equal(item('car').getAttribute('aria-checked'), 'false');
-  assert.equal(document.activeElement, item('car'));
-  assert.equal(text('#modal-root .oi-value'), '+3.0萬');
-  assert.match(text('#modal-root .oi-aside'), /一次性 1 筆，合計 \+50 萬/);
+  assert.equal(text('#modal-root h2'), '前月現金流');
+  assert.match(text('#modal-root .fd-amount'), /^\+30,000 元$/);
+  assert.match(text('#modal-root .fd-excluded'), /未計入的一次性收支 · 1 筆\+500,000 元/);
+  assert.match(text('#modal-root .fd-screen'), /已更新 1 筆的分類。/);
+  assert.equal(document.activeElement, el('#modal-root [data-go="edit"]'), '焦點回到調整收支分類');
   assert.match(flowCard(), /前月現金流\+3\.0萬/);
-  item('car').click();
-  assert.deepEqual(puts[1].body, { oneOff: false });
+  classify('car', false);
+  await save();
   puts[1].release();
   await settle();
-  assert.equal(text('#modal-root .oi-value'), '+53萬');
+  assert.deepEqual(puts[1].body, { oneOff: false });
+  assert.match(text('#modal-root .fd-amount'), /^\+530,000 元$/);
   assert.match(flowCard(), /\+53萬/);
 });
 
-test('走勢圖停在使用者選的月份：標「一次性」存好、總覽在後面重畫，還是那個月，數字與不含幾筆一起換', async () => {
+test('走勢圖停在使用者選的月份：調整分類存好、總覽在後面重畫，還是那個月，數字與不含幾筆一起換', async () => {
   await start();
   const trend = () => /** @type {any} */ (document.querySelector('[data-trend="flow"]')), menu = () => trend().querySelector('select');
   const month = (/** @type {number} */ n) => `${monthsAgo(n).slice(0, 4)} 年 ${Number(monthsAgo(n).slice(5, 7))} 月`, shown = () => [menu().selectedOptions[0].textContent, text('[data-trend="flow"] .ov-trend-stats > div:nth-child(2)'), text('[data-trend="flow"] .ov-trend-foot span')];
@@ -160,7 +296,8 @@ test('走勢圖停在使用者選的月份：標「一次性」存好、總覽�
   assert.deepEqual(shown(), [month(3), '收入8.0萬', '銀行收支帳本']);
   const before = trend();
   el('[data-ov="flow"]').click();
-  item('car').click();
+  classify('car');
+  await save();
   puts[0].release();
   await settle();
   assert.notEqual(trend(), before, '前提：總覽真的重畫過');
@@ -174,11 +311,13 @@ test('淨資產走勢的時間區間：總覽在後面重畫還是同一段；�
   const before = el('[data-trend="worth"]'), want = ['1w', `${now.getMonth() + 1}/${now.getDate()} 淨資產50萬`];   // 假櫃檯的每日紀錄停在 100 萬：開機那一步還沒改寫今天的，畫面要跟上面的淨資產一樣
   assert.deepEqual(shown(), want);
   el('[data-ov="flow"]').click();
-  item('car').click();
+  classify('car');
+  await save();
   puts[0].release();
   await settle();
   assert.notEqual(el('[data-trend="worth"]'), before, '前提：總覽真的重畫過');
   assert.deepEqual(shown(), want);
+  el('#modal-root .x-close').click();
   dailyFails = true;
   try {
     await app.router(); await settle();   // 開機更新完也是這樣整頁重畫
@@ -196,67 +335,104 @@ test('淨資產走勢的時間區間：總覽在後面重畫還是同一段；�
   } finally { dailyFails = false; }
 });
 
-test('存不進去、或伺服器是舊版不認得這一格：說沒有存成，數字不變，還可以再按', async () => {
-  for (const [status, reply] of [[500, { error: '合成的失敗' }], [200, { id: 'car' }]]) {
+test('存不進去、或伺服器是舊版不認得這一格：在視窗裡說沒有存成，草稿留著、數字不變，還可以再按', async () => {
+  for (const [status, reply, why] of [[500, { error: '合成的失敗' }, '合成的失敗'], [200, { id: 'car' }, '伺服器沒有存進去']]) {
     await start();
     el('[data-ov="flow"]').click();
-    item('car').click();
+    classify('car');
+    await save();
     const reads = summaryReads;
     puts[0].release(Number(status), reply);
     await settle();
-    assert.match(text('#toast-root'), /沒有存成/);
-    assert.equal(item('car').getAttribute('aria-checked'), 'true');
-    assert.equal(summaryReads, reads, '沒存成就不重讀');
-    item('car').click();
+    assert.equal(text('#modal-root h2'), '調整收支分類', '留在調整的畫面');
+    assert.equal(alert(), `有 1 筆沒有存成（${why}）。已保留草稿，可以再按一次儲存。`);
+    assert.equal(el('#modal-root [data-act="choice"][data-id="car"][data-once="true"]').getAttribute('aria-pressed'), 'true', '草稿還在');
+    assert.equal(summaryReads, reads, '一筆都沒存成就不重讀');
+    assert.match(flowCard(), /\+53萬/);
+    await save();
     assert.equal(puts.length, 2);
     puts[1].release();
     await settle();
+    assert.deepEqual([text('#modal-root h2'), alert()], ['前月現金流', '']);
   }
 });
 
-test('連標兩筆：先送的那次比較晚讀回來，不會把後面那筆蓋回去', async () => {
+test('兩筆存到一半失敗：存好的那筆照帳本、總覽跟著變；沒存成的留在草稿，再按一次只送那一筆', async () => {
+  await start();
+  el('[data-ov="flow"]').click();
+  classify('car'); classify('rent');
+  await save();
+  puts[0].release();
+  await settle();
+  puts[1].release(500, { error: '合成的失敗' });
+  await settle();
+  assert.equal(alert(), '有 1 筆沒有存成（合成的失敗）。已保留草稿，可以再按一次儲存。');
+  assert.match(flowCard(), /前月現金流\+3\.0萬/, '存好的那筆已經算進去');
+  assert.match(text('#modal-root .fd-draft'), /調整 1 筆/, '草稿裡只剩沒存成的那筆');
+  await save();
+  assert.deepEqual(puts.slice(2).map(p => [p.path, p.body]), [['/transactions/rent', { oneOff: true }]]);
+  puts[2].release();
+  await settle();
+  assert.match(flowCard(), /\+8\.0萬/);
+});
+
+test('存之前帳本被別處改過：一筆都不送，讀回最新的分類，請他再看一次', async () => {
+  await start();
+  el('[data-ov="flow"]').click();
+  classify('car'); classify('rent');
+  DB.transactions.find((/** @type {any} */ t) => t.id === 'car').oneOff = true;   // 別的分頁先把賣車標掉了
+  await save();
+  assert.equal(puts.length, 0);
+  assert.equal(alert(), '帳本在這段時間有變動，已重新讀取最新的分類。請再看一次，確認後再按儲存。');
+  assert.match(text('#modal-root .fd-draft'), /調整 1 筆/, '已經一樣的那筆不算要改的');
+  await save();
+  assert.deepEqual(puts.map(p => [p.path, p.body]), [['/transactions/rent', { oneOff: true }]], '看過再按，只送還要改的那筆');
+  puts[0].release();
+  await settle();
+  assert.equal(text('#modal-root h2'), '前月現金流');
+});
+
+test('連存兩次：第一次存好後總覽重讀得比較晚，不會把第二次的數字蓋回去', async () => {
   await start();
   el('[data-ov="flow"]').click();
   /** @type {() => void} */ let late = () => {};
   const slow = new Promise(resolve => { late = () => resolve(undefined); });
-  holdSummary.push(slow, slow);   // 第一筆存好之後，總覽與視窗各讀一次
-  item('car').click();
+  holdSummary.push(Promise.resolve(), slow);   // 第一次：存之前核對的那一次照常；存好後總覽重讀的那一次晚回來
+  classify('car');
+  await save();
   puts[0].release();
   await settle();
-  item('rent').click();
+  assert.deepEqual([text('#modal-root h2'), flowCard().includes('+53萬')], ['前月現金流', true], '前提：視窗讀好了，總覽那一次還在等');
+  classify('rent');
+  await save();
   puts[1].release();
   await settle();
-  const said = () => [text('#modal-root .oi-value'), item('car').getAttribute('aria-checked'), item('rent').getAttribute('aria-checked')];
-  assert.deepEqual(said(), ['+8.0萬', 'false', 'false']);
+  assert.match(text('#modal-root .fd-amount'), /^\+80,000 元$/);
+  assert.match(flowCard(), /前月現金流\+8\.0萬/);
   late();
   await settle();
-  assert.deepEqual(said(), ['+8.0萬', 'false', 'false']);
   assert.match(flowCard(), /前月現金流\+8\.0萬/);
 });
 
-test('存的時候關了窗、換了頁、或另外開了別的窗：不會把視窗叫回來，也不會畫到別頁上', async () => {
+test('存的時候關不掉：叉、Esc、點外面都先停住，存完才能走；換了頁也不會畫到別頁上', async () => {
   await start();
   el('[data-ov="flow"]').click();
-  item('car').click();
+  classify('car');
+  await save();
+  assert.equal(el('#modal-root .x-close').disabled, true);
   el('#modal-root .x-close').click();
+  el('#modal-root .modal').dispatchEvent(new globalThis.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  el('#modal-root .modal-bg').dispatchEvent(new globalThis.window.MouseEvent('mousedown', { bubbles: true }));
+  el('#modal-root .modal-bg').dispatchEvent(new globalThis.window.MouseEvent('click', { bubbles: true }));
+  assert.equal(text('#modal-root h2'), '調整收支分類', '存的時候關不掉');
   puts[0].release();
   await settle();
-  assert.equal(text('#modal-root'), '');
-  assert.match(flowCard(), /\+3\.0萬/, '總覽照樣更新');
+  assert.deepEqual([text('#modal-root h2'), el('#modal-root .x-close').disabled], ['前月現金流', false]);
 
   await start();
   el('[data-ov="flow"]').click();
-  item('car').click();
-  el('#modal-root .x-close').click();
-  el('[data-ov="debt"]').click();
-  puts[0].release();
-  await settle();
-  assert.equal(text('#modal-root h2'), '總負債');
-  assert.equal(text('#modal-root .oi-value'), '20萬');
-
-  await start();
-  el('[data-ov="flow"]').click();
-  item('car').click();
+  classify('car');
+  await save();
   location.hash = '#subscriptions';
   await app.router(); await settle();
   const page = text('#view');
@@ -265,26 +441,28 @@ test('存的時候關了窗、換了頁、或另外開了別的窗：不會把�
   assert.equal(text('#view'), page);
 });
 
-test('存好了但讀不到新數字：說已經存好、要重新整理；照做就看得到新的', async () => {
+test('存好了但讀不到新數字：回到前月現金流說已經存好、要整頁重新整理，不說已更新；照做就看得到新的', async () => {
   await start();
   el('[data-ov="flow"]').click();
-  item('car').click();
+  classify('car');
+  await save();
   summaryFails = true;
   try {
     puts[0].release();
     await settle();
-    const said = text('#toast-root');
-    assert.match(said, /已經存好，但數字沒有更新，請重新整理頁面/);
-    assert.equal(item('car').getAttribute('aria-checked'), 'true');
+    const said = text('#modal-root .fd-screen');
+    assert.equal(text('#modal-root h2'), '前月現金流');
+    assert.match(said, /已經存好 1 筆，但數字沒有更新，請重新整理頁面。/);
+    assert.doesNotMatch(said, /已更新/);
     summaryFails = false;
     el('#modal-root .x-close').click();
     el('[data-ov="flow"]').click();
-    assert.equal(text('#modal-root .oi-value'), '+53萬', '對照：只重開視窗，看到的還是舊數字');
+    assert.match(text('#modal-root .fd-amount'), /^\+530,000 元$/, '對照：只重開視窗，看到的還是舊數字');
     assert.doesNotMatch(said, /重新打開|重開/, '所以不可以叫人重開視窗');
     el('#modal-root .x-close').click();
     await app.router(); await settle();   // 重新整理會做的事：整頁重讀
     el('[data-ov="flow"]').click();
-    assert.deepEqual([text('#modal-root .oi-value'), item('car').getAttribute('aria-checked')], ['+3.0萬', 'false']);
+    assert.match(text('#modal-root .fd-amount'), /^\+30,000 元$/);
   } finally { summaryFails = false; }
 });
 
@@ -301,6 +479,53 @@ test('滑過資產配置的一類，其他類變淡；離開就恢復', async ()
   assert.equal(text('.ov-alloc .ov-ring > div'), '總資產70萬元', '離開就換回總資產');
   el('.ov-alloc circle[data-c="房產"]').dispatchEvent(new globalThis.Event('mouseenter'));
   assert.equal(text('.ov-alloc .ov-ring > div'), '房產10萬元', '滑到圓環上那一段也一樣');
+});
+
+test('跳窗的資產配置也一樣：滑到或用鍵盤移到一類，其他類跟圓環那幾段變淡、中間換成那一類；點開明細不會掉，離開才恢復', async () => {
+  await start();
+  el('[data-ov="alloc"]').click();
+  const box = el('#modal-root .modal');
+  const move = (/** @type {Element} */ at, pointerType = 'mouse', x = 0, y = 0) => at.dispatchEvent(Object.assign(new globalThis.window.MouseEvent('pointermove', { bubbles: true, clientX: x, clientY: y }), { pointerType }));
+  const center = () => text('#modal-root .fd-wheel > div');
+  const faded = () => [...document.querySelectorAll('#modal-root [data-act="pick"]')].map(b => b.classList.contains('fd-fade'));
+  const ring = () => el('#modal-root .fd-wheel').style.background;
+  const cash = () => el('#modal-root [data-act="pick"][data-pick="0"]');
+  assert.deepEqual([center(), faded()], ['總資產70萬', [false, false]], '前提：兩類都沒淡、中間是總資產');
+  assert.doesNotMatch(ring(), /color-mix/, '前提：圓環每一段都是原本的顏色');
+
+  move(cash());
+  assert.deepEqual([center(), faded()], ['現金60萬', [false, true]], '滑到現金：中間換成現金，別的類淡掉');
+  const bands = ring().split(/,(?![^(]*\))/);
+  assert.doesNotMatch(bands[0], /color-mix/, '現金那一段不淡');
+  assert.ok(bands.slice(1).some(band => /color-mix/.test(band)), '別的那一段淡掉');
+
+  cash().click();
+  assert.match(text('#modal-root .fd-screen'), /甲銀行/, '前提：點了有展開明細（整個畫面重畫過）');
+  assert.deepEqual([center(), faded()], ['現金60萬', [false, true]], '重畫之後滑鼠還在那一列，效果照樣在');
+
+  box.dispatchEvent(new globalThis.Event('pointerleave'));
+  assert.deepEqual([center(), faded()], ['總資產70萬', [false, false]], '離開就恢復');
+  assert.doesNotMatch(ring(), /color-mix/);
+
+  move(cash(), 'touch');
+  assert.deepEqual([center(), faded()], ['總資產70萬', [false, false]], '手指點的不算：點一下是展開明細，淡掉的效果會黏著');
+
+  const wheel = el('#modal-root .fd-wheel');
+  wheel.getBoundingClientRect = () => /** @type {DOMRect} */ ({ left: 0, top: 0, width: 100, height: 100 });
+  move(wheel, 'mouse', 55, 5);   // 正上方偏右一點：圓環上第一段（金額最多的）
+  assert.equal(center(), '現金60萬', '滑到圓環上那一段也一樣');
+  move(wheel, 'mouse', 50, 50);   // 中間的洞
+  assert.equal(center(), '總資產70萬', '滑到中間的洞就恢復');
+
+  const home = () => el('#modal-root [data-act="pick"][data-pick="1"]');
+  // 先按 Tab 再移焦點：只呼叫 focus() 的話，前面滑鼠動過，jsdom 跟瀏覽器一樣不算鍵盤移過去的（:focus-visible 不成立）
+  document.activeElement?.dispatchEvent(new globalThis.window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+  home().focus();
+  assert.deepEqual([center(), faded()], ['房產10萬', [true, false]], '用鍵盤移到那一列也一樣');
+  home().click();
+  assert.deepEqual([center(), faded(), document.activeElement === home()], ['房產10萬', [true, false], true], '按 Enter 展開明細，焦點跟效果都還在');
+  el('#modal-root .x-close').focus();
+  assert.deepEqual([center(), faded()], ['總資產70萬', [false, false]], '焦點移走就恢復');
 });
 
 test('付款時程底下的每月／年化：點一下換、再點換回來；總覽重畫之後照上次選的', async () => {
@@ -424,13 +649,10 @@ test('消費回顧說明：底下兩塊一次只開一塊；退款可以逐筆�
   assert.deepEqual(opened(), [], '收起來的，重畫之後還是收著');
 });
 
-/** 標一筆讓總覽在後面重畫：它的回顧先讀完、卡在 /summary，回傳放行用的函式。 */
-async function redrawBehind() {
+/** 存一筆分類讓總覽在後面重畫：它的回顧先讀完、卡在 /summary，回傳放行用的函式。beforeRedraw 在總覽重讀之前、存之前核對之後才跑。 */
+async function redrawBehind(beforeRedraw = () => {}) {
   let release = () => {};
-  holdSummary.push(new Promise(resolve => { release = () => resolve(); }));
-  el('[data-ov="flow"]').click();
-  item('car').click(); puts[0].release(); await settle();
-  el('#modal-root .x-close').click();
+  await flipCar(() => { beforeRedraw(); holdSummary.push(new Promise(resolve => { release = () => resolve(); })); });
   return release;
 }
 
@@ -622,9 +844,8 @@ test('換月份、總覽重畫亂序發生也亂序回來，每一步之間都�
         steps.push(`選${n}`); hold(review.hold); pickMonth(n); wanted = monthsAgo(n).slice(0, 7);
         if (roll(4)) await release();
       } else {
-        steps.push('重畫'); hold(holdSummary);
-        el('[data-ov="flow"]').click(); item('car').click(); puts.at(-1)?.release(); await settle();
-        el('#modal-root .x-close').click();
+        steps.push('重畫');
+        await flipCar(() => hold(holdSummary));
       }
       await look();
     }
@@ -686,8 +907,7 @@ test('等換月份的時候總覽重畫整個失敗：換月份照樣完成，�
   let month = () => {};
   review.hold.push(new Promise(resolve => { month = () => resolve(); }));
   pickMonth(2); await settle();
-  summaryFails = true;
-  try { const release = await redrawBehind(); release(); await settle(); } finally { summaryFails = false; }
+  try { const release = await redrawBehind(() => { summaryFails = true; }); release(); await settle(); } finally { summaryFails = false; }   // 存好之後才讀不到：存之前核對的那一次要讀得到
   assert.equal(el('#monthlyReviewBlock').getAttribute('aria-busy'), 'true');
   month(); await settle();
   assert.equal(el('#monthlyReviewBlock').hasAttribute('aria-busy'), false);
@@ -722,10 +942,7 @@ test('消費回顧在總覽重畫之後留在原處；重畫讀到一半他換�
   assert.deepEqual([compared(), opened(), el('[data-rv="month"]').value], before);
 
   let release = () => {};
-  holdSummary.push(new Promise(resolve => { release = () => resolve(); }));
-  el('[data-ov="flow"]').click();
-  item('car').click(); puts[0].release(); await settle();   // 標好一筆，總覽在後面重畫，正在等資料
-  el('#modal-root .x-close').click();
+  await flipCar(() => holdSummary.push(new Promise(resolve => { release = () => resolve(); })));   // 存好一筆，總覽在後面重畫，正在等資料
   pickMonth(3); await settle();
   release(); await settle();
   assert.equal(el('[data-rv="month"]').value, monthsAgo(3).slice(0, 7));

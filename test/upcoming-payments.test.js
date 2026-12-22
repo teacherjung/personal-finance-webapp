@@ -5,14 +5,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { computeUpcomingPayments, buildSummary, billDueOf } from '../lib/derive.js';
 import { upcomingPaymentsHtml, upcomingDateLabel, upcomingDaysLabel, upcomingHeadline } from '../public/modules/upcoming-payments.js';
-import { overviewInfo } from '../public/modules/overview-info.js';
+import { dialogScreen } from '../public/modules/overview-dialogs.js';
 import { esc } from '../public/modules/html-escape.js';
 import { rolledNextCharge } from '../public/modules/subscriptions-model.js';
 
 const NOW = new Date(2026, 11, 14, 15, 30);   // 2026-12-14 下午：時分不可影響天數
 const money = (n) => `${Math.round(n).toLocaleString('en-US')} 元`;
-/** 「付款時程」說明視窗裡那幾條。 */
-const NOTES = overviewInfo('pay', /** @type {any} */ ({ upcomingPayments: { horizonDays: 30 }, overview: {} }), /** @type {any} */ ({ esc, wan: String, money, icon: () => '' }))?.notes.map(([name, text]) => `${name}：${text}`).join('\n') ?? '';
+/** 「付款時程」說明視窗裡的字（標籤拿掉、空白收成一格）。 */
+const NOTES = (dialogScreen('pay', /** @type {any} */ ({ upcomingPayments: { horizonDays: 30 }, subscriptions: { items: [] } }), {}, /** @type {any} */ ({ esc, wan: String, money, icon: () => '' }))?.html ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const run = (db) => computeUpcomingPayments({ subscriptions: [], cards: [], insurance: [], ...db }, NOW);
 
 test('時間軸｜三種款項都收、照天數排序，同一天卡費排在保費、訂閱前面', () => {
@@ -115,7 +115,7 @@ test('時間軸｜保費逾期 60 天內提醒牆會提醒、超過就不提醒�
     assert.equal(s.reminders.some(r => r.key === 'ins-pay-late'), reminded, `逾期 ${days} 天`);
     assert.equal(s.upcomingPayments.items.length, 0, '過期的不畫在時間軸');
   }
-  assert.match(NOTES, /過了日期的不畫在這裡，會放進小森森提醒；保費逾期超過 60 天就不再提醒，請到保險追蹤頁核對/);
+  assert.match(NOTES, /已經逾期 請看「小森森提醒」。保費逾期超過 60 天就不再提醒，請到保險追蹤頁核對/);
 });
 
 test('時間軸｜訂閱、保單沒填金額算 0 元，「查看帳單」與「金額待確認」只留給卡費', () => {
@@ -234,7 +234,7 @@ test('卡費金額｜不提供金額的帳單交易不算數：讀不到應繳�
 });
 
 test('卡費金額｜說明窗講清楚：要上傳帳單、截止日跟繳款日同一天才有金額，其他的不在合計裡', () => {
-  assert.match(NOTES, /上傳那一期的帳單，而且帳單上的繳款截止日跟卡片的繳款日是同一天，才有金額；其他的不算在「已知金額」裡/);
+  assert.match(NOTES, /卡費沒金額 需有當期帳單，且帳單截止日與卡片繳款日相同，才會計入已知金額/);
 });
 
 test('呈現層｜名稱一律跳脫、沒有金額的卡費給到信用卡費頁的連結、標題下面數出幾筆待確認', () => {
@@ -366,7 +366,7 @@ test('時間軸｜月繳的訂閱、保單今天要付時只列今天這一次�
 });
 
 test('時間軸｜說明窗講每一項只列最近的一次', () => {
-  assert.match(NOTES, /每張卡、每筆訂閱、每張保單，都只列最近的一次/);
+  assert.match(NOTES, /每張卡、每筆訂閱和每張保單，只列最近一次付款/);
 });
 
 test('卡費金額｜billDueOf 只認真日子的截止日：空字串（schema 的「未設」）、不存在的日子、亂字都不算（Antigravity #781 掃描第 4 條）', () => {
