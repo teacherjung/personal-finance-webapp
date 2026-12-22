@@ -131,7 +131,7 @@ test('融資槓桿：沒借款、借款中、超過上限、賠光都寫得對�
 test('資產配置：沒有的類別也列出來但不佔位子；點圖例看裡面，超過六項收成一列；名字裡的標籤不會變成網頁元素', () => {
   const s = summaryOf(ledger({ accounts: [...Array.from({ length: 8 }, (_, i) => ({ name: i ? `帳戶${i}` : '<img src=x>', type: 'cash', class: '現金', balance: 100_000 * (8 - i) })), { name: '屋', type: 'property', class: '房產', balance: 3_600_000 }] }));
   const html = allocationHtml(s.overview.classes, s.assets, deps);
-  assert.match(words(html), /股票 — — 現金 360\.0 萬 50% 債券 — — 房產 360\.0 萬 50% 黃金 — —$/);
+  assert.match(words(html), /現金 360\.0 萬 50% 房產 360\.0 萬 50% 股票 — — 債券 — — 黃金 — —$/, '一樣多的照原本的類別順序，沒有的排最後');
   assert.equal(html.match(/<circle data-c=/g)?.length, 2);
   for (const key of ['assets', 'alloc']) {
     assert.match(info(key, s).said, /點上面的顏色，看那一類裡面有什麼/);
@@ -140,6 +140,22 @@ test('資產配置：沒有的類別也列出來但不佔位子；點圖例看�
     assert.doesNotMatch(cash.live, /<img/);
   }
   assert.equal(info('alloc', s, { pick: '現金' }).value, '50%');
+});
+
+test('資產配置：清單由金額大排到小，圓環從十二點鐘順時鐘也是同一個順序', () => {
+  const classes = [['股票', 77_000], ['現金', 370_000], ['債券', 0], ['房產', 1_700_000], ['黃金', 7_000]].map(([name, value]) => ({ name, value }));
+  const html = allocationHtml(/** @type {any} */ (classes), 2_154_000, deps);
+  const order = ['房產', '現金', '股票', '黃金'];
+  assert.deepEqual([...html.matchAll(/<li data-c="([^"]+)"/g)].map(m => m[1]), order);
+  assert.match(html, /<li class="none"><i><\/i><b>債券<\/b>[\s\S]*<\/ul>/, '沒有金額的排在最後');
+  // 圓環每一段的起點（dashoffset 是負的已畫長度）照順序越來越遠，十二點鐘起算（rotate(-90)）
+  const arcs = [...html.matchAll(/<circle data-c="([^"]+)"[^>]*stroke-dashoffset="([-\d.]+)"/g)].map(m => [m[1], -Number(m[2])]);
+  assert.deepEqual(arcs.map(a => a[0]), order);
+  assert.ok(arcs.every((a, i) => i === 0 || a[1] > arcs[i - 1][1]));
+  assert.equal(classes[0].name, '股票', '不改到傳進來的陣列');
+  // 一樣多的照傳進來的順序（不另外照名字排）：同一組換個順序傳，兩次都要照傳進來的
+  const tie = (/** @type {string[]} */ names) => [...allocationHtml(/** @type {any} */ (names.map(name => ({ name, value: 70_000 }))), 140_000, deps).matchAll(/<li data-c="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual([tie(['現金', '房產']), tie(['房產', '現金'])], [['現金', '房產'], ['房產', '現金']]);
 });
 
 test('可支應生活：所有現金除以平常支出，拉動支出、收入、外幣會跟著算；跟卡片與提醒用同一個數字', () => {

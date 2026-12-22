@@ -125,6 +125,8 @@ const holdingsFoot = (ib, wan) => ib ? `<div class="ov-foot">${term('holdings', 
 
 /** @param {Summary['overview']['classes']} classes @param {number} assets @param {Deps} deps @param {Summary['ib']} [ib] */
 export function allocationHtml(classes, assets, { wan, icon }, ib) {
+  // 金額大的排上面，圓環從十二點鐘順時鐘也照這個順序；一樣多的照原本的類別順序（sort 是穩定的），沒有金額的排最後
+  classes = [...classes].sort((a, b) => (b.value > 0 ? b.value : 0) - (a.value > 0 ? a.value : 0));
   const title = `<div class="ov-line">${head('pie', term('alloc', '資產配置'), icon)}<span class="ov-note">按總資產計算</span></div>`;
   if (!(assets > 0)) return `<section class="ov-card ov-alloc">${title}<p class="ov-empty">還沒有資產資料。</p>${holdingsFoot(ib, wan)}</section>`;
   const part = shares(classes.map(each => each.value), assets);
