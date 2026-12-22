@@ -191,27 +191,34 @@ test('「全部」超過兩年：每年的一月標年份、不疊在一起；�
   }
 });
 
-/** 把兩張卡掛在假頁面上；jsdom 量不到寬度，給一個可以改的。 */
+/** 把兩張卡掛在假頁面上；jsdom 量不到寬度與位置，給可以改的。兩張圖的左邊界不是 0，也不一樣：程式忘了扣掉左邊界，滑鼠指的月份就會算錯。 */
 function mounted(kept = {}, days = [], live = 103, reread = async data => data.worth) {
-  const dom = new JSDOM('<main id="view"></main>'), root = dom.window.document.querySelector('#view'), size = { width: 440 };
+  const dom = new JSDOM('<main id="view"></main>'), root = dom.window.document.querySelector('#view'), size = { width: 440, left: { worth: 296, flow: 870 } };
   Object.defineProperty(globalThis, 'window', { value: dom.window, configurable: true, writable: true });
   Object.defineProperty(dom.window.HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => size.width });
+  dom.window.Element.prototype.getBoundingClientRect = function () { return { left: size.left[this.closest('[data-trend]').dataset.trend] }; };
   const list = run(4), data = { worth: rangesOf(list.map((m, i) => snap(m, 100 + i)), days && daily(days), '2026-03', '2026-03-20', live), flow: flowRows(list.map((m, i) => flow(m, 10 + i, 5)), '2026-03') };
   const draw = keep => { root.innerHTML = trendsHtml(data, 0, deps); mountTrends(root, data, deps, keep, () => reread(data)); };
   draw(kept);
   const card = kind => root.querySelector(`[data-trend="${kind}"]`);
-  const shown = kind => { const el = card(kind); return [el.querySelector('select').selectedOptions[0].textContent.replace('（還沒結束）', ''), el.querySelector('.ov-lab').textContent, el.querySelector('text.month.on')?.textContent]; };
+  const when = kind => card(kind).querySelector('.ov-trend-when').textContent;
+  /** 右上角的年月、第一個數字的名稱、圖上標的那一個。年月有兩份（電腦版的字、手機的選單），每次都核是同一句。 */
+  const shown = kind => {
+    const el = card(kind);
+    assert.equal(el.querySelector('select').selectedOptions[0].textContent, when(kind), '手機的選單要跟右上角的字一起換');
+    return [when(kind).replace('（還沒結束）', ''), el.querySelector('.ov-lab').textContent, el.querySelector('text.month.on')?.textContent];
+  };
   const fire = (kind, type, i, pointerType = 'mouse') => {
     const plot = card(kind).querySelector('.ov-trend-plot'), width = size.width, centres = trendSvg(kind, kind === 'flow' ? data.flow : data.worth[card(kind).querySelector('[aria-pressed="true"]').dataset.range].rows, 0, width, .8).centres;
-    const e = new dom.window.MouseEvent(type, { bubbles: true, clientX: i === undefined ? 0 : centres[i] + 9 });
+    const e = new dom.window.MouseEvent(type, { bubbles: true, clientX: i === undefined ? 0 : size.left[kind] + centres[i] + 9 });
     Object.defineProperty(e, 'pointerType', { value: pointerType });
     plot.dispatchEvent(e);
   };
-  return { dom, root, size, data, card, shown, fire, draw };
+  return { dom, root, size, data, card, when, shown, fire, draw };
 }
 
-test('滑過只是暫時換月份，移開回到固定的；點了才固定；兩張卡互不影響', () => {
-  const { shown, fire, card } = mounted(), flowStart = shown('flow');
+test('滑過只是暫時換月份，右上角的年月跟著滑鼠變，移開回到固定的；點了才固定；兩張卡互不影響', () => {
+  const { shown, when, fire, card } = mounted(), flowStart = shown('flow');
   assert.deepEqual(shown('worth'), ['2026 年 3 月', '3 月淨資產', '3月']);
   assert.deepEqual(flowStart, ['2026 年 2 月', '2 月淨現金流', '2月']);
   fire('worth', 'pointermove', 0);
@@ -228,6 +235,19 @@ test('滑過只是暫時換月份，移開回到固定的；點了才固定；�
   assert.deepEqual(shown('worth')[0], '2026 年 1 月', '手指滑過去是在捲頁面，不換月份');
   fire('worth', 'click', 3, 'touch');
   assert.deepEqual(shown('worth')[0], '2026 年 3 月');
+  fire('flow', 'pointermove', 3);
+  assert.deepEqual([when('flow'), when('worth')], ['2026 年 3 月（還沒結束）', '2026 年 3 月'], '這個月的收支還會變，要說；淨資產是當天的數字，不用說');
+  fire('flow', 'pointerleave');
+  assert.deepEqual(shown('flow'), flowStart);
+});
+
+test('中間缺月：滑過圖只停在有資料的月份，右上角不會寫出缺的那個月', () => {
+  const { data, draw, fire, shown } = mounted();
+  data.flow[1].line = null; draw({});
+  for (const [i, name] of [[0, '2025 年 12 月'], [2, '2026 年 2 月'], [3, '2026 年 3 月']]) {
+    fire('flow', 'pointermove', i);
+    assert.equal(shown('flow')[0], name);
+  }
 });
 
 test('選單固定月份；視窗變寬變窄只重畫圖，停在原來的月份；拿掉的舊圖不再跟著動', () => {
@@ -239,6 +259,10 @@ test('選單固定月份；視窗變寬變窄只重畫圖，停在原來的月�
   size.width = 300; resize();
   assert.equal(width(card('flow')), '300');
   assert.deepEqual(shown('flow'), ['2025 年 12 月', '12 月淨現金流', '12月']);
+  size.left.flow = 40;
+  fire('flow', 'pointermove', 1);
+  assert.equal(shown('flow')[0], '2026 年 1 月', '圖換了位置，滑鼠指的月份還是算得對');
+  fire('flow', 'pointerleave');
   // 重畫前記下固定的月份：只有使用者自己動過的那一張
   const old = card('flow'), only = { worth: {}, flow: { pinned: '2025-12' } };
   assert.deepEqual(kept, only);
@@ -252,7 +276,7 @@ test('選單固定月份；視窗變寬變窄只重畫圖，停在原來的月�
 });
 
 test('時間區間：按了換成那段期間、停在最新一筆；重畫後留在同一段期間與固定的日子；沒有紀錄的期間寫說明、不會壞掉', () => {
-  const kept = {}, { card, shown, fire, draw, data, dom } = mounted(kept, [['2026-02-25', 100], ['2026-03-10', 98], ['2026-03-18', 99]], 120), press = range => card('worth').querySelector(`[data-range="${range}"]`).click();
+  const kept = {}, { card, when, shown, fire, draw, data, dom } = mounted(kept, [['2026-02-25', 100], ['2026-03-10', 98], ['2026-03-18', 99]], 120), press = range => card('worth').querySelector(`[data-range="${range}"]`).click();
   const on = () => [...card('worth').querySelectorAll('[aria-pressed="true"]')].map(n => n.dataset.range), note = () => card('worth').querySelector('.ov-trend-note').textContent, errors = [];
   dom.window.addEventListener('error', e => errors.push(e.message));
   assert.deepEqual([on(), note()], [['1y'], '每月快照']);
@@ -273,7 +297,7 @@ test('時間區間：按了換成那段期間、停在最新一筆；重畫後�
   assert.deepEqual(kept.worth, { range: '1w' }, '換了期間，之前固定的那一天就不算了');
   data.worth['1w'].rows = []; press('1y'); press('1w');
   assert.equal(card('worth').querySelector('.ov-trend-plot').textContent, '這段期間還沒有紀錄。');
-  assert.equal(card('worth').querySelector('select').hidden, true);
+  assert.deepEqual([when('worth'), card('worth').querySelector('select').hidden], ['', true], '沒有紀錄就沒有年月可寫，不留著上一段期間的');
   for (const type of ['pointermove', 'click', 'pointerleave']) card('worth').querySelector('.ov-trend-plot').dispatchEvent(Object.assign(new dom.window.MouseEvent(type, { bubbles: true }), { pointerType: 'mouse' }));
   assert.deepEqual(errors, []);
   press('1y');
@@ -296,6 +320,7 @@ test('每天的紀錄讀不到：短區間照實說、可以再試一次，不�
   assert.equal(shown('worth')[2], '3月');
   press('1w');
   assert.deepEqual([plot().textContent, find('.ov-trend-note').textContent], ['暫時讀不到每天的紀錄。再試一次', '每日紀錄・沒開 App 的日子沒有']);
+  assert.deepEqual([find('.ov-trend-when').textContent, find('select').hidden], ['', true], '讀不到也沒有年月可寫，不留著上一段期間的');
   again().focus(); again().click();
   assert.deepEqual([again().textContent, focus()], ['讀取中…', again()]);
   await answer(null);
@@ -340,11 +365,11 @@ test('重讀完成時，使用者已經移到別處就不搶焦點：同一張�
   }
 });
 
-test('頁尾：有一次性才寫不含幾筆；沒資料的那張寫說明，不放選單與圖', () => {
+test('頁尾：有一次性才寫不含幾筆；沒資料的那張寫說明，不放年月、選單與圖', () => {
   const rows = flowRows([flow('2026-02', 5, 3)], '2026-03'), foot = (...args) => [...nodes(trendsHtml(...args)).querySelectorAll('.ov-trend-foot')].map(n => [...n.children].map(c => c.textContent));
   assert.deepEqual(foot({ worth: {}, flow: rows }, 2, deps), [['每月快照', '新台幣（萬元）'], ['銀行收支帳本・不含一次性 2 筆', '新台幣（萬元）']]);
   assert.equal(foot({ worth: {}, flow: rows }, 0, deps)[1][0], '銀行收支帳本');
   const none = [...nodes(trendsHtml({ worth: { '1y': { daily: false, rows: [] } }, flow: [] }, 0, deps)).querySelectorAll('.ov-trend')];
   assert.deepEqual(none.map(n => n.querySelector('.ov-empty').textContent.slice(0, 17)), ['近 12 個月尚無淨資產快照；記錄', '近 12 個月尚無銀行收支紀錄；有']);
-  assert.equal(none.flatMap(n => [...n.querySelectorAll('select, button, .ov-trend-plot')]).length, 0);
+  assert.equal(none.flatMap(n => [...n.querySelectorAll('select, button, .ov-trend-when, .ov-trend-plot')]).length, 0);
 });

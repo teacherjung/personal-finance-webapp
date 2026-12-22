@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as theme from '../public/modules/theme.js';
 import * as cards from '../public/modules/overview-cards.js';
+import { trendsHtml } from '../public/modules/overview-trends.js';
+import { wrapSelects } from '../public/modules/select-arrow.js';
 import { JSDOM } from 'jsdom';
 
 const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
@@ -243,7 +245,7 @@ test('按鈕與欄位的固定格式：三級高度寫在 :root、電腦版套�
     // 頁面自己同樣權重的寫法寫在後面，要蓋得過共用格式：投資哲學那一區兩顆鈕同字級
     ['#phAdd', 'font-size', '13px'], ['#phEdit', 'font-size', '13px'],
     // 卡片與清單裡的小東西不吃最低高度
-    ['#ovTrend', 'min-height', '0'], ['#ovRv', 'min-height', '0'], ['#rbGo', 'min-height', '0'], ['#asCash', 'min-height', '0'],
+    ['#ovRv', 'min-height', '0'], ['#rbGo', 'min-height', '0'], ['#asCash', 'min-height', '0'],
     ['#catName', 'min-height', '0'], ['#subName', 'min-height', '0'], ['#ruleInput', 'min-height', '0'], ['#ruleSel', 'min-height', '0'],
     ['#plain', 'min-height', '（沒套）'], ['#multi', 'min-height', '（沒套）'], ['#check', 'min-height', '（沒套）'],
     ['#file', 'min-height', '（沒套）'], ['#sideBtn', 'min-height', '（沒套）'],   // 側欄有自己的一把尺
@@ -307,10 +309,9 @@ const cashflowDoc = () => new JSDOM(`<main>
   <div class="cf-pager"><nav><button data-page="0"><svg class="ic" id="icPager"></svg></button></nav></div>
   <div class="cashflow-select"><select id="wrapped"></select><span class="cashflow-select-arrow" id="wrapArrow"><svg class="ic" id="icWrap"></svg></span></div>
   <div class="cashflow-period-selects" id="period"><div class="cashflow-select"><select id="periodSel"></select><span class="cashflow-select-arrow" id="periodArrow"></span></div></div>
-  <div class="ov-trend"><span class="sel" id="trendSel"><select id="trendPick"></select><span class="sel-arrow"></span></span></div>
+  <div class="ov-trend"><span class="sel"><select id="trendPick"></select><span class="sel-arrow"></span></span></div>
   <div class="ov-rv-top"><div><span class="sel" id="labSel"><select class="ov-lab" id="labPick"></select><span class="sel-arrow"></span></span></div></div>
   <div class="rule-row"><input><span class="sel" id="ruleSel"><select id="rulePick"></select><span class="sel-arrow"></span></span></div>
-  <span class="sel" id="hiddenSel"><select hidden></select><span class="sel-arrow"></span></span>
 </main>`).window.document;
 const px = value => Number(String(value).match(/^(-?\d*\.?\d+)px$/)?.[1] ?? NaN);
 
@@ -347,7 +348,6 @@ test('下拉箭頭：電腦版每個單選下拉都用圖示庫的 chevron-down 
   assert.doesNotMatch(at('#cfScope', 'background-image'), /gradient|url/, '箭頭是圖示，下拉本身不再畫背景箭頭');
   // 頁面樣式寫在下拉上的 padding 縮寫（public/overview.css 的 .ov-rv-top select.ov-lab，比共用樣式晚載入、權重也高）不可吃掉留給箭頭的位置
   assert.equal(at('#labPick', 'padding-right'), '42px', '消費回顧的下拉右邊仍留 42px 給箭頭');
-  assert.equal(at('#hiddenSel', 'display'), 'none', '下拉藏起來時，包裝連同箭頭一起藏（包裝是 grid，不會跟著下拉的 hidden 消失）');
   // 跟信用卡費頁的包裝同一套：同樣大、同樣離右邊、同樣的顏色
   for (const [mine, theirs] of [['#scopeArrow', '#wrapArrow'], ['#icScope', '#icWrap']]) {
     for (const prop of ['right', 'width', 'height', 'color', 'top', 'transform']) {
@@ -383,12 +383,38 @@ test('銀行收支的月份框：電腦版跟信用卡費頁的年、月下拉�
 test('下拉在版面上的寬度與位置：電腦版包了一層之後，原本寫在下拉上的負邊距、不縮、只跟字一樣寬搬到包裝上；900px 以下仍寫在下拉上', () => {
   const doc = cashflowDoc(), at = (sel, prop, width = 1440) => resolve(doc.querySelector(sel), prop, pageRules(width));
   assert.deepEqual(
-    ['#trendSel margin-right', '#trendPick margin-right', '#labSel width', '#labSel margin-left', '#labPick margin-left', '#ruleSel flex-shrink'].map(k => at(...k.split(' '))),
-    ['-10px', '0', 'fit-content', '-7px', '0', '0'], '1440 寬時');
+    ['#labSel width', '#labSel margin-left', '#labPick margin-left', '#ruleSel flex-shrink'].map(k => at(...k.split(' '))),
+    ['fit-content', '-7px', '0', '0'], '1440 寬時');
   assert.deepEqual(['#trendPick margin-right', '#labPick margin-left'].map(k => at(...k.split(' '), 860)), ['-10px', '-11px'], '860 寬時照舊寫在下拉上（月份比較那格 900px 以下另有 -11px）');
   // 信用卡費頁年、月照 3:2 分，月份要放得下「12 月」；本題不量字寬，只守電腦版的下限
   assert.equal(at('#period', 'width'), 'max(224px, calc(25% - 14px))');
   assert.equal(at('#period', 'width', 860), 'max(202px, calc(25% - 14px))', '821–900px 照舊');
+});
+
+test('走勢圖右上角的年月：電腦版只寫字、不是按鈕，選單連同箭頭藏起來，標題列跟消費回顧那張一樣高；900px 以下照舊是看起來像字的選單、不多一行字（C32）', () => {
+  const rows = [{ month: '2026-03', line: 1 }];
+  const doc = new JSDOM(`<main class="ov">${trendsHtml({ worth: { '1y': { daily: false, rows } }, flow: rows }, 0, { icon: () => '', wan: String })}<div class="ov-rv"><div class="ov-line ov-rv-head"><div class="ov-rv-when"><select></select></div></div></div></main>`).window.document;
+  wrapSelects(doc);
+  assert.match(read('public/modules/monthly-review-card.js'), /<div class="ov-line ov-rv-head"><h2[\s\S]*?<div class="ov-rv-when">\$\{pickMonth\}/, '範例標記跟消費回顧那張卡對不上，下面就沒在比真的標題列');
+  const theirs = doc.querySelector('.ov-rv-head'), pick = theirs.querySelector('select');
+  const heads = [...doc.querySelectorAll('.ov-trend > .ov-line:first-child')];
+  assert.equal(heads.length, 2, '淨資產、日常收支兩張都要有');
+  for (const head of heads) {
+    const word = head.querySelector('.ov-trend-when'), box = head.querySelector('.sel'), menu = head.querySelector('select');
+    assert.ok(box.contains(menu) && box.querySelector('.sel-arrow'), '前提：選單跟頁面上一樣包了箭頭那一層');
+    const shows = (/** @type {number} */ width) => [word, box, menu].map(el => resolve(el, 'display', pageRules(width)));
+    for (const width of [1440, 901]) assert.deepEqual(shows(width), ['block', 'none', '（沒套）'], `${width} 寬：字、選單那一層、選單`);
+    for (const width of [900, 390]) {
+      assert.deepEqual(shows(width), ['none', 'contents', '（沒套）'], `${width} 寬：字、選單那一層、選單`);
+      assert.deepEqual(['width', 'border-color', 'background-color'].map(prop => resolve(menu, prop, pageRules(width))), ['auto', 'transparent', 'transparent'], `${width} 寬：選單看起來像字`);
+    }
+    const rules = pageRules(1440), at = (/** @type {Element} */ el, /** @type {string} */ prop) => resolve(el, prop, rules);
+    assert.deepEqual([word.previousElementSibling.localName, word.nextElementSibling, at(head, 'justify-content'), word.matches('button, a, [tabindex], [role]')], ['h2', box, 'space-between', false], '標題在左、年月在右，而且只是字');
+    // 消費回顧的標題列是它的下拉撐高的：內距、框線、一行字（行高是瀏覽器給下拉的，約 1.2 倍字級；不寫的話，字會吃到 body 的 1.6）
+    for (const prop of ['min-height', 'padding-bottom', 'border-bottom']) assert.equal(at(head, prop), at(theirs, prop), `標題列的 ${prop}`);
+    const room = `${px(at(pick, 'padding-top')) + px(at(pick, 'border').split(' ')[0])}px`;
+    assert.deepEqual([...['padding-top', 'padding-bottom', 'font-size', 'line-height'].map(prop => at(word, prop)), at(pick, 'min-height')], [room, room, at(pick, 'font-size'), '1.2', '0'], '年月那一行跟消費回顧的月份下拉一樣高');
+  }
 });
 
 test('淨資產與總負債那張卡：電腦版左右各一半是一整格，滑到哪一半就整半邊填淺底，長條只留那一邊的顏色、另一邊的百分比變灰；用鍵盤移到時長條與百分比也一樣；900px 以下不變（C32）', () => {
