@@ -1,5 +1,5 @@
 // @ts-check
-// 總覽上那些可以點的字：開哪個視窗、視窗裡怎麼拉怎麼點。內容在 overview-info.js，這裡只接事件。
+// 總覽上那些可以點的字：開哪個視窗、視窗裡怎麼拉怎麼點。內容在 overview-dialogs.js（可支應生活在 overview-info.js），這裡只接事件。
 import { api, bindBackdropClose, esc, money, wan } from '../app.js';
 import { openModalShell } from './modal-shell.js';
 import { icon } from './icons.js';
@@ -145,9 +145,14 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
     hovered = null;
     if (was !== null) hoverAt(was);
     setBusy(busy);
+    // 編輯分類、改試算上限時按 × 是退一層（草稿、試算還在），讀出來也要說是返回
+    x.setAttribute('aria-label', at.id === 'edit' || at.state.setting ? '返回上一層' : '關閉跳窗');
     dialog.scrollTop = fresh ? 0 : kept;
     const target = /** @type {HTMLButtonElement|null} */ (focus ? dialog.querySelector(`[data-focus="${focus}"]`) : null);
     if (target && !target.disabled) target.focus({ preventScroll: !fresh });
+    // 按的那一顆重畫後不能按了（翻到最後一頁的「下一頁」）：焦點留在視窗上，不掉到頁面後面。
+    // 掉到後面的話 Esc 會由外殼接走、整窗關掉，而不是退一層
+    else if (focus && !dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
     if (fresh) say(screen.title);
   };
   /** 往下一層：返回時焦點回到按的那一顆。 @param {string} id @param {string} from */
@@ -188,7 +193,7 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
         problem = '帳本在這段時間有變動，已重新讀取最新的分類。請再看一次，確認後再按儲存。';
       } else {
         for (const c of changes) {
-          if (!dialog.isConnected) break;   // 視窗跟著換頁收掉了：剩下的不再送
+          if (!dialog.isConnected) break;   // 視窗已經不在頁面上（被關掉或被別的視窗接手）：剩下的不再送
           const reply = await api(`/transactions/${encodeURIComponent(c.id)}`, { method: 'PUT', body: { oneOff: c.to } });
           if ((reply?.oneOff === true) !== c.to) throw new Error('伺服器沒有存進去');
           saved++;

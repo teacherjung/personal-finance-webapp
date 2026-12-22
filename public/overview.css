@@ -1,4 +1,4 @@
-/* 總覽上半部與它的說明視窗（public/modules/overview-cards.js、overview-info.js）。尺寸照範本量：內容寬 960 時 1u＝1px，寬一點窄一點就整片一起放大縮小，排法不變。 */
+/* 總覽上半部（public/modules/overview-cards.js）與可支應生活的說明視窗（overview-info.js）；點開的其他視窗在 overview-dialogs.css。尺寸照範本量：內容寬 960 時 1u＝1px，寬一點窄一點就整片一起放大縮小，排法不變。 */
 .ov { container-type: inline-size; }
 .ov-board { --u: clamp(.8px, calc(100cqw / 960), 1.32px); --t: max(12px, calc(12.6 * var(--u))); display: grid; gap: calc(14.5 * var(--u)); }
 .ov-card { min-width: 0; border: 2px solid var(--frame); border-radius: calc(9 * var(--u)); background: var(--card); box-shadow: var(--card-shadow); }

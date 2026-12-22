@@ -384,7 +384,7 @@ test('這個月才停用、停用前幾天還攤到錢的訂閱：合計照算�
   const shown = screen('subs', both);
   assert.match(shown.said, /^[\d,]+ 元 ／月 共 1 項訂閱，/);
   assert.match(shown.said, /年繳停了 年繳 3,720 元・這個月停用 /);
-  assert.match(shown.said, /不含買斷項目。年繳、季繳這類，停用那個月只算停用前的天數。 查看訂閱追蹤$/);
+  assert.match(shown.said, /不含買斷項目。年繳、季繳這類，停用那個月只算停用前的天數。已停用的 1 項不算進項數。 查看訂閱追蹤$/, '列 2 項、項數 1：差在哪寫出來');
   assert.doesNotMatch(screen('tracking', both).said, /年繳停了/, '追蹤看往後每個月，這個月就停的不列');
   // 寫入端收得下負的金額；負的也照算進合計，清單跟底下那一列就要跟著列，不能只認大於零的
   const minus = { ...ended, name: '負的停了', amount: -3720 };
@@ -451,6 +451,79 @@ test('固定訂閱視窗：全部列出每一項多少錢、多久一次；不�
   assert.match(screen('tracking', s).said, /^每月固定扣款 600 元 平均每月 1,000 元 月繳 · 6 項 /);
 });
 
+test('總負債視窗的「券商借款」：全部是券商借款時開頭那一句照講、那一列名字旁標小字；混著房貸就講筆數，只有券商那一列標', () => {
+  const ib = { name: 'IBKR', type: 'cash', ibCashCur: 'USD', currency: 'USD', balance: -100 };
+  const only = summaryOf(ledger({ accounts: [ib] }));
+  assert.deepEqual(only.overview.debts, [['IBKR', 3000, true]], '第三格：IBKR 現金帳戶是負的');
+  const alone = screen('debt', only);
+  assert.match(alone.said, /目前的負債全部來自券商借款。/);
+  assert.match(alone.html, /<b>IBKR<\/b><small>券商借款<\/small>/);
+  const mixed = summaryOf(ledger({ accounts: [ib, { name: '房貸', type: 'liability', class: '房貸', balance: -200_000 }] }));
+  assert.deepEqual(mixed.overview.debts, [['房貸', 200_000, false], ['IBKR', 3000, true]]);
+  const both = screen('debt', mixed);
+  assert.match(both.said, /目前有 2 筆尚未償還的負債。/);
+  assert.match(both.html, /<b>IBKR<\/b><small>券商借款<\/small>/);
+  assert.match(both.html, /<b>房貸<\/b><\/div>/, '房貸那一列不標');
+});
+
+test('固定訂閱有買斷、或有這個月才停用還攤到錢的：項數跟卡片同一個數，差在哪寫出來；只有買斷時付款時程的「訂閱」不做成按鈕', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 20, 12) });
+  const sub = (/** @type {string} */ name, /** @type {number} */ amount, /** @type {string} */ cycle, more = {}) => ({ name, amount, cycle, since: '2026-01', ...more });
+  const rows = (/** @type {string} */ html) => rowsOf(html, '<tr><th scope="row">([\\s\\S]*?)</tr>');
+
+  const mixed = summaryOf(ledger({ subscriptions: [sub('影音', 300, 'monthly'), sub('軟體', 3000, 'lifetime')] }));
+  assert.equal(mixed.subscriptions.count, 2, '前提：卡片的項數連買斷一起算');
+  const month = screen('subs', mixed);
+  assert.match(month.said, /共 2 項訂閱/);
+  assert.deepEqual(rows(month.html), ['影音 月繳 100% 300 元'], '清單只列定期扣款的');
+  assert.match(month.said, /不含 1 項買斷。/, '2 項、列 1 項：差的那一項寫出來');
+  assert.match(screen('subs', mixed, { year: true }).said, /不含 1 項買斷。/);
+  assert.match(screen('pay', mixed).html, /data-go="subs"/);
+
+  const lifetime = summaryOf(ledger({ subscriptions: [sub('軟體', 3000, 'lifetime')] }));
+  assert.equal(lifetime.subscriptions.count, 1);
+  assert.match(screen('subs', lifetime).said, /目前沒有定期扣款的訂閱，只有 1 項買斷。/);
+  assert.doesNotMatch(screen('pay', lifetime).html, /data-go="subs"/, '點進去沒有東西可看，就不做成按鈕');
+
+  // 這個月 10 日停用的年繳：已經不算項數，這個月還攤到停用前那幾天的錢，清單照列
+  const stoppedYearly = sub('停了的年繳', 3650, 'yearly', { endsOn: '2026-12-10' });
+  const gone = summaryOf(ledger({ subscriptions: [stoppedYearly] }));
+  assert.deepEqual([gone.subscriptions.count, gone.subscriptions.items.length, gone.subscriptions.monthly > 0], [0, 1, true], '前提：項數 0、清單 1 列、這個月有錢');
+  const only = screen('subs', gone);
+  assert.match(only.said, /目前沒有使用中的訂閱，下面是這個月停用、還攤到錢的。/);
+  assert.doesNotMatch(only.said, /共 0 項/);
+  assert.equal(rows(only.html).length, 1);
+  const withMonthly = screen('subs', summaryOf(ledger({ subscriptions: [sub('影音', 300, 'monthly'), stoppedYearly] })));
+  assert.match(withMonthly.said, /共 1 項訂閱/);
+  assert.equal(rows(withMonthly.html).length, 2);
+  assert.match(withMonthly.said, /已停用的 1 項不算進項數。/);
+});
+
+test('前月現金流底下那一句：退款比支出多、收入被退回、一收一退剛好抵銷、只有一次性的，各講各的，不說成「沒有支出」', () => {
+  const said = (/** @type {any[]} */ transactions) => screen('flow', summaryOf(ledger({ transactions }))).said;
+  assert.match(said([tx(1, 'income', 50_000), tx(1, 'expense', -10_000, { summary: '退款' })]), /這個月的退款比日常支出還多。/);
+  assert.match(said([tx(1, 'income', -3000), tx(1, 'expense', 1000)]), /這個月退回的錢比日常收入還多。/);
+  assert.match(said([tx(1, 'expense', 5000), tx(1, 'expense', -5000, { summary: '退款' })]), /這個月的日常交易互相抵銷，收入和支出都是 0。/);
+  assert.match(said([tx(1, 'expense', 5000, { oneOff: true })]), /目前沒有列入日常收支的交易。/, '有交易、但全是一次性的');
+  assert.match(said([tx(1, 'income', 5000)]), /這個月沒有列入日常的支出。/);
+  const s = summaryOf(ledger({}));
+  const daily = (/** @type {number} */ dailyCount) => screen('daily', s, {}, { daily: { income: 0, expense: 0, net: 0, dailyCount, oneOff: { count: 1, net: 100 }, label: '12月' } }).said;
+  assert.match(daily(2), /這個月的日常交易互相抵銷/, '銀行收支頁的日常也一樣看筆數');
+  assert.match(daily(0), /目前沒有列入日常收支的交易。/);
+});
+
+test('跳窗裡的金額都走全站的格式器：把 money 換掉，訂閱、訂閱追蹤、融資槓桿的數字也跟著換', () => {
+  const fmt = { ...look, money: (/** @type {number} */ n) => `FMT${Math.round(n)} 元` };
+  const s = summaryOf(ledger({ subscriptions: [{ name: '影音', amount: 300, cycle: 'monthly', since: '2026-01' }, { name: '雲端', amount: 1200, cycle: 'yearly', since: '2026-01' }],
+    accounts: [{ name: 'IBKR', type: 'cash', ibCashCur: 'USD', currency: 'USD', balance: -1000 }], holdings: [{ symbol: 'VT', name: '全球', currency: 'USD', price: 100, quantity: 100, avgCost: 90, source: 'ib' }] }));
+  for (const key of ['subs', 'tracking', 'leverage']) {
+    const it = dialogScreen(key, s, {}, fmt, {});
+    assert.ok(it, key);
+    assert.match(it.html, /FMT\d/, key);
+    assert.doesNotMatch(it.html, /\d,\d{3}/, `${key}：不另外自己寫千分位`);
+  }
+});
+
 test('每一個視窗在空帳本都講得出話；沒有這個視窗就回空', () => {
   const s = { ...summaryOf(ledger()), upcomingPayments: { horizonDays: 30, items: [] } };
   for (const key of [...DIALOGS, 'edit', 'tracking', 'detail']) {
@@ -496,9 +569,9 @@ test('融資槓桿的純函式：跌多少剛好碰到上限、現在就超過�
 test('調整收支分類的純函式：草稿只加減改到的那幾筆、退款照原方向；送出去的只有跟帳本不一樣的', () => {
   const flow = /** @type {any} */ ({ income: 0, expense: 15_000, oneOff: { count: 1, net: 90_000 },
     items: [{ id: 'a', type: 'income', amount: 90_000, oneOff: true }, { id: 'b', type: 'expense', amount: 20_000, oneOff: false }, { id: 'c', type: 'expense', amount: -5000, oneOff: false }] });
-  assert.deepEqual(flowTotals(flow), { income: 0, expense: 15_000, net: -15_000, onceCount: 1, onceNet: 90_000 }, '沒改就是卡片上的數字');
-  assert.deepEqual(flowTotals(flow, new Map([['a', false]])), { income: 90_000, expense: 15_000, net: 75_000, onceCount: 0, onceNet: 0 });
-  assert.deepEqual(flowTotals(flow, new Map([['c', true]])), { income: 0, expense: 20_000, net: -20_000, onceCount: 2, onceNet: 95_000 }, '退款移出日常，支出反而變多');
+  assert.deepEqual(flowTotals(flow), { income: 0, expense: 15_000, net: -15_000, onceCount: 1, onceNet: 90_000, dailyCount: 2 }, '沒改就是卡片上的數字；日常 2 筆（退款也算一筆）');
+  assert.deepEqual(flowTotals(flow, new Map([['a', false]])), { income: 90_000, expense: 15_000, net: 75_000, onceCount: 0, onceNet: 0, dailyCount: 3 });
+  assert.deepEqual(flowTotals(flow, new Map([['c', true]])), { income: 0, expense: 20_000, net: -20_000, onceCount: 2, onceNet: 95_000, dailyCount: 1 }, '退款移出日常，支出反而變多');
   assert.deepEqual(flowTotals(flow, new Map([['a', true], ['b', false]])), flowTotals(flow), '選回原本的等於沒改');
   assert.deepEqual(changeSetOf(flow, new Map([['a', true], ['b', true], ['z', true]])), [{ id: 'b', from: false, to: true }], '只送改到的；帳本裡沒有的不送');
   assert.deepEqual(changeSetOf(flow, new Map()), []);

@@ -1,6 +1,6 @@
 /* 總覽、資產配置頁、銀行收支頁的說明視窗（public/modules/overview-dialogs.js 排版、overview-windows.js 開窗）。
    照 Codex 做的參考包 finance-dialogs 的 finance-dialogs.css 搬過來：顏色、字級、留白、斷點照它，選擇器改成只管 .modal.fd 裡面；
-   字型用這個網站自己的，不另外下載字型；焦點框沿用全站的。按鈕高度改讀全站三級（--ctl-lg／md，參考包寫死 40／36）。
+   字型用這個網站自己的，不另外下載字型；焦點框沿用全站的。按鈕與輸入欄的高度改讀全站三級（--ctl-lg／md；參考包寫死 40／36／43／42）。
    斷點量的是遮罩的寬度（container fd），手機上就是螢幕寬。 */
 .modal-bg:has(> .modal.fd) { container: fd / inline-size; padding: 12px 14px 16px 10px; }
 .modal.fd {
@@ -37,8 +37,6 @@
 .fd .fd-bar-net, .fd .fd-dot.fd-dot-net { background: var(--fd-cash); }
 .fd .fd-bar-debt, .fd .fd-dot.fd-dot-debt { background: var(--fd-debt); }
 .fd .fd-tx em { font-style: normal; font-size: .86em; font-weight: 650; color: var(--fd-ochre); margin-left: 4px; }
-.fd *,.fd *:before,.fd *:after{box-sizing:border-box;min-width:0}
-.fd [hidden]{display:none!important}
 
 .fd :is(h2,p,small,b,strong,output,th,td,button,input,select,label){font:inherit;letter-spacing:inherit;color:inherit;line-height:inherit;margin:0}
 .fd :is(button,select){appearance:none;background:transparent;border:0;padding:0;touch-action:manipulation}
@@ -95,7 +93,7 @@
 .fd :is(.fd-source,.fd-figures,.fd-dates) strong small{font-size:.76em;font-weight:720}
 .fd .fd-source-quiet{padding:15px 17px;background:#faf3e4;border-radius:10px;grid-template-columns:auto 1fr}
 .fd .fd-footer{flex-wrap:wrap;font-size:var(--fd-minor);color:var(--fd-muted)}
-.fd :is(.fd-jump,.fd-text,.fd-confirm){gap:6px;min-height:43px;border-radius:8px;padding:7px 14px;font-weight:760;font-size:clamp(15px,2.25cqi,16px);line-height:1.3;white-space:nowrap;justify-content:center}
+.fd :is(.fd-jump,.fd-text,.fd-confirm){gap:6px;min-height:var(--ctl-lg);border-radius:8px;padding:7px 14px;font-weight:760;font-size:clamp(15px,2.25cqi,16px);line-height:1.3;white-space:nowrap;justify-content:center}
 .fd .fd-jump,.fd .fd-confirm{border:1.6px solid var(--fd-edge);box-shadow:2.5px 3px 0 var(--fd-shade)}
 .fd .fd-jump{background:#fcf1d7;color:var(--fd-ink);margin-left:auto}
 .fd .fd-jump:hover{background:#f7e5be}
@@ -121,7 +119,7 @@
 .fd .fd-setlimit{display:grid;gap:8px;padding-bottom:15px;border-bottom:1px solid var(--fd-rule)}
 .fd .fd-formline{gap:10px;flex-wrap:wrap}
 .fd .fd-formline label{font-weight:680}
-.fd #fd-cap{width:6em;height:42px;font-size:17px;font-weight:680;padding:6px 8px;border:1px solid #bcaa89;border-radius:7px;background:#fffefb}
+.fd #fd-cap{width:6em;height:var(--ctl-md);font-size:17px;font-weight:680;padding:6px 8px;border:1px solid #bcaa89;border-radius:7px;background:#fffefb}
 .fd .fd-actions{margin-left:auto;gap:4px}
 .fd .fd-trial{display:grid;gap:11px}
 .fd .fd-caption{font-size:clamp(16px,2.65cqi,19px);font-weight:770;line-height:1.28}
@@ -198,7 +196,6 @@
 .fd .fd-flow-defs{border:0;padding-top:0}
 .fd .fd-flow-defs>div{grid-template-columns:7em minmax(0,1fr)}
 .fd .fd-end{justify-content:flex-end;gap:10px;flex-wrap:wrap}
-.fd .fd-restore{margin-right:auto}
 .fd .fd-draft{gap:8px 14px;flex-wrap:wrap}
 .fd .fd-draft>div{display:grid;gap:3px}
 .fd .fd-draft>div span,.fd .fd-draft>span{font-size:var(--fd-minor);color:var(--fd-muted)}
@@ -249,7 +246,6 @@
 .fd .fd-service .fd-glyph{flex:none}
 .fd .fd-service b{display:block;font-weight:730;line-height:1.38}
 .fd .fd-service small{display:block;color:var(--fd-muted);font-size:var(--fd-minor);line-height:1.35;font-weight:520;margin-top:3px}
-.fd .fd-teal-bg{color:#2d7467;background:#e2f2ec}
 .fd .fd-shareline{display:grid;grid-template-columns:minmax(0,1fr) 2.8em;align-items:center;gap:9px;color:#5f533f;font-weight:650;font-size:clamp(14px,2.34cqi,16px)}
 .fd .fd-meter{height:9px;overflow:hidden;border-radius:5px;background:#f0e8d5}
 .fd .fd-meter span{display:block;height:100%;border-radius:5px;background:var(--fd-cash)}
@@ -325,12 +321,10 @@
   .fd .fd-dates>div>span{font-size:12.5px}
   .fd .fd-dates>.ic{font-size:16px}
   .fd .fd-amount[data-long=true]{font-size:30px}
-  .fd .fd-leverage .fd-note span{display:block;margin-top:2px}
   .fd .fd-end{gap:4px}
   .fd .fd-source{gap:8px}
   .fd .fd-outcome{gap:7px;padding:11px}
   .fd .fd-line.fd-caption output{font-size:17px}
-  .fd .fd-foot{font-size:13px}
 }
 @container fd (max-width:355px){
   .modal.fd{--fd-pad:13px;--fd-minor:13px;--fd-space:15px}
@@ -414,8 +408,6 @@
 .fd .fd-pf-data td:last-child{color:#325e94;font-weight:775}
 .fd .fd-pf-data td small{font-size:.87em;color:var(--fd-muted)}
 .fd .fd-pf-data .fd-identity small{font-size:clamp(13px,2cqi,14.5px)}
-.fd .fd-pf-data .fd-pf-group{background:#f9f4e8}
-.fd .fd-pf-data .fd-pf-group th{padding-left:6px}
 .fd .fd-pf-help{display:grid;gap:6px}
 .fd .fd-pf-help summary{display:flex;align-items:center;gap:6px;min-height:44px;font-size:var(--fd-minor);list-style:none;color:var(--fd-pine);font-weight:710}
 .fd .fd-pf-help summary::-webkit-details-marker{display:none}

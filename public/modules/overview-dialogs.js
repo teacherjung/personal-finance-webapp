@@ -40,8 +40,9 @@ const flat = (n, { wan, money }) => Math.abs(n) < M ? money(n) : wan(n);
 const exact = (n, money) => { const r = Math.round(n); return r && r % M === 0 ? `${(r / M).toLocaleString('en-US')} 萬` : money(n); };
 const plus = (/** @type {number} */ n, /** @type {string} */ text) => `${n > 0 ? '+' : ''}${text}`;
 const tone = (/** @type {number} */ n) => n > 0 ? 'fd-pos' : n < 0 ? 'fd-neg' : '';
-/** 千分位，負數用全站的 −（不是連字號）。 @param {number} n */
-const thousands = n => `${Math.round(n) < 0 ? '−' : ''}${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
+/** 全站的金額寫法（app.js 的 money：四捨五入、千分位、負號用 −）去掉「元」，單位另外縮小或接在別的字後面。
+ * 自己再寫一套千分位，全站改格式時這幾處會悄悄跟別處不一樣。 @param {number} n @param {Deps} deps */
+const bare = (n, { money }) => money(n).replace(/ 元$/, '');
 
 /** 整數百分比；有一點點但四捨五入成 0 寫 <1%，還差一點才滿寫 >99%。 @param {number} n @param {number} total */
 export function percentText(n, total) {
@@ -86,15 +87,16 @@ export function stress({ market, equity, cap }, drop) {
  * 沒改的時候跟總覽卡片是同一個數字。退款是負的支出，照原本的方向加減。
  * @param {Flow} flow @param {Map<string, boolean>} [draft] id → 改成一次性嗎 */
 export function flowTotals(flow, draft = new Map()) {
-  let { income, expense } = flow, onceCount = flow.oneOff.count, onceNet = flow.oneOff.net;
+  let { income, expense } = flow, onceCount = flow.oneOff.count, onceNet = flow.oneOff.net, dailyCount = 0;
   for (const item of flow.items) {
     const now = draft.has(item.id) ? draft.get(item.id) : item.oneOff;
+    if (!now) dailyCount += 1;
     if (now === item.oneOff) continue;
     const into = now ? 1 : -1, signedAmount = item.type === 'income' ? item.amount : -item.amount;
     if (item.type === 'income') income -= into * item.amount; else expense -= into * item.amount;
     onceCount += into; onceNet += into * signedAmount;
   }
-  return { income, expense, net: income - expense, onceCount, onceNet };
+  return { income, expense, net: income - expense, onceCount, onceNet, dailyCount };
 }
 
 /** 真的要送出去的改動：只有跟帳本現在不一樣的那幾筆，帶著原本是什麼，存之前拿來核對有沒有被別人改過。
@@ -278,7 +280,7 @@ const SCREENS = {
     const form = `<form class="fd-setlimit" id="fd-setlimit" data-act="cap"${state.setting ? '' : ' hidden'}><div class="fd-formline"><label for="fd-cap">試算上限</label><input type="number" id="fd-cap" min="1" max="10" step=".01" required inputmode="decimal" value="${cap.toFixed(2)}" data-focus="cap">
       <div class="fd-actions"><button type="button" class="fd-text" data-act="limit" data-focus="cap-cancel">取消</button><button type="submit" class="fd-confirm">套用試算</button></div></div><span class="fd-small">只用於本次試算，不會更改你的設定。</span></form>`;
     return { title: '融資槓桿', icon: 'seesaw', date,
-      html: hero('leverage', `${base.before.toFixed(2)}<span class="fd-times">×</span>`, `每 100 元自有資金，約持有 ${thousands(base.before * 100)} 元股票。`)
+      html: hero('leverage', `${base.before.toFixed(2)}<span class="fd-times">×</span>`, `每 100 元自有資金，約持有 ${bare(base.before * 100, deps)} 元股票。`)
         + `<div class="fd-figures fd-lev-figures">${figure('股票市值', sized(market, deps))}${figure('自有資金', sized(equity, deps))}<button type="button" class="fd-limit" data-act="limit" data-focus="limit" aria-controls="fd-setlimit" aria-expanded="${Boolean(state.setting)}"><span>自訂上限 ${icon('pencil', 15)}</span><strong class="${cap >= base.before ? 'fd-pos' : 'fd-neg'}">${cap.toFixed(2)}×</strong></button></div>`
         + form
         + `<div class="fd-trial fd-market"><div class="fd-line fd-caption"><label for="fd-drop">假設股價下跌</label><output for="fd-drop" data-k="drop"></output></div>
@@ -305,7 +307,7 @@ const SCREENS = {
   daily: ({ own, deps }) => {
     const daily = own.daily;
     if (!daily) return { title: '日常淨現金流', icon: 'in-out', html: empty('目前沒有可用資料。') };
-    const body = daily.dailyCount || daily.oneOff.count ? flowBody({ income: daily.income, expense: daily.expense, net: daily.net, onceCount: daily.oneOff.count, onceNet: daily.oneOff.net }, deps) : empty(`${daily.label}還沒有銀行收支紀錄。`);
+    const body = daily.dailyCount || daily.oneOff.count ? flowBody({ income: daily.income, expense: daily.expense, net: daily.net, onceCount: daily.oneOff.count, onceNet: daily.oneOff.net, dailyCount: daily.dailyCount }, deps) : empty(`${daily.label}還沒有銀行收支紀錄。`);
     return { title: '日常淨現金流', icon: 'in-out', date: daily.label,
       html: body + defs(own.notes ?? [['卡費', '銀行扣款時才算支出，刷卡當天不重複計算。'], ['帳戶互轉', '自己的帳戶之間轉錢，不算收入或支出。內轉總額只計可辨識的轉出款。']]) };
   },
@@ -336,7 +338,8 @@ const SCREENS = {
   },
 
   pay: ({ s, deps }) => {
-    const { icon } = deps, days = s.upcomingPayments?.horizonDays ?? 30, subs = s.subscriptions?.items?.length > 0;
+    // 訂閱視窗只列定期扣款的（買斷沒有續費日）：只有買斷時點進去什麼都沒有，這一列就不做成按鈕
+    const { icon } = deps, days = s.upcomingPayments?.horizonDays ?? 30, subs = (s.subscriptions?.items ?? []).some(each => each.cycle !== 'lifetime');
     const sub = `${icon('refresh-cw', 18)}<b>訂閱</b><span>下次續費日${subs ? icon('chevron-right', 16) : ''}</span>`;
     return { title: '付款時程', icon: 'calendar',
       html: `<div class="fd-hero fd-basic"><div><div class="fd-period">未來 <strong>${days}</strong> 天</div><p>每張卡、每筆訂閱和每張保單，只列最近一次付款。</p></div></div>`
@@ -347,27 +350,31 @@ const SCREENS = {
 
   subs: ({ s, state, deps }) => {
     const { esc, icon } = deps, all = s.subscriptions, items = all.items.filter(each => each.cycle !== 'lifetime'), annual = Boolean(state.year);
-    if (!items.length) return { title: '固定訂閱', icon: 'repeat', html: hero('subscriptions', '0 <small>元／月</small>', '目前沒有固定訂閱。') };
+    // 項數跟總覽卡片同一個數（還在用的，買斷也算），清單卻只列定期扣款的、又多列這個月停用還攤到錢的：
+    // 兩邊差在哪要寫出來，不然「共 2 項」底下只有 1 列會像算錯（鐵則 12）。買斷每月攤 0 元，清單裡有它就一定還在用
+    const lifetime = all.items.length - items.length, stopped = Math.max(0, items.length - (all.count - lifetime));
+    if (!items.length) return { title: '固定訂閱', icon: 'repeat', html: hero('subscriptions', '0 <small>元／月</small>', lifetime ? `目前沒有定期扣款的訂閱，只有 ${lifetime} 項買斷。` : '目前沒有固定訂閱。') };
     const choose = (/** @type {boolean} */ side, /** @type {string} */ long, /** @type {string} */ short) => `<button type="button" data-act="year" data-year="${side}" data-focus="year-${side}" aria-label="${long}" aria-pressed="${side === annual}"><span class="fd-long-key">${long}</span><span class="fd-short-key">${short}</span></button>`;
     const total = annual ? all.yearly : all.monthly, monthTotal = items.reduce((sum, each) => sum + Math.max(0, each.monthly), 0);
     // 這個月才停用、還沒開始的，月均跟平常不一樣：不說的話會把正常的數字當成算錯（鐵則 12）
     const edge = [items.some(each => each.note === 'ending' && each.cycle === 'monthly') ? '月繳的，停用那個月不算。' : '',
       items.some(each => each.note === 'ending' && each.cycle !== 'monthly') ? '年繳、季繳這類，停用那個月只算停用前的天數。' : '',
-      items.some(each => each.note === 'later') ? '還沒開始的，這個月不算。' : ''].join('');
+      items.some(each => each.note === 'later') ? '還沒開始的，這個月不算。' : '', stopped && all.count ? `已停用的 ${stopped} 項不算進項數。` : ''].join('');
+    const without = lifetime ? `不含 ${lifetime} 項買斷。` : '不含買斷項目。';
     const rows = items.map(each => {
       const known = Object.hasOwn(CYCLE, each.cycle), [cycle, months] = known ? CYCLE[each.cycle] : [esc(each.cycle), 0], value = annual ? each.monthly * 12 : each.monthly;
       const why = each.note === 'ending' ? '這個月停用' : each.note === 'later' ? '還沒開始' : '';
       // 週期查不到（匯入的怪字、空的）照寫原字與金額；空的不留前導空白
-      const sub = [[cycle, months !== (annual ? 12 : 1) ? `${thousands(each.amount)} 元` : ''].filter(Boolean).join(' '), why].filter(Boolean).join('・');
+      const sub = [[cycle, months !== (annual ? 12 : 1) ? `${bare(each.amount, deps)} 元` : ''].filter(Boolean).join(' '), why].filter(Boolean).join('・');
       return `<tr><th scope="row"><div class="fd-service">${glyph('repeat', 'green', icon)}<div><b>${esc(each.name || '（未命名）')}</b><small>${sub}</small></div></div></th>
         <td><div class="fd-shareline"><span class="fd-meter" aria-hidden="true"><span style="width:${(monthTotal > 0 ? 100 * Math.max(0, each.monthly) / monthTotal : 0).toFixed(2)}%"></span></span><span>${percentText(Math.max(0, each.monthly), monthTotal)}</span></div></td>
-        <td>${Number.isInteger(Math.round(value * 100) / 100) ? '' : '<span class="fd-about">約 </span>'}<span>${thousands(value)}</span><small> 元</small></td></tr>`;
+        <td>${Number.isInteger(Math.round(value * 100) / 100) ? '' : '<span class="fd-about">約 </span>'}<span>${bare(value, deps)}</span><small> 元</small></td></tr>`;
     }).join('');
     return { title: '固定訂閱', icon: 'repeat',
       head: `<div class="fd-switch fd-sub-switch" role="group" aria-label="費用顯示方式">${choose(false, '每月平均', '月均')}${choose(true, '全年合計', '全年')}</div>`,
-      html: hero('subscriptions', `${thousands(total)} <small>元<span class="fd-cost-unit">${annual ? '／年' : '／月'}</span></small>`, `共 ${all.count} 項訂閱，${annual ? `平均每月約 ${thousands(all.monthly)}` : `全年合計 ${thousands(all.yearly)}`} 元。`, '', total >= 100_000)
+      html: hero('subscriptions', `${bare(total, deps)} <small>元<span class="fd-cost-unit">${annual ? '／年' : '／月'}</span></small>`, all.count ? `共 ${all.count} 項訂閱，${annual ? `平均每月約 ${bare(all.monthly, deps)}` : `全年合計 ${bare(all.yearly, deps)}`} 元。` : '目前沒有使用中的訂閱，下面是這個月停用、還攤到錢的。', '', total >= 100_000)
         + `<table class="fd-fees" aria-label="訂閱費用與占比"><colgroup><col><col class="fd-percent-col"><col class="fd-total-col"></colgroup><thead><tr><th scope="col">訂閱項目</th><th scope="col">占比</th><th scope="col">${annual ? '全年費用' : '月均費用'}</th></tr></thead><tbody>${rows}</tbody></table>`
-        + `<div class="fd-footer fd-sub-footer"><p>${annual ? '以目前費率估算一整年的費用，不含買斷項目。' : `季繳、半年繳和年繳都按月分攤，不含買斷項目。${edge}`}</p>${jump('tracking', '查看訂閱追蹤', icon)}</div>` };
+        + `<div class="fd-footer fd-sub-footer"><p>${annual ? `以目前費率估算一整年的費用，${without}` : `季繳、半年繳和年繳都按月分攤，${without}${edge}`}</p>${jump('tracking', '查看訂閱追蹤', icon)}</div>` };
   },
 
   tracking: ({ s, deps }) => {
@@ -378,10 +385,10 @@ const SCREENS = {
     const order = [...Object.keys(CYCLE), ...new Set(items.map(each => each.cycle).filter(cycle => !Object.hasOwn(CYCLE, cycle)))];
     const groups = order.map(cycle => {
       const inside = items.filter(each => each.cycle === cycle);
-      return inside.length ? `<div><div class="fd-billing-title">${Object.hasOwn(CYCLE, cycle) ? CYCLE[cycle][0] : esc(cycle || '其他')} · ${inside.length} 項</div>${inside.map(each => `<div class="fd-line fd-billing-row"><div class="fd-service">${glyph('repeat', 'green', icon)}<div><b>${name(each)}</b></div></div><strong>${thousands(each.amount)} 元</strong></div>`).join('')}</div>` : '';
+      return inside.length ? `<div><div class="fd-billing-title">${Object.hasOwn(CYCLE, cycle) ? CYCLE[cycle][0] : esc(cycle || '其他')} · ${inside.length} 項</div>${inside.map(each => `<div class="fd-line fd-billing-row"><div class="fd-service">${glyph('repeat', 'green', icon)}<div><b>${name(each)}</b></div></div><strong>${bare(each.amount, deps)} 元</strong></div>`).join('')}</div>` : '';
     }).join('');
     return { title: '訂閱追蹤',
-      html: `<div class="fd-figures fd-billing-compare">${figure(single ? '一般月份' : '每月固定扣款', `${thousands(regular)} 元`)}${single ? figure(`${name(single)} 續約月`, `${thousands(regular + single.amount)} 元`) : figure('平均每月', `${thousands(items.reduce((sum, each) => sum + each.monthly, 0))} 元`)}</div>`
+      html: `<div class="fd-figures fd-billing-compare">${figure(single ? '一般月份' : '每月固定扣款', `${bare(regular, deps)} 元`)}${single ? figure(`${name(single)} 續約月`, `${bare(regular + single.amount, deps)} 元`) : figure('平均每月', `${bare(items.reduce((sum, each) => sum + each.monthly, 0), deps)} 元`)}</div>`
         + `<div class="fd-tracking-list">${groups || empty('目前沒有固定訂閱。')}</div>`
         + note(single ? `依目前費率估算，${name(single)} 的費用只在續約當月計入。` : '月均費用已分攤各期費用，實際扣款依各項續費日而定。') };
   },
@@ -415,19 +422,24 @@ const SCREENS = {
 };
 
 /** 前月與日常共用：淨額、收入支出兩條、另外列的一次性。 @param {ReturnType<typeof flowTotals>} t @param {Deps} deps */
-function flowBody({ income, expense, net, onceCount, onceNet }, { money }) {
+function flowBody({ income, expense, net, onceCount, onceNet, dailyCount }, { money }) {
   const scale = Math.max(income, expense, 1), large = scale >= 1_000_000;
   const pair = (/** @type {string} */ key, /** @type {string} */ name, /** @type {number} */ n) => `<div class="fd-pair"><span>${name}</span><div aria-hidden="true"><div class="fd-${key}" style="width:${(100 * Math.max(0, n) / scale).toFixed(2)}%"></div></div><b>${money(n)}</b></div>`;
-  return hero('', `${plus(net, money(net)).replace(/ 元$/, ' <small>元</small>')}`, caption(income, expense), tone(net), Math.abs(net) >= 1_000_000)
+  return hero('', `${plus(net, money(net)).replace(/ 元$/, ' <small>元</small>')}`, caption(income, expense, dailyCount), tone(net), Math.abs(net) >= 1_000_000)
     + `<div class="fd-pairs" data-large="${large}">${pair('income', '收入', income)}${pair('expense', '支出', expense)}</div>`
     + (onceCount > 0 ? `<div class="fd-excluded"><span>未計入的一次性收支 · ${onceCount} 筆</span><b>${plus(onceNet, money(onceNet))}</b></div>` : '');
 }
 
-/** 淨額底下那一句。 @param {number} income @param {number} expense */
-function caption(income, expense) {
-  if (income === expense) return income ? '這個月日常收支剛好相抵。' : '目前沒有列入日常收支的交易。';
-  if (!(income > 0)) return '這個月沒有列入日常的收入。';
-  if (!(expense > 0)) return '這個月沒有列入日常的支出。';
+/** 淨額底下那一句。收入、支出是加總：退款比花的多會是負的，一收一退也可能剛好是 0，所以「有沒有交易」另外看筆數。
+ * @param {number} income @param {number} expense @param {number} count 列入日常的筆數 */
+function caption(income, expense, count) {
+  if (!count) return '目前沒有列入日常收支的交易。';
+  if (!income && !expense) return '這個月的日常交易互相抵銷，收入和支出都是 0。';
+  if (expense < 0) return '這個月的退款比日常支出還多。';
+  if (income < 0) return '這個月退回的錢比日常收入還多。';
+  if (income === expense) return '這個月日常收支剛好相抵。';
+  if (!income) return '這個月沒有列入日常的收入。';
+  if (!expense) return '這個月沒有列入日常的支出。';
   if (income > expense) return '扣除日常支出後，還有結餘。';
   const pct = 100 * income / expense;
   return `日常收入可支付 ${pct < 1 ? '不到 1' : pct >= 99.5 ? '超過 99' : Math.round(pct)}% 的支出。`;

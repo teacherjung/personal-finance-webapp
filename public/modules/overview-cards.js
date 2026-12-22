@@ -1,7 +1,7 @@
 // @ts-check
 // 總覽上半部的排版：總資產、淨資產與總負債、本月變動、現金、融資槓桿、前月現金流、資產配置。
 // 純字串、零 DOM：數字由後端算好（lib/derive.js 的 buildSummary＋lib/overview.js）。esc、wan、money、icon 由呼叫端注入（鐵則 2）。
-// 有 data-ov 的字可以點，說明在 overview-info.js。
+// 有 data-ov 的字可以點，視窗內容在 overview-dialogs.js（可支應生活在 overview-info.js）。
 
 import { dashboardMonthLabel, leverageNote } from './dashboard-forest.js';
 import { ASSET_CLASSES as CLASSES, FILL_BAD as NEG, FILL_GOOD as POS, GRID, TRACK } from './theme.js';

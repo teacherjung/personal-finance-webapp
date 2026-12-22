@@ -178,7 +178,7 @@ export function mountMain(card, model, kept, deps, { onInfo, onGoal, onView }) {
 const equation = ([a, b, c], sign, tone) => `<div class="oi-eq"><span><small>${a[0]}</small><b>${a[1]}</b></span><i>${sign}</i><span><small>${b[0]}</small><b>${b[1]}</b></span><i>＝</i><span class="${tone}"><small>${c[0]}</small><b>${c[1]}</b></span></div>`;
 const hint = (/** @type {string} */ text) => `<p class="oi-hint">${text}</p>`;
 
-/** 這一頁自己的三個說明；總資產、淨資產、負債、資產分布用總覽的（overview-info.js）。 @param {string} key @param {Model} model @param {Deps} deps @returns {import('./overview-info.js').Info|null} */
+/** 這一頁自己的三個說明；總資產、淨資產、負債、資產分布用總覽的視窗（overview-dialogs.js）。 @param {string} key @param {Model} model @param {Deps} deps @returns {import('./overview-info.js').Info|null} */
 export function assetsInfo(key, { rows, assets, limit, targets, held }, deps) {
   const { esc, wan } = deps;
   const set = targets > 0 && assets > 0, most = set ? [...rows].sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))[0] : undefined, over = rows.filter(row => row.over).length;

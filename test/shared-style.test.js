@@ -1,6 +1,6 @@
 // 總覽定案的樣式（字體、顏色、積木）給其他分頁照著用：名字對得上、值只寫一份。
 // 守不到：畫面好不好看、別的分頁有沒有照著用；styles.css 自己讀的變數；變數在那個位置讀不讀得到（例如 --u 只在 .ov-board 裡面有）；
-// 說明視窗自己的長條色與月數格（overview-info.js 的 OWN、FOREIGN，.oi-months、.oi-cap）跟資產類別同色，意思不同，各寫各的。
+// 可支應生活視窗自己的月數格（.oi-months、.oi-cap）跟資產類別同色，意思不同，各寫各的。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -250,11 +250,12 @@ test('按鈕與欄位的固定格式：三級高度寫在 :root、電腦版套�
   ]);
   assert.deepEqual(got, want, '電腦版每一種控制項拿到的大小');
 
-  // 按鈕類選擇器（寫明 button、btn、input、select、.chip 的）不另外寫死 30–44px 的高度；元件自己命名的按鈕不在這個掃描裡
+  // 按鈕類選擇器（寫明 button、btn、input、select、.chip 的，加上總覽跳窗自己命名的動作鈕與試算上限欄）不另外寫死 30–44px 的高度；
+  // 其他元件自己命名的按鈕不在這個掃描裡
   const hard = [];
   for (const file of readdirSync(new URL('../public/', import.meta.url)).filter(name => name.endsWith('.css'))) {
     for (const [, selector, body] of noComment(read(`public/${file}`)).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      if (!/button|btn|input|select|\.chip/.test(selector)) continue;   // btn 不加點：.icon-btn 這種也算
+      if (!/button|btn|input|select|\.chip|\.fd-(?:jump|text|confirm)\b|#fd-cap\b/.test(selector)) continue;   // btn 不加點：.icon-btn 這種也算
       for (const [decl, px] of body.matchAll(/(?<![\w-])(?:min-)?height:\s*(\d+(?:\.\d+)?)px/g)) {
         if (Number(px) >= 30 && Number(px) <= 44) hard.push(`${file}｜${selector.trim().replace(/\s+/g, ' ')}｜${decl}`);
       }

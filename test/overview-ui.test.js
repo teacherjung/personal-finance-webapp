@@ -130,7 +130,7 @@ test('一層一層往下點、按 Esc 一層一層退回來，焦點回到按的
   assert.deepEqual([text('#modal-root'), document.activeElement === card], ['', true]);
 });
 
-test('拉桿、點圖例、換月年：只在視窗裡試算，什麼都不存；重畫之後焦點還在同一顆', async () => {
+test('拉桿、點圖例、外幣開關：只在視窗裡試算，什麼都不存；重畫之後焦點還在同一顆', async () => {
   await start();
   el('[data-ov="net"]').click();
   const pay = el('#fd-pay');
@@ -162,6 +162,82 @@ test('拉桿、點圖例、換月年：只在視窗裡試算，什麼都不存�
   assert.deepEqual(foreign(), ['6年', 'true']);
   DB.accounts.splice(DB.accounts.indexOf(usd), 1);
   assert.equal(puts.length, 0);
+});
+
+test('視窗裡其他會動的按鈕：訂閱換月年、展開現金、改試算上限、點圓環那一段、分類清單翻頁；都只在視窗裡變、焦點留在按的那一顆，什麼都不存', async () => {
+  const added = /** @type {Record<string, any[]>} */ ({
+    subscriptions: [{ id: 'sub-m', name: '影音', amount: 300, cycle: 'monthly', since: '2026-01' }, { id: 'sub-y', name: '雲端', amount: 1200, cycle: 'yearly', since: '2026-01' }],
+    accounts: [{ name: 'IBKR', type: 'cash', ibCashCur: 'USD', currency: 'USD', balance: -10_000 }],
+    holdings: [{ symbol: 'VT', name: '全球', currency: 'USD', price: 100, quantity: 1000, avgCost: 90, source: 'ib' }],
+    transactions: Array.from({ length: 4 }, (_, i) => ({ id: `extra${i}`, date, type: 'expense', amount: 1000 + i, summary: `雜支${i}` })),
+  });
+  for (const [key, list] of Object.entries(added)) DB[key].push(...list);
+  try {
+    await start();
+    const screenText = () => text('#modal-root .fd-screen');
+    const focusOn = (/** @type {string} */ key) => document.activeElement === el(`#modal-root [data-focus="${key}"]`);
+    const closeLabel = () => el('#modal-root .x-close').getAttribute('aria-label');
+
+    el('[data-ov="subs"]').click();
+    assert.match(screenText(), /400 元／月/, '前提：先看每月平均');
+    el('#modal-root [data-act="year"][data-year="true"]').click();
+    assert.match(screenText(), /4,800 元／年.*全年費用/);
+    assert.deepEqual([el('#modal-root [data-act="year"][data-year="true"]').getAttribute('aria-pressed'), focusOn('year-true')], ['true', true], '換成全年，焦點還在全年那一顆');
+    el('#modal-root .x-close').click();
+
+    el('[data-ov="cash"]').click();
+    const local = () => el('#modal-root [data-act="open"][data-open="local"]');
+    assert.deepEqual([local().getAttribute('aria-expanded'), el('#fd-local-detail').hidden], ['false', true]);
+    local().click();
+    assert.deepEqual([local().getAttribute('aria-expanded'), el('#fd-local-detail').hidden, focusOn('open-local')], ['true', false, true], '點了展開台幣帳戶');
+    assert.match(text('#fd-local-detail'), /甲銀行/);
+    el('#modal-root .x-close').click();
+
+    el('[data-ov="leverage"]').click();
+    const cap = () => text('#modal-root .fd-limit strong'), submit = () => el('#fd-setlimit').dispatchEvent(new globalThis.Event('submit', { bubbles: true, cancelable: true }));
+    assert.equal(cap(), '1.30×', '前提：沒設過就是預設上限');
+    el('#modal-root [data-act="limit"]').click();
+    assert.deepEqual([el('#fd-setlimit').hidden, document.activeElement === el('#fd-cap'), closeLabel()], [false, true, '返回上一層'], '打開試算上限：焦點在欄位，× 是返回');
+    el('#fd-cap').value = '0.5';
+    submit();
+    assert.deepEqual([el('#fd-setlimit').hidden, cap()], [false, '1.30×'], '不合理的上限不收');
+    el('#fd-cap').value = '2';
+    submit();
+    assert.deepEqual([el('#fd-setlimit').hidden, cap(), focusOn('limit'), closeLabel()], [true, '2.00×', true, '關閉跳窗'], '套用之後照新上限算，焦點回到自訂上限');
+    el('#modal-root .x-close').click();
+
+    el('[data-ov="alloc"]').click();
+    const wheel = el('#modal-root .fd-wheel'), at = (/** @type {number} */ x, /** @type {number} */ y) => wheel.dispatchEvent(new globalThis.window.MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+    const stocks = () => el('#modal-root [data-act="pick"][data-pick="0"]');
+    assert.match(stocks().textContent, /股票/, '前提：金額最多的是股票');
+    wheel.getBoundingClientRect = () => /** @type {DOMRect} */ ({ left: 0, top: 0, width: 100, height: 100 });
+    const closed = screenText();
+    at(50, 50);
+    assert.equal(screenText(), closed, '點中間的洞什麼都不開');
+    at(55, 5);   // 正上方偏右一點：圓環上第一段
+    assert.notEqual(screenText(), closed, '點圓環那一段＝點那一類，展開明細');
+    assert.match(screenText(), /全球|VT/);
+    el('#modal-root .x-close').click();
+
+    el('[data-ov="flow"]').click();
+    el('#modal-root [data-act="go"][data-go="edit"]').click();
+    assert.equal(closeLabel(), '返回上一層', '編輯分類時按 × 是退一層');
+    const expense = () => el('#modal-root [data-act="tab"][data-side="false"]');
+    if (expense().getAttribute('aria-pressed') !== 'true') expense().click();
+    const paging = () => text('#modal-root .fd-paging span');
+    assert.equal(paging(), '1 / 2 頁', '前提：支出 5 筆，一頁 4 筆');
+    el('#modal-root [data-act="page"][data-dir="1"]').click();
+    assert.equal(paging(), '2 / 2 頁');
+    assert.match(text('#modal-root .fd-items'), /雜支0/, '翻到第二頁看到最小的那一筆');
+    const box = el('#modal-root .modal');
+    assert.equal(document.activeElement, box, '「下一頁」翻到底不能按了：焦點留在視窗上，不掉到頁面後面');
+    box.dispatchEvent(new globalThis.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(text('#modal-root h2'), '前月現金流', '這時按 Esc 退一層，不是整窗關掉');
+    el('#modal-root .x-close').click();
+  } finally {
+    for (const [key, list] of Object.entries(added)) for (const each of list) DB[key].splice(DB[key].indexOf(each), 1);
+  }
+  assert.equal(puts.length, 0, '什麼都沒存');
 });
 
 test('調整收支分類：點了只是草稿，按儲存才送；連點只送一次；存好才換數字，回到前月現金流、後面的總覽一起變；再改回來也一樣', async () => {
