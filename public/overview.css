@@ -60,13 +60,13 @@
 .ov-three > div + div { border-left: 1px solid var(--line); }
 .ov-three > div:nth-child(1) { padding-right: calc(34 * var(--u)); }
 .ov-three > div:nth-child(2) { padding-right: calc(20 * var(--u)); }
-/* 電腦版：三格一樣寬、左右留白一樣；右邊的勳章、儀表、長條放在字右邊剩下的空間正中間，三格看起來才平均。
+/* 電腦版：三格一樣寬、左右留白一樣；右邊的勳章、儀表、長條靠右，圖到右邊線跟數字到左邊線一樣遠（放在剩下空間正中間時，右邊的空白看起來比左邊大）。
    卡片上下的留白搬進每一格，滑過時的淺底才填得到卡片上下緣（跟淨資產、總負債那半邊一樣）；
    卡片裁掉超出圓角的部分，第一格、最後一格的淺底才跟著卡片的圓角。手機先不動（C32） */
 @media (min-width: 821px) {
   .ov-three { grid-template-columns: 1fr 1fr 1fr; padding: 0; overflow: hidden; }
   .ov-three > div, .ov-three > div:nth-child(n) { padding: calc(15 * var(--u)) calc(24 * var(--u)); }
-  .ov-three > div > :is(.ov-badge, .ov-gauge, .ov-bars) { margin-inline: auto; }
+  .ov-three > div > :is(.ov-badge, .ov-gauge, .ov-bars) { margin-left: auto; }
   .ov-three .ov-hit .ov-h .ov-term::after { border-radius: 0; }
   .ov-three .ov-bars { width: calc(100 * var(--u)); }   /* 兩根靠近一點：每根 33、中間約 17。要寫得比後面那條 .ov-bars 重，不然被它蓋掉 */
 }
