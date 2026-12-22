@@ -106,6 +106,8 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
   x.setAttribute('aria-label', '關閉跳窗');
   if (!own.plain) x.innerHTML = icon('x', 20);
   dialog.classList.add('fd');
+  // 不放圖示時，一列一列的格子少了最左邊那一格：樣式表照這個記號少排一條軌道，金額才留在最右邊（不然整排往左擠到名稱旁邊）
+  if (own.plain) dialog.classList.add('fd-noglyph');
 
   let s = summary, busy = false;
   /** @type {{ id: string, state: Record<string, any>, from: string }[]} */

@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { readFileSync } from 'node:fs';
 import { buildSummary } from '../lib/derive.js';
 import { buildOverview } from '../lib/overview.js';
 import { ASSET_CLASSES, SPEND_COLORS } from '../public/modules/theme.js';
@@ -522,6 +523,42 @@ test('這一頁與它開的視窗都不放圖示', async () => {
   }
   one('#editTargets').click();
   assert.equal(icons(), 0);
+});
+
+// 圖示是拿掉的、不是藏起來：格子的欄數沒跟著少，金額會被排進中間那一格、貼在名稱旁邊、上下對不齊。
+// jsdom 不排版、量不到位置，所以量「欄數＝那一列實際有幾格東西」：對得上，金額才落在最後那一條靠右的軌道
+test('不放圖示的視窗，一列一列的金額還是排在最右邊：格子的欄數跟那一列實際有的東西一樣多', async () => {
+  await go(FULL());
+  one('#rebalBtn').click();   // 試算那一面才有「試算」那個入口
+  const style = Object.assign(document.createElement('style'), { textContent: readFileSync(new URL('../public/overview-dialogs.css', import.meta.url), 'utf8') });
+  document.head.append(style);
+  try {
+    const amounts = new Set();
+    const check = (/** @type {string} */ where) => {
+      for (const row of all('#modal-root .fd-source')) {
+        const tracks = globalThis.getComputedStyle(row).gridTemplateColumns.trim().split(/\s+/);
+        assert.equal(tracks.length, row.children.length, `${where}：「${row.textContent.trim().slice(0, 12)}」那一列有 ${row.children.length} 格東西，卻排了 ${tracks.length} 條軌道（${tracks.join(' ')}）`);
+        if (row.lastElementChild?.tagName === 'STRONG') amounts.add(where);
+      }
+    };
+    for (const name of ['assets', 'net', 'debt', 'alloc', 'plan', 'source']) {
+      one(`#view [data-ov="${name}"]`).click();
+      check(name);
+      for (const to of all('#modal-root [data-act="go"]').map(each => each.dataset.go)) {
+        one(`#modal-root [data-act="go"][data-go="${to}"]`).click();
+        check(`${name} → ${to}`);
+        one('#modal-root [data-act="back"]').click();
+      }
+      one('#modal-root .x-close').click();
+    }
+    assert.ok(amounts.has('assets') && amounts.has('debt'), `前提：總資產與總負債那兩個視窗都要有帶金額的列（有的：${[...amounts].join('、')}）`);
+    // 只有一筆負債時，那一列只寫名稱、不重複金額（金額已經是上面的大字），只剩一格東西
+    await go(ledger({ accounts: [cash(200_000), { id: 'a5', name: '房貸', type: 'liability', class: '房貸', balance: 300_000 }] }));
+    one('#view [data-ov="debt"]').click();
+    assert.equal(all('#modal-root .fd-source-quiet').length, 1, '前提：只有一筆負債時是只寫名稱的那一種列');
+    check('debt（一筆）');
+    one('#modal-root .x-close').click();
+  } finally { style.remove(); }
 });
 
 test('設定目標：全部清掉＝不設目標；目標存好、門檻沒存成要照實說，再按一次會補上', async () => {

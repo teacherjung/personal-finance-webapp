@@ -178,6 +178,10 @@
 .fd .fd-allocrow.fd-fade{opacity:.28}
 .fd .fd-expand{grid-template-columns:auto 1fr auto auto;text-align:left;width:100%;font-weight:710}
 .fd .fd-expand>.ic{color:var(--fd-muted)}
+/* 不放圖示的視窗（overview-windows.js 的 plain）：圖示那一格不畫，軌道跟著少一條，金額才排在最後一格、靠右。
+   可展開的那種列（.fd-expand）只在現金視窗，不放圖示的那一頁開不到，所以沒有對應的一條 */
+.fd.fd-noglyph .fd-source{grid-template-columns:1fr auto}
+.fd.fd-noglyph .fd-source-quiet{grid-template-columns:1fr}
 .fd .fd-detail{padding:12px 17px;border-radius:10px;background:#f8f2e3;font-size:var(--fd-minor)}
 .fd .fd-detail .fd-line{min-height:32px}
 .fd .fd-detailhead{color:var(--fd-muted);font-size:var(--fd-minor);margin-bottom:6px}
