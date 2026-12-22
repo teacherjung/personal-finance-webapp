@@ -466,6 +466,18 @@ test('總負債視窗的「券商借款」：全部是券商借款時開頭那�
   assert.match(both.html, /<b>房貸<\/b><\/div>/, '房貸那一列不標');
 });
 
+test('總負債視窗的「券商借款」照帳戶認、不照名字：券商帳戶跟一般貸款同名時只標券商那一筆；明細合計照樣等於總負債', () => {
+  const ib = { name: '貸款', type: 'cash', ibCashCur: 'USD', currency: 'USD', balance: -100 };
+  const loan = { name: '貸款', type: 'liability', class: '房貸', balance: -200_000 };
+  const odd = { name: '外幣貸', type: 'liability', currency: 'XYZ', balance: -700 };   // 不支援的幣別：整份算的不計入，明細也不能列
+  const s = summaryOf(ledger({ accounts: [ib, loan, odd] }));
+  assert.deepEqual(s.overview.debts, [['貸款', 200_000, false], ['貸款', 3000, true]]);
+  assert.equal(s.overview.debts.reduce((sum, d) => sum + d[1], 0), s.liabilities);
+  const { said } = screen('debt', s);
+  assert.match(said, /目前有 2 筆尚未償還的負債。/);
+  assert.doesNotMatch(said, /全部來自券商借款/);
+});
+
 test('總負債視窗的負債名稱會跳脫：只有一筆（只寫名稱）、多筆（帶金額）兩種列都是', () => {
   const bad = { name: '<img src=x onerror=1>', type: 'liability', class: '房貸', balance: -500 };
   for (const accounts of [[bad], [bad, { name: '信貸', type: 'liability', balance: -900 }]]) {
