@@ -4,7 +4,7 @@ import { actualText, assetsInfo, assetsModel, composing, goal, heading, mainCard
 import { fxFactHtml, wireFxInfo } from './dashboard.js';
 import { openModalShell } from './modal-shell.js';
 import { worthHtml } from './overview-cards.js';
-import { openOverviewInfo, openPlainInfo } from './overview-windows.js';
+import { openOverviewDialog, openOverviewInfo, openPlainInfo } from './overview-windows.js';
 import { ASSET_CLASSES, TRACK } from './theme.js';
 import { icon } from './icons.js';
 // 型別選項、幣別選項與「算不算負債」一律走 accounts-model（#409 r8）：本檔原本各自手抄一份，
@@ -50,7 +50,9 @@ export async function renderAssets(canCommit = () => true) {
     const own = assetsInfo(key, model, cards);
     // 總覽把自己打的類別合成「其他」；這一頁一類一類列，視窗也要照這一頁的分法，同一類的百分比才會一樣
     const classes = model.rows.filter(row => row.value > 0).map(row => ({ ...row, inside: row.inside ?? [], text: actualText(row) }));
-    if (own) openPlainInfo(own); else openOverviewInfo(key, { ...s, overview: { ...s.overview, classes } }, () => {}, { icon: undefined, ...(key === 'alloc' ? { title: '資產分布' } : {}) });
+    const mine = { ...s, overview: { ...s.overview, classes } };
+    if (own) openPlainInfo(own);
+    else if (!openOverviewDialog(key, mine, () => {}, { plain: true, ordered: true, title: '資產分布' })) openOverviewInfo(key, mine, { icon: undefined });
   };
   for (const each of /** @type {HTMLElement[]} */ ([...page.querySelectorAll('[data-ov]')])) each.onclick = () => info(String(each.dataset.ov));
   wireFxInfo();

@@ -106,9 +106,10 @@
 - `public/modules/modal-shell.js`（共用彈窗邊界）〔籃C 補搬點名檔〕
 - `public/modules/monthly-review-card.js`（重繪／`parseLocalDate`）
 - `public/modules/overview-cards.js`（總覽上半部的卡片、圓環、儀表）
-- `public/modules/overview-info.js`（總覽說明視窗的內容與試算）
+- `public/modules/overview-dialogs.js`（總覽、資產配置頁、銀行收支頁說明視窗的畫面與試算，照參考包 finance-dialogs）
+- `public/modules/overview-info.js`（還沒換成新說明視窗的「可支應生活」）
 - `public/modules/overview-trends.js`（總覽的兩張走勢圖：畫法、選月份、滑過）
-- `public/modules/overview-windows.js`（總覽說明視窗的拉桿、開關與存檔）
+- `public/modules/overview-windows.js`（說明視窗的開窗、上下層、拉桿、調整收支分類的草稿與存檔）
 - `public/modules/portfolio.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/rebalance.js`（再平衡試算的算法，純函式）
 - `public/modules/reminder-board.js`（總覽「小森森提醒」那張卡與它開的兩個視窗）
@@ -123,6 +124,7 @@
 - `public/modules/transactions-import.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/transactions.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/upcoming-payments.js`（總覽未來付款時間軸的純呈現層）
+- `public/overview-dialogs.css`（新說明視窗的樣式）
 - `public/overview.css`（總覽上半部與說明視窗的樣式）
 - `public/styles.css`（`.cb-ok`／`.cb-over` 寫死與 `theme.js` 同色的 hex——CSS 無法 import JS）
 - `server.js`

@@ -1,5 +1,6 @@
 // @ts-check
-// 總覽上半部：後端往下拆的明細（lib/overview.js）對得起總數，前端排版（overview-cards.js）與說明視窗（overview-info.js）在各種情況都寫得對。
+// 總覽上半部：後端往下拆的明細（lib/overview.js）對得起總數，前端排版（overview-cards.js）、點開的視窗（overview-dialogs.js）與
+// 可支應生活的說明（overview-info.js）在各種情況都寫得對；試算的純函式在這裡逐一釘住。
 // 守不到：真瀏覽器的排版；視窗真的開得起來、標「一次性」整條路（在 test/overview-ui.test.js）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,6 +9,7 @@ import { buildSummary } from '../lib/derive.js';
 import { buildOverview } from '../lib/overview.js';
 import { allocationHtml, gauge, monthsLabel, overviewTopHtml, shares } from '../public/modules/overview-cards.js';
 import { overviewInfo } from '../public/modules/overview-info.js';
+import { changeSetOf, DIALOGS, dialogScreen, flowTotals, paymentRange, percentText, repay, segmentAt, stress } from '../public/modules/overview-dialogs.js';
 import { trendsHtml } from '../public/modules/overview-trends.js';
 import { icon } from '../public/modules/icons.js';
 
@@ -24,6 +26,14 @@ const NO_CHANGE = { status: 'missing-previous', amount: null, pct: null, current
 /** 跟 /api/summary 給前端的一樣。 @param {any} db @param {any} [change] @returns {any} */
 const summaryOf = (db, change = NO_CHANGE) => { const s = buildSummary(db); return { ...s, overview: buildOverview(db, s.reminders), change, today: '2026-12-20' }; };
 const info = (/** @type {string} */ key, /** @type {any} */ s, v = {}) => { const it = overviewInfo(key, s, deps); assert.ok(it); const shown = it.show({ ...it.start, ...v }); return { ...shown, said: words(shown.live), notes: it.notes.map(n => n.join('：')).join('\n'), controls: it.controls ?? '' }; };
+/** 視窗裡的數字照網頁上的寫法（app.js 的 money／wan），讀起來跟使用者看到的一樣。 */
+const sign = (/** @type {number} */ n, /** @type {(v: number) => string} */ body) => `${n < 0 ? '−' : ''}${body(Math.abs(n))}`;
+const look = { ...deps, money: (/** @type {number} */ n) => sign(Number(n || 0), v => `${Math.round(v).toLocaleString('en-US')} 元`),
+  wan: (/** @type {number} */ n) => sign(Number(n || 0), v => { const w = v / 10000; return `${w >= 10 ? Math.round(w).toLocaleString('en-US') : w.toFixed(1)} 萬`; }) };
+/** 點開的視窗（overview-dialogs.js）：標題、整段 HTML、去掉標籤的字；試算的那幾處另外用 patch(狀態) 拿。 @param {string} key @param {any} s @param {any} [state] @param {any} [own] */
+const screen = (key, s, state = {}, own = {}) => { const it = dialogScreen(key, s, state, look, own); assert.ok(it, key); return { ...it, said: words(it.html), patch: (/** @type {any} */ v) => it.live?.({ ...state, ...v }) ?? {} }; };
+/** 一列一列的字（表格的 tr、清單的 .fd-line）。 @param {string} html @param {string} pattern */
+const rowsOf = (html, pattern) => [...html.matchAll(new RegExp(pattern, 'g'))].map(m => words(m[1]));
 
 test('每一類的合計加起來就是總資產，負債加起來就是總負債；固定五類都在、自己打的類別歸得到就歸、歸不到才多一個「其他」', () => {
   const db = ledger({
@@ -37,7 +47,7 @@ test('每一類的合計加起來就是總資產，負債加起來就是總負�
   for (const c of classes) assert.equal(sum(c.inside.map((/** @type {any} */ i) => i[1])), c.value, c.name);
   assert.deepEqual(classes[1], { name: '現金', value: 1300, inside: [['甲銀行', 1000], ['美元', 300]] }, '大的在前；自己打的「外幣」看帳戶型別歸現金');
   assert.deepEqual(classes[3].inside, [['自住', 5000]]);
-  assert.deepEqual(debts, [['房貸', 2000], ['融資', 600]]);
+  assert.deepEqual(debts, [['房貸', 2000, false], ['融資', 600, false]], '第三格＝是不是券商借款；自己記的負餘額帳戶不算');
   assert.equal(sum(debts.map((/** @type {any} */ d) => d[1])), s.liabilities);
   assert.deepEqual([cash.total, cash.twd, cash.accounts.map((/** @type {any} */ a) => a.name)], [1300, 1000, ['甲銀行', '美元']]);
 
@@ -51,10 +61,10 @@ test('名字存成了不能轉成文字的東西：照樣算得出來，名字�
   const s = summaryOf(ledger({ accounts: [{ name, type: 'cash', balance: 900 }, { name, type: 'property', balance: 500 }, { name, type: 'liability', balance: -100 }],
     holdings: [{ symbol: 'VT', name, currency: 'TWD', price: 10, quantity: 2, avgCost: 1 }], subscriptions: [{ name, amount: 10, cycle: name, since: '2026-01' }], transactions: [tx(1, 'expense', 30, { summary: '', category: name })] }));
   assert.deepEqual(s.overview.classes.map((/** @type {any} */ c) => c.inside), [[['VT', 20]], [['', 900]], [], [['', 500]], []]);
-  assert.deepEqual([s.overview.debts, s.overview.cash.accounts[0].name, s.overview.flow.items[0].name], [[['', 100]], '', '（沒有摘要）']);
-  assert.match(info('debt', s).said, /（未命名）/);
+  assert.deepEqual([s.overview.debts, s.overview.cash.accounts[0].name, s.overview.flow.items[0].name], [[['', 100, false]], '', '（沒有摘要）']);
+  assert.match(screen('debt', s).said, /（未命名）/);
   assert.deepEqual([s.ib.items[0].name, s.subscriptions.items[0].name, s.subscriptions.items[0].cycle], ['', '', ''], '投資組合、固定訂閱的清單也不會因為名字整頁算不出來');
-  assert.match(info('subs', s).live, /（未命名）/);
+  assert.match(screen('subs', s).said, /（未命名）/);
 });
 
 test('前月現金流：只列前月的銀行收入與支出，刷卡、自己轉帳、別的月份都不列；一次性列得到、合計不算', () => {
@@ -69,7 +79,7 @@ test('前月現金流：只列前月的銀行收入與支出，刷卡、自己�
   // 退款比花的多：大筆的退款照大小排在前面；柱子不會長到格子外
   const refund = summaryOf(ledger({ transactions: [...Array.from({ length: 7 }, (_, i) => tx(1, 'expense', 100 + i)), tx(1, 'expense', -50_000, { summary: '大筆退款' }), tx(1, 'income', -10)] }));
   assert.equal(refund.overview.flow.items[0].name, '大筆退款');
-  assert.match(info('flow', refund).said, /支出 大筆退款 −5\.0 萬/);
+  assert.match(screen('edit', refund, { draft: new Map(), income: false }).said, /交易明細 只有「日常」計入淨額 大筆退款 \+50,000 元/, '退款寫成正的、排在最前面');
   const heights = [...overviewTopHtml(refund, deps).matchAll(/--h:([\d.-]+)/g)].map(m => Number(m[1]));
   assert.equal(heights.length, 2);
   for (const h of heights) assert.ok(h > 0 && h <= 1, String(h));
@@ -105,9 +115,11 @@ test('最上面那幾格：欠得比有的多、沒有資產、沒有支出紀�
   assert.match(words(allocationHtml(none.overview.classes, 0, deps)), /還沒有資產資料/);
   assert.match(words(overviewTopHtml({ ...none, change: { ...NO_CHANGE, status: 'missing-current' } }, deps)), /尚待本月快照/);
   const down = { status: 'ready', amount: -50_000, pct: -1.25, current: { date: on(0), netWorth: 1 }, previous: { date: on(1), netWorth: 2 } };
-  const shown = info('change', { ...none, change: { ...down, amount: -50_000, current: { date: '2026-12-19', netWorth: 950_000 }, previous: { date: '2026-11-30', netWorth: 1_000_000 } } });
-  assert.deepEqual([shown.value, shown.said], ['−5.0 萬', '12/19 95.0 萬 − 11/30 100.0 萬 ＝ 變動 −5.0 萬']);
-  assert.match(shown.live, /class="bad"/);
+  const shown = screen('change', { ...none, change: { ...down, currentMonth: '2026-12', amount: -50_000, current: { date: '2026-12-19', netWorth: 950_000 }, previous: { date: '2026-11-30', netWorth: 1_000_000 } } });
+  assert.match(shown.said, /^−5\.0 萬 截至 12 月 19 日，淨資產比上月底減少約 5\.0%。 11\/30 · 上月底 100 萬 12\/19 · 最新快照 95 萬 /);
+  assert.match(shown.html, /class="fd-amount fd-neg"/, '少了是紅的');
+  for (const status of ['missing-current', 'missing-previous']) assert.doesNotMatch(screen('change', { ...none, change: { ...NO_CHANGE, status } }).said, /NaN|Infinity|undefined/, status);
+  assert.match(screen('change', { ...none, change: { ...NO_CHANGE, status: 'missing-current' } }).said, /這個月還沒有快照/);
   const tile = (/** @type {number} */ amount, /** @type {number|null} */ pct) => overviewTopHtml({ ...none, change: { ...down, amount, pct } }, { ...deps, icon: name => `(${name})` }).match(/本月淨資產變動.*?<p class="(.*?)<\/p>/)?.[1];
   assert.equal(tile(-50_000, -1.25), 'ov-v neg">−5.0<small>萬</small><em class="down">(trending)−1.3%</em>');
   assert.equal(tile(50_000, 1.25), 'ov-v pos">+5.0<small>萬</small><em>(trending)+1.3%</em>');
@@ -128,18 +140,18 @@ test('融資槓桿：沒借款、借款中、超過上限、賠光都寫得對�
   for (const [v, cap] of [[1, 1], [1.2, 1], [Infinity, 1.3]]) assert.doesNotMatch(gauge(v, cap), /NaN|Infinity/);
 });
 
-test('資產配置：沒有的類別也列出來但不佔位子；點圖例看裡面，超過六項收成一列；名字裡的標籤不會變成網頁元素', () => {
+test('資產配置：沒有的類別也列出來但不佔位子；點一類看裡面全部列出；名字裡的標籤不會變成網頁元素', () => {
   const s = summaryOf(ledger({ accounts: [...Array.from({ length: 8 }, (_, i) => ({ name: i ? `帳戶${i}` : '<img src=x>', type: 'cash', class: '現金', balance: 100_000 * (8 - i) })), { name: '屋', type: 'property', class: '房產', balance: 3_600_000 }] }));
   const html = allocationHtml(s.overview.classes, s.assets, deps);
   assert.match(words(html), /現金 360\.0 萬 50% 房產 360\.0 萬 50% 股票 — — 債券 — — 黃金 — —$/, '一樣多的照原本的類別順序，沒有的排最後');
   assert.equal(html.match(/<circle data-c=/g)?.length, 2);
-  for (const key of ['assets', 'alloc']) {
-    assert.match(info(key, s).said, /點上面的顏色，看那一類裡面有什麼/);
-    const cash = info(key, s, { pick: '現金' });
-    assert.match(cash.said, /&lt;img src=x> 80\.0 萬 帳戶1 70\.0 萬 .* 帳戶5 30\.0 萬 其他 2 項 30\.0 萬$/);
-    assert.doesNotMatch(cash.live, /<img/);
-  }
-  assert.equal(info('alloc', s, { pick: '現金' }).value, '50%');
+  const shut = screen('alloc', s);
+  assert.match(shut.said, /^總資產 720 萬 類別 金額 占比 現金 360 萬 50% 房產 360 萬 50% 股票 — — 債券 — — 黃金 — — 占比怎麼算/);
+  assert.equal(shut.html.match(/data-act="pick"/g)?.length, 2, '沒有的類別點不開');
+  const cash = screen('alloc', s, { pick: 0 });
+  assert.match(cash.said, /現金明細 &lt;img src=x> 80 萬 帳戶1 70 萬 帳戶2 60 萬 帳戶3 50 萬 帳戶4 40 萬 帳戶5 30 萬 帳戶6 20 萬 帳戶7 10 萬 占比怎麼算/, '八筆全部列出');
+  assert.doesNotMatch(cash.html, /<img src=x/);
+  assert.match(screen('assets', s).said, /^720 萬 名下所有資產的台幣總值，還沒扣掉負債。 現金 銀行與券商帳戶的現金 360 萬 房產 360 萬 借款列在負債/);
 });
 
 test('資產配置：清單由金額大排到小，圓環從十二點鐘順時鐘也是同一個順序', () => {
@@ -199,64 +211,90 @@ test('可支應生活：剛好整除時，卡片、視窗、提醒都算成同�
   assert.doesNotMatch(shown.lead + shown.said, / 0 萬/);
 });
 
-test('融資槓桿的試算：跌多少會超過上限、跌到哪裡可能被強制賣出，跟後端的斷頭距離是同一個數字', () => {
-  const s = summaryOf(ledger({ settings: { ib: { lastEquity: { stock: 1200, cash: -200 } }, ibMaintenancePct: 35 } }));
-  const line = Math.round(s.ib.mcDist);
-  const at = (/** @type {number} */ fall) => info('leverage', s, { fall });
-  assert.equal(at(0).value, '1.20×');
-  assert.match(at(0).said, /^股票市值 3\.6 萬 ÷ 自有資金 3\.0 萬 ＝ 融資槓桿 1\.20× .*目前低於你的上限 1\.30×/);
-  assert.match(at(30).said, /超過你的上限 1\.30×/);
-  assert.match(at(line + 1).said, /可能已經被券商強制賣出/);
-  assert.doesNotMatch(at(line - 1).said, /強制賣出/);
-  assert.ok(at(0).notes.includes(`若維持保證金率為 35%，持股市值跌約 ${line}% 時可能被平倉`), '用他設定的保證金率，不是預設的 25%');
-  const free = info('leverage', summaryOf(ledger()));
-  assert.equal(free.value, '1.00×');
-  assert.equal(free.controls, '');
-  const wiped = info('leverage', summaryOf(ledger({ settings: { ib: { lastEquity: { stock: 0, cash: -600 } } } })));
-  assert.equal(wiped.value, '淨值為負');
-  assert.doesNotMatch(wiped.said, /NaN|Infinity/);
+test('融資槓桿的試算：跌多少會碰到自訂上限、拉桿每一格的槓桿與判斷；沒有股票、賠光都說算不出來', () => {
+  const s = summaryOf(ledger({ settings: { ib: { lastEquity: { stock: 1200, cash: -200 } } } }));
+  const shown = screen('leverage', s);
+  assert.match(shown.said, /^1\.20 × 每 100 元自有資金，約持有 120 元股票。 股票市值 3\.6 萬 自有資金 3\.0 萬 自訂上限 1\.30×/);
+  assert.match(shown.said, /約跌 28% 達上限/, '(1.3×3 萬 − 3.6 萬) ÷ (3.6 萬 × 0.3)＝27.8%');
+  const at = (/** @type {number} */ drop) => { const p = shown.patch({ drop }); return [p.ratio.text, p.verdict.text, p.outcome.attr['data-state']]; };
+  assert.deepEqual(at(20), ['1.26×', '低於自訂上限', 'under']);
+  assert.deepEqual(at(30), ['1.31×', '高於自訂上限', 'over']);
+  assert.match(shown.patch({ drop: 30 })['drop-input'].attr['aria-valuetext'], /^股價下跌 30%，試算槓桿 1\.31×，高於自訂上限$/, '報讀的跟畫面上同一句');
+  assert.match(screen('leverage', s, { cap: 1.5 }).said, /自訂上限 1\.50×/, '試算上限只換這一個畫面');
+  assert.equal(s.overview.broker.cap, 1.3, '不改到總覽的資料');
+  for (const none of [summaryOf(ledger()), summaryOf(ledger({ settings: { ib: { lastEquity: { stock: 0, cash: -600 } } } }))]) {
+    const it = screen('leverage', none);
+    assert.match(it.said, /^目前沒有股票市值，或自有資金不足，無法計算槓桿。$/);
+    assert.equal(it.live, undefined, '沒有拉桿');
+  }
 });
 
-test('淨資產的試算：用現金還債，兩邊一起變少、淨資產不變；沒有現金或沒有負債就不放那一條', () => {
+test('淨資產的試算：用現金還債，兩邊一起變少、淨資產不變；還清後負債是零、長條只剩淨資產', () => {
   const s = summaryOf(ledger({ accounts: [{ name: 'a', type: 'cash', balance: 500_000 }, { name: 'b', type: 'liability', balance: -200_000 }] }));
-  assert.match(info('net', s, { pay: 20 }).said, /^總資產 30\.0 萬 − 總負債 0\.0 萬 ＝ 淨資產 30\.0 萬/);
-  assert.match(info('net', s).controls, /max="20"/, '最多還到沒有負債');
-  assert.equal(info('net', summaryOf(ledger({ accounts: [{ name: 'a', type: 'cash', balance: 500_000 }] }))).controls, '');
+  const shown = screen('net', s), max = Number(/id="fd-pay"[^>]*max="(\d+)"/.exec(shown.html)?.[1]);
+  assert.equal(max, 200, '20 萬一格 1,000 元，最後一格剛好還清');
+  assert.match(shown.said, /0 元 還清 20 萬/);
+  const paid = shown.patch({ pay: max });
+  assert.deepEqual([paid.paid.text, paid['assets-after'].text, paid['debt-after'].text, paid['net-after'].text], ['20 萬', '30 萬', '0 元', '30 萬']);
+  assert.deepEqual([paid['net-share'].text, paid['debt-share'].text, paid['debt-bar'].hidden, paid['net-bar'].hidden], ['100%', '0%', true, false], '還清後');
+  assert.match(paid['pay-input'].attr['aria-valuetext'], /^還款 20 萬，剩餘負債 0 元，淨資產 100%，負債 0%$/);
+  const start = shown.patch({ pay: 0 });
+  assert.deepEqual([start['net-share'].text, start['debt-share'].text, start['debt-after'].text], ['60%', '40%', '20 萬'], '沒動拉桿時是現在的比例');
 });
 
-test('前月現金流視窗：一筆一顆開關、一次性是關的、名字會跳脫；超過六筆收起來、按了才攤開', () => {
-  const s = summaryOf(ledger({ transactions: [tx(1, 'income', 90_000, { summary: '<b>賣車' , oneOff: true }), ...Array.from({ length: 8 }, (_, i) => tx(1, 'expense', 10_000 * (i + 1)))] }));
-  const shut = info('flow', s), on8 = info('flow', s, { more: 'expense' });
-  assert.equal(shut.live.match(/role="switch"/g)?.length, 1 + 6);
-  assert.match(shut.said, /其他 2 筆，共 3\.0 萬/);
-  assert.equal(on8.live.match(/role="switch"/g)?.length, 1 + 8);
-  assert.match(shut.live, /aria-checked="false"><i><\/i><span>&lt;b>賣車/);
-  assert.match(shut.said, /另外列出：一次性 1 筆，合計 \+9\.0 萬$/);
-  assert.equal(info('flow', summaryOf(ledger())).value, '尚未記帳');
+test('淨資產的試算：沒有負債時拉桿關著；現金不夠還清時最多還到現金用完，兩端寫「可用現金」；欠得比有的多時不畫比例', () => {
+  const free = screen('net', summaryOf(ledger({ accounts: [{ name: 'a', type: 'cash', balance: 500_000 }] })));
+  assert.match(free.html, /id="fd-pay"[^>]*max="0"[^>]*disabled/, '沒有負債');
+  assert.match(free.said, /0 元 無負債/);
+  assert.deepEqual([free.patch({ pay: 0 })['net-share'].text, free.patch({ pay: 0 })['debt-bar'].hidden], ['100%', true]);
+  const short = summaryOf(ledger({ accounts: [{ name: 'a', type: 'cash', balance: 77_000 }, { name: '屋', type: 'property', balance: 7_000_000 }, { name: 'b', type: 'liability', balance: -1_700_000 }] }));
+  const it = screen('net', short), steps = Number(/id="fd-pay"[^>]*max="(\d+)"/.exec(it.html)?.[1]);
+  assert.match(it.said, /0 元 可用現金 77,000 元/, '現金不足');
+  assert.equal(steps, 770, '7.7 萬一格 100 元');
+  assert.deepEqual([it.patch({ pay: steps }).paid.text, it.patch({ pay: steps })['debt-after'].text], ['77,000 元', '162 萬'], '最多還到現金用完');
+  const deep = screen('net', summaryOf(ledger({ accounts: [{ name: 'a', type: 'cash', balance: 100_000 }, { name: 'b', type: 'liability', balance: -250_000 }] })));
+  const p = deep.patch({ pay: 0 });
+  assert.deepEqual([p.graph.hidden, p.unavailable.hidden, p.unavailable.text], [true, false, '負債高於總資產，請看下方金額。']);
+  assert.match(deep.html, /class="fd-amount fd-neg"/);
+});
+
+test('調整收支分類：收入、支出分開列，一頁四筆、一筆兩個選擇，一次性先選好；名字會跳脫；草稿只改這個畫面的數字', () => {
+  const s = summaryOf(ledger({ transactions: [tx(1, 'income', 90_000, { summary: '<b>賣車', oneOff: true }), ...Array.from({ length: 8 }, (_, i) => tx(1, 'expense', 10_000 * (i + 1)))] }));
+  const out = screen('edit', s, { draft: new Map(), income: false });
+  assert.match(out.said, /^調整後的日常淨額 −360,000 元 尚未調整 收入 1 筆 支出 8 筆 /);
+  assert.equal(out.html.match(/class="fd-editrow/g)?.length, 4);
+  assert.match(out.said, /1 \/ 2 頁/);
+  assert.equal(screen('edit', s, { draft: new Map(), income: false, page: 1 }).html.match(/class="fd-editrow/g)?.length, 4, '第二頁');
+  const inc = screen('edit', s, { draft: new Map(), income: true });
+  assert.match(inc.html, /data-act="choice"[^>]*data-once="true"[^>]*aria-pressed="true"/, '標過一次性的先選好');
+  assert.ok(!inc.html.includes('<b>賣車') && inc.html.includes('&lt;b>賣車'), '名字要跳脫');
+  const id = s.overview.flow.items.find((/** @type {any} */ each) => each.type === 'income').id;
+  const moved = screen('edit', s, { draft: new Map([[id, false]]), income: true });
+  assert.match(moved.said, /^調整後的日常淨額 −270,000 元 調整 1 筆 · 淨額 \+90,000 元/);
+  assert.match(screen('flow', s).said, /^−360,000 元/, '沒存之前前月現金流照舊');
+  assert.match(screen('flow', summaryOf(ledger())).said, /還沒有銀行收支紀錄/);
 });
 
 test('前月每一筆都標成一次性：卡片與視窗都說沒有平常收支，不寫 +0；開關還在，標錯了打得回來', () => {
   const s = summaryOf(ledger({ transactions: [tx(1, 'income', 90_000, { oneOff: true }), tx(1, 'expense', 20_000, { oneOff: true })] }));
-  const top = overviewTopHtml(s, deps), shown = info('flow', s);
+  const top = overviewTopHtml(s, deps), shown = screen('flow', s);
   assert.match(words(top), /前月現金流 沒有平常收支 \d{4} 年 \d{1,2} 月$/);
   assert.doesNotMatch(top, /ov-bars/);
-  assert.equal(shown.value, '沒有平常收支');
-  assert.match(String(shown.lead), /每一筆都標成了一次性/);
-  assert.doesNotMatch(shown.live, /oi-eq/);
-  assert.equal(shown.live.match(/role="switch"/g)?.length, 2);
+  assert.match(shown.said, /^0 元 目前沒有列入日常收支的交易。 收入 0 元 支出 0 元 未計入的一次性收支 · 2 筆 \+70,000 元/);
+  assert.doesNotMatch(shown.said, /\+0/);
+  assert.match(shown.html, /data-go="edit"/, '標錯了打得回來');
   // 對照組：有一筆平常的就照算
   const mixed = summaryOf(ledger({ transactions: [tx(1, 'income', 90_000, { oneOff: true }), tx(1, 'expense', 20_000)] }));
   assert.match(overviewTopHtml(mixed, deps), /ov-bars/);
   assert.doesNotMatch(words(overviewTopHtml(mixed, deps)), /一次性/, '卡片上不寫一次性，點開的說明才列');
-  assert.match(info('flow', mixed).live, /另外列出：一次性 1 筆/);
-  assert.match(info('flow', mixed).live, /oi-eq/);
+  assert.match(screen('flow', mixed).said, /^−20,000 元 這個月沒有列入日常的收入。 收入 0 元 支出 20,000 元 未計入的一次性收支 · 1 筆 \+90,000 元/);
 });
 
 test('前月現金流的卡片、它的說明視窗、日常收支走勢用同一個圖示；總覽用到的圖示都畫得出來', () => {
   const s = summaryOf(ledger()), named = { ...deps, icon: (/** @type {string} */ name) => `<svg data-icon="${name}"></svg>` };
   const html = overviewTopHtml(s, named) + allocationHtml(s.overview.classes, s.assets, named) + trendsHtml({ worth: { '1y': { daily: false, rows: [] } }, flow: [] }, 0, named);
   const before = (/** @type {string} */ title) => html.match(new RegExp(`data-icon="([^"]+)"></svg>(?:<[^>]+>)*${title}`))?.[1];
-  const shown = overviewInfo('flow', s, deps)?.icon;
+  const shown = screen('flow', s).icon;
   assert.deepEqual([before('前月現金流'), before('日常收支走勢')], [shown, shown]);
   const names = [...html.matchAll(/data-icon="([^"]+)"/g)].map(m => m[1]);
   assert.ok(names.length >= 6);
@@ -296,7 +334,7 @@ test('現金餘額、融資槓桿的卡片跟各自的說明視窗用同一個�
   const html = overviewTopHtml(s, { ...deps, icon: (/** @type {string} */ name) => `<svg data-icon="${name}"></svg>` });
   const before = (/** @type {string} */ title) => html.match(new RegExp(`data-icon="([^"]+)"></svg>(?:<[^>]+>)*${title}`))?.[1];
   assert.deepEqual([before('現金餘額'), before('融資槓桿')], ['lucide-wallet', 'seesaw']);
-  assert.deepEqual([overviewInfo('cash', s, deps)?.icon, overviewInfo('leverage', s, deps)?.icon], ['lucide-wallet', 'seesaw']);
+  assert.deepEqual([screen('cash', s).icon, screen('leverage', summaryOf(ledger({ settings: { ib: { lastEquity: { stock: 1200, cash: -200 } } } }))).icon], ['lucide-wallet', 'seesaw']);
   assert.notEqual(icon('lucide-wallet'), icon('wallet'));
 });
 
@@ -316,13 +354,15 @@ test('資產配置底下一列：投資組合幾檔可以點開、未實現損�
   assert.equal(zero.assets, 0);
   assert.match(allocationHtml(zero.overview.classes, zero.assets, deps, zero.ib), /還沒有資產資料。<\/p><div class="ov-foot"><button type="button" class="ov-term" data-ov="holdings">投資組合 <b>1<\/b> 檔<\/button><span>未實現損益 <b class="neg">−3\.0/);
 
-  const shown = info('holdings', s);
-  assert.equal(shown.value, '36.0 萬');
-  assert.equal(shown.lead, '8 檔，照市值由大到小。');
-  const rows = [...shown.live.matchAll(/<li>(.*?)<\/li>/g)].map(m => words(m[1]));
-  assert.equal(rows.length, 8, '全部列出，不收成「其他幾項」');
-  assert.equal(rows[0], 'S7 第 7 檔 8.0 萬 22.2%');
-  assert.ok(!shown.live.includes('<b>壞名字'), '名字要跳脫');
+  const shown = screen('holdings', s);
+  assert.match(shown.said, /^36 萬 共 8 檔，前 3 檔合計占 58% 。/);
+  const top = rowsOf(shown.html, '<tr(?: class="fd-pf-group")?>(.*?)</tr>').slice(1);
+  assert.deepEqual([top.length, top[0], top.at(-1)], [6, 'S7 第 7 檔 22% 8.0 萬', '其餘 3 檔 17% 6.0 萬'], '前五大，其餘收成一列');
+  const detail = screen('detail', s), rows = rowsOf(detail.html, '<tr>(.*?)</tr>').slice(1);
+  assert.equal(rows.length, 8, '持股明細全部列出');
+  assert.deepEqual([rows[0], rows.at(-1)], ['S7 第 7 檔 8.0 萬 22.2% 22%', 'S0 &lt;b>壞名字&lt;/b> 1.0 萬 2.8% 100%']);
+  assert.ok(!detail.html.includes('<b>壞名字') && !shown.html.includes('<b>壞名字'), '名字要跳脫');
+  assert.match(detail.said, /^前 3 檔 21 萬 前 5 檔 30 萬 全部 8 檔 36 萬/);
   assert.equal(s.ib.items.length, s.ib.count);
 });
 
@@ -339,18 +379,20 @@ test('這個月才停用、停用前幾天還攤到錢的訂閱：合計照算�
   assert.equal(both.subscriptions.count, 1);
   assert.equal(both.subscriptions.items.reduce((sum, each) => sum + each.monthly, 0), both.subscriptions.monthly, '清單加起來等於合計');
   assert.deepEqual(both.subscriptions.items.map((/** @type {any} */ each) => [each.name, each.note]), [['月繳', ''], ['年繳停了', 'ending']], '這個月沒攤到錢的停用訂閱不列');
-  const shown = info('subs', both);
-  assert.match(shown.lead, /^1 項，平均每月要付的錢。年繳、季繳這類，停用那個月只算停用前的天數。$/);
-  assert.match(shown.live, /年繳停了 <small>這個月停用<\/small>/);
+  const shown = screen('subs', both);
+  assert.match(shown.said, /^[\d,]+ 元 ／月 共 1 項訂閱，/);
+  assert.match(shown.said, /年繳停了 年繳 3,720 元・這個月停用 /);
+  assert.match(shown.said, /不含買斷項目。年繳、季繳這類，停用那個月只算停用前的天數。 查看訂閱追蹤$/);
+  assert.doesNotMatch(screen('tracking', both).said, /年繳停了/, '追蹤看往後每個月，這個月就停的不列');
   // 寫入端收得下負的金額；負的也照算進合計，清單跟底下那一列就要跟著列，不能只認大於零的
   const minus = { ...ended, name: '負的停了', amount: -3720 };
   const mixed = summaryOf(ledger({ subscriptions: [minus, { name: '月繳', amount: 100, cycle: 'monthly', since: '2026-01' }] }));
   assert.equal(mixed.subscriptions.items.reduce((sum, each) => sum + each.monthly, 0), mixed.subscriptions.monthly);
-  assert.match(info('subs', mixed).live, /負的停了 <small>這個月停用<\/small><\/span><b>-3720<small>／年（這個月 -[\d.]+）/, '負的也寫這個月多少');
+  assert.match(screen('subs', mixed).said, /負的停了 年繳 −3,720 元・這個月停用 [^ ]+ (?:約 )?−[\d,]+ 元/, '負的也寫這個月多少，用 − 不用連字號');
   const alone = summaryOf(ledger({ subscriptions: [minus] }));
   assert.ok(alone.subscriptions.monthly < 0 && alone.subscriptions.count === 0);
   assert.match(upcomingPaymentsHtml({ horizonDays: 30, items: [] }, { esc: String, money: String }, alone.subscriptions), /ov-foot/, '只剩負的也要看得到');
-  assert.doesNotMatch(info('subs', summaryOf(ledger({ subscriptions: [{ name: '月繳', amount: 100, cycle: 'monthly', since: '2026-01' }] }))).lead + info('subs', summaryOf(ledger({ subscriptions: [{ name: '月繳', amount: 100, cycle: 'monthly', since: '2026-01' }] }))).live, /停用/);
+  assert.doesNotMatch(screen('subs', summaryOf(ledger({ subscriptions: [{ name: '月繳', amount: 100, cycle: 'monthly', since: '2026-01' }] }))).said, /停用/);
 });
 
 test('固定訂閱清單：這個月稍後才停用、還沒開始的也標原因並寫這個月多少，清單加起來等於合計；說明照週期分開寫；週期查表不撈原型、空的不寫斜線；沒有東西就不畫空框', (t) => {
@@ -367,18 +409,21 @@ test('固定訂閱清單：這個月稍後才停用、還沒開始的也標原�
     ...subs] }));
   const items = s.subscriptions.items;
   assert.equal(items.reduce((sum, each) => sum + each.monthly, 0), s.subscriptions.monthly, '清單加起來等於合計');
-  const shown = info('subs', s);
-  const rows = Object.fromEntries([...shown.live.matchAll(/<li>(.*?)<\/li>/g)].map(m => { const w = words(m[1]); return [w.split(' ')[0], w]; }));
-  assert.equal(rows['月底停月繳'], '月底停月繳 這個月停用 390 ／月（這個月 0）');
-  assert.equal(rows['月底停年繳'], '月底停年繳 這個月停用 3720 ／年（每月 310）', '停在月底＝這個月整月都算，跟平常一樣就寫每月');
-  assert.equal(rows['下個月才開始'], '下個月才開始 還沒開始 200 ／月（這個月 0）');
-  assert.equal(rows['怪週期'], '怪週期 50 ／toString', '不撈原型上的函式');
-  assert.equal(rows['沒週期'], '沒週期 60', '空的週期不寫斜線');
-  assert.match(shown.lead, /月繳的，停用那個月不算。年繳、季繳這類，停用那個月只算停用前的天數。還沒開始的，這個月不算。$/, '月繳跟年繳停用那個月的算法不一樣，說明分開寫');
+  const shown = screen('subs', s);
+  const rows = Object.fromEntries(rowsOf(shown.html, '<tr><th scope="row">([\\s\\S]*?)</tr>').map(w => [w.split(' ')[0], w]));
+  assert.equal(rows['月底停月繳'], '月底停月繳 月繳・這個月停用 0% 0 元');
+  assert.equal(rows['月底停年繳'], '月底停年繳 年繳 3,720 元・這個月停用 74% 310 元', '停在月底＝這個月整月都算，跟平常一樣');
+  assert.equal(rows['下個月才開始'], '下個月才開始 月繳・還沒開始 0% 0 元');
+  assert.match(rows['怪週期'], /^怪週期 toString 50 元 /, '不撈原型上的函式');
+  assert.match(rows['沒週期'], /^沒週期 60 元 /, '空的週期不留空白');
+  assert.match(shown.said, /不含買斷項目。月繳的，停用那個月不算。年繳、季繳這類，停用那個月只算停用前的天數。還沒開始的，這個月不算。 查看訂閱追蹤$/, '月繳跟年繳停用那個月的算法不一樣，說明分開寫');
+  assert.doesNotMatch(screen('subs', s, { year: true }).said, /停用那個月/, '全年是照目前費率估，不寫這個月的算法');
   const onlyMonthly = summaryOf(ledger({ subscriptions: [subs[0], { name: '月繳', amount: 100, cycle: 'monthly', since }] }));
-  assert.match(info('subs', onlyMonthly).lead, /^2 項，平均每月要付的錢。月繳的，停用那個月不算。$/, '只有月繳停用時不寫按天數');
+  assert.match(screen('subs', onlyMonthly).said, /不含買斷項目。月繳的，停用那個月不算。 查看訂閱追蹤$/, '只有月繳停用時不寫按天數');
+  assert.match(screen('tracking', s).said, /其他 · 1 項 沒週期/, '空的週期在追蹤裡歸「其他」');
   const none = summaryOf(ledger({}));
-  assert.equal(info('subs', none).live + info('holdings', none).live, '', '沒有東西就不畫空框');
+  assert.doesNotMatch(screen('subs', none).html + screen('holdings', none).html, /<table/, '沒有東西就不畫空表');
+  assert.deepEqual([screen('subs', none).said, screen('holdings', none).said], ['0 元／月 目前沒有固定訂閱。', '0 元 目前沒有持股。']);
   // 停用日當天：月繳已經停了、這個月又不算錢，就不列；年繳停在月底，這個月整月都算，照列
   t.mock.timers.setTime(new Date(2026, 11, 31, 12).getTime());
   const last = summaryOf(ledger({ subscriptions: subs.slice(0, 2) })).subscriptions.items.map((/** @type {any} */ each) => each.name);
@@ -389,27 +434,77 @@ test('固定訂閱視窗：全部列出每一項多少錢、多久一次；不�
   const sub = (/** @type {string} */ name, /** @type {number} */ amount, /** @type {string} */ cycle, more = {}) => ({ name, amount, cycle, since: '2026-01', ...more });
   const subscriptions = [sub('月繳', 300, 'monthly'), sub('年繳', 1200, 'yearly'), sub('季繳', 900, 'quarterly'), sub('<i>壞</i>', 100, 'monthly'), sub('停了', 999, 'monthly', { status: 'ended' }), ...Array.from({ length: 4 }, (_, i) => sub(`其他${i}`, 50, 'monthly'))];
   const s = summaryOf(ledger({ subscriptions }));
-  const shown = info('subs', s);
+  const shown = screen('subs', s);
   assert.equal(s.subscriptions.count, 8);
   assert.equal(s.subscriptions.items.length, 8, '停掉的不列，跟項數一樣');
   assert.equal(s.subscriptions.items.reduce((sum, each) => sum + each.monthly, 0), s.subscriptions.monthly);
-  assert.equal(shown.value, '1000');
-  assert.equal(shown.lead, '8 項，平均每月要付的錢。');
-  const rows = [...shown.live.matchAll(/<li>(.*?)<\/li>/g)].map(m => words(m[1]));
+  assert.match(shown.said, /^1,000 元 ／月 共 8 項訂閱，全年合計 12,000 元。/);
+  const rows = rowsOf(shown.html, '<tr><th scope="row">([\\s\\S]*?)</tr>');
   assert.equal(rows.length, 8, '全部列出，不收成「其他幾項」');
-  assert.deepEqual(rows.slice(0, 2), ['月繳 300 ／月', '季繳 900 ／季（每月 300）'], '每月多的排前面');
-  assert.ok(rows.includes('年繳 1200 ／年（每月 100）'));
-  assert.ok(!shown.live.includes('<i>壞') && shown.live.includes('&lt;i'), '名字要跳脫');
+  assert.deepEqual(rows.slice(0, 3), ['月繳 月繳 30% 300 元', '季繳 季繳 900 元 30% 300 元', '年繳 年繳 1,200 元 10% 100 元'], '每月多的排前面；不是月繳的另寫一期多少');
+  assert.ok(!shown.html.includes('<i>壞') && shown.html.includes('&lt;i'), '名字要跳脫');
+  const year = rowsOf(screen('subs', s, { year: true }).html, '<tr><th scope="row">([\\s\\S]*?)</tr>');
+  assert.deepEqual(year.slice(0, 3), ['月繳 月繳 300 元 30% 3,600 元', '季繳 季繳 900 元 30% 3,600 元', '年繳 年繳 10% 1,200 元'], '訂閱全年：每一項乘 12，年繳的不另寫');
+  assert.match(screen('subs', s, { year: true }).said, /^12,000 元 ／年 共 8 項訂閱，平均每月約 1,000 元。/);
+  assert.match(screen('tracking', s).said, /^每月固定扣款 600 元 平均每月 1,000 元 月繳 · 6 項 /);
 });
 
-test('每一個說明都講得出話；沒有這個說明就回空', () => {
-  const s = summaryOf(ledger());
-  for (const key of ['assets', 'net', 'debt', 'change', 'cash', 'months', 'leverage', 'flow', 'alloc', 'pay']) {
-    const it = info(key, s);
-    assert.ok(it.value && it.lead && it.notes, key);
-    assert.doesNotMatch(it.value + it.live, /NaN|Infinity|undefined/, key);
+test('每一個視窗在空帳本都講得出話；沒有這個視窗就回空', () => {
+  const s = { ...summaryOf(ledger()), upcomingPayments: { horizonDays: 30, items: [] } };
+  for (const key of [...DIALOGS, 'edit', 'tracking', 'detail']) {
+    const it = screen(key, s, key === 'edit' ? { draft: new Map() } : {});
+    assert.ok(it.title && it.said, key);
+    assert.doesNotMatch(it.html + JSON.stringify(it.patch({})), /NaN|Infinity|undefined/, key);
   }
+  assert.ok(overviewInfo('months', s, deps));
+  for (const key of ['toString', '__proto__', 'months']) assert.equal(dialogScreen(key, s, {}, look, {}), null, key);
   assert.equal(overviewInfo('toString', s, deps), null);
+});
+
+test('還款試算的純函式：拉桿一格多少錢、最後一格剛好落在上限；還款後兩邊一起少、淨資產不變；比例沒意義時回 —', () => {
+  const range = (/** @type {number} */ most) => { const r = paymentRange(most); return [r.steps, r.at(1), r.at(r.steps)]; };
+  assert.deepEqual(range(0), [0, 0, 0]);
+  assert.deepEqual(range(-7), [0, 0, 0], '負的當成沒有');
+  assert.deepEqual(range(7), [7, 1, 7]);
+  assert.deepEqual(range(77_000), [770, 100, 77_000]);
+  assert.deepEqual(range(170_007), [171, 1000, 170_007], '最後一格不到一千也還得到');
+  assert.deepEqual(range(1_700_000), [170, 10_000, 1_700_000]);
+  assert.equal(paymentRange(77_000).at(9999), 77_000, '超過格數也不會還超過上限');
+  const pick = (/** @type {ReturnType<typeof repay>} */ x) => [x.assets, x.debt, x.net, x.debtText, x.netText];
+  assert.deepEqual(pick(repay({ assets: 500_000, debt: 200_000 }, 0)), [500_000, 200_000, 300_000, '40%', '60%']);
+  assert.deepEqual(pick(repay({ assets: 500_000, debt: 200_000 }, 200_000)), [300_000, 0, 300_000, '0%', '100%'], '還清後');
+  assert.deepEqual(pick(repay({ assets: 7_000_000, debt: 7_000 }, 0)).slice(3), ['<1%', '>99%'], '有一點點負債不寫 0%');
+  assert.deepEqual(pick(repay({ assets: 7_000_000, debt: 6_997_000 }, 0)).slice(3), ['>99%', '<1%']);
+  assert.deepEqual(pick(repay({ assets: 100_000, debt: 250_000 }, 0)).slice(3), ['—', '—'], '欠得比有的多');
+  assert.deepEqual(pick(repay({ assets: 77_000, debt: 77_000 }, 77_000)), [0, 0, 0, '—', '—'], '還完什麼都不剩');
+});
+
+test('融資槓桿的純函式：跌多少剛好碰到上限、現在就超過、沒借錢跌光也碰不到、自有資金賠光', () => {
+  const x = stress({ market: 36_000, equity: 30_000, cap: 1.3 }, 0);
+  assert.deepEqual([x.before, x.ratio, x.state], [1.2, 1.2, 'under']);
+  assert.ok(Math.abs(Number(x.threshold) - 27.777) < .01, String(x.threshold));
+  assert.deepEqual([stress({ market: 2, equity: 1, cap: 3 }, 0).threshold, stress({ market: 2, equity: 1, cap: 3 }, 25).state], [25, 'near'], '剛好碰到算「達到」');
+  assert.equal(stress({ market: 2, equity: 1, cap: 3 }, 26).state, 'over');
+  assert.equal(stress({ market: 36_000, equity: 30_000, cap: 1.1 }, 0).threshold, 0, '現在就超過');
+  assert.equal(stress({ market: 77_000, equity: 77_000, cap: 1.3 }, 0).threshold, null, '沒借錢，跌光也碰不到');
+  assert.deepEqual([stress({ market: 2, equity: 1, cap: 3 }, 50).ratio, stress({ market: 2, equity: 1, cap: 3 }, 50).state], [null, 'missing'], '跌一半，自有資金剛好賠光');
+  assert.deepEqual([stress({ market: 600, equity: -100, cap: 1.3 }, 0).before, stress({ market: 0, equity: 0, cap: 1.3 }, 0).before], [null, null]);
+});
+
+test('調整收支分類的純函式：草稿只加減改到的那幾筆、退款照原方向；送出去的只有跟帳本不一樣的', () => {
+  const flow = /** @type {any} */ ({ income: 0, expense: 15_000, oneOff: { count: 1, net: 90_000 },
+    items: [{ id: 'a', type: 'income', amount: 90_000, oneOff: true }, { id: 'b', type: 'expense', amount: 20_000, oneOff: false }, { id: 'c', type: 'expense', amount: -5000, oneOff: false }] });
+  assert.deepEqual(flowTotals(flow), { income: 0, expense: 15_000, net: -15_000, onceCount: 1, onceNet: 90_000 }, '沒改就是卡片上的數字');
+  assert.deepEqual(flowTotals(flow, new Map([['a', false]])), { income: 90_000, expense: 15_000, net: 75_000, onceCount: 0, onceNet: 0 });
+  assert.deepEqual(flowTotals(flow, new Map([['c', true]])), { income: 0, expense: 20_000, net: -20_000, onceCount: 2, onceNet: 95_000 }, '退款移出日常，支出反而變多');
+  assert.deepEqual(flowTotals(flow, new Map([['a', true], ['b', false]])), flowTotals(flow), '選回原本的等於沒改');
+  assert.deepEqual(changeSetOf(flow, new Map([['a', true], ['b', true], ['z', true]])), [{ id: 'b', from: false, to: true }], '只送改到的；帳本裡沒有的不送');
+  assert.deepEqual(changeSetOf(flow, new Map()), []);
+});
+
+test('其他純函式：百分比的 <1%／>99%、圓環上點到哪一段', () => {
+  assert.deepEqual([percentText(0, 0), percentText(1, 1000), percentText(999, 1000), percentText(1000, 1000), percentText(0, 100), percentText(333, 1000)], ['—', '<1%', '>99%', '100%', '0%', '33%']);
+  assert.deepEqual([0, .25, .5, .99, 1, -.25].map(f => segmentAt([1, 1, 2], f)), [0, 1, 2, 2, 0, 2]);
 });
 
 test('圓環中間那層蓋在整個圓環上：凡是滑圓環那一段會有反應的圓環，中間那層都放掉滑鼠，不然真瀏覽器滑不到底下那一段', () => {

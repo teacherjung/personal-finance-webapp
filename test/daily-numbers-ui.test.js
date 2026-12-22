@@ -247,7 +247,7 @@ test('總覽：付款時程接在畫面上，標題點得開說明', async () =>
     assert.match(text('.upcoming-panel'), /付款時程共 1 筆 已知金額 390元 3 天後08\/05（三）訂閱合成影音390 元/);
     el('[data-ov="pay"]').click();
     assert.equal(text('#modal-root h2'), '付款時程');
-    assert.match(text('#modal-root'), /30 天內/);
+    assert.match(text('#modal-root'), /未來 30 天/, '範圍跟後端給的天數一致');
     el('#modal-root .x-close').click();
   } finally { delete (/** @type {any} */ (SUMMARY).upcomingPayments); }
 });

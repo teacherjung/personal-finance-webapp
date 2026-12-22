@@ -6,7 +6,7 @@ import { monthlyReviewCardHtml, mountReview, reviewTurns } from './monthly-revie
 import { GOAL_TRACKING_INFO, goalTrackingHtml } from './goal-tracking.js';
 import { upcomingPaymentsHtml } from './upcoming-payments.js';
 import { allocationHtml, big, overviewTopHtml } from './overview-cards.js';
-import { openOverviewInfo, pairRing } from './overview-windows.js';
+import { openOverviewDialog, openOverviewInfo, pairRing } from './overview-windows.js';
 import { flowRows, mountTrends, trendsHtml, worthRanges } from './overview-trends.js';
 import { openSubForm } from './subscriptions.js';   // 時間軸點一列＝開原本那三頁的編輯窗，不另做一份
 import { openCardForm } from './cards.js';
@@ -254,7 +254,7 @@ function wireOverviewInfo() {
   const board = view().querySelector('.ov');
   for (const node of board.querySelectorAll('[data-ov]')) {
     const el = /** @type {HTMLElement} */ (node);
-    el.onclick = () => { if (shown) openOverviewInfo(String(el.dataset.ov), shown, redrawOverview); };
+    el.onclick = () => { const key = String(el.dataset.ov); if (shown && !openOverviewDialog(key, shown, redrawOverview)) openOverviewInfo(key, shown); };
   }
   pairRing(board);
 }

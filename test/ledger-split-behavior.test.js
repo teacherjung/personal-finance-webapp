@@ -122,12 +122,12 @@ test('銀行收支說明：淨現金流旁的 ⓘ 開說明窗，收入、支出
     opener.click();
     await settleRender();
     assert.equal(text('#modal-root [role="dialog"] h2'), '日常淨現金流');
-    const explanation = text('#modal-root .oi');
-    // 精確金額用元：收入、支出照本月日常的合計（同摘要卡），淨額＝收入減支出
-    assert.match(explanation, new RegExp(`收入${(BANK_INCOME).toLocaleString('en-US')} ?元`));
-    assert.match(explanation, new RegExp(`支出${(BANK_EXPENSE).toLocaleString('en-US')} ?元`));
-    assert.match(explanation, new RegExp(`淨額\\+${(BANK_INCOME - BANK_EXPENSE).toLocaleString('en-US')} ?元`));
-    const note = (/** @type {string} */ name) => [...document.querySelectorAll('#modal-root .oi-notes dt')].find(dt => dt.textContent === name)?.nextElementSibling?.textContent || '';
+    // 精確金額用元：大數字是淨額＝收入減支出，兩條長條照本月日常的合計（同摘要卡）
+    assert.equal(text('#modal-root .fd-amount'), `+${(BANK_INCOME - BANK_EXPENSE).toLocaleString('en-US')} 元`);
+    const pairs = text('#modal-root .fd-pairs');
+    assert.match(pairs, new RegExp(`收入 ?${(BANK_INCOME).toLocaleString('en-US')} ?元`));
+    assert.match(pairs, new RegExp(`支出 ?${(BANK_EXPENSE).toLocaleString('en-US')} ?元`));
+    const note = (/** @type {string} */ name) => [...document.querySelectorAll('#modal-root .fd-defs b')].find(term => term.textContent === name)?.nextElementSibling?.textContent || '';
     assert.match(note('收入'), /薪資/); assert.match(note('收入'), /內轉，不算收入/);
     assert.match(note('支出'), /房租/); assert.match(note('支出'), /刷卡消費另列在信用卡費頁.*銀行實際扣繳卡費/);
     assert.match(note('內轉'), /不算收入也不算支出.*不影響淨現金流/);

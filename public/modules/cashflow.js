@@ -12,7 +12,7 @@ import { sortRows, thBuilder, bindSortClicks } from './tx-sort.js';
 import { fileToBase64 } from './file-util.js';
 import { deriveMonths, fallbackMonth } from './month-select.js';
 import { big, signed } from './overview-cards.js';
-import { openPlainInfo } from './overview-windows.js';
+import { openOverviewDialog } from './overview-windows.js';
 import { TRACK } from './theme.js';
 import { openModalShell } from './modal-shell.js';
 import { cashflowDateLabel, cashflowDescriptionLines, cashflowTextKey, cashflowMonthSummary, cashflowPeriodLabel, CASHFLOW_SCOPES, cashflowCoverageText, cashflowAccountChoices, cashflowLedgerRows, cashflowSubtotal, cashflowPage, cashflowCategoryMark, bankUploadGate, runBankUpload, REMEMBER_PW_LABEL, openWhenOnPage, BANK_UPLOAD_FILE_LABEL, BANK_UPLOAD_SUBMIT_LABEL, BANK_UPLOAD_BUSY_LABEL, bankPreviewFootnote, bankBlockedWarningHtml, bankApplyLabel, bankApplyDoneText, bankSimilarWarningHtml, bankSimilarTagHtml, bankSkipSimilarOptionHtml, bankCardLedgerNote, bankBatchCountText, bankBatchDeleteConfirmText } from './cashflow-model.js';
@@ -691,15 +691,11 @@ function setOpen(row, open) {
   }
 }
 
-/** 主卡標題旁的 ⓘ：用元看精確的收入、支出與淨額，再列要知道的事（總覽說明視窗的寫法）。
+/** 主卡標題旁的 ⓘ：選的這段期間，日常收入、支出、淨額用元看，一次性另外列；口徑說明照這一頁自己的四條。
+ * 跟總覽的說明視窗同一套（overview-dialogs.js 的 daily），只讀不寫。
  * @param {ReturnType<typeof cashflowMonthSummary>} summary @param {string} periodLabel */
 function openNetInfo({ income, expense, net, dailyCount, oneOff }, periodLabel) {
-  const cell = (/** @type {string} */ name, /** @type {string} */ value, tone = '') => `<span${tone ? ` class="${tone}"` : ''}><small>${name}</small><b>${big(value)}</b></span>`;
-  openPlainInfo({ title: '日常淨現金流', notes: NET_NOTES, show: () => dailyCount
-    ? { value: signed(net, wan), lead: `${periodLabel}銀行帳上，日常的收入減支出。`,
-      live: `<div class="oi-eq">${cell('收入', money(income))}<i>−</i>${cell('支出', money(expense))}<i>＝</i>${cell('淨額', `${net > 0 ? '+' : ''}${money(net)}`, net < 0 ? 'bad' : 'good')}</div>`
-        + (oneOff.count ? `<p class="oi-aside">另外列出：一次性 ${oneOff.count} 筆，合計 <b>${oneOff.net > 0 ? '+' : ''}${money(oneOff.net)}</b></p>` : '') }
-    : { value: '—', lead: `${periodLabel}還沒有日常收支。`, live: '' } });
+  openOverviewDialog('daily', /** @type {any} */ ({}), () => {}, { daily: { income, expense, net, dailyCount, oneOff, label: periodLabel }, notes: NET_NOTES });
 }
 
 // 銀行帳戶下拉＝資產配置的現金帳戶（三層重構：收支的帳戶與帳戶明細連動）＋保留現有值。

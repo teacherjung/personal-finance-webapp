@@ -51,6 +51,7 @@ test('「照總覽更新其他分頁」那一節：共用的每一個都寫了�
 // 刻意不讀 --ctl-* 的控制項高度：每一條都要說得出為什麼；新寫的請改讀變數，不要加進來
 const KEEP_HEIGHT = [
   'overview.css｜.as-main .as-legend button｜height: 34px',   // 資產配置頁圓環旁的圖例，不是按鈕格式裡的那三種
+  'overview-dialogs.css｜.fd :is(.fd-jump,.fd-confirm,.fd-text,.fd-changebuttons button,.fd-switch button,.fd-paging button,.fd-slider input)｜min-height:44px',   // 說明視窗在觸控螢幕上的點擊目標（參考包 finance-dialogs 的規格），不是按鈕格式裡的那三種
   'styles.css｜.cashflow-period-selects .cashflow-select select｜height: 43px',   // 銀行收支與信用卡費頁的年月選單在 821–900px 的大小（C32）；電腦版另一條改成 --ctl-lg
   'styles.css｜.icon-btn｜height: 38px',   // 900px 以下原本的大小（C32）；電腦版由按鈕格式那段的 .icon-btn 改成 --ctl-lg
   'styles.css｜.sidebar-foot .btn-ghost｜height: 40px',   // 側欄有自己的一把尺
