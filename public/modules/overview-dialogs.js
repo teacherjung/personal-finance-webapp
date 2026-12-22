@@ -14,7 +14,8 @@ import { colorOf, shares } from './overview-cards.js';
  * @typedef {{ income: number, expense: number, net: number, dailyCount: number, oneOff: { count: number, net: number }, label: string }} Daily */
 /** 拉桿一動就跟著換的元素：data-k 對到要換的字、樣式、屬性、藏不藏、哪個 class 開關。
  * @typedef {Record<string, { text?: string, hidden?: boolean, style?: Record<string, string>, attr?: Record<string, string>, toggle?: Record<string, boolean> }>} Patch */
-/** @typedef {{ title: string, icon?: string, date?: string, head?: string, html: string, live?: (state: Record<string, any>) => Patch }} Screen */
+/** hover＝滑到第幾項（null＝離開）時畫面要改的地方，只有資產配置有。
+ * @typedef {{ title: string, icon?: string, date?: string, head?: string, html: string, live?: (state: Record<string, any>) => Patch, hover?: (i: number|null) => Patch }} Screen */
 /** @typedef {{ s: Summary, state: Record<string, any>, deps: Deps, own: { title?: string, daily?: Daily, notes?: [string, string][], plain?: boolean, ordered?: boolean } }} Ctx */
 /** @typedef {Summary['overview']['flow']} Flow */
 
@@ -224,22 +225,35 @@ const SCREENS = {
     const part = total > 0 ? shares(list.map(each => Math.max(0, each.value)), total) : [];
     const share = (/** @type {typeof list[number]} */ each, /** @type {number} */ i) => each.text ?? (each.value > 0 && part[i] === 0 ? '<1%' : `${part[i]}%`);
     const picked = Number.isInteger(state.pick) ? active[state.pick] : undefined, [num, unit] = flat(total, deps).split(' ');
-    let start = 0;
-    const bands = active.map(each => {
-      const from = start; start += 100 * each.value / total;
-      const gap = active.length === 1 ? 0 : Math.min(.45, (start - from) / 5);
-      return `${each.color} ${from.toFixed(3)}% ${(start - gap).toFixed(3)}%, var(--fd-paper) ${(start - gap).toFixed(3)}% ${start.toFixed(3)}%`;
-    });
-    const wheel = `<div class="fd-wheel" role="img" data-act="wheel" data-values="${active.map(each => each.value).join(',')}" aria-label="總資產 ${num} ${unit}。${active.map(each => `${esc(each.name)} ${share(each, list.indexOf(each))}`).join('，')}"${bands.length ? ` style="background:conic-gradient(${bands.join(',')})"` : ''}><div><span>總資產</span><strong>${num}</strong><span>${unit}</span></div></div>`;
+    // 滑到一類時其他類淡掉，跟總覽卡片的 .fade 同一個濃度（overview.css 的 opacity .28）；圓環是一張漸層，淡掉＝顏色混進底色
+    const bandsFor = (/** @type {number|null} */ focus) => {
+      let start = 0;
+      return active.map((each, i) => {
+        const from = start; start += 100 * each.value / total;
+        const gap = active.length === 1 ? 0 : Math.min(.45, (start - from) / 5);
+        const color = focus === null || focus === i ? each.color : `color-mix(in srgb, ${each.color} 28%, var(--fd-paper))`;
+        return `${color} ${from.toFixed(3)}% ${(start - gap).toFixed(3)}%, var(--fd-paper) ${(start - gap).toFixed(3)}% ${start.toFixed(3)}%`;
+      });
+    };
+    const bands = bandsFor(null);
+    const wheel = `<div class="fd-wheel" role="img" data-act="wheel" data-values="${active.map(each => each.value).join(',')}" aria-label="總資產 ${num} ${unit}。${active.map(each => `${esc(each.name)} ${share(each, list.indexOf(each))}`).join('，')}"${bands.length ? ` style="background:conic-gradient(${bands.join(',')})"` : ''} data-k="wheel"><div><span data-k="wheel-name">總資產</span><strong data-k="wheel-num">${num}</strong><span data-k="wheel-unit">${unit}</span></div></div>`;
     const rows = list.map((each, i) => each.value > 0
-      ? `<button type="button" class="fd-allocrow" data-act="pick" data-pick="${active.indexOf(each)}" data-focus="pick-${active.indexOf(each)}" aria-controls="fd-mix-detail" aria-expanded="${each === picked}"><span><i class="fd-dot" style="background:${each.color}"></i>${esc(each.name)}</span><span>${flat(each.value, deps)}</span><b>${share(each, i)}</b>${icon('chevron-down', 14)}</button>`
+      ? `<button type="button" class="fd-allocrow" data-act="pick" data-pick="${active.indexOf(each)}" data-focus="pick-${active.indexOf(each)}" data-k="row-${active.indexOf(each)}" aria-controls="fd-mix-detail" aria-expanded="${each === picked}"><span><i class="fd-dot" style="background:${each.color}"></i>${esc(each.name)}</span><span>${flat(each.value, deps)}</span><b>${share(each, i)}</b>${icon('chevron-down', 14)}</button>`
       : `<div class="fd-allocrow fd-none"><span>${esc(each.name)}</span><span>—</span><span>—</span><span></span></div>`).join('');
     const stock = picked?.name === '股票' && s.ib?.count > 0 ? `<div class="fd-footer fd-stock-foot"><span>投資組合列出所有持股，也含債券型、黃金型 ETF。</span>${jump('holdings', '查看投資組合', icon)}</div>` : '';
     const detail = picked ? `<div class="fd-detailhead">${esc(picked.name)}明細</div>${picked.inside.map(([name, value]) => `<div class="fd-line"><span>${esc(name || '（未命名）')}</span><b>${flat(value, deps)}</b></div>`).join('')}${stock}` : '';
     return { title: own.title || '資產配置', icon: 'pie',
       html: `<div class="fd-allocation">${wheel}<div class="fd-legend"><div class="fd-allocrow fd-small"><span>類別</span><span>金額</span><span>占比</span><span></span></div>${rows}</div></div>`
         + `<div class="fd-detail" id="fd-mix-detail" aria-live="polite"${picked ? '' : ' hidden'}>${detail}</div>`
-        + defs([['占比怎麼算', '這裡用總資產計算。投資組合頁的紀律檢查用淨資產計算，有負債時比重會較高。'], ['ETF 分類', '依投資內容歸類，例如債券型 ETF 算在債券。']]) };
+        + defs([['占比怎麼算', '這裡用總資產計算。投資組合頁的紀律檢查用淨資產計算，有負債時比重會較高。'], ['ETF 分類', '依投資內容歸類，例如債券型 ETF 算在債券。']]),
+      hover: i => {
+        const each = i === null ? undefined : active[i], [n, u] = each ? flat(each.value, deps).split(' ') : [num, unit];
+        /** @type {Patch} */
+        const patch = { 'wheel-name': { text: each ? each.name : '總資產' }, 'wheel-num': { text: n }, 'wheel-unit': { text: u ?? '' } };
+        if (bands.length) patch.wheel = { style: { background: `conic-gradient(${bandsFor(each ? i : null).join(',')})` } };
+        active.forEach((_, k) => { patch[`row-${k}`] = { toggle: { 'fd-fade': Boolean(each) && k !== i } }; });
+        return patch;
+      } };
   },
 
   cash: ({ s, state, deps }) => {

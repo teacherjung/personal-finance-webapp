@@ -108,7 +108,7 @@ export function overviewTopHtml(s, deps) {
       <section class="ov-card ov-hit"><h2 class="ov-lab">${term('change', '本月淨資產變動')}</h2>${changeHtml(s.change, deps)}</section>
     </div>
     <section class="ov-card ov-three">
-      <div class="ov-hit"><div>${head('lucide-wallet', term('cash', '現金餘額'), icon)}<p class="ov-v mid">${big(wan(cash.total))}</p><p class="ov-sub">${term('months', '可支應生活')}：<b${months !== null && months < living.goal ? ' class="neg"' : ''}>${months === null ? '—' : monthsLabel(months)}</b></p></div>
+      <div class="ov-hit"><div>${head('lucide-wallet', term('cash', '現金餘額'), icon)}<p class="ov-v mid">${big(wan(cash.total))}</p><p class="ov-sub">${term('months', `可支應生活：<b${months !== null && months < living.goal ? ' class="neg"' : ''}>${months === null ? '—' : monthsLabel(months)}</b>`)}</p></div>
         ${fundBadge(months, living.goal)}</div>
       <div class="ov-hit"><div>${head('seesaw', term('leverage', '融資槓桿'), icon)}<p class="ov-v mid${lev === Infinity || !ib.hasLoan ? ' words' : ''}${lev > broker.cap ? ' neg' : ''}">${!ib.hasLoan ? '無融資' : lev === Infinity ? '淨值為負' : `${lev.toFixed(2)}×`}</p><p class="ov-sub${alarm ? ' neg' : ''}">${lev === Infinity ? '借款比股票還多，請確認 IBKR' : alarm ? leverageNote(s.reminders, ib.mcDist) : `自訂上限：<b>${broker.cap.toFixed(2)}×</b>`}</p></div>
         ${gauge(lev, broker.cap)}</div>

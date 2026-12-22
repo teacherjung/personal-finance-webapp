@@ -466,3 +466,14 @@ test('現金餘額、融資槓桿、前月現金流那張卡：電腦版三格�
   assert.deepEqual(cells.map(c => resolve(c, 'background', rules)), ['var(--cell-hover)', '（沒套）', '（沒套）']);
   assert.deepEqual([resolve(terms[0], 'inset', rules), resolve(terms[0], 'border-radius', rules)], ['0', '0']);
 });
+
+test('跳窗的拉桿有焦點時不框整條（全站輸入欄的深色實線不套上去）；用鍵盤移過來改在圓鈕外面加一圈', () => {
+  const doc = new JSDOM('<div class="modal fd"><div class="fd-slider"><input id="slide" type="range"></div><input id="field"></div>').window.document;
+  // jsdom 沒有焦點：把 :focus 換成記號再加到元素上（先換 :focus-visible，免得被吃掉一半）
+  const rules = [styles, read('public/overview-dialogs.css')].flatMap(text => rulesAt(text.replace(/:focus-visible\b/g, '.t-fv').replace(/:focus\b/g, '.t-focus'), 1440));
+  const outline = (/** @type {string} */ id) => { const el = doc.getElementById(id); el.classList.add('t-focus'); return resolve(el, 'outline', rules); };
+  assert.equal(outline('field'), '2px solid var(--frame)', '對照：跳窗裡一般的輸入欄有焦點照樣是深色實線，這一題讀得到全站那一條');
+  assert.equal(outline('slide'), 'none', '拉桿有焦點不框');
+  const ring = rulesOf(read('public/overview-dialogs.css')).filter(rule => rule.selectors.some(sel => /\.fd-slider input:focus-visible::-(webkit-slider|moz-range)-thumb$/.test(sel)) && /var\(--frame\)/.test(rule.decls.get('box-shadow') ?? ''));
+  assert.equal(ring.length, 2, '用鍵盤移過來時圓鈕外面那一圈：Chrome、Firefox 各一條');
+});

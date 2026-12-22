@@ -392,6 +392,53 @@ test('滑過資產配置的一類，其他類變淡；離開就恢復', async ()
   assert.equal(text('.ov-alloc .ov-ring > div'), '房產10萬元', '滑到圓環上那一段也一樣');
 });
 
+test('跳窗的資產配置也一樣：滑到或用鍵盤移到一類，其他類跟圓環那幾段變淡、中間換成那一類；點開明細不會掉，離開才恢復', async () => {
+  await start();
+  el('[data-ov="alloc"]').click();
+  const box = el('#modal-root .modal');
+  const move = (/** @type {Element} */ at, pointerType = 'mouse', x = 0, y = 0) => at.dispatchEvent(Object.assign(new globalThis.window.MouseEvent('pointermove', { bubbles: true, clientX: x, clientY: y }), { pointerType }));
+  const center = () => text('#modal-root .fd-wheel > div');
+  const faded = () => [...document.querySelectorAll('#modal-root [data-act="pick"]')].map(b => b.classList.contains('fd-fade'));
+  const ring = () => el('#modal-root .fd-wheel').style.background;
+  const cash = () => el('#modal-root [data-act="pick"][data-pick="0"]');
+  assert.deepEqual([center(), faded()], ['總資產70萬', [false, false]], '前提：兩類都沒淡、中間是總資產');
+  assert.doesNotMatch(ring(), /color-mix/, '前提：圓環每一段都是原本的顏色');
+
+  move(cash());
+  assert.deepEqual([center(), faded()], ['現金60萬', [false, true]], '滑到現金：中間換成現金，別的類淡掉');
+  const bands = ring().split(/,(?![^(]*\))/);
+  assert.doesNotMatch(bands[0], /color-mix/, '現金那一段不淡');
+  assert.ok(bands.slice(1).some(band => /color-mix/.test(band)), '別的那一段淡掉');
+
+  cash().click();
+  assert.match(text('#modal-root .fd-screen'), /甲銀行/, '前提：點了有展開明細（整個畫面重畫過）');
+  assert.deepEqual([center(), faded()], ['現金60萬', [false, true]], '重畫之後滑鼠還在那一列，效果照樣在');
+
+  box.dispatchEvent(new globalThis.Event('pointerleave'));
+  assert.deepEqual([center(), faded()], ['總資產70萬', [false, false]], '離開就恢復');
+  assert.doesNotMatch(ring(), /color-mix/);
+
+  move(cash(), 'touch');
+  assert.deepEqual([center(), faded()], ['總資產70萬', [false, false]], '手指點的不算：點一下是展開明細，淡掉的效果會黏著');
+
+  const wheel = el('#modal-root .fd-wheel');
+  wheel.getBoundingClientRect = () => /** @type {DOMRect} */ ({ left: 0, top: 0, width: 100, height: 100 });
+  move(wheel, 'mouse', 55, 5);   // 正上方偏右一點：圓環上第一段（金額最多的）
+  assert.equal(center(), '現金60萬', '滑到圓環上那一段也一樣');
+  move(wheel, 'mouse', 50, 50);   // 中間的洞
+  assert.equal(center(), '總資產70萬', '滑到中間的洞就恢復');
+
+  const home = () => el('#modal-root [data-act="pick"][data-pick="1"]');
+  // 先按 Tab 再移焦點：只呼叫 focus() 的話，前面滑鼠動過，jsdom 跟瀏覽器一樣不算鍵盤移過去的（:focus-visible 不成立）
+  document.activeElement?.dispatchEvent(new globalThis.window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+  home().focus();
+  assert.deepEqual([center(), faded()], ['房產10萬', [true, false]], '用鍵盤移到那一列也一樣');
+  home().click();
+  assert.deepEqual([center(), faded(), document.activeElement === home()], ['房產10萬', [true, false], true], '按 Enter 展開明細，焦點跟效果都還在');
+  el('#modal-root .x-close').focus();
+  assert.deepEqual([center(), faded()], ['總資產70萬', [false, false]], '焦點移走就恢復');
+});
+
 test('付款時程底下的每月／年化：點一下換、再點換回來；總覽重畫之後照上次選的', async () => {
   DB.subscriptions.push({ id: 'sub-cycle', name: '影音', amount: 300, cycle: 'monthly', since: '2026-01' });
   try {

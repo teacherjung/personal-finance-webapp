@@ -112,6 +112,9 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
   const stack = [{ id: key, state: {}, from: '' }];
   /** @type {import('./overview-dialogs.js').Screen|null} */
   let screen = null;
+  /** 資產配置滑到第幾類（null＝沒有）。 @type {number|null} */
+  let hovered = null;
+  const hoverAt = (/** @type {number|null} */ i) => { if (i === hovered || !screen?.hover) return; hovered = i; applyPatch(dialog, screen.hover(i)); };
   const top = () => stack[stack.length - 1];
   const say = (/** @type {string} */ text) => { announce.textContent = text; };
   const setBusy = (/** @type {boolean} */ on) => {
@@ -133,10 +136,14 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
     title.textContent = screen.title;
     date.textContent = screen.date ?? '';
     extra.innerHTML = screen.head ?? '';
-    const kept = dialog.scrollTop;
+    const kept = dialog.scrollTop, was = hovered;
     body.innerHTML = `<section class="fd-screen fd-${at.id}">${screen.html}</section>`;
     if (own.plain) for (const box of body.querySelectorAll('.fd-glyph')) box.remove();   // 圖示拿掉了，底色方塊也不留
     if (screen.live) applyPatch(dialog, screen.live(at.state));
+    // 畫面整個重畫過：滑鼠還停在同一類上的話，淡掉的效果要再套一次（點一類展開明細時就是這樣）。
+    // was 要在換掉內容之前記：被換掉的那一列有焦點時，瀏覽器會在換的當下送 focusout
+    hovered = null;
+    if (was !== null) hoverAt(was);
     setBusy(busy);
     dialog.scrollTop = fresh ? 0 : kept;
     const target = /** @type {HTMLButtonElement|null} */ (focus ? dialog.querySelector(`[data-focus="${focus}"]`) : null);
@@ -209,6 +216,30 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
     say('已更新日常收支分類');
   };
 
+  /** 圓環上點到或滑到第幾類；點在中間的洞或圓環外面回 null。 @param {HTMLElement} wheel @param {MouseEvent} e */
+  const wheelIndex = (wheel, e) => {
+    const box = wheel.getBoundingClientRect(), dx = (e.clientX - box.left) / box.width - .5, dy = (e.clientY - box.top) / box.height - .5, r = Math.hypot(dx, dy);
+    return r >= .35 && r <= .5 ? segmentAt(String(wheel.dataset.values).split(',').map(Number), Math.atan2(dx, -dy) / (2 * Math.PI)) : null;
+  };
+  // 資產配置：滑到哪一類（清單那一列或圓環那一段），其他類淡掉、圓環中間換成那一類，跟總覽卡片的 pairRing 同一種效果。
+  // 手指點的不算：點一下是展開明細，淡掉的效果會黏在畫面上
+  let byKey = false;   // 這一次是不是鍵盤移過去的：focusout 只收鍵盤開的，滑鼠點完焦點留在那一列不算
+  dialog.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch' || !screen?.hover) return;
+    byKey = false;
+    const target = /** @type {HTMLElement} */ (e.target), row = /** @type {HTMLElement|null} */ (target.closest('[data-act="pick"]'));
+    const wheel = /** @type {HTMLElement|null} */ (target.closest('[data-act="wheel"]'));
+    hoverAt(row ? Number(row.dataset.pick) : wheel ? wheelIndex(wheel, e) : null);
+  });
+  dialog.addEventListener('pointerleave', () => hoverAt(null));
+  // 用鍵盤移到那一列也一樣；滑鼠點的不算（點完焦點留在那一列，移開滑鼠就該恢復）
+  const byKeyboard = (/** @type {Element} */ el) => { try { return el.matches(':focus-visible'); } catch { return false; } };
+  dialog.addEventListener('focusin', (e) => {
+    const row = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest?.('[data-act="pick"]'));
+    if (row && byKeyboard(row)) { byKey = true; hoverAt(Number(row.dataset.pick)); }
+  });
+  dialog.addEventListener('focusout', () => { if (byKey) { byKey = false; hoverAt(null); } });
+
   dialog.addEventListener('click', (e) => {
     const el = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-act]'));
     if (!el || !dialog.contains(el) || /** @type {HTMLButtonElement} */ (el).disabled || busy) return;
@@ -217,10 +248,7 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
     if (act === 'back') back();
     else if (act === 'go') go(String(el.dataset.go), focus);
     else if (act === 'pick') pick(Number(el.dataset.pick));
-    else if (act === 'wheel') {
-      const box = el.getBoundingClientRect(), dx = (e.clientX - box.left) / box.width - .5, dy = (e.clientY - box.top) / box.height - .5, r = Math.hypot(dx, dy);
-      if (r >= .35 && r <= .5) pick(segmentAt(String(el.dataset.values).split(',').map(Number), Math.atan2(dx, -dy) / (2 * Math.PI)));
-    }
+    else if (act === 'wheel') { const i = wheelIndex(el, e); if (i !== null) pick(i); }
     else if (act === 'open') { const which = el.dataset.open === 'foreign' ? 'foreign' : 'local'; at.state[which] = !at.state[which]; draw(focus); }
     else if (act === 'year') { at.state.year = el.dataset.year === 'true'; draw(focus); say(at.state.year ? '全年合計' : '每月平均'); }
     else if (act === 'limit') { at.state.setting = !at.state.setting; draw(at.state.setting ? 'cap' : 'limit'); }

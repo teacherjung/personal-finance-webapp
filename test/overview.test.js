@@ -15,6 +15,8 @@ import { icon } from '../public/modules/icons.js';
 
 const deps = { esc: (/** @type {any} */ v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), wan: (/** @type {number} */ n) => `${(n / 10000).toFixed(1).replace('-', '−')} 萬`, money: String, icon: () => '' };
 const words = (/** @type {string} */ html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+/** 現金餘額底下那一個連結裡面寫了什麼：整行「可支應生活：幾個月」都要在裡面，點月數也開得到。 @param {string} html */
+const monthsLink = (html) => { const found = html.match(/<button type="button" class="ov-term" data-ov="months">([\s\S]*?)<\/button>/); return found ? words(found[1]) : null; };
 const NOW = new Date();
 /** 往前第 n 個月的某一天。 @param {number} n @param {number} day */
 const on = (n, day = 10) => { const d = new Date(NOW.getFullYear(), NOW.getMonth() - n, day); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -107,7 +109,7 @@ test('最上面那幾格：欠得比有的多、沒有資產、沒有支出紀�
   const top = words(overviewTopHtml(deep, deps));
   assert.match(top, /總資產 100\.0 萬 2026\/12\/20（日） 淨資產 −150\.0 萬 總負債 250\.0 萬 0% 250% 本月淨資產變動 尚無上月基準/);
   assert.match(overviewTopHtml(deep, deps), /class="own" style="[^"]*flex:0\.0"><\/b><b class="debt" style="[^"]*flex:100\.0"/, '長條整條都是負債');
-  assert.match(top, /可支應生活 ： — /);
+  assert.equal(monthsLink(overviewTopHtml(deep, deps)), '可支應生活： —');
   assert.match(top, /無融資 自訂上限： 1\.30×/);
   assert.match(top, /前月現金流 尚未記帳 \d{4} 年 \d{1,2} 月$/);
   const none = summaryOf(ledger());
@@ -172,8 +174,8 @@ test('資產配置：清單由金額大排到小，圓環從十二點鐘順時�
 
 test('可支應生活：所有現金除以平常支出，拉動支出、收入、外幣會跟著算；跟卡片與提醒用同一個數字', () => {
   const s = summaryOf(ledger({ accounts: [{ name: '台幣', type: 'cash', balance: 150_000 }, { name: '美元', type: 'cash', currency: 'USD', balance: 1000 }], transactions: [1, 2, 3].map(n => tx(n, 'expense', 50_000)) }));
-  assert.match(words(overviewTopHtml(s, deps)), /可支應生活 ： 3 個月/);
-  const red = (/** @type {number} */ emergencyFundMonths) => /可支應生活<\/button>：<b class="neg">/.test(overviewTopHtml({ ...s, overview: { ...s.overview, living: { ...s.overview.living, goal: emergencyFundMonths } } }, deps));
+  assert.equal(monthsLink(overviewTopHtml(s, deps)), '可支應生活： 3 個月', '整行都在連結裡，不是只有「可支應生活」四個字');
+  const red = (/** @type {number} */ emergencyFundMonths) => /data-ov="months">可支應生活：<b class="neg">/.test(overviewTopHtml({ ...s, overview: { ...s.overview, living: { ...s.overview.living, goal: emergencyFundMonths } } }, deps));
   assert.deepEqual([red(6), red(3)], [true, false], '不到目標才標紅');
   assert.ok(s.reminders.some((/** @type {any} */ r) => r.key === 'emergency-fund-low' && /3\.6 個月/.test(r.detail)));
   const base = info('months', s);
@@ -197,7 +199,7 @@ test('可支應生活：剛好整除時，卡片、視窗、提醒都算成同�
   for (const [spend, goal, label] of /** @type {[number, number, string][]} */ ([[32_000, 6, '6 個月'], [49_000, 3, '3 個月'], [57_000, 12, '1 年']])) {
     const s = summaryOf(ledger({ settings: { emergencyFundMonths: goal }, accounts: [{ name: '台幣', type: 'cash', balance: spend * goal }], transactions: [1, 2, 3].map(n => tx(n, 'expense', spend)) }));
     const top = overviewTopHtml(s, deps), shown = info('months', s);
-    assert.ok(words(top).includes(`可支應生活 ： ${label}`), String(spend));
+    assert.equal(monthsLink(top), `可支應生活： ${label}`, String(spend));
     assert.equal(shown.value, label);
     assert.doesNotMatch(shown.live + top, /class="bad"|：<b class="neg"/);
     assert.equal(s.reminders.some((/** @type {any} */ r) => r.key === 'emergency-fund-low'), false);
@@ -304,7 +306,7 @@ test('前月現金流的卡片、它的說明視窗、日常收支走勢用同�
 test('可支應生活滿一年就寫幾年幾個月：卡片跟說明視窗寫成同一個字', () => {
   assert.deepEqual([0, 1, 11, 12, 13, 24, 37].map(monthsLabel), ['0 個月', '1 個月', '11 個月', '1 年', '1 年 1 個月', '2 年', '3 年 1 個月']);
   const s = summaryOf(ledger({ accounts: [{ name: '台幣', type: 'cash', balance: 37 * 50_000 }], transactions: [1, 2, 3].map(n => tx(n, 'expense', 50_000)) }));
-  assert.match(words(overviewTopHtml(s, deps)), /可支應生活 ： 3 年 1 個月 /);
+  assert.equal(monthsLink(overviewTopHtml(s, deps)), '可支應生活： 3 年 1 個月');
   assert.equal(info('months', s).value, '3 年 1 個月');
   assert.match(info('months', s).said, /＝ 可支應時間 3 年 1 個月/);
 });
@@ -315,9 +317,9 @@ test('現金餘額旁的預備金勳章：到目標是綠的「充足」、不�
   assert.deepEqual(badge(at(6)), ['assets/fund-ok.svg', '預備金充足'], '剛好到目標算充足，跟數字不標紅同一條線');
   assert.deepEqual(badge(at(5)), ['assets/fund-low.svg', '預備金不足']);
   assert.deepEqual(badge(at(5, 3)), ['assets/fund-ok.svg', '預備金充足'], '看的是自己設的目標');
-  assert.match(at(5), /可支應生活<\/button>：<b class="neg">/, '勳章紅的時候，月數也是紅的');
+  assert.match(at(5), /data-ov="months">可支應生活：<b class="neg">/, '勳章紅的時候，月數也是紅的');
   const noSpend = overviewTopHtml(summaryOf(ledger({ accounts: [{ name: '台幣', type: 'cash', balance: 100_000 }] })), deps);
-  assert.match(words(noSpend), /可支應生活 ： — /);
+  assert.equal(monthsLink(noSpend), '可支應生活： —');
   assert.equal(badge(noSpend), undefined, '沒有支出紀錄就不亮綠的');
   assert.doesNotMatch(at(6) + at(5), /ov-ring|占總資產/);
 });

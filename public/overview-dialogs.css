@@ -132,6 +132,11 @@
 .fd .fd-slider input::-moz-range-track{height:8px;border-radius:8px;background:linear-gradient(to right,var(--track) 0 var(--progress),#eee4d1 var(--progress) 100%)}
 .fd .fd-slider input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:22px;height:22px;box-shadow:0 1px 3px #70451c44;background:#fffdf7;border:5px solid var(--track);border-radius:50%;margin-top:-7px}
 .fd .fd-slider input::-moz-range-thumb{width:13px;height:13px;border:5px solid var(--track);background:#fffdf7;border-radius:50%;box-shadow:0 1px 3px #70451c44}
+/* 全站的輸入欄一有焦點就圈深色實線（styles.css 的 input:focus），套在拉桿上會把整條軌道框起來；拉桿不圈，
+   用鍵盤移過來時改在圓鈕外面加一圈深色，看得出焦點在這裡，滑鼠拖的時候什麼都不加 */
+.fd .fd-slider input:focus{outline:none}
+.fd .fd-slider input:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px #fffdf7,0 0 0 4px var(--frame)}
+.fd .fd-slider input:focus-visible::-moz-range-thumb{box-shadow:0 0 0 2px #fffdf7,0 0 0 4px var(--frame)}
 .fd .fd-extremes{font-size:var(--fd-minor);font-weight:600;line-height:1.28;color:var(--fd-muted)}
 .fd [data-k="drop-track"] .fd-extremes{position:relative;padding-top:4px}
 .fd .fd-breakpoint{font-weight:710;color:#7b511e;text-align:center}
@@ -171,6 +176,8 @@
 .fd .fd-none span:first-child{padding-left:1.27em}
 .fd :is(.fd-expand,.fd-allocrow):is([aria-expanded=true],:hover):is(button){background:#faf3e3}
 .fd :is(.fd-expand,.fd-allocrow)[aria-expanded=true]>.ic{transform:rotate(180deg)}
+/* 滑到一類時其他類淡掉：跟總覽卡片的 .ov-alloc .fade 同一個濃度與速度（參考包沒有這個效果；速度寫在下面減少動態那一段） */
+.fd .fd-allocrow.fd-fade{opacity:.28}
 .fd .fd-expand{grid-template-columns:auto 1fr auto auto;text-align:left;width:100%;font-weight:710}
 .fd .fd-expand>.ic{color:var(--fd-muted)}
 .fd .fd-detail{padding:12px 17px;border-radius:10px;background:#f8f2e3;font-size:var(--fd-minor)}
@@ -375,7 +382,8 @@
   .fd :is(.fd-jump,.fd-confirm,.fd-text,.fd-changebuttons button,.fd-switch button,.fd-paging button,.fd-slider input){min-height:44px}
 }
 @media (prefers-reduced-motion:no-preference){
-  .fd .fd-outcome,.fd .fd-allocrow{transition:background-color .15s,color .15s}
+  .fd .fd-outcome{transition:background-color .15s,color .15s}
+  .fd .fd-allocrow{transition:background-color .15s,color .15s,opacity .12s}
   .fd .fd-pair>div>div{transition:width .2s}
 }
 .fd .fd-stock-foot{margin:10px 0 3px;padding-top:12px;border-top:1px solid var(--fd-rule)}
