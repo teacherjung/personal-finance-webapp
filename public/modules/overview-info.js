@@ -3,12 +3,23 @@
 // 純字串、零 DOM；算法照 lib/derive.js，那邊改了這裡要跟著改。除了「一次性」的開關會存回帳本，其他都只是試算。
 
 import { dashboardMonthLabel } from './dashboard-forest.js';
-import { big, colorOf, hasPlainFlow, shares, signed } from './overview-cards.js';
+import { big, colorOf, hasPlainFlow, monthsLabel, shares, signed } from './overview-cards.js';
 
 /** @typedef {import('./overview-cards.js').Deps} Deps */
 /** @typedef {import('./overview-cards.js').Summary} Summary */
 /** @typedef {{ title: string, icon?: string, art?: string, start?: Record<string, any>, controls?: string, show: (v: Record<string, any>) => { value: string, lead: string, live: string }, notes: [string, string][], go?: [string, string], foot?: string }} Info art＝有插圖（public/assets/info-名稱.webp） */
 const OWN = '#5A9E68', LOAN = '#CB7747', FOREIGN = '#4F86C9', M = 10_000;
+/** 固定訂閱清單的一列：名字、多少錢多久一次；這個月的錢跟平常不一樣就寫這個月多少，年繳這類寫換成每月多少。
+ * 週期查表用 Object.hasOwn：週期是存起來的文字，`toString` 這類名字會撈到原型上的函式（鐵則 3.5）；查不到的照原文寫，空的不寫斜線。
+ * @param {Summary['subscriptions']['items']} items @param {{ esc: Deps['esc'], money: Deps['money'] }} deps */
+const subsList = (items, { esc, money }) => items.length ? `<ul class="oi-detail oi-all">${items.map(each => {
+  const known = Object.hasOwn(CYCLE, each.cycle), cycle = known ? CYCLE[/** @type {keyof typeof CYCLE} */ (each.cycle)] : esc(each.cycle);
+  const tag = each.note === 'ending' ? ' <small>這個月停用</small>' : each.note === 'later' ? ' <small>還沒開始</small>' : '';
+  const extra = each.monthly !== each.full ? `（這個月 ${money(each.monthly)}）` : known && each.cycle !== 'monthly' && each.monthly !== 0 ? `（每月 ${money(each.monthly)}）` : '';
+  return `<li><span>${esc(each.name || '（未命名）')}${tag}</span><b>${money(each.amount)}<small>${cycle ? `／${cycle}` : ''}${extra}</small></b></li>`;
+}).join('')}</ul>` : '';
+
+const CYCLE = /** @type {Record<string, string>} */ ({ monthly: '月', quarterly: '季', semiannual: '半年', yearly: '年', lifetime: '買斷' });
 const SHOWN = 6;   // 清單先列幾筆，其餘收成一列
 
 /** 一格一格的算式，最後一格是答案。 @param {(string | [string, string])[]} parts @param {'good'|'warn'|'bad'|''} [tone] */
@@ -30,7 +41,7 @@ const toggle = (/** @type {string} */ name, /** @type {string} */ label, /** @ty
 const sum = (/** @type {number[]} */ list) => list.reduce((total, each) => total + each, 0);
 
 /** @param {string} key @param {Summary} s @param {Deps} deps @returns {Info|null} */
-export function overviewInfo(key, s, { esc, wan }) {
+export function overviewInfo(key, s, { esc, wan, money }) {
   const { assets, liabilities, netWorth, change, ib } = s, { debts, cash, living, broker, flow } = s.overview;
   /** 資產配置頁給的是自己的分法，另外帶顏色與百分比。 @type {{ name: string, value: number, inside: [string, number][], color?: string, text?: string }[]} */
   const classes = s.overview.classes;
@@ -45,7 +56,7 @@ export function overviewInfo(key, s, { esc, wan }) {
   const inside = (/** @type {string} */ pick) => detail(classes.find(each => each.name === pick)?.inside ?? []);
   /** 每月多少錢。不到 500 元的進位成萬會變 0，改寫元。 @param {number} n */
   const monthly = (n) => n > 0 && n < 500 ? `${Math.round(n)} 元` : `${Number((n / M).toFixed(1))} 萬`;
-  const mark = (/** @type {number} */ months) => months === Infinity ? '用不完' : `${Math.floor(months)} 個月`;
+  const mark = (/** @type {number} */ months) => months === Infinity ? '用不完' : monthsLabel(Math.floor(months));
   /** @type {Record<string, () => Info>} */
   const INFO = {
     assets: () => ({ title: '總資產', icon: 'pie', art: 'assets',
@@ -56,12 +67,12 @@ export function overviewInfo(key, s, { esc, wan }) {
       const most = Math.floor(Math.min(cash.total, liabilities) / M);
       return { title: '淨資產', icon: 'scale', start: { pay: 0 }, controls: most >= 1 ? slider('pay', '試試看：用現金還掉一些負債', 0, most, 1, 0) : '',
         show: ({ pay }) => ({ value: wan(netWorth), lead: netWorth < 0 ? '全部賣掉也不夠還清欠的錢。' : '把欠的都還掉之後，真正屬於你的。',
-          live: equation([['總資產', wan(assets - pay * M)], '−', ['負債', wan(liabilities - pay * M)], '＝', ['淨資產', wan(netWorth)]], netWorth < 0 ? 'bad' : 'good')
+          live: equation([['總資產', wan(assets - pay * M)], '−', ['總負債', wan(liabilities - pay * M)], '＝', ['淨資產', wan(netWorth)]], netWorth < 0 ? 'bad' : 'good')
             + strip([{ name: '屬於你的', value: netWorth, color: OWN, text: wan(netWorth) }, { name: '要還的', value: liabilities - pay * M, color: LOAN, text: wan(liabilities - pay * M) }])
             + (most >= 1 ? out('pay', pay ? `還 ${pay} 萬` : '還沒還') + hint(pay ? '總資產和負債一起變少，<b>淨資產不變</b>。' : '拉拉看：還錢的時候，淨資產會變嗎？') : '') }),
         notes: [['上限分母', '個股、國家、股票總曝險的上限，都拿這個數字當分母。'], ['還款', '還本金不會改變淨資產；付利息會變少。']], go: ['#assets', '查看資產配置'] };
     },
-    debt: () => ({ title: '負債', icon: 'card',
+    debt: () => ({ title: '總負債', icon: 'card',
       show: () => ({ value: wan(liabilities), lead: debts.length ? '還欠別人的錢。' : '目前沒有登記的負債。', live: debts.length ? detail(debts) : '' }),
       notes: [['算在內', '房貸、貸款、券商借款，還有餘額是負數的帳戶。'], ['不算在內', '還沒繳的卡費。要算進來，先登記成「信用卡未繳餘額」帳戶。']], go: ['#assets', '查看資產配置'] }),
     change: () => {
@@ -75,7 +86,7 @@ export function overviewInfo(key, s, { esc, wan }) {
     },
     cash: () => {
       const side = (/** @type {boolean} */ twd) => cash.accounts.filter(each => (each.currency === 'TWD') === twd).map(each => /** @type {[string, number]} */ ([each.name, each.value]));
-      return { title: '現金餘額', icon: 'wallet', art: 'cash',
+      return { title: '現金餘額', icon: 'lucide-wallet', art: 'cash',
         show: ({ pick }) => ({ value: wan(cash.total), lead: '銀行與券商帳戶的現金總額，外幣已換算成台幣。',
           live: equation([['台幣現金', wan(cash.twd)], '＋', ['外幣折合台幣', wan(cash.total - cash.twd)], '＝', ['現金餘額', wan(cash.total)]])
             + strip([{ name: '台幣', value: cash.twd, color: OWN, text: wan(cash.twd), pick: '台幣' }, { name: '外幣', value: cash.total - cash.twd, color: FOREIGN, text: wan(cash.total - cash.twd), pick: '外幣' }], pick)
@@ -102,9 +113,9 @@ export function overviewInfo(key, s, { esc, wan }) {
     leverage: () => {
       const { value: held, loan, cap, maint } = broker, borrowed = ib.hasLoan && loan > 0, line = !borrowed ? Infinity : held > 0 ? Math.max(0, (1 - loan / (1 - maint / 100) / held) * 100) : 0;
       const notes = /** @type {[string, string][]} */ ([['計算範圍', '只計算 IBKR 帳戶。1.00× 表示沒有借款。'], ['自訂上限', `你設的上限是 ${cap.toFixed(2)}×，超過時暫停借款加碼。`]]);
-      if (!borrowed) return { title: '融資槓桿', icon: 'coins', art: 'leverage', notes, go: ['#settings', '調整槓桿上限'],
+      if (!borrowed) return { title: '融資槓桿', icon: 'seesaw', art: 'leverage', notes, go: ['#settings', '調整槓桿上限'],
         show: () => ({ value: '1.00×', lead: '目前沒有跟券商借錢買股票。', live: held > 0 ? equation([['股票市值', wan(held)], '÷', ['自有資金', wan(held)], '＝', ['融資槓桿', '1.00×']]) : '' }) };
-      return { title: '融資槓桿', icon: 'coins', art: 'leverage', start: { fall: 0 }, controls: held > 0 ? slider('fall', '試試看：如果股票跌', 0, 80, 1, 0) : '',
+      return { title: '融資槓桿', icon: 'seesaw', art: 'leverage', start: { fall: 0 }, controls: held > 0 ? slider('fall', '試試看：如果股票跌', 0, 80, 1, 0) : '',
         show: ({ fall }) => {
           const now = held * (1 - fall / 100), own = now - loan, lev = now / own, forced = fall >= line, text = own > 0 ? `${lev.toFixed(2)}×` : fall ? '賠光本金' : '淨值為負';
           return { value: text, lead: own > 0 ? `每 100 元自有資金，對應 ${Math.round(lev * 100)} 元的股票市值。` : '股票全部賣掉，也不夠還借款。',
@@ -138,6 +149,14 @@ export function overviewInfo(key, s, { esc, wan }) {
           live: byClass(percent, pick) };
       },
       notes: [['ETF', '看它買的是什麼：股票型算股票、債券型算債券、黃金型算黃金。'], ['跟紀律檢查', '投資組合頁除的是淨資產；有借款時，那邊的百分比會比較大。']], go: ['#assets', '查看資產配置'] }),
+    holdings: () => ({ title: '投資組合', icon: 'growth',
+      show: () => ({ value: wan(s.ib.totalValue), lead: `${s.ib.count} 檔，照市值由大到小。`,
+        live: s.ib.items.length ? `<ul class="oi-detail oi-all">${s.ib.items.map(each => `<li><span>${esc(each.symbol)}${each.name && each.name !== each.symbol ? ` <small>${esc(each.name)}</small>` : ''}</span><b>${wan(each.value)}<small>${s.ib.totalValue > 0 ? ` ${(each.value / s.ib.totalValue * 100).toFixed(1)}%` : ''}</small></b></li>`).join('')}</ul>` : '' }),
+      notes: [['市值', '股價乘股數；外幣照設定的匯率換成台幣。'], ['百分比', '占投資組合總值，不是占總資產。']], go: ['#ib', '查看投資組合'] }),
+    subs: () => ({ title: '固定訂閱', icon: 'repeat',
+      show: () => ({ value: money(s.subscriptions.monthly), lead: `${s.subscriptions.count} 項，平均每月要付的錢。${s.subscriptions.items.some(each => each.note === 'ending' && each.cycle === 'monthly') ? '月繳的，停用那個月不算。' : ''}${s.subscriptions.items.some(each => each.note === 'ending' && each.cycle !== 'monthly' && each.cycle !== 'lifetime') ? '年繳、季繳這類，停用那個月只算停用前的天數。' : ''}${s.subscriptions.items.some(each => each.note === 'later') ? '還沒開始的，這個月不算。' : ''}`,
+        live: subsList(s.subscriptions.items, { esc, money }) }),
+      notes: [['每月平均', '年繳、半年繳、季繳的除成每月再加起來；買斷的不算。'], ['年化', '每月平均乘 12。']], go: ['#subscriptions', '查看訂閱追蹤'] }),
     pay: () => ({ title: '付款時程', icon: 'calendar',
       show: () => ({ value: `${s.upcomingPayments?.horizonDays ?? 30} 天內`, lead: '接下來要付的固定款項：卡費、訂閱、保費。', live: '' }),
       notes: [['日期', '來自卡片的「繳款日」、訂閱的「下次續費日」、保單的「下次繳費日」；沒填就不會出現。'], ['只列一次', '每張卡、每筆訂閱、每張保單，都只列最近的一次。'],

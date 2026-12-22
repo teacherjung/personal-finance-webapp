@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { readFileSync } from 'node:fs';
 import { fakeOverview } from './helpers/overview-fake.js';
 
 const SUMMARY = {
@@ -85,7 +86,7 @@ test('總覽：還有高優先提醒沒處理時，小森森那張卡寫的就�
   assert.doesNotMatch(text('.ov-guide'), /一切正常|目前沒有要追蹤|從容/);
 });
 
-test('總覽最上面一排：總資產、淨資產、負債、本月變動各只放自己的數字，總資產下面多一行今天的日期；淨資產跟負債中間是占比', async () => {
+test('總覽最上面一排：總資產、淨資產、總負債、本月變動各只放自己的數字，總資產下面多一行今天的日期；淨資產跟總負債下面是占比', async () => {
   await boot();
   Object.assign(SUMMARY, { netWorth: 2500000, assets: 5700000, liabilities: 3200000,
     snapshots: [{ month: '2026-07', date: '2026-07-31', netWorth: 2400000 }, { month: '2026-08', date: '2026-08-02', netWorth: 2500000 }] });
@@ -93,7 +94,7 @@ test('總覽最上面一排：總資產、淨資產、負債、本月變動各�
     await go('#dashboard');
     const now = new Date(), two = (/** @type {number} */ n) => String(n).padStart(2, '0');
     const today = `${now.getFullYear()}/${two(now.getMonth() + 1)}/${two(now.getDate())}（${'日一二三四五六'[now.getDay()]}）`;
-    assert.deepEqual([...document.querySelectorAll('.ov-top .ov-hit')].map(n => String(n.textContent).replace(/\s+/g, ' ').trim()), [`總資產570萬${today}`, '淨資產250萬', '負債320萬', '本月淨資產變動+10萬+4.2%']);
+    assert.deepEqual([...document.querySelectorAll('.ov-top .ov-hit')].map(n => String(n.textContent).replace(/\s+/g, ' ').trim()), [`總資產570萬${today}`, '淨資產250萬', '總負債320萬', '本月淨資產變動+10萬+4.2%']);
     assert.equal(text('.ov-share').trim(), '44%56%');
     // 洞察帶回今天、本週、自上次的變動與上次開啟時間，總覽都不顯示
     assert.doesNotMatch(text('#view'), /本週|自上次|上次開啟|比較區間|不等同投資報酬|紀律需注意/);
@@ -169,27 +170,44 @@ test('總覽的投資上限：從「持續追蹤」看得到；「查看規則�
   } finally { SUMMARY.reminders = before; }
 });
 
-test('總覽「投資組合總值」用「萬」，單位縮小一號；未實現損益寫在下面', async () => {
+test('總覽資產配置底下的未實現損益用「萬」、單位縮小一號；下面不再另放投資組合總值那張卡', async () => {
   await boot();
   const before = SUMMARY.ib;
-  SUMMARY.ib = { totalPnl: -123456, totalValue: 4567890, count: 3, hasLoan: false };
+  SUMMARY.ib = { ...before, totalPnl: -123456, totalValue: 4567890, count: 3, hasLoan: false, items: [] };
+  SUMMARY.assets = 4567890;   // 給一個正的總資產，資產配置才畫得出圓環與清單；底下那一列不看總資產，零的情況由 overview.test.js 守
   try {
     await go('#dashboard');
-    const card = el('.ov-more .ov-card');
-    assert.equal(card.textContent.replace(/\s+/g, ' ').trim(), '投資組合總值未實現 −12 萬・3 檔457萬');
-    assert.equal(card.querySelector('.ov-v small').textContent, '萬');
-  } finally { SUMMARY.ib = before; }
+    const foot = el('.ov-alloc .ov-foot');
+    assert.equal(foot.textContent.replace(/\s+/g, ' ').trim(), '投資組合 3 檔未實現損益 −12萬');
+    assert.equal(foot.querySelector('b.neg small').textContent, '萬');
+  } finally { SUMMARY.ib = before; SUMMARY.assets = 0; }
 });
 
-test('總覽「每月固定訂閱」寫完整金額，不用「萬」', async () => {
+test('手機寬度那排摘要：投資組合總值用「萬」、每月固定訂閱寫完整金額；桌機寬度藏起來（數字已在兩張卡的底下那一列），手機寬度付款時程照樣藏', async () => {
   await boot();
-  const before = SUMMARY.subscriptions;
-  SUMMARY.subscriptions = { monthly: 1337.5, count: 4, yearly: 16050 };
+  const [ib, subs] = [SUMMARY.ib, SUMMARY.subscriptions];
+  SUMMARY.ib = { ...ib, totalPnl: -123456, totalValue: 4567890, count: 3, hasLoan: false, items: [] };
+  SUMMARY.subscriptions = { monthly: 1337.5, count: 4, yearly: 16050, items: [] };
   try {
     await go('#dashboard');
-    const card = [...document.querySelectorAll('.ov-more .ov-card')].at(-1);
-    assert.equal(String(card?.textContent).replace(/\s+/g, ' ').trim(), '每月固定訂閱4 項・年化 16,050 元1,338元');
-    assert.equal(card?.querySelector('.ov-v small')?.textContent, '元');
+    const [worth, monthly] = document.querySelectorAll('.ov-more .ov-card');
+    assert.equal(worth.textContent.replace(/\s+/g, ' ').trim(), '投資組合總值未實現 −12 萬・3 檔457萬');
+    assert.equal(monthly.textContent.replace(/\s+/g, ' ').trim(), '每月固定訂閱4 項・年化 16,050 元1,338元');
+    const css = readFileSync(new URL('../public/overview.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.match(css, /^@media \(min-width: 821px\) \{ \.ov-more \{ display: none; \} \}$/m);
+    assert.doesNotMatch(css.replace(/@media \(min-width: 821px\) \{[^\n]*\}\s*\}/g, ''), /\.ov-more \{[^}]*display: none/, '手機寬度不可藏');
+  } finally { SUMMARY.ib = ib; SUMMARY.subscriptions = subs; }
+});
+
+test('總覽付款時程底下的訂閱金額寫完整金額，不用「萬」', async () => {
+  await boot();
+  const before = SUMMARY.subscriptions;
+  SUMMARY.subscriptions = { monthly: 1337.5, count: 4, yearly: 16050, items: [] };
+  try {
+    await go('#dashboard');
+    const foot = el('.ov-payments .ov-foot');
+    assert.equal(String(foot?.textContent).replace(/\s+/g, ' ').trim(), '固定訂閱 4 項每月 1,338元年化 16,050元');
+    assert.deepEqual([...foot.querySelectorAll('.ov-cycle small')].map(x => x.textContent), ['元', '元']);
   } finally { SUMMARY.subscriptions = before; }
 });
 

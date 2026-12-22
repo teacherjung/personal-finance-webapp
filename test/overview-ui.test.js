@@ -73,14 +73,14 @@ async function start() {
   await settle();
 }
 
-test('十個可以點的字都開得出自己的視窗，按叉關得掉；從視窗去別頁會把視窗關掉', async () => {
+test('每一個可以點的字都開得出自己的視窗，按叉關得掉；從視窗去別頁會把視窗關掉', async () => {
   await start();
   const keys = [...document.querySelectorAll('.ov [data-ov]')].map(n => /** @type {HTMLElement} */ (n).dataset.ov);
-  assert.deepEqual([...new Set(keys)].sort(), ['alloc', 'assets', 'cash', 'change', 'debt', 'flow', 'leverage', 'months', 'net', 'pay']);
+  assert.deepEqual([...new Set(keys)].sort(), ['alloc', 'assets', 'cash', 'change', 'debt', 'flow', 'holdings', 'leverage', 'months', 'net', 'pay', 'subs']);
   for (const key of keys) {
     const entry = el(`[data-ov="${key}"]`);
     entry.focus(); entry.click();
-    assert.equal(text('#modal-root h2'), key === 'months' ? '可支應生活' : entry.textContent, '標題就是點的那個字');
+    assert.equal(text('#modal-root h2'), ({ months: '可支應生活', holdings: '投資組合', subs: '固定訂閱' })[key] ?? entry.textContent, '標題就是點的那個字');
     assert.ok(el('#modal-root h2 svg.ic'), `${key}：總覽的說明視窗，標題前面有圖示`);
     assert.ok(text('#modal-root .oi-value') && text('#modal-root .oi-say'), key);
     el('#modal-root .x-close').click();
@@ -100,7 +100,7 @@ test('拉桿、開關、點圖例：只在視窗裡試算，什麼都不存；�
   const pay = el('#modal-root input[name="pay"]');
   pay.value = '20';
   pay.dispatchEvent(new globalThis.Event('input', { bubbles: true }));
-  assert.match(text('#modal-root .oi-live'), /總資產50萬−負債0\.0萬＝淨資產50萬/);
+  assert.match(text('#modal-root .oi-live'), /總資產50萬−總負債0\.0萬＝淨資產50萬/);
   assert.equal(text('#modal-root output[data-out="pay"]'), '還 20 萬');
   el('#modal-root .x-close').click();
   el('[data-ov="assets"]').click();
@@ -117,11 +117,11 @@ test('拉桿、開關、點圖例：只在視窗裡試算，什麼都不存；�
   await start();
   el('[data-ov="months"]').click();
   const foreign = () => [text('#modal-root .oi-value'), el('#modal-root [data-toggle="foreign"]').getAttribute('aria-checked')];
-  assert.deepEqual(foreign(), ['72個月', 'true']);
+  assert.deepEqual(foreign(), ['6年', 'true']);
   el('#modal-root [data-toggle="foreign"]').click();
-  assert.deepEqual(foreign(), ['48個月', 'false']);
+  assert.deepEqual(foreign(), ['4年', 'false']);
   el('#modal-root [data-toggle="foreign"]').click();
-  assert.deepEqual(foreign(), ['72個月', 'true']);
+  assert.deepEqual(foreign(), ['6年', 'true']);
   DB.accounts.splice(DB.accounts.indexOf(usd), 1);
   assert.equal(puts.length, 0);
 });
@@ -251,7 +251,7 @@ test('存的時候關了窗、換了頁、或另外開了別的窗：不會把�
   el('[data-ov="debt"]').click();
   puts[0].release();
   await settle();
-  assert.equal(text('#modal-root h2'), '負債');
+  assert.equal(text('#modal-root h2'), '總負債');
   assert.equal(text('#modal-root .oi-value'), '20萬');
 
   await start();
@@ -295,8 +295,28 @@ test('滑過資產配置的一類，其他類變淡；離開就恢復', async ()
   row.dispatchEvent(new globalThis.Event('mouseenter'));
   assert.equal(row.classList.contains('fade'), false);
   assert.equal(document.querySelectorAll('.ov-alloc .fade').length, document.querySelectorAll('.ov-alloc [data-c]').length - 2, '那一類的圖跟字都不淡');
+  assert.equal(text('.ov-alloc .ov-ring > div'), '現金60萬元', '圓環中間換成那一類');
   row.dispatchEvent(new globalThis.Event('mouseleave'));
   assert.equal(el('.ov-alloc .fade'), null);
+  assert.equal(text('.ov-alloc .ov-ring > div'), '總資產70萬元', '離開就換回總資產');
+  el('.ov-alloc circle[data-c="房產"]').dispatchEvent(new globalThis.Event('mouseenter'));
+  assert.equal(text('.ov-alloc .ov-ring > div'), '房產10萬元', '滑到圓環上那一段也一樣');
+});
+
+test('付款時程底下的每月／年化：點一下換、再點換回來；總覽重畫之後照上次選的', async () => {
+  DB.subscriptions.push({ id: 'sub-cycle', name: '影音', amount: 300, cycle: 'monthly', since: '2026-01' });
+  try {
+    await start();
+    const cycle = () => el('.ov-cycle').getAttribute('aria-pressed');
+    assert.equal(cycle(), 'false');
+    assert.match(text('.ov-payments .ov-foot'), /固定訂閱 1 項/);
+    el('.ov-cycle').click();
+    assert.equal(cycle(), 'true');
+    await start();
+    assert.equal(cycle(), 'true', '重畫之後還是年化');
+    el('.ov-cycle').click();
+    assert.equal(cycle(), 'false');
+  } finally { DB.subscriptions.length = 0; }
 });
 
 test('網頁更新了、後端還是更新前開著的那一個：講得出要重開，不是一串英文', async () => {

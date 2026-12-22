@@ -14,6 +14,7 @@ import { renderInsurance } from './modules/insurance.js';
 import { renderSettings } from './modules/settings.js';
 import { createStockResearchPage } from './modules/stock-research-page.js';
 import { hydrateIcons, icon } from './modules/icons.js';
+import { watchSelects } from './modules/select-arrow.js';   // 單選下拉都包上圖示箭頭（之後新加的也包）
 import { backupAlertView } from './modules/backup-alert.js';
 import { toastMs } from './modules/toast-timing.js';   // 提示停留時間＝照長度給（零依賴純模組，考題撐得住）
 import { esc } from './modules/html-escape.js';
@@ -666,6 +667,7 @@ $('#snapshotBtn').addEventListener('click', async () => {
 });
 
 hydrateIcons(document);
+watchSelects(document.body);
 router();
 
 // 開機序列落定信號（每日洞察引擎 D3/D4，Codex r14#1/#2）：開機自動更新每一步都結束才 resolve，帶著各步結果。

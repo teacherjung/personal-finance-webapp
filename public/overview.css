@@ -35,7 +35,25 @@
 .ov-split > .ov-hit + .ov-hit { padding-left: calc(22 * var(--u)); border-left: 1px solid var(--line); }
 .ov-share { grid-column: 1 / -1; display: flex; align-items: center; gap: calc(14 * var(--u)); margin-top: calc(6 * var(--u)); font-family: var(--num); font-size: max(12px, calc(13.5 * var(--u))); font-weight: 800; }
 .ov-share i { display: flex; flex: 1; gap: 2px; height: calc(9 * var(--u)); overflow: hidden; border-radius: 9px; }
-.ov-share b { display: block; }
+.ov-share b { display: block; background: var(--seg); transition: background-color .15s; }
+/* 電腦版的淨資產與總負債：卡片左右各一半都是一整格，長條那一列也算，滑到哪一半就整半邊填淺底、可以點。
+   點的範圍是字的 ::after 撐開的，所以改成對整張卡定位（inset 左右各留一半）。卡片左右內距一樣，50% 剛好落在中間那條分隔線上，
+   淺底用整張卡的漸層畫，才填得到卡片邊、圓角也跟著卡片。
+   滑過（或用鍵盤移到）淨資產那半，長條只留綠的那段、總負債的百分比變灰；總負債那半反過來。900px 以下不加（C32） */
+.ov-share span { transition: color .15s; }
+@media (min-width: 901px) {
+  .ov-split { position: relative; }
+  .ov-split > .ov-hit { position: static; }
+  .ov-split > .ov-hit:nth-child(1) .ov-lab .ov-term::after { inset: 0 50% 0 0; border-radius: calc(7 * var(--u)) 0 0 calc(7 * var(--u)); }
+  .ov-split > .ov-hit:nth-child(2) .ov-lab .ov-term::after { inset: 0 0 0 50%; border-radius: 0 calc(7 * var(--u)) calc(7 * var(--u)) 0; }
+  .ov-split > .ov-hit:has(.ov-lab .ov-term:hover) { background: none; }
+  .ov-split:has(> .ov-hit:nth-child(1) .ov-lab .ov-term:hover) { background: linear-gradient(to right, var(--cell-hover) 50%, var(--card) 50%); }
+  .ov-split:has(> .ov-hit:nth-child(2) .ov-lab .ov-term:hover) { background: linear-gradient(to right, var(--card) 50%, var(--cell-hover) 50%); }
+  .ov-split:has(> .ov-hit:nth-child(1) .ov-term:is(:hover, :focus-visible)) .ov-share .debt,
+  .ov-split:has(> .ov-hit:nth-child(2) .ov-term:is(:hover, :focus-visible)) .ov-share .own { background: var(--seg-off); }
+  .ov-split:has(> .ov-hit:nth-child(1) .ov-term:is(:hover, :focus-visible)) .ov-share .neg,
+  .ov-split:has(> .ov-hit:nth-child(2) .ov-term:is(:hover, :focus-visible)) .ov-share .pos { color: var(--text-dim); }
+}
 .ov-three { display: grid; grid-template-columns: 300fr 296fr 363fr; padding: calc(15 * var(--u)) 0; }
 .ov-three > div { display: flex; align-items: center; justify-content: space-between; min-width: 0; padding: 0 calc(22 * var(--u)); }
 .ov-three > div > div:first-child { align-self: flex-start; }
@@ -46,6 +64,8 @@
 .ov-h .ic { flex-shrink: 0; width: calc(18 * var(--u)); height: calc(18 * var(--u)); margin: 0; }
 .ov-sub { margin: calc(9 * var(--u)) 0 0; color: var(--text-dim); font-size: var(--t); line-height: 1.5; white-space: nowrap; }
 .ov-sub b { font-family: var(--num); font-weight: 400; }
+/* 現金餘額旁的預備金勳章：寬度跟原本那個圓環一樣，這一格才不會變寬或變窄 */
+.ov-badge { display: block; flex-shrink: 0; width: calc(88 * var(--u)); height: auto; }
 .ov-ring { position: relative; flex-shrink: 0; width: calc(88 * var(--u)); }
 .ov-ring svg { display: block; width: 100%; }
 .ov-ring > div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.3; }
@@ -120,8 +140,25 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-payments li > a { position: absolute; right: calc(12 * var(--u)); top: 50%; display: inline-flex; align-items: center; gap: calc(6 * var(--u)); transform: translateY(-50%); color: var(--text-dim); font-size: max(12px, calc(13 * var(--u))); text-decoration: none; }
 .ov-payments li > a:hover { color: var(--accent-ink); text-decoration: underline; }
 .ov-payments li > a .ic { margin: 0; }
+.ov-payments li.same > .ov-pay::after { display: none; }   /* 同一天只畫一個點 */
+.ov-payments li.same::after { left: calc(187 * var(--u)); }      /* 同一天之間的分隔線從種類那一欄起，日期欄留白看得出是同一天 */
+/* 資產配置、付款時程最下面那一列；卡片拉高時貼在底部，兩張卡的底線才會對齊。
+   只在桌機寬度改 display：付款時程在手機寬度靠 display: none 藏起來（C32），全寬的 display 會蓋掉它 */
+@media (min-width: 821px) { section.ov-alloc, section.ov-payments { display: flex; flex-direction: column; } }
+.ov-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: calc(10 * var(--u)); border-top: 1px solid var(--line); color: var(--text-dim); font-size: var(--t); }
+.ov-alloc .ov-alloc-body, .ov-payments ul, .ov-payments .ov-empty { margin-bottom: calc(10 * var(--u)); }
+.ov-foot b { color: var(--text); font-family: var(--num); font-variant-numeric: tabular-nums; }
+.ov-foot b.pos { color: var(--pos); } .ov-foot b.neg { color: var(--neg); }
+.ov-foot .ov-term b { color: inherit; }
+.ov-cycle { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--text-dim); font: inherit; cursor: pointer; }
+.ov-cycle:hover, .ov-cycle:hover b { color: var(--accent-ink); }
+.ov-cycle .ic { margin: 0; }
+.ov-cycle[aria-pressed="true"] .m, .ov-cycle[aria-pressed="false"] .y { display: none; }
 .ov-empty { margin: calc(12 * var(--u)) 0 0; color: var(--text-dim); font-size: var(--t); }
+/* 手機寬度才放的那排摘要：付款時程在手機寬度整張藏起來（C32），底下那一列跟著不見，
+   這兩個數字靠這一排留在手機上；桌機寬度已經在資產配置、付款時程的底下那一列 */
 .ov-more { display: grid; grid-template-columns: 1fr 1fr; gap: calc(14 * var(--u)); }
+@media (min-width: 821px) { .ov-more { display: none; } }
 .ov-more .ov-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: calc(10 * var(--u)) calc(20 * var(--u)); }
 .ov-more .ov-sub { margin-top: calc(2 * var(--u)); }
 .ov-more .ov-v { margin: 0; font-size: calc(22 * var(--u)); }
@@ -135,6 +172,7 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-trend .ov-h .ic { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
 .ov-trend select { width: auto; min-width: 0; margin-right: -10px; field-sizing: content; text-align-last: right; border-color: transparent; background-color: transparent; color: var(--text-dim); font-size: max(13px, calc(13.5 * var(--u))); font-weight: 600; cursor: pointer; }
 .ov-trend select:hover { background-color: var(--cell-hover); }
+@media (min-width: 901px) { .ov-trend .sel { margin-right: -10px; } .ov-trend .sel > select { margin-right: 0; } }   /* 搬到 .sel：留在下拉上的話箭頭跟著往內縮 10px */
 .ov-trend-stats { display: grid; grid-template-columns: 36fr 32fr 32fr; padding: calc(13 * var(--u)) 0 calc(9 * var(--u)); }
 .ov-trend-stats > div { min-width: 0; }
 .ov-trend-stats > div + div { padding-left: calc(16 * var(--u)); border-left: 1px solid var(--line); }
@@ -195,6 +233,7 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-rv-top > div + div { padding-left: calc(26 * var(--u)); border-left: 1px solid var(--line); }
 .ov-rv-top .ov-lab { height: calc(24 * var(--u)); min-height: 20px; }
 .ov-rv-top select.ov-lab { display: block; margin-left: -7px; padding: 0 0 0 5px; line-height: 1.2; }   /* 右邊留給箭頭的位置由 styles.css 的共用下拉選單管 */
+@media (min-width: 901px) { .ov-rv-top .sel { width: fit-content; margin-left: -7px; } .ov-rv-top .sel > select.ov-lab { margin-left: 0; } }   /* 搬到 .sel：下拉只跟字一樣寬、往左凸 7px */
 .ov-rv-top .ov-v { flex-wrap: wrap; gap: 0 calc(7 * var(--u)); margin-top: calc(3 * var(--u)); }
 .ov-rv-top .ov-v em { display: inline-flex; align-items: center; gap: calc(5 * var(--u)); padding-inline: calc(9 * var(--u)); letter-spacing: 0; }
 .ov-rv-top .ov-v em .ic { width: calc(16 * var(--u)); height: calc(16 * var(--u)); }
@@ -231,6 +270,8 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-rv [hidden] { display: none; }
 .ov-rv .ov-ring { width: min(100%, calc(188 * var(--u))); justify-self: center; }
 .ov-rv .ov-ring > div { pointer-events: none; }
+/* 資產配置的圓環中間那層蓋在整個圓環上；不放掉滑鼠，滑到圓環那一段就碰不到底下的那一段 */
+.ov-alloc .ov-ring > div { pointer-events: none; }
 .ov-rv .ov-ring circle:first-child { stroke: none; }   /* 每一塊中間露出卡片的白，不要露出底圈 */
 .ov-rv circle[data-c] { cursor: pointer; transition: opacity .12s; }
 .ov-rv circle.fade { opacity: .42; }
@@ -361,6 +402,9 @@ li.next .ov-days { color: var(--accent-ink); }
 .oi-detail li { display: flex; justify-content: space-between; margin: 0; padding: 7px 0; }
 .oi-detail li + li { border-top: 1px solid var(--line); }
 .oi-detail b { font-family: var(--num); }
+.oi-detail small { margin-left: 4px; color: var(--text-dim); font-family: var(--sans); font-size: 13px; font-weight: 400; }
+.oi-detail li > span { min-width: 0; padding-right: 12px; }
+.oi-all { max-height: 360px; overflow-y: auto; }   /* 全部列出、不收成「其他幾項」：持股與訂閱可能比六筆多 */
 .oi-try { display: grid; gap: 12px; margin-top: 16px; padding: 14px 18px 16px; border: 2px solid #E9C88F; border-radius: 12px; background: var(--cell-hover); }
 .oi-slide { display: block; font-size: 15px; font-weight: 700; }
 .oi-slide > span { display: flex; justify-content: space-between; }
@@ -544,13 +588,22 @@ li.next .ov-days { color: var(--accent-ink); }
 .cf-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
 .cf-month { display: inline-flex; align-items: center; height: var(--ctl-lg); border: 1.5px solid var(--divider); border-radius: 10px; background: var(--card); }
 .cf-month select { min-width: 0; min-height: 0; height: 100%; padding: 0 4px; border: 0; background: none; color: var(--text); font: inherit; font-family: var(--num); font-size: 14px; font-weight: 700; text-align: center; cursor: pointer; }
-/* 箭頭貼著月份字：共用下拉右邊留的位置給有框的選單用，這裡框在外層。用 id 才蓋得過 styles.css 那條共用規則 */
-.cf-month #monthPick { --dd-x: 2px; padding-right: 24px; }
+.cf-month #monthPick { padding-right: 24px; }   /* 900px 以下沿用：原本這格右邊留 24px（C32） */
 .cf-step { display: grid; flex: none; place-items: center; width: 30px; height: 100%; padding: 0; border: 0; background: none; color: var(--text); cursor: pointer; }
 .cf-step:first-child { border-radius: 8px 0 0 8px; }
 .cf-step:last-child { border-radius: 0 8px 8px 0; }
 .cf-step:hover:not(:disabled) { background: var(--cell-hover); color: var(--accent-ink); }
 .cf-step:disabled { color: var(--divider); cursor: default; }
+/* 電腦版的月份框跟信用卡費頁的年、月下拉同一套：1px 框線、圓角 7、字 19px。箭頭貼著月份字：共用下拉右邊留的 42px 給有框的選單用，這裡框在外層。
+   padding 用 id 才蓋得過 styles.css 那條共用規則。900px 以下照舊（C32） */
+@media (min-width: 901px) {
+  .cf-month { border: 1px solid var(--line-2); border-radius: 7px; }
+  .cf-month .sel { height: 100%; }
+  .cf-month #monthPick { padding-right: 26px; font-family: var(--serif); font-size: 19px; }
+  .cf-month .sel-arrow { right: 4px; }
+  .cf-step:first-child { border-radius: 6px 0 0 6px; }
+  .cf-step:last-child { border-radius: 0 6px 6px 0; }
+}
 .cf-head .page-actions { align-items: center; }
 .cf-quiet { display: inline-flex; align-items: center; gap: 6px; padding: 6px 4px; border: 0; background: none; color: var(--text-dim); font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
 .cf-quiet:hover { color: var(--accent-ink); }

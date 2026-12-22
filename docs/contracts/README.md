@@ -113,6 +113,7 @@
 - `public/modules/rebalance.js`（再平衡試算的算法，純函式）
 - `public/modules/reminder-board.js`（總覽「小森森提醒」那張卡與它開的兩個視窗）
 - `public/modules/securities.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
+- `public/modules/select-arrow.js`（單選下拉包上圖示箭頭，之後新加的下拉也包）
 - `public/modules/settings-store-rules.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/settings.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/subscriptions-model.js`（重繪／`parseLocalDate`）
@@ -144,6 +145,7 @@
 - `test/overview-ui.test.js`（總覽說明視窗接在頁面上：開關窗、試算、標一次性）
 - `test/overview.test.js`（總覽明細對得起總數、卡片與說明視窗在各種情況的文字）
 - `test/reminder-board.test.js`（提醒卡寫哪一件、數字怎麼算、明細怎麼排、後端給的日期與占比）
+- `test/select-arrow.test.js`（下拉包上箭頭：哪些包、包兩次不重複、焦點留著、之後加的也包）
 - `test/server.test.js`（契約點名的考題——**弱化考題也要先讀契約**）
 - `test/snapshot-safety.test.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `test/subscriptions-form-preservation.test.js`

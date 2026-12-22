@@ -9,12 +9,26 @@ import { overviewInfo, overviewInfoHtml } from './overview-info.js';
 /** @typedef {import('./overview-cards.js').Summary} Summary */
 const deps = () => ({ esc, wan, money, icon });   // 用到才取：本檔頂層碰 app.js 的東西會整站白屏（循環 import，鐵則 2）
 
-/** 圓環與清單互相對得到：滑到哪一類，其他類變淡。 @param {HTMLElement} root */
+let yearly = false;   // 付款時程底下的每月／年化：總覽重畫後照上次選的
+
+/** 圓環與清單互相對得到：滑到哪一類，其他類變淡，圓環中間換成那一類的名字與金額；離開就換回總資產。
+    名字可能是使用者自己打的類別，所以用 textContent 放，不組 HTML。 @param {HTMLElement} root */
 export function pairRing(root) {
   const parts = /** @type {HTMLElement[]} */ ([...root.querySelectorAll('.ov-alloc [data-c]')]);
+  const center = /** @type {HTMLElement|null} */ (root.querySelector('.ov-alloc .ov-ring > div')), base = center?.innerHTML ?? '';
   for (const part of parts) {
-    part.onmouseenter = () => { for (const each of parts) each.classList.toggle('fade', each.dataset.c !== part.dataset.c); };
-    part.onmouseleave = () => { for (const each of parts) each.classList.remove('fade'); };
+    part.onmouseenter = () => {
+      for (const each of parts) each.classList.toggle('fade', each.dataset.c !== part.dataset.c);
+      const row = parts.find(each => each.tagName === 'LI' && each.dataset.c === part.dataset.c);
+      if (!center || !row) return;
+      center.replaceChildren(...[['span', String(row.dataset.c)], ['b', String(row.dataset.v)], ['span', '萬元']].map(([tag, text]) => Object.assign(document.createElement(tag), { textContent: text })));
+    };
+    part.onmouseleave = () => { for (const each of parts) each.classList.remove('fade'); if (center) center.innerHTML = base; };
+  }
+  const cycle = /** @type {HTMLElement|null} */ (root.querySelector('.ov-cycle'));
+  if (cycle) {
+    cycle.setAttribute('aria-pressed', String(yearly));
+    cycle.onclick = () => { yearly = !yearly; cycle.setAttribute('aria-pressed', String(yearly)); };
   }
 }
 
@@ -51,7 +65,7 @@ export function openOverviewInfo(key, summary, onLedgerChange, own) {
   const draw = () => {
     if (!info) return;
     const { value, lead, live } = info.show(v), at = document.activeElement?.closest?.('.oi-live') ? /** @type {HTMLElement} */ (document.activeElement).dataset : null;
-    find('.oi-value').innerHTML = big(value).replace(/ (個月)$/, '<small>$1</small>');
+    find('.oi-value').innerHTML = big(value).replace(/ (年|個月)(?= |$)/g, '<small>$1</small>');
     find('.oi-say').textContent = lead;
     find('.oi-live').innerHTML = live;
     for (const out of /** @type {HTMLElement[]} */ ([...box.querySelectorAll('.oi-out')])) { const show = find(`output[data-out="${out.dataset.for}"]`); if (show) show.textContent = out.textContent; }

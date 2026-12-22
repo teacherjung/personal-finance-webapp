@@ -1,10 +1,10 @@
 // @ts-check
-// 總覽上半部的排版：總資產、淨資產與負債、本月變動、現金、融資槓桿、前月現金流、資產配置。
+// 總覽上半部的排版：總資產、淨資產與總負債、本月變動、現金、融資槓桿、前月現金流、資產配置。
 // 純字串、零 DOM：數字由後端算好（lib/derive.js 的 buildSummary＋lib/overview.js）。esc、wan、money、icon 由呼叫端注入（鐵則 2）。
 // 有 data-ov 的字可以點，說明在 overview-info.js。
 
 import { dashboardMonthLabel, leverageNote } from './dashboard-forest.js';
-import { ASSET_CLASSES as CLASSES, FILL_BAD as NEG, FILL_GOOD as POS, TRACK } from './theme.js';
+import { ASSET_CLASSES as CLASSES, FILL_BAD as NEG, FILL_GOOD as POS, GRID, TRACK } from './theme.js';
 import { upcomingDateLabel } from './upcoming-payments.js';
 
 /** @typedef {{ esc: (v: any) => string, wan: (n: number) => string, money: (n: number) => string, icon: (name: string, size?: number) => string }} Deps */
@@ -67,6 +67,12 @@ export const head = (/** @type {string} */ ic, /** @type {string} */ title, /** 
 /** 可支應幾個月；沒有支出紀錄就除不出來。 @param {Summary['overview']} overview */
 const livingMonths = ({ cash, living }) => living.spend > 0 ? Math.floor(cash.total / living.spend) : null;
 
+/** 幾個月寫成幾年幾個月：37 個月一眼看不出是三年多。卡片與說明視窗共用，兩邊才會寫成同一個字。 @param {number} months 整數 */
+export const monthsLabel = (months) => months < 12 ? `${months} 個月` : `${Math.floor(months / 12)} 年${months % 12 ? ` ${months % 12} 個月` : ''}`;
+
+/** 預備金夠不夠的勳章；算不出月數（沒有支出紀錄）就不放，免得沒根據也亮綠色。 @param {number|null} months @param {number} goal */
+const fundBadge = (months, goal) => months === null ? '' : months < goal ? '<img class="ov-badge" src="assets/fund-low.svg" alt="預備金不足">' : '<img class="ov-badge" src="assets/fund-ok.svg" alt="預備金充足">';
+
 /** 前月有沒有平常的收支；整個月都標成一次性的話，寫「+0」會像是收支剛好打平。 @param {Summary['overview']} overview */
 export const hasPlainFlow = ({ flow }) => flow.items.some(each => !each.oneOff);
 
@@ -77,33 +83,34 @@ function changeHtml(change, { wan, icon }) {
   return `<p class="ov-v ${amount < 0 ? 'neg' : amount > 0 ? 'pos' : ''}">${big(signed(amount, wan))}${pct === null ? '' : `<em${pct < 0 ? ' class="down"' : ''}>${pct ? icon('trending', 18) : ''}${pct > 0 ? '+' : pct < 0 ? '−' : ''}${Math.abs(pct).toFixed(1)}%</em>`}</p>`;
 }
 
-/** 淨資產跟負債各占總資產多少；負債比資產多的時候，負債那段占滿、數字照實寫。 @param {number} assets @param {number} liabilities */
+/** 淨資產跟負債各占總資產多少；負債比資產多的時候，負債那段占滿、數字照實寫。
+    顏色用 --seg 給：滑過淨資產或總負債那格時，public/overview.css 把另一段換成 --seg-off 的灰（圖表格線那個中性灰；TRACK 偏米色，看起來像還沒填滿）。寫死 background 在 style 裡的話樣式檔蓋不掉。 @param {number} assets @param {number} liabilities */
 function shareHtml(assets, liabilities) {
   if (!(assets > 0)) return '';
   const debt = liabilities / assets * 100, own = Math.max(0, 100 - debt);
-  return `<div class="ov-share"><span class="pos">${whole(own)}</span><i aria-hidden="true"><b style="flex:${own.toFixed(1)};background:${POS}"></b><b style="flex:${Math.min(100, debt).toFixed(1)};background:${NEG}"></b></i><span class="neg">${debt > 100 ? whole(debt) : `${100 - Math.round(own)}%`}</span></div>`;
+  return `<div class="ov-share" style="--seg-off:${GRID}"><span class="pos">${whole(own)}</span><i aria-hidden="true"><b class="own" style="--seg:${POS};flex:${own.toFixed(1)}"></b><b class="debt" style="--seg:${NEG};flex:${Math.min(100, debt).toFixed(1)}"></b></i><span class="neg">${debt > 100 ? whole(debt) : `${100 - Math.round(own)}%`}</span></div>`;
 }
 
-/** 總資產、淨資產與負債兩張卡；資產配置頁也用。 @param {Pick<Summary, 'assets'|'liabilities'|'netWorth'|'today'>} s @param {Deps} deps */
+/** 總資產、淨資產與總負債兩張卡；資產配置頁也用。 @param {Pick<Summary, 'assets'|'liabilities'|'netWorth'|'today'>} s @param {Deps} deps */
 export const worthHtml = ({ assets, liabilities, netWorth, today }, { wan }) => `<section class="ov-card ov-hit"><h2 class="ov-lab">${term('assets', '總資產')}</h2><p class="ov-v">${big(wan(assets))}</p><p class="ov-sub">${today.slice(0, 4)}/${upcomingDateLabel(today)}</p></section>
       <section class="ov-card ov-split">
         <div class="ov-hit"><h2 class="ov-lab">${term('net', '淨資產')}</h2><p class="ov-v${netWorth < 0 ? ' neg' : ''}">${big(wan(netWorth))}</p></div>
-        <div class="ov-hit"><h2 class="ov-lab">${term('debt', '負債')}</h2><p class="ov-v">${big(wan(liabilities))}</p></div>
+        <div class="ov-hit"><h2 class="ov-lab">${term('debt', '總負債')}</h2><p class="ov-v">${big(wan(liabilities))}</p></div>
         ${shareHtml(assets, liabilities)}
       </section>`;
 
 /** @param {Summary} s @param {Deps} deps */
 export function overviewTopHtml(s, deps) {
-  const { wan, icon } = deps, { assets, ib } = s, { cash, living, broker, flow } = s.overview, months = livingMonths(s.overview), plain = hasPlainFlow(s.overview);
+  const { wan, icon } = deps, { ib } = s, { cash, living, broker, flow } = s.overview, months = livingMonths(s.overview), plain = hasPlainFlow(s.overview);
   const lev = !ib.hasLoan ? 1 : ib.equityWiped || ib.leverage === null ? Infinity : ib.leverage, alarm = s.reminders.some(r => r.key === 'ib-leverage' && r.level !== 'info');
   return `<div class="ov-top">
       ${worthHtml(s, deps)}
       <section class="ov-card ov-hit"><h2 class="ov-lab">${term('change', '本月淨資產變動')}</h2>${changeHtml(s.change, deps)}</section>
     </div>
     <section class="ov-card ov-three">
-      <div class="ov-hit"><div>${head('wallet', term('cash', '現金餘額'), icon)}<p class="ov-v mid">${big(wan(cash.total))}</p><p class="ov-sub">${term('months', '可支應生活')}：<b${months !== null && months < living.goal ? ' class="neg"' : ''}>${months === null ? '—' : `${months} 個月`}</b></p></div>
-        ${assets > 0 ? ring([{ value: cash.total, color: colorOf('現金') }], assets, { r: 52, w: 10 }, `<span>占總資產</span><b>${whole(cash.total / assets * 100)}</b>`) : ''}</div>
-      <div class="ov-hit"><div>${head('coins', term('leverage', '融資槓桿'), icon)}<p class="ov-v mid${lev === Infinity ? ' words' : ''}${lev > broker.cap ? ' neg' : ''}">${!ib.hasLoan ? '無融資' : lev === Infinity ? '淨值為負' : `${lev.toFixed(2)}×`}</p><p class="ov-sub${alarm ? ' neg' : ''}">${lev === Infinity ? '借款比股票還多，請確認 IBKR' : alarm ? leverageNote(s.reminders, ib.mcDist) : `自訂上限：<b>${broker.cap.toFixed(2)}×</b>`}</p></div>
+      <div class="ov-hit"><div>${head('lucide-wallet', term('cash', '現金餘額'), icon)}<p class="ov-v mid">${big(wan(cash.total))}</p><p class="ov-sub">${term('months', '可支應生活')}：<b${months !== null && months < living.goal ? ' class="neg"' : ''}>${months === null ? '—' : monthsLabel(months)}</b></p></div>
+        ${fundBadge(months, living.goal)}</div>
+      <div class="ov-hit"><div>${head('seesaw', term('leverage', '融資槓桿'), icon)}<p class="ov-v mid${lev === Infinity || !ib.hasLoan ? ' words' : ''}${lev > broker.cap ? ' neg' : ''}">${!ib.hasLoan ? '無融資' : lev === Infinity ? '淨值為負' : `${lev.toFixed(2)}×`}</p><p class="ov-sub${alarm ? ' neg' : ''}">${lev === Infinity ? '借款比股票還多，請確認 IBKR' : alarm ? leverageNote(s.reminders, ib.mcDist) : `自訂上限：<b>${broker.cap.toFixed(2)}×</b>`}</p></div>
         ${gauge(lev, broker.cap)}</div>
       <div class="ov-hit"><div>${head('in-out', term('flow', '前月現金流'), icon)}${plain
     ? `<p class="ov-v mid ${flow.net < 0 ? 'neg' : 'pos'}">${big(signed(flow.net, wan))}</p>` : `<p class="ov-v mid words">${flow.items.length ? '沒有平常收支' : '尚未記帳'}</p>`}
@@ -111,14 +118,19 @@ export function overviewTopHtml(s, deps) {
     </section>`;
 }
 
-/** @param {Summary['overview']['classes']} classes @param {number} assets @param {Deps} deps */
-export function allocationHtml(classes, assets, { wan, icon }) {
+/** 底下那一列：投資組合幾檔（點了看是哪幾檔）、未實現損益。原本下面那排「投資組合總值」不看資料一律放，
+ * 這一列接手之後也不看檔數、不看總資產（0 檔、市值是零都照放），才不會有哪一種資料狀態把數字弄丟。
+ * @param {Summary['ib']|undefined} ib @param {Deps['wan']} wan */
+const holdingsFoot = (ib, wan) => ib ? `<div class="ov-foot">${term('holdings', `投資組合 <b>${ib.count}</b> 檔`)}<span>未實現損益 <b class="${ib.totalPnl < 0 ? 'neg' : 'pos'}">${big(signed(ib.totalPnl, wan))}</b></span></div>` : '';
+
+/** @param {Summary['overview']['classes']} classes @param {number} assets @param {Deps} deps @param {Summary['ib']} [ib] */
+export function allocationHtml(classes, assets, { wan, icon }, ib) {
   const title = `<div class="ov-line">${head('pie', term('alloc', '資產配置'), icon)}<span class="ov-note">按總資產計算</span></div>`;
-  if (!(assets > 0)) return `<section class="ov-card ov-alloc">${title}<p class="ov-empty">還沒有資產資料。</p></section>`;
+  if (!(assets > 0)) return `<section class="ov-card ov-alloc">${title}<p class="ov-empty">還沒有資產資料。</p>${holdingsFoot(ib, wan)}</section>`;
   const part = shares(classes.map(each => each.value), assets);
   const rows = classes.map(({ name, value }, i) => value > 0
-    ? `<li data-c="${name}" style="--c:${colorOf(name)}"><i></i><b>${name}</b><span>${wan(value)}</span><span>${part[i]}%</span></li>`
+    ? `<li data-c="${name}" data-v="${wan(value).replace(/ 萬$/, '')}" style="--c:${colorOf(name)}"><i></i><b>${name}</b><span>${wan(value)}</span><span>${part[i]}%</span></li>`
     : `<li class="none"><i></i><b>${name}</b><span>—</span><span>—</span></li>`).join('');
   return `<section class="ov-card ov-alloc">${title}
-      <div class="ov-alloc-body">${ring(classes.map(({ name, value }) => ({ name, value, color: colorOf(name) })), assets, { r: 62, w: 17, gap: classes.filter(each => each.value > 0).length > 1 ? 2 : 0 }, `<span>總資產</span><b>${wan(assets).replace(' 萬', '')}</b><span>萬元</span>`)}<ul>${rows}</ul></div></section>`;
+      <div class="ov-alloc-body">${ring(classes.map(({ name, value }) => ({ name, value, color: colorOf(name) })), assets, { r: 62, w: 17, gap: classes.filter(each => each.value > 0).length > 1 ? 2 : 0 }, `<span>總資產</span><b>${wan(assets).replace(' 萬', '')}</b><span>萬元</span>`)}<ul>${rows}</ul></div>${holdingsFoot(ib, wan)}</section>`;
 }

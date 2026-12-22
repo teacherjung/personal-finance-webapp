@@ -250,7 +250,7 @@ test('呈現層｜名稱一律跳脫、沒有金額的卡費給到信用卡費�
   assert.match(html, /共 2 筆/);
   assert.match(html, /另有 1 筆卡費待確認/);
   assert.ok(html.includes('390 元'));
-  assert.equal(html.match(/<li class="next">/g).length, 2, '最近那一天的兩筆都標出來');
+  assert.equal(html.match(/<li class="next( same)?">/g).length, 2, '最近那一天的兩筆都標出來');
   assert.ok(html.includes('data-ov="pay"'), '要有就地白話解釋入口（鐵則 12）');
   const classTokens = [...html.matchAll(/class="([^"]*)"/g)].flatMap(m => m[1].split(/\s+/));
   assert.ok(!classTokens.includes('card'), '列的 class 不可撞到全站的 .card（卡片外框樣式會套上去）');
@@ -263,7 +263,7 @@ test('呈現層｜每一列是按鈕、帶種類與編號；認不得的種類�
   ] }, { esc, money });
   assert.deepEqual([...html.matchAll(/<button type="button" class="ov-pay" data-upc-kind="([^"]*)" data-upc-id="([^"]*)"/g)].map(m => [m[1], m[2]]),
     [['card', 'c&quot;1'], ['subscription', 's1'], ['insurance', 'p1']]);
-  assert.match(html, /<li class="next"><div class="ov-pay">.*<em>其他<\/em>/);
+  assert.match(html, /<li class="next same"><div class="ov-pay">.*<em>其他<\/em>/);
 });
 
 test('呈現層｜合計與每一列的金額各自經 money', () => {
@@ -374,4 +374,27 @@ test('卡費金額｜billDueOf 只認真日子的截止日：空字串（schema 
     stmtRef: 'card1|2026-11-22|100|店', stmtDue: 23456, stmtDueDate });
   for (const d of ['', '2026-02-30', 'abc']) assert.equal(billDueOf(row(d)), null, JSON.stringify(d));
   assert.deepEqual(billDueOf(row('2026-12-20')), { cardId: 'card1', dueDate: '2026-12-20', amounts: [23456] }, '對照：真日子照收');
+});
+
+test('呈現層｜同一天的付款只畫一個點：第二筆起不寫天數與日期、帶 same；換一天又從頭寫', () => {
+  const at = (/** @type {string} */ date, /** @type {number} */ days, /** @type {string} */ name) => ({ kind: 'subscription', id: name, name, date, days, amount: 1 });
+  const html = upcomingPaymentsHtml({ horizonDays: 30, total: 4, unknownAmountCount: 0, items: [at('2026-12-27', 6, 'A'), at('2026-12-30', 9, 'B'), at('2026-12-30', 9, 'C'), at('2027-01-09', 19, 'D')] }, { esc, money });
+  const rows = [...html.matchAll(/<li( class="([^"]*)")?>.*?<span class="ov-days">([^<]*)<\/span><span class="ov-date">(.*?)<\/span>.*?<b>([^<]*)<\/b>/g)].map(m => [m[5], m[2] ?? '', m[3], m[4].replace(/<[^>]+>/g, '')]);
+  assert.deepEqual(rows, [['A', 'next', '6 天後', '12/27（日）'], ['B', '', '9 天後', '12/30（三）'], ['C', 'same', '', ''], ['D', '', '19 天後', '01/09（六）']]);
+  const css = readFileSync(new URL('../public/overview.css', import.meta.url), 'utf8');
+  assert.match(css, /li\.same > \.ov-pay::after \{ display: none; \}/, 'same 那一列不畫點');
+});
+
+test('呈現層｜底下一列：固定訂閱幾項可以點開；每月與年化兩個金額都先畫好，由 aria-pressed 決定看哪一個；0 項、合計是負的都照放，沒給訂閱資料才不放', () => {
+  const data = { horizonDays: 30, total: 0, unknownAmountCount: 0, items: [{ kind: 'subscription', id: 's', name: 'A', date: '2026-12-27', days: 6, amount: 1 }] };
+  const html = upcomingPaymentsHtml(data, { esc, money }, { count: 11, monthly: 2761, yearly: 33132 });
+  assert.match(html, /<div class="ov-foot"><button type="button" class="ov-term" data-ov="subs">固定訂閱 <b>11<\/b> 項<\/button>/);
+  assert.match(html, /<button type="button" class="ov-cycle" aria-pressed="false"[^>]*><span class="m">每月 <b>2,761<small>元<\/small><\/b><\/span>/);
+  assert.match(html, /<span class="y">年化 <b>33,132<small>元<\/small><\/b><\/span>/);
+  assert.match(upcomingPaymentsHtml({ horizonDays: 30, items: [] }, { esc, money }, { count: 2, monthly: 1, yearly: 12 }), /ov-empty.*ov-foot/s, '還沒有要付的也照樣放');
+  assert.match(upcomingPaymentsHtml(data, { esc, money }, { count: 0, monthly: 0, yearly: 0 }), /固定訂閱 <b>0<\/b> 項.*每月 <b>0/, '沒有訂閱也照放，跟原本那排一樣');
+  assert.match(upcomingPaymentsHtml(data, { esc, money }, { count: 0, monthly: -150, yearly: -1800 }), /每月 <b>-150/, '合計是負的也照放');
+  assert.doesNotMatch(upcomingPaymentsHtml(data, { esc, money }), /ov-foot/, '沒給訂閱資料才不放');
+  const css = readFileSync(new URL('../public/overview.css', import.meta.url), 'utf8');
+  assert.match(css, /\.ov-cycle\[aria-pressed="true"\] \.m, \.ov-cycle\[aria-pressed="false"\] \.y \{ display: none; \}/);
 });
