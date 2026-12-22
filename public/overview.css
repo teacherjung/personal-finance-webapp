@@ -68,8 +68,7 @@
   .ov-three > div, .ov-three > div:nth-child(n) { padding: calc(15 * var(--u)) calc(24 * var(--u)); }
   .ov-three > div > :is(.ov-badge, .ov-gauge, .ov-bars) { margin-inline: auto; }
   .ov-three .ov-hit .ov-h .ov-term::after { border-radius: 0; }
-  .ov-bars { width: calc(164 * var(--u)); }
-  .ov-bars i { width: calc(42 * var(--u)); }
+  .ov-three .ov-bars { width: calc(100 * var(--u)); }   /* 兩根靠近一點：每根 33、中間約 17。要寫得比後面那條 .ov-bars 重，不然被它蓋掉 */
 }
 .ov-h { display: flex; align-items: center; gap: calc(7 * var(--u)); margin: 0; font-size: max(13px, calc(14.5 * var(--u))); font-weight: 700; line-height: 1.5; white-space: nowrap; }
 .ov-h .ic { flex-shrink: 0; width: calc(18 * var(--u)); height: calc(18 * var(--u)); margin: 0; }

@@ -449,6 +449,8 @@ test('現金餘額、融資槓桿、前月現金流那張卡：電腦版三格�
     columns: '1fr 1fr 1fr', card: ['0', '0', '0', '0'], overflow: 'hidden',
     cells: cells.map(() => [pad(15), pad(24), pad(15), pad(24)]), pics: pics.map(() => ['auto', 'auto']),
   }, '1440 寬時');
+  // 收入、支出兩根靠近一點（William 要的是靠近、不是拉開）：這條要寫得比基本的 .ov-bars 重，不然會被它蓋掉
+  assert.equal(resolve(pics[2], 'width', marked(1440)), pad(100));
   assert.deepEqual(look(860), {
     columns: '1fr 1fr 1fr', card: ['0', '0', '0', '0'], overflow: 'hidden',
     cells: cells.map(() => [pad(15), '14px', pad(15), '14px']), pics: pics.map(() => ['auto', 'auto']),
