@@ -231,9 +231,22 @@ test('視窗裡其他會動的按鈕：訂閱換月年、展開現金、改試�
     assert.match(text('#modal-root .fd-items'), /雜支0/, '翻到第二頁看到最小的那一筆');
     const box = el('#modal-root .modal');
     assert.equal(document.activeElement, box, '「下一頁」翻到底不能按了：焦點留在視窗上，不掉到頁面後面');
-    box.dispatchEvent(new globalThis.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    const escape = () => document.activeElement?.dispatchEvent(new globalThis.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    escape();
     assert.equal(text('#modal-root h2'), '前月現金流', '這時按 Esc 退一層，不是整窗關掉');
     el('#modal-root .x-close').click();
+
+    // 點了窗裡的字，焦點掉回頁面（body）：Esc 還是退一層，退到最上層再按才關
+    el('[data-ov="subs"]').click();
+    el('#modal-root [data-act="go"][data-go="tracking"]').click();
+    assert.equal(text('#modal-root h2'), '訂閱追蹤');
+    /** @type {any} */ (document.activeElement).blur();
+    assert.equal(document.activeElement, document.body, '前提：焦點在 body');
+    escape();
+    assert.equal(text('#modal-root h2'), '固定訂閱', '子畫面退回上一層');
+    /** @type {any} */ (document.activeElement).blur();
+    escape();
+    assert.equal(text('#modal-root'), '', '最上層再按 Esc 才關');
   } finally {
     for (const [key, list] of Object.entries(added)) for (const each of list) DB[key].splice(DB[key].indexOf(each), 1);
   }

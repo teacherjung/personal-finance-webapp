@@ -497,6 +497,9 @@ test('固定訂閱有買斷、或有這個月才停用還攤到錢的：項數�
   assert.match(withMonthly.said, /共 1 項訂閱/);
   assert.equal(rows(withMonthly.html).length, 2);
   assert.match(withMonthly.said, /已停用的 1 項不算進項數。/);
+  assert.match(screen('subs', summaryOf(ledger({ subscriptions: [sub('影音', 300, 'monthly'), stoppedYearly] })), { year: true }).said, /不含買斷項目。已停用的 1 項不算進項數。/, '換成全年也一樣寫');
+  const lifetimeAndStopped = screen('subs', summaryOf(ledger({ subscriptions: [sub('軟體', 3000, 'lifetime'), stoppedYearly] })), { year: true });
+  assert.match(lifetimeAndStopped.said, /共 1 項訂閱.*不含 1 項買斷。已停用的 1 項不算進項數。/, '1 項是買斷、列出來的那 1 列已停用：兩個都寫');
 });
 
 test('前月現金流底下那一句：退款比支出多、收入被退回、一收一退剛好抵銷、只有一次性的，各講各的，不說成「沒有支出」', () => {

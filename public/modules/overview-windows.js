@@ -150,8 +150,7 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
     dialog.scrollTop = fresh ? 0 : kept;
     const target = /** @type {HTMLButtonElement|null} */ (focus ? dialog.querySelector(`[data-focus="${focus}"]`) : null);
     if (target && !target.disabled) target.focus({ preventScroll: !fresh });
-    // 按的那一顆重畫後不能按了（翻到最後一頁的「下一頁」）：焦點留在視窗上，不掉到頁面後面。
-    // 掉到後面的話 Esc 會由外殼接走、整窗關掉，而不是退一層
+    // 按的那一顆重畫後不能按了（翻到最後一頁的「下一頁」）：焦點留在視窗上，不掉到窗外的頁面
     else if (focus && !dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
     if (fresh) say(screen.title);
   };
@@ -170,11 +169,15 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
   };
   x.onclick = () => { if (top().id === 'edit' || top().state.setting) back(); else if (!busy) close(); };
   bindBackdropClose(root, back);
-  dialog.addEventListener('keydown', (e) => {
+  // Esc 是返回上一層。掛在 document 的捕獲階段：點了窗裡的字、焦點掉回 body 時，事件不經過視窗，
+  // 只掛在視窗上的話會由外殼（app.js 掛在 document 的 Esc）去點 ×，子畫面就整窗關掉。存檔中照樣接走、什麼都不做
+  const onEscape = (/** @type {KeyboardEvent} */ e) => {
+    if (!dialog.isConnected) { document.removeEventListener('keydown', onEscape, true); return; }   // 關了或被別的視窗接手
     if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
-    e.preventDefault(); e.stopPropagation();   // 外殼掛在 document 的 Esc 會直接關窗；這裡先接走，只退一層
+    e.preventDefault(); e.stopPropagation();
     back();
-  });
+  };
+  document.addEventListener('keydown', onEscape, true);
 
   /** 照順序一筆一筆存；存之前先拿最新的一份核對每一筆原本的分類，被別處改過就停下來。 */
   const commit = async () => {

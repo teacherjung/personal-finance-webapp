@@ -359,8 +359,9 @@ const SCREENS = {
     // 這個月才停用、還沒開始的，月均跟平常不一樣：不說的話會把正常的數字當成算錯（鐵則 12）
     const edge = [items.some(each => each.note === 'ending' && each.cycle === 'monthly') ? '月繳的，停用那個月不算。' : '',
       items.some(each => each.note === 'ending' && each.cycle !== 'monthly') ? '年繳、季繳這類，停用那個月只算停用前的天數。' : '',
-      items.some(each => each.note === 'later') ? '還沒開始的，這個月不算。' : '', stopped && all.count ? `已停用的 ${stopped} 項不算進項數。` : ''].join('');
-    const without = lifetime ? `不含 ${lifetime} 項買斷。` : '不含買斷項目。';
+      items.some(each => each.note === 'later') ? '還沒開始的，這個月不算。' : ''].join('');
+    // 月均、全年兩種看法列的是同一份清單，項數跟清單差在哪兩邊都要寫
+    const without = lifetime ? `不含 ${lifetime} 項買斷。` : '不含買斷項目。', uncounted = stopped && all.count ? `已停用的 ${stopped} 項不算進項數。` : '';
     const rows = items.map(each => {
       const known = Object.hasOwn(CYCLE, each.cycle), [cycle, months] = known ? CYCLE[each.cycle] : [esc(each.cycle), 0], value = annual ? each.monthly * 12 : each.monthly;
       const why = each.note === 'ending' ? '這個月停用' : each.note === 'later' ? '還沒開始' : '';
@@ -374,7 +375,7 @@ const SCREENS = {
       head: `<div class="fd-switch fd-sub-switch" role="group" aria-label="費用顯示方式">${choose(false, '每月平均', '月均')}${choose(true, '全年合計', '全年')}</div>`,
       html: hero('subscriptions', `${bare(total, deps)} <small>元<span class="fd-cost-unit">${annual ? '／年' : '／月'}</span></small>`, all.count ? `共 ${all.count} 項訂閱，${annual ? `平均每月約 ${bare(all.monthly, deps)}` : `全年合計 ${bare(all.yearly, deps)}`} 元。` : '目前沒有使用中的訂閱，下面是這個月停用、還攤到錢的。', '', total >= 100_000)
         + `<table class="fd-fees" aria-label="訂閱費用與占比"><colgroup><col><col class="fd-percent-col"><col class="fd-total-col"></colgroup><thead><tr><th scope="col">訂閱項目</th><th scope="col">占比</th><th scope="col">${annual ? '全年費用' : '月均費用'}</th></tr></thead><tbody>${rows}</tbody></table>`
-        + `<div class="fd-footer fd-sub-footer"><p>${annual ? `以目前費率估算一整年的費用，${without}` : `季繳、半年繳和年繳都按月分攤，${without}${edge}`}</p>${jump('tracking', '查看訂閱追蹤', icon)}</div>` };
+        + `<div class="fd-footer fd-sub-footer"><p>${annual ? `以目前費率估算一整年的費用，${without}${uncounted}` : `季繳、半年繳和年繳都按月分攤，${without}${edge}${uncounted}`}</p>${jump('tracking', '查看訂閱追蹤', icon)}</div>` };
   },
 
   tracking: ({ s, deps }) => {
