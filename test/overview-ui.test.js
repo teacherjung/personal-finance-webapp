@@ -386,6 +386,7 @@ test('分頁開過夜：換日之後第一次畫總覽，先請伺服器記下�
     assert.equal(summaryReads, reads, '還沒記好就先不讀');
     done();
     assert.equal(await drawing, 1, '同時重畫兩次也只記一次');
+    assert.equal(summaryReads, reads + 1, '等的時候被後面那次取代的，就不再讀');
     t.mock.timers.setTime(at(3));
     holdAuto.push(new Promise(() => {}));   // 一直沒有回應
     /** @type {number[]} */

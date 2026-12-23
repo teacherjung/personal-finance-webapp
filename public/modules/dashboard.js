@@ -203,7 +203,10 @@ export async function renderDashboard(beforeDraw) {
   const seq = currentRouteSeq(), generation = ++renderGeneration;
   const isCurrent = () => seq === currentRouteSeq() && generation === renderGeneration;
   const newDay = recordNewDay();
-  if (newDay) await newDay;   // 沒有要記的就不等：多等一輪，重畫跟換月份誰先問會顛倒
+  if (newDay) {   // 沒有要記的就不等：多等一輪，重畫跟換月份誰先問會顛倒
+    await newDay;
+    if (!isCurrent()) return;   // 等的時候離開了、或又重畫了一次：不用再讀
+  }
   // /summary 與本機消費回顧並行；外部資料較慢的 /insights 仍在 bootSettled 後非阻塞補上。
   const turn = turns.redraw();
   let s, got, daily;

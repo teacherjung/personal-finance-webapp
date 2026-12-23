@@ -98,6 +98,18 @@ test('三份紀錄少了哪一份，打開 App 都要補；不可以只看其中
   }
 });
 
+test('帳本裡本來就有重複的列（例如匯入的備份）：第一列跟現在一樣，也要清成一列存回去', async () => {
+  for (const [name, field] of /** @type {[keyof ReturnType<typeof rows>, string][]} */ ([['dailyValues', 'netWorth'], ['snapshots', 'netWorth'], ['portfolioSnapshots', 'value']])) {
+    seed();
+    await repo.recordNow(nowLocal());
+    const once = rows(), [row] = once[name];
+    store.save({ .../** @type {any} */ (store.load()), [name]: [row, { ...row, [field]: 7 }] });
+    assert.deepEqual(rows()[name].map((/** @type {any} */ each) => each[field]), [row[field], 7], '前置條件：真的有兩列');
+    assert.equal((await takeSnapshotIfDue()).recorded, true, name);
+    assert.deepEqual(rows(), once, name);
+  }
+});
+
 test('今天的紀錄跟那次改動一起寫進資料庫，不另外寫一次', async (t) => {
   const sql = t.mock.method(DatabaseSync.prototype, 'exec'), commits = () => sql.mock.calls.filter(call => call.arguments[0] === 'COMMIT').length;
   for (const [name, change] of WAYS) {
