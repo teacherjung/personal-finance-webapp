@@ -1,11 +1,16 @@
 // 帳單費用點名（功能候選 6-6）：判準（lib/card-fees.js）、匯入回應帶出的 fees、卡片頁與匯入完成窗的呈現層。
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { feeKindOf, txFeeKind, summarizeCardFees, feesInImport } from '../lib/card-fees.js';
 import { cardFeesPanelHtml, importFeesHtml, previewFeeTagHtml, CARD_FEES_INFO, FEE_LIST_LIMIT } from '../public/modules/card-fees-view.js';
+
+// lib/store.js 只在第一次載入時讀 STORE_FILE，所以整檔在這裡設一次；會載到它的模組一律在題目裡動態 import。
+const storeDir = fs.mkdtempSync(join(tmpdir(), 'card-fees-'));
+process.env.STORE_FILE = join(storeDir, 'synthetic.db');
+after(() => fs.rmSync(storeDir, { recursive: true, force: true }));
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (v) => `${Number(v) < 0 ? '−' : ''}${Math.abs(Number(v)).toLocaleString('en-US')} 元`;
@@ -77,6 +82,46 @@ test('交易：只看卡片帳本，且以帳單原文為準（改過顯示名�
   assert.equal(txFeeKind(null), null);
 });
 
+test('交易：沒有帳本記號的舊帳單列也算卡片帳本；手動記的、現金流的不算', () => {
+  const old = cardTx('2026-12-01', '年費', 1800);
+  delete old.ledger;
+  assert.equal(txFeeKind(old), 'annual');
+  assert.equal(summarizeCardFees([old], '2026-12-14').total, 1800);
+  assert.equal(txFeeKind({ ...old, source: 'manual' }), null);
+  assert.equal(txFeeKind({ ...old, ledger: 'cashflow' }), null);
+});
+
+test('文字欄存成物件：費用照樣點名與加總，讀不出來的那一格留空，不可整塊拋錯', () => {
+  const bomb = JSON.parse('{"toString":null}');   // 經 API 或備份存得進來；直接轉字串會拋錯
+  for (const field of ['account', 'note', 'id', 'stmtRef']) {
+    const s = summarizeCardFees([cardTx('2026-12-01', '年費', 1800, { [field]: bomb })], '2026-12-14');
+    assert.equal(s.total, 1800, field);
+  }
+  assert.equal(summarizeCardFees([cardTx('2026-12-01', '年費', 1800, { account: bomb })], '2026-12-14').items[0].card, '');
+  for (const extra of [{}, { bankBatch: 'bk1' }]) assert.equal(txFeeKind(cardTx('2026-12-01', '年費', 1800, { note: bomb, stmtRef: '', ...extra })), null, '原文與說明都讀不出來＝不是費用');
+  assert.equal(feeKindOf(bomb), null);
+  const noDate = cardTx('2026-12-01', '年費', 1800, { date: bomb });
+  assert.equal(summarizeCardFees([noDate, cardTx('2026-12-02', '年費', 70)], '2026-12-14').total, 70, '日期讀不出來＝不知道在不在 12 個月裡，不算進卡片頁');
+  assert.equal(feesInImport([noDate])[0].date, '');
+});
+
+test('匯入：卡片名稱存成物件時，含費用的帳單照樣匯得進去', async () => {
+  const { importRowsToDb } = await import('../lib/services/statement-import.js');
+  const db = { transactions: [], learnedCategories: {}, settings: {} };
+  const r = importRowsToDb(db, { id: 'c1', name: JSON.parse('{"toString":null}'), type: 'credit' },
+    [{ date: '2026-11-04', desc: '循環信用利息', amount: 120, category: '其他', stmtRef: 'c1|2026-11-04|120|循環信用利息' }], '2026-11', null);
+  assert.deepEqual([r.imported, r.fees.map(f => [f.kind, f.card])], [1, [['interest', '']]]);
+});
+
+test('合計：小數相加收在分（0.1＋0.2＝0.3），卡片頁與匯入完成窗都是', () => {
+  const list = [cardTx('2026-12-01', '國外交易服務費-1', 0.1), cardTx('2026-12-02', '國外交易服務費-2', 0.2)];
+  const s = summarizeCardFees(list, '2026-12-14');
+  assert.equal(s.total, 0.3);
+  assert.equal(s.kinds[0].amount, 0.3);
+  // 格式器照原數字印：用本檔的 money 會先收到三位小數，看不出合計有沒有多出尾數
+  assert.match(importFeesHtml(feesInImport(list), { esc, money: v => `${v} 元` }), /共 0\.3 元/);
+});
+
 test('卡片頁彙總：12 個月窗口、退回的費用抵掉、可避免的另外加總', () => {
   const txs = [
     cardTx('2026-12-14', '循環信用利息', 120),
@@ -124,10 +169,7 @@ test('匯入：feesInImport 只點這次寫進去的費用', () => {
   assert.deepEqual(fees.map(f => [f.kind, f.kindLabel, f.avoidable, f.amount]), [['late', '違約金', true, 300]]);
 });
 
-test('匯入：importRowsToDb 的回應帶 fees，重複略過的列不再點名', async (t) => {
-  const dir = fs.mkdtempSync(join(tmpdir(), 'card-fees-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  process.env.STORE_FILE = join(dir, 'synthetic.db');
+test('匯入：importRowsToDb 的回應帶 fees，重複略過的列不再點名', async () => {
   const { importRowsToDb } = await import('../lib/services/statement-import.js');
   const card = { id: 'c1', name: '台新', type: 'credit' };
   const db = { transactions: [], learnedCategories: {}, settings: {} };
@@ -145,10 +187,7 @@ test('匯入：importRowsToDb 的回應帶 fees，重複略過的列不再點名
   assert.deepEqual(again.fees, []);
 });
 
-test('匯入：退回的年費也點名、不算第一次見到的店；分期利息是其他利息', async (t) => {
-  const dir = fs.mkdtempSync(join(tmpdir(), 'card-fees-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  process.env.STORE_FILE = join(dir, 'synthetic.db');
+test('匯入：退回的年費也點名、不算第一次見到的店；分期利息是其他利息', async () => {
   const { importRowsToDb } = await import('../lib/services/statement-import.js');
   const card = { id: 'c1', name: '台新', type: 'credit' };
   const db = { transactions: [], learnedCategories: {}, settings: {} };
@@ -174,6 +213,21 @@ test('預覽：退回的年費帶年費標記；分期利息標其他利息、�
   ]);
   assert.match(previewFeeTagHtml(rows[1], { esc }), /class="tag amber">費用・其他利息/);
   assert.match(previewFeeTagHtml(rows[2], { esc }), /class="tag red">費用・循環利息/);
+});
+
+test('GET /api/card-fees：經本機的真伺服器，回的是帳本裡的費用', async (t) => {
+  const repo = await import('../lib/repo.js');
+  const { app } = await import('../server.js');
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(r => server.once('listening', r));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const d = new Date(), pad = (n) => String(n).padStart(2, '0');
+  const today = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;   // 路由用本機的今天往前算 12 個月
+  await repo.saveDb({ ...repo.emptyDb(), transactions: [cardTx(today, '循環信用利息', 120), cardTx(today, '星巴克', 150)] });
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/api/card-fees`);
+  const body = await res.json();
+  assert.equal(res.status, 200);
+  assert.deepEqual([body.count, body.total, body.avoidableTotal, body.items?.map(i => i.name)], [1, 120, 120, ['循環信用利息']]);
 });
 
 test('預覽標籤：紅不紅只看後端給的 feeAvoidable，不用種類名稱另判', () => {
@@ -289,10 +343,7 @@ test('卡片頁彙總：提前清償違約金算進合計、不算進可避免�
     [['late', '違約金', true, 1, 300], ['interest', '循環利息', true, 1, 120], ['other', '其他手續費', false, 2, 700]]);
 });
 
-test('匯入：提前清償違約金點名成其他手續費、不可避免，不算第一次見到的店', async (t) => {
-  const dir = fs.mkdtempSync(join(tmpdir(), 'card-fees-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  process.env.STORE_FILE = join(dir, 'synthetic.db');
+test('匯入：提前清償違約金點名成其他手續費、不可避免，不算第一次見到的店', async () => {
   const { importRowsToDb } = await import('../lib/services/statement-import.js');
   const card = { id: 'c1', name: '台新', type: 'credit' };
   const db = { transactions: [], learnedCategories: {}, settings: {} };
@@ -361,12 +412,14 @@ test('畫面：小字那一行與說明窗講到簽帳金融卡只看國外交�
 
 // ---------- 卡片頁：費用查詢不擋卡片（Codex #777 r1#3） ----------
 // 開整個前端（app.js）在 jsdom 裡跑卡片頁；費用查詢由本題手動放行，量「還沒回來」「失敗」「晚到」三種時候畫面長怎樣。
-// 這一段改了全域的 document／window／fetch：本檔其餘考題都是純函式，不讀這些全域。
+// 這一段改了全域的 document／window／fetch：要用真 fetch 的那一題（題名關鍵字「經本機的真伺服器」）得排在這一段前面。
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const deferred = () => { /** @type {any} */ const d = {}; d.promise = new Promise((res, rej) => { d.resolve = res; d.reject = rej; }); return d; };
 const settle = async () => { for (let n = 0; n < 6; n++) await new Promise(r => setTimeout(r, 0)); };
 /** @type {Array<() => Promise<Response>>} */
 let feesQueue = [];
+/** 匯入窗那一題要的固定回應：路徑→內容 @type {Record<string, any>} */
+const replies = {};
 let pageApp;
 async function bootCardsPage() {
   if (pageApp) return pageApp;
@@ -375,6 +428,7 @@ async function bootCardsPage() {
   for (const key of ['document', 'window', 'location', 'localStorage', 'HTMLElement', 'Element', 'Node', 'Event', 'CustomEvent', 'MutationObserver', 'requestAnimationFrame', 'getComputedStyle', 'FileReader', 'File']) Object.defineProperty(globalThis, key, { value: win[key], configurable: true, writable: true });
   globalThis.fetch = async (url) => {
     const path = String(url).split('?')[0];
+    if (Object.hasOwn(replies, path)) return json(replies[path]);
     if (path === '/api/mode') return json({ hosted: false });
     if (path === '/api/cards') return json([{ id: 'page-card', type: 'credit', name: '本題信用卡', lastFour: '4321' }]);
     if (path === '/api/card-fees') { const next = feesQueue.shift(); return next ? next() : json({ count: 0, total: 0, avoidableTotal: 0, kinds: [], items: [] }); }
@@ -439,4 +493,29 @@ test('卡片頁：費用晚到時，切走了頁或這一頁已經重畫過，�
   await settle();
   assert.match($('section.card-fees h2').textContent, /2,222 元/);
   assert.ok(app.currentRouteSeq() > 0);
+});
+
+test('匯入窗接線：預覽列掛上後端標的費用，完成窗點名匯入回應的 fees', async () => {
+  await bootCardsPage();
+  const row = (desc, extra = {}) => ({ date: '2026-12-01', desc, store: desc, storeKey: desc, amount: 120, category: '其他', subcategory: '', stmtRef: `page-card|2026-12-01|120|${desc}`, ...extra });
+  replies['/api/statement/preview'] = { resolvedCard: { id: 'page-card' }, bank: '本題銀行', lastFour: '4321', bankEvidence: 'none', statementMonth: '2026-12', reconcile: { level: 'strong', advisories: [], stats: {} },
+    transactions: [row('本題利息', { feeKind: 'interest', feeLabel: '循環利息', feeAvoidable: true }), row('本題咖啡')] };
+  replies['/api/cards/page-card/statement/import'] = { ok: true, imported: 2, skipped: 0, batchId: 'b1', cardId: 'page-card', cardName: '本題信用卡', newStores: [], uncategorized: 0,
+    fees: [{ kind: 'interest', kindLabel: '循環利息', avoidable: true, name: '本題利息', amount: 120 }] };
+  // 匯入後會重讀列表：給得出形狀，不然會多跳一則「畫面更新失敗」
+  Object.assign(replies, { '/api/transactions': [], '/api/accounts': [], '/api/categories': {}, '/api/refund-pairs': { pairs: [], unmatchedRefunds: [], rewards: [] } });
+  const { openStatementUpload } = await import('../public/modules/transactions-import.js');
+  await openStatementUpload(); await settle();
+  Object.defineProperty($('#f_file'), 'files', { value: [new globalThis.File(['x'], 'a.pdf')], configurable: true });
+  $('#f_file').dispatchEvent(new globalThis.Event('change'));
+  $('#modalForm').dispatchEvent(new globalThis.Event('submit', { bubbles: true, cancelable: true }));
+  for (let n = 0; n < 50 && !$('#doImport'); n++) await settle();
+  assert.deepEqual([...globalThis.document.querySelectorAll('#modal-root tbody tr')].map(tr => tr.querySelector('.tag.red')?.textContent ?? ''), ['費用・循環利息', '']);
+  $('#doImport').click();
+  for (let n = 0; n < 50 && !$('.import-fees'); n++) await settle();
+  assert.match($('.import-fees.is-loud strong').textContent, /這期帳單有 1 筆費用，共 /);
+  assert.match($('.import-fees li').textContent, /循環利息[\s\S]*本題利息/);
+  await settle();
+  assert.equal($('#toast-root').textContent, '', '匯入這一路不該跳錯誤提示');
+  $('#modal-root').replaceChildren();
 });
