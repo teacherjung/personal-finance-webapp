@@ -60,12 +60,32 @@ test('目錄：每一則的代號不重複、放在選單上真的有的那一�
   for (const { id, page, icon: name } of ENTRIES) assert.equal(menu.get(page), name, `${id} 放在「${page}」`);
 });
 
+/** 某一則的第幾步（從 1 數）、拉桿在 v 時的那張圖。 @param {string} id @param {number} step @param {number} [v] */
+const picture = (id, step, v = 0) => /** @type {any} */ (ENTRIES.find(each => each.id === id)).steps[step - 1].show(v, { icon });
+
 test('範例圖算得對：倍數、儀表、超過上限時的小字，跟總覽真的在用的函式一樣；範例的上限就是沒改過設定的那個數字', () => {
-  const [limit, price] = ENTRIES.map(({ steps }) => (/** @type {number} */ i, /** @type {number} */ v) => steps[i].show(v, { icon }));
-  for (const [v, shown] of /** @type {[number, string][]} */ ([[0, '1.00'], [27, '1.27'], [50, '1.50']])) assert.ok(limit(0, v).includes(`<b>${shown} 倍</b>`), `自己 100 萬、借 ${v} 萬`);
-  for (const [v, shown] of /** @type {[number, string][]} */ ([[0, '1.27'], [15, '1.33'], [30, '1.44']])) assert.ok(price(0, v).includes(`>${shown} 倍</b>`), `127 萬的股票跌 ${v}%、借的 27 萬不變`);
-  for (const cap of [1, 1.3, 1.7]) assert.ok(limit(1, cap).includes(gauge(1.27, cap)), `上限拉到 ${cap}，儀表跟著換`);
-  for (const lev of [1.1, 1.3, 1.31, 1.5]) assert.ok(limit(2, lev).includes(gauge(lev, SAMPLE_CAP)), `現在 ${lev} 倍的儀表`);
-  assert.ok(limit(2, 1.31).includes(leverageNote([sampleReminder(1.31, SAMPLE_CAP)], 0)));
+  for (const [v, shown] of /** @type {[number, string][]} */ ([[0, '1.00'], [27, '1.27'], [50, '1.50']])) assert.ok(picture('leverage-card', 2, v).includes(`<b>${shown} 倍</b>`), `自己 100 萬、借 ${v} 萬`);
+  for (const [v, shown] of /** @type {[number, string][]} */ ([[0, '1.27'], [15, '1.33'], [30, '1.44']])) assert.ok(picture('leverage-price', 1, v).includes(`>${shown} 倍</b>`), `127 萬的股票跌 ${v}%、借的 27 萬不變`);
+  for (const cap of [1, 1.3, 1.7]) assert.ok(picture('leverage-limit', 1, cap).includes(gauge(1.07, cap)), `上限拉到 ${cap}，儀表跟著換`);
+  for (const lev of [1.1, 1.3, 1.31, 1.5]) assert.ok(picture('leverage-limit', 2, lev).includes(gauge(lev, SAMPLE_CAP)), `現在 ${lev} 倍的儀表`);
+  assert.ok(picture('leverage-limit', 2, 1.31).includes(leverageNote([sampleReminder(1.31, SAMPLE_CAP)], 0)));
   assert.deepEqual([emptyDb().settings.levCapPct, portfolioCaps({}).lev], [SAMPLE_CAP, SAMPLE_CAP], '「沒改過的話」那一句要對得上');
+});
+
+test('圖上的標籤跟著拉桿換：超過上限才標成提醒，剛好等於不算；標上限的那個框，框得到儀表上的那個數字', () => {
+  const label = (/** @type {string} */ html, /** @type {string} */ tone) => [...html.matchAll(new RegExp(`class="mn-part ${tone}">[\\s\\S]*?<strong>([^<]+)</strong>`, 'g'))].map(found => found[1]);
+  for (const [cap, red] of /** @type {[number, string[]][]} */ ([[1, ['這行變成紅字']], [1.05, ['這行變成紅字']], [1.07, []], [1.3, []]])) {
+    const shown = picture('leverage-limit', 1, cap);
+    assert.deepEqual(label(shown, 'red'), red, `上限 ${cap}、現在 1.07 倍`);
+    assert.deepEqual(label(shown, 'blue'), [cap === SAMPLE_CAP ? '上限：你自己訂的' : `上限改成 ${cap.toFixed(2)}`]);
+  }
+  for (const [lev, tone] of /** @type {[number, string][]} */ ([[1.1, 'gray'], [1.3, 'gray'], [1.31, 'red'], [1.5, 'red']])) {
+    const shown = picture('leverage-limit', 2, lev);
+    assert.deepEqual([label(shown, 'red').length, label(shown, 'gray').length], tone === 'red' ? [2, 0] : [0, 2], `現在 ${lev} 倍`);
+    assert.deepEqual(label(shown, 'red').map(words => words.slice(0, 5)), tone === 'red' ? ['提醒 1：', '提醒 2：'] : []);
+  }
+  const svg = gauge(1.27, SAMPLE_CAP), [left, top, width, height] = (/viewBox="([^"]+)"/.exec(svg)?.[1] ?? '').split(' ').map(Number);
+  const [, x, y] = /<text x="([\d.-]+)" y="([\d.-]+)"[^>]*>1\.30</.exec(svg) ?? [], [, w, h] = /\.mn-gauge \.mn-part \{[^}]*width: (\d+)%; height: (\d+)%/.exec(read('public/manual.css')) ?? [];
+  const at = [(left + width - Number(x)) / width * 100, (top + height - Number(y)) / height * 100];   // 那個數字離儀表右邊、下面多遠
+  assert.ok(at[0] > 0 && at[0] < Number(w) && at[1] > 0 && at[1] < Number(h), `數字離右邊 ${at[0].toFixed(1)}%、離下面 ${at[1].toFixed(1)}%，框只有 ${w}%、${h}%`);
 });

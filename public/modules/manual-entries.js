@@ -30,10 +30,17 @@ const strip = (name, parts, scale) => `<div class="mn-strip"><span>${name}</span
 /** 借多少、買多少股票：上面是錢從哪來，下面是買到多少股票。 @param {number} own @param {number} loan @param {string} sum 底下那行算式 */
 const money = (own, loan, sum) => `<div class="mn-strips">${strip('錢', [['自己的', own, FILL_GOOD], ['借的', loan, FILL_BAD]], 150)}${strip('股票', [['買到的股票', own + loan, STOCK]], 150)}</div><p class="mn-sum">${sum}</p>`;
 
-/** 總覽「融資槓桿」那一格的樣子。超過上限時的小字跟總覽用同一個函式。 @param {number} lev @param {number} cap @param {string} calm 沒超過時的小字 @param {Deps} deps */
-const tile = (lev, cap, calm, { icon }) => {
-  const over = lev > cap;
-  return `<div class="ov-card mn-tile"><div><h4 class="ov-h">${icon('seesaw', 21)}融資槓桿</h4><p class="ov-v mid${over ? ' neg' : ''}">${times(lev)}×</p><p class="ov-sub${over ? ' neg' : ''}">${over ? leverageNote([sampleReminder(lev, cap)], 0) : calm}</p></div>${gauge(lev, cap)}</div>`;
+/** 圖上的標籤：把圖裡的一小塊框起來，拉一條線出來，寫它是什麼。藍＝說明，紅＝提醒，灰＝沒事。 @typedef {['blue'|'red'|'gray', string]} Note */
+/** @param {string} part 要框的那一塊（HTML） @param {Note} [note] 沒給就不框 */
+const point = (part, note) => note ? `<span class="mn-part ${note[0]}">${part}<strong>${note[1]}</strong></span>` : part;
+
+/**
+ * 總覽「融資槓桿」那一格的樣子。超過上限時的小字跟總覽用同一個函式。
+ * @param {number} lev @param {number} cap @param {Deps} deps @param {{ big?: Note, line?: Note, cap?: Note }} notes 標在哪裡：大數字、下面的小字、儀表右邊的上限
+ */
+const tile = (lev, cap, { icon }, notes) => {
+  const over = lev > cap, tone = over ? ' neg' : '';
+  return `<div class="ov-card mn-tile"><div><h4 class="ov-h">${icon('seesaw', 21)}融資槓桿</h4><p class="ov-v mid${tone}">${point(`${times(lev)}×`, notes.big)}</p><p class="ov-sub${tone}">${point(over ? leverageNote([sampleReminder(lev, cap)], 0) : '借款是 12/17 同步的', notes.line)}</p></div><div class="mn-gauge">${gauge(lev, cap)}${point('', notes.cap)}</div></div>`;
 };
 
 /** 「持續追蹤」清單裡的那一條；字跟後端 lib/derive.js 產生的一樣，由考題對照。 @param {number} lev @param {number} cap */
@@ -42,31 +49,43 @@ export const sampleReminder = (lev, cap) => ({ key: 'ib-leverage', level: lev > 
 /** @type {Entry[]} */
 export const ENTRIES = [
   {
-    id: 'leverage-limit', page: '總覽', icon: 'dashboard', ask: '「上限」是什麼？什麼時候會提醒我？',
+    id: 'leverage-card', page: '總覽', icon: 'dashboard', ask: '「融資槓桿」這一格怎麼看？',
     steps: [
       {
-        title: '融資槓桿：股票是自己的錢的幾倍',
+        title: '這一格告訴你三件事',
+        show: (_, deps) => `<div class="mn-marked big">${tile(1.27, SAMPLE_CAP, deps, { big: ['blue', '現在幾倍'], line: ['blue', '上次同步是哪一天'], cap: ['blue', '上限：你自己訂的'] })}</div>`,
+        say: () => ['指針越靠右，離上限越近。', '最左邊的 1.00，是一毛都沒借。', '點總覽的這一格，還能試算股價跌了會變幾倍。'],
+        go: { label: '帶我去看那一格', page: 'dashboard', spot: '.ov-hit:has([data-ov="leverage"])', say: '就是這一格。先按「知道了」，再點它，就能試算股價跌了會變幾倍。' },
+      },
+      {
+        title: '幾倍：股票是自己的錢的幾倍',
         pull: { label: '拉拉看：借多少', min: 0, max: 50, step: 1, start: 27, unit: v => `${v} 萬` },
         show: v => money(OWN, v, `股票 ${OWN + v} 萬 ÷ 自己的 ${OWN} 萬 ＝ <b>${times((OWN + v) / OWN)} 倍</b>`),
         say: v => v ? [`自己的錢 ${OWN} 萬，再借 ${v} 萬，買到 ${OWN + v} 萬的股票。`, '借越多，倍數越高，賺賠都會變大。'] : ['一毛都沒借，就是 1 倍。', '借越多，倍數越高，賺賠都會變大。'],
       },
+    ],
+  },
+  {
+    id: 'leverage-limit', page: '總覽', icon: 'dashboard', ask: '「上限」是什麼？什麼時候會提醒我？',
+    steps: [
       {
         title: '「上限」是你自己訂的警戒線',
         pull: { label: '拉拉看：上限訂多少', min: 1, max: 1.7, step: 0.05, start: SAMPLE_CAP, unit: v => `${times(v)} 倍` },
-        show: v => `<div class="mn-dial">${gauge(1.27, v)}<p><b class="${1.27 > v ? 'neg' : ''}">1.27×</b><span>現在幾倍</span></p></div>`,
-        say: v => [v > 1 ? `上限 ${times(v)} 倍：自己的錢每 ${OWN} 萬，最多借 ${Math.round((v - 1) * OWN)} 萬。` : '上限 1 倍：完全不借錢。', '儀表最右邊就是上限，超過就會變紅。', `沒改過的話，上限是 ${times(SAMPLE_CAP)} 倍。`],
+        show: (v, deps) => `<div class="mn-marked">${tile(1.07, v, deps, { cap: ['blue', v === SAMPLE_CAP ? '上限：你自己訂的' : `上限改成 ${times(v)}`], ...(1.07 > v && { line: ['red', '這行變成紅字'] }) })}</div>`,
+        say: v => [v > 1 ? `上限 ${times(v)} 倍：自己的錢每 ${OWN} 萬，最多借 ${Math.round((v - 1) * OWN)} 萬。` : '上限 1 倍：一毛都不借。',
+          1.07 > v ? '現在 1.07 倍，超過了：這一格變紅，也會提醒你。' : '現在 1.07 倍。把上限往左拉到 1.05，會變紅。', `沒改過的話，上限是 ${times(SAMPLE_CAP)} 倍。`],
       },
       {
-        title: '超過上限，總覽有兩個地方會告訴你',
+        title: '超過上限，總覽會出現兩個提醒',
         pull: { label: '拉拉看：現在幾倍', min: 1.1, max: 1.5, step: 0.01, start: 1.35, unit: v => `${times(v)} 倍` },
         show: (v, deps) => {
           const over = v > SAMPLE_CAP, row = sampleReminder(v, SAMPLE_CAP);
-          return `<div class="mn-two"><figure>${tile(v, SAMPLE_CAP, '借款是 12/17 同步的', deps)}<figcaption><b>1</b>總覽的「融資槓桿」</figcaption></figure>
-            <figure><div class="ov-card mn-list"><h4 class="ov-h">${deps.icon('notice', 20)}持續追蹤</h4><p><span class="rb-pill ${row.level}">${over ? '要注意' : '參考'}</span><b>${row.title}</b></p></div><figcaption><b>2</b>「小森森提醒」的「持續追蹤」</figcaption></figure></div>`;
+          return `<div class="mn-two mn-marked">${tile(v, SAMPLE_CAP, deps, { line: over ? ['red', '提醒 1：這行變成紅字'] : ['gray', '沒超過：這行不變紅'] })}
+            <div class="ov-card mn-list"><h4 class="ov-h">${deps.icon('notice', 20)}持續追蹤</h4><p>${point(`<span class="rb-pill ${row.level}">${over ? '要注意' : '參考'}</span><b>${row.title}</b>`, over ? ['red', '提醒 2：清單上標著「要注意」'] : ['gray', '沒超過：只是「參考」'])}</p></div></div>`;
         },
-        say: v => v > SAMPLE_CAP ? ['「融資槓桿」那一格變紅，寫「超過上限，停借新錢」。', '按「持續追蹤」，那一條標著「要注意」。', '這是在提醒你，網頁不會動到你的錢。']
+        say: v => v > SAMPLE_CAP ? ['不管上限訂多低，超過就會提醒。', '清單在「小森森提醒」那張卡：按「持續追蹤」就會打開。', '這是在提醒你，網頁不會動到你的錢。']
           : v === SAMPLE_CAP ? ['剛好等於上限，不算超過。', `畫面只寫兩位小數：寫 ${times(SAMPLE_CAP)} 卻變紅，是多了一點點。`, '再往右拉一格看看。'] : ['還沒超過，兩邊都不會變紅。', `再往右拉，過了 ${times(SAMPLE_CAP)} 看看。`],
-        go: { label: '帶我去看那一格', page: 'dashboard', spot: '.ov-hit:has([data-ov="leverage"])', say: '就是這一格：現在幾倍、有沒有超過上限。' },
+        go: { label: '帶我去看小森森', page: 'dashboard', spot: '.ov-guide', say: '清單在這張卡：先按「知道了」，再按「持續追蹤」。沒看到「持續追蹤」，就是現在沒有要追蹤的。' },
       },
       {
         title: '想改上限，到「設定」改',
@@ -108,7 +127,7 @@ export const ENTRIES = [
       },
       {
         title: '小字上的日期，是在說借款',
-        show: (_, deps) => tile(1.27, SAMPLE_CAP, '<mark>借款是 12/17 同步的</mark>', deps),
+        show: (_, deps) => `<div class="mn-marked big">${tile(1.27, SAMPLE_CAP, deps, { line: ['blue', '說的是借款，不是股價'] })}</div>`,
         say: () => ['12/17 是你按同步的日子，不是股價的日子。', '借款照那一次的報表，通常只到前一個交易日。', '之後有借錢或還錢，就再按一次「IBKR 同步」。'],
         go: { label: '帶我去看同步按鈕', page: 'ib', spot: '#ibSync', say: '同步是這一顆。它只跟 IBKR 拿報表，不會下單，也不會動到錢。要同步的話，先按「知道了」，再按它。' },
       },

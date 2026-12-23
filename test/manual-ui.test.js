@@ -32,6 +32,9 @@ const clock = Date.now, later = (/** @type {number} */ ms) => { ahead += ms; };
 Date.now = () => clock() + ahead;
 /** 捲到哪些東西過。 @type {any[]} */
 const scrolled = [];
+/** 有「帶我去…」、指到總覽那一格的那一步。 */
+const TILE = '#manual?q=leverage-card&step=1';
+const entryOf = (/** @type {string} */ id) => /** @type {import('../public/modules/manual-entries.js').Entry} */ (ENTRIES.find(each => each.id === id));
 /** 按「帶我去…」，等到照亮；剛照亮的那一下不算數，所以往後撥一點。 */
 const goLook = async () => { el('[data-go]').click(); const spot = await until(() => el('.mn-spot')); later(500); return spot; };
 
@@ -73,31 +76,29 @@ async function open(hash = '#manual') {
 }
 
 test('一步一步往下翻，翻到最後接下一則；看到最後一步那一則才打勾', async () => {
-  const [first, second] = ENTRIES;
   await open();
-  assert.equal(text('#mn-ask'), first.ask, '剛打開，從第一則開始');
-  assert.equal(text('.mn-count'), `1 / ${first.steps.length}`);
   assert.equal(el('[data-flip="-1"]').disabled, true, '第一步沒有上一步');
   const ticks = () => [...document.querySelectorAll('.mn-toc [data-read]')].map(each => /** @type {any} */ (each).dataset.entry);
-  for (let i = 1; i < first.steps.length; i++) {
-    assert.deepEqual(ticks(), [], `才看到第 ${i} 步，不算看完`);
-    flip(1);
-    assert.equal(text('.mn-bubble h3'), first.steps[i].title);
+  const ids = ENTRIES.map(({ id }) => id);
+  for (const [n, { id, ask, steps }] of ENTRIES.entries()) {
+    assert.deepEqual([text('#mn-ask'), text('.mn-count'), el('.mn-toc [aria-current]').dataset.entry], [ask, `1 / ${steps.length}`, id], n ? '最後一步再按就是下一則，目錄標的也跟著換' : '剛打開，從第一則開始');
+    for (let i = 1; i < steps.length; i++) {
+      assert.deepEqual(ticks(), ids.slice(0, n), `${id} 才看到第 ${i} 步，不算看完`);
+      flip(1);
+      assert.equal(text('.mn-bubble h3'), steps[i].title);
+    }
+    assert.deepEqual(ticks(), ids.slice(0, n + 1), `${id} 看到最後一步`);
+    if (n < ENTRIES.length - 1) flip(1);
   }
-  assert.deepEqual(ticks(), [first.id]);
-  flip(1);
-  assert.equal(text('#mn-ask'), second.ask, '最後一步再按就是下一則');
-  assert.equal(el('.mn-toc [aria-current]').dataset.entry, second.id, '目錄標的也跟著換');
-  for (let i = 1; i < second.steps.length; i++) flip(1);
   assert.equal(text('[data-flip="1"]'), '再看一次', '全部看完，最後一顆是重看這一則');
   flip(1);
-  assert.equal(text('.mn-count'), `1 / ${second.steps.length}`);
+  assert.deepEqual([text('.mn-count').slice(0, 1), el('.mn-toc [aria-current]').dataset.entry], ['1', ids.at(-1)]);
   assert.deepEqual(writes, [], '看說明書不會寫進帳本');
 });
 
 test('拉桿一拉，圖、說明、右邊的數字一起換；沒有拉桿的那一步收起來', async () => {
   await open('#manual?q=leverage-price');
-  const { pull } = ENTRIES[1].steps[0], range = el('#mn-range');
+  const { pull } = entryOf('leverage-price').steps[0], range = el('#mn-range');
   assert.equal(range.value, String(pull?.start));
   const before = [text('.mn-show'), text('.mn-bubble ul'), text('.mn-pull output')];
   range.value = '15'; range.dispatchEvent(new Event('input', { bubbles: true }));
@@ -130,7 +131,7 @@ test('左邊的目錄、下面的小圓點都能直接跳；翻頁不多一筆�
 });
 
 test('背景更新完再畫一次，說明書不動：拉到一半的拉桿還是同一條、焦點還在；也不算換頁', async () => {
-  await open('#manual?q=leverage-limit&step=3');
+  await open('#manual?q=leverage-limit&step=2');
   const range = el('#mn-range'), nav = app.currentNavSeq();
   range.focus(); range.value = '1.45'; range.dispatchEvent(new Event('input', { bubbles: true }));
   await app.router();
@@ -144,22 +145,22 @@ test('背景更新完再畫一次，說明書不動：拉到一半的拉桿還�
 });
 
 test('網址記得看到哪一則、第幾步：重新整理留在原地，從選單回來也是；寫錯的網址從頭開始', async () => {
-  await open('#manual?q=leverage-limit&step=3');
+  await open('#manual?q=leverage-price&step=3');
   assert.equal(text('.mn-count'), '3 / 4');
   flip(1);
-  assert.equal(location.hash, '#manual?q=leverage-limit&step=4');
+  assert.equal(location.hash, '#manual?q=leverage-price&step=4');
   await open('#insurance');
   await open('#manual');
-  assert.deepEqual([text('.mn-count'), location.hash], ['4 / 4', '#manual?q=leverage-limit&step=4'], '選單的網址沒寫哪一步，接著剛才看到的地方');
-  for (const [hash, shown] of [['#manual?q=toString', '1 / 4'], ['#manual?q=leverage-limit&step=99', '4 / 4'], ['#manual?q=leverage-limit&step=abc', '1 / 4']]) {
+  assert.deepEqual([text('.mn-count'), location.hash], ['4 / 4', '#manual?q=leverage-price&step=4'], '選單的網址沒寫哪一步，接著剛才看到的地方');
+  for (const [hash, id, shown] of [['#manual?q=toString', ENTRIES[0].id, '1 / '], ['#manual?q=leverage-price&step=99', 'leverage-price', '4 / 4'], ['#manual?q=leverage-price&step=abc', 'leverage-price', '1 / 4']]) {
     await open(hash);
-    assert.deepEqual([text('#mn-ask'), text('.mn-count')], [ENTRIES[0].ask, shown], hash);
+    assert.deepEqual([text('#mn-ask'), text('.mn-count').slice(0, shown.length)], [entryOf(id).ask, shown], hash);
   }
 });
 
 const under = () => [...document.querySelectorAll('.sidebar, #view')].map(each => each.hasAttribute('inert'));
 /** 亮著的那個東西上，看得到哪幾個字（空白不算）。指到隔壁那一格，畫面照樣會亮，只有這個分得出來。 @type {Record<string, string>} */
-const SIGN = { 'leverage-limit 3': '融資槓桿', 'leverage-limit 4': '融資槓桿上限', 'leverage-price 3': '持股明細', 'leverage-price 4': 'IBKR同步' };
+const SIGN = { 'leverage-card 1': '融資槓桿', 'leverage-limit 2': '小森森提醒', 'leverage-limit 3': '融資槓桿上限', 'leverage-price 3': '持股明細', 'leverage-price 4': 'IBKR同步' };
 
 for (const { id, steps } of ENTRIES) for (const [i, { go }] of steps.entries()) if (go) {
   test(`帶我去…：${id} 第 ${i + 1} 步，換到 #${go.page}、指得到那個東西；照亮的時候底下整頁不能操作，點了只會關掉`, async () => {
@@ -185,7 +186,7 @@ for (const { id, steps } of ENTRIES) for (const [i, { go }] of steps.entries()) 
 }
 
 test('帶我去…：連按兩下，第二下不算是要關掉；點說明本身也不會關', async () => {
-  await open('#manual?q=leverage-limit&step=3');
+  await open(TILE);
   el('[data-go]').click();
   const spot = await until(() => el('.mn-spot'));
   spot.click();
@@ -198,8 +199,8 @@ test('帶我去…：連按兩下，第二下不算是要關掉；點說明本�
 });
 
 test('帶我去…：照亮的時候那一頁重畫了，亮框找到新的那一個、再捲過去；說明不會跑到畫面外', async () => {
-  await open('#manual?q=leverage-limit&step=3');
-  const { spot } = /** @type {import('../public/modules/manual-entries.js').Go} */ (ENTRIES[0].steps[2].go);
+  await open(TILE);
+  const { spot } = /** @type {import('../public/modules/manual-entries.js').Go} */ (entryOf('leverage-card').steps[0].go);
   await goLook();
   const old = el(`#view ${spot}`), frame = () => /** @type {any} */ (el('.mn-spot > i')).style.top;
   await app.router();
@@ -217,14 +218,14 @@ test('帶我去…：照亮的時候那一頁重畫了，亮框找到新的那�
 });
 
 test('帶我去…：按「回說明書」回到同一步、焦點放回剛才那顆；按 Esc 或換頁都會收掉，之後的 Esc 不歸它管', async () => {
-  await open('#manual?q=leverage-limit&step=3');
+  await open(TILE);
   await goLook();
   el('.mn-tip .btn-ghost').click();
   await settle();
-  assert.deepEqual([location.hash, text('.mn-count'), el('.mn-spot')], ['#manual?q=leverage-limit&step=3', '3 / 4', null]);
+  assert.deepEqual([location.hash, text('.mn-count'), el('.mn-spot')], [TILE, '1 / 2', null]);
   assert.equal(document.activeElement, el('[data-go]'));
   for (const [name, leave] of /** @type {[string, () => void][]} */ ([['Esc', () => { press('Escape'); }], ['換頁', () => { location.hash = '#insurance'; }]])) {
-    await open('#manual?q=leverage-limit&step=3');
+    await open(TILE);
     assert.ok(await goLook(), name);
     leave();
     await settle();
@@ -236,7 +237,7 @@ test('帶我去…：按「回說明書」回到同一步、焦點放回剛才�
 test('帶我去…：那一頁資料還沒回來就先等；等的時候又換到別頁，就不要再跳出來；一直等不到就說一聲', async () => {
   const wait = () => new Promise(r => setTimeout(r, 200));
   let release = () => {};
-  const hold = async () => { await open('#manual?q=leverage-limit&step=3'); holdSummary = new Promise(resolve => { release = resolve; }); el('[data-go]').click(); await wait(); };
+  const hold = async () => { await open(TILE); holdSummary = new Promise(resolve => { release = resolve; }); el('[data-go]').click(); await wait(); };
   await hold();
   assert.equal(el('.mn-spot'), null, '資料還沒回來，沒有東西可以指');
   release(); holdSummary = null;
