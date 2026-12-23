@@ -70,6 +70,13 @@ test('名字存成了不能轉成文字的東西：照樣算得出來，名字�
   assert.match(screen('subs', s).said, /（未命名）/);
 });
 
+test('類別存成數字、空的清單：跟寫成文字的歸在同一類，目標對得上，不多跳偏離提醒', () => {
+  const s = summaryOf(ledger({ assetTargets: [{ class: 0, targetPct: 60 }, { class: [], targetPct: 30 }, { class: 7, targetPct: 10 }],
+    accounts: [{ name: '甲', type: 'property', class: '0', balance: 600 }, { name: '乙', type: 'property', class: [], balance: 300 }, { name: '丙', type: 'property', class: 7, balance: 100 }] }));
+  assert.deepEqual(s.allocation.rows.map((/** @type {any} */ row) => [row.class, row.value, row.targetPct, row.diff]).sort((/** @type {any} */ a, /** @type {any} */ b) => b[1] - a[1]), [['0', 600, 60, 0], ['', 300, 30, 0], ['7', 100, 10, 0]]);
+  assert.deepEqual(s.reminders.filter((/** @type {any} */ r) => r.key.startsWith('alloc-drift-')), []);
+});
+
 test('前月現金流：只列前月的銀行收入與支出，刷卡、自己轉帳、別的月份都不列；一次性列得到、合計不算', () => {
   const house = tx(1, 'income', 9000, { oneOff: true, summary: '賣車', remark: '舊車' });
   const s = summaryOf(ledger({ transactions: [tx(1, 'income', 500, { summary: '薪水' }), house, tx(1, 'expense', 300, { summary: '水電' }), tx(1, 'expense', 80, { ledger: 'card' }), tx(1, 'transfer', 70), tx(0, 'expense', 60), tx(2, 'income', 50), tx(1, 'expense', 400, { summary: '', category: '居住' })] }));
