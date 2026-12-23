@@ -119,13 +119,22 @@ test('報價沒附成交時間、或附的不能信：記抓到的那一刻', as
   }
 });
 
-test('「更新報價」｜瀏覽器只把現價送回來：時間用後端抓到的那一筆的成交時間', async () => {
-  const traded = '2026-12-22T21:00:00.000Z';
+test('「更新報價」｜瀏覽器只把現價送回來：照後端最近抓到的那一筆寫，連它的成交時間', async () => {
+  const traded = '2026-12-22T21:00:00.000Z', later = '2026-12-23T01:00:00.000Z';
+  const got = (/** @type {number} */ price, /** @type {string} */ at) => getQuotes(['PT-BUTTON'], { fetchImpl: yahoo({ 'PT-BUTTON': [price, 'USD', at] }), ttlMs: 0 });
   await plant({ quoteSymbol: 'PT-BUTTON', priceAt: OLD });
-  await getQuotes(['PT-BUTTON'], { fetchImpl: yahoo({ 'PT-BUTTON': [70.004, 'USD', traded] }) });
+  await got(70.004, traded);
   await send('PUT', '/holdings/h', { price: 70, priceAt: FAKE });
   assert.deepEqual(await priced(), [70, traded]);
-  assert.ok(await stampedDuring(() => send('PUT', '/holdings/h', { price: 7 })), '不是剛抓到的那個價：當成現在填的');
+  await got(40, later);
+  await send('PUT', '/holdings/h', { price: 70 });
+  assert.deepEqual(await priced(), [40, later], '送回來之前後端又抓到新的（別的分頁觸發的）：比較舊的 70 不可以寫回去、還說成是現在的');
+});
+
+test('不到半分錢的股價照原樣記：捨成 0 會被當成沒有現價，槓桿停在報表那天', async () => {
+  await plant({ quoteSymbol: 'PT-TINY' });
+  await refreshQuotesIfStale({ fetchImpl: yahoo({ 'PT-TINY': [0.004, 'USD', '2026-12-22T21:00:00.000Z'] }) });
+  assert.equal((await stored()).price, 0.004);
 });
 
 /** 按一次同步；報表有這一檔、股數 17、收盤價 100。 */
@@ -167,22 +176,34 @@ test('IBKR 同步｜報表比較新、或比不出誰新：照報表的收盤價
   assert.deepEqual(await sync({}, { marketPrice: 0 }), [77, OLD], '報表沒給市價：沒有東西可以蓋，原來的留著');
 });
 
-test('報價停住了、報表比它新：同步寫得進來，接著自動抓、按「更新報價」都不可以把舊價寫回去', async () => {
+test('報價停住了、報表比它新：同步寫得進來，接著自動抓、按「更新報價」都不可以把舊價寫回去；自己再改過現價也一樣', async () => {
   const stuck = '2026-12-18T21:00:00.000Z', fetchImpl = yahoo({ 'PT-STUCK': [77, 'USD', stuck] });
-  await plant({ quoteSymbol: 'PT-STUCK' });
-  await refreshQuotesIfStale({ fetchImpl });
-  assert.deepEqual(await priced(), [77, stuck], '前提：報價停在報表之前');
-  assert.deepEqual(await sync({}, { marketPrice: 14 }), [14, undefined], '停住的價不算比報表新');
-  assert.deepEqual(await refreshQuotesIfStale({ fetchImpl, quoteTtlMs: 0 }), { refreshed: true, updated: 0, skipped: 0 });
-  assert.deepEqual(await priced(), [14, undefined], '自動抓');
-  assert.equal((await send('PUT', '/holdings/h', { price: 77 })).price, 14, '「更新報價」回給瀏覽器的也是留著的那個價');
-  assert.deepEqual(await priced(), [14, undefined], '「更新報價」');
+  const refetch = () => refreshQuotesIfStale({ fetchImpl, quoteTtlMs: 0, maxAgeMs: 0 });
+  for (const feed of [{}, { equity: { stock: 1700, cash: -170, date: '' }, period: { from: '20260101', to: '20261221' } }]) {
+    const why = 'period' in feed ? '（淨值那一段沒寫日期：看報表涵蓋到哪一天）' : '';
+    await plant({ quoteSymbol: 'PT-STUCK' });
+    await refetch();
+    assert.deepEqual(await priced(), [77, stuck], '前提：報價停在報表之前');
+    assert.deepEqual(await sync(feed, { marketPrice: 14 }), [14, undefined], `停住的價不算比報表新${why}`);
+    assert.deepEqual(await refetch(), { refreshed: true, updated: 0, skipped: 0 });
+    assert.deepEqual(await priced(), [14, undefined], `自動抓${why}`);
+    assert.equal((await send('PUT', '/holdings/h', { price: 77 })).price, 14, '「更新報價」回給瀏覽器的也是留著的那個價');
+    assert.deepEqual(await priced(), [14, undefined], `「更新報價」${why}`);
+  }
+  await send('PUT', '/holdings/h', { ...HOLDING, quoteSymbol: 'PT-STUCK', price: 7 });
+  const typed = await priced();
+  assert.equal(typed[0], 7, '前提：真的改了');
+  await refetch();
+  assert.deepEqual(await priced(), typed, '自動抓：手填的比報表還新，更不可以蓋掉');
+  await send('PUT', '/holdings/h', { price: 77 });
+  assert.deepEqual(await priced(), typed, '「更新報價」');
 });
 
-test('報價不比報表舊、或現價不是報表寫的：照報價寫', async () => {
+test('報價不比報表舊、或現價比報表還舊：照報價寫', async () => {
   const cases = /** @type {[string, any, string, any?][]} */ ([
     ['倫敦收盤比美股早，還是同一天', { source: 'ib' }, '2026-12-21T16:35:00.000Z'],
-    ['現價是手填的', { source: 'ib', priceAt: '2026-12-22T03:00:00.000Z' }, '2026-12-18T21:00:00.000Z'],
+    ['現價是手填的：只頂到下一次抓到股價為止', { source: 'ib', priceAt: '2026-12-23T03:00:00.000Z' }, '2026-12-22T21:00:00.000Z'],
+    ['報表沒給這一檔市價，現價停在更早以前', { source: 'ib', priceAt: '2026-12-10T21:00:00.000Z' }, '2026-12-18T21:00:00.000Z'],
     ['不是 IBKR 的持股：報表裡沒有它', { source: 'manual' }, '2026-12-18T21:00:00.000Z'],
     ['現價是空白：沒有東西可以留', { source: 'ib', price: null }, '2026-12-18T21:00:00.000Z'],
     ['報表沒有淨值那一段：不知道是哪一天的', { source: 'ib' }, '2026-12-18T21:00:00.000Z', null],

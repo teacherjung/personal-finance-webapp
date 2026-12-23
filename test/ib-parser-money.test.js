@@ -14,6 +14,8 @@ test('IB Flex 解析：持倉、現金流與多幣別成交損益維持同一口
           OpenPositions: {
             OpenPosition: [
               { symbol: 'CSPX', description: 'Synthetic ETF', currency: 'USD', position: '2', costBasisMoney: '1000', markPrice: '600' },
+              { symbol: 'VUSA', currency: 'GBP', position: '7', costBasisPrice: '70', markPrice: '77', fxRateToBase: '1.3' },
+              { symbol: 'BADFX', currency: 'GBP', position: '7', costBasisPrice: '70', markPrice: '77', fxRateToBase: '-1.3' },
               { symbol: 'ZERO', currency: 'USD', position: '0', costBasisPrice: '99', markPrice: '100' }
             ]
           },
@@ -56,7 +58,8 @@ test('IB Flex 解析：持倉、現金流與多幣別成交損益維持同一口
   assert.deepEqual(parsed.period, { from: '20260101', to: '20261231' });
   assert.deepEqual(parsed.positions, [{
     symbol: 'CSPX', description: 'Synthetic ETF', currency: 'USD', quantity: 2, avgCost: 500, marketPrice: 600
-  }], '零股數列不應成為持倉；缺均價時以總成本除股數');
+  }, { symbol: 'VUSA', description: '', currency: 'GBP', quantity: 7, avgCost: 70, marketPrice: 77, fxRateToBase: 1.3 },
+  { symbol: 'BADFX', description: '', currency: 'GBP', quantity: 7, avgCost: 70, marketPrice: 77 }], '零股數列不應成為持倉；缺均價時以總成本除股數；匯率不是正數就當作報表沒附');
   assert.deepEqual(parsed.cashByCurrency, { USD: 123.45 });
   assert.equal(parsed.baseSummaryCash, 456.78);
   assert.deepEqual(parsed.equity, { cash: -200, stock: 1500, date: '20261231' }, '淨值摘要採報表最後一日');

@@ -224,7 +224,7 @@ test('融資槓桿寫明借款是哪天同步的：卡片一句、視窗標題�
   assert.equal(sub(lev(-200, { lastSync: null })), '自訂上限： 1.30×', '不知道日期就不寫');
   const shown = screen('leverage', lev(-200));
   assert.equal(shown.date, `IBKR 帳戶・借款 ${year}/11/20 同步`);
-  assert.ok(shown.said.includes(`股票市值 ${year}/11/20 同步的股數，乘最近的股價（到 ${year}/12/7 09:00；休市時是收盤價）。&lt;b>X&lt;/b> 還是舊的股價：到「投資組合」按「更新報價」再抓一次；還是不行，就檢查報價代號。 借款 ${year}/11/20 同步的金額（報表到 ${year}/11/19）。還款或買賣之後，等隔天 IBKR 出了報表，再按一次「IBKR 同步」才會換。`), shown.said);
+  assert.ok(shown.said.includes(`股票市值 ${year}/11/20 同步的股數，乘最近的股價（到 ${year}/12/7 09:00；休市時是收盤價）。&lt;b>X&lt;/b> 還是舊的股價：到「投資組合」按「更新報價」再抓一次；還是不行，就檢查報價代號（那一國正好放假的話不用管）。 借款 ${year}/11/20 同步的金額（報表到 ${year}/11/19）。還款或買賣之後，等隔天 IBKR 出了報表，再按一次「IBKR 同步」才會換。`), shown.said);
   const none = screen('leverage', lev(0));
   assert.deepEqual([none.date, /同步|報價代號/.test(none.said)], ['IBKR 帳戶', false], '沒有借款就不用說明哪天的');
   const undated = screen('leverage', lev(-200, { lastSync: null }));

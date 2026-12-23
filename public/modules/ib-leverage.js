@@ -18,13 +18,13 @@ import { normalizePortfolioSymbol as keyOf } from './portfolio-symbol.js';
  * 數字是照什麼算的，畫面寫說明用。
  * @typedef {Object} IbBasis
  * @property {string|null} syncedAt 借款是哪一刻同步的；報表沒有淨值那一段、改照銀行帳戶頁的 IBKR 現金算時是 null
- * @property {string|null} reportDay 淨值那一段是哪一天的（YYYY-MM-DD）
+ * @property {string|null} reportDay 報表是哪一天的（YYYY-MM-DD）；讀不出來是 null
  * @property {'marks'|'old'|'unpriced'|'empty'|'table'} stockBy 股票：marks＝報表總額加上每一檔的漲跌；old＝舊版程式同步的，沒有逐檔紀錄；
- *   unpriced＝報表沒有每一檔的市價；empty＝報表上已經沒有股票；table＝報表沒有淨值那一段，直接加總持股表
- * @property {string|null} pricedAt 算進去的那幾檔，最新的股價是哪一刻的；都還是報表的收盤價時是 null
+ *   unpriced＝報表少了每一檔的市價或幣別；empty＝報表上已經沒有股票；table＝報表沒有淨值那一段，直接加總持股表
+ * @property {string|null} pricedAt 算進去的那幾檔，最新的股價是哪一刻的；一檔都不知道是哪一刻的時是 null
  * @property {string[]} behind 有報價代號、股價卻沒有跟上的是哪幾檔。這三份名單裡的，跌了槓桿也看不到，畫面要點名
  * @property {string[]} uncoded 沒有報價代號的是哪幾檔：股價不會自己動
- * @property {string[]} unmarked 報表上有、但算不出市值的是哪幾檔（沒給市價、幣別不支援）：停在報表總額裡的那個值
+ * @property {string[]} unmarked 停在報表那天的值的是哪幾檔：報表上算不出市值的（沒給市價、幣別不支援或沒寫），或持股表上找不到它、現價是空白的
  */
 
 const DAY_MS = 86_400_000;
@@ -58,11 +58,15 @@ function bySymbol(holdings) {
   return found;
 }
 
-/** 同步時記下報表上每一檔的股數與市值，之後的漲跌都從這裡算起。 @param {IbHolding[]} reported 報表有給市價的那幾檔，price＝報表的收盤價 @param {FxTable} table @returns {IbMark[]} */
+/**
+ * 同步時記下報表上每一檔的股數與市值，之後的漲跌都從這裡算起。換成美元用報表自己的匯率，報表沒附才用帳本上的：
+ * 帳本上的可能是好幾天前的，接著抓到新匯率時，報表總額已經算進去的那一段匯率變動會再加一次。
+ * @param {(IbHolding & { fxRateToBase?: number })[]} reported 報表有給市價的那幾檔，price＝報表的收盤價 @param {FxTable} table @returns {IbMark[]}
+ */
 export function ibMarks(reported, table) {
   return reported.flatMap(holding => {
     const quantity = Number(holding.quantity), twd = worth(holding, quantity, table);
-    return twd ? [{ symbol: keyOf(holding.symbol), quantity, usd: twd / table.rates.USD }] : [];
+    return twd ? [{ symbol: keyOf(holding.symbol), quantity, usd: holding.fxRateToBase ? quantity * Number(holding.price) * holding.fxRateToBase : twd / table.rates.USD }] : [];
   });
 }
 
@@ -70,7 +74,7 @@ export function ibMarks(reported, table) {
 const tableSum = (holdings, table) => holdings.reduce((sum, each) => sum + (worth(each, Number(each.quantity || 0), table) ?? 0), 0);
 
 /**
- * 算進去的那幾檔，股價是哪一刻的、哪幾檔沒有跟上最新的那一檔。沒有 priceAt＝還是報表的收盤價。
+ * 算進去的那幾檔，股價是哪一刻的、哪幾檔沒有跟上最新的那一檔。沒有 priceAt 的當成報表那天的：是報表的收盤價，或換過報價代號、還沒重抓。
  * 抓到過的，差超過一個星期才算停住：各國休市的日子不同，英國的聖誕、日本的黃金週會跟美股差到五、六天。
  * @param {IbHolding[]} counted @param {string|null} reported 報表是哪一天的
  */
@@ -98,16 +102,14 @@ export function ibLeverage(settings, holdings, accounts, table) {
   // 持股>0、**或**現金為負（欠款）就採用報表（Codex r10#1）：全部被平倉只剩負現金＝持股市值是合法的 0，
   // 只看 stock>0 會退回帳戶自算，而 IB 現金帳戶剛被同步歸零，結果變成「沒有借款」。
   const official = Boolean(equity) && (Number(equity.stock) > 0 || Number(equity.cash) < 0);
-  /** @type {IbMark[]} */ const marks = official && Array.isArray(equity.positions) ? equity.positions : [];
+  /** 報表上的每一檔，加上它現在值多少（now；持股表上找不到、或沒有現價可用是 null）。 @type {(IbMark & { now: number|null })[]} */
+  const marks = !official || !Array.isArray(equity.positions) ? [] : equity.positions.map((/** @type {IbMark} */ each) => ({ ...each, now: worth(found.get(each.symbol), each.quantity, table) }));
   const total = official ? (Number(equity.stock) || 0) * table.rates.USD : 0;
   const stock = !official ? tableSum(mine, table)
     // 沒有逐檔紀錄時，持股表加總跟報表總額取小的。加總看得到下跌，但表上可能還留著已經出清的，只用它會把本來該有的警告關掉
     // ——全部被平倉、只剩欠款時最嚴重（總額是 0，表上卻還有）。表上一檔都沒有，就只剩報表總額可用。
     : !marks.length ? Math.min(tableSum(mine, table) || total, total)
-      : marks.reduce((sum, { symbol, quantity, usd }) => {
-        const now = worth(found.get(symbol), quantity, table);
-        return now === null ? sum : sum + now - usd * table.rates.USD;   // 沒有現價可用的那一檔，停在報表那天的值
-      }, total);
+      : marks.reduce((sum, { usd, now }) => (now === null ? sum : sum + now - usd * table.rates.USD), total);   // now 是 null 的那一檔，停在報表那天的值
   const loan = official ? Math.max(0, -(Number(equity.cash) || 0)) * table.rates.USD
     : accounts.reduce((sum, each) => { const f = fxFor(table, each.currency); return !each.ibCashCur || f.missing ? sum : sum + Math.max(0, -(Number(each.balance) || 0)) * f.rate; }, 0);
   const net = stock - loan, reported = reportDay(equity);
@@ -116,8 +118,8 @@ export function ibLeverage(settings, holdings, accounts, table) {
     syncedAt: official ? settings.ib?.lastSync ?? null : null,
     reportDay: reported,
     stockBy,
-    ...priceAge(marks.length ? marks.flatMap(({ symbol }) => found.get(symbol) ?? []) : mine, reported),
-    unmarked: stockBy === 'marks' ? equity.unmarked ?? [] : [],
+    ...priceAge(marks.length ? marks.flatMap(({ symbol, now }) => (now === null ? [] : found.get(symbol) ?? [])) : mine, reported),
+    unmarked: stockBy === 'marks' ? [...new Set([...(equity.unmarked ?? []), ...marks.filter(each => each.now === null).map(each => each.symbol)])] : [],
   } };
 }
 
@@ -140,11 +142,11 @@ export function stockNote(basis, esc, now = new Date()) {
   if (stockBy === 'empty') return 'IBKR 的報表上已經沒有股票。';
   // 這兩種只能說「漲了不會跟」，不可以保證跌了一定會跟：表上還留著已經出清的那幾檔時，跌幅要先吃掉它們的市值才看得到
   if (stockBy === 'old') return `${day ? `${day} 那次` : '上次'}同步還沒有記下每一檔的股價，所以股價漲了，這裡暫時不會跟。按一次「IBKR 同步」就好。`;
-  if (stockBy === 'unpriced') return 'IBKR 的報表沒有每一檔能用的市價，所以股價漲了，這裡不會跟。到 IBKR 的 Flex Query，在 Open Positions 勾選 Mark Price，再同步一次。';
-  const price = priced ? `最近的股價（到 ${priced}；休市時是收盤價）` : stockBy === 'marks' ? `報表${upTo ? ` ${upTo} ` : '那天'}的收盤價（之後還沒抓到新的股價）` : '投資組合上的現價';
+  if (stockBy === 'unpriced') return 'IBKR 的報表少了每一檔的市價或幣別，所以股價漲了，這裡不會跟。到 IBKR 的 Flex Query，在 Open Positions 勾選 Mark Price 和 Currency，再同步一次。';
+  const price = priced ? `最近的股價（到 ${priced}；休市時是收盤價）` : `投資組合上的現價${stockBy === 'marks' ? `（${upTo ? `報表到 ${upTo}，` : ''}之後還沒抓到新的股價）` : ''}`;
   const about = (/** @type {string[]} */ names, /** @type {string} */ said) => (names.length ? `${names.slice(0, 3).map(esc).join('、')}${names.length > 3 ? ` 等 ${names.length} 檔` : ' '}${said}` : '');
   return `${day ? `${day} 同步的股數` : 'IBKR 持股的股數'}，乘${price}。`
-    + about(basis.behind, '還是舊的股價：到「投資組合」按「更新報價」再抓一次；還是不行，就檢查報價代號。')
+    + about(basis.behind, '還是舊的股價：到「投資組合」按「更新報價」再抓一次；還是不行，就檢查報價代號（那一國正好放假的話不用管）。')
     + about(basis.uncoded, '沒有報價代號，股價不會自己更新：到「投資組合」填上才會跟著動。')
     + about(basis.unmarked, '停在報表那天的值，股價變了這裡也不會跟。');
 }
