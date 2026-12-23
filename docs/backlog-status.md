@@ -48,7 +48,7 @@
 
 - **FIN-018｜歷史公開倉庫憑證檢查的原證據未核實**。位置：交接原9的歷史查核紀錄。取得可核原始證據才判定該歷史主張；快照機制與現存元資料操作不代替原證據，不讀真帳本／憑證，不藉本項恢復掃描。 來源：[交接原9][p]。
 
-- **FIN-019｜證券重畫中舊匯入紀錄按鈕的可按狀態**。位置：public/modules/securities.js 的 showLoading:false 重畫。實際重畫 GET 久候或下次處理入口狀態時修；已證是看似可按但入口拒收的體驗落差，不是已證重複刪除或資料遺失。 來源：[#742 r1#2／r2採納待辦][pr742]。
+- **FIN-019｜證券重畫中舊匯入紀錄按鈕的可按狀態**。位置：public/modules/securities.js 的 showLoading:false 重畫。實際重畫 GET 久候或下次處理入口狀態時修；已證是看似可按但入口拒收的體驗落差，不是已證重複刪除或資料遺失。 來源：[#742 r1#2／r2採納待辦][pr742]。 **12/24 結案**：頁內重畫還在等資料時按「匯入紀錄」，原本沒有反應；現在照常開窗，資料到了窗還在。網址已經換到別頁、或畫面上已經是新的按鈕時，舊按鈕照舊不收。
 
 - **FIN-051｜minimatch 既有相依安全通報**。位置：package-lock.json 的開發相依 minimatch 10.2.5；ESLint／config-array 消費者。公告列受影響版本 <11.0.1、修補版 11.0.1，GitHub Advisory Database 於 2026-10-30 收錄／複核。原鎖 ESLint 10.7 與 config-array 0.23.5 皆宣告 ^10.2.4；本輪核官方 ESLint 10.14 仍宣告 ^10.2.6，config-array 仍為 ^10.2.4，未找到可採的相容窄修補，不強制跨主版 override。已查消費者呼叫所見選項為 dot:true／flipNegate，未指定 optimizationLevel（預設 1）；未證產品 HTTP 可利用，不能推為全部安全。上游提供適用修補、消費者正式支援已修補版、取得本案不可信 glob 且啟用 optimizationLevel >= 2 的可達反例，或必要檢查受阻時立即重裁。基線 audit 的 minimatch 五項相依列屬同一通報；qs 候選移除 qs 通報後，本通報仍在，未結清。**12/09 補記**：`npm audit` 另列同一個套件的 [GHSA-c859-jr93-m5j4][minimatch-ghsa-2]（`minimatch.escape()` 的輸出跟原本的字面對不上，中度）；npm 印的受影響範圍是 >=7.4.0 <=11.0.7，上面寫的修補版 11.0.1 也在這個範圍裡。用 grep 在 eslint 的 lib 與 @eslint/config-array 的 dist 找不到 `minimatch.escape` 的呼叫（只查這兩處、只查這種寫法）。重裁的條件跟上面相同。 來源：[GitHub 公告][minimatch-ghsa]；[ESLint v10.14.0][eslint-package]；[config-array][config-array-package]；[#749 查核紀錄][pr749]。
 
@@ -226,11 +226,11 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/16 #778 複審與掃描新增（4）
 
-- **FIN-115｜前十考題的成交正負對稱、合計是 0，分不出已實現損益總額有沒有被前十截斷**。位置：test/portfolio-calculations.test.js 的「交易摘要獲利、虧損各列前十」那題（「不受名單長度影響」那條斷言）。把總額改成只加前十名，這題照樣綠（[#778 Codex r3][r778-r3] 觀察 1）。值得做：下次動已實現損益合計或排名資料流時；補一組被排除名次淨額不是 0 的資料，確認同一個突變會紅。
+- **FIN-115｜前十考題的成交正負對稱、合計是 0，分不出已實現損益總額有沒有被前十截斷**。位置：test/portfolio-calculations.test.js 的「交易摘要獲利、虧損各列前十」那題（「不受名單長度影響」那條斷言）。把總額改成只加前十名，這題照樣綠（[#778 Codex r3][r778-r3] 觀察 1）。值得做：下次動已實現損益合計或排名資料流時；補一組被排除名次淨額不是 0 的資料，確認同一個突變會紅。 **12/24 結案**：考題裡的虧損改成比獲利大，合計是 -1,200。把合計改成只加前十名會算成 -1,000，這題就紅；改之前的考題碰到同一個改壞照樣綠。
 
 - **FIN-116｜「完整交易」彈窗照原字串排序，八碼與 ISO 日期混在一起時順序錯**。位置：public/modules/portfolio-details.js 的 `tradesModalHtml`（`localeCompare` 直接比原字串）。成交紀錄跨次累積，IBKR Flex 的日期格式若在兩次同步之間改過，同一年的八碼日期會排在 ISO 日期前面；金額不受影響。值得做：Flex 日期格式改過、或下次動這個彈窗時；日期先換成同一種寫法再比。來源：[#778 掃描][r778-scan] 第 2 條。
 
-- **FIN-117｜交易摘要標題的期間自己剝連字號認日期，跟合併用的 `ibDate` 寫法不一樣**。位置：public/modules/portfolio-activity.js 的 `tradeSpanLabel`。連字號在怪位置的字串（例如 2026-0115）會被當成日期，前後帶空白的合法日期反而漏掉；IBKR 不會給這兩種寫法。值得做：成交日期的來源不只 IBKR、或要把前後端的日期解析收成一份時。來源：[#778 掃描][r778-scan] 第 3 條。
+- **FIN-117｜交易摘要標題的期間自己剝連字號認日期，跟合併用的 `ibDate` 寫法不一樣**。位置：public/modules/portfolio-activity.js 的 `tradeSpanLabel`。連字號在怪位置的字串（例如 2026-0115）會被當成日期，前後帶空白的合法日期反而漏掉；IBKR 不會給這兩種寫法。值得做：成交日期的來源不只 IBKR、或要把前後端的日期解析收成一份時。來源：[#778 掃描][r778-scan] 第 3 條。 **12/24 結案**：標題認日期的寫法改成跟 `ibDate` 一樣：前後帶空白的認得，連字號在怪位置的不當成日期。兩邊還是各寫一份（瀏覽器載不到後端那支），由一題拿同一張日期表比兩邊。
 
 - **FIN-118｜A4 報表的「交易摘要」沒印成交期間，也沒有活動卡那句「兩者期間可能不同」**。位置：public/modules/portfolio-report.js 的 `buildPortfolioReport`（交易摘要那一節）。成交跨次累積後，印出來的已實現損益緊接在只標最近一次報表期間的「IBKR 現金流」下面，讀的人可能當成同一段；數字本身沒錯。改畫面要先給 William 看。值得做：William 開始列印 A4 報表、或下次動 A4 報表時。來源：[#778 掃描][r778-scan] 第 4 條。
 
@@ -354,6 +354,10 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-172｜分批抓價合併幾批答案的那張表，換成普通物件時沒有考題會紅**。位置：public/modules/portfolio-remote-actions.js 的 `refreshQuotes`（合併用 `Object.create(null)`）、test/portfolio-remote-actions.test.js。報價代號是使用者填的字，叫 `__proto__` 這類名字時，普通物件會丟掉或讀到不該讀的東西；正式碼寫對了，只是沒有考題守。完成條件：補一題用這類代號走完兩批，換成 `{}` 會紅。值得做：下次動到這支考題檔時。 來源：[#828 Antigravity r1](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8001531720) 發現 1。
 - **FIN-173｜持股很多、Yahoo 又很慢時，開網頁的自動抓價超過 30 秒的等待上限，價格存好了，這一頁要換頁才看得到**。位置：public/app.js 開機序列的報價那一步、public/modules/boot-sequence.js 的 `BOOT_REQUEST_TIMEOUT_MS`、lib/services/market-data.js 的 `refreshQuotesIfStale`。存進去的價是新的，沒有寫錯或漏寫；總覽最下面的檢查區會寫「這次等超過 30 秒沒有回應」。要 198 檔以上、每一筆又都拖到快 6 秒才會發生；三種想過的修法都會帶出別的問題，寫在對帳那一則。完成條件：先決定要晚到再重畫、後端先收，還是放寬上限，再補考題。值得做：有報價代號的持股接近 200 檔，或檢查區出現那一句時。 來源：[#828 掃描對帳](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8001880497)。
+
+## 12/24 投資活動與證券頁小修新增（1）
+
+- **FIN-179｜IBKR 同步把不到半分錢的現價與均價存成 0**。位置：lib/services/ib-sync.js 的 `r2`。用假報表跑過：現價、均價都是 0.004 的一檔，同步後兩個都存成 0。抓報價那條路（lib/services/price-time.js 的 `takeQuote`）會照原樣留著，註解寫著捨成 0 會被當成沒有現價。值得做：持有這種便宜股、或下次動同步寫入時；照 `takeQuote` 的捨法。來源：FIN-115、117 那一支的自審。
 
 ## 12/17 Grok 退役新增（2）
 

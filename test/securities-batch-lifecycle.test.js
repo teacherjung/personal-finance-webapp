@@ -32,7 +32,7 @@ const cases = [
   ...['initial-double', 'initial-new-failure', 'confirm-cancel'].map(mode => ({ mode, outcome: 'success' })),
   { mode: 'boot-delayed', outcome: 'success' },
   ...['reverse-batch', 'reverse-page', 'revision-batch', 'revision-page'].map(mode => ({ mode, outcome: 'success' })),
-  ...['render-race', 'render-error', 'render-entry', 'stale-button'].map(mode => ({ mode, outcome: 'success' })),
+  ...['render-race', 'render-error', 'render-entry', 'render-click', 'stale-button'].map(mode => ({ mode, outcome: 'success' })),
   ...['success', 'failure'].map(outcome => ({ mode: 'initial', outcome })),
   ...['normal', 'parallel', 'other', 'opened-closed', 'x', 'escape', 'close', 'hash-now', 'background', 'unknown', 'wrong-id', 'wrong-ok', 'bad-count', 'batch-error', 'page-error'].map(mode => ({ mode, outcome: 'success' })),
 ];

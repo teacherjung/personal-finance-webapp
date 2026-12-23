@@ -183,13 +183,14 @@ test('fxTable：USD 給 0／字串垃圾也當「沒抓到」→ 預設值；三
 
 test('投資計算｜交易摘要獲利、虧損各列前十：第十一名起不列，順序由大到小', () => {
   // 各十二檔、損益互不相同：第十名與第十一名之間的切點、以及排序方向都看得出來。
+  // 虧損刻意比獲利大：沒列進名單的那幾檔加起來不是 0，合計要是只加前十名就對不上。
   const trades = [];
   for (let i = 1; i <= 12; i += 1) {
     trades.push({ symbol: `W${String(i).padStart(2, '0')}`, pnl: 100 - i, currency: 'USD' });
-    trades.push({ symbol: `L${String(i).padStart(2, '0')}`, pnl: -(100 - i), currency: 'USD' });
+    trades.push({ symbol: `L${String(i).padStart(2, '0')}`, pnl: -(200 - i), currency: 'USD' });
   }
   const summary = tradeSummary(trades, {});
   assert.deepEqual(summary.winners.map(([s]) => s), ['W01', 'W02', 'W03', 'W04', 'W05', 'W06', 'W07', 'W08', 'W09', 'W10']);
   assert.deepEqual(summary.losers.map(([s]) => s), ['L01', 'L02', 'L03', 'L04', 'L05', 'L06', 'L07', 'L08', 'L09', 'L10']);
-  assert.equal(summary.realized, 0, '合計照算全部成交，不受名單長度影響');
+  assert.equal(summary.realized, -1200, '合計照算全部成交，不受名單長度影響');
 });

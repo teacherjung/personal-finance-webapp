@@ -11,7 +11,7 @@ async function runCase() {
 const source = process.env.SEC_BATCH_SOURCE;
 const mode = process.env.SEC_BATCH_MODE;
 assert(source && fs.existsSync(source + '/public/modules/securities.js'), '案例來源必須完整');
-assert(['reverse-unknown-batch', 'reverse-unknown-page', 'reverse-unknown-batch-error', 'reverse-unknown-page-error', 'unknown-no-write', 'unknown-batch-error', 'unknown-page-error', 'confirm-reentrant', 'navigate-return', 'normal', 'boot-delayed', 'parallel', 'reverse-batch', 'reverse-page', 'revision-batch', 'revision-page', 'render-race', 'render-error', 'render-entry', 'stale-button', 'initial', 'initial-double', 'initial-new-failure', 'confirm-cancel', 'other', 'opened-closed', 'x', 'escape', 'close', 'hash-now', 'background', 'unknown', 'wrong-id', 'wrong-ok', 'bad-count', 'batch-error', 'page-error'].includes(mode), '案例模式非法');
+assert(['reverse-unknown-batch', 'reverse-unknown-page', 'reverse-unknown-batch-error', 'reverse-unknown-page-error', 'unknown-no-write', 'unknown-batch-error', 'unknown-page-error', 'confirm-reentrant', 'navigate-return', 'normal', 'boot-delayed', 'parallel', 'reverse-batch', 'reverse-page', 'revision-batch', 'revision-page', 'render-race', 'render-error', 'render-entry', 'render-click', 'stale-button', 'initial', 'initial-double', 'initial-new-failure', 'confirm-cancel', 'other', 'opened-closed', 'x', 'escape', 'close', 'hash-now', 'background', 'unknown', 'wrong-id', 'wrong-ok', 'bad-count', 'batch-error', 'page-error'].includes(mode), '案例模式非法');
 assert(['success', 'failure'].includes(process.env.SEC_BATCH_OUTCOME), '案例結果設定非法');
 const revisionCase = mode.startsWith('revision');
 const multiple = mode === 'parallel' || mode.startsWith('reverse') || revisionCase;
@@ -153,6 +153,10 @@ try {
     await oldButton.onclick();
     assert.equal(requestCount, count, '已卸載入口不得啟動批次讀取');
     assert.equal(document.querySelector('#modal-root .modal'), null);
+    win.history.replaceState(null, '', '#cards');
+    await currentButton.onclick();
+    assert.equal(requestCount, count, '網址已換到別頁時，還留在畫面上的入口不得啟動批次讀取');
+    win.history.replaceState(null, '', '#securities');
     await currentButton.onclick();
     assert.equal(batchCalls, 1, '有效入口仍可讀取批次');
     assert(document.querySelector('#modal-root .modal'));
@@ -169,6 +173,14 @@ try {
       assert.equal(requestCount, count); assert.equal(document.querySelector('#view').firstElementChild, original);
       release(); await older;
       assert.notEqual(document.querySelector('#view').firstElementChild, original, '失效入口不撤銷有效讀取');
+    } else if (mode === 'render-click') {
+      await document.querySelector('#secBatches').onclick();
+      assert.equal(batchCalls, 1, '頁內重畫等資料時，畫面上的「匯入紀錄」要能按');
+      const dialog = document.querySelector('#modal-root .modal');
+      assert(dialog);
+      release(); await older;
+      assert.notEqual(document.querySelector('#view').firstElementChild, original, '頁內重畫照常完成');
+      assert.equal(document.querySelector('#modal-root .modal'), dialog, '重畫不收掉剛打開的窗');
     } else {
       await renderSecurities({ showLoading: false });
       const latest = document.querySelector('#view').firstElementChild;
