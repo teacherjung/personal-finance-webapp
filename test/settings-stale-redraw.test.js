@@ -708,6 +708,21 @@ test('讀的途中沒有存檔，設定只讀一次；存了一次，只多讀�
   } finally { get.release(); put.release(); await settle(); reset(); }
 });
 
+for (const method of ['GET', 'HEAD']) test(`明寫 ${method} 去讀設定不是存檔：不登記，設定頁不等它`, async () => {
+  const slow = deferred();
+  try {
+    await openAt(card('緊急預備金'));
+    hold.getBefore.push(slow.promise);
+    const read = app.api('/settings', { method }); await settle();
+    assert.equal(hold.getBefore.length, 0, '前提：送出了、還沒有結果');
+    assert.equal(app.settingsSaves.onWay.size, 0, '登記了');
+    const page = mark();
+    await startRerender('direct', null);
+    assert.equal(page.painted(), true, '設定頁不可以等一次讀取');
+    slow.release(); await read;
+  } finally { slow.release(); await settle(); reset(); }
+});
+
 test('不相干的寫入（開機自動更新報價）還在路上：設定頁不等它', async () => {
   const slow = deferred();
   try {

@@ -61,8 +61,8 @@ export async function apiStream(path, body, onStage) {
   throw Object.assign(new Error(final.error), final.code ? { code: String(final.code) } : {});
 }
 
-/** 設定頁整頁重畫會等的寫入。伺服器順帶改到設定的端點不在這裡（待辦 FIN-144）。 */
-const SETTINGS_WRITES = ['/settings', '/statement/password/clear'];
+/** 設定頁整頁重畫會等的寫入，方法跟路徑一起寫：明寫 GET 去讀設定的不是存檔，算進來設定頁會等自己的重讀、畫不出來。伺服器順帶改到設定的端點不在這裡（待辦 FIN-144）。 */
+const SETTINGS_WRITES = ['PUT /settings', 'POST /statement/password/clear'];
 /** 每一次設定存檔，最多讓設定頁等到它送出後這麼久（毫秒）：一直沒有結果的那一次，不可以讓設定頁停在「載入中」。Chromium 讓讀設定排在存檔後面的時間另外算。 */
 const SAVE_WAIT_MS = 5_000;
 /**
@@ -75,7 +75,7 @@ export const settingsSaves = { onWay: /** @type {Set<Promise<void>>} */ (new Set
 /** @param {string} path @param {any} [opts] @returns {Promise<any>} */
 export function api(path, opts = {}) {
   const job = request(path, opts);
-  if (!opts.method || !SETTINGS_WRITES.includes(path)) return job;
+  if (!SETTINGS_WRITES.includes(`${opts.method} ${path}`)) return job;
   let end = () => {};
   /** @type {Promise<void>} */
   const wait = new Promise((resolve) => {
