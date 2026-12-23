@@ -322,6 +322,63 @@ test('本機檔在、STORE_FILE 指到旁邊帶沒收尾 -journal 的外來 SQLi
   assert.deepEqual(listing(c.root), before);
 });
 
+test('本機檔在、資料檔是 WAL 模式的外來 SQLite 檔而資料夾不能寫：唯讀開檔回的是別的唯讀延伸碼，照「無法開啟」拒絕、不說成日誌', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {
+  const c = fixture(t, 'file');
+  const dir = join(c.root, 'locked');
+  const file = join(dir, 'wal-closed.db');
+  fs.mkdirSync(dir);
+  const d = new DatabaseSync(file);
+  d.exec('PRAGMA journal_mode = WAL'); d.exec('CREATE TABLE notes (x TEXT)'); d.close();
+  const hash = sha(file);
+  fs.chmodSync(dir, 0o500);
+  try {
+    // 前提：這個夾具讓唯讀開檔回主碼 8、但延伸碼不是熱日誌那一個（776）；換了 SQLite 版本不再如此就先紅在這裡。
+    const u = pathToFileURL(file);
+    u.searchParams.set('mode', 'ro');
+    let code = 0;
+    const probe = new DatabaseSync(u.href);
+    try { probe.prepare("SELECT name FROM pragma_table_info('kv')").all(); } catch (e) { code = /** @type {any} */ (e).errcode; } finally { probe.close(); }
+    assert.equal(code & 0xff, 8, '前提：主碼是唯讀，實得 ' + code);
+    assert.notEqual(code, 776, '前提：不是熱日誌的延伸碼');
+    const o = await openViaRepo(c, file, '', 2);
+    assert.deepEqual(o.all.map((/** @type {any} */ x) => x.ok), [false, false], o.stdout);
+    for (const x of o.all) {
+      assert.match(x.message, /本機資料庫無法開啟/);
+      assert.doesNotMatch(x.message, /日誌|-journal/, '沒有日誌卻說成日誌，會叫人去找一個不存在的檔');
+    }
+    assert.ok(!o.stderr.includes('日誌：'), o.stderr);
+  } finally { fs.chmodSync(dir, 0o700); }
+  assert.equal(sha(file), hash);
+  assert.deepEqual(fs.readdirSync(dir), ['wal-closed.db']);
+});
+
+test('本機檔在、唯讀確認過後資料檔才被換成不是帳本的檔：讀寫連線上再核一次才擋得到，換進來的檔位元組不變', async (t) => {
+  const c = fixture(t, 'file');
+  const file = join(c.root, 'ledger', 'store.db');
+  await makeLedger(t, file, 'binding-swap-' + process.pid + '-' + Date.now());
+  const other = join(c.root, 'other.db');
+  const d = new DatabaseSync(other);
+  d.exec('CREATE TABLE notes (x TEXT)'); d.close();
+  const hash = sha(other);
+  // 換檔的時機＝這次開庫裡第一次關連線（唯讀確認那條）之後：讀寫連線還沒開。
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import fs from 'node:fs';
+    import { DatabaseSync } from 'node:sqlite';
+    import * as repo from ${JSON.stringify(pathToFileURL(join(c.source, 'lib/repo.js')).href)};
+    const close = DatabaseSync.prototype.close;
+    let closed = 0;
+    DatabaseSync.prototype.close = function () {
+      close.call(this);
+      if (closed++ === 0) fs.renameSync(${JSON.stringify(other)}, ${JSON.stringify(file)});
+    };
+    let message = '';
+    try { await repo.getDb(); } catch (e) { message = e.message; }
+    console.log(JSON.stringify({ message }));`], { cwd: c.source, env: { ...c.env, STORE_FILE: file }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(!fs.existsSync(other), '前提：真的換過檔');
+  assert.match(JSON.parse(r.stdout.trim().split('\n').pop() || '{}').message, /不是這個網頁的帳本/);
+  assert.equal(sha(file), hash, '切 WAL、建表、灌示範資料都會改到這個檔');
+});
+
 test('本機檔在、STORE_FILE 指到 WAL 沒收尾的外來 SQLite 檔：拒絕，主檔與 -wal 位元組不變、沒多出檔', async (t) => {
   const c = fixture(t, 'file');
   const file = join(c.root, 'wal.db');

@@ -25,8 +25,10 @@ command -v npm >/dev/null 2>&1 || fail_start "找不到 npm。請重新安裝 No
 # 檔寫壞、資料檔不在、是空的（只有 1 位元組也算）或讀寫權限不對就不啟動，在 npm 之前說清楚是哪一種壞法，連 npm install 與開瀏覽器都不跑。
 # 網頁本身在有這個檔時也會拒絕開庫（lib/store.js 的 bindingProblem）；沒有這個檔的樹，網頁找不到資料檔時會自己長出一本示範帳本。
 # 「有沒有這個檔」用 -e 或 -L 判：讀不到、是資料夾、是斷掉的連結都算有，寫壞才不會被當成沒有而照舊啟動。
-# 沒有這個檔的樹（新複本、工作樹）照舊。
-# STORE_PATH 先清掉：呼叫端環境裡帶著同名變數時，bash 會把它當成已匯出的變數，下面讀進來的位置就會跟著傳給安裝與開瀏覽器；沒有這個檔時也不可被當成位置。
+# 沒有這個檔的樹（新複本、工作樹）不做這些檢查；呼叫端自己帶了 STORE_FILE 的話，一樣只帶給 npm start（FIN-086）。
+# set +a：呼叫端匯出的 SHELLOPTS 含 allexport 時，bash 會把後面每一次賦值都自動匯出，先 unset 也擋不住（FIN-087）。
+set +a
+# STORE_PATH 先清掉：呼叫端環境裡帶著同名變數時，bash 會把它當成已匯出的變數，下面決定的位置就會跟著傳給安裝與開瀏覽器。
 unset STORE_PATH
 if [ -e .store-file.local ] || [ -L .store-file.local ]; then
   { [ -f .store-file.local ] && [ -r .store-file.local ]; } || fail_start ".store-file.local 不是可以讀的一般檔案。為了不讓網頁開成示範帳本，這次不啟動。"
@@ -50,9 +52,12 @@ if [ -e .store-file.local ] || [ -L .store-file.local ]; then
   # 讀寫權限只核資料檔本身，資料夾能不能寫不在這一道（FIN-061）。
   { [ -r "$STORE_PATH" ] && [ -w "$STORE_PATH" ]; } || fail_start "資料檔要能讀也要能寫，現在的權限不行：$STORE_PATH
 網頁會開到一半才失敗，所以這次不啟動。請查看這個檔的權限，交給協作者檢查。"
-  # 呼叫端帶進來的 STORE_FILE 也拿掉：不然安裝與開瀏覽器會收到它，而啟動那一步反正以這個檔的位置為準。
-  unset STORE_FILE
+else
+  # 帶空字串當作沒帶，跟 lib/store.js 的判法一樣。
+  STORE_PATH="${STORE_FILE-}"
 fi
+# 呼叫端帶進來的 STORE_FILE 在這裡拿掉：不然安裝與開瀏覽器會收到它；啟動那一步用的是上面決定的位置。
+unset STORE_FILE
 
 if [ ! -d node_modules ]; then
   echo "第一次啟動，正在安裝必要元件…"

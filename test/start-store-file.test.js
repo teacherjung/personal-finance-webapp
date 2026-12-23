@@ -50,7 +50,7 @@ function makeEntry(t) {
   symlinkSync(join(ROOT, 'scripts'), join(project, 'scripts'));
   const run = (extraEnv = {}) => {
     const env = { ...gitEnv(), PATH: bin + ':' + process.env.PATH, ...extraEnv };
-    if (!('STORE_FILE' in extraEnv)) delete env.STORE_FILE;
+    for (const name of ['STORE_FILE', 'STORE_PATH']) if (!(name in extraEnv)) delete env[name];
     const before = listTree(dir);
     const r = spawnSync('/bin/bash', [join(project, 'start.command')], { cwd: dir, env, encoding: 'utf8' });
     const added = listTree(dir).filter((p) => !before.includes(p));
@@ -84,11 +84,19 @@ test('沒有 .store-file.local：照舊啟動，不替呼叫端帶 STORE_FILE', 
   assert.equal(r.storeFile, UNSET);
 });
 
-test('沒有 .store-file.local：呼叫端自己帶的 STORE_FILE 原樣傳下去', skipWin, (t) => {
-  const { run } = makeEntry(t);
-  const r = run({ STORE_FILE: '/private/tmp/preview-x/store.db' });
-  assert.equal(r.status, 0, r.out);
-  assert.equal(r.storeFile, '/private/tmp/preview-x/store.db');
+test('沒有 .store-file.local：呼叫端自己帶的 STORE_FILE 原樣帶給啟動那一步，安裝與開瀏覽器收不到；帶空字串當作沒帶', skipWin, (t) => {
+  // 第一次啟動（會先安裝）與日常啟動（不跑安裝）各走一次。
+  for (const installed of [false, true]) {
+    const { project, run } = makeEntry(t);
+    if (installed) mkdirSync(join(project, 'node_modules'));
+    const r = run({ STORE_FILE: '/private/tmp/preview-x/store.db' });
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(r.seen, [...(installed ? [] : [['install', UNSET, UNSET]]), ['start', '/private/tmp/preview-x/store.db', UNSET]]);
+    assert.deepEqual(r.opened, [[UNSET, UNSET]], '開瀏覽器那個子行程要真的被叫到，而且收不到位置');
+  }
+  const empty = makeEntry(t).run({ STORE_FILE: '' });
+  assert.equal(empty.status, 0, empty.out);
+  assert.deepEqual(empty.seen, [['install', UNSET, UNSET], ['start', UNSET, UNSET]]);
 });
 
 test('檔指到存在的資料檔：用那個位置帶 STORE_FILE 啟動（路徑含空白也行）', skipWin, (t) => {
@@ -277,6 +285,18 @@ test('呼叫端帶著 STORE_FILE 與同名的 STORE_PATH：有本機檔時只有
   const u = unbound.run({ STORE_PATH: join(unbound.dir, 'caller-path.db') });
   assert.equal(u.status, 0, u.out);
   assert.deepEqual(u.seen, [['install', UNSET, UNSET], ['start', UNSET, UNSET]]);
+  assert.deepEqual(u.opened, [[UNSET, UNSET]]);
+});
+
+// 呼叫端匯出 SHELLOPTS=allexport 時，bash 一啟動就把後面每一次賦值都自動匯出：只靠開頭的 unset STORE_PATH 擋不住。
+test('呼叫端的 SHELLOPTS 開著 allexport：安裝與開瀏覽器一樣收不到位置', skipWin, (t) => {
+  const { dir, project, run } = makeEntry(t);
+  const data = makeDataFile(dir);
+  writeFileSync(join(project, '.store-file.local'), data + '\n');
+  const r = run({ SHELLOPTS: 'allexport' });
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(r.seen, [['install', UNSET, UNSET], ['start', data, UNSET]]);
+  assert.deepEqual(r.opened, [[UNSET, UNSET]]);
 });
 
 // makeEntry 不建 node_modules，啟動檔每次都先 install 再 start；這一題先建好它，走日常啟動（不跑安裝）那條路。
