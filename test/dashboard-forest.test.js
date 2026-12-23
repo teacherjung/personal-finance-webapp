@@ -7,8 +7,10 @@ import {
   dashboardMonthLabel,
   dashboardNetWorthChange,
   dashboardSnapshotSeries,
+  isMonthEnd,
   leverageNote,
   tierZoneHtml,
+  withThisMonth,
 } from '../public/modules/dashboard-forest.js';
 import { US_RATIO } from '../public/modules/signal-tiers.js';
 
@@ -75,7 +77,21 @@ test('森林總覽月快照：null、空字串與數字字串都不是淨資產 
     { month: '2026-02', date: '2026-02-28', netWorth: 100 },
     { month: '2026-03', date: '', netWorth: null },
   ]);
-  assert.equal(dashboardNetWorthChange(snapshots, '2026-03').status, 'missing-current');
+  assert.equal(dashboardNetWorthChange(snapshots, '2026-03').current, null);
+});
+
+test('這個月用現在的淨資產：記過的那一筆整筆換掉，別的月份不動；還沒記過、整包讀不到也一樣補得上', () => {
+  const now = { month: '2026-03', date: '2026-03-20', netWorth: 170 }, before = { month: '2026-02', date: '2026-02-27', netWorth: 100 };
+  const read = [{ month: '2026-03', date: '2026-03-31', netWorth: 7 }, before, { month: '2026-03', date: '2026-03-01', netWorth: 70 }];
+  assert.deepEqual(withThisMonth(read, now), [before, now], '這個月的整筆換掉：日期寫得比今天還晚的也不可以留著');
+  assert.equal(read.length, 3, '不改呼叫端手上的那一份');
+  assert.deepEqual(withThisMonth([before, null], now), [before, null, now]);
+  for (const nothing of [undefined, null, {}]) assert.deepEqual(withThisMonth(/** @type {any} */ (nothing), now), [now]);
+});
+
+test('是不是月底：大小月、閏年、跨年都對；不是日期的不算', () => {
+  for (const date of ['2026-01-31', '2026-02-28', '2028-02-29', '2026-04-30', '2026-12-31']) assert.equal(isMonthEnd(date), true, date);
+  for (const date of ['2026-01-30', '2028-02-28', '2026-12-30', '2026-12-01', '2026-02-30', '2026-12', '', undefined]) assert.equal(isMonthEnd(/** @type {any} */ (date)), false, String(date));
 });
 
 test('森林總覽兩張趨勢圖共用同一個日曆月視窗，記帳前缺月不用 0 冒充', () => {
@@ -101,7 +117,6 @@ test('森林總覽月差額：只比較指定本月與緊鄰上月', () => {
     { month: '2026-05', date: '2026-05-31', netWorth: 100 },
     { month: '2026-06', date: '2026-06-30', netWorth: 125 },
   ], '2026-06');
-  assert.equal(change.status, 'ready');
   assert.equal(change.amount, 25);
   assert.equal(change.pct, 25);
 
@@ -109,8 +124,7 @@ test('森林總覽月差額：只比較指定本月與緊鄰上月', () => {
     { month: '2026-04', netWorth: 100 },
     { month: '2026-06', netWorth: 125 },
   ], '2026-06');
-  assert.equal(gap.status, 'missing-previous');
-  assert.equal(gap.amount, null);
+  assert.deepEqual([gap.previous, gap.amount, gap.pct], [null, null, null]);
 });
 
 test('森林總覽月差額：上月為零保留金額，但不捏造百分比', () => {
@@ -118,7 +132,6 @@ test('森林總覽月差額：上月為零保留金額，但不捏造百分比',
     { month: '2026-05', netWorth: 0 },
     { month: '2026-06', netWorth: 80 },
   ], '2026-06');
-  assert.equal(change.status, 'zero-base');
   assert.equal(change.amount, 80);
   assert.equal(change.pct, null);
 });
@@ -128,7 +141,6 @@ test('森林總覽月差額：淨資產減少保留負號與負百分比', () =>
     { month: '2026-05', netWorth: 200 },
     { month: '2026-06', netWorth: 150 },
   ], '2026-06');
-  assert.equal(change.status, 'ready');
   assert.equal(change.amount, -50);
   assert.equal(change.pct, -25);
 });
@@ -138,8 +150,7 @@ test('森林總覽月差額：缺本月快照時明確回報，不拿舊月冒�
     { month: '2026-04', netWorth: 100 },
     { month: '2026-05', netWorth: 120 },
   ], '2026-06');
-  assert.equal(change.status, 'missing-current');
-  assert.equal(change.amount, null);
+  assert.deepEqual([change.current, change.amount, change.pct], [null, null, null]);
 });
 
 test('森林總覽文案與小森森狀態：月份白話、情緒只跟提醒嚴重度走', () => {

@@ -97,7 +97,7 @@ export function xirrSectionHtml(xirr, formatters) {
     ? `年化報酬（XIRR）<b class="${rate >= 0 ? 'pos' : 'neg'}">${rate >= 0 ? '+' : ''}${rate.toFixed(1)}%</b>${years < 1 ? ' <span class="muted small">未滿 1 年僅供參考</span>' : ''}${xirr.estimated ? ' <span class="muted small">含匯率估算</span>' : ''}`
     : `<span class="muted small">XIRR：${esc(xirr?.why || '')}</span>`;
   return `<div class="chart-card" style="margin-bottom:16px">
-    <h3><button type="button" class="info-link" id="xirrInfo">投入 vs 市值</button> <span class="stat-sub" style="font-weight:400;margin:0">（每月快照：開 App 時自動記錄，也可按左下「記錄本月快照」）</span>
+    <h3><button type="button" class="info-link" id="xirrInfo">投入 vs 市值</button> <span class="stat-sub" style="font-weight:400;margin:0">（每月快照：自動記那個月最後的數字，也可按左下「記錄本月快照」）</span>
       <span style="float:right;font-size:13px">${summary}</span></h3>
     <div class="chart-box" style="height:240px"><canvas id="investChart"></canvas></div>
     <p class="muted small" style="margin-top:8px">兩線的差距＝未實現損益。市值線的波動是市場的事；投入線持續墊高，才是你能控制的事。年化報酬（XIRR）依每月投入金額的變化估算，點標題看說明。</p>

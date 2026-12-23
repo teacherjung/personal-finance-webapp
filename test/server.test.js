@@ -79,7 +79,7 @@ test('POST /api/snapshot：記錄本月快照（本地日期，非 UTC）', asyn
   assert.equal(typeof snap.netWorth, 'number');
 });
 
-test('POST /api/snapshot/auto（1-1）：同一天至多記一次，第二次跳過不重複寫', async () => {
+test('POST /api/snapshot/auto（1-1）：同一天第二次、數字沒變就不重複寫；本月只留一筆', async () => {
   const r1 = await (await POST('/snapshot/auto')).json();
   assert.equal(typeof r1.recorded, 'boolean');
   assert.match(r1.snap.month, /^\d{4}-\d{2}$/);
@@ -88,11 +88,19 @@ test('POST /api/snapshot/auto（1-1）：同一天至多記一次，第二次跳
   const after1 = ((await GET('/db')).snapshots || []).filter(s => s.month === thisMk);
   assert.equal(after1.length, 1, '本月快照唯一（同月覆蓋）');
   assert.ok(after1[0].date.startsWith(thisMk), '快照日期落在本月');
-  // 第二次同日呼叫：recorded=false（跳過），本月快照數量不變
+  // 第二次同日呼叫：數字沒變，recorded=false，本月快照數量不變
   const r2 = await (await POST('/snapshot/auto')).json();
-  assert.equal(r2.recorded, false, '同一天第二次應跳過');
+  assert.equal(r2.recorded, false, '數字沒變就不重寫');
   const after2 = ((await GET('/db')).snapshots || []).filter(s => s.month === thisMk);
-  assert.equal(after2.length, 1, '跳過後不會多出重複筆');
+  assert.equal(after2.length, 1, '不會多出重複筆');
+});
+
+test('電腦日期比紀錄還早時按「記錄本月快照」：擋下來，畫面收得到原因，不是「請求格式不正確」', async (t) => {
+  await POST('/snapshot');
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() - 7 * 86_400_000 });
+  const res = await POST('/snapshot');
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /^電腦目前的日期（.+）比已經記錄的最新資料（.+）還早/);
 });
 
 test('自動學習：帳單交易改分類 → /api/learned 記住 → 可刪除', async () => {

@@ -32,21 +32,22 @@ export function worthRows(snapshots, now, months = 12) {
 
 const RANGES = /** @type {const} */ ([['1w', '1週'], ['mtd', '本月'], ['1m', '1個月'], ['3m', '3個月'], ['ytd', '今年'], ['1y', '1年'], ['all', '全部']]);
 const FIRST_RANGE = '1y';
+const MONTHLY = '每月紀錄・那個月最後記下的數字', DAILY = '每日紀錄・沒開 App 的日子沒有';
 const iso = (/** @type {number} */ y, /** @type {number} */ m, /** @type {number} */ d) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
 const dayNo = (/** @type {string} */ date) => Date.parse(date) / 86400000;
 const shortDay = (/** @type {string} */ date) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
 
 const list = (/** @type {any} */ value) => /** @type {any[]} */ (Array.isArray(value) ? value : []);
 
-/** 從哪一天算起。本月、今年從上一期的最後一天算，第一天的變動才看得到；上個月沒有這一號就用月底。 @param {string} range @param {string} today @returns {string|undefined} */
+/** 從哪一天算起。本月、今年從上一期的最後一天算，第一天的變動才看得到（第一筆用哪一列見 worthRanges）；上個月沒有這一號就用月底。 @param {string} range @param {string} today @returns {string|undefined} */
 export function rangeStart(range, today) {
   const [y, m, d] = today.split('-').map(Number), back = (/** @type {number} */ n) => iso(y, m - 1 - n, Math.min(d, new Date(Date.UTC(y, m - n, 0)).getUTCDate()));
   return new Map([['1w', iso(y, m - 1, d - 7)], ['mtd', iso(y, m - 1, 0)], ['1m', back(1)], ['3m', back(3)], ['ytd', iso(y - 1, 11, 31)]]).get(range);
 }
 
-/** 一天一列，跟這段期間的第一筆比。 @param {any[]} daily @param {string} start @param {string} today @returns {Row[]} */
-function dayRows(daily, start, today) {
-  const rows = daily.filter(row => row.date >= start && row.date <= today).sort((a, b) => a.date < b.date ? -1 : 1);
+/** 一天一列，跟這段期間的第一筆比。 @param {any[]} days @returns {Row[]} */
+function dayRows(days) {
+  const rows = [...days].sort((a, b) => a.date < b.date ? -1 : 1);
   return rows.map(({ date, netWorth }, i) => {
     const base = rows[0].netWorth, amount = i ? netWorth - base : null;
     return { month: date.slice(0, 7), date, from: rows[0].date, line: netWorth, amount, pct: amount === null || !base ? null : amount / Math.abs(base) * 100 };
@@ -65,7 +66,13 @@ export function worthRanges({ snapshots, netWorth }, daily, now, today) {
   const all = (Number(now.slice(0, 4)) - Number(first.slice(0, 4))) * 12 + Number(now.slice(5)) - Number(first.slice(5)) + 1;
   return Object.fromEntries(RANGES.map(([range]) => {
     const start = rangeStart(range, today);
-    if (start && dayNo(today) - dayNo(start) <= 92) return [range, { daily: true, rows: daily === null ? null : dayRows(live, start, today) }];
+    if (start && dayNo(today) - dayNo(start) <= 92) {
+      const rows = live.filter(row => row.date >= start && row.date <= today), month = start.slice(0, 7);
+      // 本月、今年的第一筆用上個月、去年 12 月的每月紀錄：上面「本月淨資產變動」比的就是上個月那一筆，每天的紀錄可能沒有那一天，或同一天記的是別的數字
+      const [base] = range === 'mtd' || range === 'ytd' ? dashboardSnapshotSeries(snapshots, month, 1) : [];
+      const from = rows.length && base?.date.startsWith(month) ? [base, ...rows.filter(row => row.date > start)] : rows;
+      return [range, { daily: true, rows: daily === null ? null : dayRows(from) }];
+    }
     return [range, { daily: false, rows: worthRows(snapshots, now, range === 'all' ? all : range === 'ytd' ? Number(now.slice(5)) : 12) }];
   }));
 }
@@ -205,8 +212,8 @@ function figures(kind, row, { wan }) {
 export const statsHtml = (kind, row, deps) => figures(kind, row, deps).map(({ name, text, tone: cls, mark = '' }) => `<div><p class="ov-lab">${mark}${name}</p><p class="ov-v${cls ? ` ${cls}` : ''}">${big(text)}</p></div>`).join('');
 
 const CARDS = /** @type {const} */ ([
-  ['worth', '淨資產走勢', 'growth', 'calendar', '近 12 個月尚無淨資產快照；記錄後，這裡會顯示每月走勢。'],
-  ['flow', '日常收支走勢', 'in-out', 'receipt', '近 12 個月尚無銀行收支紀錄；有資料後，這裡會顯示每月收入、支出與淨現金流。'],
+  ['worth', '淨資產走勢', 'growth', 'calendar'],
+  ['flow', '日常收支走勢', 'in-out', 'receipt'],
 ]);
 
 /** 右上角的年月，跟手機選單的選項同一句。 @param {Row} row */
@@ -217,12 +224,12 @@ export const optionsHtml = (rows) => rows.map((row, i) => row.line === null ? ''
 
 /** 兩張卡的骨架；圖、數字、右上角的年月由 mountTrends 填。年月有兩份，樣式只顯示一份：電腦版直接在圖上指，只要寫字；手機沒有滑鼠可以指，維持選單（C32）。 @param {{ worth: Ranges, flow: Row[] }} data @param {number} oneOffCount @param {Deps} deps */
 export function trendsHtml(data, oneOffCount, { icon }) {
-  const cards = CARDS.map(([kind, title, titleIcon, noteIcon, none]) => {
-    const worth = kind === 'worth', filled = worth ? Object.values(data.worth).some(({ rows }) => !rows || rows.length) : data.flow.length > 0, note = worth ? '每月快照' : `銀行收支帳本${oneOffCount > 0 ? `・不含一次性 ${oneOffCount} 筆` : ''}`;
+  const cards = CARDS.map(([kind, title, titleIcon, noteIcon]) => {
+    const worth = kind === 'worth', filled = worth || data.flow.length > 0, note = worth ? MONTHLY : `銀行收支帳本${oneOffCount > 0 ? `・不含一次性 ${oneOffCount} 筆` : ''}`;
     const ranges = worth ? `<div class="ov-trend-ranges" role="group" aria-label="${title}的時間區間">${RANGES.map(([range, name]) => `<button type="button" data-range="${range}">${name}</button>`).join('')}</div>` : '';
     return `<section class="ov-card ov-trend" data-trend="${kind}"${worth ? '' : ` style="--trend:${LINE_NET}"`} aria-label="${title}">
       <div class="ov-line"><h2 class="ov-h">${icon(titleIcon, 21)}${title}</h2>${filled ? `<span class="ov-trend-when"></span><select aria-label="選擇${title}的${worth ? '月份或日期' : '月份'}"></select>` : ''}</div>
-      ${filled ? `<div class="ov-trend-stats"></div><div class="ov-trend-plot"></div>${ranges}<p class="ov-trend-said" aria-live="polite"></p>` : `<p class="ov-empty">${none}</p>`}
+      ${filled ? `<div class="ov-trend-stats"></div><div class="ov-trend-plot"></div>${ranges}<p class="ov-trend-said" aria-live="polite"></p>` : '<p class="ov-empty">近 12 個月尚無銀行收支紀錄；有資料後，這裡會顯示每月收入、支出與淨現金流。</p>'}
       <div class="ov-line ov-trend-foot"><span>${icon(noteIcon, 16)}<span class="ov-trend-note">${note}</span></span><span>新台幣（萬元）</span></div>
     </section>`;
   }).join('');
@@ -289,7 +296,7 @@ export function mountTrends(root, data, deps, kept, reread) {
       const range = mine.range ?? FIRST_RANGE, shown = worth ? data.worth[range] : { daily: false, rows: data.flow };
       rows = shown.rows ?? [];
       for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.range === range));
-      if (worth) find('.ov-trend-note').textContent = shown.daily ? '每日紀錄・沒開 App 的日子沒有' : '每月快照';
+      if (worth) find('.ov-trend-note').textContent = shown.daily ? DAILY : MONTHLY;
       const before = rows.findIndex(row => row.line !== null && keyOf(row) === mine.pinned);
       menu.innerHTML = optionsHtml(rows);
       menu.hidden = !rows.length;

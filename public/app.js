@@ -693,6 +693,8 @@ function keepActiveNavVisible(activeNav) {
 }
 window.addEventListener('hashchange', router);
 
+export let bootDay = '';   // 打開 App 那幾步是哪一天記下「今天」的；空的＝還沒走到那一步。總覽一畫就會讀，要宣告在下面第一次 router() 之前
+
 $('#snapshotBtn').addEventListener('click', async () => {
   try { await api('/snapshot', { method: 'POST' }); toast('已記錄本月淨資產快照 📸'); router(); }
   catch (e) { toast(e.message, true); }
@@ -726,8 +728,8 @@ export const bootSettled = new Promise(res => { _bootResolve = res; });
   let stamps = pickStamps(null);
   try {
     results = await runBootSteps([
-      // 1-1：開 app 自動刷新報價（D1）＋記錄本月快照。順序：先刷報價（>1 小時舊才抓；外部報價抓不到時伺服器回「沒更新」、
-      // 不算失敗、照用舊價），日線才反映新價；再記月快照/日線。真的寫入了或報價有更新才刷新目前頁面。
+      // 1-1：開 app 自動刷新報價（D1）＋記下今天的數字。順序：先刷報價（>1 小時舊才抓；外部報價抓不到時伺服器回「沒更新」、
+      // 不算失敗、照用舊價），記下的才是新價。記的跟原本不同或報價有更新才刷新目前頁面。
       { key: 'quotes', run: async () => {
         const q = await bootApi('/quotes/refresh-auto', { method: 'POST' });
         refreshed = !!(q && q.refreshed);
@@ -735,12 +737,13 @@ export const bootSettled = new Promise(res => { _bootResolve = res; });
         return q;
       } },
       { key: 'snapshot', run: async () => {
+        bootDay = new Date().toDateString();
         try {
           const r = await bootApi('/snapshot/auto', { method: 'POST' });
           // 續費日自動推進（Codex 複審 2026-07-26）：資料庫已經改了，畫面也要跟上——
-          // 今天已記過快照、報價也還新鮮時，原本兩個條件都不成立，訂閱頁會停在舊日期直到切頁。
+          // 今天的數字沒變、報價也還新鮮時，前兩個條件都不成立，訂閱頁會停在舊日期直到切頁。
           const rolled = Array.isArray(r?.subsRolled) ? r.subsRolled.length : 0;
-          if ((r && r.recorded) || refreshed || rolled) router();   // 月快照寫入／報價更新／續費日推進 → 重繪反映最新
+          if ((r && r.recorded) || refreshed || rolled) router();   // 今天的數字有變／報價更新／續費日推進 → 重繪反映最新
           return r;
         } catch (e) { if (refreshed) router(); throw e; }   // 快照失敗時報價仍可能更新過 → 照樣重繪
       } },

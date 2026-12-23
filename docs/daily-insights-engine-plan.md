@@ -49,7 +49,7 @@
 
 | 建材 | 形狀 | 寫入口（擁有者） | 驗證（櫃檯） |
 |---|---|---|---|
-| `dailyValues` 日線集合 | `{date(YYYY-MM-DD 必填), netWorth, assets, liabilities, pfValue, pfCost, usdTwd}`，每本地日一行：**當日覆寫、跨日累積**（與月快照的「同月覆蓋」不同！） | 開 app 的 auto 流程（snapshot.js） | `READONLY_COLLECTIONS`＋`FIELD_SCHEMA`＋`REQUIRED_FIELDS: ['date']`（沿用 month 必填機制，strip 整筆濾除） |
+| `dailyValues` 日線集合 | `{date(YYYY-MM-DD 必填), netWorth, assets, liabilities, pfValue, pfCost, usdTwd}`，每本地日一行：**當日覆寫、跨日累積**（與月快照的「同月覆蓋」不同！） | 每一次存檔與開 app 時（`lib/today-record.js`） | `READONLY_COLLECTIONS`＋`FIELD_SCHEMA`＋`REQUIRED_FIELDS: ['date']`（沿用 month 必填機制，strip 整筆濾除） |
 | `insightState` 書籤物件 | `{lastSeenAt, prevSeenAt, netWorth, pfValue, reminderKeys[], tiers{us,china,japan,korea,taiwan}, usdTwd}` | GET /api/insights 服務層（讀取即更新書籤） | 仿 `learnedCategories` 加專屬 sanitizer 接進 `sanitizeDbForWrite` |
 | 提醒穩定鑰匙 | 每條 reminder 多 `key` 欄（規則代號＋實體 id/代號，如 `conc-TSMC`、`card-due-{id}`；**不可**用訊息文字或陣列索引——文字含金額會變、索引會漂移） | `derive.js computeReminders` | 考題鎖住「同狀態兩次計算 key 相同」 |
 | 訊號分檔共用模組 | `public/modules/signal-tiers.js` 純函式（前後端共用，仿 `categories.js` 前例）——把 portfolio.js 的 tier 門檻搬出來成**單一真相** | 前端 portfolio.js＋後端 insights 服務 import 同一份 | 既有「估值訊號門檻三處一致」同步點收斂成一份（AGENTS.md 同步更新） |
@@ -76,7 +76,7 @@
 - **舊資料沒日線**：本週／本月 Δ 找「最接近的既有日」比；資料不足就不顯示該窗（不硬算）。
 - **平靜判定**：無 🆕、無 ✓、無跳檔、且 |今日 Δ| 低於門檻（初值 0.3%，施工時可調）→ 平靜行。
 - **dailyValues 大小**：一天一行、永久保留（一年 365 行，SQLite 毫無壓力）；未來要壓縮再議。
-- **還原 D0 之前的備份會清空日線**（自審 r3）：`/api/import` 是「整包取代」語意，舊備份沒有 `dailyValues` 這個鍵 → 還原後變空陣列。與 `snapshots`/`portfolioSnapshots` 同款行為，但日線是**純歷史、過去的日子補不回來**（月淨值點使用者還能自己推，日線不行）。等 D3/D4 讓日線在畫面上看得見之後，匯入的確認對話框要加一句提醒。
+- **還原 D0 之前的備份會清空日線**（自審 r3）：`/api/import` 是「整包取代」語意，舊備份沒有 `dailyValues` 這個鍵 → 還原後只剩還原那一下記的今天。與 `snapshots`/`portfolioSnapshots` 同款行為，但日線是**純歷史、過去的日子補不回來**（月淨值點使用者還能自己推，日線不行）。等 D3/D4 讓日線在畫面上看得見之後，匯入的確認對話框要加一句提醒。
 - **書籤更新時機**：`GET /api/insights` 被讀取＝視為「看過了」，當下更新書籤。只有總覽會呼叫它。
 
 ## 七、之後再說（明確不在本計畫）

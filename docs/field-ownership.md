@@ -17,7 +17,7 @@
 | `settings` | 頂層／signals／ib 各有白名單（見同步點「settings 新增欄位」列） | ib.income.periodBasis（IB 同步服務產生、隨同筆收入備份還原；資格與一般 PUT 限制見 [資料契約](contracts/data-storage.md#驗證入櫃檯-b3)）、ib.lastEquity.positions／unmarked／currency（IB 同步整份重寫：融資槓桿跟著股價走的起點、報表上算不出市值的那幾檔、金額用哪一種錢寫的；壞了只丟壞的那一份）、quotesLastAt（報價更新）、storeRulesHash（規則整理）、healthDismissed（體檢略過）、上次真的推進／對齊／整理的三個時間（subsLastRolledAt、accountNamesLastAlignedAt、storeNamesLastNormalizedAt）；其餘服務欄與「**匯入備份要保留**」規則＝同步點「settings 新增欄位」列（單一真相，此處不重抄清單） | — |
 | `securityTrades` | —（READONLY，前端只 GET） | **IB 同步雙寫＋台新對帳單匯入**；細節見`docs/sync-index.md` 同步點清單「securityTrades 欄位所有權與去重」列 | — |
 | `assetTargets` | class, targetPct | — | 資產配置目標（使用者自訂） |
-| `portfolioSnapshots` / `ibTrades` / `dailyValues` / `stockFundamentals` / `snapshots` | —（`READONLY_COLLECTIONS`＋snapshots，前端只 GET；securityTrades 同屬 READONLY、見上列） | portfolioSnapshots・ibTrades＝IB 同步；dailyValues＝`snapshot.js recordDailyValue`（D0）；stockFundamentals＝SEC 官方資料快取（stock-fundamentals 服務）；snapshots＝`snapshot.js`（月快照） | 純服務寫、前端唯讀 |
+| `portfolioSnapshots` / `ibTrades` / `dailyValues` / `stockFundamentals` / `snapshots` | —（`READONLY_COLLECTIONS`＋snapshots，前端只 GET；securityTrades 同屬 READONLY、見上列） | ibTrades＝IB 同步；portfolioSnapshots・dailyValues・snapshots＝`lib/today-record.js`（每次存檔與開 App 時一起記）；stockFundamentals＝SEC 官方資料快取（stock-fundamentals 服務） | 純服務寫、前端唯讀 |
 | `philosophy` | —（`READONLY_COLLECTIONS`，通用入口只有 GET） | `lib/routes/philosophy.js`（投資哲學的新增、更新、刪除） | 內容全由使用者寫；版本由後端接，不收前端送回來的舊版本 |
 | `etfWeights`（頂層物件） | —（前端從 `/summary` 讀換過的那幾檔） | `lib/services/etf-weights.js`（ETF 國家比重自動更新） | 純服務寫；壞掉的格子由 `cleanEtfWeights` 丟掉，等於還沒更新過 |
 

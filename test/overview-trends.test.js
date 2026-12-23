@@ -120,14 +120,14 @@ test('時間區間從哪一天算起：本月、今年從上一期的最後一�
   assert.deepEqual([rangeStart('1y', '2026-03-31'), rangeStart('all', '2026-03-31')], [undefined, undefined]);
 });
 
-test('三個月以內用每天的紀錄，跟這段期間的第一筆比；再長用每月快照，「全部」不限 12 個月', () => {
+test('三個月以內用每天的紀錄，跟這段期間的第一筆比；再長用每月紀錄，「全部」不限 12 個月', () => {
   const list = run(15).map((m, i) => snap(m, 100 + i)), days = daily([['2026-03-20', 120], ['2025-11-01', 90], ['2026-03-18', 99], ['2026-02-25', 100], ['2026-03-13', 110], ['2026-03-21', 999]]);
   const ranges = rowsOf(list, days, '2026-03', '2026-03-20', 120), dates = range => ranges[range].map(row => row.date);
   assert.deepEqual(Object.keys(ranges), RANGES);
   assert.deepEqual(dates('1w'), ['2026-03-13', '2026-03-18', '2026-03-20'], '照日期排、頭一天算在內、今天以後的不算');
   assert.deepEqual(dates('1m'), ['2026-02-25', '2026-03-13', '2026-03-18', '2026-03-20']);
-  assert.deepEqual(dates('mtd'), ['2026-03-13', '2026-03-18', '2026-03-20']);
-  assert.deepEqual(dates('ytd'), dates('3m'), '今年還沒超過三個月時也看每天');
+  assert.deepEqual(dates('mtd'), ['2026-02-15', ...dates('1w')], '本月從上個月的每月紀錄（2/15）算起');
+  assert.deepEqual(dates('ytd'), ['2025-12-15', ...dates('1m')], '今年還沒超過三個月時也看每天');
   assert.deepEqual(ranges['1w'].map(row => [row.from, row.amount, row.pct === null ? null : Math.round(row.pct * 10) / 10]), [['2026-03-13', null, null], ['2026-03-13', -110000, -10], ['2026-03-13', 100000, 9.1]]);
   assert.deepEqual([months(ranges['1y']).length, months(ranges.all).length, ranges.all[0].month], [12, 15, '2025-01']);
   assert.deepEqual(Object.entries(rangesOf(list, days, '2026-06', '2026-06-20', 120)).filter(([, { daily: each }]) => each).map(([range]) => range), ['1w', 'mtd', '1m', '3m']);
@@ -138,6 +138,21 @@ test('三個月以內用每天的紀錄，跟這段期間的第一筆比；再�
   const bad = ['2026-03-99', '2026-03-1', '2026-03', '2026"<>', 20260319, undefined].map(date => ({ date, netWorth: 1 })), kept = rowsOf([], [{ date: '2026-03-18', netWorth: null }, null, ...bad, ...daily([['2026-03-19', 2], ['2026-03-19', 3]])], '2026-03', '2026-03-20', 4);
   for (const range of ['1w', '3m']) assert.deepEqual(kept[range].map(row => [row.date, row.line]), [['2026-03-19', 30000], ['2026-03-20', 40000]], '壞掉的列不算；同一天重複就用後面那一筆');
   assert.deepEqual(rowsOf([], bad, '2026-03', '2026-03-20', 4)['1w'], [], '只有壞掉的列，等於沒有紀錄');
+});
+
+test('本月、今年的第一筆用上個月、去年 12 月的每月紀錄（「本月淨資產變動」比的就是上個月那一筆）；那個月沒有記就從這段期間算起，不拿更早的月份；其他期間照天數', () => {
+  const last = (date, n) => ({ ...snap(date.slice(0, 7), n), date }), rows = (range, snapshots, ...days) => rowsOf(snapshots, daily([...days, ['2026-03-13', 100]]), '2026-03', '2026-03-20', 120)[range].map(row => [row.date, row.line / 10000]);
+  const now = [['2026-03-13', 100], ['2026-03-20', 120]];
+  assert.deepEqual(rows('mtd', [last('2026-02-25', 77)], ['2026-02-25', 99], ['2026-02-03', 88]), [['2026-02-25', 77], ...now], '同一天每天的紀錄是別的數字：以每月的為準');
+  assert.deepEqual(rows('mtd', [last('2026-02-25', 77)], ['2026-02-28', 99]), [['2026-02-25', 77], ...now], '第一筆只有一個');
+  assert.deepEqual(rows('mtd', [last('2026-02-25', 77)]), [['2026-02-25', 77], ...now], '每天的紀錄沒有上個月也算得出來');
+  assert.deepEqual(rows('ytd', [last('2025-12-05', 77), last('2026-02-25', 88)], ['2026-02-25', 99]), [['2025-12-05', 77], ['2026-02-25', 99], ...now]);
+  for (const range of ['mtd', 'ytd']) assert.deepEqual(rows(range, [last('2025-11-30', 77), { month: '2025-12', netWorth: 770000 }, { month: '2026-02', netWorth: 770000 }]), now, `${range}：上一期沒有記、或不知道是哪一天，就不拿更早的月份來算`);
+  for (const [range, early, start] of [['1w', '2026-03-12', '2026-03-13'], ['1m', '2026-02-19', '2026-02-20'], ['3m', '2025-12-19', '2025-12-20']]) {
+    assert.deepEqual(rows(range, [last('2026-02-25', 77), last('2025-12-31', 77)], [early, 99]), now, range);
+    if (range !== '1w') assert.deepEqual(rows(range, [last('2026-02-25', 77)], [start, 99])[0], [start, 99], range);
+  }
+  assert.deepEqual(rowsOf([last('2026-02-25', 77)], [], '2026-03', '2026-03-20', 120).mtd, [], '沒有每天的紀錄時，不可以只剩上個月那一點');
 });
 
 test('今天那一點用總覽上面的淨資產，不用早先讀到的；沒有任何每天的紀錄就不無中生有；讀不到跟沒有紀錄分開', () => {
@@ -279,7 +294,7 @@ test('時間區間：按了換成那段期間、停在最新一筆；重畫後�
   const kept = {}, { card, when, shown, fire, draw, data, dom } = mounted(kept, [['2026-02-25', 100], ['2026-03-10', 98], ['2026-03-18', 99]], 120), press = range => card('worth').querySelector(`[data-range="${range}"]`).click();
   const on = () => [...card('worth').querySelectorAll('[aria-pressed="true"]')].map(n => n.dataset.range), note = () => card('worth').querySelector('.ov-trend-note').textContent, errors = [];
   dom.window.addEventListener('error', e => errors.push(e.message));
-  assert.deepEqual([on(), note()], [['1y'], '每月快照']);
+  assert.deepEqual([on(), note()], [['1y'], '每月紀錄・那個月最後記下的數字']);
   fire('worth', 'click', 0);
   press('1m');
   assert.deepEqual([on(), note(), shown('worth')], [['1m'], '每日紀錄・沒開 App 的日子沒有', ['2026 年 3 月 20 日', '3/20 淨資產', '3/20']], '換期間不留在原本固定的月份');
@@ -365,11 +380,12 @@ test('重讀完成時，使用者已經移到別處就不搶焦點：同一張�
   }
 });
 
-test('頁尾：有一次性才寫不含幾筆；沒資料的那張寫說明，不放年月、選單與圖', () => {
+test('頁尾：有一次性才寫不含幾筆；沒有收支紀錄時那張寫說明，不放年月、選單與圖', () => {
   const rows = flowRows([flow('2026-02', 5, 3)], '2026-03'), foot = (...args) => [...nodes(trendsHtml(...args)).querySelectorAll('.ov-trend-foot')].map(n => [...n.children].map(c => c.textContent));
-  assert.deepEqual(foot({ worth: {}, flow: rows }, 2, deps), [['每月快照', '新台幣（萬元）'], ['銀行收支帳本・不含一次性 2 筆', '新台幣（萬元）']]);
+  assert.deepEqual(foot({ worth: {}, flow: rows }, 2, deps), [['每月紀錄・那個月最後記下的數字', '新台幣（萬元）'], ['銀行收支帳本・不含一次性 2 筆', '新台幣（萬元）']]);
   assert.equal(foot({ worth: {}, flow: rows }, 0, deps)[1][0], '銀行收支帳本');
-  const none = [...nodes(trendsHtml({ worth: { '1y': { daily: false, rows: [] } }, flow: [] }, 0, deps)).querySelectorAll('.ov-trend')];
-  assert.deepEqual(none.map(n => n.querySelector('.ov-empty').textContent.slice(0, 17)), ['近 12 個月尚無淨資產快照；記錄', '近 12 個月尚無銀行收支紀錄；有']);
-  assert.equal(none.flatMap(n => [...n.querySelectorAll('select, button, .ov-trend-when, .ov-trend-plot')]).length, 0);
+  const [worth, none] = nodes(trendsHtml({ worth: {}, flow: [] }, 0, deps)).querySelectorAll('.ov-trend');
+  assert.match(none.querySelector('.ov-empty').textContent, /^近 12 個月尚無銀行收支紀錄；/);
+  assert.equal(none.querySelectorAll('select, button, .ov-trend-when, .ov-trend-plot').length, 0);
+  assert.ok(worth.querySelector('.ov-trend-plot') && worth.querySelector('select') && !worth.querySelector('.ov-empty'), '淨資產那張不跟著收支空掉');
 });

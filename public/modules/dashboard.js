@@ -1,5 +1,5 @@
 // @ts-check
-import { api, view, byId, wan, money, pct, esc, currentRouteSeq, watchModalRoot, openInfo, toast, todayStr, bootSettled } from '../app.js';
+import { api, view, byId, wan, money, pct, esc, currentRouteSeq, watchModalRoot, openInfo, toast, todayStr, bootSettled, bootDay } from '../app.js';
 import { icon } from './icons.js';
 import { TIER_LABELS } from './signal-tiers.js';   // 估值檔位標籤（跳檔說明顯示「常態→加碼」用）
 import { monthlyReviewCardHtml, mountReview, reviewTurns } from './monthly-review-card.js';
@@ -16,8 +16,8 @@ import { MARKET_NAMES, investReminderHtml, reminderCardHtml, reminderDetailHtml 
 import { openModalShell } from './modal-shell.js';
 import { FX_INFO_TITLE, FX_INFO_HTML, disciplineInfoHtml } from './portfolio-info.js';   // 匯率說明（丙）、紀律規則與投資頁共用同一份
 import { portfolioCaps } from './portfolio-risk.js';
-import { dashboardNetWorthChange, tierZoneHtml } from './dashboard-forest.js';
-import { bootStatusHtml, createBootStatusWatcher, BOOT_REQUEST_TIMEOUT_MS } from './boot-sequence.js';   // 「開 App 自動更新檢查」那一塊（格式出處＝#653 留言 5905965930）
+import { dashboardNetWorthChange, tierZoneHtml, withThisMonth } from './dashboard-forest.js';
+import { bootStatusHtml, createBootStatusWatcher, withTimeout, BOOT_REQUEST_TIMEOUT_MS } from './boot-sequence.js';   // 「開 App 自動更新檢查」那一塊（格式出處＝#653 留言 5905965930）
 
 let renderGeneration = 0;      // 存好一筆就地重畫時頁面沒換，路由序號不會動：連改兩筆會有兩代總覽同時在路上，靠它只認最後一代
 let upcomingEditRequest = 0;   // 連點兩列時只認最後點的那一列
@@ -182,6 +182,19 @@ async function selectMonthlyReview(month) {
 
 /** 每天的淨資產；讀不到是 null，跟「還沒有紀錄」的 [] 分開。 */
 const readDaily = () => api('/dailyValues').catch(() => null);
+let recordedOn = '';   // 總覽請伺服器記過的最後一天
+/** @type {Promise<void>|undefined} */
+let recording;
+const RECORD_WAIT_MS = 5_000;   // 一直沒有回應的那一次，不可以讓總覽停在「載入中」
+/** 分頁開過夜：打開 App 那一次記的是那一天的。換日之後第一次畫總覽先記一次，那天才不會空著（續費日也在那時往後推）；沒記成，下次畫再試。沒有要記的回 undefined。 */
+function recordNewDay() {
+  const today = new Date().toDateString(), last = recordedOn || bootDay;
+  if (last && last !== today) {
+    recordedOn = today;
+    recording = withTimeout(api('/snapshot/auto', { method: 'POST' }), RECORD_WAIT_MS).catch(() => { recordedOn = last; }).finally(() => { recording = undefined; });
+  }
+  return recording;
+}
 /** 走勢圖停在哪一段期間、哪個月：開機更新會整頁重畫，記在畫面上會不見。 @type {Parameters<typeof mountTrends>[3]} */
 const trendsKept = {};
 
@@ -189,6 +202,11 @@ const trendsKept = {};
 export async function renderDashboard(beforeDraw) {
   const seq = currentRouteSeq(), generation = ++renderGeneration;
   const isCurrent = () => seq === currentRouteSeq() && generation === renderGeneration;
+  const newDay = recordNewDay();
+  if (newDay) {   // 沒有要記的就不等：多等一輪，重畫跟換月份誰先問會顛倒
+    await newDay;
+    if (!isCurrent()) return;   // 等的時候離開了、或又重畫了一次：不用再讀
+  }
   // /summary 與本機消費回顧並行；外部資料較慢的 /insights 仍在 bootSettled 後非阻塞補上。
   const turn = turns.redraw();
   let s, got, daily;
@@ -204,6 +222,7 @@ export async function renderDashboard(beforeDraw) {
 
   const cf = s.cashflow;
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(cf?.month || '')) ? String(cf.month) : currentMonthKey();
+  s.snapshots = withThisMonth(s.snapshots, { month, date: todayStr(), netWorth: s.netWorth });
   const trends = { worth: worthRanges(s, daily, month, todayStr()), flow: flowRows(s.cashflowHistory, month) };
   const goalHtml = goalTrackingHtml(s.goalTrack, { wan, pct });
   const pnl = s.ib.totalPnl, fxFacts = fxFactHtml(s.defaultFx, s.missingFx);

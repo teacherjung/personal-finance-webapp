@@ -2,6 +2,7 @@
 // 月快照是「同月覆蓋」→ 手上永遠只有每月一個點；日線必須是「同日覆寫、跨日累積」，
 // 差異引擎（D3）才算得出「今天 vs 昨天」。這裡鎖住三件事：
 //   ①同日重跑只有一行（且值會更新）②跨日累積不覆蓋舊行 ③缺/壞 date 進不了櫃檯。
+// 每一條存檔的路都會記、記不成不擋存檔：test/today-record.test.js。
 // 隔離：STORE_FILE 指向 os 暫存檔（同 server.test.js 規矩），絕不碰真實 data/。
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,8 +14,10 @@ const TEST_STORE = join(tmpdir(), `finance-daily-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
 
 const store = await import('../lib/store.js');
-const { getDb, saveDb } = await import('../lib/repo.js');
-const { recordDailyValue, takeSnapshotIfDue, takeSnapshot } = await import('../lib/services/snapshot.js');
+const { getDb, recordNow, saveDb } = await import('../lib/repo.js');
+const { nowLocal, takeSnapshotIfDue, takeSnapshot } = await import('../lib/services/snapshot.js');
+/** 沒有別的東西要存、只記今天（打開 App 走的那一條）。 */
+const record = async () => /** @type {any} */ ((await recordNow(nowLocal())).daily);
 
 // 收尾清掉 `store.js` 會產生的衍生檔（同 snapshot-history-integrity 那份六項清單）：
 // 漏一種就在 os 暫存目錄累積殘檔。⚠️ 初版這裡漏了 `.pre-ledger-migration.bak`，每跑一次
@@ -37,19 +40,17 @@ function seed(balance) {
 
 test('日線：同一天重跑只留一行，且值更新成最新（同日覆寫）', async () => {
   seed(1000);
-  const first = await recordDailyValue();
+  const first = await record();
   assert.equal(first.netWorth, 1000, '第一次寫入應反映當下淨資產');
 
-  // 同一天資產變動後再跑一次
+  // 同一天資產又變了：存檔的那一下就要記成最新的，不必等下次打開 App
   const db = await getDb();
   /** @type {any} */ (db.accounts)[0].balance = 1500;
   await saveDb(db);
-  const second = await recordDailyValue();
 
   const rows = (await getDb()).dailyValues || [];
   assert.equal(rows.length, 1, '同一天不論跑幾次都只有一行');
   assert.equal(rows[0].date, first.date, '仍是同一天');
-  assert.equal(second.netWorth, 1500, '回傳值是最新的');
   assert.equal(rows[0].netWorth, 1500, '存下來的也被更新成最新值（不是留著舊的）');
 });
 
@@ -63,21 +64,19 @@ test('日線：跨日累積不覆蓋（與月快照的同月覆蓋相反）', as
   //    30 天裡有 1 天安靜地失去鑑別力，而「今天剛好驗不到」最難被發現。
   t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 7, 15, 12, 0, 0) });
   seed(1000);
-  const first = await recordDailyValue();
+  const first = await record();
   assert.equal(first.date, '2026-08-15',
     '前置條件：時鐘要真的被釘在 2026-08-15（沒釘住的話下面的字面日期就不是「昨天」與「很久以前」了）');
   // 模擬「很久以前有一行」＋「同月的昨天也有一行」：跨月與同月兩種都必須活著
   // ⚠️ 這兩筆**故意倒著塞**（08-14 在前、2020-01-01 在後），不是筆誤，請不要「順手排好」：
-  //    照日期順序塞的話，寫入今天之後本來就是排好的，`snapshot.js` 的
-  //    `db.dailyValues.sort(...)` 在這個 fixture 下是 no-op——整行刪掉全庫照樣 1490 題全綠
-  //    （實測過）。倒著塞，少了那行 sort 就會拿到 ['2026-08-14','2020-01-01','2026-08-15']，
-  //    下面的 deepEqual 才真的擋得住「排序沒了」。
+  //    照日期順序塞的話，寫入今天之後本來就是排好的，`lib/today-record.js` 的排序在這個
+  //    fixture 下是 no-op——整段拿掉也全綠（實測過）。倒著塞，少了排序就會拿到
+  //    ['2026-08-14','2020-01-01','2026-08-15']，下面的 deepEqual 才真的擋得住「排序沒了」。
   const db = await getDb();
   /** @type {any} */ (db.dailyValues).unshift(
     { date: '2026-08-14', netWorth: 2, assets: 2, liabilities: 0 },
     { date: '2020-01-01', netWorth: 1, assets: 1, liabilities: 0 });
   await saveDb(db);
-  await recordDailyValue();
 
   const rows = (await getDb()).dailyValues || [];
   assert.equal(rows.length, 3, '舊日子的行必須留著（累積）');
@@ -90,7 +89,7 @@ test('日線：跨日累積不覆蓋（與月快照的同月覆蓋相反）', as
 
 test('日線：記錄了投組成本/市值與當日匯率（差異引擎與事後回推要用）', async () => {
   seed(1000);
-  const row = await recordDailyValue();
+  const row = await record();
   for (const f of ['netWorth', 'assets', 'liabilities', 'pfCost', 'pfValue', 'usdTwd']) {
     assert.equal(typeof (/** @type {any} */ (row)[f]), 'number', `${f} 必須是數字（壞型別會被櫃檯剝掉）`);
   }
@@ -104,7 +103,7 @@ test('日線：使用者設過匯率就記設定值，不是預設值', async ()
   const db = await getDb();
   db.settings = { ...(db.settings || {}), usdTwd: 33.5 };
   await saveDb(db);
-  const row = await recordDailyValue();
+  const row = await record();
   assert.equal(row.usdTwd, 33.5, '有設定就用設定值');
 });
 
@@ -122,26 +121,27 @@ test('日線：缺 date／壞 date 進不了櫃檯（date 是主鍵欄）', () =
 test('手動按「記錄本月快照」也會更新日線（否則日線停在早上的舊值，差異引擎會對不上）', async () => {
   seed(1000);
   await takeSnapshotIfDue();                       // 模擬早上開 app
-  const db = await getDb();
-  /** @type {any} */ (db.accounts)[0].balance = 5000;   // 白天改了一筆大額資產
-  await saveDb(db);
+  const db = store.load();
+  /** @type {any} */ (db.accounts)[0].balance = 5000;
+  store.save(db);                                  // 不經櫃檯：經過的話存檔那一下就記好了，測不到按鈕
   await takeSnapshot();                            // 使用者按下手動快照鈕
   const rows = (await getDb()).dailyValues || [];
   assert.equal(rows.length, 1, '仍然只有今天這一行');
   assert.equal(rows[0].netWorth, 5000, '日線要跟著手動快照更新，不能停在早上的值');
 });
 
-test('開 app 的 auto 流程：月快照跳過時，日線仍然照寫（同日資產變動要跟得上）', async () => {
+test('開 app 的 auto 流程：跟記過的一樣就回報沒變；數字變了，今天那一行就換成最新的', async () => {
   seed(1000);
   const r1 = await takeSnapshotIfDue();
-  assert.equal(r1.recorded, true, '第一次應記錄本月快照');
-  assert.ok(r1.daily && r1.daily.date, 'auto 流程要順手回傳今天的日線');
+  assert.equal(r1.recorded, true, '今天第一次一定是新的');
+  const same = await takeSnapshotIfDue();
+  assert.equal(same.recorded, false, '沒有變就說沒有變（網頁拿它決定要不要重畫）');
+  assert.equal(same.daily?.netWorth, 1000, '沒有重寫也要交回今天那一行：總覽最下面的「紀錄快照」看它寫「已紀錄」');
 
-  const db = await getDb();
+  const db = store.load();
   /** @type {any} */ (db.accounts)[0].balance = 2000;
-  await saveDb(db);
+  store.save(db);                                  // 不經櫃檯，理由同上一題
   const r2 = await takeSnapshotIfDue();
-  assert.equal(r2.recorded, false, '同一天第二次不重複記月快照');
-  assert.equal(r2.daily.netWorth, 2000, '但日線必須更新到最新（月快照跳過≠日線跳過）');
-  assert.equal(((await getDb()).dailyValues || []).length, 1, '且仍然只有一行');
+  assert.deepEqual([r2.recorded, r2.daily?.netWorth], [true, 2000]);
+  assert.deepEqual((store.load().dailyValues || []).map((/** @type {any} */ row) => row.netWorth), [2000], '仍然只有一行，而且真的寫進去了');
 });

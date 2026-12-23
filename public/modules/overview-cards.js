@@ -79,7 +79,7 @@ export const hasPlainFlow = ({ flow }) => flow.items.some(each => !each.oneOff);
 
 /** @param {Summary['change']} change @param {Deps} deps */
 function changeHtml(change, { wan, icon }) {
-  if (change.amount === null) return `<p class="ov-v words">${change.status === 'missing-current' ? '尚待本月快照' : '尚無上月基準'}</p>`;
+  if (change.amount === null) return '<p class="ov-v words">尚無上月基準</p>';
   const { amount, pct } = change;
   return `<p class="ov-v ${amount < 0 ? 'neg' : amount > 0 ? 'pos' : ''}">${big(signed(amount, wan))}${pct === null ? '' : `<em${pct < 0 ? ' class="down"' : ''}>${pct ? icon('trending', 18) : ''}${pct > 0 ? '+' : pct < 0 ? '−' : ''}${Math.abs(pct).toFixed(1)}%</em>`}</p>`;
 }

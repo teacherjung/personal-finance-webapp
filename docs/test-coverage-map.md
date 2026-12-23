@@ -49,7 +49,7 @@ npm run test:coverage
 | 月度回顧＋退款配對抵減 | `lib/derive.js buildMonthlyReview`、`lib/services/statement-import.js` | `test/monthly-review*.test.js`（跨月抵回、部分退款不亂抵、一對一、先退後補自癒、HTTP 端點、呈現層）；總覽「消費回顧」的操作在 `test/overview-ui.test.js` | 強 |
 | 目標追蹤 | `lib/derive.js computeGoalTracking`、`public/modules/goal-tracking.js` | `test/goal-tracking.test.js`（隔離端到端）＋UI 考題 | 強 |
 | 每日洞察引擎（差異引擎／書籤） | `lib/services/insights.js`、`lib/schema.js sanitizeInsightState` | `test/insights.test.js`（16 題）；行覆蓋 100% | 強 |
-| 快照與自動整理 | `lib/services/snapshot.js`、`normalizeIfRulesChanged` | `test/snapshot-safety.test.js`（跨 await 不整包蓋回、時鐘倒退——月快照＋日線兩道（階段三 H2）、三匯率留痕）、`test/auto-normalize-gate.test.js` | 強 |
+| 快照與自動整理 | `lib/today-record.js`、`lib/services/snapshot.js`、`normalizeIfRulesChanged` | `test/today-record.test.js`（每一種存檔都記、月底那天記最後的數字、記不成照樣存）、`test/snapshot-safety.test.js`（跨 await 不整包蓋回、時鐘倒退——月快照＋日線兩道（階段三 H2）、三匯率留痕）、`test/auto-normalize-gate.test.js` | 強 |
 | 訂閱攤提前後端一致 | `public/modules/subscriptions-model.js` ↔ `lib/derive.js subCostForMonth` | `test/subscriptions-model.test.js`（**前後端對照考題**＋schema 邊界題；走散點 2026-07-24 結案 #264） | 強 |
 | 請求大小分流 | `lib/http-body.js` | `test/request-limits.test.js`（大檔放行／一般 1MB 擋／備份還原 50MB） | 中強；真正風險＝新增大檔路由忘進分流表（考題抓不到，靠 docs/sync-index.md 同步點） |
 | 店名規則資料化 | `lib/store-rules.js`＋`lib/services/store-rules.js` | `test/store-rules.test.js` | 強 |

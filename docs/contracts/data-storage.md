@@ -8,13 +8,13 @@
 
 **改這裡**：**資料存取單一櫃檯（B1）**
 
-**記得同步這裡**：讀寫資料一律走 `lib/repo.js`（getDb/saveDb/getCollection/addItem/updateItem/deleteItem/getSettings/updateSettings；uid/emptyDb 也由它轉供）——**除了 repo.js 自己，任何檔案都不要直接 import `lib/store.js`**。附帶效果要與更新同一次寫檔時用 `updateItem` 的 `beforeSave`（例：帳單交易改分類→寫學習表）；新增一筆也一樣，用 `addItem` 的 `beforeSave(db, item)`（例：新建帳戶蓋手動更新的章），兩者同一份「同步、只動記憶體、重跑也對」的約。未來換資料庫（B3 SQLite）只改 repo.js。
+**記得同步這裡**：讀寫資料一律走 `lib/repo.js`（getDb/saveDb/getCollection/addItem/updateItem/deleteItem/getSettings/updateSettings；uid/emptyDb 也由它轉供）——**除了 repo.js 自己，任何檔案都不要直接 import `lib/store.js`**。每一次存檔都會順手記下今天的淨資產（`withToday` 叫 `lib/today-record.js`，在寫檔之前；規則見[前端功能契約](frontend-features.md#淨值日線-dailyvalues)）。附帶效果要與更新同一次寫檔時用 `updateItem` 的 `beforeSave`（例：帳單交易改分類→寫學習表）；新增一筆也一樣，用 `addItem` 的 `beforeSave(db, item)`（例：新建帳戶蓋手動更新的章），兩者同一份「同步、只動記憶體、重跑也對」的約。未來換資料庫（B3 SQLite）只改 repo.js。
 
 ## repo 介面的新增與修改
 
 **改這裡**：`lib/repo.js` 介面（加函式／改簽名）
 
-**記得同步這裡**：**新函式一律 async**（C4a 契約，鐵則 8）：全部呼叫端 `await`＋handler 包 `wrapRoute`/`asyncRoute`；改完跑 `npm run typecheck`（抓「讀」的漏）＋grep 掃「寫」的 fire-and-forget（tsc 抓不到）；`test/repo-async.test.js` 的簽名鎖與 HTTP 並發考題必須仍綠。**C4b 起還要顧到兩顆引擎**：新的寫入函式要走 `mutate()`（才有 CAS 重試），新的讀取函式要走 `readDb()`（才有規則同步與版本戳）；`test/hosted-store-pg.test.js` 也要仍綠
+**記得同步這裡**：**新函式一律 async**（C4a 契約，鐵則 8）：全部呼叫端 `await`＋handler 包 `wrapRoute`/`asyncRoute`；改完跑 `npm run typecheck`（抓「讀」的漏）＋grep 掃「寫」的 fire-and-forget（tsc 抓不到）；`test/repo-async.test.js` 的簽名鎖與 HTTP 並發考題必須仍綠。**C4b 起還要顧到兩顆引擎**：新的寫入函式要走 `mutate()`（才有 CAS 重試，也才會順手記下今天的淨資產），新的讀取函式要走 `readDb()`（才有規則同步與版本戳）；`test/hosted-store-pg.test.js` 也要仍綠
 
 `getLocalStoreDiagnostic` 是 async 純文字定位：沿 store 的模組載入時 FILE 與呼叫時 cwd，列有效主檔及原樣 -wal／-shm／.bak 後綴；不讀帳本，故不走 readDb，也不探查備份。僅供 LOCAL 終端啟動與開庫診斷，HOSTED 拒絕；不新增路徑 API。
 

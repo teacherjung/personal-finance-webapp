@@ -29,7 +29,7 @@ after(() => {
 
 const OLD_SYNC = '2026-01-01T00:00:00.000Z';
 
-/** 電腦當下的當地日（跟 lib/services/snapshot.js nowLocal 同一個算法；考題自己算，不借實作那一支） */
+/** 電腦當下的當地日（跟 lib/today-record.js nowLocal 同一個算法；考題自己算，不借實作那一支） */
 const localToday = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

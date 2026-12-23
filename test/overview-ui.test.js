@@ -23,7 +23,11 @@ const puts = [];
 const holdSummary = [];
 /** 消費回顧自己的帳本（不混進 DB，上面幾題的數字才不會跟著動）；hold 裡有東西就等它放行才回應。 */
 const review = { db: /** @type {any} */ ({ transactions: [] }), fails: false, hold: /** @type {Promise<void>[]} */ ([]), asked: /** @type {string[]} */ ([]) };
-let dailyFails = false, summaryFails = false, oldServer = false, summaryReads = 0;
+let dailyFails = false, summaryFails = false, oldServer = false, autoFails = false, summaryReads = 0;
+/** 請伺服器記下今天的次數；holdAuto 裡有東西就等它放行才回應。 */
+let autos = 0;
+/** @type {Promise<void>[]} */
+const holdAuto = [];
 /** @type {any} */ let app;
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setTimeout(r, 1)); };
 const el = (/** @type {string} */ sel) => /** @type {any} */ (document.querySelector(sel));
@@ -49,6 +53,7 @@ async function start() {
         if (hold) await hold;
         return summaryFails ? reply({ error: '合成的讀取失敗' }, 500) : reply(oldServer ? s : body);
       }
+      if (path === '/snapshot/auto') { autos++; await holdAuto.shift(); return autoFails ? reply({ error: '合成的失敗' }, 500) : reply({}); }
       if (path === '/monthly-review') {
         const month = new URL(url, 'http://localhost').searchParams.get('month') ?? '', body = buildMonthlyReview(review.db, month), fails = review.fails, hold = review.hold.shift();
         review.asked.push(month);
@@ -333,6 +338,66 @@ test('淨資產走勢的時間區間：總覽在後面重畫還是同一段；�
     await settle();
     assert.deepEqual([shown(), document.activeElement === close], [want, true], '等的時候開了視窗：圖照樣補上，焦點留在視窗裡');
   } finally { dailyFails = false; }
+});
+
+test('這個月記下來的是稍早的數字：本月淨資產變動、點開的視窗、走勢圖三個地方都用現在的淨資產', async () => {
+  const [this_, last] = [monthsAgo(0), monthsAgo(1)].map(each => each.slice(0, 7));
+  DB.snapshots.push({ month: last, date: `${last}-07`, netWorth: 400_000 }, { month: this_, date: `${this_}-01`, netWorth: 477_000 });
+  try {
+    await start();
+    assert.equal(text('.ov-top > section:last-child'), '本月淨資產變動+10萬+25.0%');
+    el('[data-ov="change"]').click();
+    assert.match(text('#modal-root .fd-dates'), new RegExp(`${Number(last.slice(5))}/7 · 上月最後一次紀錄 ?40 萬.*${now.getMonth() + 1}/${now.getDate()} · 現在 ?50 萬`));
+    el('#modal-root .x-close').click();
+    el('[data-range="1y"]').click();
+    assert.equal(text('[data-trend="worth"] .ov-trend-stats'), `${now.getMonth() + 1} 月淨資產50萬較上月+10萬月增率+25.0%`);
+  } finally { DB.snapshots.length = 0; }
+});
+
+test('一筆紀錄都沒有：走勢圖照樣畫得出這個月，本月淨資產變動照實說沒有上個月可以比', async () => {
+  await start();
+  el('[data-range="1y"]').click();
+  assert.equal(text('[data-trend="worth"] .ov-trend-stats'), `${now.getMonth() + 1} 月淨資產50萬較上月—月增率—`);
+  assert.equal(text('.ov-top > section:last-child'), '本月淨資產變動尚無上月基準');
+});
+
+test('分頁開過夜：換日之後第一次畫總覽，先請伺服器記下今天、再讀數字；一天一次，沒記成的下次畫再試', async (t) => {
+  await start();
+  const at = (/** @type {number} */ days) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, 9).getTime();
+  /** 畫總覽，回傳這一次請伺服器記了幾次。 */
+  const draw = async (draws = 1) => {
+    const asked = autos, reads = summaryReads;
+    await Promise.all(Array.from({ length: draws }, () => app.router())); await settle();
+    assert.ok(el('.ov-three') && summaryReads > reads, '總覽照樣畫得出來');
+    return autos - asked;
+  };
+  assert.deepEqual([autos, await draw()], [1, 0], '打開 App 那天：開機那幾步記過一次，總覽不再記');
+  t.mock.timers.enable({ apis: ['Date'], now: at(1) });
+  try {
+    autoFails = true;
+    assert.equal(await draw(), 1);
+    autoFails = false;
+    assert.deepEqual([await draw(), await draw()], [1, 0], '前一次沒記成：再試；記成了就不再記');
+    t.mock.timers.setTime(at(2));
+    let done = () => {};
+    holdAuto.push(new Promise(r => { done = r; }));
+    const reads = summaryReads, drawing = draw(2);
+    await settle();
+    assert.equal(summaryReads, reads, '還沒記好就先不讀');
+    done();
+    assert.equal(await drawing, 1, '同時重畫兩次也只記一次');
+    assert.equal(summaryReads, reads + 1, '等的時候被後面那次取代的，就不再讀');
+    t.mock.timers.setTime(at(3));
+    holdAuto.push(new Promise(() => {}));   // 一直沒有回應
+    /** @type {number[]} */
+    const waits = [], later = globalThis.setTimeout, hurry = t.mock.method(globalThis, 'setTimeout', (/** @type {any} */ fn, /** @type {number} */ ms) => { waits.push(ms); return later(fn, Math.min(ms, 7)); });   // 不必真的等到上限
+    const before = summaryReads;
+    void app.router(); await settle();
+    hurry.mock.restore();
+    assert.ok(el('.ov-three') && summaryReads > before, '一直沒有回應，也不可以停在載入中');
+    assert.ok(waits.includes(5_000), `最多等五秒，實際等了：${waits}`);
+    assert.deepEqual([await draw(), await draw()], [1, 0], '那一次不算記成：再試');
+  } finally { autoFails = false; }
 });
 
 test('存不進去、或伺服器是舊版不認得這一格：在視窗裡說沒有存成，草稿留著、數字不變，還可以再按', async () => {
