@@ -154,8 +154,8 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/12 #769 複審與掃描新增（3）
 
-- **FIN-080｜有本機檔時，讀寫連線上那次再核帳本沒有行為題**。位置：lib/store.js 的 `open()`（讀寫連線開好後的 `if (bound) assertLedger(db);`）、test/store-binding.test.js。唯讀確認與正式開檔是兩次開檔，中間檔案被換成不是帳本的檔時，靠讀寫連線上那次再核在切 WAL、建表之前拒絕；拿掉那一行，`test/store-binding.test.js` 照樣全綠（#769 兩輪突變都存活，說明、註解與契約已寫明）。完成條件：補一題能在兩次開檔之間換檔的隔離行為題，拿掉再核就紅。值得做的時機：下次改這條開庫路徑時，或有可靠的換檔測試接縫時。 來源：[#769 Codex 第 2 輪][r769-r2]。
-- **FIN-081｜唯讀確認「只認完整延伸碼 776」沒有反向考題**。位置：lib/store.js 的 `assertLedgerReadOnly`（熱日誌分流）、test/store-binding.test.js。熱日誌只在延伸碼剛好是 776 時走日誌那一則拒絕，其他唯讀延伸碼照原本的分類；把判斷改成只看主碼 8，`store-binding`、`store-file-permissions`、`store-guidance`、`start-store-file` 四支照樣全綠（12/12 實測 79 題），因為沒有一題經唯讀確認造出 776 以外的唯讀延伸碼。完成條件：補一題造出其他唯讀延伸碼的合成夾具（能穩定造出哪一種要先量），斷言照原本的分類拒絕、訊息裡沒有日誌那一句；突變改成只看主碼 8 要紅。值得做的時機：下次改唯讀確認的錯誤分流時，或找到能穩定造出其他唯讀延伸碼的夾具時。 來源：[#769 掃描第 1 條][r769-scan]、[對帳][r769-g3]。
+- **FIN-080｜有本機檔時，讀寫連線上那次再核帳本沒有行為題**。位置：lib/store.js 的 `open()`（讀寫連線開好後的 `if (bound) assertLedger(db);`）、test/store-binding.test.js。唯讀確認與正式開檔是兩次開檔，中間檔案被換成不是帳本的檔時，靠讀寫連線上那次再核在切 WAL、建表之前拒絕；拿掉那一行，`test/store-binding.test.js` 照樣全綠（#769 兩輪突變都存活，說明、註解與契約已寫明）。完成條件：補一題能在兩次開檔之間換檔的隔離行為題，拿掉再核就紅。值得做的時機：下次改這條開庫路徑時，或有可靠的換檔測試接縫時。 來源：[#769 Codex 第 2 輪][r769-r2]。 **12/24 結案**：補一題，在唯讀確認與正式開檔中間把資料檔換成不是帳本的檔，斷言在切 WAL、建表之前就拒絕，換進來的檔位元組不變；拿掉讀寫連線上那次再核，這一題就紅。開庫的程式沒有改，只刪掉註解與契約裡「沒有考題咬得住」那兩句。
+- **FIN-081｜唯讀確認「只認完整延伸碼 776」沒有反向考題**。位置：lib/store.js 的 `assertLedgerReadOnly`（熱日誌分流）、test/store-binding.test.js。熱日誌只在延伸碼剛好是 776 時走日誌那一則拒絕，其他唯讀延伸碼照原本的分類；把判斷改成只看主碼 8，`store-binding`、`store-file-permissions`、`store-guidance`、`start-store-file` 四支照樣全綠（12/12 實測 79 題），因為沒有一題經唯讀確認造出 776 以外的唯讀延伸碼。完成條件：補一題造出其他唯讀延伸碼的合成夾具（能穩定造出哪一種要先量），斷言照原本的分類拒絕、訊息裡沒有日誌那一句；突變改成只看主碼 8 要紅。值得做的時機：下次改唯讀確認的錯誤分流時，或找到能穩定造出其他唯讀延伸碼的夾具時。 來源：[#769 掃描第 1 條][r769-scan]、[對帳][r769-g3]。 **12/24 結案**：找到能穩定造出另一種唯讀延伸碼的夾具：檔是正常關閉的 WAL 模式、資料夾不能寫，唯讀開檔回 1544（macOS 上 Node 26.0.0 與 24.16.0 各量 20 次都是）。補一題用它斷言照「本機資料庫無法開啟」拒絕、訊息裡沒有日誌；把判斷改成只看主碼 8，這一題就紅。開庫的程式沒有改。
 - **FIN-082｜`STORE_FILE` 是符號連結時，熱日誌拒絕印的日誌位置指不到真正的 `-journal`**。位置：lib/store.js 的 `hotJournalRefusal`（日誌那一行）、test/store-binding.test.js。SQLite 從符號連結開檔時，`-journal` 在連結解開後的真檔旁邊（12/12 合成檔實測：開連結回 776、日誌在真檔旁）；這裡照 `resolve(FILE) + '-journal'` 印的是連結那一側，指到別的資料夾或別的檔名時那個檔不存在。拒絕照常、主檔與日誌都不動。完成條件：日誌那一行改印 SQLite 實際找的位置（要多一次檔案系統查詢，跟本機終端定位目前不查檔的寫法不同，施工時一併決定），考題用符號連結的夾具斷言印出的位置真的有那個檔。值得做的時機：要讓 `STORE_FILE` 指到符號連結時，或下次改熱日誌拒絕、本機終端定位時。 來源：[#769 掃描第 3 條][r769-scan]、[對帳][r769-g3]。
 
 ## 12/12 #770 掃描與複審新增（3）
@@ -166,9 +166,9 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/13 #771 掃描新增（3）
 
-- **FIN-086｜沒有本機檔時，呼叫端自己帶的 `STORE_FILE` 照舊傳給安裝與開瀏覽器**。位置：start.command（`unset STORE_FILE` 只在讀 `.store-file.local` 那一段裡）、test/start-store-file.test.js。FIN-060 收窄的是本機檔指的位置；樹根沒有 `.store-file.local`、呼叫端環境帶著 `STORE_FILE` 叫 start.command 時，缺 `node_modules` 觸發的 `npm install`（含相依套件的安裝腳本）與開瀏覽器的子行程都收得到它，跟主幹相同。12/13 讀桌面捷徑：它自己跑 `npm start`，不經 start.command。完成條件：沒有本機檔時也先把呼叫端的 `STORE_FILE` 收進不匯出的變數再拿掉，只在 `npm start` 那一行帶回去（空字串與沒帶的差別照 lib/store.js 的 `Boolean(process.env.STORE_FILE)` 口徑決定）；考題斷言安裝與開瀏覽器收不到。值得做的時機：有腳本或捷徑要帶著 `STORE_FILE` 叫 start.command 時。 來源：[#771 掃描第 1 條][r771-scan]。
-- **FIN-087｜呼叫端匯出的 `SHELLOPTS` 含 `allexport` 時，`unset STORE_PATH` 擋不住位置被傳給安裝與開瀏覽器**。位置：start.command 開頭的 `unset STORE_PATH`。bash 啟動時照環境裡的 `SHELLOPTS` 打開 `allexport`，之後每一次賦值都自動匯出，先 `unset` 也沒用（12/13 本機 bash 3.2 實測：環境帶 `SHELLOPTS=allexport` 時 `unset X; X=1` 之後子行程看得到 `X`，不帶時看不到）；讀進來的本機檔位置就會傳給 `npm install` 與開瀏覽器。要呼叫端自己把 `SHELLOPTS` 匯出、而且含 `allexport` 才會發生。完成條件：開頭加 `set +a`，補一題帶 `SHELLOPTS=allexport` 的行為題與突變；或決定不擋，就在註解劃界寫明呼叫端的殼層設定不在射程。值得做的時機：要從會開 `allexport` 的自動化腳本叫 start.command 時，或下次改啟動檔的環境清理時。 來源：[#771 掃描第 2 條][r771-scan]。
-- **FIN-088｜start.command 考題的兩個小縫：夾具沒清宿主環境的 `STORE_PATH`、第一次啟動的無本機檔情境沒斷言開瀏覽器**。位置：test/start-store-file.test.js 的 `makeEntry`（`run()` 只在沒指定時刪 `STORE_FILE`）、題名含「呼叫端帶著 STORE_FILE 與同名的 STORE_PATH」那一題的無本機檔那半。宿主環境帶著 `STORE_PATH` 時，沒指定它的題目會繼承到；啟動檔開頭會清掉，所以現在不影響結果，拿掉那一行做突變時紅的題數會跟著宿主環境變（12/13 實測：拿掉那一行時，宿主沒帶 `STORE_PATH` 紅 2 題、帶著紅 5 題；不拿掉時兩種都全過）。無本機檔那半只斷言 npm 看到的，沒斷言 `u.opened`（日常啟動那一題有斷言）。完成條件：`run()` 沒指定時也刪 `STORE_PATH`；那半補 `u.opened` 斷言。值得做的時機：下次改這支考題檔時。 來源：[#771 掃描第 3 條][r771-scan]。
+- **FIN-086｜沒有本機檔時，呼叫端自己帶的 `STORE_FILE` 照舊傳給安裝與開瀏覽器**。位置：start.command（`unset STORE_FILE` 只在讀 `.store-file.local` 那一段裡）、test/start-store-file.test.js。FIN-060 收窄的是本機檔指的位置；樹根沒有 `.store-file.local`、呼叫端環境帶著 `STORE_FILE` 叫 start.command 時，缺 `node_modules` 觸發的 `npm install`（含相依套件的安裝腳本）與開瀏覽器的子行程都收得到它，跟主幹相同。12/13 讀桌面捷徑：它自己跑 `npm start`，不經 start.command。完成條件：沒有本機檔時也先把呼叫端的 `STORE_FILE` 收進不匯出的變數再拿掉，只在 `npm start` 那一行帶回去（空字串與沒帶的差別照 lib/store.js 的 `Boolean(process.env.STORE_FILE)` 口徑決定）；考題斷言安裝與開瀏覽器收不到。值得做的時機：有腳本或捷徑要帶著 `STORE_FILE` 叫 start.command 時。 來源：[#771 掃描第 1 條][r771-scan]。 **12/24 結案**：沒有本機檔時，呼叫端自己帶的 `STORE_FILE` 也只帶給 `npm start`，安裝與開瀏覽器收不到；帶空字串當作沒帶，跟 lib/store.js 的判法一樣。考題把第一次啟動與日常啟動各走一次。
+- **FIN-087｜呼叫端匯出的 `SHELLOPTS` 含 `allexport` 時，`unset STORE_PATH` 擋不住位置被傳給安裝與開瀏覽器**。位置：start.command 開頭的 `unset STORE_PATH`。bash 啟動時照環境裡的 `SHELLOPTS` 打開 `allexport`，之後每一次賦值都自動匯出，先 `unset` 也沒用（12/13 本機 bash 3.2 實測：環境帶 `SHELLOPTS=allexport` 時 `unset X; X=1` 之後子行程看得到 `X`，不帶時看不到）；讀進來的本機檔位置就會傳給 `npm install` 與開瀏覽器。要呼叫端自己把 `SHELLOPTS` 匯出、而且含 `allexport` 才會發生。完成條件：開頭加 `set +a`，補一題帶 `SHELLOPTS=allexport` 的行為題與突變；或決定不擋，就在註解劃界寫明呼叫端的殼層設定不在射程。值得做的時機：要從會開 `allexport` 的自動化腳本叫 start.command 時，或下次改啟動檔的環境清理時。 來源：[#771 掃描第 2 條][r771-scan]。 **12/24 結案**：start.command 開頭加 `set +a`，呼叫端的殼層開著自動匯出時，安裝與開瀏覽器也收不到位置。補一題帶 `SHELLOPTS=allexport` 的行為題，拿掉 `set +a` 就紅。
+- **FIN-088｜start.command 考題的兩個小縫：夾具沒清宿主環境的 `STORE_PATH`、第一次啟動的無本機檔情境沒斷言開瀏覽器**。位置：test/start-store-file.test.js 的 `makeEntry`（`run()` 只在沒指定時刪 `STORE_FILE`）、題名含「呼叫端帶著 STORE_FILE 與同名的 STORE_PATH」那一題的無本機檔那半。宿主環境帶著 `STORE_PATH` 時，沒指定它的題目會繼承到；啟動檔開頭會清掉，所以現在不影響結果，拿掉那一行做突變時紅的題數會跟著宿主環境變（12/13 實測：拿掉那一行時，宿主沒帶 `STORE_PATH` 紅 2 題、帶著紅 5 題；不拿掉時兩種都全過）。無本機檔那半只斷言 npm 看到的，沒斷言 `u.opened`（日常啟動那一題有斷言）。完成條件：`run()` 沒指定時也刪 `STORE_PATH`；那半補 `u.opened` 斷言。值得做的時機：下次改這支考題檔時。 來源：[#771 掃描第 3 條][r771-scan]。 **12/24 結案**：`run()` 沒指定時也刪 `STORE_PATH`，拿掉啟動檔的 `unset STORE_PATH` 時，宿主有沒有帶著它都紅 2 題（原本沒帶紅 2 題、帶著紅 5 題）；沒有本機檔那半補了開瀏覽器的斷言，第一次啟動又沒有本機檔時不開瀏覽器會紅（原本不會）。
 
 ## 12/13 整批同步新增（6）
 
@@ -358,6 +358,10 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 ## 12/24 投資活動與證券頁小修新增（1）
 
 - **FIN-179｜IBKR 同步把不到半分錢的現價與均價存成 0**。位置：lib/services/ib-sync.js 的 `r2`。用假報表跑過：現價、均價都是 0.004 的一檔，同步後兩個都存成 0。抓報價那條路（lib/services/price-time.js 的 `takeQuote`）會照原樣留著，註解寫著捨成 0 會被當成沒有現價。值得做：持有這種便宜股、或下次動同步寫入時；照 `takeQuote` 的捨法。來源：FIN-115、117 那一支的自審。
+
+## 12/24 啟動檔那一支新增（1）
+
+- **FIN-183｜存檔時資料檔被別的程式佔著，網頁收到英文原句「database is locked」**。位置：server.js 的統一錯誤處理（沒有 status 的錯誤照回 `err.message`）、lib/store.js 的存檔。12/24 用假帳本量過：網頁開著、另一條連線正在寫同一個檔時存一筆，回 500 `{"error":"database is locked"}`，那一筆沒有存進去；沒看畫面實際怎麼顯示。完成條件：存檔失敗時說中文，講清楚這一筆沒存進去、可以怎麼做，原句只印在本機終端；考題用另一條連線佔著寫入。值得做的時機：下次改存檔的錯誤處理時，或本人真的看到這句時。 來源：FIN-084 施工時的檢查。
 
 ## 12/17 Grok 退役新增（2）
 
