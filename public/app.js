@@ -60,7 +60,33 @@ export async function apiStream(path, body, onStage) {
   throw Object.assign(new Error(final.error), final.code ? { code: String(final.code) } : {});
 }
 
-export async function api(path, opts = {}) {
+/** 設定頁整頁重畫會等的寫入。伺服器順帶改到設定的端點不在這裡（待辦 FIN-144）。 */
+const SETTINGS_WRITES = ['/settings', '/statement/password/clear'];
+/** 每一次設定存檔，最多讓設定頁等到它送出後這麼久（毫秒）：一直沒有結果的那一次，不可以讓設定頁停在「載入中」。Chromium 讓讀設定排在存檔後面的時間另外算。 */
+const SAVE_WAIT_MS = 5_000;
+/**
+ * 這個瀏覽器分頁送出的設定存檔：onWay＝還在路上、要等的；ended＝有結果的累計次數。失敗也算有結果：可能已經寫進去，只是回應沒回來。
+ * 設定頁整頁重畫靠它知道讀的途中有沒有存檔：沒有等，剛存好的格子會被畫回舊值，不改字再按一次儲存又寫回存檔（FIN-143）。
+ * 記在這裡、不靠各個按鈕自己登記：別頁也會改設定頁看得到的格子，例如資產配置頁的提醒門檻。
+ */
+export const settingsSaves = { onWay: /** @type {Set<Promise<void>>} */ (new Set()), ended: 0 };
+
+/** @param {string} path @param {any} [opts] @returns {Promise<any>} */
+export function api(path, opts = {}) {
+  const job = request(path, opts);
+  if (!opts.method || !SETTINGS_WRITES.includes(path)) return job;
+  let end = () => {};
+  /** @type {Promise<void>} */
+  const wait = new Promise((resolve) => {
+    const timer = setTimeout(resolve, SAVE_WAIT_MS);
+    end = () => { clearTimeout(timer); settingsSaves.ended++; resolve(undefined); };
+  }).then(() => { settingsSaves.onWay.delete(wait); });
+  settingsSaves.onWay.add(wait);
+  return job.finally(end);   // 交回的是另一個 Promise：在 job 上掛了處理又把 job 交回去，呼叫端忘了接的失敗就不會再冒出來
+}
+
+/** @param {string} path @param {any} opts */
+async function request(path, opts) {
   const res = await fetch('/api' + path, {
     headers: { 'Content-Type': 'application/json' },
     ...opts,

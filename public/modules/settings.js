@@ -1,6 +1,6 @@
 // @ts-check
 // 設定頁（頁面本體）：店名規則編輯器已歸戶 settings-store-rules.js（系統優化階段二④）。
-import { api, view, byId, esc, money, toast, openForm, openInfo, stmtOrig, currentRouteSeq, currentNavSeq, bindBackdropClose, watchModalRoot } from '../app.js';
+import { api, view, byId, esc, money, toast, openForm, openInfo, stmtOrig, currentRouteSeq, currentNavSeq, bindBackdropClose, watchModalRoot, settingsSaves } from '../app.js';
 import { openModalShell } from './modal-shell.js';   // 彈窗外殼歸戶（U3 擴大）；規則預覽窗除外（見 settings-store-rules.js 的 openRulePreview 註記）
 import { icon } from './icons.js';
 import { netWorthTargetFromWan, netWorthTargetPreview, netWorthTargetWanInput } from './goal-tracking.js';
@@ -22,6 +22,8 @@ const storeSort = { ...STORE_SORT_DEFAULT };
 // 跨管理器共用排序，避免舊入口先開窗而撤銷較新的讀取資格。
 let managerEntryIntent = 0;
 let settingsRead = 0;
+/** 最近畫上去的是第幾次整頁重畫（編號同 settingsRead）：較早那次讀不到時，看它決定要不要把失敗報出來。 */
+let settingsPainted = 0;
 /** @type {{dirty:boolean, cleanup:()=>void}|null} */
 let settingsPresentation = null;
 
@@ -63,22 +65,6 @@ function usdTwdNowText(s) {
   const fx = resolveFxTable(s);
   return hasStoredUsd(s) ? `現在用 ${esc(fx.rates.USD)}` : `還沒抓到，暫用預設 ${esc(fx.rates.USD)}`;
 }
-/**
- * 這一頁自己的匯率操作（儲存、立即更新）存好時記下的那一份：存檔回應＋當時的讀取序號 settingsRead。
- * 整頁重畫的讀取序號不大於它＝那次讀取在存檔回應回來之前就發出，讀到的匯率可能較舊，那一格改用這一份；
- * 序號比較大的重畫照自己讀到的畫。不讓在途的重畫作廢：同一次重畫還帶著別的新資料（例如清除密碼後的組數）。
- * 判準與只保證的十二種先後見 Fable 裁示（#790 ⚖️ 7839934259）。
- * 劃界：這一頁以外的寫入（別的分頁或裝置、開機自動更新、投資組合頁更新報價），以及存檔寫入了但回應
- * 沒回來的那一次，這行字不保證當場對，要重新打開設定頁（FIN-144）；同一張卡另外三格與其他卡的同類情形見 FIN-143。
- * @type {{ read: number, saved: any } | null}
- */
-let fxSaved = null;
-/** 拿到存檔回應就記下並換字；不看重繪序號（畫面不是設定頁時那一行找不到，本來就不會動）。 @param {any} saved */
-function fxSavedNow(saved) {
-  if (!saved || typeof saved !== 'object') return;
-  fxSaved = { read: settingsRead, saved };
-  showSavedUsd(saved);
-}
 /** 存檔成功後照後端回的設定換掉那一行字；存進匯率後手填欄就收起來。 @param {any} saved */
 function showSavedUsd(saved) {
   if (!saved || typeof saved !== 'object' || !byId('usdTwdNow')) return;
@@ -101,7 +87,7 @@ async function refreshFxNow(btn) {
     if (plan.fxBody.usdTwd) body.usdTwd = plan.fxBody.usdTwd;
     if (Object.keys(plan.fxBody.fxTwd).length) body.fxTwd = plan.fxBody.fxTwd;
     const saved = Object.keys(body).length ? await api('/settings', { method: 'PUT', body }) : null;
-    fxSavedNow(saved);
+    showSavedUsd(saved);
     if (nav !== currentNavSeq()) return;
     toast(!plan.fxFailed.length ? '匯率已更新' : plan.fxFailed.length === 3 ? '這次抓不到匯率，沿用原本的' : `部分匯率沒有抓到（${plan.fxFailed.join('、')}），沿用原本的`, plan.fxFailed.length === 3);
   } catch (err) {
@@ -116,7 +102,7 @@ async function refreshFxNow(btn) {
  * 會把字改回舊值（Codex #790 r2#1）。所以一次只准一個在路上。
  * 鎖放在模組裡、不放在按鈕上：設定頁別的操作會整頁重畫、換一組新按鈕，只鎖舊按鈕就漏了（r3#1）；
  * 重畫完由 renderSettings 照這個旗標把新按鈕也停用，跑完再解開當下畫面上的那兩顆。
- * 回應晚於整頁重畫回來的先後由 fxSaved 處理。
+ * 存檔與整頁重畫的先後由 renderSettings 處理。
  * @template T @param {() => Promise<T>} run @returns {Promise<T|undefined>}
  */
 let fxOpInFlight = false;
@@ -136,11 +122,21 @@ export async function renderSettings(canCommit = () => true) {
   if (!canCommit()) return;
   const read = ++settingsRead;
   const seq = currentRouteSeq();
-  const [s, txs, expTree, health, rulesRes, orphans] = await Promise.all([
-    api('/settings'), api('/transactions'), api('/categories'),
-    api('/statement/health').catch(() => ({ items: [], dismissed: 0 })),
-    api('/statement/rules').catch(() => ({ rules: null })),
-    api('/statement/learned/orphans').catch(() => ({ items: [], total: 0 }))]);
+  let seen = settingsSaves.ended;
+  /** @type {any} */ let s, txs, expTree, health, rulesRes, orphans;
+  try {
+    [s, txs, expTree, health, rulesRes, orphans] = await Promise.all([
+      api('/settings'), api('/transactions'), api('/categories'),
+      api('/statement/health').catch(() => ({ items: [], dismissed: 0 })),
+      api('/statement/rules').catch(() => ({ rules: null })),
+      api('/statement/learned/orphans').catch(() => ({ items: [], total: 0 }))]);
+    // 讀的途中有這個分頁送出的設定存檔，讀到的設定就可能是存檔前的：等存檔都有結果，把設定重讀一次才畫。
+    // 不讓這次重畫作廢：它還帶著別的新資料（例如剛改的店名規則）。
+    while (settingsSaves.onWay.size || seen !== settingsSaves.ended) { await Promise.all(settingsSaves.onWay); seen = settingsSaves.ended; s = await api('/settings'); }
+  } catch (e) {
+    if (settingsPainted > read) return;   // 較晚那次已經畫好，這次讀不到就安靜結束：報出去的話，路由會把畫好的頁換成「載入失敗」，打到一半的字也不見
+    throw e;
+  }
   if (seq !== currentRouteSeq()) return;   // 期間切走了頁就別覆蓋新頁面（Codex r10#6）
   if (read !== settingsRead || !canCommit()) return;
   const myRules = rulesRes?.rules || null;
@@ -293,7 +289,7 @@ export async function renderSettings(canCommit = () => true) {
     <div class="card" style="margin-bottom:18px">
       <h3 style="margin-bottom:14px">匯率與現金提醒</h3>
       <div class="form-grid">
-        <div><label>美元兌台幣匯率 (USD→TWD)</label>${usdTwdFieldHtml(fxSaved && read <= fxSaved.read ? fxSaved.saved : s)}</div>
+        <div><label>美元兌台幣匯率 (USD→TWD)</label>${usdTwdFieldHtml(s)}</div>
         <div><label>IB 閒置現金提醒門檻（美元 USD）</label><input id="ibIdleCashAlert" type="number" value="${esc(s.ibIdleCashAlert)}" /></div>
         <div><label>換匯區間：美元→台幣（≥ 此值提醒分批換台幣）</label><input id="fxHigh" type="number" step="0.1" value="${esc(s.fxHigh ?? 32)}" /></div>
         <div><label>換匯區間：台幣→美元（≤ 此值提醒分批換美元）</label><input id="fxLow" type="number" step="0.1" value="${esc(s.fxLow ?? 28)}" /></div>
@@ -404,6 +400,7 @@ export async function renderSettings(canCommit = () => true) {
       </div>
     </div>
   `;
+  settingsPainted = read;   // 換好了才記：讀完卻被取代、或照規則不畫的那次沒有畫上去，記了會把較早那次的失敗吞掉。組畫面時丟錯的那次也沒有畫上去（這一半沒有考題）
 
   // 小工具（自主體檢 #13）：儲存失敗別假報「已儲存」——包 try/catch，錯誤讓使用者看得見
   const saveSettings = async (/** @type {any} */ body, /** @type {string} */ okMsg) => {
@@ -438,7 +435,7 @@ export async function renderSettings(canCommit = () => true) {
     // 0、負數後端會靜靜丟掉卻照樣回成功，所以先擋下來說清楚（#790 掃描第 1 條）。
     const typed = byId('usdTwd') ? val('usdTwd') : '';
     if (typed !== '' && positiveRate(typed) == null) return toast('美元匯率請填大於 0 的數字，或留空', true);
-    return fxCardBusy(async () => fxSavedNow(await saveSettings({
+    return fxCardBusy(async () => showSavedUsd(await saveSettings({
       ...(typed !== '' ? { usdTwd: Number(typed) } : {}),
       ibIdleCashAlert: Number(val('ibIdleCashAlert')),
       fxHigh: Number(val('fxHigh')),

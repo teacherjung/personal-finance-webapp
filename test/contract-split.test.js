@@ -743,6 +743,7 @@ const MANIFEST = {
       'test/reminder-board.test.js',
       'test/select-arrow.test.js',
       'test/server.test.js',
+      'test/settings-stale-redraw.test.js',
       'test/snapshot-safety.test.js',
       'test/subscriptions-form-preservation.test.js',
       'test/subscriptions-model.test.js',

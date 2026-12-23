@@ -149,6 +149,7 @@
 - `test/reminder-board.test.js`（提醒卡寫哪一件、數字怎麼算、明細怎麼排、後端給的日期與占比）
 - `test/select-arrow.test.js`（下拉包上箭頭：哪些包、包兩次不重複、焦點留著、之後加的也包）
 - `test/server.test.js`（契約點名的考題——**弱化考題也要先讀契約**）
+- `test/settings-stale-redraw.test.js`（設定頁整頁重畫讀資料的途中有設定存檔時，畫出來的等於存檔、不改字再按一次儲存也不寫回舊值；含別頁送出的、存檔失敗、回應沒回來。一直沒有結果時只守滿 5 秒就畫。兩次整頁重畫疊在一起時，較晚那次畫好之後，較早那次讀不到也不動畫面）
 - `test/snapshot-safety.test.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `test/subscriptions-form-preservation.test.js`
 - `test/subscriptions-model.test.js`（契約點名的考題——**弱化考題也要先讀契約**）

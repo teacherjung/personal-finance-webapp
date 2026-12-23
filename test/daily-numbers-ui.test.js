@@ -310,19 +310,20 @@ test('設定頁：匯率卡的儲存還沒回來前不能按立即更新，反�
   } finally { holdSettingsPut = null; release(); settingsStore = SETTINGS0(); }
 });
 
-test('設定頁：匯率儲存還在路上時整頁重畫，新按鈕也鎖住；舊回應回來後畫面跟存檔一致', async () => {
+test('設定頁：立即更新還在抓報價時整頁重畫，新按鈕也鎖住；寫回之後畫面跟存檔一致', async () => {
   await boot();
   await go('#settings');
   let release = () => {};
   try {
-    holdSettingsPut = new Promise(r => { release = r; });
-    el('#saveFxCash').click();
+    holdQuotes = new Promise(r => { release = r; });   // 扣報價、不扣存檔：存檔在路上時整頁重畫會先等它；存檔那一半在 test/settings-stale-redraw.test.js
+    el('#refreshFx').click();
     await settle();
     const oldBtn = el('#refreshFx');
     calls.length = 0;
     const { renderSettings } = await import('../public/modules/settings.js');
     await renderSettings(); await settle();
     assert.notEqual(el('#refreshFx'), oldBtn, '前提：真的換了一組新按鈕');
+    assert.equal(text('#usdTwdNow').trim(), '現在用 32.5', '前提：重畫時讀到的是寫回前的值');
     assert.equal(el('#refreshFx').disabled, true, '重畫後立即更新仍要鎖住');
     assert.equal(el('#saveFxCash').disabled, true, '重畫後儲存仍要鎖住');
     el('#refreshFx').click(); await settle();
@@ -332,14 +333,9 @@ test('設定頁：匯率儲存還在路上時整頁重畫，新按鈕也鎖住�
     assert.equal(el('#refreshFx').textContent.trim(), '立即更新', '鎖住時被叫到不可留下「更新中…」');
     assert.equal(el('#refreshFx').disabled, false, '跑完要解開新畫面上的按鈕');
     assert.equal(el('#saveFxCash').disabled, false);
-    holdQuotes = new Promise(r => { release = r; });
-    el('#refreshFx').click(); await settle();
-    await renderSettings(); await settle();   // 重畫時還沒寫回，畫面讀到的是舊的 32.5
-    assert.equal(text('#usdTwdNow').trim(), '現在用 32.5', '前提：重畫時讀到的是寫回前的值');
-    release(); await settle();
     assert.equal(settingsStore.usdTwd, 29.876);
     assert.equal(text('#usdTwdNow').trim(), '現在用 29.876', '畫面要跟存檔一致');
-  } finally { holdSettingsPut = null; holdQuotes = null; release(); settingsStore = SETTINGS0(); }
+  } finally { holdQuotes = null; release(); settingsStore = SETTINGS0(); }
 });
 
 test('設定頁：手填 0 或負數不送出，直接說要填大於 0 的數字', async () => {
@@ -434,7 +430,7 @@ test('訂閱頁：舊紀錄清單在歷史區之後；空狀態卡緊接歷史�
 });
 
 // 十二格＝兩種匯率操作 × 三種整頁重畫 × 兩種先後（Fable 裁示 #790 ⚖️ 7839934259 的那張表）。
-// 每格用自己專屬的匯率數字：模組裡記下的那一份跨格還在，數字相同會假綠。
+// 每格的匯率數字不同，前一格留下的畫面不會被當成這一格的結果。
 const deferred = () => { let release = () => {}; const promise = new Promise(r => { release = () => r(undefined); }); return { promise, release }; };
 /** 發出整頁重畫；hold 有給時，重畫那次設定讀取先取存檔值、再扣住回應。不等重畫完成。 @param {string} way @param {Promise<void>|null} hold */
 async function startRerender(way, hold) {
@@ -452,7 +448,7 @@ async function startRerender(way, hold) {
 const WAY_NAME = /** @type {Record<string,string>} */ ({ direct: '直接重畫', router: 'router 同頁重繪', 'away-back': '離頁再回來' });
 let cellNo = 0;
 for (const op of ['refresh', 'save']) for (const way of ['direct', 'router', 'away-back']) for (const order of ['render-first', 'fx-first']) {
-  test(`設定頁匯率十二格｜${op === 'refresh' ? '立即更新' : '手填後儲存'}×${WAY_NAME[way]}×${order === 'render-first' ? '重畫先回來' : '匯率先回來'}`, async () => {
+  test(`設定頁匯率十二格｜${op === 'refresh' ? '立即更新' : '手填後儲存'}×${WAY_NAME[way]}×${order === 'render-first' ? '重畫先讀完' : '匯率先存好'}`, async () => {
     await boot();
     const n = ++cellNo;
     const v0 = Math.round((30 + n / 10) * 1000) / 1000, v1 = Math.round((33 + n / 100) * 1000) / 1000;
@@ -469,7 +465,8 @@ for (const op of ['refresh', 'save']) for (const way of ['direct', 'router', 'aw
       else { el('#usdTwd').value = String(v1); holdPutBefore = fx.promise; el('#saveFxCash').click(); }
       await settle();
       await startRerender(way, order === 'fx-first' ? get.promise : null);
-      if (order === 'render-first') assert.equal(text('#usdTwdNow').trim(), before, '前提：重畫先回來，畫的是舊值');
+      if (order === 'render-first' && op === 'refresh') assert.equal(text('#usdTwdNow').trim(), before, '前提：還在抓報價、沒開始存，重畫照畫舊值');
+      else if (order === 'render-first') assert.ok([null, firstBtn].includes(el('#refreshFx')), '存檔還在路上，重畫要等它有結果，不可以先畫出舊值');
       el('#toast-root').replaceChildren();
       fx.release(); await settle();
       assert.equal(settingsStore.usdTwd, v1, '前提：存檔已是新值');
