@@ -22,6 +22,8 @@ const storeSort = { ...STORE_SORT_DEFAULT };
 // 跨管理器共用排序，避免舊入口先開窗而撤銷較新的讀取資格。
 let managerEntryIntent = 0;
 let settingsRead = 0;
+/** 最近畫上去的是第幾次整頁重畫（編號同 settingsRead）：較早那次讀不到時，看它決定要不要把失敗報出來。 */
+let settingsPainted = 0;
 /** @type {{dirty:boolean, cleanup:()=>void}|null} */
 let settingsPresentation = null;
 
@@ -121,15 +123,20 @@ export async function renderSettings(canCommit = () => true) {
   const read = ++settingsRead;
   const seq = currentRouteSeq();
   let seen = settingsSaves.ended;
-  const [stored, txs, expTree, health, rulesRes, orphans] = await Promise.all([
-    api('/settings'), api('/transactions'), api('/categories'),
-    api('/statement/health').catch(() => ({ items: [], dismissed: 0 })),
-    api('/statement/rules').catch(() => ({ rules: null })),
-    api('/statement/learned/orphans').catch(() => ({ items: [], total: 0 }))]);
-  // 讀的途中有這個分頁送出的設定存檔，讀到的設定就可能是存檔前的：等存檔都有結果，把設定重讀一次才畫。
-  // 不讓這次重畫作廢：它還帶著別的新資料（例如剛改的店名規則）。
-  let s = stored;
-  while (settingsSaves.onWay.size || seen !== settingsSaves.ended) { await Promise.all(settingsSaves.onWay); seen = settingsSaves.ended; s = await api('/settings'); }
+  /** @type {any} */ let s, txs, expTree, health, rulesRes, orphans;
+  try {
+    [s, txs, expTree, health, rulesRes, orphans] = await Promise.all([
+      api('/settings'), api('/transactions'), api('/categories'),
+      api('/statement/health').catch(() => ({ items: [], dismissed: 0 })),
+      api('/statement/rules').catch(() => ({ rules: null })),
+      api('/statement/learned/orphans').catch(() => ({ items: [], total: 0 }))]);
+    // 讀的途中有這個分頁送出的設定存檔，讀到的設定就可能是存檔前的：等存檔都有結果，把設定重讀一次才畫。
+    // 不讓這次重畫作廢：它還帶著別的新資料（例如剛改的店名規則）。
+    while (settingsSaves.onWay.size || seen !== settingsSaves.ended) { await Promise.all(settingsSaves.onWay); seen = settingsSaves.ended; s = await api('/settings'); }
+  } catch (e) {
+    if (settingsPainted > read) return;   // 較晚那次已經畫好，這次讀不到就安靜結束：報出去的話，路由會把畫好的頁換成「載入失敗」，打到一半的字也不見
+    throw e;
+  }
   if (seq !== currentRouteSeq()) return;   // 期間切走了頁就別覆蓋新頁面（Codex r10#6）
   if (read !== settingsRead || !canCommit()) return;
   const myRules = rulesRes?.rules || null;
@@ -393,6 +400,7 @@ export async function renderSettings(canCommit = () => true) {
       </div>
     </div>
   `;
+  settingsPainted = read;   // 換好了才記：讀完卻被取代、或照規則不畫的那次沒有畫上去，記了會把較早那次的失敗吞掉。組畫面時丟錯的那次也沒有畫上去（這一半沒有考題）
 
   // 小工具（自主體檢 #13）：儲存失敗別假報「已儲存」——包 try/catch，錯誤讓使用者看得見
   const saveSettings = async (/** @type {any} */ body, /** @type {string} */ okMsg) => {

@@ -1,5 +1,6 @@
 // @ts-check
 // 設定頁：整頁重畫讀資料的途中有這個分頁送出的設定存檔時，畫出來的要等於存檔，不改字再按一次儲存也不會把舊值寫回去（FIN-143）。
+// 兩次重畫疊在一起時，較晚那次畫好之後，較早那次讀不到也不可以動畫面。
 // 做法同 test/daily-numbers-ui.test.js：jsdom 給全域、fetch 假櫃檯、真的 import 整張 app.js。不可與別的考題合檔。
 // 假櫃檯的檢查與投影用後端真的 sanitizeSettings、projectSettings；合併照 lib/repo.js 的 updateSettings 仿寫。
 // 守不到：真瀏覽器的排版與它自己的排隊；別的瀏覽器分頁或裝置的寫入，與送出後超過 5 秒才有結果的存檔會不會寫回舊值（待辦 FIN-144）。
@@ -30,8 +31,9 @@ const SETTINGS0 = () => ({
 });
 /** 假存檔（含機密原文）；只有投影後的那一份會回給前端。 @type {any} */
 let store = SETTINGS0();
-/** 下一次該類請求要等誰放行；照先後各扣一個。before＝寫入（或取值）之前，after＝之後、回應之前。 */
-const hold = { putBefore: /** @type {Promise<void>[]} */ ([]), putAfter: /** @type {Promise<void>[]} */ ([]), getBefore: /** @type {Promise<void>[]} */ ([]), getAfter: /** @type {Promise<void>[]} */ ([]), clearBefore: /** @type {Promise<void>[]} */ ([]), autoBefore: /** @type {Promise<void>[]} */ ([]) };
+/** 下一次該類請求要等誰放行；照先後各扣一個。before＝寫入（或取值）之前，after＝之後、回應之前。put／get＝設定，clear＝清除密碼，auto＝開機自動更新，tx＝記錄，cat＝支出分類。 */
+const hold = { putBefore: /** @type {Promise<void>[]} */ ([]), putAfter: /** @type {Promise<void>[]} */ ([]), getBefore: /** @type {Promise<void>[]} */ ([]), getAfter: /** @type {Promise<void>[]} */ ([]), clearBefore: /** @type {Promise<void>[]} */ ([]), autoBefore: /** @type {Promise<void>[]} */ ([]),
+  txBefore: /** @type {Promise<void>[]} */ ([]), catBefore: /** @type {Promise<void>[]} */ ([]) };
 /** 下一次 PUT：fail＝失敗、沒有寫入；lost＝已經寫入、回應沒回來。 @type {''|'fail'|'lost'} */
 let badPut = '';
 /** 設了就讓下一次設定讀取失敗。 */
@@ -76,6 +78,10 @@ async function boot() {
       body = { ok: true, count: 0 };
     } else if (path === '/api/quotes/refresh-auto') {
       await hold.autoBefore.shift();
+    } else if (path === '/api/transactions') {
+      await hold.txBefore.shift();
+    } else if (path === '/api/categories' && method === 'GET') {
+      await hold.catBefore.shift();
     }
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   } });
@@ -390,6 +396,121 @@ test('重讀設定失敗：照載入失敗處理，不可以拿存檔前讀到�
     assert.equal(page.painted(), false);
     assert.match(viewText(), /載入失敗/);
   } finally { put.release(); await settle(); reset(); }
+});
+
+/** 扣住一次讀取，放行時失敗。 */
+const lateFail = () => { const d = deferred(); const gate = d.promise.then(() => { throw new TypeError('合成斷線'); }); gate.catch(() => {}); return { release: d.release, gate }; };
+/** 較早那次重畫會讀不到的地方：等到存檔之後的重讀，與第一次要讀的那幾份。 @type {[string, 'getBefore'|'txBefore'|'catBefore', boolean][]} */
+const EARLY_FAILS = [['重讀', 'getBefore', true], ['第一次讀取（設定）', 'getBefore', false], ['第一次讀取（記錄）', 'txBefore', false], ['第一次讀取（支出分類）', 'catBefore', false]];
+for (const [which, queue, again] of EARLY_FAILS) test(`較早那次重畫的${which}晚到又失敗，較晚那次已經畫好：畫面與打到一半的字都不動`, async () => {
+  const put = deferred(), late = lateFail();
+  const c = card('緊急預備金');
+  let early = '還在路上';
+  try {
+    await openAt(c);
+    if (again) { hold.putBefore.push(put.promise); c.edit(); c.save(); await settle(); }
+    else hold[queue].push(late.gate);
+    app.router().then(() => { early = '有結果了'; }); await settle();
+    assert.match(viewText(), /載入中/, '前提：較早那次還在讀或在等');
+    if (again) { hold[queue].push(late.gate); put.release(); await settle(); }
+    await startRerender('direct', null);
+    assert.ok(el('saveEfund'), '前提：較晚那次畫好了');
+    assert.deepEqual([early, hold[queue].length], ['還在路上', 0], '前提：較早那次扣在會失敗的那一次讀取上');
+    type('allocationDriftPct', 77);
+    late.release(); await settle();
+    assert.equal(early, '有結果了', '前提：較早那次真的有結果了');
+    await assert.rejects(late.gate, /合成斷線/, '前提：而且是失敗');
+    assert.equal(look('allocationDriftPct'), '77', '畫面變成：' + viewText().slice(0, 40));
+  } finally { put.release(); late.release(); await settle(); reset(); }
+});
+
+test('三次重畫：中間那次已經畫好、最晚那次還在讀，最早那次這時失敗：畫面與打到一半的字都不動', async () => {
+  const first = lateFail(), last = deferred();
+  try {
+    await openAt(card('緊急預備金'));
+    hold.getBefore.push(first.gate);
+    app.router(); await settle();
+    assert.match(viewText(), /載入中/, '前提：最早那次還在讀');
+    await startRerender('direct', null);
+    assert.ok(el('saveEfund'), '前提：中間那次畫好了');
+    type('allocationDriftPct', 77);
+    await startRerender('direct', last.promise, 'getBefore');
+    assert.equal(hold.getBefore.length, 0, '前提：最晚那次在讀');
+    first.release(); await settle();
+    await assert.rejects(first.gate, /合成斷線/, '前提：最早那次真的失敗');
+    assert.equal(look('allocationDriftPct'), '77', '畫面變成：' + viewText().slice(0, 40));
+  } finally { first.release(); last.release(); await settle(); reset(); }
+});
+
+test('三次重畫：中間那次讀到了但已被取代、最晚那次讀不到，最早那次最後才失敗：畫面要說載入失敗', async () => {
+  const first = lateFail(), mid = deferred(), last = lateFail();
+  try {
+    await openAt(card('緊急預備金'));
+    hold.getBefore.push(first.gate, mid.promise, last.gate);
+    app.router(); await settle();
+    const { renderSettings } = await import('../public/modules/settings.js');
+    const middle = renderSettings().then(() => '沒丟錯', () => '失敗');
+    await settle();
+    const latest = renderSettings().catch(() => '失敗');
+    await settle();
+    mid.release(); await settle();
+    assert.equal(await middle, '沒丟錯', '前提：中間那次讀到了');
+    assert.match(viewText(), /載入中/, '前提：中間那次已被取代，沒有畫');
+    last.release(); await settle();
+    assert.equal(await latest, '失敗', '前提：最晚那次讀不到');
+    first.release(); await settle();
+    assert.match(viewText(), /載入失敗/, '畫面變成：' + viewText().slice(0, 40));
+  } finally { first.release(); mid.release(); last.release(); await settle(); reset(); }
+});
+
+test('兩次重畫都讀不到：畫面要說載入失敗，不可以停在「載入中」', async () => {
+  const first = lateFail(), second = lateFail();
+  try {
+    await openAt(card('緊急預備金'));
+    hold.getBefore.push(first.gate, second.gate);
+    app.router(); await settle();
+    const { renderSettings } = await import('../public/modules/settings.js');
+    const later = renderSettings().catch(() => '失敗');
+    await settle();
+    first.release(); await settle();
+    second.release(); await settle();
+    assert.equal(await later, '失敗', '前提：較晚那次也讀不到');
+    assert.match(viewText(), /載入失敗/);
+  } finally { first.release(); second.release(); await settle(); reset(); }
+});
+
+test('較晚那次讀到了、但照規則不畫，較早那次才失敗：錯誤照樣丟給發出它的人', async () => {
+  const first = lateFail();
+  let asked = 0;
+  try {
+    await openAt(card('緊急預備金'));
+    const page = mark();
+    hold.getBefore.push(first.gate);
+    const { renderSettings } = await import('../public/modules/settings.js');
+    const early = renderSettings().then(() => '沒丟錯', e => e.message); await settle();
+    await renderSettings(() => ++asked === 1);   // 仿存分類之後的那次：發出時可以畫，讀完再問才說不畫
+    assert.equal(asked, 2, '前提：讀完又問了一次');
+    assert.deepEqual([hold.getBefore.length, page.painted()], [0, false], '前提：較早那次在讀、較晚那次沒有畫');
+    first.release();
+    assert.equal(await early, '合成斷線');
+  } finally { first.release(); await settle(); reset(); }
+});
+
+test('兩次都是直接重畫、都讀不到：較早那次照樣把錯誤丟給發出它的人', async () => {
+  const first = lateFail(), second = lateFail();
+  const end = (/** @type {Promise<any>} */ p) => p.then(() => '沒丟錯', e => e.message);
+  try {
+    await openAt(card('緊急預備金'));
+    hold.getBefore.push(first.gate, second.gate);
+    const { renderSettings } = await import('../public/modules/settings.js');
+    const early = end(renderSettings()); await settle();
+    const later = end(renderSettings()); await settle();
+    assert.equal(hold.getBefore.length, 0, '前提：兩次都扣在讀取上');
+    second.release();
+    assert.equal(await later, '合成斷線', '前提：較晚那次也讀不到');
+    first.release();
+    assert.equal(await early, '合成斷線');
+  } finally { first.release(); second.release(); await settle(); reset(); }
 });
 
 test('匯率卡沒存成（儲存失敗、三種匯率都抓不到）：「現在用」那行照舊', async () => {
