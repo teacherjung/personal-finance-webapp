@@ -484,6 +484,17 @@ test('夾具對照（只餵判準、不碰頁面）：固定資料兩本帳都�
   assert.deepEqual(FIXTURE.filter(t => t.id.startsWith('y')).map(t => t.date).sort(), ['2025-03-09', '2025-12-04'], '同年兩個月份供年／月切換行為題使用');
 });
 
+test('共用排序：不認得的欄名（含原型上的名字）一律退回日期排序，不會撈到原型上的東西', async () => {
+  await boot();
+  const { sortRows } = await import('../public/modules/tx-sort.js');
+  const list = [{ id: 'mid', date: '2025-03-05' }, { id: 'new', date: '2025-03-09' }, { id: 'old', date: '2025-03-01' }];
+  const order = (/** @type {string} */ key, dir = 'desc') => sortRows(list, { key, dir }).map(t => t.id);
+  assert.deepEqual([order('date'), order('date', 'asc')], [['new', 'mid', 'old'], ['old', 'mid', 'new']], '前提：夾具本來就不是照日期排的');
+  for (const key of ['沒有這一欄', '__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+    assert.deepEqual([order(key), order(key, 'asc')], [order('date'), order('date', 'asc')], key);
+  }
+});
+
 test('銀行收支頁：支出只算現金流帳本（房租＋繳卡費＋手動），刷卡明細一筆都不進來', async () => {
   await boot();
   const { cashflowDescriptionLines } = await import('../public/modules/cashflow-model.js');

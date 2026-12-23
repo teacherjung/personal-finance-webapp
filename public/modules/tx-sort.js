@@ -21,7 +21,7 @@ const SORTERS = {
 
 /** 依 listSort 排序（回傳新陣列，不動原陣列）。 @param {any[]} rows @param {{key:string,dir:string}} listSort */
 export function sortRows(rows, listSort) {
-  const cmp = SORTERS[listSort.key] || SORTERS.date;
+  const cmp = Object.hasOwn(SORTERS, listSort.key) ? SORTERS[listSort.key] : SORTERS.date;   // hasOwn：data-sort 竄改成 __proto__ 時不撈原型
   return rows.slice().sort((a, b) => (listSort.dir === 'desc' ? -cmp(a, b) : cmp(a, b)) || byDateDesc(a, b));
 }
 

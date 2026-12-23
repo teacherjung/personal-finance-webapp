@@ -2226,6 +2226,44 @@ test('明細｜搜尋、選帳戶、翻頁只重畫明細、不重讀；搜尋�
   assert.match(text('.cashflow-empty-state'), /找不到符合條件的交易/);
 });
 
+test('明細｜「清除篩選」只清掉帳戶與搜尋、不重讀，讀取失敗時也清得掉；換回日常收支的那一顆照舊重讀', async () => {
+  await seedLedger();
+  await select('cfScope', 'daily');
+  const plain = ledgerIds(), summaryCard = el('.cf-sum');
+  for (const fails of [false, true]) {
+    await select('cfAccount', 'a:乙帳戶'); typeInto('本題第1'); await settle();
+    assert.equal(text('#cfBack'), '清除篩選'); assert.notDeepEqual(ledgerIds(), plain, '前提：帳戶與搜尋真的篩掉了東西');
+    failReads = fails;
+    if (fails) { await renderCashflow(); assert.match(text('#cashflowReadError'), /載入失敗/, '前提：現在讀不到資料'); }
+    calls = []; await click('#cfBack');
+    assert.equal(calls.length, 0, '範圍沒有換，手上的資料就夠畫');
+    assert.deepEqual([el('#cfAccount').value, el('#cfAccount').classList.contains('on'), el('#cfSearch').value], ['', false, '']);
+    assert.deepEqual(ledgerIds(), plain); assert.equal(el('.cf-scope'), null, '沒有篩選了，合計那一列收起來');
+    assert.equal(el('.cf-sum'), summaryCard, '主卡沒有被重畫');
+  }
+  typeInto('本題第'); await click('.cf-pager [aria-label="第 2 頁"]'); await click('#cfBack');
+  assert.deepEqual(ledgerIds(), plain, '清掉之後從第 1 頁看起');
+  failReads = false; await renderCashflow();
+  assert.deepEqual([el('#cfScope').value, el('#cfAccount').value, el('#cfSearch').value], ['daily', '', ''], '清掉的條件不會在下一次讀取時又回來');
+  await select('cfScope', 'expense'); calls = [];
+  assert.equal(text('#cfBack'), '回到日常收支'); await click('#cfBack');
+  assert.equal(reads(), 1, '換了範圍，照舊重新讀'); assert.equal(el('#cfScope').value, 'daily');
+});
+
+for (const fails of [false, true]) test(`明細｜剛換範圍、還在讀的時候按「清除篩選」，讀取${fails ? '失敗：回到原本的範圍，篩選照樣是清掉的' : '成功：新選的範圍照樣換過去，清掉的篩選不會又回來'}`, async () => {
+  await seedLedger();
+  await select('cfScope', 'daily'); await select('cfAccount', 'a:乙帳戶'); typeInto('本題第1'); await settle();
+  const narrowed = ledgerIds(), wait = deferred();
+  readQueue.push(async data => { await wait.promise; return fails ? readError() : json(data); });
+  try {
+    await select('cfScope', 'income'); assert.equal(text('#cfBack'), '清除篩選', '前提：還在讀，畫面仍是原本那一份');
+    calls = []; await click('#cfBack');
+    assert.equal(calls.length, 0); assert.notDeepEqual(ledgerIds(), narrowed, '按下去當場就清掉了');
+  } finally { wait.resolve(); await settle(); }
+  assert.deepEqual([el('#cfScope').value, el('#cfAccount').value, el('#cfSearch').value], [fails ? 'daily' : 'income', '', '']);
+  assert.equal(!!el('#cashflowReadError'), fails);
+});
+
 test('明細｜摘要上的收入、內轉、一次性：只看那一種並清掉帳戶與搜尋，再點一次回到日常；用選單換範圍則保留', async () => {
   await seedLedger(2);
   rows.push({ ...fixture()[0], id: `${serial}-once`, date: '2025-03-20', type: 'income', amount: 5000, oneOff: true, summary: '本題一次性' },
@@ -2258,6 +2296,14 @@ test('明細｜換月回到日常、全部帳戶、第 1 頁，搜尋清空', as
   assert.deepEqual(ledgerIds(), [`${serial}-d`]);
   await select('monthPick', '2025-03');
   assert.equal(el('.cf-pager [aria-current="page"]')?.textContent ?? '1', '1');
+});
+
+test('明細｜點在「⋯」的圖示上（不是按鈕的空白處）也打得開、收得起來', async () => {
+  const icon = () => el(`tbody tr.cf-row[data-row="${serial}-a"] .cf-more svg`);
+  const shown = () => !el(`tbody tr.cf-row[data-row="${serial}-a"]`).nextElementSibling.hidden;
+  const press = async () => { icon().dispatchEvent(new window.MouseEvent('click', { bubbles: true })); await settle(); };
+  await press(); assert.equal(shown(), true, '展開時圖示會換掉，那一下點擊不能又被整列的點擊收起來');
+  await press(); assert.equal(shown(), false);
 });
 
 test('明細｜點一列展開完整內容，編輯與刪除在展開那一列；一次只開一列，再點收起', async () => {
