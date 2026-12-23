@@ -114,8 +114,8 @@ export async function renderSecurities({ showLoading = true, canCommit = () => t
   const seq = currentRouteSeq();
   const reading = ++securitiesReadSeq, revision = batchRevision;
   const hash = window.location.hash, nav = currentNavSeq();
-  const isCurrent = () => canCommit() && reading === securitiesReadSeq && seq === currentRouteSeq()
-    && hash === window.location.hash && nav === currentNavSeq();
+  const onPage = () => seq === currentRouteSeq() && hash === window.location.hash && nav === currentNavSeq();
+  const isCurrent = () => canCommit() && reading === securitiesReadSeq && onPage();
   const notice = securitiesNotice;
   const syncWarning = securitiesSyncWarning;
   if (showLoading) view().innerHTML = securitiesLoadingHtml();
@@ -204,7 +204,8 @@ export async function renderSecurities({ showLoading = true, canCommit = () => t
   byId('secUpload').onclick = () => openSecUpload(pwSet);
   const batchesButton = byId('secBatches');
   batchesButton.onclick = () => {
-    if (!isCurrent() || !batchesButton.isConnected || byId('secBatches') !== batchesButton) return;
+    // 只問還在不在這一頁，不問 isCurrent()：頁內重畫還在讀資料時它已經不成立，但這顆還在畫面上，按了不可以沒反應。
+    if (!onPage() || !batchesButton.isConnected || byId('secBatches') !== batchesButton) return;
     return openSecBatches();
   };
   byId('secIbSync').onclick = () => syncIbFromSecurities();

@@ -20,13 +20,14 @@ function defaultUsdNoteHtml({ viewCurrency, usdRate, usdRateSource }) {
 
 /**
  * 交易摘要的期間＝手上成交紀錄最早到最晚的月份。不用 IB 現金流的報表期間：成交紀錄跨多次同步累積，
- * 現金流只有最近一次報表那一段，兩者期間可以不同。日期讀不到或不是真實日期的成交不參與。
+ * 現金流只有最近一次報表那一段，兩者期間可以不同。日期讀不到或不是真實日期的成交不參與；
+ * 認日期的寫法跟合併成交用的 ibDate（後端 lib/services/security-trades.js，瀏覽器載不到）一樣，兩邊由考題比對。
  * @param {Trade[]} trades
  */
 function tradeSpanLabel(trades) {
-  const days = trades.map(t => String(t.date || '').replaceAll('-', '')).filter(d => /^\d{8}$/.test(d) && isRealDate(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`)).sort();
+  const days = trades.map(t => String(t.date ?? '').trim().replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')).filter(isRealDate).sort();
   if (!days.length) return '';
-  const ym = (/** @type {string} */ d) => `${d.slice(0, 4)}/${d.slice(4, 6)}`;
+  const ym = (/** @type {string} */ d) => `${d.slice(0, 4)}/${d.slice(5, 7)}`;
   return `${ym(days[0])}–${ym(days[days.length - 1])}`;
 }
 /** @param {number} value @param {ActivityOptions} options */

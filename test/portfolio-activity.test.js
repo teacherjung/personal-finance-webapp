@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { incomeActivityHtml, INCOME_INFO, tradesActivityHtml, dividendActivityHtml } from '../public/modules/portfolio-activity.js';
+import { ibDate } from '../lib/services/security-trades.js';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -165,4 +166,15 @@ test('投資活動｜交易摘要的期間跟著成交紀錄最早到最晚，�
 
   const noDates = tradesActivityHtml([{ symbol: 'X', pnl: 5, currency: 'USD' }], settings, usd);
   assert.match(noDates, /<h3>交易摘要 <button/, '成交都沒有日期時不顯示期間，也不拿現金流期間頂替');
+});
+
+test('投資活動｜交易摘要的期間認日期，跟合併成交用的 ibDate 同一套寫法', () => {
+  const period = (/** @type {any} */ date) => /交易摘要 <span[^>]*>（(.*?)）<\/span>/.exec(tradesActivityHtml([{ symbol: 'A', pnl: 5, currency: 'USD', date }], {}, usd))?.[1] ?? '';
+  for (const [date, readable] of [
+    ['20250301', true], ['2025-03-01', true], [' 20250301 ', true], [' 2025-03-01 ', true],
+    ['2025-0301', false], ['202503-01', false], ['2025/03/01', false], ['20250230', false], ['', false], [undefined, false]
+  ]) {
+    assert.equal(ibDate(date), readable ? '2025-03-01' : null, `對照：合併成交讀 ${JSON.stringify(date)}`);
+    assert.equal(period(date), readable ? '2025/03–2025/03' : '', `標題讀 ${JSON.stringify(date)}`);
+  }
 });
