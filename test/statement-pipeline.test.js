@@ -576,7 +576,7 @@ test('架構題的檔案清單｜向 git 要，繼承到的 GIT_* 帶不去別�
   const restore = injectDirtyGitEnv();
   try {
     const files = libFiles();
-    assert.ok(files.includes('lib/services/statement-import.js') && files.includes('server.js') && files.length > 20, `清單不對（${files.length} 支）：架構題會掃到別棵樹，或什麼都沒掃`);
+    assert.ok(files.includes('lib/services/statement-import.js') && files.includes('server.js') && files.length > 20, `清單不對（${files.length} 支），架構題會掃到別棵樹、或什麼都沒掃：查 libFiles()，再跑 node --test test/statement-pipeline.test.js`);
   } finally { restore(); }
   assertChildGitEnvClean(assert, 'statement-pipeline 的 libFiles()', () => libFiles());
 });

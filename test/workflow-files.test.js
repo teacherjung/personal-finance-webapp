@@ -331,7 +331,8 @@ test('⭐ 判準本身：整個家族都要拒收、位置要報對、正常內�
 test('ci.yml 的每一場都寫了時間上限，剛好是整數 30 分鐘', () => {
   // jobs: 底下縮兩格、不是註解的每一行都是一場的開頭：認縮排不認名字的寫法，後面帶註解或加引號的也算一場
   const jobs = read(join(WF_DIR, 'ci.yml')).split(/^jobs:.*\n/m)[1].split(/^(?= {2}[^\s#])/m).filter((b) => /^ {2}[^\s#]/.test(b));
-  // 整格原文拿來比：只抓開頭的數字，30.5 會被當成 30
-  const limits = Object.fromEntries(jobs.map((b) => [b.trim().split(':')[0], b.match(/^ {4}timeout-minutes:[ \t]*(\S+)[ \t]*(?:#.*)?$/m)?.[1]]));
-  assert.deepEqual(limits, { 'deploy-runtime': '30', 'dev-machine': '30' }, '少了一場的上限、改了數字、或多了一場沒登記：卡住的那一場會一直占到平台預設的上限');
+  // 整格原文拿來比：只抓開頭的數字，30.5 會被當成 30。同一場寫兩行的，兩行都列出來比
+  const limits = Object.fromEntries(jobs.map((b) => [b.trim().split(':')[0], [...b.matchAll(/^ {4}timeout-minutes:(.*)$/gm)].map((m) => m[1].replace(/\s#.*$/, '').trim())]));
+  assert.deepEqual(limits, { 'deploy-runtime': ['30'], 'dev-machine': ['30'] },
+    `每一場剛好一行 timeout-minutes: 30（多一場就在這裡登記），不然卡住的那一場會一直占到平台預設的上限。現在是 ${JSON.stringify(limits)}：改 .github/workflows/ci.yml，再跑 node --test test/workflow-files.test.js`);
 });

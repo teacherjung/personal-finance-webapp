@@ -385,6 +385,12 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-142｜只講已刪程式的幾份計畫檔還留在 docs/**。位置：docs/runner-source-output-plan.md、docs/fixture-lifecycle-plan.md、docs/lifecycle-failure-evidence-plan.md、docs/test-temp-cleanup-plan.md（四份講的 Grok 複審與掃描腳本、暫存生命週期考題與夾具都在 2026-12-18 刪了），以及 docs/kit-review-sync-plan.md（套件同步與已刪腳本混在一起）。2026-12-18 刪的是檔名帶 gemini、grok 的計畫檔，這幾份檔名不帶、沒有一起刪。它們是當時施工的紀錄，沒有現行流程照著它們做。值得做的時候：下次整理 docs/ 的計畫檔，或有人照這幾份找不到程式。完成條件：決定搬進 docs/archive/ 或刪掉（刪檔照常設指示先問），連到它們的 docs/archive/backlog-history.md 一起改。來源：[#791 掃描第 3 條](https://github.com/teacherjung/personal-finance-webapp/pull/791#issuecomment-7838424719)。
 
+## 12/24 考題收乾淨那一支新增（2）
+
+- **FIN-180｜架構題向 git 要檔案清單的兩個旗標，拿掉也不會紅**。位置：test/statement-pipeline.test.js 的 `libFiles()`（`--exclude-standard`、`core.quotePath=false`）。兩個都有用：放一個被忽略的檔、一個中文檔名量過。但平常的樹上沒有這種檔，拿掉其中一個考題照樣全綠。不能往 `lib/` 放誘餌，會撞到同時在跑的考題。完成條件：在另外開的沙盒倉庫放那兩種檔，拿掉旗標要紅。值得做的時機：下次改到列檔案那一支。 來源：[#830 複審](https://github.com/teacherjung/personal-finance-webapp/pull/830#issuecomment-8007662854) 第 3 條。
+
+- **FIN-181｜考題檔載入途中就失敗時，暫存資料夾不會收**。位置：用 `after()` 收暫存資料夾的考題（例如 test/philosophy.test.js）。12/24 量過：檔案最外層就拋錯時，Node 不跑 `after()`，登記得再早也一樣；改用 `process.on('exit')` 收得到。每失敗一次多留一個資料夾，平常考題全綠時不會發生。值得做的時機：系統暫存區又堆起來，而且多半是這種時。 來源：[#830 複審](https://github.com/teacherjung/personal-finance-webapp/pull/830#issuecomment-8007662854) 第 3 條。
+
 ## 停線、封存或其他擁有線（19）
 
 - **FIN-034｜店名規則預覽與保存保護**。位置：原 #747 分支、程式、測試與既有證據；主幹對應入口＝public/modules/settings-store-rules.js 保存回呼（GS-F04 原落點）。繼續封存、不補驗、不重開、不另 PR 繞過正式阻擋。全部成果保留；只有本人新的明確指示才能重議，且仍須原生核收及正式放行。同一個保存入口的另一個重現記在 FIN-144，只是指路。 來源：[#747 結案][close747]。

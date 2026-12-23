@@ -344,6 +344,8 @@ async function productionFiles() {
   return (listed ? listed.split('\n') : []).filter((f) => /\.(js|mjs|cjs)$/.test(f) && !f.endsWith('.test.js'));
 }
 
+const XLSX_AGAIN = '再跑 node --test test/xlsx-isolate.test.js';
+
 /**
  * xlsx 收斂點護欄的**真正執法者是 ESLint**（`eslint.config.js` 的 `no-restricted-imports`
  * ＋ `no-restricted-syntax`），不是這裡。
@@ -358,9 +360,9 @@ async function productionFiles() {
  * 或把 `lib/statement.js` 以外的檔案加進 ignores，lint 就會安靜地全綠。下面兩題守這個。
  */
 async function xlsxFindings(/** @type {any} */ lint, /** @type {string} */ filePath, /** @type {string} */ src) {
-  assert.equal(await lint.isPathIgnored(filePath), false, `${filePath} 被 eslint.config.js 忽略了：護欄看不到它`);
+  assert.equal(await lint.isPathIgnored(filePath), false, `${filePath} 被 ESLint 忽略了，護欄看不到它：查 eslint.config.js 的 ignores，${XLSX_AGAIN}`);
   const [result] = await lint.lintText(src, { filePath });
-  assert.equal(result.fatalErrorCount, 0, `這段探針解析不了，不能算被護欄擋下：\n${src}`);
+  assert.equal(result.fatalErrorCount, 0, `這段探針解析不了，不能算被護欄擋下：改本檔的探針，${XLSX_AGAIN}\n${src}`);
   return result.messages.filter((/** @type {any} */ m) => String(m.ruleId || '').startsWith('no-restricted-'));
 }
 
@@ -450,7 +452,7 @@ test('架構｜二十六種合法的引入寫法都要被 lint 擋下（列舉�
   //    有人把 guard 的 files 縮成只掃 server.js／lib/** 時，這題仍然全綠、public 靜默失守。
   assert.ok((await xlsxFindings(lint, join(root, 'public', '_xlsx_guard_virtual', 'probe.js'), "import XLSX from 'xlsx';\nconsole.log(XLSX);\n")).length > 0,
     'public/ 底下引入 xlsx 沒有被擋下——護欄的 files 範圍被縮窄了（其他探針都扮演 lib/ 底下的檔案，看不出來）。');
-  assert.deepEqual(await xlsxFindings(lint, join(root, 'lib', '_xlsx_guard_virtual', 'normal.js'), 'export const normal = true;\n'), [], '正常的檔案不該被這條護欄擋下');
+  assert.deepEqual(await xlsxFindings(lint, join(root, 'lib', '_xlsx_guard_virtual', 'normal.js'), 'export const normal = true;\n'), [], `正常的檔案不該被這條護欄擋下：查 eslint.config.js 的 no-restricted 規則，${XLSX_AGAIN}`);
 });
 
 test('架構｜production 不可以有 .cjs（CJS 的 require 別名在語法上堵不住）', async () => {
