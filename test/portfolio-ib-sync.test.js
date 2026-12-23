@@ -96,7 +96,7 @@ test('IBKR 同步回報｜沒有缺幣別時完全不提（乾淨的同步不該
 
 test('IBKR 同步｜同步那一步失敗：原因原樣丟出來，不接著抓股價', async () => {
   /** @type {string[]} */ const asked = [];
-  const failed = new Error('IB 這次回來的內容裡沒有報表');
+  const failed = new Error('IB 這次沒有送來完整的報表');
   await assert.rejects(syncIbThenQuotes(async path => { asked.push(path); throw failed; }), error => error === failed);
   assert.deepEqual(asked, ['/ib/sync']);
 });

@@ -271,7 +271,7 @@ test('strip 模式：必填 month「有值但格式錯」整筆濾除，不只�
 
 test('IB 錯誤口徑（Codex#11-2）：fetchFlex 類錯誤標 400、內部錯誤不標', async () => {
   const { syncIb } = await import('../lib/services/ib-sync.js');
-  const failFetch = async () => { throw new Error('IB 連線失敗 (HTTP 500)'); };
+  const failFetch = async () => { throw new Error('IB 連線失敗，請稍後再試 (HTTP 500)'); };
   let caught = null;
   try { await syncIb(/** @type {any} */ (failFetch)); } catch (e) { caught = /** @type {any} */ (e); }
   assert.ok(caught, '要拋錯');

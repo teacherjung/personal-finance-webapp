@@ -93,7 +93,7 @@ export const OUTBOUND_ENDPOINTS = [
  *
  * `probe` ＝考題用的具體 URL（路徑表裡有 `:id` 這種樣板，不能直接打）。
  * 選 probe 的規矩：**必須是不會對外連線、不會寫壞資料的請求**——
- * `/api/ib/sync` 在沒有 flexToken 時 `fetchFlex` 一開頭就 throw（`lib/ib.js:205`），
+ * `/api/ib/sync` 在沒有 flexToken 時 `fetchFlex` 一開頭就 throw（說尚未設定 Token），
  * `GET /api/quotes` 不帶 symbols 時 `getQuotes([])` 完全不發外部請求。
  */
 export const RATE_LIMITS = [

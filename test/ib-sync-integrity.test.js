@@ -228,6 +228,27 @@ test('IB 第一步｜Flex 拒絕請求（Status 不是 Success）→ 立刻丟�
   }
 });
 
+test('IB 第一步｜回來的連狀態回應都不是（空白、一般網頁、斷在半路）→ 說看不懂，不叫人去查 Token；拒絕了只是沒寫原因，才叫人查', async () => {
+  const real = globalThis.fetch;
+  const token = 'token-07/7+7';
+  const unreadable = 'IB 這次的回應看不懂，你的資料沒有動。請稍後再試。';
+  try {
+    for (const [body, said] of [
+      ['', unreadable],
+      ['<html><body><h1>Service unavailable</h1></body></html>', unreadable],
+      [`<FlexStatementResponse><Status>Success</Status><ReferenceCode of="${token}`, unreadable],   // 解析器的原句會夾著這一段
+      ['<FlexStatementResponse><Status>Fail</Status></FlexStatementResponse>', 'IB 拒絕請求：未知錯誤（請檢查 Token 與 Query ID）'],
+    ]) {
+      const fake = fakeIbSequence([body]);
+      globalThis.fetch = /** @type {any} */ (fake);
+      const err = await fetchFlex(token, 'qid', () => 1).then(() => null, (/** @type {any} */ e) => e);
+      assert.equal(err?.message, said, body || '空白');
+      assert.ok(!inspect(err, { depth: 9 }).includes(token), '收到的那一段不可以跟著錯誤帶出去');
+      assert.equal(fake.calls, 1, `${body || '空白'}：停在第一步，實際 ${fake.calls} 次`);
+    }
+  } finally { globalThis.fetch = real; }
+});
+
 test('IB 第二步｜非 1019 的錯誤碼立刻失敗（不可當成「還在產生中」重試到逾時）', async () => {
   // ⚠️ 1019＝報表還在產生中（唯一該重試的）。Token 過期、Query 被刪等真實錯誤若也被當成 1019，
   //    會重試 15 次共 45 秒，最後只吐「IB 報表準備逾時，請稍後再試」——
@@ -262,7 +283,7 @@ test('IB 第二步｜1019（還在產生中）真的會重試，下一輪成功�
   const real = globalThis.fetch;
   const fake = fakeIbSequence([
     SEND_OK,
-    '<FlexStatementResponse><ErrorCode>1019</ErrorCode><ErrorMessage>Statement generation in progress.</ErrorMessage></FlexStatementResponse>',
+    '<FlexStatementResponse><ErrorCode>1019</ErrorCode><ErrorMessage>Statement generation in progress.</ErrorMessage><Url>https://other-host.example/GetStatement</Url></FlexStatementResponse>',
     '<FlexQueryResponse><FlexStatements><FlexStatement accountId="U-RETRY">'
       + '<AccountInformation currency="USD"/><OpenPositions/></FlexStatement></FlexStatements></FlexQueryResponse>',
   ]);
@@ -274,6 +295,8 @@ test('IB 第二步｜1019（還在產生中）真的會重試，下一輪成功�
     // ⚠️ 次數也是契約（Codex #407 r2 M③）：成功之後不可再多抓一次。
     assert.equal(fake.calls, 3,
       `恰好三次請求（SendRequest→1019→成功），實際 ${fake.calls} 次`);
+    const built = 'https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement?t=tok&q=1&v=3';
+    assert.deepEqual(fake.urls.slice(1), [built, built], '再問一次也送到內建的網址，帶同一個查詢碼');
   } finally { globalThis.fetch = real; }
 });
 
@@ -341,24 +364,30 @@ test('IB 第二步｜錯誤碼照原字串比：0、01019、0x3FB、1019.0 都�
       assert.equal(err?.message, 'IB 取得報表失敗：' + code, `錯誤碼 ${code} 要當場失敗，而且原樣印出來`);
       assert.equal(fake.calls, 2, `錯誤碼 ${code}：恰好兩次請求，實際 ${fake.calls} 次`);
     }
+    globalThis.fetch = /** @type {any} */ (fakeIbSequence([SEND_OK, '<FlexStatementResponse><ErrorCode a="1">1012</ErrorCode></FlexStatementResponse>', REPORT_OK]));
+    await assert.rejects(fetchFlex('tok', 'qid', () => 1), { message: 'IB 取得報表失敗：1012' }, '子標籤帶著屬性時，印出來的還是那個碼');
   } finally { globalThis.fetch = real; }
 });
 
 test('IB 第二步｜第一步的回應說送去哪裡都不理，一律送到內建的網址，查詢碼原樣帶著', async () => {
   // FIN-077：token 接在網址後面，照單全收＝那份回應說送去哪就送去哪。IBKR 別的主機也不用：它自己的說明寫著要忽略這個網址。
+  // 標籤大小寫各放一個：IBKR 的說明兩種寫法都有。
   const real = globalThis.fetch;
   try {
     for (const url of [
       'https://other-host.example/GetStatement',
       'https://interactivebrokers.com.other-host.example/GetStatement',
       'https://notinteractivebrokers.com/GetStatement',
+      'https://ndcdyn.interactivebrokers.com.other-host.example/GetStatement',
+      'https://ndcdyn.interactivebrokers.com@other-host.example/GetStatement',
+      'https://ndcdyn.interactivebrokers.com/Other/GetStatement',
       'https://gdcdyn.interactivebrokers.com/Universal/servlet/FlexStatementService.GetStatement',
       'https://name:word@ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement',
       'http://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement',
       'not a url',
       '',
     ]) {
-      const fake = fakeIbSequence([`<FlexStatementResponse><Status>Success</Status><ReferenceCode>0123</ReferenceCode><Url>${url}</Url></FlexStatementResponse>`, REPORT_OK]);
+      const fake = fakeIbSequence([`<FlexStatementResponse><Status>Success</Status><ReferenceCode>0123</ReferenceCode><Url>${url}</Url><url>${url}</url></FlexStatementResponse>`, REPORT_OK]);
       globalThis.fetch = /** @type {any} */ (fake);
       assert.equal((await fetchFlex('tok', 'qid', () => 1)).account, 'U-OK', `${url}：同步照常完成`);
       assert.deepEqual(fake.urls, [
@@ -369,16 +398,16 @@ test('IB 第二步｜第一步的回應說送去哪裡都不理，一律送到�
   } finally { globalThis.fetch = real; }
 });
 
-test('IB 兩步｜對方要求轉到別的地方（HTTP 302）→ 停下來說連線失敗，那個地方一個請求都收不到', async () => {
+test('IB 兩步｜對方要求轉到別的地方（HTTP 302、301、303、307、308），或回 404、500 → 停下來說連線失敗，別的地方一個請求都收不到', async () => {
   // 真的起兩台本機伺服器：跟不跟著轉，是 fetch 自己的行為，假的 fetch 看不出來。
   const real = globalThis.fetch;
   /** @type {string[]} */ const elsewhere = [], asked = [];
-  let redirectAt = '';
+  let redirectAt = '', status = 302;
   const other = createServer((req, res) => { elsewhere.push(String(req.url)); res.end(REPORT_OK); }).listen(0, '127.0.0.1');
   const ibkr = createServer((req, res) => {
     const step = new URL(String(req.url), 'http://x').pathname.split('/').at(-1) ?? '';
     asked.push(step);
-    if (step === redirectAt) { res.writeHead(302, { Location: `http://127.0.0.1:${/** @type {any} */ (other.address()).port}${req.url}` }); return res.end(); }
+    if (step === redirectAt) { res.writeHead(status, { Location: `http://127.0.0.1:${/** @type {any} */ (other.address()).port}${req.url}` }); return res.end(); }
     return res.end(step === 'SendRequest' ? SEND_OK : REPORT_OK);
   }).listen(0, '127.0.0.1');
   try {
@@ -387,11 +416,11 @@ test('IB 兩步｜對方要求轉到別的地方（HTTP 302）→ 停下來說�
       const { pathname, search } = new URL(url);
       return real(`http://127.0.0.1:${/** @type {any} */ (ibkr.address()).port}${pathname}${search}`, options);
     });
-    for (const [step, expected] of /** @type {[string, string[]][]} */ ([['SendRequest', ['SendRequest']], ['GetStatement', ['SendRequest', 'GetStatement']]])) {
+    for (status of [302, 301, 303, 307, 308, 404, 500]) for (const [step, expected] of /** @type {[string, string[]][]} */ ([['SendRequest', ['SendRequest']], ['GetStatement', ['SendRequest', 'GetStatement']]])) {
       redirectAt = step; asked.length = 0;
       const err = await fetchFlex('tok', 'qid', () => 1).then(() => null, (/** @type {any} */ e) => e);
-      assert.equal(err?.message, 'IB 連線失敗 (HTTP 302)', step);
-      assert.deepEqual(asked, expected, `${step}：前提＝真的走到那一步，而且沒有再試一次`);
+      assert.equal(err?.message, `IB 連線失敗，請稍後再試 (HTTP ${status})`, step);
+      assert.deepEqual(asked, expected, `${status}、${step}：前提＝真的走到那一步，而且沒有再試一次`);
     }
     assert.deepEqual(elsewhere, [], '轉過去的那個地方不可以收到請求（網址裡有 token）');
     // 對照：不轉的時候同一條路走得完
@@ -403,50 +432,84 @@ test('IB 兩步｜對方要求轉到別的地方（HTTP 302）→ 停下來說�
   }
 });
 
-test('IB 兩步｜連線的原始錯誤寫著整個網址時，token 不會跟著到畫面或記錄檔', async () => {
+test('IB 兩步｜連線的原始錯誤寫著整個網址時，token 不會跟著錯誤帶出去，也不會印到終端機', async (t) => {
   const real = globalThis.fetch;
+  /** @type {any[]} */ const printed = [];
+  for (const how of /** @type {const} */ (['log', 'info', 'warn', 'error', 'debug'])) t.mock.method(console, how, (/** @type {any[]} */ ...args) => { printed.push(args); });
   const token = 'token-07/7+7';
   try {
-    for (const [error, said] of /** @type {[(url: string) => Error, string][]} */ ([
+    for (const failsAt of [1, 2]) for (const cutInBody of [false, true]) for (const [error, said] of /** @type {[(url: string) => Error, string][]} */ ([
       [url => new TypeError(`Failed to parse URL from ${url}`), 'IB 連線失敗，請確認網路後再試 (TypeError)'],
       [url => new TypeError('fetch failed', { cause: Object.assign(new Error(`getaddrinfo ENOTFOUND ${url}`), { code: 'ENOTFOUND' }) }), 'IB 連線失敗，請確認網路後再試 (ENOTFOUND)'],
+      [url => new TypeError('fetch failed', { cause: new Error(`沒有代碼的原因 ${url}`) }), 'IB 連線失敗，請確認網路後再試 (TypeError)'],
+      [url => Object.assign(new Error(`等太久 ${url}`), { name: 'AbortError' }), 'IB 連線逾時，請稍後再試'],
     ])) {
+      const accepted = fakeIbSequence([SEND_OK]);
       let calls = 0;
-      globalThis.fetch = /** @type {any} */ (async (/** @type {string} */ url) => { calls++; assert.ok(url.includes(encodeURIComponent(token)), '前提：網址裡真的有 token'); throw error(url); });
+      globalThis.fetch = /** @type {any} */ (async (/** @type {string} */ url, /** @type {any} */ options) => {
+        assert.ok(url.includes(encodeURIComponent(token)), '前提：網址裡真的有 token');
+        assert.ok(options.signal instanceof AbortSignal, '等太久時要停得下來');
+        if (++calls < failsAt) return accepted(url);
+        // 內容收到一半才斷，跟一開始就連不上走同一條路
+        if (cutInBody) return { ok: true, headers: { get: () => null }, body: (async function* () { yield new TextEncoder().encode('<Flex'); throw error(url); })() };
+        throw error(url);
+      });
       store.save({ ...store.emptyDb(), settings: { ...store.emptyDb().settings, ib: { flexToken: token, flexQueryId: 'qid' } } });
       const err = await syncIb().then(() => null, (/** @type {any} */ e) => e);
-      assert.equal(calls, 1);
+      assert.equal(calls, failsAt, '前提：真的斷在那一步，而且沒有再試一次');
       assert.deepEqual([err?.message, err?.status], [said, 400], '還看得出是哪一種連線問題');
       // inspect＝console.error 印出來的樣子，連 cause 一起
-      for (const secret of [token, encodeURIComponent(token)]) assert.ok(!inspect(err, { depth: 9 }).includes(secret), said);
+      for (const secret of [token, encodeURIComponent(token)]) assert.ok(!inspect([err, printed], { depth: 9 }).includes(secret), said);
     }
   } finally { globalThis.fetch = real; }
 });
 
-test('IB 第二步｜回來的不是報表（CSV 格式、空白、一般網頁、空殼、只有帳戶編號）→ 整次同步停下，一次都不存檔；有報表就照常', async () => {
+test('IB 第二步｜報表斷在半路 → 斷在哪一個字都停下，不當成一份短一點的報表', async () => {
+  // 斷掉之前的那幾列照樣讀得出來：往下走的話，沒寫到的持股會被問要不要移除，成交與配息少一截也沒有人說。
+  const real = globalThis.fetch;
+  const row = (/** @type {string} */ symbol) => `<OpenPosition symbol="${symbol}" currency="USD" position="7"/>`;
+  const whole = `<FlexQueryResponse><FlexStatements count="1"><FlexStatement accountId="U7"><OpenPositions>${row('CSPX')}${row('QQQM')}</OpenPositions></FlexStatement></FlexStatements></FlexQueryResponse>`;
+  try {
+    for (let at = 0; at < whole.length; at++) {
+      globalThis.fetch = /** @type {any} */ (fakeIbSequence([SEND_OK, whole.slice(0, at)]));
+      const err = await fetchFlex('tok', 'qid', () => 1).then(() => null, (/** @type {any} */ e) => e);
+      assert.match(err?.message ?? '沒有停下', /沒有送來完整的報表/, `斷在第 ${at} 個字：${whole.slice(0, at)}`);
+    }
+    for (const after of ['', '\n', ' \r\n']) {   // 對照：整份都到了就讀得出兩檔，結尾多換行也算
+      globalThis.fetch = /** @type {any} */ (fakeIbSequence([SEND_OK, whole + after]));
+      assert.equal((await fetchFlex('tok', 'qid', () => 1)).positions.length, 2);
+    }
+  } finally { globalThis.fetch = real; }
+});
+
+test('IB 第二步｜回來的不是報表（CSV 格式、空白、一般網頁、空殼、只有帳戶編號、斷在半路）→ 整次同步停下，一次都不存檔；有報表就照常', async () => {
   // 走完整路徑：只換掉網路，讀取、解析、寫回都是真的。往下走的話，每一種都會讀成「什麼都沒有的報表」、同步照樣算成功。
   const real = globalThis.fetch;
+  const token = 'token-07/7+7';
   const db0 = store.emptyDb();
-  db0.settings = { ...db0.settings, ib: { ...(db0.settings.ib || {}), flexToken: 'tok', flexQueryId: 'qid', lastSync: '2026-12-01T00:00:00.000Z', lastEquity: { stock: 980, cash: -77 } } };
+  db0.settings = { ...db0.settings, ib: { ...(db0.settings.ib || {}), flexToken: token, flexQueryId: 'qid', lastSync: '2026-12-01T00:00:00.000Z', lastEquity: { stock: 980, cash: -77 } } };
   db0.holdings = [{ id: 'kept', symbol: 'CSPX', name: 'CSPX', currency: 'USD', quantity: 7, price: 700, avgCost: 70, layer: 'core', source: 'ib' }];
   db0.accounts = [{ id: 'cash', name: 'IBKR 現金（USD）', type: 'cash', currency: 'USD', balance: -77, source: 'ib' }];
   db0.ibTrades = [{ symbol: 'CSPX', date: '20261101', buySell: 'BUY', quantity: 7 }];
   store.save(db0);
   const before = JSON.stringify(store.load());
-  // 另開一條連線看 data_version：別的連線存一次檔它就變一次，存進一模一樣的內容也看得出來
+  // 另開一條連線看 data_version：別的連線存一次檔它就變一次，存進一模一樣的帳本也看得出來（每次存檔都會另外寫下存檔的時間）
   const watcher = new DatabaseSync(TEST_STORE, { readOnly: true });
   const saves = () => /** @type {any} */ (watcher.prepare('PRAGMA data_version').get()).data_version;
   const report = (/** @type {string} */ inside) => `<FlexQueryResponse><FlexStatements count="1"><FlexStatement accountId="U7">${inside}</FlexStatement></FlexStatements></FlexQueryResponse>`;
   try {
     const seen = saves();
-    for (const body of ['"BOF","U7","q"\n"Symbol","Quantity"\n"CSPX","7"\n', '', '<html><body><h1>Service unavailable</h1></body></html>', '<FlexStatementResponse/>',
+    for (const body of ['"BOF","U7","q"\n"BOS","Trades"\n"CSPX","7"\n', '', '<html><body><h1>Service unavailable</h1><Trades/></body></html>', '<FlexStatementResponse/>',
       '<FlexQueryResponse/>', '<FlexQueryResponse><FlexStatements count="0"/></FlexQueryResponse>', report('').replace(' accountId="U7"', ''),
-      report('只有一段文字').replace(' accountId="U7"', ''), report(''), report('<AccountInformation currency="USD"/>')]) {
+      report('只有 Trades 這幾個字').replace(' accountId="U7"', ''), report(''), report('<AccountInformation currency="USD"/>'),
+      // 斷在半路：斷在一列寫完之後、斷在一列的中間（解析器的原句會夾著這一段，這裡剛好有 token）
+      report('<OpenPositions/>').replace(/<\/FlexStatement>.*$/, ''), `<FlexQueryResponse><FlexStatements><FlexStatement accountId="${token}`]) {
       const fake = fakeIbSequence([SEND_OK, body]);
       globalThis.fetch = /** @type {any} */ (fake);
       const err = await syncIb().then(() => null, (/** @type {any} */ e) => e);
       assert.equal(fake.calls, 2, `${body || '空白'}：前提＝真的走到第二步`);
-      assert.match(err?.message ?? '沒有停下', /回來的內容裡沒有報表，你的資料沒有動/, body || '空白');
+      assert.equal(err?.message, 'IB 這次沒有送來完整的報表，你的資料沒有動。請稍後再試。一直這樣的話，請到 IBKR 的 Flex Query 看兩件事：格式選 XML、Open Positions 等區塊有勾。', body || '空白');
+      assert.ok(!inspect(err, { depth: 9 }).includes(token), `${body}：收到的那一段不可以跟著錯誤帶出去`);
       assert.equal(err.status, 400);
       assert.equal(JSON.stringify(store.load()), before, `${body || '空白'}：帳本要原封不動`);
       assert.equal(saves(), seen, `${body || '空白'}：一次都不可以存檔`);

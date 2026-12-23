@@ -183,6 +183,15 @@ function fakeIbFetch(statementXml) {
   };
 }
 
+/** 數解析器被叫了幾次。「擋在解析之前」要靠它看：解析完才擋的話，丟出來的錯一模一樣。用完要 stop()。 */
+async function watchParser() {
+  const { XMLParser } = await import('fast-xml-parser');
+  const parse = XMLParser.prototype.parse;
+  const seen = { parses: 0, stop() { XMLParser.prototype.parse = parse; } };
+  XMLParser.prototype.parse = function (/** @type {any} */ ...args) { seen.parses++; return parse.apply(this, /** @type {any} */ (args)); };
+  return seen;
+}
+
 test('整條路｜IB 回應過大：在 getText 就擋掉（不是等 res.text() 把它整包吃進記憶體）', async () => {
   const { fetchFlex } = await import('../lib/ib.js');
   const { MAX_IB_XML_BYTES } = await import('../lib/parse-limits.js');
@@ -212,12 +221,14 @@ test('整條路｜列數上限擋在 parse 之前，而且涵蓋 OpenPosition（
     + `<OpenPositions>${'<OpenPosition symbol="X" position="1"/>'.repeat(MAX_IB_ROWS + 1)}</OpenPositions>`
     + '</FlexStatement></FlexStatements></FlexQueryResponse>';
   globalThis.fetch = /** @type {any} */ (fakeIbFetch(bomb));
+  const seen = await watchParser();
   try {
     const err = await fetchFlex('tok', 'qid', () => 1).then(() => null, (/** @type {any} */ e) => e);
     assert.ok(err, '20 萬筆持倉暢行無阻——列數牆沒蓋在 parse 之前那條路上');
     assert.equal(err.code, 'ib_too_many_rows');
     assert.match(err.message, /持倉/);
-  } finally { globalThis.fetch = real; }
+    assert.equal(seen.parses, 1, '只解析過第一步那一份：報表要在解析之前就擋下');
+  } finally { globalThis.fetch = real; seen.stop(); }
 });
 
 test('整條路｜正常份量的報表照常解析得出來（上限不可以誤殺正常同步）', async () => {
@@ -323,13 +334,15 @@ test('整條路｜白名單以外的區段也要擋（不然加幾個標籤名�
   const rows = '<CorporateAction/>'.repeat(MAX_IB_XML_ELEMENTS + 10);
   const xml = `<FlexQueryResponse><FlexStatements count="1"><FlexStatement><CorporateActions>${rows}</CorporateActions></FlexStatement></FlexStatements></FlexQueryResponse>`;
   globalThis.fetch = /** @type {any} */ (fakeIbFetch(xml));
+  const seen = await watchParser();
   try {
     const err = await fetchFlex('tok', 'qid', () => 1).then(() => null, (/** @type {any} */ e) => e);
     assert.ok(err, '白名單以外的區段暢行無阻——總量牆沒蓋在 parse 之前那條路上');
     assert.equal(err.code, 'ib_too_many_elements');
     assert.equal(err.status, 400);
     assert.match(err.message, /縮短/, '訊息要告訴使用者「該做什麼」');
-  } finally { globalThis.fetch = real; }
+    assert.equal(seen.parses, 1, '只解析過第一步那一份：報表要在解析之前就擋下');
+  } finally { globalThis.fetch = real; seen.stop(); }
 });
 
 test('整條路｜連「還沒出現過的未來區段」也要擋（防止有人把牆改回白名單）', async () => {
@@ -357,8 +370,6 @@ test('整條路｜連「還沒出現過的未來區段」也要擋（防止有�
 test('整條路｜第一步（送出請求）的回應也在解析前數元素：超標當場停、不往下打第二步', async () => {
   // FIN-065：getText 只限位元組；同樣的位元組數塞滿極小元素，解析時的記憶體高得多
   // （量測見 lib/parse-limits.js 的 MAX_IB_XML_ELEMENTS）。這一題考的是第一步那一次解析。
-  // 回應結尾留一個沒收尾的結束標籤 `</x`：解析器讀到它會丟錯，所以數元素若被拿掉、
-  // 或被搬到解析之後，這一題拿到的就不是 ib_too_many_elements。
   const { fetchFlex } = await import('../lib/ib.js');
   const { MAX_IB_XML_ELEMENTS, MAX_IB_XML_CHARS } = await import('../lib/parse-limits.js');
   const head = '<FlexStatementResponse><Status>Success</Status><ReferenceCode>1</ReferenceCode>';
@@ -378,11 +389,15 @@ test('整條路｜第一步（送出請求）的回應也在解析前數元素�
     const err = await fetchFlex('tok', 'qid', () => 1).then(() => null, (/** @type {any} */ e) => e);
     return { err, calls };
   };
+  const seen = await watchParser();
   try {
-    // 對照：同樣的結尾、元素沒有超標時，第一步的解析真的會丟錯（不丟的話，「搬到解析之後」這一題分不出來）
-    assert.match((await firstStep(`${head}<a/></x`)).err?.message ?? '', /Closing Tag is not closed/);
+    // 對照：元素沒有超標時，解析器真的有被叫到（叫不到的話，下面的「0 次」什麼都沒證明）。用被拒絕的回應，才會停在第一步
+    await firstStep('<FlexStatementResponse><Status>Fail</Status></FlexStatementResponse>');
+    assert.equal(seen.parses, 1, '前提：看得到解析器被叫到');
     for (const one of ['<a/>', '<é/>', '<?a?>']) {
-      const { err, calls } = await firstStep(`${head}${one.repeat(MAX_IB_XML_ELEMENTS)}</x`);
+      seen.parses = 0;
+      const { err, calls } = await firstStep(`${head}${one.repeat(MAX_IB_XML_ELEMENTS)}`);
+      assert.equal(seen.parses, 0, `${one}：要在解析之前就擋下`);
       assert.ok(err, '第一步的回應元素超過上限，整條路竟然沒有擋');
       assert.equal(err.code, 'ib_too_many_elements', `${one}：要由數元素那道牆擋下（實際：${err.code ?? err.message}）`);
       assert.equal(err.status, 400);
@@ -396,7 +411,7 @@ test('整條路｜第一步（送出請求）的回應也在解析前數元素�
     assert.equal(big.err?.status, 400);
     assert.match(big.err.message, /還沒拿到報表/);
     assert.doesNotMatch(big.err.message, /縮短/);
-  } finally { globalThis.fetch = real; }
+  } finally { globalThis.fetch = real; seen.stop(); }
 });
 
 test('位元組上限是「從 512MB 這台機器推導出來」的，不是憑感覺——用子行程真的驗一次', async () => {
@@ -432,7 +447,7 @@ test('位元組上限是「從 512MB 這台機器推導出來」的，不是憑�
     '子行程活著 ≠ 解析完整：解析出的 Trade 列數必須等於餵進去的筆數，解析器靜默丟列也要紅');
 });
 
-test('元素上限對真實報表要有兩個數量級以上的餘裕（別把牆訂到誤殺）', async () => {
+test('元素上限對真實報表要有二十倍以上的餘裕（別把牆訂到誤殺）', async () => {
   const { MAX_IB_XML_ELEMENTS, MAX_IB_XML_CHARS, countXmlElements } = await import('../lib/parse-limits.js');
   // 一份「塞滿到位元組上限」的真實排版報表有多少元素？
   const ATTRS = Array.from({ length: 50 }, (_, i) => `a${i}="v${i}0000"`).join(' ');
@@ -443,4 +458,5 @@ test('元素上限對真實報表要有兩個數量級以上的餘裕（別把�
   // 結束標籤不算（算了的話，成對寫的元素會重複數）；其餘每一個 `<` 都算：註解與宣告多數幾個不會誤擋，少數一種就是一個洞（FIN-079）
   assert.equal(countXmlElements('<a/><b></b>'), 2, '結束標籤不算');
   assert.equal(countXmlElements('<é/><:/><1/><!a/><?a?><![CDATA[x]]><!-- x -->'), 7);
+  for (let c = 1; c < 128; c++) if (c !== 47) assert.equal(countXmlElements(`<${String.fromCharCode(c)}/>`), 1, `< 後面接第 ${c} 號字元也要算`);
 });
