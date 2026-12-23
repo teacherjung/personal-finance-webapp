@@ -118,6 +118,48 @@ test('投資遠端操作｜報價抓到了、匯率卻存不進去：停在這�
   assert.equal(button.disabled, false);
 });
 
+/** 這麼多檔持股、這麼多檔願望清單，每一檔的報價代號都不一樣。 @param {number} held @param {number} [wished] */
+const many = (held, wished = 0) => /** @type {[any[], any[]]} */ ([
+  Array.from({ length: held }, (_, i) => ({ id: 'h' + i, quoteSymbol: 'H' + i, currency: 'USD' })), Array.from({ length: wished }, (_, i) => ({ id: 'w' + i, quoteSymbol: 'W' + i }))]);
+
+test('投資遠端操作｜代號超過 40 個：一批回來才問下一批，持股、願望清單、匯率一個都不漏', async () => {
+  for (const [held, wished, groups] of [[30, 7, 1], [30, 8, 2], [41, 3, 2], [300, 197, 13]]) {   // 加上三種匯率是 40、41、47、500 個代號
+    let live = 0;
+    const state = setup({ api: async (path, options) => {
+      state.calls.push({ path, options });
+      if (options) return {};
+      assert.equal(++live, 1, '上一批還沒回來就問了下一批');
+      await null; live--;
+      // 後端一個請求只答前 40 個（test/market-data.test.js 守那一端）
+      return Object.fromEntries(decodeURIComponent(path.split('symbols=')[1]).split(',').slice(0, 40).map(code => [code, { price: 7, currency: code.startsWith('H') ? 'USD' : '' }]));
+    } });
+    await state.actions.refreshQuotes({ disabled: false, textContent: '', innerHTML: '' }, ...many(held, wished));
+    assert.deepEqual(state.notices, [{ message: `已更新 ${held} 檔報價與匯率`, error: false }], `${held} 檔持股、${wished} 檔願望清單`);
+    const written = [...many(held, wished)[0].map(each => '/holdings/' + each.id), ...many(held, wished)[1].map(each => '/watchlist/' + each.id)];
+    assert.deepEqual([state.calls.filter(call => !call.options).length, state.calls.filter(call => call.options).map(call => call.path)], [groups, ['/settings', ...written]]);
+  }
+});
+
+test('投資遠端操作｜分批問、後面那一批問不到：一筆都不寫，說更新失敗，按鈕可以再按', async () => {
+  const state = setup({ api: async (path, options) => {
+    if (state.calls.push({ path, options }) > 1) throw new Error('網路中斷');
+    return { H0: { price: 7, currency: 'USD' } };
+  } });
+  const button = { disabled: false, textContent: '', innerHTML: '' };
+  await state.actions.refreshQuotes(button, ...many(41));
+  assert.deepEqual(state.calls.map(call => [call.path.split('?')[0], call.options]), [['/quotes', undefined], ['/quotes', undefined]]);
+  assert.deepEqual(state.notices, [{ message: '更新失敗：網路中斷', error: true }]);
+  assert.equal(state.getRenders(), 0);
+  assert.equal(button.disabled, false);
+});
+
+test('投資遠端操作｜分批問、後面那一批的代號來源都沒給價：不算失敗，前面那一批照寫', async () => {
+  const state = setup({ api: async (path, options) => state.calls.push({ path, options }) > 1 ? {} : { H0: { price: 7, currency: 'USD' } } });
+  await state.actions.refreshQuotes({ disabled: false, textContent: '', innerHTML: '' }, ...many(41));
+  assert.deepEqual(state.calls.map(call => call.path.split('?')[0]), ['/quotes', '/quotes', '/holdings/h0']);
+  assert.deepEqual(state.notices, [{ message: '已更新 1 檔報價，匯率沒有抓到，40 檔略過（無資料、幣別不符，或抓到的比報表舊）', error: false }]);
+});
+
 test('投資遠端操作｜更新報價失敗會復原按鈕並顯示錯誤，不重畫', async () => {
   const state = setup({ api: async () => { throw new Error('網路中斷'); } });
   const button = { disabled: false, textContent: '', innerHTML: '' };
