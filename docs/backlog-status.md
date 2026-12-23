@@ -277,8 +277,8 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 ## 12/18 日常數字不誤導時新增（3）
 
 - **FIN-141｜投資組合「更新報價」會把沒抓到的英鎊、日圓舊值寫回**。位置：public/modules/portfolio-quotes.js 的 `portfolioQuoteWritePlan`（`fxTwd` 先複製畫面上那份設定再蓋上抓到的）與投資組合頁的呼叫點。某一種沒抓到時，送出的 `fxTwd` 仍帶開頁時的舊值；別的分頁在這中間存了新值，會被蓋回舊的。設定頁的「立即更新」已改成只送抓到的幣別。完成條件：投資組合頁也只送抓到的幣別，補一題「中間有別處存新值、按完仍在」。值得做：下次動投資組合報價更新時。來源：[#790 r1](https://github.com/teacherjung/personal-finance-webapp/pull/790#issuecomment-7835793223) 第 2 條。
-- **FIN-143｜設定頁較早發出的整頁重畫晚回來，會把剛存好的格子畫回舊值，再按儲存就寫回去**。位置：public/modules/settings.js 的 `renderSettings`（讀取序號只擋更晚發出的讀取，不擋讀取期間有別的寫入）與各卡的儲存。某一格存好之前發出的重畫在存好之後才回來，那格顯示舊值；之後再按同一張卡的儲存，舊值會寫回存檔（Fable 實跑：預備金月數、換匯區間上緣都重現）。匯率那一行已在 #790 用「存好時記下回應與讀取序號」處理，同一張卡另外三格與其他卡沒有。完成條件：`PUT /settings` 本來就回整份設定，照同一個判準整頁套用，補各卡「重畫先發出、儲存先回來」的考題。值得做：下次動設定頁的儲存或重畫，或有人回報設定自己變回去。來源：[#790 Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/790#issuecomment-7839934259) 待辦甲。 **12/23 結案**：重畫讀資料的途中有這一頁的存檔，就等它有結果、把設定重讀一次才畫，各卡共用；#790 那份匯率專用的記錄一併收掉。考題在 test/settings-stale-redraw.test.js。
-- **FIN-144｜設定頁開著時，這一頁以外的寫入不會反映到畫面，這時按儲存會把畫面上的舊值寫回存檔**。位置：public/modules/settings.js 的 `renderSettings`（打開或重畫時才讀設定）與各卡的儲存；規則在 docs/contracts/frontend-features.md「設定頁的存檔與整頁重畫」。這一頁以外指別的分頁或裝置、開機自動更新、投資組合頁更新報價還在路上時切過來。12/23 在樹外副本重現：別處把預備金存成 17，這一頁還顯示 6，不改字按儲存，存檔變回 6。另有「存檔已寫入但回應沒回來」那一次：匯率那一行與記住的組數要重新打開設定頁才會對，按儲存不會寫回舊值。完成條件：回應沒回來的，失敗時照同檔 `aiDualRead` 的做法重讀核對，補考題；別處寫入的，動工時先定做法。值得做：有人回報「按了說失敗、重開卻變了」或「設定自己變回去」。來源：[#790 Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/790#issuecomment-7839934259) 待辦乙。
+- **FIN-143｜設定頁較早發出的整頁重畫晚回來，會把剛存好的格子畫回舊值，再按儲存就寫回去**。位置：public/modules/settings.js 的 `renderSettings`（讀取序號只擋更晚發出的讀取，不擋讀取期間有別的寫入）與各卡的儲存。某一格存好之前發出的重畫在存好之後才回來，那格顯示舊值；之後再按同一張卡的儲存，舊值會寫回存檔（Fable 實跑：預備金月數、換匯區間上緣都重現）。匯率那一行已在 #790 用「存好時記下回應與讀取序號」處理，同一張卡另外三格與其他卡沒有。完成條件：`PUT /settings` 本來就回整份設定，照同一個判準整頁套用，補各卡「重畫先發出、儲存先回來」的考題。值得做：下次動設定頁的儲存或重畫，或有人回報設定自己變回去。來源：[#790 Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/790#issuecomment-7839934259) 待辦甲。 **12/23 結案**：重畫讀資料的途中，這個分頁有設定存檔（不分哪一頁送出）還沒有結果或剛有結果，就等它有結果、把設定重讀一次才畫；登記在全站共用的 `api`，只認存設定與清除記住的帳單密碼，每次存檔最多等到送出後 5 秒。#790 那份匯率專用的記錄一併收掉。原完成條件「照同一個判準整頁套用」照字面做會出新的錯，[#820 Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/820#issuecomment-7974308635)改成等存檔、重讀。考題在 test/settings-stale-redraw.test.js；剩下的情形見 FIN-144。
+- **FIN-144｜設定頁開著時，別處改了同一格，畫面不會跟著變，這時按儲存會把畫面上的舊值寫回存檔**。位置：public/modules/settings.js 的 `renderSettings`（打開或重畫時才讀設定）與各卡的儲存；規則在 docs/contracts/frontend-features.md「設定頁的存檔與整頁重畫」。別處指三種：別的分頁或裝置；離開的那一頁在切過來之後才送出的存檔（投資組合頁更新報價：抓完報價才寫匯率，public/modules/portfolio-remote-actions.js，只影響匯率那一行、不會寫回）；經其他端點順帶改到設定的寫入（匯入時記住密碼、IB 同步、行情更新、AI 用量、分類樹、店名規則、體檢；哪些會被設定頁的卡寫回，動工時逐張查）。這個分頁送出、送出後超過 5 秒才有結果的存檔也一樣：晚到的結果不補畫。12/23 在樹外副本重現：別處把預備金存成 17，這一頁還顯示 6，不改字按儲存，存檔變回 6。另有「存檔已寫入但回應沒回來」那一次：匯率那一行、記住的帳單密碼組數、三張密碼類的卡的提示字與清除勾選框，要重新打開設定頁才會對，按儲存不會寫回舊值。還有畫面沒換掉時舊按鈕能按（[#820 Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/820#issuecomment-7975945095)）：有一次設定存檔單獨很慢時，規則窗存好一條 → 畫面還沒換就再開（看不到剛存的）→ 再存，先存的不見，提示照樣是「規則已儲存」。真瀏覽器（Chromium）重現：存設定在伺服器前扣 6 秒，#820 之前與之後都掉；全部清除密碼扣 4 秒，#820 之前不掉、之後掉（最長到那次存檔送出後 5 秒）。本機存設定只要 1〜10 毫秒、伺服器照順序處理，手按不到。根本修法：規則窗改成打開時重讀（照 `bindManagerEntry`，一行，樹外原型兩種都不掉；要一句新的讀取失敗提示）；這屬於店名規則那條線（FIN-034，封存中），要本人明確指示才動，雲端恢復製作前要再提一次。同類較輕：店名編輯窗帶舊名字與分類；分類存好後等的時候在別格打字，重畫不畫。完成條件：回應沒回來的，失敗時照同檔 `aiDualRead` 的做法重讀核對，補考題；別處寫入與超過 5 秒的，動工時先定做法，會改到使用者看得到的字或操作方式的先問本人。值得做：有人回報「按了說失敗、重開卻變了」或「設定自己變回去」。來源：[#790 Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/790#issuecomment-7839934259) 待辦乙。
 
 ## 12/19 滑過明細只認填色時新增（1）
 
@@ -328,6 +328,11 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-161｜總覽說明視窗的檔頭註解還說銀行收支頁用 `openPlainInfo`**。位置：public/modules/overview-info.js 檔頭。銀行收支頁的說明已改開總覽的日常收支視窗，呼叫端只剩資產配置頁。只有註解過時，行為不受影響。完成條件：註解只提資產配置頁。值得做的時機：下次動到這個檔時順手。 來源：[#817 Antigravity r5](https://github.com/teacherjung/personal-finance-webapp/pull/817#issuecomment-7955581774) 發現 3。
 
+## 12/23 設定頁存檔裁示新增（2）
+
+- **FIN-162｜IB 的 Token 與證券對帳單密碼存好之後，畫面還是沒設定的樣子**。位置：public/modules/settings.js 的 `saveIb`、`saveTaishinSecPw`。存成功後提示字仍是沒設定、清除勾選框沒出現、剛打的字還留在格子裡，要重新打開設定頁才對；AI 解析鑰匙那張卡存好會自己重畫，沒有這個情形。再按一次送的是同一個值，不會寫回舊值；格子是密碼型，不是外洩。完成條件：存好後提示字與清除勾選框照存檔，補考題。值得做：下次動這兩張卡，或有人回報存好了卻還顯示沒設定。 來源：[#820 Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/820#issuecomment-7974308635) 第 5 節。
+- **FIN-163｜設定頁存好之後的重畫讀取失敗時，畫面停在「載入中…」或停在舊的，沒有提示**。兩種：①清除密碼或存 AI 解析鑰匙慢的時候按「記錄本月快照」，路由那次重畫正在等，存檔的處理函式自己再發的重畫把它取代後又讀取失敗，畫面停在「載入中…」，要換頁再回來。②存店名規則（public/modules/settings-store-rules.js）、改店名與還原店名（public/modules/settings.js 的店名編輯窗）之後的重畫沒有接錯誤，讀取失敗時畫面停在舊的、沒有提示；#820 多了一次可能失敗的重讀。都不掉資料。完成條件：①畫面要落在設定頁或載入失敗；②三處接住錯誤、跳提示（新的字先給本人看）；各補考題。值得做：下次動設定頁的重畫，或有人回報停在載入中。 來源：[#820 Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/820#issuecomment-7975945095) 乙 4。
+
 ## 12/17 Grok 退役新增（2）
 
 - **FIN-127｜理財的 Grok 腳本與考題座位已退，只剩當 Gemini 那一族的相依**。位置：scripts 底下 grok 開頭的各檔與 audit-grok-scan.js、test 底下 grok 開頭的各題與它們的夾具，以及引用它們的 gemini 各檔、test/ignore-positions.test.js（引用 grok-bump.js）；另有設定的風險表與忽略清單、驗收表考題、package.json 的 `grok:bump`。要清就把共用函式搬到中性名稱、刪 Grok 專用部分，或連 Gemini 那一族整族一起退；這一支（[#783](https://github.com/teacherjung/personal-finance-webapp/pull/783)）照 [Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)不刪、不搬、不改名、不擴充，停損線試行期間也不主動修補。值得做的時候：本人決定 Gemini 那一族也退役（整族一次刪，不必搬函式）；為了別的理由本來就要改這些檔；它們的考題在不同場正式執行裡第二次擋住推送或合併（那時先把「Gemini 那一族留不留」列給本人，不為它另開重構）；停損線 2027-02-11 到期檢討時還沒動，就把 Gemini 那一族留不留列給本人。 來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。
@@ -360,7 +365,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 停線、封存或其他擁有線（19）
 
-- **FIN-034｜店名規則預覽與保存保護**。位置：原 #747 分支、程式、測試與既有證據；主幹對應入口＝public/modules/settings-store-rules.js 保存回呼（GS-F04 原落點）。繼續封存、不補驗、不重開、不另 PR 繞過正式阻擋。全部成果保留；只有本人新的明確指示才能重議，且仍須原生核收及正式放行。 來源：[#747 結案][close747]。
+- **FIN-034｜店名規則預覽與保存保護**。位置：原 #747 分支、程式、測試與既有證據；主幹對應入口＝public/modules/settings-store-rules.js 保存回呼（GS-F04 原落點）。繼續封存、不補驗、不重開、不另 PR 繞過正式阻擋。全部成果保留；只有本人新的明確指示才能重議，且仍須原生核收及正式放行。同一個保存入口的另一個重現記在 FIN-144，只是指路。 來源：[#747 結案][close747]。
 
 - **FIN-035｜Argon High 正式複審接線**。位置：原 #737 分支的 docs/gemini-argon-review-plan.md（主幹未收錄此檔）。維持關閉、停工、停掃；目前只有授權與施工計畫，正式入口未實作。原定等 #747 合併才重開的條件未成；由本人另定時點。本束不含信用卡 openBatchManager。 來源：[#737][pr737]；[#747 結案交代][close747]。
 

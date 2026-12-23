@@ -1,6 +1,6 @@
 // @ts-check
 // 設定頁（頁面本體）：店名規則編輯器已歸戶 settings-store-rules.js（系統優化階段二④）。
-import { api, view, byId, esc, money, toast, openForm, openInfo, stmtOrig, currentRouteSeq, currentNavSeq, bindBackdropClose, watchModalRoot } from '../app.js';
+import { api, view, byId, esc, money, toast, openForm, openInfo, stmtOrig, currentRouteSeq, currentNavSeq, bindBackdropClose, watchModalRoot, settingsSaves } from '../app.js';
 import { openModalShell } from './modal-shell.js';   // 彈窗外殼歸戶（U3 擴大）；規則預覽窗除外（見 settings-store-rules.js 的 openRulePreview 註記）
 import { icon } from './icons.js';
 import { netWorthTargetFromWan, netWorthTargetPreview, netWorthTargetWanInput } from './goal-tracking.js';
@@ -63,27 +63,6 @@ function usdTwdNowText(s) {
   const fx = resolveFxTable(s);
   return hasStoredUsd(s) ? `現在用 ${esc(fx.rates.USD)}` : `還沒抓到，暫用預設 ${esc(fx.rates.USD)}`;
 }
-/** 已經送出、還沒有結果的存檔。 @type {Set<Promise<any>>} */
-const savesOnWay = new Set();
-/** 有結果的存檔累計幾次。失敗也算：可能已經寫進去，只是回應沒回來。 */
-let savesEnded = 0;
-/**
- * 各張卡的存檔（存設定、清除記住的帳單密碼）從這裡送，參數與結果同 api。整頁重畫靠這兩筆紀錄知道「讀的途中有沒有存檔」；
- * 直接用 api 送的它不知道，剛存好的格子就可能被畫回舊值，不改字再按一次儲存又寫回存檔（FIN-143）。
- * @param {string} path @param {any} opts
- */
-async function saveApi(path, opts) {
-  const job = api(path, opts);
-  savesOnWay.add(job);
-  try { return await job; } finally { savesOnWay.delete(job); savesEnded++; }
-}
-/** 等在路上的存檔最多等這麼久（毫秒），免得某一次一直沒有結果時，設定頁停在「載入中」。 */
-const SAVE_WAIT_MS = 5_000;
-async function waitForSaves() {
-  const jobs = [...savesOnWay];
-  try { await defaultWithTimeout(Promise.allSettled(jobs), SAVE_WAIT_MS); }
-  catch { for (const job of jobs) savesOnWay.delete(job); }   // 等過的不再等，不然之後每次重畫都要等
-}
 /** 存檔成功後照後端回的設定換掉那一行字；存進匯率後手填欄就收起來。 @param {any} saved */
 function showSavedUsd(saved) {
   if (!saved || typeof saved !== 'object' || !byId('usdTwdNow')) return;
@@ -105,7 +84,7 @@ async function refreshFxNow(btn) {
     const body = /** @type {any} */ ({});
     if (plan.fxBody.usdTwd) body.usdTwd = plan.fxBody.usdTwd;
     if (Object.keys(plan.fxBody.fxTwd).length) body.fxTwd = plan.fxBody.fxTwd;
-    const saved = Object.keys(body).length ? await saveApi('/settings', { method: 'PUT', body }) : null;
+    const saved = Object.keys(body).length ? await api('/settings', { method: 'PUT', body }) : null;
     showSavedUsd(saved);
     if (nav !== currentNavSeq()) return;
     toast(!plan.fxFailed.length ? '匯率已更新' : plan.fxFailed.length === 3 ? '這次抓不到匯率，沿用原本的' : `部分匯率沒有抓到（${plan.fxFailed.join('、')}），沿用原本的`, plan.fxFailed.length === 3);
@@ -141,16 +120,16 @@ export async function renderSettings(canCommit = () => true) {
   if (!canCommit()) return;
   const read = ++settingsRead;
   const seq = currentRouteSeq();
-  let seen = savesEnded;
+  let seen = settingsSaves.ended;
   const [stored, txs, expTree, health, rulesRes, orphans] = await Promise.all([
     api('/settings'), api('/transactions'), api('/categories'),
     api('/statement/health').catch(() => ({ items: [], dismissed: 0 })),
     api('/statement/rules').catch(() => ({ rules: null })),
     api('/statement/learned/orphans').catch(() => ({ items: [], total: 0 }))]);
-  // 讀的途中有這一頁的存檔，讀到的設定就可能是存檔前的：等存檔都有結果，把設定重讀一次才畫。
+  // 讀的途中有這個分頁送出的設定存檔，讀到的設定就可能是存檔前的：等存檔都有結果，把設定重讀一次才畫。
   // 不讓這次重畫作廢：它還帶著別的新資料（例如剛改的店名規則）。
   let s = stored;
-  while (savesOnWay.size || seen !== savesEnded) { await waitForSaves(); seen = savesEnded; s = await api('/settings'); }
+  while (settingsSaves.onWay.size || seen !== settingsSaves.ended) { await Promise.all(settingsSaves.onWay); seen = settingsSaves.ended; s = await api('/settings'); }
   if (seq !== currentRouteSeq()) return;   // 期間切走了頁就別覆蓋新頁面（Codex r10#6）
   if (read !== settingsRead || !canCommit()) return;
   const myRules = rulesRes?.rules || null;
@@ -417,7 +396,7 @@ export async function renderSettings(canCommit = () => true) {
 
   // 小工具（自主體檢 #13）：儲存失敗別假報「已儲存」——包 try/catch，錯誤讓使用者看得見
   const saveSettings = async (/** @type {any} */ body, /** @type {string} */ okMsg) => {
-    try { const saved = await saveApi('/settings', { method: 'PUT', body }); toast(okMsg); return saved; }
+    try { const saved = await api('/settings', { method: 'PUT', body }); toast(okMsg); return saved; }
     catch (err) { toast('儲存失敗：' + (/** @type {any} */ (err).message || ''), true); return null; }
   };
   const goalInput = /** @type {HTMLInputElement} */ (byId('netWorthTargetWan'));
@@ -479,7 +458,7 @@ export async function renderSettings(canCommit = () => true) {
       //   重畫本身的防覆蓋由 renderSettings 自己的 routeSeq 判準負責，不靠這裡。
       const seq = currentNavSeq();
       try {
-        await saveApi('/statement/password/clear', { method: 'POST', body: {} });
+        await api('/statement/password/clear', { method: 'POST', body: {} });
         if (seq !== currentNavSeq()) return;
         toast('已清除記住的帳單密碼'); await renderSettings();   // await：重畫失敗不變成 unhandled rejection
       } catch (err) { if (seq !== currentNavSeq()) return; toast('清除失敗：' + /** @type {any} */ (err).message, true); }   // r5#2：換頁後不報過期錯誤
@@ -498,7 +477,7 @@ export async function renderSettings(canCommit = () => true) {
       const want = dual.checked;
       dual.disabled = true;
       try {
-        await saveApi('/settings', { method: 'PUT', body: { aiDualRead: want } });
+        await api('/settings', { method: 'PUT', body: { aiDualRead: want } });
         toast(want ? '好，銀行對帳單的新版面會讓兩個 AI 互相核對' : '好，改回單讀（讀不好會自動換強模型重試）');
       } catch (err) {
         // 核對制（#455 同款）：寫入可能已成功、回應沒回來——向資料庫重新核對；核對不到＝顯示「關」
@@ -514,7 +493,7 @@ export async function renderSettings(canCommit = () => true) {
       const want = ask.checked;
       ask.disabled = true;
       try {
-        await saveApi('/settings', { method: 'PUT', body: { aiAskBeforeSend: want } });
+        await api('/settings', { method: 'PUT', body: { aiAskBeforeSend: want } });
         toast(want ? '好，之後每次請 AI 讀帳單前會先問你' : '好，之後讀不動就直接送給 AI 讀');
       } catch (err) {
         // ⚠️ 不可用 !want 推定（r5#1）：後端先寫入再回應——寫入可能已成功、回應沒回來。
@@ -534,7 +513,7 @@ export async function renderSettings(canCommit = () => true) {
         if (!Number.isFinite(n) || n < 1) { toast('上限要是至少 1 的整數', true); inp.value = ''; return; }
         inp.disabled = true;
         try {
-          await saveApi('/settings', { method: 'PUT', body: { [capKey]: n } });
+          await api('/settings', { method: 'PUT', body: { [capKey]: n } });
           toast('已更新上限＝' + n + ' 發');
         } catch (err) {
           try { const s2 = /** @type {any} */ (await api('/settings')); inp.value = String(aiCapDisplay(s2?.[capKey], capKey === 'aiCapPerBill' ? 6 : 20)); }
@@ -551,7 +530,7 @@ export async function renderSettings(canCommit = () => true) {
       //   儲存成功卻不提示也不重讀（清除入口不會出現）。
       const seq = currentNavSeq();
       try {
-        await saveApi('/settings', { method: 'PUT', body: patch });
+        await api('/settings', { method: 'PUT', body: patch });
         if (seq !== currentNavSeq()) return;
         toast(patch.aiApiKey === '' ? AI_KEY_CLEARED_TEXT : AI_KEY_SAVED_TEXT);
         await renderSettings();   // await：重畫失敗不變成 unhandled rejection

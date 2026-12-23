@@ -1,8 +1,8 @@
 // @ts-check
-// 設定頁：整頁重畫讀資料的途中有這一頁的存檔時，畫出來的要等於存檔，不改字再按一次儲存也不會把舊值寫回去（FIN-143）。
+// 設定頁：整頁重畫讀資料的途中有這個分頁送出的設定存檔時，畫出來的要等於存檔，不改字再按一次儲存也不會把舊值寫回去（FIN-143）。
 // 做法同 test/daily-numbers-ui.test.js：jsdom 給全域、fetch 假櫃檯、真的 import 整張 app.js。不可與別的考題合檔。
 // 假櫃檯的檢查與投影用後端真的 sanitizeSettings、projectSettings；合併照 lib/repo.js 的 updateSettings 仿寫。
-// 守不到：真瀏覽器的排版；這一頁以外的寫入（別的分頁或裝置、別頁、開機自動更新，待辦 FIN-144）。
+// 守不到：真瀏覽器的排版；別的分頁或裝置的寫入（待辦 FIN-144）。
 /* global document, location */   // boot() 把 jsdom 的 document 定到 globalThis（node --test 每檔一個行程）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ import { fakeOverview } from './helpers/overview-fake.js';
 /** @type {Record<string, any>} */
 const API = {
   '/api/summary': { cashflow: { month: '2026-08', income: 0, expense: 0, net: 0 }, overview: fakeOverview(), cashflowHistory: [], snapshots: [], goalTrack: null, reminders: [],
-    ib: { totalPnl: 0, totalValue: 0, count: 0, hasLoan: false }, subscriptions: { monthly: 0, count: 0, yearly: 0 }, netWorth: 0, assets: 0, liabilities: 0, byClass: {}, defaultFx: [], missingFx: [] },
+    allocation: { rows: [{ class: '現金', value: 0, targetPct: 100, diff: 0 }], total: 0 }, ib: { totalPnl: 0, totalValue: 0, count: 0, hasLoan: false }, subscriptions: { monthly: 0, count: 0, yearly: 0 }, netWorth: 0, assets: 0, liabilities: 0, byClass: {}, defaultFx: [], missingFx: [] },
   '/api/insights': { seenAt: null, prevSeenAt: null, calm: true, reminders: { new: [], ongoing: [], cleared: [] }, tierChanges: [], windows: {}, sinceLast: null },
   '/api/accounts': [], '/api/cards': [], '/api/transactions': [], '/api/subscriptions': [], '/api/history': [],
   '/api/categories': { 飲食: ['超市'], 其他: [] }, '/api/income-categories': {}, '/api/transfer-subcategories': [],
@@ -36,8 +36,8 @@ const hold = { putBefore: /** @type {Promise<void>[]} */ ([]), putAfter: /** @ty
 let badPut = '';
 /** 設了就讓下一次設定讀取失敗（開關失敗後向存檔核對的那一次）。 */
 let failGet = false;
-/** 前端讀了幾次設定。 */
-let reads = 0;
+/** 前端讀了幾次設定、抓了幾次報價。 */
+let reads = 0, quotes = 0;
 
 /** @type {any} */ let app;
 async function boot() {
@@ -51,6 +51,7 @@ async function boot() {
   Object.defineProperty(globalThis, 'Chart', { configurable: true, writable: true, value: class { destroy() {} } });
   Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (/** @type {string} */ url, /** @type {any} */ init) => {
     const path = String(url).split('?')[0], method = init?.method || 'GET';
+    if (path === '/api/quotes') quotes++;
     let body = method === 'GET' && Object.hasOwn(API, path) ? API[path] : {};
     if (path === '/api/settings' && method === 'PUT') {
       const patch = sanitizeSettings(JSON.parse(String(init.body)));
@@ -67,6 +68,8 @@ async function boot() {
       await hold.getBefore.shift();
       body = structuredClone(projectSettings(store));
       await hold.getAfter.shift();
+    } else if (path === '/api/db') {
+      body = { accounts: [], settings: structuredClone(projectSettings(store)) };
     } else if (path === '/api/statement/password/clear') {
       await hold.clearBefore.shift();
       store = { ...store, rememberedStatementPasswords: '' };
@@ -99,7 +102,7 @@ const click = (/** @type {string} */ id) => el(id).click();
 
 const PW_SET = '已設定，留空＝不變更';
 /**
- * 可以改的格子一張卡一列，密碼類在 SECRETS。from／to＝畫面上那幾格改之前與存好之後的樣子；kept＝存檔裡的新值；
+ * 可以改的格子一張卡一列；密碼類在 SECRETS，手填匯率在 test/daily-numbers-ui.test.js 的匯率十二格。from／to＝畫面上那幾格改之前與存好之後的樣子；kept＝存檔裡的新值；
  * again＝不改任何字再按一次儲存（開關與上限沒有另外的儲存鍵，就沒有這一步）。
  * @type {{ name: string, edit: () => void, save: () => void, again?: () => void, from: Record<string, any>, to: Record<string, any>, kept: Record<string, any>, seed?: any }[]}
  */
@@ -172,7 +175,7 @@ const WAY_NAME = /** @type {Record<string,string>} */ ({ direct: '直接重畫',
 const CELLS = CARDS.flatMap(c => (c.name === '緊急預備金' ? ['direct', 'router', 'away-back'] : ['direct']).map(way => ({ c, way })));
 
 for (const { c, way } of CELLS) {
-  test(`重畫先發出、存檔先有結果｜${c.name}×${WAY_NAME[way]}`, async () => {
+  test(`存檔先有結果、重畫才讀完｜${c.name}×${WAY_NAME[way]}`, async () => {
     const get = deferred(), put = deferred();
     try {
       await openAt(c);
@@ -210,6 +213,23 @@ for (const { c, way } of CELLS) {
   });
 }
 
+test('重畫先發出、讀的途中才按儲存、讀完時存檔還沒有結果：等到有結果才畫', async () => {
+  const get = deferred(), put = deferred();
+  const c = card('緊急預備金');
+  try {
+    await openAt(c);
+    const page = mark();
+    await startRerender('direct', get.promise);
+    hold.putBefore.push(put.promise);
+    c.edit(); c.save(); await settle();
+    get.release(); await settle();
+    assert.equal(page.painted(), false, '存檔還沒有結果就先畫，畫出來的是舊值');
+    put.release(); await settle();
+    assert.equal(page.painted(), true, '存檔有結果就要畫');
+    await assertKept(c);
+  } finally { get.release(); put.release(); await settle(); reset(); }
+});
+
 // 密碼類的卡：畫面只看得到「有沒有設」。
 const SECRETS = [
   { name: 'IBKR 連線的 Token', way: 'direct', act: () => { type('flexToken', 'synthetic-token-7'); click('saveIb'); },
@@ -222,7 +242,7 @@ const SECRETS = [
   { name: 'AI 解析鑰匙', way: 'away-back', act: () => { type('aiApiKey', 'synthetic-key-7'); click('saveAiApiKey'); },
     from: { aiApiKey: '貼上 API key（sk-ant- 開頭）', clearAiApiKey: null }, to: { aiApiKey: PW_SET, clearAiApiKey: false } },
 ];
-for (const c of SECRETS) for (const saveFirst of [true, false]) test(`${saveFirst ? '重畫先發出、存檔先有結果' : '重畫讀完了、存檔還沒有結果'}｜${c.name}×${WAY_NAME[c.way]}`, async () => {
+for (const c of SECRETS) for (const saveFirst of [true, false]) test(`${saveFirst ? '存檔先有結果、重畫才讀完' : '重畫讀完了、存檔還沒有結果'}｜${c.name}×${WAY_NAME[c.way]}`, async () => {
   const get = deferred(), put = deferred();
   try {
     await openAt(c);
@@ -295,8 +315,8 @@ test('兩張卡都還在存、其中一張先失敗：還要等另一張有結�
   } finally { one.release(); two.release(); await settle(); reset(); }
 });
 
-test('重讀設定的途中又存了另一張卡：還要再讀一次才畫', async () => {
-  const first = deferred(), again = deferred();
+for (const done of [true, false]) test(`重讀設定的途中又存了另一張卡（重讀回來時${done ? '已經有' : '還沒有'}結果）：還要再讀一次才畫`, async () => {
+  const first = deferred(), again = deferred(), put = deferred();
   const a = card('緊急預備金'), b = card('配置偏離提醒');
   try {
     await openAt(a);
@@ -305,12 +325,32 @@ test('重讀設定的途中又存了另一張卡：還要再讀一次才畫', as
     a.edit(); a.save(); await settle();
     hold.getAfter.push(again.promise);
     first.release(); await settle();   // 這次重讀取到的值，比下面那張卡的存檔早
+    if (!done) hold.putBefore.push(put.promise);
     b.edit(); b.save(); await settle();
     assert.equal(page.painted(), false, '前提：還在重讀');
     again.release(); await settle();
+    if (!done) { assert.equal(page.painted(), false, '後一張還沒有結果'); put.release(); await settle(); }
     assert.equal(page.painted(), true, '前提：真的整頁重畫過');
     assert.deepEqual(looks({ ...a.to, ...b.to }), { ...a.to, ...b.to });
-  } finally { first.release(); again.release(); await settle(); reset(); }
+  } finally { first.release(); again.release(); put.release(); await settle(); reset(); }
+});
+
+test('資產配置頁改的提醒門檻還在路上就切到設定頁：等它有結果才畫，不改字再按一次儲存也不寫回舊值', async () => {
+  const put = deferred();
+  const c = card('配置偏離提醒');
+  try {
+    await openAt(c);
+    await go('#assets');
+    click('editTargets');
+    type('tLimit', c.to.allocationDriftPct);
+    hold.putBefore.push(put.promise);
+    click('saveT'); await settle();
+    assert.deepEqual([hold.putBefore.length, store.allocationDriftPct], [0, 5], '前提：存檔送出了、還沒寫進去');
+    location.hash = '#settings'; await settle();
+    assert.equal(el('saveAlloc'), null, '存檔還沒有結果就先畫，畫出來的是舊值');
+    put.release(); await settle();
+    await assertKept(c);
+  } finally { put.release(); await settle(); el('modal-root').replaceChildren(); reset(); }
 });
 
 // 失敗分兩種，畫面都要照存檔：沒寫進去＝舊值；寫進去了、只是回應沒回來＝新值。
@@ -331,6 +371,38 @@ for (const name of ['緊急預備金', '匯率與現金提醒（換匯區間與�
     assert.equal(page.painted(), true, '前提：真的整頁重畫過');
     assert.deepEqual(looks(want), want);
   } finally { get.release(); put.release(); await settle(); reset(); }
+});
+
+test('重讀設定失敗：照載入失敗處理，不可以拿存檔前讀到的那一份畫', async () => {
+  const put = deferred();
+  const c = card('緊急預備金');
+  try {
+    await openAt(c);
+    const page = mark();
+    hold.putBefore.push(put.promise);
+    c.edit(); c.save(); await settle();
+    await startRerender('router', null);
+    failGet = true;
+    put.release(); await settle();
+    assert.equal(failGet, false, '前提：重讀那一次真的失敗了');
+    assert.equal(page.painted(), false);
+    assert.match(viewText(), /載入失敗/);
+  } finally { put.release(); await settle(); reset(); }
+});
+
+test('匯率卡沒存成（儲存失敗、三種匯率都抓不到）：「現在用」那行照舊', async () => {
+  try {
+    await openAt(card('匯率與現金提醒（換匯區間與閒置現金）'));
+    badPut = 'fail';
+    el('toast-root').replaceChildren();
+    click('saveFxCash'); await settle();
+    assert.match(String(el('toast-root').textContent), /儲存失敗/, '前提：這次真的失敗');
+    assert.equal(look('usdTwdNow'), '現在用 32.5');
+    el('toast-root').replaceChildren();
+    click('refreshFx'); await settle();   // 假櫃檯沒有報價
+    assert.match(String(el('toast-root').textContent), /抓不到匯率/, '前提：三種都沒抓到');
+    assert.equal(look('usdTwdNow'), '現在用 32.5');
+  } finally { reset(); }
 });
 
 test('開關寫進去了但回應沒回來、連核對都讀不到：在途的重畫重讀之後照存檔畫，不停在「關」', async () => {
@@ -371,7 +443,9 @@ test('存檔一直沒有結果：設定頁等 5 秒就照讀到的畫，之後�
     const page = mark();
     await startRerender('router', null);   // 不用「離頁再回來」：jsdom 的換頁通知也靠計時器，換掉就不會來
     assert.equal(page.painted(), false, '前提：在等存檔');
-    t.mock.timers.tick(5_000); await settle();
+    t.mock.timers.tick(4_999); await settle();
+    assert.equal(page.painted(), false, '還沒到 5 秒就放棄，慢一點的存檔會被畫回舊值');
+    t.mock.timers.tick(1); await settle();
     assert.equal(page.painted(), true, '不可以一直停在「載入中」');
     const next = mark();
     await startRerender('router', null);
@@ -381,6 +455,94 @@ test('存檔一直沒有結果：設定頁等 5 秒就照讀到的畫，之後�
     await go('#dashboard'); await go('#settings');
     assert.deepEqual(looks(c.to), c.to);
   } finally { t.mock.timers.reset(); put.release(); await settle(); reset(); }
+});
+
+test('5 秒從存檔送出算起：存檔卡了 3 秒才重畫，再過 2 秒就畫', async (t) => {
+  const put = deferred();
+  const c = card('緊急預備金');
+  try {
+    await openAt(c);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    hold.putBefore.push(put.promise);
+    c.edit(); c.save(); await settle();
+    t.mock.timers.tick(3_000); await settle();
+    const page = mark();
+    await startRerender('router', null);
+    t.mock.timers.tick(1_999); await settle();
+    assert.equal(page.painted(), false, '送出後還沒滿 5 秒');
+    t.mock.timers.tick(1); await settle();
+    assert.equal(page.painted(), true, '送出後滿 5 秒就要畫，不可以從重畫那一刻重新起算');
+  } finally { t.mock.timers.reset(); put.release(); await settle(); reset(); }
+});
+
+test('一張卡一直沒有結果、等的途中又存了兩張：畫出來的是那兩張的新值', async (t) => {
+  const stuck = deferred(), late = deferred();
+  const a = card('緊急預備金'), b = card('配置偏離提醒'), c = card('單日上限');
+  try {
+    await openAt(a);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const page = mark();
+    hold.putBefore.push(stuck.promise);
+    a.edit(); a.save(); await settle();
+    await startRerender('direct', null);
+    b.edit(); b.save(); await settle();
+    t.mock.timers.tick(1_000); await settle();
+    hold.putBefore.push(late.promise);
+    c.edit(); c.save(); await settle();
+    t.mock.timers.tick(4_000); await settle();
+    assert.equal(page.painted(), false, '放棄的只有等滿 5 秒的那一張');
+    late.release(); await settle();
+    assert.equal(page.painted(), true, '前提：真的整頁重畫過');
+    assert.deepEqual(looks({ ...a.from, ...b.to, ...c.to }), { ...a.from, ...b.to, ...c.to });
+  } finally { t.mock.timers.reset(); stuck.release(); late.release(); await settle(); reset(); }
+});
+
+test('匯率儲存超過 5 秒才有結果：先換上的新畫面，按鈕也鎖著；結果到了，那行字與手填欄跟著換', async (t) => {
+  const put = deferred();
+  const c = { from: { usdTwdNow: '還沒抓到，暫用預設 31', usdTwd: '' }, seed: { usdTwd: null } };
+  try {
+    await openAt(c);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const page = mark();
+    hold.putBefore.push(put.promise);
+    const oldRefresh = el('refreshFx');
+    type('usdTwd', 31.7); click('saveFxCash'); await settle();
+    assert.equal(oldRefresh.disabled, true, '前提：儲存還沒有結果，舊按鈕鎖著');
+    await startRerender('direct', null);
+    t.mock.timers.tick(5_000); await settle();
+    assert.equal(page.painted(), true, '前提：真的整頁重畫過');
+    assert.notEqual(el('refreshFx'), oldRefresh, '前提：換上了新按鈕');
+    assert.deepEqual(looks(c.from), c.from, '前提：存檔還沒有結果');
+    assert.deepEqual([el('refreshFx').disabled, el('saveFxCash').disabled], [true, true], '新按鈕沒鎖，晚到的回應會把那行字換回較舊的');
+    const before = quotes;
+    el('refreshFx').onclick(); await settle();
+    assert.equal(quotes, before, '鎖著的時候不可以又去抓一次匯率');
+    put.release(); await settle();
+    assert.equal(look('usdTwdNow'), '現在用 31.7');
+    assert.equal(el('usdTwd'), null, '存檔有匯率了，手填欄不在');
+    assert.equal(store.usdTwd, 31.7);
+    assert.deepEqual([el('refreshFx').disabled, el('saveFxCash').disabled], [false, false]);
+    assert.equal(look('refreshFx'), '立即更新', '鎖著時被叫到，不可以留下「更新中…」');
+  } finally { t.mock.timers.reset(); put.release(); await settle(); reset(); }
+});
+
+test('設定存檔失敗、送出的人忘了接：照樣冒出「沒人接的錯誤」，不可以被登記吃掉', async () => {
+  await boot(); reset();
+  const runner = process.listeners('unhandledRejection');   // 考題執行器自己也在聽，聽到就算這一題失敗：先換成只記下來
+  /** @type {string[]} */ const seen = [];
+  const note = (/** @type {any} */ e) => { seen.push(String(e?.message || e)); };
+  process.removeAllListeners('unhandledRejection');
+  process.on('unhandledRejection', note);
+  try {
+    badPut = 'fail';
+    app.api('/settings', { method: 'PUT', body: { emergencyFundMonths: 9 } });
+    await settle();
+    assert.deepEqual(seen, ['合成失敗']);
+  } finally {
+    process.off('unhandledRejection', note);
+    for (const each of runner) process.on('unhandledRejection', each);
+    reset();
+  }
 });
 
 test('讀的途中沒有存檔，設定只讀一次；存了一次，只多讀一次', async () => {

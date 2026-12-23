@@ -315,7 +315,7 @@ test('設定頁：立即更新還在抓報價時整頁重畫，新按鈕也鎖�
   await go('#settings');
   let release = () => {};
   try {
-    holdQuotes = new Promise(r => { release = r; });   // 扣報價、不扣存檔：存檔在路上時整頁重畫會等它，換不出新按鈕
+    holdQuotes = new Promise(r => { release = r; });   // 扣報價、不扣存檔：存檔在路上時整頁重畫會先等它；存檔那一半在 test/settings-stale-redraw.test.js
     el('#refreshFx').click();
     await settle();
     const oldBtn = el('#refreshFx');
@@ -448,7 +448,7 @@ async function startRerender(way, hold) {
 const WAY_NAME = /** @type {Record<string,string>} */ ({ direct: '直接重畫', router: 'router 同頁重繪', 'away-back': '離頁再回來' });
 let cellNo = 0;
 for (const op of ['refresh', 'save']) for (const way of ['direct', 'router', 'away-back']) for (const order of ['render-first', 'fx-first']) {
-  test(`設定頁匯率十二格｜${op === 'refresh' ? '立即更新' : '手填後儲存'}×${WAY_NAME[way]}×${order === 'render-first' ? '重畫先回來' : '匯率先回來'}`, async () => {
+  test(`設定頁匯率十二格｜${op === 'refresh' ? '立即更新' : '手填後儲存'}×${WAY_NAME[way]}×${order === 'render-first' ? '重畫先讀完' : '匯率先存好'}`, async () => {
     await boot();
     const n = ++cellNo;
     const v0 = Math.round((30 + n / 10) * 1000) / 1000, v1 = Math.round((33 + n / 100) * 1000) / 1000;
