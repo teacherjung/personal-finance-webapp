@@ -189,7 +189,7 @@ test('Sol 個案登記沿官方命令與收件防線，預設分工是 Claude �
   assert.ok(reviewVerdicts.evaluate([blocked, pass], head, 'Sol', usable).problems.length, 'Sol 通過不可替 Grok 清除阻擋；查 tools/gates/check-review-verdicts.js 的套件正本，重跑 node --test test/project-collaboration-settings.test.js');
 });
 
-test('一般代裁預設路由三段銜接（William → Carbon → Fable），保留歷史段且不回溯改配', () => {
+test('一般代裁預設路由各段銜接（William → Carbon → Fable → Astra），保留歷史段且不回溯改配', () => {
   const carbon = settings.participants.find(row => row.id === 'Carbon');
   assert.ok(carbon && carbon.account === 'teacherjung', 'participants 必須登記 Carbon 與貼文帳號；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
   assert.ok(!carbon.role.startsWith('裁示者'), 'Carbon 角色描述不得以「裁示者」起頭以免干擾舊預設回退；查 settings.json');
@@ -205,7 +205,7 @@ test('一般代裁預設路由三段銜接（William → Carbon → Fable），�
   const sol2 = assignments.find(row => row.id === 'finance-backlog-20261019');
   assert.ok(oldDefault && oldDefault.from === null && oldDefault.until === '2026-11-16T14:27:09Z');
   assert.ok(carbonDefault && carbonDefault.from === '2026-11-16T14:27:09Z' && carbonDefault.until === '2026-11-30T16:32:54Z' && carbonDefault.source.endsWith('#issuecomment-6919206199'));
-  assert.ok(fableDefault && fableDefault.from === '2026-11-30T16:32:54Z' && fableDefault.until === null && fableDefault.source.endsWith('#issuecomment-7284845598'));
+  assert.ok(fableDefault && fableDefault.from === '2026-11-30T16:32:54Z' && fableDefault.until === '2026-12-23T18:11:54Z' && fableDefault.source.endsWith('#issuecomment-7284845598'));
   assert.equal(sol1.until, '2026-11-16T14:27:09Z');
   assert.equal(sol2.until, '2026-11-16T14:27:09Z');
 
@@ -329,4 +329,41 @@ test('本人保留題分兩條：owner-delegated 由 Fable 收口、owner-only �
   const atCut = run('owner-reserved', 'William', 'owner-reserved', '2026-12-08T15:00:00Z', CUT);
   assert.equal(atCut.open.length, 0, '本人裁示照樣收得掉');
   assert.equal(atCut.near.length, 1, '切點起 owner-reserved 已結止：再帶舊指派行的本人裁示要列成指派行不符');
+});
+
+// 本人 2026-12-23 UTC 主動指示一般裁示改問 Astra（⚖️ 8003520505）。他沒有點名 owner-delegated 那三類，所以那條路由不跟著換人：
+// 指派只照本人說出來的範圍登記（templates/ruling-record.md「不擴張授權」）。切點取那一則的建立時間。
+test('一般裁示改由 Astra 接：切點那一秒換人，本人保留與三類的路由都不跟著換', () => {
+  const CUT = '2026-12-23T18:11:54Z';
+  const astra = settings.participants.find(row => row.id === 'Astra');
+  assert.ok(astra && astra.account === 'teacherjung', 'participants 必須登記 Astra 與貼文帳號；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
+  assert.ok(!astra.role.startsWith('裁示者'), 'Astra 角色描述不得以「裁示者」起頭以免干擾舊預設回退；查 settings.json');
+  const own = settings.rulingAssignments.filter(row => row.decider === 'Astra');
+  assert.deepEqual(own.map(({ id, from, until, source }) => ({ id, from, until, source })), [
+    { id: 'default', from: CUT, until: null, source: 'https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8003520505' },
+  ], 'Astra 只接 default 一條、從本人那一則的建立時間起、不設結束；查 settings.json rulingAssignments');
+
+  const decider = pendingRulings.deciderOf(settings);
+  const qUrl = 'https://github.com/teacherjung/personal-finance-webapp/pull/999#issuecomment-1001';
+  /** 一題一答，看答的那一則收不收得掉：route＝問題標的路由，answerRoute＝答案標的路由（null＝不寫指派行）。 */
+  const openCount = (who, answerAt, route = null, answerRoute = route) => {
+    const line = (id) => (id ? `裁示指派：${id}\n` : '');
+    return pendingRulings.evaluate([
+      { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-12-20T00:00:00Z', body: `## ❓ 待裁（2026-12-20）：合成問題\n${line(route)}\n- a（建議預設）\n` },
+      { id: '1002', change: '999', author: 'teacherjung', createdAt: answerAt, body: `## ⚖️ ${who} 裁示（2026-12-24）：合成答覆\n${line(answerRoute)}\n原話（對話中，Claude 轉述）：**「a」**\n\n原待裁：${qUrl}\n` },
+    ], decider, settings).open.length;
+  };
+  const BEFORE = '2026-12-23T18:11:53Z';
+  for (const route of [null, 'default']) {
+    assert.equal(openCount('Astra', CUT, route), 0, `一般題從切點起由 Astra 收口（指派行：${route}）`);
+    assert.equal(openCount('Fable', BEFORE, route), 0, `切點前 Fable 裁過的照舊有效（指派行：${route}）`);
+    assert.equal(openCount('Astra', BEFORE, route), 1, `Astra 不可回溯採認切點以前的裁示（指派行：${route}）`);
+    assert.equal(openCount('Fable', CUT, route), 1, `切點起 Fable 不再收一般題（指派行：${route}）`);
+    assert.equal(openCount('William', CUT, route), 0, `本人直接裁示照樣收得掉（指派行：${route}）`);
+  }
+  for (const route of ['owner-only', 'owner-delegated']) {
+    assert.equal(openCount('Astra', CUT, route), 1, `${route} 的題不得被 Astra 收口`);
+    assert.equal(openCount('Astra', CUT, route, null), 1, `${route} 的題不得被無指派行的 Astra 裁示收口`);
+  }
+  assert.equal(openCount('Fable', CUT, 'owner-delegated'), 0, 'owner-delegated 照舊由 Fable 收口：一般題換人不影響它');
 });
