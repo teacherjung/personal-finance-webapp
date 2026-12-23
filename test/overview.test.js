@@ -216,7 +216,7 @@ test('可支應生活：剛好整除時，卡片、視窗、提醒都算成同�
 
 test('融資槓桿寫明借款是哪天同步的：卡片一句、視窗標題與說明各一句；超過上限時卡片那句讓給警告', () => {
   const year = NOW.getFullYear() - 1, lastSync = new Date(year, 10, 20, 9).toISOString();   // 用去年：今年還沒到的日子，算式會當成時鐘錯了、不採用
-  const lev = (/** @type {number} */ cash, more = {}) => summaryOf(ledger({ settings: { ib: { lastSync, lastEquity: { stock: 1200, cash, date: `${year}1119`, positions: [{ symbol: '<B>X</B>', quantity: 7, usd: 700 }, { symbol: 'Y', quantity: 5, usd: 500 }] }, ...more } },
+  const lev = (/** @type {number} */ cash, more = {}) => summaryOf(ledger({ settings: { ib: { lastSync, lastEquity: { stock: 1200, cash, date: `${year}1119`, positions: [{ symbol: '<B>X</B>', quantity: 7, value: 700 }, { symbol: 'Y', quantity: 5, value: 500 }] }, ...more } },
     holdings: [['<b>X</b>', 7], ['Y', 5, new Date(year, 11, 7, 9).toISOString()]].map(([symbol, quantity, priceAt]) => ({ symbol, name: 'X', currency: 'USD', price: 100, quantity, avgCost: 1, source: 'ib', quoteSymbol: 'Q', ...(priceAt && { priceAt }) })) }));
   const sub = (/** @type {any} */ s) => words(/<h2[^>]*>(?:(?!<h2)[\s\S])*融資槓桿[\s\S]*?<p class="ov-sub[^"]*">([\s\S]*?)<\/p>/.exec(overviewTopHtml(s, deps))?.[1] ?? '');
   assert.equal(sub(lev(-200)), `借款是 ${year}/11/20 同步的`);

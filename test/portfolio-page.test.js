@@ -111,7 +111,7 @@ test('投資組合頁：同步之後股價跌了，槓桿照現在的股價算�
   const year = new Date().getFullYear() - 1, lastSync = new Date(year, 0, 7, 9).toISOString();   // 用去年：今年還沒到的日子，算式會當成時鐘錯了、不採用
   // 同步那天 CSPX 每股 125 美元（帳上 100 股 × 現價 100）：股票從 40,000 美元跌成 37,500，借 10,000
   const holdings = API['/api/holdings'].map((/** @type {any} */ each) => each.symbol === 'CSPX' ? { ...each, priceAt: new Date(year, 0, 8, 9).toISOString() } : each);
-  const ib = { lastSync, lastEquity: { stock: 40_000, cash: -10_000, date: `${year}0106`, positions: [{ symbol: 'CSPX', quantity: 100, usd: 12_500 }] } };
+  const ib = { lastSync, lastEquity: { stock: 40_000, cash: -10_000, date: `${year}0106`, positions: [{ symbol: 'CSPX', quantity: 100, value: 12_500 }] } };
   await open({ '/api/settings': { ...SETTINGS, ib }, '/api/holdings': holdings });
   try {
     const text = String(document.querySelector('#view')?.textContent).replace(/\s+/g, ' ');

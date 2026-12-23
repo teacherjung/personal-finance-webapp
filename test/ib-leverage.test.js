@@ -119,6 +119,40 @@ test('同步時帳本上的匯率是好幾天前的：起點用報表自己的�
   }
 });
 
+test('帳戶的基準幣別不是美元：報表的總額、借款、起點都是用那種錢寫的，換算要用它的匯率', async () => {
+  const cases = /** @type {[string, string, string, number, number?][]} */ ([   // 說明、報表寫的、其實是哪一種、一美元與一英鎊各換多少（沒寫英鎊的＝報表沒附匯率）
+    ['英鎊', 'GBP', 'GBP', USD / GBP, 1], ['日圓', 'JPY', 'JPY', USD / 0.21, GBP / 0.21], ['台幣', 'TWD', 'TWD', USD, GBP], ['英鎊，報表沒附匯率：用帳本上的換', 'GBP', 'GBP', USD / GBP],
+    ['報表沒寫是哪一種：換算匯率剛好是 1 的那一檔就是用它計價的', '', 'GBP', USD / GBP, 1], ['報表沒寫是哪一種、也沒附匯率：當成美元', '', 'USD', 1],
+  ]);
+  for (const [why, baseCurrency, really, usd, gbp] of cases) {
+    const rate = (/** @type {number|undefined} */ fxRateToBase) => (gbp ? { fxRateToBase } : {});
+    const positions = [{ ...CSPX, quantity: 60, marketPrice: 800, ...rate(usd) }, { symbol: 'VUSA', currency: 'GBP', quantity: 500, marketPrice: 80, avgCost: 70, ...rate(gbp) }];   // 48,000＋52,000 美元
+    await synced(report({ baseCurrency, positions, equity: { stock: 100000 * usd, cash: -LOAN * usd, date: '2026-11-19' } }));
+    const now = await shown();
+    near(now.lev, times(100000), `${why}：剛同步完，股價與匯率都沒動`);
+    near(now.loan, LOAN, `${why}：借款`);
+    await setPrices({ CSPX: 640, VUSA: 64 });
+    near((await shown()).lev, times(80000), `${why}：都跌兩成`);
+    await edit(db => { db.settings.fxTwd.GBP = GBP * 0.9; });
+    near((await shown()).lev, times(38400 + 41600 * 0.9, really === 'GBP' ? LOAN * 0.9 : LOAN), `${why}：英鎊再跌一成，英鎊的那一檔變少；借的是英鎊的話，借款也一起變少`);
+  }
+});
+
+test('系統換算不了帳戶的基準幣別、或看不出是哪一種：倍數照報表那天的，不可以拿別種錢的漲跌加減', async () => {
+  const cases = /** @type {[string, string, number, any?][]} */ ([
+    ['歐元', 'EUR', 0.9], ['歐元，報表沒附匯率', 'EUR', 0.9, {}], ['韓元：金額大上千倍', 'KRW', 1400], ['報表沒寫、每一檔的換算匯率又都不是 1', '', 0.9],
+  ]);
+  for (const [why, baseCurrency, usd, rate = { fxRateToBase: usd }] of cases) {
+    await synced(report({ baseCurrency, positions: [CSPX, QQQM].map(each => ({ ...each, ...rate })), equity: { stock: 100000 * usd, cash: -LOAN * usd, date: '2026-11-19' } }));
+    for (const prices of [{}, { CSPX: 560, QQQM: 240 }]) {
+      await setPrices(prices);
+      const now = await shown();
+      near(now.lev, times(100000), `${why}（${JSON.stringify(prices)}）`);
+      assert.equal(now.stockBy, 'unpriced', `${why}：畫面要說不會跟著股價`);
+    }
+  }
+});
+
 test('報表沒給市價的那一檔不跟著動：網頁上那個價不是報表那天的，拿它當起點會憑空多出一段漲跌', async () => {
   await synced(report({ positions: [{ ...CSPX, marketPrice: 0 }, QQQM] }), [{ symbol: 'CSPX', quantity: 100, price: 500 }]);
   await setPrices({ CSPX: 700, QQQM: 300 });
@@ -242,11 +276,11 @@ test('跌了之後按同步：報表的收盤價比較舊，警告不可以因�
 test('逐檔紀錄壞掉只丟那一份：股票總額與借款還在；好的那一份存檔、還原備份都原樣留著', async () => {
   await synced();
   const good = (await getDb()).settings.ib.lastEquity;
-  assert.deepEqual(good.positions, [{ symbol: 'CSPX', quantity: 100, usd: 70000 }, { symbol: 'QQQM', quantity: 100, usd: 30000 }]);
+  assert.deepEqual(good.positions, [{ symbol: 'CSPX', quantity: 100, value: 70000 }, { symbol: 'QQQM', quantity: 100, value: 30000 }]);
   const restore = (/** @type {any} */ positions, /** @type {string[]} */ badOut = []) => ({ badOut, equity: sanitizeSettings({ ib: { lastEquity: { ...good, positions } } }, { allowIbSyncFields: true, badOut }).ib.lastEquity });
   assert.deepEqual(restore(good.positions), { badOut: [], equity: good }, '好的原樣留著');
   const total = { ...good }; delete total.positions;
-  for (const bad of ['oops', null, {}, [null], [{ symbol: 'CSPX', quantity: 100 }], [{ symbol: 'CSPX', quantity: '100', usd: 70000 }], [{ symbol: 7, quantity: 100, usd: 70000 }], [{ symbol: 'CSPX', quantity: NaN, usd: 70000 }]]) {
+  for (const bad of ['oops', null, {}, [null], [{ symbol: 'CSPX', quantity: 100 }], [{ symbol: 'CSPX', quantity: '100', value: 70000 }], [{ symbol: 7, quantity: 100, value: 70000 }], [{ symbol: 'CSPX', quantity: NaN, value: 70000 }]]) {
     const { equity, badOut } = restore(bad);
     assert.deepEqual(equity, total, `${JSON.stringify(bad)}：整包丟掉的話借款會變成照帳戶餘額算`);
     assert.equal(badOut.length, 1, '要說出來，不可以靜靜丟掉');
@@ -255,18 +289,18 @@ test('逐檔紀錄壞掉只丟那一份：股票總額與借款還在；好的�
   assert.deepEqual((await getDb()).settings.ib.lastEquity, good, '被擋下的那幾次沒有寫進去');
 });
 
-test('報表上算不出市值的那幾檔的名單壞掉：只丟名單，每一檔的紀錄還在；股數是 0 的那一列不算', async () => {
+test('算不出市值的那幾檔的名單、或基準幣別那一欄壞掉：只丟壞的那一欄，每一檔的紀錄還在；股數是 0 的那一列不算', async () => {
   const EUNL = { symbol: 'EUNL', currency: 'EUR', quantity: 7, marketPrice: 70 };
   await synced(report({ positions: [CSPX, QQQM, EUNL, { ...EUNL, symbol: ' eunl ' }, { ...EUNL, symbol: '' }, { ...EUNL, symbol: 'GONE', quantity: 0 }, { ...EUNL, symbol: 'BARE', currency: '' }] }));
-  const good = (await getDb()).settings.ib.lastEquity, bare = { ...good };
-  assert.deepEqual(good.unmarked, ['EUNL', 'BARE'], '拆成兩列只記一次；沒有代號的點不了名；有市價、沒寫幣別而沒建立的也要點名');
-  delete bare.unmarked;
-  const restore = (/** @type {any} */ unmarked, /** @type {string[]} */ badOut = []) => ({ badOut, equity: sanitizeSettings({ ib: { lastEquity: { ...good, unmarked } } }, { allowIbSyncFields: true, badOut }).ib.lastEquity });
-  assert.deepEqual(restore(good.unmarked), { badOut: [], equity: good }, '好的原樣留著');
-  for (const bad of ['EUNL', null, {}, [7], [null]]) {
-    const { equity, badOut } = restore(bad);
-    assert.deepEqual([equity, badOut.length], [bare, 1], JSON.stringify(bad));
-    await assert.rejects(edit(db => { db.settings.ib.lastEquity = { ...good, unmarked: bad }; }), /unmarked/, `${JSON.stringify(bad)}：存檔時當場擋下`);
+  const good = (await getDb()).settings.ib.lastEquity;
+  assert.deepEqual([good.unmarked, good.currency], [['EUNL', 'BARE'], 'USD'], '拆成兩列只記一次；沒有代號的點不了名；有市價、沒寫幣別而沒建立的也要點名');
+  const restore = (/** @type {any} */ over, /** @type {string[]} */ badOut = []) => ({ badOut, equity: sanitizeSettings({ ib: { lastEquity: { ...good, ...over } } }, { allowIbSyncFields: true, badOut }).ib.lastEquity });
+  assert.deepEqual(restore({}), { badOut: [], equity: good }, '好的原樣留著');
+  for (const [key, bads] of /** @type {[string, any[]][]} */ ([['unmarked', ['EUNL', null, {}, [7], [null]]], ['currency', [null, 7, {}, ['USD']]]])) for (const bad of bads) {
+    const { equity, badOut } = restore({ [key]: bad }), rest = { ...good };
+    delete rest[key];
+    assert.deepEqual([equity, badOut.length], [rest, 1], `${key}：${JSON.stringify(bad)}`);
+    await assert.rejects(edit(db => { db.settings.ib.lastEquity = { ...good, [key]: bad }; }), new RegExp(key), `${key}：${JSON.stringify(bad)}，存檔時當場擋下`);
   }
 });
 
@@ -296,14 +330,15 @@ test('帳本沒記到是哪天同步的：借款還是照報表，提醒與說�
   assert.match(now.reminder.detail, /借款是 上次同步的金額（報表到 (\d+\/)?11\/19）。還款或買賣之後/);
 });
 
-test('直接加總持股表的時候：現價是空白的那一檔沒有算進去，它留下的時間不可以拿來說「股價到哪一刻」', async () => {
+test('直接加總持股表的時候：現價是空白的、股數是 0 的沒有算進去，它們留下的時間不可以拿來說「股價到哪一刻」，也不點名', async () => {
   await synced(report({ equity: null }));
-  await edit(db => { db.accounts = [{ id: 'cash', name: 'IBKR 現金', type: 'cash', class: '現金', currency: 'USD', ibCashCur: 'USD', balance: -7000 }]; });
+  await edit(db => { db.accounts = [{ id: 'cash', name: 'IBKR 現金', type: 'cash', class: '現金', currency: 'USD', ibCashCur: 'USD', balance: -7000 }]; db.holdings[0].quoteSymbol = 'CSPX.L'; });
   await setPrices({ CSPX: 700 }, new Date('2026-12-10T21:00:00.000Z'));
-  await setPrices({ QQQM: null }, new Date('2026-12-22T21:00:00.000Z'));
-  const now = await shown();
-  assert.equal(now.stockBy, 'table', '前提：報表沒有淨值那一段');
-  assert.equal(now.pricedAt, '2026-12-10T21:00:00.000Z');
+  for (const [why, left] of /** @type {[string, any][]} */ ([['現價是空白的', { price: null }], ['股數是 0 的', { price: 300, quantity: 0 }]])) {
+    await edit(db => { Object.assign(db.holdings[1], { quantity: 100, priceAt: '2026-12-22T21:00:00.000Z', ...left }); });
+    const now = await shown();
+    assert.deepEqual([now.stockBy, now.pricedAt, now.behind, now.uncoded], ['table', '2026-12-10T21:00:00.000Z', [], []], why);
+  }
 });
 
 test('哪幾檔的股價沒有跟上，要點名：沒抓到的、停住超過一個星期的、沒有報價代號的；各國休市差幾天不算', async () => {
@@ -357,6 +392,6 @@ test('日期、怎麼算的、點名的寫法', () => {
   assert.match(said({ behind: ['A'], uncoded: ['B'], unmarked: ['C'] }), /。A 還是舊的.*。B 沒有報價代號.*。C 停在報表那天的值/);
   assert.equal(said({ stockBy: 'old' }), '11/20 那次同步還沒有記下每一檔的股價，所以股價漲了，這裡暫時不會跟。按一次「IBKR 同步」就好。');
   assert.match(said({ stockBy: 'old', syncedAt: null }), /^上次同步還沒有記下/);
-  assert.equal(said({ stockBy: 'unpriced' }), 'IBKR 的報表上，沒有一檔算得出市值，所以股價漲了，這裡不會跟。到 IBKR 的 Flex Query，看 Open Positions 有沒有勾 Mark Price 和 Currency，勾好再同步一次；都勾了還是這樣，就是那幾檔的幣別這裡不支援。');
+  assert.equal(said({ stockBy: 'unpriced' }), 'IBKR 的報表上，沒有一檔算得出市值，所以股價漲了，這裡不會跟。到 IBKR 的 Flex Query，看 Open Positions 有沒有勾 Mark Price 和 Currency、Account Information 有沒有勾 Currency，勾好再同步一次；都勾了還是這樣，就是那幾檔、或帳戶的基準幣別這裡不支援。');
   assert.equal(said({ stockBy: 'empty' }), 'IBKR 的報表上已經沒有股票。');
 });

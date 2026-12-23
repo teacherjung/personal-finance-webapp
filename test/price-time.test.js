@@ -20,6 +20,7 @@ const { getQuotes, refreshQuotesIfStale } = await import('../lib/services/market
 const { sanitizeDbForWrite, validateImportItem } = await import('../lib/schema.js');
 const { getDb, saveDb } = await import('../lib/repo.js');
 const { holdingFormModel, holdingSubmission } = await import('../public/modules/portfolio-forms.js');
+const { createPortfolioRemoteActions } = await import('../public/modules/portfolio-remote-actions.js');
 const server = app.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const base = `http://127.0.0.1:${/** @type {any} */ (server.address()).port}/api`;
@@ -64,6 +65,7 @@ test('表單與「更新報價」｜新建有填現價、改了現價：記下�
   assert.ok(await stampedDuring(() => send('PUT', '/holdings/h', { price: 70, priceAt: FAKE })), '改現價');
   assert.equal((await stored()).price, 70, '前提：真的改了');
   assert.ok(await stampedDuring(() => send('PUT', '/holdings/h', { price: 70 })), '「更新報價」只送現價：抓到的跟原來一樣，也是剛抓到的');
+  assert.equal('quoteRefused' in await send('PUT', '/holdings/h', { price: 70 }), false, '後端沒抓過那個代號：照送來的寫，不可以說成沒寫進去');
 });
 
 test('表單｜現價沒有變、清成空白、新建沒填：不是一個新的股價，時間不動', async () => {
@@ -131,13 +133,58 @@ test('「更新報價」｜瀏覽器只把現價送回來：照後端最近抓�
   assert.deepEqual(await priced(), [40, later], '送回來之前後端又抓到新的（別的分頁觸發的）：比較舊的 70 不可以寫回去、還說成是現在的');
 });
 
+test('兩個分頁同時在抓：先送出去的那一次比較晚寫，不可以拿比較舊的價蓋掉比較新的', async () => {
+  const older = '2026-12-22T15:00:00.000Z', newer = '2026-12-22T15:00:07.000Z', cases = ['這一檔自己晚回來', '這一檔早就回來了，同一批要等的是別檔'];
+  for (const [i, why] of cases.entries()) {
+    const mine = `PT-RACE${i}`, mate = `PT-MATE${i}`, late = [mine, mate][i], said = yahoo({ [mine]: [100, 'USD', older], [mate]: [70, 'USD', older] });
+    await plant({ quoteSymbol: mine, priceAt: OLD }, { id: 'mate', symbol: 'MATE', quoteSymbol: mate });
+    let release = () => {};
+    const gate = new Promise(done => { release = () => done(undefined); });
+    const first = refreshQuotesIfStale({ fetchImpl: /** @type {any} */ (async (/** @type {string} */ url) => { const got = await said(url); if (String(url).includes(late)) await gate; return got; }), quoteTtlMs: 0, maxAgeMs: 0 });
+    await refreshQuotesIfStale({ fetchImpl: yahoo({ [mine]: [75, 'USD', newer], [mate]: [70, 'USD', newer] }), quoteTtlMs: 0, maxAgeMs: 0 });
+    assert.deepEqual(await priced(), [75, newer], `前提：後送出去的先寫進來了（${why}）`);
+    release();
+    assert.equal((await first).updated, 2, '前提：先送出去的那一次也真的走到寫入');
+    assert.deepEqual(await priced(), [75, newer], why);
+    assert.equal((await send('PUT', '/holdings/h', { price: 100 })).price, 75, `「更新報價」把 100 送回來（${why}）`);
+  }
+});
+
+test('以前抓到過、這一次沒抓到：不可以拿以前那一筆來寫，後來手填的價會不見', async () => {
+  await plant({ quoteSymbol: 'PT-GONE', priceAt: OLD });
+  await refreshQuotesIfStale({ fetchImpl: yahoo({ 'PT-GONE': [70, 'USD', '2026-12-22T21:00:00.000Z'] }), quoteTtlMs: 0, maxAgeMs: 0 });
+  assert.equal((await stored()).price, 70, '前提：以前抓到過');
+  await send('PUT', '/holdings/h', { ...HOLDING, quoteSymbol: 'PT-GONE', price: 40 });
+  const typed = await priced();
+  assert.deepEqual(await refreshQuotesIfStale({ fetchImpl: yahoo({}), quoteTtlMs: 0, maxAgeMs: 0 }), { refreshed: true, updated: 0, skipped: 1 }, '前提：這一次沒抓到');
+  assert.deepEqual(await priced(), typed);
+});
+
 test('「更新報價」｜送回來之前，別的分頁把這一檔換成別的幣別：抓到的是舊幣別報的，不寫，留著原來的價', async () => {
   await plant({ quoteSymbol: 'PT-MONEY', priceAt: OLD });
   await getQuotes(['PT-MONEY'], { fetchImpl: yahoo({ 'PT-MONEY': [70, 'USD', '2026-12-22T21:00:00.000Z'] }), ttlMs: 0 });
   await send('PUT', '/holdings/h', { currency: 'GBP' });
-  assert.equal((await send('PUT', '/holdings/h', { price: 70 })).price, 77);
+  const kept = await send('PUT', '/holdings/h', { price: 70 });
+  assert.deepEqual([kept.price, kept.quoteRefused], [77, true], '沒寫進去要告訴瀏覽器');
   await send('PUT', '/holdings/h', { currency: 'USD' });
-  assert.equal((await send('PUT', '/holdings/h', { price: 70 })).price, 70, '改回來就照寫');
+  const took = await send('PUT', '/holdings/h', { price: 70 });
+  assert.deepEqual([took.price, 'quoteRefused' in took], [70, false], '改回來就照寫');
+});
+
+test('「更新報價」｜抓到的比報表舊、後端沒寫進去的那一檔，提示不可以算成已更新', async () => {
+  const quotes = { 'PT-FRESH': [70, 'USD', '2026-12-22T21:00:00.000Z'], 'PT-STALE': [77, 'USD', '2026-12-18T21:00:00.000Z'] };
+  await plant({ id: 'fresh', symbol: 'FRESH', quoteSymbol: 'PT-FRESH' }, { id: 'stale', symbol: 'STALE', quoteSymbol: 'PT-STALE', price: 14 }, { id: 'lost', symbol: 'LOST', quoteSymbol: 'PT-NOWHERE' });
+  const db = await getDb();
+  db.settings.ib = { ...db.settings.ib, lastEquity: { stock: 1700, cash: -170, date: '20261221' } };
+  await saveDb(db);
+  const said = /** @type {string[]} */ ([]);
+  const { refreshQuotes } = createPortfolioRemoteActions({
+    api: async (path, options) => (options ? send(options.method, path, options.body) : getQuotes(decodeURIComponent(path.split('symbols=')[1]).split(','), { fetchImpl: yahoo(quotes), ttlMs: 0 })),
+    toast: message => { said.push(message); }, rerender: () => {}, getRouteSeq: () => 7, today: () => '2026-12-23', formatOriginalMoney: String, confirmMissing: () => false,
+  });
+  await refreshQuotes({}, db.holdings, [], db.settings);
+  assert.deepEqual([await priced('fresh'), await priced('stale')], [[70, quotes['PT-FRESH'][2]], [14, undefined]], '前提：一檔寫進去、一檔被擋下');
+  assert.deepEqual(said, ['已更新 1 檔報價與匯率，2 檔略過（無資料、幣別不符，或抓到的比報表舊）']);
 });
 
 test('不到半分錢的股價照原樣記：捨成 0 會被當成沒有現價，槓桿停在報表那天', async () => {
@@ -192,21 +239,25 @@ test('IBKR 同步｜報表比較新、或比不出誰新：照報表的收盤價
 test('報價停住了、報表比它新：同步寫得進來，接著自動抓、按「更新報價」都不可以把舊價寫回去；自己再改過現價也一樣', async () => {
   const stuck = '2026-12-18T21:00:00.000Z', fetchImpl = yahoo({ 'PT-STUCK': [77, 'USD', stuck] });
   const refetch = () => refreshQuotesIfStale({ fetchImpl, quoteTtlMs: 0, maxAgeMs: 0 });
-  for (const feed of [{}, { equity: { stock: 1700, cash: -170, date: '' }, period: { from: '20260101', to: '20261221' } }]) {
-    const why = 'period' in feed ? '（淨值那一段沒寫日期：看報表涵蓋到哪一天）' : '';
-    await plant({ quoteSymbol: 'PT-STUCK', symbol: 'period' in feed ? 'sample ' : 'SAMPLE' });
+  const cases = /** @type {[string, any, any?, any?][]} */ ([
+    ['一般的報表', {}],
+    ['淨值那一段沒寫日期：看報表涵蓋到哪一天', { equity: { stock: 1700, cash: -170, date: '' }, period: { from: '20260101', to: '20261221' } }, {}, { symbol: 'sample ' }],
+    ['系統換算不了帳戶的基準幣別：報表一樣有給這一檔市價', { baseCurrency: 'EUR' }, { fxRateToBase: 0.9 }],
+  ]);
+  for (const [why, feed, position, planted] of cases) {
+    await plant({ quoteSymbol: 'PT-STUCK', ...planted });
     await refetch();
     assert.deepEqual(await priced(), [77, stuck], '前提：報價停在報表之前');
-    assert.deepEqual(await sync(feed, { marketPrice: 14 }), [14, undefined], `停住的價不算比報表新${why}`);
+    assert.deepEqual(await sync(feed, { marketPrice: 14, ...position }), [14, undefined], `停住的價不算比報表新｜${why}`);
     assert.deepEqual(await refetch(), { refreshed: true, updated: 0, skipped: 0 });
-    assert.deepEqual(await priced(), [14, undefined], `自動抓${why}`);
+    assert.deepEqual(await priced(), [14, undefined], `自動抓｜${why}`);
     assert.equal((await send('PUT', '/holdings/h', { price: 77 })).price, 14, '「更新報價」回給瀏覽器的也是留著的那個價');
-    assert.deepEqual(await priced(), [14, undefined], `「更新報價」${why}`);
+    assert.deepEqual(await priced(), [14, undefined], `「更新報價」｜${why}`);
     const db = await getDb();
     delete db.settings.ib.lastEquity.positions;
     await saveDb(db);
     await refetch();
-    assert.deepEqual(await priced(), [14, undefined], `舊版程式同步過、還沒有逐檔紀錄的帳本${why}`);
+    assert.deepEqual(await priced(), [14, undefined], `舊版程式同步過、還沒有逐檔紀錄的帳本｜${why}`);
   }
   await send('PUT', '/holdings/h', { ...HOLDING, quoteSymbol: 'PT-STUCK', price: 7 });
   const typed = await priced();
@@ -225,7 +276,7 @@ test('報價不比報表舊、或現價比報表還舊：照報價寫', async ()
     ['不是 IBKR 的持股：報表裡沒有它', { source: 'manual' }, '2026-12-18T21:00:00.000Z'],
     ['現價是空白：沒有東西可以留', { source: 'ib', price: null }, '2026-12-18T21:00:00.000Z'],
     ['報表沒有淨值那一段：不知道是哪一天的', { source: 'ib' }, '2026-12-18T21:00:00.000Z', null],
-    ['報表沒給這一檔市價，現價也沒記時間：那不是報表的收盤價，不知道是哪一天的', { source: 'ib' }, '2026-12-18T21:00:00.000Z', { stock: 1700, cash: -170, date: '20261221', positions: [{ symbol: 'OTHER', quantity: 7, usd: 1700 }] }],
+    ['報表沒給這一檔市價，現價也沒記時間：那不是報表的收盤價，不知道是哪一天的', { source: 'ib' }, '2026-12-18T21:00:00.000Z', { stock: 1700, cash: -170, date: '20261221', positions: [{ symbol: 'OTHER', quantity: 7, value: 1700 }] }],
   ]);
   for (const [i, [why, planted, traded, equity = { stock: 1700, cash: -170, date: '20261221' }]] of cases.entries()) {
     await plant({ quoteSymbol: `PT-TAKE${i}`, ...planted });

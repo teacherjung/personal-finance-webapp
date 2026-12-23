@@ -12,9 +12,9 @@
 //   derive.js          computeAssets 帳戶×匯率、持股×匯率；computeIb 市值／成本×匯率；cashOnHand 帳戶×匯率；提醒：融資利息×USD、閒置現金（×匯率、÷USD）、換匯區間的 usdTwd
 //   snapshot.js        日線的 usdTwd／gbpTwd／jpyTwd（pfValue／netWorth 經 derive）
 //   portfolio-model.js 持股×匯率、帳戶×匯率（accTwd）
-//   ib-leverage.js     持股現值×匯率、起點換成美元（÷USD）、報表的股票×USD、起點×USD、報表的借款×USD、本機 ibCashCur 帳戶×匯率
+//   ib-leverage.js     持股現值×匯率、起點換成基準幣別（÷它的匯率）、報表的股票／起點／借款×基準幣別的匯率（換算不了的×USD）、本機 ibCashCur 帳戶×匯率
 // ⚠️ 絆線（最後一題）：釘住這幾個檔「用到匯率的地方」各有幾處——新增一處那題會紅，提醒來這裡補哨兵斷言；
-//    這是列舉不是通則：新寫法若不長 `f.rate`／`rates.USD`／`fx.USD`／`fxTable.rates.` 這幾種樣子，絆線看不到。
+//    這是列舉不是通則：新寫法若不長 `f.rate`／`rates.USD`／`fx.USD`／`fxTable.rates.`／`* rate`／`/ rate` 這幾種樣子，絆線看不到。
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
@@ -101,10 +101,18 @@ test(`哨兵｜${label}｜derive.computeLeverage：沒有官方摘要時，本�
 });
 
 test(`哨兵｜${label}｜ib-leverage：同步那天記下的起點、之後的漲跌都用設定裡的匯率`, () => {
-  assert.deepEqual(ibMarks([{ ...holdingsFx[1], quantity: USD }], resolveFxTable(any(S))),
-    [{ symbol: 'ISF', quantity: USD, usd: GBP }], '起點記成美元：英鎊金額 × GBP 哨兵 ÷ USD 哨兵');
-  const db = any({ settings: { ...S, ib: { lastEquity: { stock: 5, cash: -1, positions: [{ symbol: 'ISF', quantity: 3, usd: 2 }] } } }, holdings: holdingsFx, accounts: [] });
+  assert.deepEqual(ibMarks([{ ...holdingsFx[1], quantity: USD }], resolveFxTable(any(S)), 'USD'),
+    [{ symbol: 'ISF', quantity: USD, value: GBP }], '起點記成基準幣別（美元）：英鎊金額 × GBP 哨兵 ÷ USD 哨兵');
+  const db = any({ settings: { ...S, ib: { lastEquity: { stock: 5, cash: -1, positions: [{ symbol: 'ISF', quantity: 3, value: 2 }] } } }, holdings: holdingsFx, accounts: [] });
   assert.equal(computeLeverage(db).ibValue, 5 * USD - 2 * USD + 3 * GBP, '總額與起點乘 USD 哨兵，現在的值乘 GBP 哨兵');
+});
+
+test(`哨兵｜${label}｜ib-leverage：帳戶的基準幣別不是美元時，起點、總額、借款都用它的匯率；系統換算不了的照美元`, () => {
+  assert.deepEqual(ibMarks([{ ...holdingsFx[0], quantity: GBP }], resolveFxTable(any(S)), 'GBP'),
+    [{ symbol: 'VT', quantity: GBP, value: USD }], '起點記成英鎊：美元金額 × USD 哨兵 ÷ GBP 哨兵');
+  const said = (/** @type {any} */ over) => { const { ibValue, loan } = computeLeverage(any({ settings: { ...S, ib: { lastEquity: { stock: 5, cash: -1, ...over } } }, holdings: holdingsFx, accounts: [] })); return [ibValue, loan]; };
+  assert.deepEqual(said({ currency: 'GBP', positions: [{ symbol: 'VT', quantity: 3, value: 2 }] }), [5 * GBP - 2 * GBP + 3 * USD, GBP]);
+  assert.deepEqual(said({ currency: 'EUR', positions: [{ symbol: 'VT', quantity: 3, value: 2 }] }), [5 * USD, USD]);
 });
 
 test(`哨兵｜${label}｜derive.buildSummary 提醒：融資利息、閒置現金、換匯區間三處都用設定裡的匯率`, () => {
@@ -157,7 +165,7 @@ test('哨兵｜絆線：每個檔「用到匯率的地方」各有幾處——�
   const count = (/** @type {string} */ f, /** @type {RegExp} */ re) => (readFileSync(new URL(f, root), 'utf8').match(re) || []).length;
   const msg = '換算點數目變了：去本檔頭的清單對一下，新增的那一處要有哨兵斷言（並逐點突變證明它會紅）';
   assert.equal(count('lib/derive.js', /\bf\.rate\b|rates\.USD\b/g), 8, msg);
-  assert.equal(count('public/modules/ib-leverage.js', /\bf\.rate\b|rates\.USD\b/g), 6, msg);
+  assert.equal(count('public/modules/ib-leverage.js', /\bf\.rate\b|rates\.USD\b|[*/] rate\b/g), 7, msg);
   assert.equal(count('lib/services/snapshot.js', /fxTable\.rates\./g), 3, msg);
   assert.equal(count('public/modules/portfolio-model.js', /\bf\.rate\b|\bfx\.USD\b/g), 2, msg);
 });
