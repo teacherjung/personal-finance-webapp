@@ -320,6 +320,16 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-158｜桌機共用下拉箭頭的兩個前提沒有考題守：`appearance: none` 與只在 `forced-colors: none` 生效**。位置：public/styles.css 共用下拉箭頭那段 `@media (min-width: 901px) and (forced-colors: none)`；考題在 test/shared-style.test.js 題名關鍵字「桌機的下拉箭頭」。主幹原本就沒守：拿掉 `appearance: none` 會同時出現原生箭頭與畫的箭頭；拿掉 `forced-colors: none` 的條件，強制色彩模式下漸層被清掉、原生箭頭又被藏起來，下拉沒有箭頭。完成條件：兩處各有一題，拿掉就轉紅。值得做的時機：下次改共用下拉箭頭那段時。 來源：[#815 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/815#issuecomment-7914331795) 第 2 點第 1、2 項。 **12/21 結案**：下拉箭頭改成圖示（`public/modules/select-arrow.js` 包的 `.sel`），`appearance: none` 有題守（test/shared-style.test.js 題名關鍵字「下拉箭頭：電腦版每個單選下拉」）；不再用漸層畫，強制色彩模式也就不必另設條件。
 
+## 12/23 融資槓桿跟著股價走時新增（4）
+
+- **FIN-164｜IBKR 報表沒有「持倉」那一段時，同步會把每一檔 IBKR 持股都列成「可能已出清」，還問要不要移除**。位置：lib/services/ib-sync.js 的 `missing`（只看報表列出的代號，沒分「報表說沒有」跟「報表沒附這一段」）。用假資料跑過：報表的持倉是空的、其他段正常，兩檔持股都列進去，同步照樣回報成功；這時按了確定就會把持股全刪掉。完成條件：報表沒附持倉那一段時不列可能已出清，改提示去 Flex 設定補勾，並補考題。值得做：下次動同步時。來源：融資槓桿那一支的自審，沒有真報表可以對。
+
+- **FIN-165｜自動抓價時股價一檔都沒抓到、只抓到匯率，也會記成「抓過了」，一小時內不再試**。位置：lib/services/market-data.js 的 `refreshQuotesIfStale` 寫 `quotesLastAt` 那一行。用假資料跑過：Yahoo 沒回、匯率備援有回，五分鐘後股價來源恢復，重開網頁仍不會再抓，要等滿一小時或手動按「更新報價」。完成條件：該抓的股價一檔都沒抓到時不記時間（個別幾檔壞代號照舊要記，不然每次開都全抓一遍），同一支的說明註解與 public/modules/boot-sequence.js 講「一小時內抓過」那句一起改，並補考題。值得做：下次動自動抓價時。來源：同上。
+
+- **FIN-166｜IBKR 報表把同一檔拆成好幾列時，持股數只剩最後一列的**。位置：lib/ib.js 讀 `OpenPosition` 那個迴圈（沒有看 `levelOfDetail`，彙總列與逐批列混在一起）、lib/services/ib-sync.js 逐列寫回 `quantity`。用假資料跑過：同一檔一列 99 股、一列 1 股，同步後持股表變成 1 股，融資槓桿也只跟著那 1 股的漲跌走。完成條件：同代號同幣別有彙總列（SUMMARY）就不收逐批列（LOT），沒有才把各列股數加總、均價照股數加權，並補考題。值得做：在持股表看到股數不對時；Flex 只勾 Summary 就不會遇到。來源：同上。
+
+- **FIN-167｜融資槓桿剛好在上限邊上時，同樣顯示 1.30，有時紅有時不紅**。位置：public/modules/dashboard-forest.js 的 `leverageNote`、lib/derive.js 融資提醒的標題、public/modules/portfolio.js 紀律檢查那一列。實際 1.2999 倍不紅、1.3003 倍寫「超過上限，停借新錢」，畫面上兩個都印成 1.30。判紅是對的，只是看不出為什麼。完成條件：四捨五入後等於上限、實際已超過時，寫「剛超過上限，停借新錢」。值得做：想改這句文案時順手。來源：同上。
+
 ## 12/22 總覽跳窗複審新增（3）
 
 - **FIN-159｜總覽跳窗「還清」的整萬金額沒走全站的金額格式器**。位置：public/modules/overview-dialogs.js 的 `exact()`，還清金額剛好整萬時直接用 `toLocaleString('en-US')` 拼「萬」；test/overview.test.js 題名關鍵字「跳窗裡的金額都走全站的格式器」沒涵蓋淨資產視窗的整萬情境。現在的輸出跟全站一樣，只有全站改千分位寫法時這裡才會不同。完成條件：整萬那一支也走 `deps.money`，考題補淨資產視窗的整萬情境。值得做的時機：下次動到總覽跳窗的金額寫法時。 來源：[#817 Antigravity r5](https://github.com/teacherjung/personal-finance-webapp/pull/817#issuecomment-7955581774) 發現 1。
@@ -336,7 +346,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/16 #779 掃描新增（2）
 
-- **FIN-119｜雲端版手動改餘額蓋的是伺服器那天，不是台灣那天**。位置：lib/services/manual-balance.js 的 `stampManualBalance`（`nowLocal().date`）、render.yaml（沒設 `TZ`）。HOSTED 伺服器在 UTC，台灣早上八點以前手動改餘額會蓋成前一天，同一天稍後匯入參考日是當天的對帳單會蓋掉手填的數字。本機版不受影響。值得做：雲端版恢復施工時；日子改由瀏覽器送當地日、或伺服器照使用者時區算。來源：[#779 掃描][r779-scan] 第 3 條。
+- **FIN-119｜雲端版手動改餘額蓋的是伺服器那天，不是台灣那天**。位置：lib/services/manual-balance.js 的 `stampManualBalance`（`nowLocal().date`）、render.yaml（沒設 `TZ`）。HOSTED 伺服器在 UTC，台灣早上八點以前手動改餘額會蓋成前一天，同一天稍後匯入參考日是當天的對帳單會蓋掉手填的數字。同一個病還有 lib/derive.js `computeReminders` 裡的 `loanDay(basis)`：提醒裡「借款是 11/20 同步的」照伺服器的時區算，早上八點以前同步會少一天（畫面上的照瀏覽器時區，不受影響）。本機版不受影響。值得做：雲端版恢復施工時；日子改由瀏覽器送當地日、或伺服器照使用者時區算。來源：[#779 掃描][r779-scan] 第 3 條。
 
 - **FIN-120｜先新增帳戶暫填餘額、再匯入較舊的對帳單，餘額會被跳過**。位置：lib/services/manual-balance.js（新建也蓋手動章）、public/modules/assets.js 銀行帳戶頁空狀態的引導句。照 William 12/16 選 a，新建帳戶也算手動那天，所以參考日不比今天新的對帳單會在預覽標「跳過」；畫面看得到，但沒有清掉那個日期的按鈕，只能手動填對的數字。值得做：William 遇到這種情況、或下次動帳戶新增表單時；做法（例如餘額空白不蓋章的引導）要先給 William 看。來源：[#779 掃描][r779-scan] 第 4 條。
 

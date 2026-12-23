@@ -31,6 +31,12 @@ export function dateText(iso, ref) {
   return d ? dayOf(d, ref) : null;
 }
 
+/** 時間字串 → 本地「9/30 13:38」；toDate 讀不出來回 null。 @param {unknown} iso @param {Date|null} ref */
+export function whenText(iso, ref) {
+  const d = toDate(iso);
+  return d ? `${dayOf(d, ref)} ${[d.getHours(), d.getMinutes()].map(n => String(n).padStart(2, '0')).join(':')}` : null;
+}
+
 /** 伺服器給的日曆日字面 YYYY-MM-DD → 「9/1」或不同年時「2026/12/31」（照字面、不換時區）；讀不出來回 null。 @param {unknown} ymd @param {Date|null} ref */
 export function literalDay(ymd, ref) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd ?? ''));

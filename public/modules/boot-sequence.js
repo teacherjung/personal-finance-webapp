@@ -13,7 +13,7 @@
 // 守不到的：另一個分頁／手機同時寫入仍會撞（只是現在看得到）；逾時不會取消請求，伺服器那邊可能還在跑；
 // 出錯不等於沒寫進去——回應壞掉時寫入可能已成功，所以狀態只寫「沒有檢查成功」、不寫「沒做成」；30 秒合不合適沒量過。
 
-import { dateText, dayOf, literalDay, toDate } from './calendar-date.js';
+import { dateText, literalDay, toDate, whenText } from './calendar-date.js';
 
 export const BOOT_REQUEST_TIMEOUT_MS = 30_000;
 
@@ -75,12 +75,6 @@ export function pickStamps(settings) {
 }
 
 const pad2 = (/** @type {number} */ n) => String(n).padStart(2, '0');
-
-/** 時間字串 → 本地「9/30 13:38」；toDate 讀不出來回 null。 @param {unknown} iso @param {Date|null} ref */
-function whenText(iso, ref) {
-  const d = toDate(iso);
-  return d ? `${dayOf(d, ref)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}` : null;
-}
 
 /** @param {BootResult|undefined} r */
 function problemText(r) {

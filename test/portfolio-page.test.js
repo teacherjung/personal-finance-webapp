@@ -108,19 +108,19 @@ test('投資組合頁：伺服器自動更新過的 ETF 比重走到卡片、紀
 });
 
 test('投資組合頁：同步之後股價跌了，槓桿照現在的股價算，借款寫明是哪天同步的；列印報表同一套', async () => {
-  const lastSync = new Date(new Date().getFullYear(), 0, 7, 9).toISOString();
+  const year = new Date().getFullYear() - 1, lastSync = new Date(year, 0, 7, 9).toISOString();   // 用去年：今年還沒到的日子，算式會當成時鐘錯了、不採用
   // 同步那天 CSPX 每股 125 美元（帳上 100 股 × 現價 100）：股票從 40,000 美元跌成 37,500，借 10,000
-  const holdings = API['/api/holdings'].map((/** @type {any} */ each) => each.symbol === 'CSPX' ? { ...each, priceAt: new Date(new Date().getFullYear(), 0, 8, 9).toISOString() } : each);
-  const ib = { lastSync, lastEquity: { stock: 40_000, cash: -10_000, date: `${new Date().getFullYear()}0106`, positions: [{ symbol: 'CSPX', quantity: 100, usd: 12_500 }] } };
+  const holdings = API['/api/holdings'].map((/** @type {any} */ each) => each.symbol === 'CSPX' ? { ...each, priceAt: new Date(year, 0, 8, 9).toISOString() } : each);
+  const ib = { lastSync, lastEquity: { stock: 40_000, cash: -10_000, date: `${year}0106`, positions: [{ symbol: 'CSPX', quantity: 100, usd: 12_500 }] } };
   await open({ '/api/settings': { ...SETTINGS, ib }, '/api/holdings': holdings });
   try {
     const text = String(document.querySelector('#view')?.textContent).replace(/\s+/g, ' ');
-    assert.match(text, /IB 融資槓桿 ?1\.36 倍 ?IB 淨值 88 萬｜IB 融資 32 萬（1\/7 同步）/);
+    assert.match(text, /IB 融資槓桿 ?1\.36 倍 ?IB 淨值 88 萬｜IB 融資 32 萬（\d+\/1\/7 同步）/);
     assert.match(card('紀律檢查')['IB 融資槓桿'].value, /^1\.36x\/1\.3x停借$/);
     assert.match(text, /IB 持倉市值再跌 64% 會觸及強平線/, '照報表那天的 40,000 算會是 67%');
-    assert.match(text, /股票：1\/7 同步的股數，乘 1\/8 的股價。借款：1\/7 同步的金額（報表到 1\/6）。若 IB 危機時/);
+    assert.ok(text.includes(`股票：${year}/1/7 同步的股數，乘最近的股價（到 ${year}/1/8 09:00；休市時是收盤價）。借款：${year}/1/7 同步的金額（報表到 ${year}/1/6）。若 IB 危機時`), text);
     await printedRegions();
-    assert.match(printed, /IB 融資 [^（<]+（1\/7 同步）・IB 融資槓桿 1\.36x/);
+    assert.match(printed, /IB 融資 [^（<]+（\d+\/1\/7 同步）・IB 融資槓桿 1\.36x/);
   } finally { await open(); }
 });
 
@@ -134,7 +134,7 @@ test('投資組合頁：借款照帳戶餘額算的時候不寫哪天同步的�
     assert.match(text, /IB 融資 9\.6 萬/, '前提：真的有借款');
     assert.match(text, /借款：IBKR 現金帳戶裡的負餘額。/);
     assert.doesNotMatch(text, /null|undefined|同步）/);
-    assert.ok(text.includes(`${odd} 抓不到新的股價`), '前提：真的點名了');
+    assert.ok(text.includes(`${odd} 沒有報價代號`), '前提：真的點名了');
     assert.equal(view?.querySelectorAll('img[src="x"]').length, 0);
   } finally { await open({ '/api/accounts': accounts }); }
 });

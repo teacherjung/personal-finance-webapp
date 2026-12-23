@@ -72,6 +72,17 @@ test('refreshQuotesIfStale：報價 <1 小時新 → 跳過、不動價（fresh�
   assert.equal((await getDb()).holdings[0].price, 400);
 });
 
+test('refreshQuotesIfStale：上次抓過之後按過 IBKR 同步 → 一小時內也再抓一次；同步比較早就照舊，滿一小時才抓', async () => {
+  const fetchImpl = makeFetch({ VOO: { price: 500, currency: 'USD' } }), now = Date.parse('2026-07-21T10:00:00Z');
+  const at = (/** @type {string|null} */ clock) => clock && `2026-07-21T${clock}:00.000Z`;
+  for (const [fetched, synced, refreshed] of /** @type {[string, string|null, boolean][]} */ ([['09:30', '09:45', true], ['09:30', '09:15', false], ['09:30', null, false], ['09:01', '08:15', false], ['09:00', '08:15', true]])) {
+    await seedDb([{ id: 'h1', symbol: 'VOO', quoteSymbol: 'VOO', currency: 'USD', price: 400, quantity: 10 }], { quotesLastAt: at(fetched), ib: { lastSync: at(synced) } });
+    assert.equal((await refreshQuotesIfStale({ fetchImpl, now, quoteTtlMs: 0 })).refreshed, refreshed, `十點整：上次抓 ${fetched}、上次同步 ${synced}`);
+    assert.equal((await getDb()).holdings[0].price, refreshed ? 500 : 400);
+  }
+  await seedDb([], { ib: {} });
+});
+
 test('refreshQuotesIfStale：報價幣別與持股不符 → 略過該筆（不亂改台股價）', async () => {
   await seedDb([{ id: 'h1', symbol: '2330', quoteSymbol: '2330.TW', currency: 'TWD', price: 600, quantity: 1000 }], {});
   const fetchImpl = makeFetch({

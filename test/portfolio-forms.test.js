@@ -37,6 +37,13 @@ test('投資表單｜持股送出統一價格精度並重算成本，不改動�
   assert.equal(data.cost, undefined);
 });
 
+test('投資表單｜編輯時現價沒動就不送：背景可能已經抓到新的，把打開表單那一刻的舊價送回去會蓋掉它', () => {
+  const none = { symbols: new Set(), regions: new Set(), equity: false }, price = (/** @type {any} */ opened, /** @type {any} */ typed) => holdingSubmission({ symbol: 'CSPX', layer: 'core', quantity: 7, price: opened }, { symbol: 'CSPX', layer: 'core', quantity: 7, price: typed }, none).body;
+  for (const [opened, typed] of [[77, '77'], [77.004, 77.004], [undefined, ''], [null, '']]) assert.equal('price' in price(opened, typed), false, `${opened} → ${JSON.stringify(typed)}`);
+  for (const [opened, typed, sent] of [[77, '70', 70], [undefined, 77, 77], [77, '', 0]]) assert.equal(price(opened, typed).price, sent, `${opened} → ${JSON.stringify(typed)}`);
+  assert.equal(holdingSubmission(null, { symbol: 'CSPX', layer: 'core', quantity: '7', price: '' }, none).body.price, 0, '新增的照送：沒有原來的價可以比');
+});
+
 test('投資表單｜只有加碼才列凍結原因，且依單一個股、區域、股票總曝險排序', () => {
   const freeze = { symbols: new Set(['AAPL']), regions: new Set(['美國']), equity: true };
   const added = holdingSubmission({ symbol: 'AAPL', layer: 'stock', quantity: 1 }, { symbol: 'aapl', layer: 'stock', quantity: 2 }, freeze);

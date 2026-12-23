@@ -304,8 +304,8 @@
 - `lib/services/etf-weights.js`（向 SEC 抓基金申報）
 - `lib/services/ib-sync.js`
 - `lib/services/insights.js`（估值跳檔）
-- `lib/services/market-data.js`（CAPE／實質殖利率取數）
-- `lib/services/price-time.js`（現價是什麼時候寫進來的：IBKR 同步拿它跟報表比新舊）
+- `lib/services/market-data.js`（CAPE／實質殖利率取數；抓報價）
+- `lib/services/price-time.js`（現價是哪一刻的：IBKR 同步與抓報價拿它比新舊）
 - `lib/services/securities-import.js`（台新證券匯入）〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
 - `lib/services/security-trades.js`（`reconcileFingerprintRows` 指紋對帳）〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
 - `lib/services/stock-fundamentals.js`（SEC 服務／佇列護欄）
@@ -405,7 +405,7 @@
 - `test/portfolio-valuation-actions.test.js`
 - `test/portfolio-valuation.test.js`
 - `test/portfolio-visuals.test.js`
-- `test/price-time.test.js`（現價記下時間；IBKR 同步不拿比較舊的收盤價蓋掉比較新的）
+- `test/price-time.test.js`（現價記下時間；IBKR 同步與抓報價都不拿比較舊的蓋掉比較新的）
 - `test/securities-contract.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔securityTrades 的 API／UI／資料形狀與直接考題〕
 - `test/securities-import.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔securityTrades 的 API／UI／資料形狀與直接考題〕
 - `test/securities-migration.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔securityTrades 的 API／UI／資料形狀與直接考題〕

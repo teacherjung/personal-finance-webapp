@@ -214,22 +214,22 @@ test('可支應生活：剛好整除時，卡片、視窗、提醒都算成同�
 });
 
 test('融資槓桿寫明借款是哪天同步的：卡片一句、視窗標題與說明各一句；超過上限時卡片那句讓給警告', () => {
-  const lastSync = new Date(NOW.getFullYear(), 10, 20, 9).toISOString();
-  const lev = (/** @type {number} */ cash, more = {}) => summaryOf(ledger({ settings: { ib: { lastSync, lastEquity: { stock: 1200, cash, date: `${NOW.getFullYear()}1119`, positions: [{ symbol: '<B>X</B>', quantity: 7, usd: 700 }, { symbol: 'Y', quantity: 5, usd: 500 }] }, ...more } },
-    holdings: [['<b>X</b>', 7], ['Y', 5, new Date(NOW.getFullYear(), 11, 7, 9).toISOString()]].map(([symbol, quantity, priceAt]) => ({ symbol, name: 'X', currency: 'USD', price: 100, quantity, avgCost: 1, source: 'ib', ...(priceAt && { priceAt }) })) }));
+  const year = NOW.getFullYear() - 1, lastSync = new Date(year, 10, 20, 9).toISOString();   // 用去年：今年還沒到的日子，算式會當成時鐘錯了、不採用
+  const lev = (/** @type {number} */ cash, more = {}) => summaryOf(ledger({ settings: { ib: { lastSync, lastEquity: { stock: 1200, cash, date: `${year}1119`, positions: [{ symbol: '<B>X</B>', quantity: 7, usd: 700 }, { symbol: 'Y', quantity: 5, usd: 500 }] }, ...more } },
+    holdings: [['<b>X</b>', 7], ['Y', 5, new Date(year, 11, 7, 9).toISOString()]].map(([symbol, quantity, priceAt]) => ({ symbol, name: 'X', currency: 'USD', price: 100, quantity, avgCost: 1, source: 'ib', quoteSymbol: 'Q', ...(priceAt && { priceAt }) })) }));
   const sub = (/** @type {any} */ s) => words(/<h2[^>]*>(?:(?!<h2)[\s\S])*融資槓桿[\s\S]*?<p class="ov-sub[^"]*">([\s\S]*?)<\/p>/.exec(overviewTopHtml(s, deps))?.[1] ?? '');
-  assert.equal(sub(lev(-200)), '借款是 11/20 同步的');
+  assert.equal(sub(lev(-200)), `借款是 ${year}/11/20 同步的`);
   assert.equal(sub(lev(-600)), '超過上限，停借新錢');
   assert.equal(sub(lev(0)), '自訂上限： 1.30×', '沒有借款就沒有哪天借的');
   assert.equal(sub(lev(-200, { lastSync: null })), '自訂上限： 1.30×', '不知道日期就不寫');
   const shown = screen('leverage', lev(-200));
-  assert.equal(shown.date, 'IBKR 帳戶・借款 11/20 同步');
-  assert.match(shown.said, /股票市值 11\/20 同步的股數，乘 12\/7 的股價。&lt;b>X&lt;\/b> 抓不到新的股價，還是舊的：到「投資組合」逐檔檢查報價代號。 借款 11\/20 同步的金額（報表到 11\/19）。還款或買賣之後，等隔天 IBKR 出了報表，再按一次「IBKR 同步」才會換。/);
+  assert.equal(shown.date, `IBKR 帳戶・借款 ${year}/11/20 同步`);
+  assert.ok(shown.said.includes(`股票市值 ${year}/11/20 同步的股數，乘最近的股價（到 ${year}/12/7 09:00；休市時是收盤價）。&lt;b>X&lt;/b> 還是舊的股價：到「投資組合」按「更新報價」再抓一次；還是不行，就檢查報價代號。 借款 ${year}/11/20 同步的金額（報表到 ${year}/11/19）。還款或買賣之後，等隔天 IBKR 出了報表，再按一次「IBKR 同步」才會換。`), shown.said);
   const none = screen('leverage', lev(0));
   assert.deepEqual([none.date, /同步|報價代號/.test(none.said)], ['IBKR 帳戶', false], '沒有借款就不用說明哪天的');
   const undated = screen('leverage', lev(-200, { lastSync: null }));
   assert.equal(undated.date, 'IBKR 帳戶');
-  assert.match(undated.said, /股票市值 IBKR 持股的股數，乘 12\/7 的股價。.* 借款 IBKR 現金帳戶裡的負餘額。(?!還款)/);
+  assert.match(undated.said, /股票市值 IBKR 持股的股數，乘最近的股價（到 \d+\/12\/7 09:00；休市時是收盤價）。.* 借款 IBKR 現金帳戶裡的負餘額。(?!還款)/);
 });
 
 test('融資槓桿的試算：跌多少會碰到自訂上限、拉桿每一格的槓桿與判斷；沒有股票、賠光都說算不出來', () => {

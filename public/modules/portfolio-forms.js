@@ -140,8 +140,11 @@ export function holdingSubmission(holding, data, freeze, holdings = []) {
   const body = { ...data };
   body.symbol = symbol;
   if (country || data.country || holding?.country) body.country = country;
-  body.avgCost = Math.round(Number(data.avgCost || 0) * 100) / 100;
-  body.price = Math.round(Number(data.price || 0) * 100) / 100;
+  const cents = (/** @type {any} */ v) => Math.round(Number(v || 0) * 100) / 100;
+  body.avgCost = cents(data.avgCost);
+  body.price = cents(data.price);
+  // 現價沒動就不送：表單開著的時候背景可能已經抓到新的，把打開那一刻的舊價送回去會蓋掉它
+  if (holding && body.price === cents(holding.price)) delete body.price;
   body.cost = Math.round((body.avgCost * Number(data.quantity || 0)) * 100) / 100;
   return { symbol, freezeReasons, body };
 }
