@@ -1,7 +1,7 @@
 // @ts-check
 // 使用說明書的內容：一則＝一個被問過的問題，一步講一件事。要加一則，在 ENTRIES 加一個物件就好，畫面在 manual.js。
 // 純字串、零 DOM。範例圖的儀表、超過上限的那行小字，直接叫總覽在用的函式（gauge、leverageNote）；
-// 卡片其他的字、清單那一條、設定與跳窗那兩格是照抄的，那幾處改了樣子要回來改。
+// 卡片其他的字、「持續追蹤」那一條、設定與跳窗那兩格、記錯的月份那張清單是照抄的，那幾處改了樣子要回來改。
 // 引用畫面上的字用「」：考題會去程式裡找那幾個字（test/manual.test.js），別處也有同樣的字時，改了名字它看不出來。
 // 所以叫他去按、去看的那幾樣，要再加進 test/manual-ui.test.js 的清單：會打開那一頁，看是不是真的在那裡。
 // 寫法：一句一件事、三十個字上下；有例外就寫出來，不要讓人放心得太早（例如哪一種股票的股價不會自己更新）。
@@ -24,6 +24,9 @@ const OWN = 100;
 export const SAMPLE_CAP = 1.3;
 const wan = (/** @type {number} */ n) => `${Number(n.toFixed(1))} 萬`;
 const times = (/** @type {number} */ n) => n.toFixed(2);
+
+/** 「以前記錯的月份」那一則從頭到尾是同一個例子，萬：11/27 早上先記下的、當天後來又多的、12 月現在的。 */
+const FIRST = 70, MORE = 7, NOW = 87;
 
 /** 一條長條：一段一段接起來，寬度照 scale 萬算。 @param {string} name @param {[string, number, string][]} parts [名字, 萬, 顏色] @param {number} scale */
 const strip = (name, parts, scale) => `<div class="mn-strip"><span>${name}</span><div>${parts.map(([label, value, color], i) => value > 0
@@ -132,6 +135,36 @@ export const ENTRIES = [
         show: (_, deps) => `<div class="mn-marked big">${tile(1.27, SAMPLE_CAP, deps, { line: ['blue', '說的是借款，不是股價'] })}</div>`,
         say: () => ['這一天是你按同步的日子，不是股價的日子。', '借款照那一次的報表，通常只到前一個交易日。', LOAN_LATER],
         go: { label: '帶我去看同步按鈕', page: 'ib', spot: '#ibSync', say: '同步是這一顆：拿 IBKR 的報表，再抓一次最近的股價。不會下單，也不會動到錢。要同步就先按「知道了」，再按它。' },
+      },
+    ],
+  },
+  {
+    id: 'wrong-months', page: '總覽', icon: 'dashboard', ask: '「以前記錯的月份」是什麼意思？',
+    steps: [
+      {
+        title: '每個月，App 會留一筆淨資產',
+        show: () => `<div class="mn-strips">${strip('10 月', [['那個月最後的數字', 67, FILL_GOOD]], 92)}${strip('11 月', [['那個月最後的數字', FIRST + MORE, FILL_GOOD]], 92)}${strip('12 月', [['現在', NOW, FILL_GOOD]], 92)}</div><p class="mn-sum">現在 ${NOW} 萬 − 上個月 ${FIRST + MORE} 萬 ＝ <b>+${NOW - FIRST - MORE} 萬</b></p>`,
+        say: () => ['留的是那個月最後的數字。整個月都沒打開 App，就沒有那一筆。', '「淨資產走勢」看很多個月時，一個月一點，畫的就是它。', '「本月淨資產變動」，就是現在減掉上個月那一筆。'],
+      },
+      {
+        title: '以前的版本，當天記過一次就不再更新',
+        pull: { label: '拉拉看：記下以後，當天又多了多少', min: 0, max: 20, step: 1, start: MORE, unit: v => `${v} 萬` },
+        show: v => `<div class="mn-strips">${strip('實際', [['早上的', FIRST, FILL_GOOD], ['多的', v, STOCK]], 92)}${strip('記到的', [['早上的', FIRST, FILL_GOOD]], 92)}</div><p class="mn-sum">11 月記到 ${FIRST} 萬，實際 ${FIRST + v} 萬${v ? `<small>少記了 ${v} 萬</small>` : ''}</p>`,
+        say: v => v ? [`11/27 早上打開 App，11 月先記下 ${FIRST} 萬。`, `下午又多了 ${v} 萬，11 月那一筆沒有跟著改，就記錯了。`, '現在的版本每次存檔都會更新，不會再這樣。'] : ['當天後來沒有再變，記到的就是對的。', '往右拉，看 11 月那一筆有沒有跟著變。'],
+      },
+      {
+        title: '上個月記錯，這個月的變動也跟著錯',
+        show: () => `<div class="mn-two">
+            <figure><div class="ov-card mn-source"><h4>上個月記到 ${FIRST} 萬</h4><p>${NOW} − ${FIRST} ＝ <b class="neg">+${NOW - FIRST} 萬</b></p><small>多算了 ${MORE} 萬</small></div><figcaption><b class="no">×</b>記錯的時候</figcaption></figure>
+            <figure><div class="ov-card mn-source"><h4>上個月改成 ${FIRST + MORE} 萬</h4><p>${NOW} − ${FIRST + MORE} ＝ <b class="pos">+${NOW - FIRST - MORE} 萬</b></p><small>實際多了這些</small></div><figcaption><b class="yes">✓</b>改正以後</figcaption></figure></div>`,
+        say: () => [`上個月少記 ${MORE} 萬，「本月淨資產變動」就多算 ${MORE} 萬。`, '「淨資產走勢」上，11 月那一點也會畫得太低。', '你現在的淨資產沒有錯，錯的是以前留下來的那一筆。'],
+      },
+      {
+        title: '先看清單，按了才會改',
+        show: () => `<div class="ov-card mn-fix"><h4>以前記錯的月份</h4><table><thead><tr><th>月份</th><th>原本記的</th><th>改成</th><th>差多少</th></tr></thead>
+            <tbody><tr><th><b>2026 年 11 月</b> <small>11/27 淨資產</small></th><td>${FIRST} 萬</td><td>${FIRST + MORE} 萬</td><td>+${MORE.toFixed(1)} 萬</td></tr></tbody></table><div><span>先不改</span> <i class="btn" aria-hidden="true">照清單改正</i></div></div>`,
+        say: () => ['點「本月淨資產變動」，有記錯的月份才會出現「看清單」。', '對的數字來自每天的紀錄。2026 年 7 月以前還沒有，看不出對錯。', '按「照清單改正」才會改，改了不能復原。帳戶、持股不會動。'],
+        go: { label: '帶我去看那一格', page: 'dashboard', spot: '.ov-hit:has([data-ov="change"])', say: '就是這一格。先按「知道了」，再點它。有記錯的月份，視窗最下面才會出現「看清單」。' },
       },
     ],
   },

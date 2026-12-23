@@ -143,11 +143,11 @@ test('以前記錯的月份：有才在本月淨資產變動的視窗多一行�
   assert.doesNotMatch(screen('change', { ...clean, change: compared }).html, /fixes/);
   const s = { ...clean, monthFixes: [{ month: '2026-10', date: '2026-10-31', changes: [['淨資產', 4_276_394, 4_206_394]] },
     { month: '2026-11', date: '2026-11-27', changes: [['淨資產', 4_128_299, 4_248_299], ['投資組合市值', 3_277_777, 3_277_000], ['投資組合投入', 700, 770]] }] };
-  for (const change of [compared, NO_CHANGE]) assert.match(screen('change', { ...s, change }).said, /有 2 個月記的不是當天最後的數字。 看清單$/);
+  for (const change of [compared, NO_CHANGE]) assert.match(screen('change', { ...s, change }).said, /有 2 個月記的不是那個月最後的數字。 看清單$/);
   const list = screen('fixes', s);
   assert.deepEqual(rowsOf(list.html, '<tr[^>]*>([\\s\\S]*?)</tr>'), ['月份 原本記的 改成 差多少', '2026 年 10 月 10/31 淨資產 428 萬 421 萬 −7.0 萬', '2026 年 11 月 11/27 淨資產 413 萬 425 萬 +12 萬', '投資組合市值 3,277,777 元 3,277,000 元 −777 元', '投資組合投入 700 元 770 元 +70 元']);
   assert.match(list.html, /<td title="4,276,394 元">428 萬<\/td><td title="4,206,394 元">421 萬<\/td><td class="fd-neg" title="−70,000 元">/, '滑過去看得到完整的數字；變少的是紅的');
-  assert.match(list.said, /^以前的版本.*下面這幾個月.*帳戶、持股和每天的紀錄都不會動。 改了沒有「復原」可以按。 先不改 照清單改正$/);
+  assert.match(list.said, /^App 每個月留一筆數字.*以前的版本.*下面這幾個月.*帳戶、持股和每天的紀錄都不會動。 改了沒有「復原」可以按。 先不改 照清單改正$/);
   assert.match(list.html, /role="alert" hidden><\/p>/);
   const again = screen('fixes', s, { alert: '沒有改成：<b>' });
   assert.match(again.html, /role="alert">沒有改成：&lt;b/);

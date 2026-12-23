@@ -10,6 +10,7 @@ import { leverageNote } from '../public/modules/dashboard-forest.js';
 import { icon } from '../public/modules/icons.js';
 import { ENTRIES, SAMPLE_CAP, sampleReminder } from '../public/modules/manual-entries.js';
 import { gauge } from '../public/modules/overview-cards.js';
+import { dialogScreen } from '../public/modules/overview-dialogs.js';
 import { portfolioCaps } from '../public/modules/portfolio-risk.js';
 import { FILL_BAD, FILL_GOOD } from '../public/modules/theme.js';
 
@@ -111,6 +112,25 @@ test('範例圖算得對：倍數、儀表、超過上限時的小字，跟總�
   const card = read('public/modules/overview-cards.js');
   for (const copied of ['`借款是 ${day} 同步的`', '`${lev.toFixed(2)}×`', "head('seesaw', term('leverage'"]) assert.ok(card.includes(copied), `範例卡片上的這一樣是照總覽抄的，總覽改了寫法，範例和標籤要跟著改：${copied}`);
   assert.deepEqual([emptyDb().settings.levCapPct, portfolioCaps({}).lev], [SAMPLE_CAP, SAMPLE_CAP], '「沒改過的話」那一句要對得上');
+});
+
+test('「以前記錯的月份」：四步是同一個例子，差多少每一步都算得對；那張清單跟真的視窗一字不差', () => {
+  const FIRST = 70, MORE = 7, NOW = 87, id = 'wrong-months', plain = (/** @type {string} */ html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  assert.match(plain(picture(id, 1)), new RegExp(`11 月 那個月最後的數字 ${FIRST + MORE} 萬 12 月 現在 ${NOW} 萬 現在 ${NOW} 萬 − 上個月 ${FIRST + MORE} 萬 ＝ \\+${NOW - FIRST - MORE} 萬$`));
+  for (const v of stops(stepOf(id, 2).pull)) {
+    const [real, kept, sum] = picture(id, 2, v).split(/(?=<div class="mn-strip">|<p class="mn-sum">)/).slice(1).map(plain);
+    assert.deepEqual([real, kept], [`實際 早上的 ${FIRST} 萬${v ? ` 多的 ${v} 萬` : ''}`, `記到的 早上的 ${FIRST} 萬`], `拉到 ${v}：記到的那一條不會跟著變`);
+    assert.equal(sum, `11 月記到 ${FIRST} 萬，實際 ${FIRST + v} 萬${v ? ` 少記了 ${v} 萬` : ''}`);
+    assert.equal(stepOf(id, 2).say(v).join('').includes('記錯了'), v > 0, `拉到 ${v}：後來沒有再變，就不算記錯`);
+  }
+  assert.equal(plain(picture(id, 3)), `上個月記到 ${FIRST} 萬 ${NOW} − ${FIRST} ＝ +${NOW - FIRST} 萬 多算了 ${MORE} 萬 × 記錯的時候 上個月改成 ${FIRST + MORE} 萬 ${NOW} − ${FIRST + MORE} ＝ +${NOW - FIRST - MORE} 萬 實際多了這些 ✓ 改正以後`);
+  /** 照網頁上的寫法（app.js 的 wan）：十萬以上不寫小數。 */
+  const wan = (/** @type {number} */ n) => `${n >= 100_000 ? Math.round(n / 10_000) : (n / 10_000).toFixed(1)} 萬`;
+  const real = dialogScreen('fixes', /** @type {any} */ ({ monthFixes: [{ month: '2026-11', date: '2026-11-27', changes: [['淨資產', FIRST * 10_000, (FIRST + MORE) * 10_000]] }] }), {}, /** @type {any} */ ({ esc: String, money: String, wan, icon: () => '' }));
+  const table = (/** @type {string} */ html) => plain(/<table[\s\S]*<\/table>/.exec(html)?.[0] ?? ''), shown = picture(id, 4);
+  assert.ok(real && table(real.html).length > 20, '沒有拿到真的那張清單，這一題等於沒比');
+  assert.equal(table(shown), table(real.html));
+  assert.equal(plain(shown), `${real.title} ${table(real.html)} ${plain(/<div class="fd-end">[\s\S]*$/.exec(real.html)?.[0] ?? '')}`, '標題與兩顆按鈕');
 });
 
 test('圖上的標籤框對地方、跟著拉桿換：超過上限才標成提醒，剛好等於不算；標上限的那個框，框得到儀表上的那個數字', () => {

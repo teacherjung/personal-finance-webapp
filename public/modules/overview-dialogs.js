@@ -214,7 +214,7 @@ const SCREENS = {
 
   change: ({ s, deps }) => {
     const { icon } = deps, { amount, current, previous, currentMonth } = s.change, date = dashboardMonthLabel(currentMonth);
-    const wrong = s.monthFixes?.length ? `<div class="fd-footer"><span>有 ${s.monthFixes.length} 個月記的不是當天最後的數字。</span>${jump('fixes', '看清單', icon)}</div>` : '';
+    const wrong = s.monthFixes?.length ? `<div class="fd-footer"><span>有 ${s.monthFixes.length} 個月記的不是那個月最後的數字。</span>${jump('fixes', '看清單', icon)}</div>` : '';
     if (amount === null || !current || !previous) return { title: '本月淨資產變動', icon: 'trending', date, html: empty('缺少上個月的快照，暫時無法比較。') + wrong };
     const long = (/** @type {string} */ day) => ` ${monthDay(day).replace('/', ' 月 ')} 日`;
     const from = previous.date ?? '', monthEnd = isMonthEnd(from), today = current.date ?? '';   // 月底沒開 App 的話，比的是更早的那一天：照實寫日期，不可以叫它上月底
@@ -235,7 +235,7 @@ const SCREENS = {
         + `<td title="${money(from)}">${cell(from)}</td><td title="${money(to)}">${cell(to)}</td><td class="${tone(by)}" title="${money(by)}">${plus(by, flat(by, deps))}</td></tr>`;
     }));
     return { title: '以前記錯的月份',
-      html: `<p>以前的版本，當天<b>記過一次</b>，後來數字再變也不會自己更新。下面這幾個月，記到的是比較早的數字。</p>`
+      html: `<p>App 每個月留一筆數字，給走勢圖和「本月淨資產變動」用。以前的版本，當天<b>記過一次</b>，後來數字再變也不會自己更新。下面這幾個月，記到的是比較早的數字。</p>`
         + `<table class="fd-pf-data fd-fixes-table" aria-label="記錯的月份、原本記的與改成的數字"><thead><tr><th scope="col">月份</th><th scope="col">原本記的</th><th scope="col">改成</th><th scope="col">差多少</th></tr></thead><tbody>${rows.join('')}</tbody></table>`
         + note('改了以後，用到這幾個月的走勢圖和數字會跟著變。帳戶、持股和每天的紀錄都不會動。<b>改了沒有「復原」可以按。</b>')
         + `<p class="fd-error" role="alert"${state.alert ? '' : ' hidden'}>${state.alert ? esc(state.alert) : ''}</p>`

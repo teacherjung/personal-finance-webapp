@@ -112,6 +112,19 @@
 .mn-field div b { padding: calc(6 * var(--u)) calc(11 * var(--u)); border: 2px solid var(--line-2); border-radius: 7px; font-family: var(--num); font-size: calc(15 * var(--u)); }
 .mn-field .try b { border-style: dashed; color: var(--text-dim); }
 .mn-field .btn { border-radius: 8px; font-style: normal; }
+.mn-source h4:not(.ov-h) { font-size: calc(15 * var(--u)); }
+.mn-source p b { font-size: calc(22 * var(--u)); }
+.mn-fix { width: min(100%, calc(540 * var(--u))); padding: calc(14 * var(--u)) calc(20 * var(--u)); }
+.mn-fix h4 { font-size: calc(16 * var(--u)); }
+.mn-fix table { width: 100%; margin: calc(8 * var(--u)) 0 calc(12 * var(--u)); border-collapse: collapse; font: 700 calc(16 * var(--u)) var(--num); }
+.mn-fix :is(th, td) { padding: calc(7 * var(--u)) 0; border-bottom: 1px solid var(--line); background: none; text-align: right; }
+.mn-fix tbody :is(th, td) { border: 0; color: inherit; font: inherit; }
+.mn-fix th:first-child { text-align: left; }
+.mn-fix :is(thead th, small) { color: var(--text-dim); font: 600 max(12px, calc(13 * var(--u))) var(--sans); }
+.mn-fix small { display: block; }
+.mn-fix tbody td:last-child { color: var(--good); }
+.mn-fix > div { display: flex; align-items: center; justify-content: flex-end; gap: calc(16 * var(--u)); color: var(--text-dim); font-size: calc(14 * var(--u)); font-weight: 700; }
+.mn-fix .btn { border-radius: 8px; font-style: normal; }
 
 /* 帶我去…：整頁變暗，只有那個東西亮著 */
 .mn-spot { position: fixed; inset: 0; z-index: 90; overflow: hidden; cursor: pointer; }
