@@ -31,7 +31,7 @@ const SETTINGS0 = () => ({
 });
 /** 假存檔（含機密原文）；只有投影後的那一份會回給前端。 @type {any} */
 let store = SETTINGS0();
-/** 下一次該類請求要等誰放行；照先後各扣一個。before＝寫入（或取值）之前，after＝之後、回應之前。put／get＝設定，clear＝清除密碼，auto＝開機自動更新，tx＝記錄，cat＝支出分類。 */
+/** 下一次該類請求要等誰放行；照先後各扣一個。before＝寫入（或取值）之前，after＝之後、回應之前。put／get＝設定，clear＝清除密碼，auto＝開機自動更新。tx＝記錄、cat＝支出分類：這兩種扣住時值已經取好，只用來讓那次讀取晚到或失敗。 */
 const hold = { putBefore: /** @type {Promise<void>[]} */ ([]), putAfter: /** @type {Promise<void>[]} */ ([]), getBefore: /** @type {Promise<void>[]} */ ([]), getAfter: /** @type {Promise<void>[]} */ ([]), clearBefore: /** @type {Promise<void>[]} */ ([]), autoBefore: /** @type {Promise<void>[]} */ ([]),
   txBefore: /** @type {Promise<void>[]} */ ([]), catBefore: /** @type {Promise<void>[]} */ ([]) };
 /** 下一次 PUT：fail＝失敗、沒有寫入；lost＝已經寫入、回應沒回來。 @type {''|'fail'|'lost'} */
@@ -398,6 +398,21 @@ test('重讀設定失敗：照載入失敗處理，不可以拿存檔前讀到�
   } finally { put.release(); await settle(); reset(); }
 });
 
+test('存檔還沒有結果、第一次讀取就失敗：照樣說載入失敗，不等那次存檔', async () => {
+  const put = deferred();
+  const c = card('緊急預備金');
+  try {
+    await openAt(c);
+    hold.putBefore.push(put.promise);
+    c.edit(); c.save(); await settle();
+    assert.equal(hold.putBefore.length, 0, '前提：存檔送出了，還沒有結果');
+    failGet = true;
+    app.router(); await settle();
+    assert.equal(failGet, false, '前提：這次讀取真的失敗了');
+    assert.match(viewText(), /載入失敗/);
+  } finally { put.release(); await settle(); reset(); }
+});
+
 /** 扣住一次讀取，放行時失敗。 */
 const lateFail = () => { const d = deferred(); const gate = d.promise.then(() => { throw new TypeError('合成斷線'); }); gate.catch(() => {}); return { release: d.release, gate }; };
 /** 較早那次重畫會讀不到的地方：等到存檔之後的重讀，與第一次要讀的那幾份。 @type {[string, 'getBefore'|'txBefore'|'catBefore', boolean][]} */
@@ -463,20 +478,23 @@ test('三次重畫：中間那次讀到了但已被取代、最晚那次讀不�
   } finally { first.release(); mid.release(); last.release(); await settle(); reset(); }
 });
 
-test('兩次重畫都讀不到：畫面要說載入失敗，不可以停在「載入中」', async () => {
-  const first = lateFail(), second = lateFail();
+for (const again of [false, true]) test(`兩次重畫都讀不到（${again ? '等到存檔之後的重讀' : '第一次讀取'}）：畫面要說載入失敗，不可以停在「載入中」`, async () => {
+  const put = deferred(), slow = deferred(), first = lateFail(), second = lateFail();
+  const c = card('緊急預備金');
   try {
-    await openAt(card('緊急預備金'));
-    hold.getBefore.push(first.gate, second.gate);
+    await openAt(c);
+    if (again) { hold.putBefore.push(put.promise); c.edit(); c.save(); await settle(); hold.getBefore.push(slow.promise); }   // 較早那次還沒讀完就被取代，之後才輪到它等存檔
+    else hold.getBefore.push(first.gate, second.gate);
     app.router(); await settle();
     const { renderSettings } = await import('../public/modules/settings.js');
     const later = renderSettings().catch(() => '失敗');
     await settle();
+    if (again) { slow.release(); await settle(); hold.getBefore.push(first.gate, second.gate); put.release(); await settle(); }
     first.release(); await settle();
     second.release(); await settle();
     assert.equal(await later, '失敗', '前提：較晚那次也讀不到');
     assert.match(viewText(), /載入失敗/);
-  } finally { first.release(); second.release(); await settle(); reset(); }
+  } finally { put.release(); slow.release(); first.release(); second.release(); await settle(); reset(); }
 });
 
 test('較晚那次讀到了、但照規則不畫，較早那次才失敗：錯誤照樣丟給發出它的人', async () => {
@@ -755,4 +773,24 @@ test('等存檔的途中離開設定頁：存檔有結果之後，別頁不動',
     assert.equal(store.emergencyFundMonths, 9, '前提：存檔有結果了');
     assert.equal(el('view').innerHTML, html);
   } finally { put.release(); await settle(); reset(); }
+});
+
+for (const [what, open, save] of [['支出分類', 'manageCatsBtn', 'catSave'], ['內轉分類', 'manageTransferSubsBtn', 'tsubSave']]) test(`存好${what}之後的那次重畫已被取代、較晚那次還在讀，它才失敗：不提示`, async () => {
+  const first = lateFail(), second = deferred(), subs = API['/api/transfer-subcategories'];
+  API['/api/transfer-subcategories'] = [{ label: '合成轉出', role: 'out' }];   // 內轉的窗至少要有一項才存得了
+  try {
+    await openAt(card('緊急預備金'));
+    click(open); await settle();
+    el('toast-root').replaceChildren();
+    hold.getBefore.push(first.gate, second.promise);
+    click(save); await settle();
+    assert.match(String(el('toast-root').textContent), /分類已儲存/, '前提：分類存好了');
+    assert.equal(hold.getBefore.length, 1, '前提：存分類的那次重畫在讀');
+    await startRerender('direct', null);
+    assert.equal(hold.getBefore.length, 0, '前提：較晚那次也在讀');
+    el('toast-root').replaceChildren();
+    first.release(); await settle();
+    await assert.rejects(first.gate, /合成斷線/, '前提：存分類的那次真的失敗');
+    assert.equal(String(el('toast-root').textContent), '');
+  } finally { first.release(); second.release(); await settle(); el('modal-root').replaceChildren(); API['/api/transfer-subcategories'] = subs; reset(); }
 });
