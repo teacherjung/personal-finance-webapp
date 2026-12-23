@@ -49,9 +49,8 @@ export function createPortfolioRemoteActions(deps) {
    * @param {any} btn
    * @param {any[]} holdings
    * @param {any[]} watchlist
-   * @param {any} settings
    */
-  async function refreshQuotes(btn, holdings, watchlist, settings) {
+  async function refreshQuotes(btn, holdings, watchlist) {
     const seqAtStart = deps.getRouteSeq();
     const symbols = portfolioQuoteSymbols(holdings, watchlist);
     if (!symbols.length) return deps.toast('沒有可更新的報價代號', true);
@@ -59,7 +58,7 @@ export function createPortfolioRemoteActions(deps) {
     btn.textContent = '更新中…';
     try {
       const quotes = await deps.api('/quotes?symbols=' + encodeURIComponent(symbols.join(',')));
-      const plan = portfolioQuoteWritePlan(holdings, watchlist, settings, quotes);
+      const plan = portfolioQuoteWritePlan(holdings, watchlist, quotes);
       if (plan.saveFx) await deps.api('/settings', { method: 'PUT', body: plan.fxBody });
       let refused = 0;   // 後端沒寫進去的：抓到的比報表舊，或別的分頁剛換了幣別（lib/services/price-time.js stampQuote）
       for (const write of plan.holdingWrites) {

@@ -162,7 +162,7 @@ export async function renderPortfolio() {
 
   // ---- handlers ----
   byId('addHolding').onclick = () => editors.openHolding(null);
-  byId('refreshQuotes').onclick = (e) => remoteActions.refreshQuotes(e.currentTarget, holdings, watchlist, settings);   // currentTarget＝按鈕本身（e.target 可能是內層圖示，disabled 會設錯對象，自主體檢）
+  byId('refreshQuotes').onclick = (e) => remoteActions.refreshQuotes(e.currentTarget, holdings, watchlist);   // currentTarget＝按鈕本身（e.target 可能是內層圖示，disabled 會設錯對象，自主體檢）
   byId('printPortfolio').onclick = () => printPortfolioReport({
     rows, accounts, fx, fxSources, settings, ibTrades, total, totalCost, totalPnl,
     layerV, regionSources, eqV, bondV, goldAll,
