@@ -37,6 +37,20 @@ test('提醒｜IB 融資槓桿超上限', () => {
   assert.match(detail(-76), /。已經低於 IB 強平線（維持率 25%），隨時會被自動強制賣出，請馬上登入 IBKR 確認。$/, '已經低於強平線：不可以寫成「約 0%，再跌這麼多會觸及」');
 });
 
+test('提醒｜融資槓桿跟著自己訂的上限：超過就出聲，上限訂得比 1.1 倍低也一樣；沒超過又借得少就不列', () => {
+  /** 淨值固定 100，所以借 7 元＝1.07 倍。 @param {number} loan @param {number} [levCapPct] 不給＝還沒設定過 */
+  const row = (loan, levCapPct) => buildSummary({ settings: { usdTwd: 1, levCapPct, ib: { lastEquity: { stock: 100 + loan, cash: -loan } } }, accounts: [], holdings: [], transactions: [], subscriptions: [] })
+    .reminders.find(r => r.key === 'ib-leverage');
+  const over = row(7, 1.05);
+  assert.deepEqual([over?.level, over?.title], ['warn', 'IB 融資槓桿 1.07x（超過上限 1.05x，停借新錢）']);
+  assert.match(over.detail, /直到回到 1\.05x 內/);
+  assert.equal(row(5, 1.05), undefined, '剛好等於上限不算超過');
+  assert.equal(row(9), undefined, '沒超過上限、又不到 1.1 倍：不列');
+  assert.equal(row(10)?.level, 'info', '1.1 倍起列出來，但不是警告');
+  assert.equal(row(1, 1)?.level, 'warn', '上限訂成 1 倍＝一塊錢都不想借');
+  assert.equal(row(0, 1), undefined, '沒有借款就沒有這則');
+});
+
 test('提醒｜匯率進入分批區（高/低各一）', () => {
   assert.ok(hasTitle({ settings: { usdTwd: 33, fxHigh: 32, fxLow: 28 } }, /美元\/台幣.*已達/));
   assert.ok(hasTitle({ settings: { usdTwd: 27, fxHigh: 32, fxLow: 28 } }, /美元\/台幣.*已到 28 以下/));

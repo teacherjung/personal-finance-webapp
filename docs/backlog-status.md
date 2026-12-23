@@ -260,7 +260,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-136｜選卡窗的機構名與末四碼跳脫了兩次**。位置：public/modules/transactions-import.js 的 `openCardChoice`（public/app.js 的 `openForm` 已經會跳脫欄位標籤）。名稱含 `&`、引號或角括號時，畫面印出跳脫碼；沒有少跳脫。完成條件：標籤交給外殼跳脫一次，補含特殊字元的考題。值得做：下次動選卡窗時。來源：[#786 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/786#issuecomment-7818295870) 第 3 條。
 
-- **FIN-137｜槓桿在 1 與 1.1 之間不產生融資提醒**。位置：lib/derive.js 的 `ib-leverage`（`lev >= 1.1`）；總覽的融資槓桿格靠這則提醒變色（public/modules/dashboard.js、public/modules/overview-cards.js、public/modules/dashboard-forest.js 的 `leverageNote`）。把槓桿上限設在 1.1 以下、或維持率設得很高時，投資組合頁會標紅，總覽不會示警；預設上限 1.3 遇不到。完成條件：先裁提醒門檻要不要跟著上限與斷頭距離走（判準），再改並補考題。值得做：調整融資提醒條件或上限設定範圍時。來源：[#786 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/786#issuecomment-7818295870) 第 4 條。
+- **FIN-137｜槓桿不到 1.1 倍時，斷頭距離太近不會提醒**。位置：lib/derive.js 規則 7 的 `ib-leverage`（門檻 `over || lev >= 1.1`，`mcDist < 40` 才升成危險）；總覽的融資槓桿格靠這則提醒寫紅字。只有維持率設到約 85% 以上才會遇到：1.07 倍、維持率 90% 時，斷頭距離剩 34.6%，提醒清單沒有這一條；預設維持率 25% 遇不到。完成條件：先裁不到 1.1 倍時，斷頭距離多近要提醒，再改並補考題。值得做：維持率要設得很高時，或下次調整融資提醒條件時。來源：[#786 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/786#issuecomment-7818295870) 第 4 條。**12/23 前半做完**：原本連「上限訂在 1.1 倍以下、已經超過了」也不提醒，本人回「要改。」，改成超過上限就提醒（融資槓桿那一支）。
 
 - **FIN-138｜認不得的 Excel 卡片帳單也會走到「改請 AI 讀」**。位置：lib/services/statement-import.js 的 `previewAuto` 與 `aiCardRoute`、public/modules/transactions-import.js 的上傳流程。最後以 PDF 讀取或鑰匙的錯誤收場，蓋掉原本的「認不得這份帳單」；不會寫進帳本，也到不了模型。完成條件：先看檔案種類再決定要不要問 AI，Excel 保留原本的訊息，補考題。值得做：下次動卡片匯入時。來源：[#786 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/786#issuecomment-7818295870) 第 5 條。
 

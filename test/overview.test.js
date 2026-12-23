@@ -130,10 +130,11 @@ test('最上面那幾格：欠得比有的多、沒有資產、沒有支出紀�
 });
 
 test('融資槓桿：沒借款、借款中、超過上限、賠光都寫得對；指針不會跑出儀表', () => {
-  const lev = (/** @type {number} */ stock, /** @type {number} */ cash) => summaryOf(ledger({ settings: { ib: { lastEquity: { stock, cash } } } }));
+  const lev = (/** @type {number} */ stock, /** @type {number} */ cash, /** @type {number} */ levCapPct = 1.3) => summaryOf(ledger({ settings: { levCapPct, ib: { lastEquity: { stock, cash } } } }));
   const tile = (/** @type {any} */ s) => words(overviewTopHtml(s, deps)).replace(/.*(融資槓桿.*) 前月現金流.*/, '$1');
   assert.match(tile(lev(1200, -200)), /^融資槓桿 1\.20× 自訂上限： 1\.30× 1\.00 1\.30$/);
   assert.match(tile(lev(1500, -500)), /^融資槓桿 1\.50× 超過上限，停借新錢/);
+  assert.match(tile(lev(1070, -70, 1.05)), /^融資槓桿 1\.07× 超過上限，停借新錢/, '上限訂得比 1.1 倍低，超過了一樣要講');
   assert.match(tile(lev(500, -600)), /^融資槓桿 淨值為負 借款比股票還多，請確認 IBKR/);
   const tip = (/** @type {number} */ v, /** @type {number} */ cap) => /<path d="M0 0 L([\d.-]+) ([\d.-]+)"/.exec(gauge(v, cap))?.slice(1).map(n => Math.abs(Number(n)) < .05 ? 0 : Number(n));
   assert.deepEqual(tip(1, 1.3), [-45, 0]);
