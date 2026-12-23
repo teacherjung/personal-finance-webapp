@@ -106,15 +106,18 @@ export function dashboardNetWorthChange(snapshots, currentMonth) {
   const previousMonth = offsetMonth(currentMonth, -1);
   const current = byMonth.get(currentMonth) || null;
   const previous = byMonth.get(previousMonth) || null;
-  if (!current) return { status: 'missing-current', currentMonth, previousMonth, current: null, previous, amount: null, pct: null };
-  if (!previous) return { status: 'missing-previous', currentMonth, previousMonth, current, previous: null, amount: null, pct: null };
-  const amount = current.netWorth - previous.netWorth;
+  const amount = current && previous ? current.netWorth - previous.netWorth : null;
   return {
-    status: previous.netWorth === 0 ? 'zero-base' : 'ready',
     currentMonth, previousMonth, current, previous, amount,
-    pct: previous.netWorth === 0 ? null : amount / Math.abs(previous.netWorth) * 100,
+    pct: amount === null || !previous?.netWorth ? null : amount / Math.abs(previous.netWorth) * 100,
   };
 }
+
+/** 這個月用現在的淨資產：記下來的那一筆可能是稍早的，畫出來會跟上面的大數字對不起來。 @param {any[]} snapshots @param {{ month: string, date: string, netWorth: number }} now */
+export const withThisMonth = (snapshots, now) => [...(Array.isArray(snapshots) ? snapshots : []).filter(row => row?.month !== now.month), now];
+
+/** 那一天是不是月底：每個月留的是「那個月最後一次記下的數字」，月底沒開 App 就會是更早的一天，不可以叫它上月底。 @param {string} date */
+export const isMonthEnd = (date) => new Date(Date.parse(date) + 86400000).getUTCDate() === 1;
 
 /** @param {string} month */
 export function dashboardMonthLabel(month) {

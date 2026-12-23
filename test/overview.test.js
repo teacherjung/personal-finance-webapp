@@ -24,7 +24,7 @@ let seq = 0;
 const tx = (/** @type {number} */ n, /** @type {string} */ type, /** @type {number} */ amount, more = {}) => ({ id: `t${++seq}`, date: on(n), type, amount, summary: `第 ${seq} 筆`, ...more });
 /** @param {any} [over] @returns {any} */
 const ledger = (over = {}) => ({ settings: { usdTwd: 30, ...over.settings }, accounts: [], holdings: [], transactions: [], cards: [], insurance: [], subscriptions: [], snapshots: [], ...over, ...(over.settings ? { settings: { usdTwd: 30, ...over.settings } } : {}) });
-const NO_CHANGE = { status: 'missing-previous', amount: null, pct: null, current: null, previous: null };
+const NO_CHANGE = { amount: null, pct: null, current: null, previous: null };
 /** 跟 /api/summary 給前端的一樣。 @param {any} db @param {any} [change] @returns {any} */
 const summaryOf = (db, change = NO_CHANGE) => { const s = buildSummary(db); return { ...s, overview: buildOverview(db, s.reminders), change, today: '2026-12-20' }; };
 const info = (/** @type {string} */ key, /** @type {any} */ s, v = {}) => { const it = overviewInfo(key, s, deps); assert.ok(it); const shown = it.show({ ...it.start, ...v }); return { ...shown, said: words(shown.live), notes: it.notes.map(n => n.join('：')).join('\n'), controls: it.controls ?? '' }; };
@@ -115,13 +115,13 @@ test('最上面那幾格：欠得比有的多、沒有資產、沒有支出紀�
   const none = summaryOf(ledger());
   assert.doesNotMatch(overviewTopHtml(none, deps), /ov-share|ov-ring|NaN|Infinity/);
   assert.match(words(allocationHtml(none.overview.classes, 0, deps)), /還沒有資產資料/);
-  assert.match(words(overviewTopHtml({ ...none, change: { ...NO_CHANGE, status: 'missing-current' } }, deps)), /尚待本月快照/);
-  const down = { status: 'ready', amount: -50_000, pct: -1.25, current: { date: on(0), netWorth: 1 }, previous: { date: on(1), netWorth: 2 } };
-  const shown = screen('change', { ...none, change: { ...down, currentMonth: '2026-12', amount: -50_000, current: { date: '2026-12-19', netWorth: 950_000 }, previous: { date: '2026-11-30', netWorth: 1_000_000 } } });
-  assert.match(shown.said, /^−5\.0 萬 截至 12 月 19 日，淨資產比上月底減少約 5\.0%。 11\/30 · 上月底 100 萬 12\/19 · 最新快照 95 萬 /);
-  assert.match(shown.html, /class="fd-amount fd-neg"/, '少了是紅的');
-  for (const status of ['missing-current', 'missing-previous']) assert.doesNotMatch(screen('change', { ...none, change: { ...NO_CHANGE, status } }).said, /NaN|Infinity|undefined/, status);
-  assert.match(screen('change', { ...none, change: { ...NO_CHANGE, status: 'missing-current' } }).said, /這個月還沒有快照/);
+  const down = { amount: -50_000, pct: -1.25, current: { date: on(0), netWorth: 1 }, previous: { date: on(1), netWorth: 2 } };
+  const since = (/** @type {string} */ date) => screen('change', { ...none, change: { ...down, currentMonth: '2026-12', amount: -50_000, current: { date: '2026-12-19', netWorth: 950_000 }, previous: { date, netWorth: 1_000_000 } } });
+  assert.match(since('2026-11-30').said, /^−5\.0 萬 截至 12 月 19 日，淨資產比上月底減少約 5\.0%。 11\/30 · 上月底 100 萬 12\/19 · 現在 95 萬 /);
+  assert.match(since('2026-11-05').said, /^−5\.0 萬 截至 12 月 19 日，淨資產比 11 月 5 日減少約 5\.0%。 11\/5 · 上月最後一次紀錄 100 萬 12\/19 · 現在 95 萬 /, '月底那天沒開 App：寫真正比的那一天');
+  assert.match(since('').said, /淨資產比上個月最後一次紀錄減少約 5\.0%。 上月最後一次紀錄 100 萬 12\/19 · 現在 95 萬 /, '舊資料沒有記是哪一天');
+  assert.match(since('2026-11-30').html, /class="fd-amount fd-neg"/, '少了是紅的');
+  assert.match(screen('change', { ...none, change: NO_CHANGE }).said, /^缺少上個月的快照，暫時無法比較。$/);
   const tile = (/** @type {number} */ amount, /** @type {number|null} */ pct) => overviewTopHtml({ ...none, change: { ...down, amount, pct } }, { ...deps, icon: name => `(${name})` }).match(/本月淨資產變動.*?<p class="(.*?)<\/p>/)?.[1];
   assert.equal(tile(-50_000, -1.25), 'ov-v neg">−5.0<small>萬</small><em class="down">(trending)−1.3%</em>');
   assert.equal(tile(50_000, 1.25), 'ov-v pos">+5.0<small>萬</small><em>(trending)+1.3%</em>');

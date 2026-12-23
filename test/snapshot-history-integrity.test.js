@@ -1,18 +1,17 @@
 // 快照與日線的「歷史不可被舊資料蓋掉」考題（夜班稽核第三批B，2026-08-05）
 //
-// 起因＝2026-08-04 夜班突變體檢：`lib/services/snapshot.js` 有三處註解寫明理由的規則，
+// 起因＝2026-08-04 夜班突變體檢：三處註解寫明理由的規則（程式在 `lib/today-record.js`），
 // 弄壞之後 1487 題全綠。三處的共同後果都是**歷史被靜默改寫，而歷史補不回來**。
 //
 // ⚠️ 與既有 `test/snapshot-safety.test.js` 的分工：那一支守的是「日線那一半」
-//    （所有倒退考題都塞 `dailyValues=[明天]`、`snapshots` 是空的）。本支補的是它漏掉的另外三件事：
+//    （那邊的倒退考題都有 `dailyValues=[明天]`，只看日線也會過）。本支補的是它漏掉的另外三件事：
 //    ①倒退護欄**兩條線都要看、取最新的那一條**（只看其中一條、另一條當後備，就會擋不住）
 //    ②同月只留一列，**而且留下的那一列內容要換成最新值**（月快照與投組快照兩條線都要）；
 //      **同時只准動本月那一列**——本月以外的每一列歷史都一個字都不可以變，不論是被整條線換掉
 //      （Codex 審 8152c83）還是被「只保留最近 N 個月」從最舊的那一頭裁掉（自審 r7）。
-//      ⚠️ 這件事**兩條路各一題**（自審 r6）：設定頁那顆手動按鈕（`takeSnapshot`）多數人一輩子沒按過，
-//      使用者每天真正走的是開 app 的 `takeSnapshotIfDue`，而那條路上**多一道節流閘**——
-//      只驗按鈕那條的話，把節流從「今天記過才跳過」放寬成「本月記過就跳過」會讓月快照整個月凍住，
-//      而全庫照樣全綠。
+//      ⚠️ 這件事**兩條路各一題**（自審 r6）：側欄那顆手動按鈕（`takeSnapshot`）多數人一輩子沒按過，
+//      使用者每天真正走的是開 app 的 `takeSnapshotIfDue`。那條路「跟記過的一樣就不寫」——
+//      只驗按鈕那條，抓不到它被放寬成「本月記過就不寫」：之後只開 App、沒有存東西的日子都不會記。
 //    ③日線留底的匯率要與**同一列那五個金額欄**（netWorth／assets／liabilities／pfValue／pfCost）
 //      實際套用的（`lib/derive.js` 算的那個）是**同一個**——前三格走 `computeAssets`、後兩格走 `computeIb`，
 //      是兩段各自取匯率的計算，而同一段裡的每一格又是各自獨立的賦值，所以**五格逐格都要對上**
@@ -27,7 +26,7 @@
 //
 // ⚠️ 每一條題都把「今天」用 `t.mock.timers` 釘死（Codex r2）。**不是為了去 flake，是為了鑑別力**：
 //    - ②那兩條要一列「同月、但比今天早」的既有快照，才分得出「以月為鍵」與「以日為鍵」——
-//      月快照那一側是去重鍵、自動路那一側是節流鍵，兩處問的是同一個問題。
+//      去重鍵用錯會多一列，自動路被放寬成「本月記過就不寫」會少記今天。
 //      跟著真實時鐘跑的話，每個月 1 號那天本月不存在更早的日期，兩種寫法行為完全相同——
 //      考題會在 30 天裡有 1 天安靜地失去鑑別力，而那種「今天剛好驗不到」最難被發現。
 //    - 第一條要那筆未來紀錄剛好落在**同一個月**，才能重現真正的後果：繞過護欄之後那一列
@@ -45,7 +44,8 @@ const TEST_STORE = join(tmpdir(), `finance-snap-history-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
 
 const store = await import('../lib/store.js');
-const { recordDailyValue, takeSnapshot, takeSnapshotIfDue } = await import('../lib/services/snapshot.js');
+const { recordNow } = await import('../lib/repo.js');
+const { nowLocal, takeSnapshot, takeSnapshotIfDue } = await import('../lib/services/snapshot.js');
 
 // 收尾清掉 `store.js` 會產生的衍生檔：漏一種就在 os 暫存目錄累積殘檔（初版漏了
 // `.pre-ledger-migration.bak`，每跑一次留一顆 28KB）。扣掉 `.pre-sec-contract.bak` 之後的**另外六項**
@@ -71,7 +71,7 @@ const PREV_MONTH = '2026-07';   // 「同月覆蓋不可以動到別的月份」
  * 是誇大——實際只保證 N≤30，Codex r3 加上 `slice(-36)` 這一題照樣退出 0、`ℹ fail 0`）：
  * 初版本月以外只放**一列**（前月），
  * 於是「只保留最近 N 個月」式的裁切一個字都驗不到——N≥2 的上限都會同時留下 2026-07 與 2026-08。
- * 實測在 `writeMonthlySnapshot` 的 `saveDb` 之前加兩行
+ * 實測在寫入月快照之前加兩行
  * `db.snapshots = db.snapshots.slice(-12); db.portfolioSnapshots = db.portfolioSnapshots.slice(-12);`
  * → 全庫全綠。而這個裁切正是最可能被加上的那一手：第二條題的註解自己就寫了「資料庫會無上限長大」，
  * 日後有人為此設保留上限，刪掉的就是本檔題名要守的那份補不回來的歷史。
@@ -116,7 +116,7 @@ beforeEach(() => { store.save({ ...store.emptyDb() }); });
 
 /**
  * 「同月覆蓋」兩條題共用的 fixture：本月已經有一列**日期比今天早**的月快照（2026-08-01），
- * 外加一組**前月**對照。兩條題的差別只在走哪一條路進來——設定頁按鈕（`takeSnapshot`）
+ * 外加一組**前月**對照。兩條題的差別只在走哪一條路進來——側欄按鈕（`takeSnapshot`）
  * 與開 app 自動（`takeSnapshotIfDue`）——所以刻意共用同一份資料：**分得出「以月為鍵」與
  * 「以日為鍵」的 fixture 只有這一種**，兩條路都需要它。
  * fixture 每個成分為什麼非有不可：
@@ -189,10 +189,10 @@ function seedMonthOverwriteFixture() {
 
 test('時鐘倒退｜護欄要同時看 dailyValues 與 snapshots、取最新的那一條；哪一條較新都要擋', async (t) => {
   pinClock(t);
-  // ⚠️ 既有考題（snapshot-safety 四條）全部是「dailyValues 有未來、snapshots 是空的」這一種形狀，
+  // ⚠️ snapshot-safety 的倒退考題，未來那一天都在 dailyValues 裡，
   //    所以「兩條線取最大」被改成「日線優先、月快照只當後備」時 1487 題全綠。
   //    後果不是「護欄變弱」而是歷史真的被刪：日線最新停在 2020-01-01、月快照有一筆 2026-08-20 時，
-  //    護欄放行 → `writeMonthlySnapshot` 以月為鍵覆蓋 → 那筆 08-20 被**整列吃掉**。
+  //    護欄放行 → 月快照以月為鍵覆蓋 → 那筆 08-20 被**整列吃掉**。
   //    下面三個 fixture 把三種形狀都排出來，任何一種「只看一條線」的寫法都會有一個 case 轉紅。
   const FUTURE = '2026-08-20';                             // 比釘住的今天晚，且刻意同一個月（＝會被同月覆蓋吃掉）
   const OLD = '2020-01-01';                                // 舊到不可能誤判成未來
@@ -238,13 +238,13 @@ test('時鐘倒退｜護欄要同時看 dailyValues 與 snapshots、取最新的
   // 護欄本來就看不到它（它只跟著月快照一起寫），本題不涵蓋、也不宣稱涵蓋。
 });
 
-test('同月只留一列（設定頁按鈕）｜既有的本月快照要被今天這一列換掉（不是多長一列，也不是留著舊值）', async (t) => {
+test('同月只留一列（側欄按鈕）｜既有的本月快照要被今天這一列換掉（不是多長一列，也不是留著舊值）', async (t) => {
   pinClock(t);
-  // ⚠️ 檔頭第 3 行把「月快照＝同月覆蓋、一個月只留一個點」寫成本檔兩條線的分野。
+  // ⚠️ `lib/today-record.js` 檔頭把「月快照＝一個月一行，同月覆蓋」寫成兩條線的分野。
   //    portfolioSnapshots 這一側前端沒有第二道門：investmentChartConfig 直接把每一列畫成一個點，
   //    重複月份會讓「投入 vs 市值」折線在同一個月來回抖，而且資料庫會無上限長大。
-  // ⚠️ 本題走的是**設定頁那顆手動按鈕**（`takeSnapshot`）。使用者每天真正走的自動路
-  //    （`takeSnapshotIfDue`）多一道節流閘，那是下一條題的事——兩條路都要有題，見下一題的開頭。
+  // ⚠️ 本題走的是**側欄那顆手動按鈕**（`takeSnapshot`）。使用者每天真正走的自動路
+  //    （`takeSnapshotIfDue`）是下一條題的事——兩條路都要有題，見下一題的開頭。
   // fixture 的成分與理由集中在 `seedMonthOverwriteFixture()`（與下一條題共用同一份）。
   // 本題另外把第二次呼叫的四個數字全換一組（含負債 4000→6000），驗「整列換新」而不只是列數對。
   const { histSnapBefore, histPfBefore } = seedMonthOverwriteFixture();
@@ -276,7 +276,7 @@ test('同月只留一列（設定頁按鈕）｜既有的本月快照要被今�
   const days = (db.dailyValues || []).filter((/** @type {any} */ d) => d.date === TODAY);
   assert.equal(days.length, 1, '同一天的日線也只能一列（同日覆寫）');
   assert.equal(days[0].netWorth, 17000, '日線也要是最新那一次的值');
-  assert.equal(days[0].pfValue, 3000, '日線的投組市值同樣要跟上（它與投組快照是各自獨立的一段寫入）');
+  assert.equal(days[0].pfValue, 3000, '日線的投組市值同樣要跟上（它與投組快照是兩份紀錄）');
   const old = (db.dailyValues || []).find((/** @type {any} */ d) => d.date === '2026-08-02');
   assert.ok(old, '⚠️ 日線與月快照的覆蓋粒度不同：同月的舊日線**不可以**被吃掉（那是差異引擎唯一的原料）');
   assert.equal(old.netWorth, 111, '而且舊日線的內容也不可以被今天的數字改寫');
@@ -293,27 +293,22 @@ test('同月只留一列（設定頁按鈕）｜既有的本月快照要被今�
   // （一年 365 列），要驗到那種上限得換一種規模的 fixture，本題不涵蓋、也不宣稱涵蓋。
 });
 
-test('同月只留一列（開 app 自動路）｜本月那一列是前幾天記的就必須換新：節流的鍵是「日」不是「月」', async (t) => {
+test('同月只留一列（開 app 自動路）｜本月那一列是前幾天記的、或今天稍早記的，都要換成現在的；一樣才不寫', async (t) => {
   pinClock(t);
-  // ⚠️ 為什麼上一條題不夠：它兩次呼叫走的都是 `takeSnapshot()`＝**設定頁那顆手動按鈕**。
+  // ⚠️ 為什麼上一條題不夠：它兩次呼叫走的都是 `takeSnapshot()`＝**側欄那顆手動按鈕**。
   //    使用者每天真正走的是開 app 的 `POST /api/snapshot/auto` → `takeSnapshotIfDue()`，
-  //    而那條路上**多一道節流閘**（`lib/services/snapshot.js` 的「已是今天的日期就跳過」），
-  //    上一條題一次都沒走到它。
-  //    實測把那道閘從「今天記過才跳過」放寬成「本月記過就跳過」（`if (existing) return …`，改一行）→
-  //    全庫 1490 題全綠、本支自己的考題也全綠；但月快照會在該月第一次記錄之後**整個月凍住**，
-  //    總覽「淨資產走勢」的當月點與「本月淨資產變動」整月停在舊值——正是上一條題名
-  //    宣稱要防的「留著舊值」，只是換一條路進來。
-  // ⚠️ 既有 `test/daily-values.test.js` 的「開 app 的 auto 流程」分不出這兩種節流語意：
-  //    它兩次呼叫都在**同一天內**，第一次 recorded=true、第二次 recorded=false，兩種寫法完全相同。
-  //    分得出來的 fixture 只有一種＝**本月已經有一列、而且日期比今天早**，也就是上一條題用的那一份
-  //    （所以兩題共用 `seedMonthOverwriteFixture()`）。
-  seedMonthOverwriteFixture();
+  //    那條路會先看「跟記過的一樣嗎」，一樣就不寫。
+  //    把它放寬成「本月記過就不寫」，之後只開 App、沒有存東西的日子都不會記；放寬成「今天記過就不寫」，
+  //    沒經過櫃檯的改動（例如直接換掉資料庫檔），當天再開 App 也補不回來。
+  // ⚠️ 前一種用上一條題那一份 fixture 來分：**本月已經有一列、而且日期比今天早**
+  //    （兩題共用 `seedMonthOverwriteFixture()`）；後一種靠②。
+  const { histSnapBefore } = seedMonthOverwriteFixture();
 
   // ①本月已有 08-01 那一列、釘住的今天是 08-15＝今天還沒記過 → 自動路必須記錄，而且整列換新
   const r1 = await takeSnapshotIfDue();
   assert.equal(r1.recorded, true,
     '本月那一列是 08-01 記的、今天是 08-15＝今天還沒記過，自動路必須記錄——'
-    + '節流的鍵是「日」不是「月」；放寬成「本月記過就跳過」的話，月快照會從該月第一次記錄起整個月凍住');
+    + '放寬成「本月記過就不寫」的話，之後只開 App、沒有存東西的日子都不會記');
   const afterFirst = store.load();
   const m1 = (afterFirst.snapshots || []).filter((/** @type {any} */ s) => s.month === MONTH);
   assert.equal(m1.length, 1, '同月仍然只留一列（自動路寫入也是同月覆蓋）');
@@ -329,21 +324,22 @@ test('同月只留一列（開 app 自動路）｜本月那一列是前幾天記
   assert.deepEqual({ cost: pf1[0].cost, value: pf1[0].value }, { cost: 600, value: 1000 },
     '投組那一列也要換新（成本 10×60、市值 10×100；舊列是 1／2）');
 
-  // ②同一天內再開一次 app：這時才該跳過——**節流本身仍然要在**。
-  //   少了這一半，把節流整道刪掉也會通過①；而那會讓每次開 app 都重寫月快照、前端每次都跳提示。
+  // ②同一天內再開一次 app，資產已經變了：三條線都要換成現在的。
+  //   直接改資料庫、不經櫃檯：經過櫃檯的話存檔那一下就記好了，測不到開 App 這條路。
   const db1 = store.load();
-  db1.accounts[0].balance = 20000;              // 白天改了一筆資產：日線要跟上、月快照這一天不再重記
+  db1.accounts[0].balance = 20000;
   store.save(db1);
   const r2 = await takeSnapshotIfDue();
-  assert.equal(r2.recorded, false, '同一天第二次開 app 不重複記月快照');
-  const m2 = (store.load().snapshots || []).filter((/** @type {any} */ s) => s.month === MONTH);
+  assert.equal(r2.recorded, true, '今天記過、但數字不一樣了，就要重記');
+  const second = store.load(), m2 = (second.snapshots || []).filter((/** @type {any} */ s) => s.month === MONTH);
   assert.equal(m2.length, 1, '同月依然只有一列');
-  assert.equal(m2[0].netWorth, 7000,
-    '而且月快照停在今天第一次記的值——節流是真的擋住了寫入，不是只把回傳值報成 recorded=false');
-  assert.equal(r2.daily?.netWorth, 17000, '日線則必須跟上最新（20000＋1000－4000）：月快照跳過≠日線跳過');
+  assert.deepEqual([m2[0].date, m2[0].netWorth, m2[0].assets], [TODAY, 17000, 21000], '月快照留的是當天最後的數字（20000＋1000－4000）');
+  assert.equal((second.dailyValues || []).find((/** @type {any} */ d) => d.date === TODAY)?.netWorth, 17000, '日線也一樣');
+  assert.equal(historyRows(second.snapshots), histSnapBefore, '一天記兩次，也只動本月那一列');
 
-  // 誠實劃界：本題不重複驗「本月以外的歷史原封不動」——自動路與手動路寫入用的是同一個 `writeMonthlySnapshot`，
-  // 那一半由上一條題守住；本題守的是它前面那道節流閘。
+  // ③數字沒變再開一次：回報沒變。真的沒有寫檔，由 test/today-record.test.js 看資料庫的存檔時間有沒有動。
+  const r3 = await takeSnapshotIfDue();
+  assert.deepEqual([r3.recorded, r3.snap?.netWorth], [false, 17000]);
 });
 
 test('日線匯率｜留底的匯率要與同一列五個金額欄實際用的同一個：沒設定時走同一個預設、使用者設過就要用設定值', async (t) => {
@@ -375,7 +371,7 @@ test('日線匯率｜留底的匯率要與同一列五個金額欄實際用的�
   //    有了它，`computeAssets` 那三格的面額才互不相同（150／20／130）、三格各自有鑑別力。
   // ⚠️ 這兩個數字**都要從資料庫的同一列讀**（Codex 審 8152c83）：初版是呼叫前先跑一次外部
   //    `computeAssets(db)` 推匯率、事後只比 `saved.usdTwd`——那驗的是「helper 在呼叫前算什麼」，
-  //    不是「這一列的淨值是用什麼匯率算出來的」。實測把 `recordDailyValue()` 算淨值那一端的美元
+  //    不是「這一列的淨值是用什麼匯率算出來的」。實測把日線算淨值那一端的美元
   //    固定成 32、留底照樣寫設定值 33.5（存成 netWorth=3200／usdTwd=33.5），9 題全綠——
   //    而那正好就是本題宣稱要防的病。改成兩個數字都讀同一列之後，case ② 當場轉紅
   //    （ⓐ ⓑ 都成立，先撞到的是 ⓐ：回推 32、應該是 33.5）。
@@ -407,7 +403,7 @@ test('日線匯率｜留底的匯率要與同一列五個金額欄實際用的�
       ],
       holdings: [{ id: 'h1', symbol: 'CSPX', name: 'ETF', layer: 'core', currency: 'USD', quantity: 1, price: 100, avgCost: 60 }],
     });
-    const row = await recordDailyValue();
+    const row = (await recordNow(nowLocal())).daily;
     const saved = (store.load().dailyValues || []).find((/** @type {any} */ d) => d.date === TODAY);
     assert.ok(saved, `${label}：今天這一列要真的落在資料庫裡（沒寫進去就沒有留底可言）`);
     const appliedRate = saved.netWorth / USD_FACE.netWorth;   // 這一列的淨值回推出「寫它的時候實際套用的美元匯率」

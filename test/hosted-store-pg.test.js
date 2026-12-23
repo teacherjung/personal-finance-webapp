@@ -307,6 +307,37 @@ test('CAS：saveDb 拿到過期版本＝丟 409（不會靜默把別人的寫入
   });
 });
 
+test('CAS：存檔順手記的今天，撞版本重做時照重讀的那一份算；跟記過的一樣就不送出去', async () => {
+  const U = { id: 'user-today', email: 'today@x.com' };
+  const cash = (/** @type {number} */ balance) => [{ id: 'cash', name: '現金', type: 'cash', class: '現金', currency: 'TWD', balance }];
+  const stored = (/** @type {string} */ key) => pg.selectAs(U.id).find((r) => r.key === key);
+  pg.seed(U.id, 'accounts', cash(1000));
+  const client = fakeClientFor('tokToday', U), send = client.rpc;
+  let raced = false;
+  client.rpc = (/** @type {string} */ fn, /** @type {any} */ args) => {
+    if (!raced) { raced = true; pg.seed(U.id, 'accounts', cash(7777), 2); }   // 送出前的那一刻，另一個裝置改了餘額
+    return send(fn, args);
+  };
+  await runWithTenant({ userId: U.id, supabase: client }, async () => {
+    const before = pg.calls.rpc.length;
+    await repo.updateSettings({ usdTwd: 37 });
+    assert.ok(raced, '前置條件：真的插了隊');
+    assert.equal(pg.calls.rpc.length - before, 2, '撞掉一次、重做一次：今天的紀錄跟著那次改動一起送，不另外送一次');
+    assert.deepEqual([stored('accounts')?.data[0].balance, stored('settings')?.data.usdTwd], [7777, 37], '兩邊改的都要在');
+    for (const key of ['dailyValues', 'snapshots']) assert.deepEqual(stored(key)?.data.map((/** @type {any} */ row) => row.netWorth), [7777], `${key} 要跟著重讀的餘額，不是撞掉的那一次算的`);
+    const sent = pg.calls.rpc.length;
+    await repo.recordNow((await import('../lib/today-record.js')).nowLocal());
+    assert.equal(pg.calls.rpc.length, sent, '開 App 時數字沒變，就不必送、不佔別的裝置的版本');
+    const db = /** @type {any} */ (await repo.getDb());
+    db.accounts[0].balance = 700;
+    await repo.saveDb(db);
+    assert.deepEqual([stored('dailyValues')?.data[0].netWorth, pg.calls.rpc.length - sent], [700, 1], '整包存回去的也要記，也是同一次送');
+  });
+  const V = { id: 'user-midnight', email: 'midnight@x.com' };
+  await runWithTenant({ userId: V.id, supabase: fakeClientFor('tokMidnight', V) }, () => repo.recordNow({ date: '2026-01-31', month: '2026-01' }));
+  assert.deepEqual(pg.selectAs(V.id).find((r) => r.key === 'dailyValues')?.data.map((/** @type {any} */ row) => row.date), ['2026-01-31'], '跨午夜那一瞬間，只記交進來的那一天，不再看一次時鐘');
+});
+
 test('CAS：整包寫入一定要有版本戳來源——`overwrite: true` 也不例外，還要交出 `from`（匯入專用）', async () => {
   await runWithTenant({ userId: A.id, supabase: fakeClientFor('tokA') }, async () => {
     const fresh = await repo.getDb();

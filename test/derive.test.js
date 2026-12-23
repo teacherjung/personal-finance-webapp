@@ -245,9 +245,9 @@ test('丙｜零餘額帳戶／零股數持股不算曝險：defaultFx 與 missin
   assert.deepEqual(fe.defaultFx, []); assert.deepEqual(fe.missingFx, []);
 });
 
-test('丙｜資產換算同一份實作：derive.js／snapshot.js／portfolio-calculations.js／ib-leverage.js 直接 import fx-rates.js，portfolio-model.js 經 portfolio-calculations 轉口（結構檢查；交易損益與 IB 現金流的估算不在射程），且持股側與帳戶側數字逐欄相同', async () => {
+test('丙｜資產換算同一份實作：derive.js／today-record.js／portfolio-calculations.js／ib-leverage.js 直接 import fx-rates.js，portfolio-model.js 經 portfolio-calculations 轉口（結構檢查；交易損益與 IB 現金流的估算不在射程），且持股側與帳戶側數字逐欄相同', async () => {
   const root = new URL('../', import.meta.url);
-  for (const f of ['lib/derive.js', 'lib/services/snapshot.js', 'public/modules/portfolio-calculations.js', 'public/modules/ib-leverage.js']) {
+  for (const f of ['lib/derive.js', 'lib/today-record.js', 'public/modules/portfolio-calculations.js', 'public/modules/ib-leverage.js']) {
     const src = readSrc(new URL(f, root), 'utf8');
     assert.match(src, /from '(\.\.\/)*(public\/modules\/)?(\.\/)?fx-rates\.js'/, `${f} 必須 import fx-rates.js（唯一實作），不可自己另寫一份匯率表`);
   }
@@ -260,7 +260,7 @@ test('丙｜資產換算同一份實作：derive.js／snapshot.js／portfolio-ca
   //    （兩組哨兵、分別在每個預設值上方與下方，每一處換算都必須吃到它，寫死或夾制的數字會算錯而被抓）；這裡的結構題只當第二道網，
   //    抓「有匯率卻不用、退路寫死」的死程式——它列舉形狀、列舉補不完，不再為新形狀加輪。
   // 射程刻意不含 portfolio-calculations.js 的 tradePnlBase：它（與 ib-sync fxToBase）自丙-2 起也走同一份 fx-rates.js（分母是 USD→TWD 的比值），由 test/portfolio-calculations.test.js／test/ib-fx-income.test.js 的行為題釘住，不用結構檢查。
-  for (const f of ['lib/derive.js', 'lib/services/snapshot.js', 'public/modules/ib-leverage.js']) {
+  for (const f of ['lib/derive.js', 'lib/today-record.js', 'public/modules/ib-leverage.js']) {
     const src = readSrc(new URL(f, root), 'utf8');
     assert.deepEqual(findFxLiteralFallbacks(src, f), [], `${f} 不可再有自己的預設匯率寫死在算式裡（任何被數字字面量當退路的匯率算式都算，不只舊值 32／40.8／0.215；判準見 test/helpers/fx-literal-fallbacks.js）`);
   }

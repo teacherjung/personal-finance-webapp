@@ -85,6 +85,7 @@
 - `lib/services/snapshot.js`（每日維護入口）
 - `lib/services/subscriptions.js`（每日維護入口）
 - `lib/store.js`（`insightState` 註冊件）
+- `lib/today-record.js`（記下今天與這個月的淨資產；時鐘倒退的判準）
 - `lib/types.js`（`insightState` 註冊件）
 - `public/app.js`（重繪／`parseLocalDate`）
 - `public/index.html`
@@ -160,6 +161,7 @@
 - `test/subscriptions-form-preservation.test.js`
 - `test/subscriptions-model.test.js`（契約點名的考題——**弱化考題也要先讀契約**）
 - `test/subscriptions-row-focus.test.js`（標記與刪除真DOM回焦、確認合併及接管競態）
+- `test/today-record.test.js`（每一種存檔都記下今天、月底那天記最後的數字、記不成照樣存）
 - `test/upcoming-edit-ui.test.js`（總覽付款時間軸點一列直接編輯、存好留在總覽）
 - `test/upcoming-payments.test.js`（未來付款時間軸的收錄判準與呈現層）
 
@@ -452,6 +454,7 @@
 - `lib/store-pg.js`
 - `lib/store-rules.js`
 - `lib/store.js`
+- `lib/today-record.js`（存檔時順手記下今天的淨資產——**與前端功能多重命中**）
 - `lib/types.js`
 - `public/modules/backup-alert.js`
 - `public/modules/calendar-date.js`

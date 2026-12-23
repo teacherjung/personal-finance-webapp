@@ -19,6 +19,7 @@ process.env.STORE_FILE = TEST_STORE;
 
 const { getDb, saveDb } = await import('../lib/repo.js');
 const { rollDueSubscriptions } = await import('../lib/services/subscriptions.js');
+const { nowLocal, takeSnapshotIfDue } = await import('../lib/services/snapshot.js');
 const { buildSummary } = await import('../lib/derive.js');
 
 after(() => {
@@ -109,6 +110,26 @@ test('自動推進（服務層）：只動續費日、金額一分不變、沒�
   { const d = await getDb(); d.settings.subsLastRolledAt = SENTINEL; await saveDb(d); }
   assert.deepEqual((await rollDueSubscriptions(TODAY)).rolled, [], '推完再跑＝零變動（每次開 app 都會跑）');
   assert.equal((await getDb()).settings?.subsLastRolledAt, SENTINEL, '沒推任何一筆＝時間不動');
+});
+
+test('打開 App 記下今天的那一步會順便推，說得出推了哪一筆', async () => {
+  const db = await getDb();
+  db.subscriptions = [{ id: 'o1', name: '過期', cycle: 'monthly', amount: 70, since: '2020-01', nextCharge: '2020-01-07', category: '工作' }];
+  await saveDb(db);
+  const { subsRolled } = await takeSnapshotIfDue();
+  assert.deepEqual(subsRolled?.map(each => [each.id, each.from]), [['o1', '2020-01-07']]);
+  assert.ok((await getDb()).subscriptions[0].nextCharge >= nowLocal().date);
+});
+
+test('電腦日期比紀錄還早：打開 App 時續費日也不推，照錯的日子推會停在不對的日期', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const db = await getDb();
+  db.subscriptions = [{ id: 'o2', name: '過期', cycle: 'monthly', amount: 70, since: '2020-01', nextCharge: '2020-01-07', category: '工作' }];
+  await saveDb(db);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() - 7 * 86_400_000 });
+  const { skipped, subsRolled } = await takeSnapshotIfDue();
+  assert.ok(skipped, '前置條件：真的被當成日期倒退');
+  assert.deepEqual([subsRolled, (await getDb()).subscriptions[0].nextCharge], [undefined, '2020-01-07']);
 });
 
 test('過期提醒沒有 30 天下限（使用者要求補漏洞 2026-07-26）', async () => {

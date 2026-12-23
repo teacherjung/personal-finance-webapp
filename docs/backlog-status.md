@@ -358,7 +358,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/16 #779 掃描新增（2）
 
-- **FIN-119｜雲端版手動改餘額蓋的是伺服器那天，不是台灣那天**。位置：lib/services/manual-balance.js 的 `stampManualBalance`（`nowLocal().date`）、render.yaml（沒設 `TZ`）。HOSTED 伺服器在 UTC，台灣早上八點以前手動改餘額會蓋成前一天，同一天稍後匯入參考日是當天的對帳單會蓋掉手填的數字。同一個病還有 lib/derive.js `computeReminders` 裡的 `loanDay(basis)`：提醒裡「借款是 11/20 同步的」照伺服器的時區算，早上八點以前同步會少一天（畫面上的照瀏覽器時區，不受影響）。本機版不受影響。值得做：雲端版恢復施工時；日子改由瀏覽器送當地日、或伺服器照使用者時區算。來源：[#779 掃描][r779-scan] 第 3 條。
+- **FIN-119｜雲端版手動改餘額蓋的是伺服器那天，不是台灣那天**。位置：lib/services/manual-balance.js 的 `stampManualBalance`（`nowLocal().date`）、render.yaml（沒設 `TZ`）。HOSTED 伺服器在 UTC，台灣早上八點以前手動改餘額會蓋成前一天，同一天稍後匯入參考日是當天的對帳單會蓋掉手填的數字。同一個病還有 lib/derive.js `computeReminders` 裡的 `loanDay(basis)`：提醒裡「借款是 11/20 同步的」照伺服器的時區算，早上八點以前同步會少一天（畫面上的照瀏覽器時區，不受影響）；以及總覽「本月淨資產變動」的說明視窗，月份照伺服器、日期照瀏覽器，兩邊不在同一天時會寫成「2026 年 12 月…截至 1 月 1 日」（public/modules/dashboard.js 的 `withThisMonth` 那一行）。本機版不受影響。值得做：雲端版恢復施工時；日子改由瀏覽器送當地日、或伺服器照使用者時區算。來源：[#779 掃描][r779-scan] 第 3 條。
 
 - **FIN-120｜先新增帳戶暫填餘額、再匯入較舊的對帳單，餘額會被跳過**。位置：lib/services/manual-balance.js（新建也蓋手動章）、public/modules/assets.js 銀行帳戶頁空狀態的引導句。照 William 12/16 選 a，新建帳戶也算手動那天，所以參考日不比今天新的對帳單會在預覽標「跳過」；畫面看得到，但沒有清掉那個日期的按鈕，只能手動填對的數字。值得做：William 遇到這種情況、或下次動帳戶新增表單時；做法（例如餘額空白不蓋章的引導）要先給 William 看。來源：[#779 掃描][r779-scan] 第 4 條。
 

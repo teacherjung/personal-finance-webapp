@@ -185,11 +185,14 @@ test('並發②（一般帳目）：匯入期間記了一筆帳 → 匯入回 40
 test('並發③（開機自動快照）：最像真實世界的那一條——使用者什麼都沒做也會寫入', async () => {
   // 為什麼特別考這一條：①②都需要使用者「同時操作兩個地方」，聽起來像邊角情境；
   // 自動快照不需要——另一台裝置只要**開著頁面**就可能寫入，使用者完全無感。
+  // 數字跟記過的一樣時它不寫（匯入贏也對），所以先直接在資料庫換掉帳戶，它才真的有東西要記。
+  pg.seed(A.id, 'accounts', [{ id: 'cash', name: '現金', type: 'cash', class: '現金', currency: 'TWD', balance: 7777 }],
+    pg.selectAs(A.id).find((r) => r.key === 'accounts')?.version);
   const { res, other } = await importInterleavedWith(() => as('/api/snapshot/auto', { method: 'POST' }));
   assert.ok(other.status < 400, `前置條件：自動快照要成功（實際 ${other.status}：${await other.clone().text()}）`);
 
   assert.equal(res.status, 409, '自動快照也算「別人寫過了」，匯入一樣要輸');
-  assert.match(JSON.stringify(rowOf('snapshots')), /\d/, '快照必須還在');
+  assert.equal(rowOf('snapshots')?.at(-1)?.netWorth, 7777, '快照必須還在');
 });
 
 // ============================================================================

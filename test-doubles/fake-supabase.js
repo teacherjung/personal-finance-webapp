@@ -26,7 +26,14 @@ const KEY_SEP = '\0';
  *（C5 施工時實際踩到，除錯了一輪）。
  * @param {{user_id: string, key: string, data: any, version: number}} r
  */
-function cloneRow(r) { return { ...r, data: r.data === undefined ? r.data : JSON.parse(JSON.stringify(r.data)) }; }
+function cloneRow(r) { return { ...r, data: r.data === undefined ? r.data : asJsonb(JSON.parse(JSON.stringify(r.data))) }; }
+
+/** 真的 jsonb 不保留欄位的先後，短的名字排前面。假的也照這樣排，才抓得到靠先後比對的程式。 @param {any} value @returns {any} */
+function asJsonb(value) {
+  if (Array.isArray(value)) return value.map(asJsonb);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.keys(value).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).map((key) => [key, asJsonb(value[key])]));
+}
 
 /**
  * 一顆假的 Postgres（多租戶共用一張 kv 表）。

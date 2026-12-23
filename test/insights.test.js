@@ -9,6 +9,7 @@ import { rmSync } from 'node:fs';
 const TEST_STORE = join(tmpdir(), `finance-insights-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
 
+const store = await import('../lib/store.js');
 const { getDb, saveDb } = await import('../lib/repo.js');
 const { getInsights } = await import('../lib/services/insights.js');
 const { sanitizeInsightState } = await import('../lib/schema.js');
@@ -19,15 +20,15 @@ const run = () => getInsights({ fetchImpl: failFetch, now: NOW });
 
 after(() => { for (const suf of ['', '.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } } });
 
-/** 重置：控制當前提醒（用匯率門檻，最乾淨）、書籤、日線、估值訊號。 */
+/** 重置：控制當前提醒（用匯率門檻，最乾淨）、書籤、日線、估值訊號。直接放進資料庫：經過櫃檯的話，存檔時會替真正的今天多記一列，日線就不是這裡擺的那幾天。 */
 async function reset({ usdTwd = 30, signals = {}, insightState = {}, dailyValues = [], accounts = [], netWorthTarget = null } = {}) {
-  const db = await getDb();
+  const db = store.load();
   db.settings = { ...db.settings, usdTwd, fxHigh: 32, fxLow: 28, signals, netWorthTarget };
   db.accounts = accounts; db.holdings = []; db.transactions = []; db.subscriptions = []; db.cards = []; db.insurance = [];
   db.assetTargets = [];   // 清掉種子的配置目標，免 alloc-drift 提醒混進來（要乾淨控制當前提醒集合）
   db.dailyValues = dailyValues;
   db.insightState = insightState;
-  await saveDb(db);
+  store.save(db);
 }
 const bmSeed = (over) => ({ lastSeenAt: '2026-07-15T09:00:00.000Z', netWorth: 0, pfValue: 0, reminders: [], tiers: { us: null, china: null, japan: null, korea: null, taiwan: null }, usdTwd: 30, ...over });
 

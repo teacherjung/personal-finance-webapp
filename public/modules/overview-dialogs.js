@@ -5,7 +5,7 @@
 // 純字串、不碰 document（applyPatch 只動呼叫端交進來的那一塊）：開窗、返回、存檔在 overview-windows.js。
 // 可支應生活（months）參考包沒有，還是 overview-info.js 那一套。
 
-import { dashboardMonthLabel } from './dashboard-forest.js';
+import { dashboardMonthLabel, isMonthEnd } from './dashboard-forest.js';
 import { LOAN_LATER, loanDay, loanNote, stockNote } from './ib-leverage.js';
 import { colorOf, shares } from './overview-cards.js';
 
@@ -212,14 +212,15 @@ const SCREENS = {
   },
 
   change: ({ s, deps }) => {
-    const { icon } = deps, { amount, current, previous, status, currentMonth } = s.change, date = dashboardMonthLabel(currentMonth);
-    if (amount === null || !current || !previous) return { title: '本月淨資產變動', icon: 'trending', date, html: empty(status === 'missing-current' ? '這個月還沒有快照，暫時無法比較。' : '缺少上個月的快照，暫時無法比較。') };
-    const day = (/** @type {any} */ row) => /^\d{4}-\d{2}-\d{2}$/.test(String(row?.date || '')) ? `${Number(row.date.slice(5, 7))}/${Number(row.date.slice(8))}` : '快照';
+    const { icon } = deps, { amount, current, previous, currentMonth } = s.change, date = dashboardMonthLabel(currentMonth);
+    if (amount === null || !current || !previous) return { title: '本月淨資產變動', icon: 'trending', date, html: empty('缺少上個月的快照，暫時無法比較。') };
+    const short = (/** @type {string} */ day) => `${Number(day.slice(5, 7))}/${Number(day.slice(8))}`, long = (/** @type {string} */ day) => ` ${short(day).replace('/', ' 月 ')} 日`;
+    const from = previous.date ?? '', monthEnd = isMonthEnd(from), today = current.date ?? '';   // 月底沒開 App 的話，比的是更早的那一天：照實寫日期，不可以叫它上月底
     const rate = previous.netWorth > 0 && amount ? Math.abs(amount / previous.netWorth * 100) : null;
-    const lead = `截至 ${day(current).replace('/', ' 月 ')}${day(current) === '快照' ? '' : ' 日'}，淨資產比上月底${amount === 0 ? '持平' : amount > 0 ? '增加' : '減少'}${rate === null ? '' : rate < .05 ? '不到 0.1%' : `約 ${rate.toFixed(1)}%`}。`;
+    const lead = `截至${long(today)}，淨資產比${monthEnd ? '上月底' : from ? long(from) : '上個月最後一次紀錄'}${amount === 0 ? '持平' : amount > 0 ? '增加' : '減少'}${rate === null ? '' : rate < .05 ? '不到 0.1%' : `約 ${rate.toFixed(1)}%`}。`;
     return { title: '本月淨資產變動', icon: 'trending', date,
       html: hero('', plus(amount, sized(amount, deps)), lead, tone(amount))
-        + `<div class="fd-dates">${figure(`${day(previous)} · 上月底`, sized(previous.netWorth, deps))}${icon('arrow-right', 21)}${figure(`${day(current)} · 最新快照`, sized(current.netWorth, deps))}</div>`
+        + `<div class="fd-dates">${figure(`${from && `${short(from)} · `}${monthEnd ? '上月底' : '上月最後一次紀錄'}`, sized(previous.netWorth, deps))}${icon('arrow-right', 21)}${figure(`${short(today)} · 現在`, sized(current.netWorth, deps))}</div>`
         + defs([['變動來源', '收入、支出、股價和匯率都會影響淨資產，不能把增加的金額全算成投資獲利。'], ['償還本金', '現金和負債同時減少，淨資產不變。']]) };
   },
 

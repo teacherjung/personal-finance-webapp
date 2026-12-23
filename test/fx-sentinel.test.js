@@ -1,7 +1,7 @@
 // 哨兵匯率（William 2026-09-04 裁示，#558 r5 之後）：
 // 「換算的程式不可自己寫死匯率」原本只靠 test/derive.test.js 的結構考題看程式形狀，連三輪被審查者用新形狀戳穿
 // （正規式假綠假紅 → missing 豁免太寬 → `Boolean(f.missing)` 躲末端名字）。形狀列舉補不完，所以改成**行為**考題：
-// 把不可能被寫死的匯率餵進設定，lib/derive.js、lib/services/snapshot.js、public/modules/portfolio-model.js、public/modules/ib-leverage.js
+// 把不可能被寫死的匯率餵進設定，lib/derive.js、lib/today-record.js、public/modules/portfolio-model.js、public/modules/ib-leverage.js
 // **每一處**換算都必須用到它——任何寫死的 31／41／0.2 會算出別的數字而被抓，不必再跟形狀軍備競賽
 // （結構考題留著當第二道網：抓「有匯率卻不用、退路寫死」的死程式）。
 // **兩組哨兵、分別落在每個預設值的上方與下方**（#558 r6：只有高哨兵時 `Math.max(rate, 31)` 這種下限夾制抓不到，
@@ -10,7 +10,7 @@
 //
 // 覆蓋的換算點（逐點突變過：每一處換成 `* 31`／`: 31`／`÷ 31`／`Math.max(…, 31)`／`Math.min(…, 31)` 本檔都轉紅）：
 //   derive.js          computeAssets 帳戶×匯率、持股×匯率；computeIb 市值／成本×匯率；cashOnHand 帳戶×匯率；提醒：融資利息×USD、閒置現金（×匯率、÷USD）、換匯區間的 usdTwd
-//   snapshot.js        日線的 usdTwd／gbpTwd／jpyTwd（pfValue／netWorth 經 derive）
+//   today-record.js    日線的 usdTwd／gbpTwd／jpyTwd（pfValue／netWorth 經 derive）
 //   portfolio-model.js 持股×匯率、帳戶×匯率（accTwd）
 //   ib-leverage.js     持股現值×匯率、起點換成基準幣別（÷它的匯率）、報表的股票／起點／借款×基準幣別的匯率（換算不了的×USD）、本機 ibCashCur 帳戶×匯率
 // ⚠️ 絆線（最後一題）：釘住這幾個檔「用到匯率的地方」各有幾處——新增一處那題會紅，提醒來這裡補哨兵斷言；
@@ -25,7 +25,7 @@ import { rmSync, readFileSync } from 'node:fs';
 const TEST_STORE = join(tmpdir(), `finance-fx-sentinel-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
 const store = await import('../lib/store.js');
-const { recordDailyValue } = await import('../lib/services/snapshot.js');
+const { recordToday } = await import('../lib/today-record.js');
 const { cashOnHand, computeAssets, computeIb, computeLeverage, buildSummary } = await import('../lib/derive.js');
 const { buildPortfolioModel } = await import('../public/modules/portfolio-model.js');
 const { ibMarks } = await import('../public/modules/ib-leverage.js');
@@ -132,12 +132,11 @@ test(`哨兵｜${label}｜derive.buildSummary 提醒：融資利息、閒置現�
   assert.equal(by[fxKey].title, USD >= 32 ? `美元/台幣 ${USD} 已達 32 以上` : `美元/台幣 ${USD} 已到 28 以下`);
 });
 
-test(`哨兵｜${label}｜snapshot.recordDailyValue：日線記的三個匯率與投組市值都是設定裡的值`, async () => {
+test(`哨兵｜${label}｜today-record：日線記的三個匯率與投組市值都是設定裡的值`, () => {
   const base = store.emptyDb();
-  store.save({ ...base, settings: { ...(base.settings || {}), ...S },
+  const row = recordToday({ ...base, settings: { ...(base.settings || {}), ...S },
     accounts: [{ id: 'au', name: '美元', type: 'cash', class: '現金', currency: 'USD', balance: 4 }],
-    holdings: [{ id: 'hu', symbol: 'VT', currency: 'USD', price: 1, quantity: 4, avgCost: 1 }] });   // ×4：低組 2.5 的倍數才是整數（日線會四捨五入）
-  const row = await recordDailyValue();
+    holdings: [{ id: 'hu', symbol: 'VT', currency: 'USD', price: 1, quantity: 4, avgCost: 1 }] }).daily;   // ×4：低組 2.5 的倍數才是整數（日線會四捨五入）
   assert.ok(row, '時鐘沒倒退就該寫入');
   assert.equal(row.usdTwd, USD); assert.equal(row.gbpTwd, GBP); assert.equal(row.jpyTwd, JPY);
   assert.equal(row.pfValue, 4 * USD, '持股市值經 computeIb 乘 USD 哨兵');
@@ -166,6 +165,6 @@ test('哨兵｜絆線：每個檔「用到匯率的地方」各有幾處——�
   const msg = '換算點數目變了：去本檔頭的清單對一下，新增的那一處要有哨兵斷言（並逐點突變證明它會紅）';
   assert.equal(count('lib/derive.js', /\bf\.rate\b|rates\.USD\b/g), 8, msg);
   assert.equal(count('public/modules/ib-leverage.js', /\bf\.rate\b|rates\.USD\b|[*/] rate\b/g), 7, msg);
-  assert.equal(count('lib/services/snapshot.js', /fxTable\.rates\./g), 3, msg);
+  assert.equal(count('lib/today-record.js', /\brates\.(USD|GBP|JPY)\b/g), 3, msg);
   assert.equal(count('public/modules/portfolio-model.js', /\bf\.rate\b|\bfx\.USD\b/g), 2, msg);
 });
