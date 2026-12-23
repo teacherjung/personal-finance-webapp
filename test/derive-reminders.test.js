@@ -267,7 +267,7 @@ test('投資原則同步｜上限設為 0 就是零容忍，不被後端改回�
 });
 
 test('提醒｜名稱、編號、被保險人存成物件（不是文字）時不拋錯：總覽照樣讀得到，該提醒的一則都不少', () => {
-  // 用 JSON.parse 造：物件字面量寫不出「自有的 toString 鍵」（鐵則 3.5 的考題寫法）
+  // 用 JSON.parse 造：備份檔就是這樣讀進來的
   const odd = () => JSON.parse('{"toString":null}');
   const on = (/** @type {number} */ n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const sub = (/** @type {any} */ over) => ({ id: odd(), name: odd(), amount: 100, cycle: 'monthly', status: 'active', ...over });
@@ -282,6 +282,7 @@ test('提醒｜名稱、編號、被保險人存成物件（不是文字）時�
     ['sub-charge-', 'pay', -3, ''], ['sub-charge-', 'pay', 3, ''], ['sub-ending-', 'end', 4, ''],
   ]);
   assert.match(String(rs.find(r => r.key === 'ins-pay-' && r.due.days === 3)?.detail), /，被保險人 —$/);
+  assert.match(String(remind({ insurance: [policy({ nextPayment: on(3), insured: '小森' })] })[0].detail), /，被保險人 小森$/, '填了正常的字，照樣印出來');
 });
 
 // D3 自審#1：升級提醒（將至→已過）共用穩定 key（差異引擎才判「持續中」而非「已解除＋新出現」）
