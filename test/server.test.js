@@ -103,6 +103,26 @@ test('電腦日期比紀錄還早時按「記錄本月快照」：擋下來，�
   assert.match((await res.json()).error, /^電腦目前的日期（.+）比已經記錄的最新資料（.+）還早/);
 });
 
+test('改正以前記錯的月份：照總覽給的清單送才改；不是那一張就擋下來，畫面收得到原因', async () => {
+  const backup = JSON.parse(JSON.stringify(await getDb())), day = { netWorth: 777_000, assets: 777_000, liabilities: 0, pfCost: 0, pfValue: 0, usdTwd: 30, gbpTwd: 40, jpyTwd: 0.2 };
+  try {
+    const db = await getDb();
+    db.snapshots = [{ month: '2024-02', date: '2024-02-29', netWorth: 700_000, assets: 700_000, liabilities: 0 }];
+    db.dailyValues = [{ date: '2024-02-29', ...day }];
+    await saveDb(db);
+    const { monthFixes } = await GET('/summary');
+    assert.deepEqual(monthFixes, [{ month: '2024-02', date: '2024-02-29', changes: [['淨資產', 700_000, 777_000]] }]);
+    for (const body of [{ list: [] }, {}]) {
+      const refused = await POST('/snapshot/fix-months', body);
+      assert.deepEqual([refused.status, (await refused.json()).error], [409, '清單跟剛才看到的不一樣了，這次沒有改。請重新整理頁面，再看一次清單。']);
+    }
+    const res = await POST('/snapshot/fix-months', { list: monthFixes });
+    assert.deepEqual([res.status, await res.json()], [200, { fixed: 1 }]);
+    const after = await GET('/summary');
+    assert.deepEqual([after.monthFixes, after.snapshots[0].netWorth], [[], 777_000]);
+  } finally { await saveDb(backup); }
+});
+
 test('自動學習：帳單交易改分類 → /api/learned 記住 → 可刪除', async () => {
   const tx = await seedTx({
     date: '2026-07-06', type: 'expense', category: '其他', subcategory: '未分類',

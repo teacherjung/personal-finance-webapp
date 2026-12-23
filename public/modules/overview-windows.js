@@ -1,6 +1,7 @@
 // @ts-check
 // 總覽上那些可以點的字：開哪個視窗、視窗裡怎麼拉怎麼點。內容在 overview-dialogs.js（可支應生活在 overview-info.js），這裡只接事件。
-import { api, bindBackdropClose, esc, money, wan } from '../app.js';
+import { api, bindBackdropClose, esc, money, toast, wan } from '../app.js';
+import { dashboardNetWorthChange, withThisMonth } from './dashboard-forest.js';
 import { openModalShell } from './modal-shell.js';
 import { icon } from './icons.js';
 import { big } from './overview-cards.js';
@@ -181,13 +182,18 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
   };
   document.addEventListener('keydown', onEscape, true);
 
+  /** 重讀的 /summary 沒有今天與本月變動，那兩樣是前端算的。 @param {any} fresh @returns {Summary} */
+  const keep = (fresh) => {
+    const { today } = s, month = s.change?.currentMonth;
+    return { ...fresh, today, change: month ? dashboardNetWorthChange(withThisMonth(fresh.snapshots, { month, date: today, netWorth: fresh.netWorth }), month) : s.change };
+  };
+
   /** 照順序一筆一筆存；存之前先拿最新的一份核對每一筆原本的分類，被別處改過就停下來。 */
   const commit = async () => {
     const at = top(), flow = s.overview.flow;
     if (busy || at.id !== 'edit') return;
     const changes = changeSetOf(flow, at.state.draft);
     if (!changes.length) return;
-    const keep = (/** @type {any} */ fresh) => /** @type {Summary} */ ({ ...fresh, change: s.change, today: s.today });   // 本月變動與今天是前端自己算的，/summary 沒有
     at.state.alert = ''; at.state.busy = true;
     setBusy(true); draw('save');
     let problem = '', saved = 0, stale = false;
@@ -224,6 +230,26 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
     top().state.saved = stale ? `已經存好 ${changes.length} 筆，但數字沒有更新，請重新整理頁面。` : `已更新 ${changes.length} 筆的分類。`;
     draw('go-edit', true);
     say('已更新日常收支分類');
+  };
+
+  /** 以前記錯的月份：照他看過的這張清單改，改好回到本月淨資產變動看新的數字，後面的頁面也重畫。 */
+  const fixMonths = async () => {
+    const at = top();
+    at.state.alert = ''; at.state.busy = true;
+    setBusy(true); draw('fix');
+    let fresh = null;
+    try {
+      const { fixed } = await api('/snapshot/fix-months', { method: 'POST', body: { list: s.monthFixes } });
+      toast(`已改正 ${fixed} 個月。`);
+      onLedgerChange();
+      fresh = await api('/summary').catch(() => null);
+    } catch (e) { at.state.alert = `沒有改成：${/** @type {any} */ (e).message}`; }
+    at.state.busy = false;
+    setBusy(false);
+    if (!dialog.isConnected) return;
+    if (at.state.alert) draw('fix');
+    else if (!fresh) close();   // 改好了卻讀不到新數字：窗裡剩的是舊的，不留著
+    else { s = keep(fresh); stack.pop(); draw(at.from, true); }
   };
 
   /** 圓環上點到或滑到第幾類；點在中間的洞或圓環外面回 null。 @param {HTMLElement} wheel @param {MouseEvent} e */
@@ -266,6 +292,7 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
     else if (act === 'choice') { at.state.draft.set(String(el.dataset.id), el.dataset.once === 'true'); at.state.alert = ''; draw(focus); }
     else if (act === 'page') { at.state.page = Number(at.state.page || 0) + Number(el.dataset.dir); draw(focus); }
     else if (act === 'save') commit();
+    else if (act === 'fix-months') fixMonths();
   });
   dialog.addEventListener('input', (e) => {
     const at = /** @type {HTMLInputElement} */ (e.target);
