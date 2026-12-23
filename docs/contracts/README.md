@@ -88,6 +88,7 @@
 - `lib/types.js`（`insightState` 註冊件）
 - `public/app.js`（重繪／`parseLocalDate`）
 - `public/index.html`
+- `public/manual.css`（使用說明書與照亮的樣式）
 - `public/modules/assets-cards.js`（資產配置頁的主卡：圓環、配置檢查、再平衡試算與三個說明）
 - `public/modules/assets.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/backup-export.js`（匯出「先驗再存」與提示文案——#417）
@@ -102,6 +103,8 @@
 - `public/modules/history.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/html-escape.js`（`esc` 的實作本體，`app.js` 原樣 re-export；鐵則 3 的承重點）〔#409 補宣告（彈窗下拉的通用保留機制）〕
 - `public/modules/insurance.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
+- `public/modules/manual-entries.js`（使用說明書的內容：每一則、每一步、範例圖）
+- `public/modules/manual.js`（使用說明書那一頁：目錄、翻頁、拉桿、看完打勾）
 - `public/modules/modal-ownership.js`（#modal-root 世代擁有權純邏輯——r6）〔籃C 補搬點名檔〕
 - `public/modules/modal-shell.js`（共用彈窗邊界）〔籃C 補搬點名檔〕
 - `public/modules/monthly-review-card.js`（重繪／`parseLocalDate`）
@@ -117,6 +120,7 @@
 - `public/modules/select-arrow.js`（單選下拉包上圖示箭頭，之後新加的下拉也包）
 - `public/modules/settings-store-rules.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/settings.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
+- `public/modules/spotlight.js`（使用說明書的「帶我去…」：換頁、照亮、收掉）
 - `public/modules/subscriptions-model.js`（重繪／`parseLocalDate`）
 - `public/modules/subscriptions.js`（重繪／`parseLocalDate`）
 - `public/modules/theme.js`（圖表色單一真相——多個前端模組共用；#638 從「被 import 但沒歸戶」的欠帳清單歸進本領域）
@@ -141,6 +145,8 @@
 - `test/helpers/subscriptions-form-case.js`
 - `test/hosted-auth.test.js`
 - `test/local-index.test.js`
+- `test/manual-ui.test.js`（使用說明書：翻頁、拉桿、記得看到哪、「帶我去…」）
+- `test/manual.test.js`（使用說明書引用的字與範例提醒，跟程式對得上）
 - `test/modal-ownership.test.js`（世代行為＋接線形狀考題）〔籃C 補搬點名檔〕
 - `test/monthly-review-card.test.js`（誰算數）
 - `test/overview-trends.test.js`（走勢圖的缺月、刻度、月份標示與滑過點選）

@@ -1,0 +1,135 @@
+/* 使用說明書（public/modules/manual.js）與「帶我去…」的照亮（spotlight.js）。尺寸用總覽那把尺（overview.css 的 --u），卡片、大數字、儀表直接用總覽的。 */
+.mn { --base: var(--u); grid-template-columns: 236fr 710fr; align-items: start; }
+
+/* 左邊的目錄 */
+.mn-toc { padding: calc(16 * var(--u)) calc(12 * var(--u)) calc(14 * var(--u)); }
+.mn-toc .ov-h { padding: 0 calc(8 * var(--u)) calc(9 * var(--u)); border-bottom: 1px solid var(--line); font-size: calc(16 * var(--u)); }
+.mn-toc ul { margin: calc(6 * var(--u)) 0 0; padding: 0; list-style: none; }
+.mn-toc ul + .ov-h { margin-top: calc(18 * var(--u)); }
+.mn-toc button { display: flex; align-items: flex-start; justify-content: space-between; gap: calc(8 * var(--u)); width: 100%; padding: calc(9 * var(--u)) calc(10 * var(--u)); border-radius: calc(7 * var(--u)); background: none; color: var(--text); font: 600 max(13px, calc(13.5 * var(--u)))/1.55 var(--sans); text-align: left; }
+.mn-toc button:hover { background: var(--cell-hover); }
+.mn-toc button[aria-current] { background: var(--cell-on); box-shadow: inset 4px 0 0 var(--fill-accent); color: var(--accent-ink); }
+.mn-toc button .ic { flex-shrink: 0; margin: calc(3 * var(--u)) 0 0; color: var(--good); visibility: hidden; }
+.mn-toc button[data-read] .ic { visibility: visible; }
+
+/* 右邊：題目、可以拉的圖、小森森說的話、翻頁 */
+.mn-stage { padding: calc(18 * var(--u)) calc(22 * var(--u)) calc(16 * var(--u)); }
+.mn-stage > header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.mn-stage h2 { font-size: calc(21 * var(--u)); line-height: 1.4; }
+.mn-count { flex-shrink: 0; color: var(--text-dim); font: 700 calc(14 * var(--u)) var(--num); }
+/* 圖那一框與泡泡都定最小高度：每一步的圖大小不同、有的沒有拉桿，不定的話「下一步」會上下跳，按不到同一個地方。視窗窄時字有最小字級、會折行，所以框也有下限 */
+.mn-desk { display: flex; flex-direction: column; min-height: max(288px, calc(276 * var(--u))); margin-top: calc(13 * var(--u)); border: 1px solid var(--box-line); border-radius: calc(9 * var(--u)); background: var(--cell-hover); }
+.mn-show { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; padding: calc(14 * var(--u)) calc(26 * var(--u)); }
+.mn-pull { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: calc(5 * var(--u)) 12px; padding: calc(11 * var(--u)) calc(26 * var(--u)) calc(13 * var(--u)); border-top: 1px solid var(--box-line); }
+.mn-pull[hidden] { display: none; }
+.mn-pull label { margin: 0; color: var(--accent-ink); font-size: calc(14 * var(--u)); font-weight: 700; }
+.mn-pull output { font: 800 calc(19 * var(--u)) var(--num); }
+.mn-pull input { grid-column: 1 / -1; height: 26px; min-height: 0; margin: 0; padding: 0; border: 0; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.mn-pull input:focus { outline: none; }
+.mn-pull input::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: linear-gradient(to right, var(--fill-accent) var(--at), #EEE0C2 var(--at)); }
+.mn-pull input::-moz-range-track { height: 8px; border-radius: 8px; background: linear-gradient(to right, var(--fill-accent) var(--at), #EEE0C2 var(--at)); }
+.mn-pull input::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -8px; border: 5px solid var(--fill-accent); border-radius: 50%; background: var(--card); -webkit-appearance: none; }
+.mn-pull input::-moz-range-thumb { width: 14px; height: 14px; border: 5px solid var(--fill-accent); border-radius: 50%; background: var(--card); }
+.mn-pull input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--frame); }
+.mn-pull input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--frame); }
+
+.mn-say { display: flex; align-items: center; gap: calc(20 * var(--u)); margin-top: calc(15 * var(--u)); }
+.mn-say figure { flex-shrink: 0; margin: 0; text-align: center; }
+.mn-say figcaption { margin-top: calc(4 * var(--u)); color: var(--text-dim); font-size: calc(13 * var(--u)); font-weight: 700; }
+.mn-say img, .mn-tip > img { display: block; flex-shrink: 0; width: calc(88 * var(--u, 1px)); height: calc(88 * var(--u, 1px)); border: 2px solid var(--frame); border-radius: 50%; box-shadow: var(--card-shadow-sm); object-fit: cover; }
+.mn-bubble { position: relative; flex: 1; min-width: 0; min-height: max(130px, calc(134 * var(--u))); padding: calc(12 * var(--u)) calc(18 * var(--u)); border: 2px solid var(--frame); border-radius: calc(11 * var(--u)); background: #fff; }
+.mn-bubble::before { content: ''; position: absolute; top: 50%; left: -9px; width: 14px; height: 14px; border: solid var(--frame); border-width: 0 0 2px 2px; background: #fff; transform: translateY(-50%) rotate(45deg); }
+.mn-bubble h3 { margin: 0 0 calc(5 * var(--u)); font-size: calc(17 * var(--u)); line-height: 1.45; }
+.mn-bubble ul { margin: 0; padding: 0 0 0 1.15em; font-size: calc(14.5 * var(--u)); line-height: 1.75; }
+.mn-bubble li::marker { color: var(--fill-accent); }
+
+.mn-stage > footer { display: flex; align-items: center; gap: calc(10 * var(--u)); margin-top: calc(14 * var(--u)); }
+.mn-stage > footer button { white-space: nowrap; }
+.mn-stage > footer .btn { min-width: calc(104 * var(--u)); }
+.mn-stage > footer button:disabled { opacity: .4; cursor: default; transform: none; }
+.mn-stage [data-go] { gap: 8px; border-color: var(--frame); background: var(--btn-soft); color: var(--accent-ink); font-weight: 700; }
+.mn-stage [data-go] .ic { margin: 0; }
+.mn-stage [data-go][hidden] { display: none; }
+.mn-dots { display: flex; margin-right: auto; }
+.mn-dots button { position: relative; width: calc(24 * var(--u)); height: calc(24 * var(--u)); padding: 0; background: none; }
+.mn-dots button::before { content: ''; position: absolute; inset: calc(7 * var(--u)); border-radius: 50%; background: var(--divider); }
+.mn-dots button:hover::before { background: var(--accent-ink); }
+.mn-dots button[aria-current]::before { inset: calc(5 * var(--u)); background: var(--fill-accent); }
+
+/* 範例圖 */
+.mn-strips { display: grid; gap: calc(14 * var(--u)); width: 100%; }
+.mn-strip { display: grid; grid-template-columns: calc(62 * var(--u)) 1fr; align-items: center; color: var(--text-dim); font-size: calc(14 * var(--u)); font-weight: 700; }
+.mn-strip > div { display: flex; height: calc(50 * var(--u)); }
+.mn-strip i { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; overflow: hidden; border: 2px solid var(--frame); border-radius: calc(7 * var(--u)); color: #fff; font-style: normal; line-height: 1.3; white-space: nowrap; transition: width .18s; }
+.mn-strip i + i { margin-left: -2px; padding-left: 2px; }
+.mn-strip b { font-size: max(12px, calc(12 * var(--u))); }
+.mn-strip em { font: 800 calc(15 * var(--u)) var(--num); }
+.mn-sum { margin: calc(15 * var(--u)) 0 0; font: 700 calc(18 * var(--u)) var(--num); }
+.mn-sum b { font-size: calc(25 * var(--u)); }
+.mn-sum small { margin-left: 10px; padding: 3px 10px; border-radius: 6px; background: var(--bad-bg); color: var(--bad); font: 700 calc(13 * var(--u)) var(--sans); vertical-align: 3px; }
+.mn-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(18 * var(--u)); width: 100%; }
+.mn-two figure { display: flex; flex-direction: column; margin: 0; }
+.mn-two figure > .ov-card { flex: 1; }
+.mn-two figcaption { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: calc(9 * var(--u)); font-size: calc(14 * var(--u)); font-weight: 700; }
+.mn-two figcaption .yes { background: var(--good); }
+.mn-two figcaption .no { background: var(--text-dim); }
+.mn-field span .ic { margin: 0; }
+.mn-two figcaption b { display: grid; place-items: center; width: calc(22 * var(--u)); height: calc(22 * var(--u)); border-radius: 50%; color: #fff; font: 800 calc(13 * var(--u)) var(--num); }
+.mn-tile { display: flex; justify-content: space-between; gap: calc(10 * var(--u)); padding: calc(10 * var(--u)) calc(18 * var(--u)); }
+.mn-tile > div:first-child { display: flex; flex-direction: column; align-items: flex-start; }
+.mn-tile .ov-v { margin-top: auto; padding-top: calc(9 * var(--u)); }
+.mn-gauge { position: relative; flex: 0 1 calc(126 * var(--u)); align-self: flex-end; min-width: 0; }   /* 兩張並排、視窗又窄的時候，縮的是儀表，不是把它擠出卡片 */
+.mn-gauge .ov-gauge { display: block; width: 100%; }
+.mn-list { display: flex; flex-direction: column; padding: calc(10 * var(--u)) calc(18 * var(--u)); }
+.mn-list p { margin-top: auto; padding-top: calc(12 * var(--u)); border-top: 1px solid var(--line); font-size: max(12px, calc(13 * var(--u))); line-height: 1.5; }
+.mn-list .mn-part { display: grid; justify-items: start; gap: calc(7 * var(--u)); }
+
+/* 圖上的標籤：框住圖裡的一小塊，拉一條線到卡片外面，寫它是什麼。框起來的東西都貼著卡片底，線才會一樣長；大數字除外，它的線往左拉，卡片左邊要留位置 */
+.mn-marked { --drop: calc(24 * var(--u) + 2px); --room: calc(26 * var(--u) + 21px); padding-bottom: var(--room); }
+.mn-marked.big { --u: calc(var(--base) * 1.3); --t: calc(12.6 * var(--u)); }   /* 整張放大。--base 就是原本的 --u：寫成 var(--u) * 1.3 是自己算自己，會整個失效 */
+.mn-marked > .mn-tile:only-child { min-width: calc(290 * var(--u)); }
+.mn-marked:has(.ov-v .mn-part) { padding-left: calc(92 * var(--u)); }
+.mn-marked .ov-v:has(.mn-part) + .ov-sub { margin-top: calc(13 * var(--u)); }   /* 兩個框上下相鄰，不拉開會黏在一起 */
+.mn-two.mn-marked { grid-template-columns: minmax(calc(270 * var(--u)), 5fr) minmax(0, 6fr); }   /* 清單那一條的字比較長，同寬會折成兩行 */
+.mn-part { --tone: #315E8E; position: relative; display: inline-block; outline: 2px solid var(--tone); outline-offset: 3px; border-radius: 4px; }
+.mn-part.red { --tone: var(--bad); }
+.mn-part.gray { --tone: var(--text-dim); }
+.mn-part::after { content: ''; position: absolute; top: calc(100% + 5px); left: 50%; width: 2px; height: calc(var(--drop) - 5px); background: var(--tone); }
+.mn-part > strong { position: absolute; top: calc(100% + var(--drop)); left: -5px; padding: 3px 9px; border-radius: 5px; background: var(--tone); color: #fff; font: 700 max(12px, calc(12 * var(--u)))/1.5 var(--sans); letter-spacing: 0; white-space: nowrap; }
+.mn-list .mn-part::after { left: calc(40 * var(--u)); }   /* 這一塊很寬，標籤短的時候碰不到正中間 */
+.mn-gauge .mn-part { position: absolute; right: 0; bottom: 0; width: 25%; height: 20%; }
+.mn-gauge .mn-part > strong { right: -5px; left: auto; }
+.ov-v .mn-part::after { top: 50%; right: calc(100% + 5px); left: auto; width: calc(var(--drop) + 2px); height: 2px; }
+.ov-v .mn-part > strong { top: 50%; right: calc(100% + var(--drop) + 7px); left: auto; transform: translateY(-50%); }
+.mn-source { padding: calc(17 * var(--u)) calc(20 * var(--u)); }
+.mn-source p { margin: calc(9 * var(--u)) 0 calc(3 * var(--u)); font-size: calc(18 * var(--u)); font-weight: 700; }
+.mn-source small { color: var(--text-dim); font-size: calc(13 * var(--u)); }
+.mn-source .tag { margin-left: 4px; }
+.mn-field { padding: calc(14 * var(--u)) calc(20 * var(--u)); }
+.mn-field h4 { font-size: calc(16 * var(--u)); }
+.mn-field div { display: grid; gap: calc(5 * var(--u)); margin: calc(9 * var(--u)) 0 calc(12 * var(--u)); }
+.mn-field span { color: var(--text-dim); font-size: calc(13 * var(--u)); }
+.mn-field div b { padding: calc(6 * var(--u)) calc(11 * var(--u)); border: 2px solid var(--line-2); border-radius: 7px; font-family: var(--num); font-size: calc(15 * var(--u)); }
+.mn-field .try b { border-style: dashed; color: var(--text-dim); }
+.mn-field .btn { border-radius: 8px; font-style: normal; }
+
+/* 帶我去…：整頁變暗，只有那個東西亮著 */
+.mn-spot { position: fixed; inset: 0; z-index: 90; overflow: hidden; cursor: pointer; }
+.mn-spot > i { position: fixed; border: 3px solid var(--frame); border-radius: 12px; box-shadow: 0 0 0 200vmax rgba(52, 41, 30, .58); }
+.mn-tip { position: fixed; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px 16px; width: min(400px, calc(100vw - 32px)); padding: 16px 18px; border: 2px solid var(--frame); border-radius: 12px; background: var(--card); cursor: default; }
+.mn-tip > img { width: 64px; height: 64px; }
+.mn-tip p { font-size: 15.5px; font-weight: 600; line-height: 1.65; }
+.mn-tip > div { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 10px; }
+
+@media (max-width: 1000px) {   /* 手機版面還沒設計（C32）：先疊成一欄，看得到、按得到就好 */
+  .mn, .mn-two, .mn-two.mn-marked { grid-template-columns: minmax(0, 1fr); }
+  .mn-two.mn-marked { row-gap: var(--room); }
+  .mn-stage > footer { flex-wrap: wrap; }
+}
+@media (max-width: 560px) {
+  .mn-marked.big { --u: .8px; --t: 12px; width: 100%; }
+  .mn-marked.big:has(.ov-v .mn-part) { padding-left: 0; }
+  .ov-v .mn-part::after { display: none; }
+  .ov-v .mn-part > strong { position: static; margin-left: 8px; transform: none; vertical-align: middle; }   /* 左邊放不下，改接在數字後面 */
+}
+@media (prefers-reduced-motion: reduce) { .mn-strip i { transition: none; } }

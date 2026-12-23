@@ -45,6 +45,12 @@ test('側欄的字跟總覽用同一把尺（視窗窄於 1268 時停在最小�
   assert.ok(num(css, /\.brand-title \{[^}]*font-size: calc\(([\d.]+) \* var\(--u\)\)/) > title, '「理財中心」要比卡片標題大');
 });
 
+test('視窗高度不到 780 時，選單每一列少 4px，最下面的快照鈕才留得住', () => {
+  const pad = (/** @type {RegExp} */ rule) => Number(css.match(rule)?.[1]);
+  const normal = pad(/#nav a \{[^}]*padding: calc\(([\d.]+)px - \.8em\)/), short = pad(/@media \(min-width: 821px\) and \(max-height: 779px\) \{ #nav a \{ padding-block: calc\(([\d.]+)px - \.8em\); \} \}/);
+  assert.equal(2 * (normal - short), 4, `平常上下各 ${normal}、矮視窗 ${short}`);
+});
+
 test('側邊導覽選取標籤維持原有卡片樣式', () => {
   assert.ok(ruleBodies('#nav a').some(body => /text-decoration:\s*none/.test(body)),
     '真正的導覽連結仍要維持原本無底線的側欄樣式');
@@ -66,7 +72,7 @@ test('彈出的視窗接到初始焦點時不畫外框', () => {
 test('側邊導覽是可由鍵盤直接啟用的真正連結，並標出目前頁面', () => {
   assert.match(html, /<nav id="nav" aria-label="主要功能">/);
   const links = [...html.matchAll(/<a href="#([a-z]+)" data-route="([a-z]+)"([^>]*)>/g)];
-  assert.equal(links.length, 11, '十一個主導覽項目都要有 href，不能只靠滑鼠 click 事件');
+  assert.equal(links.length, 12, '十二個主導覽項目都要有 href，不能只靠滑鼠 click 事件');
   for (const [, href, route] of links) assert.equal(href, route, `#${route} 的 href 要與 data-route 相同`);
   assert.match(links.find(([, , route]) => route === 'dashboard')?.[3] || '', /aria-current="page"/,
     '靜態首屏的總覽要先標成目前頁，避免路由尚未完成時語意空白');
