@@ -76,7 +76,8 @@ test('清單送出去再送回來還是同一張；改過就不會再列', () =>
 test('照清單改正：清單上的月份換成那天最後的數字，本月淨資產變動跟著對；其他月份、每天的紀錄、帳戶與持股都不動', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 23, 21) });
   const cash = { id: 'cash', name: '現金', type: 'cash', class: '現金', currency: 'TWD', balance: 900_000 };
-  store.save({ ...store.emptyDb(), accounts: [cash], ...past() });
+  const held = { id: 'h', symbol: 'AAA', name: 'AAA', quantity: 3, price: 0, avgCost: 7, currency: 'TWD' };   // 股價 0：下面的金額只算現金
+  store.save({ ...store.emptyDb(), accounts: [cash], holdings: [held], ...past() });
   const before = /** @type {any} */ (store.load()), change = () => dashboardNetWorthChange(/** @type {any} */ (store.load()).snapshots, '2026-12').amount;
   assert.deepEqual(buildSummary(before).monthFixes, LIST, '前置條件：總覽拿得到清單');
   assert.equal(Math.round(Number(change())), 200_000, '前置條件：改正前，本月變動把 11 月那天晚上漲的 12 萬也算進來');
@@ -86,7 +87,8 @@ test('照清單改正：清單上的月份換成那天最後的數字，本月�
   assert.deepEqual(db.snapshots.slice(0, 4), [...before.snapshots.slice(0, 2),
     { month: '2026-10', date: '2026-10-31', netWorth: 700_000, assets: 707_000, liabilities: 7_000 }, { month: '2026-11', date: '2026-11-27', netWorth: 820_000, assets: 827_000, liabilities: 7_000 }]);
   assert.deepEqual(db.portfolioSnapshots.slice(0, 4), [pf('2026-08'), pf('2026-09'), pf('2026-10'), pf('2026-11', 121_000)]);
-  const pastDays = (/** @type {any} */ each) => each.dailyValues.filter((/** @type {any} */ row) => row.date < '2026-12-23').sort((/** @type {any} */ a, /** @type {any} */ b) => a.date.localeCompare(b.date));   // 存檔時會照日期排好
+  const pastDays = (/** @type {any} */ each) => each.dailyValues.filter((/** @type {any} */ row) => row.date < '2026-12-23').sort((/** @type {any} */ a, /** @type {any} */ b) => a.date.localeCompare(b.date));   // 存檔時會照日期排好；今天那一列本來就跟著每次存檔重記
+  assert.equal(before.holdings.length, 1, '前置條件：帳本裡有持股');
   assert.deepEqual([pastDays(db), db.accounts, db.holdings], [pastDays(before), before.accounts, before.holdings]);
   assert.equal(change(), 80_000);
   assert.deepEqual(buildSummary(db).monthFixes, [], '改過就不再列');

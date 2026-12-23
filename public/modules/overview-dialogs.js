@@ -41,6 +41,7 @@ const flat = (n, { wan, money }) => Math.abs(n) < M ? money(n) : wan(n);
 const exact = (n, money) => { const r = Math.round(n); return r && r % M === 0 ? money(r / M).replace(/ 元$/, ' 萬') : money(n); };
 const plus = (/** @type {number} */ n, /** @type {string} */ text) => `${n > 0 ? '+' : ''}${text}`;
 const tone = (/** @type {number} */ n) => n > 0 ? 'fd-pos' : n < 0 ? 'fd-neg' : '';
+const monthDay = (/** @type {string} */ date) => `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`;
 /** 全站的金額寫法（app.js 的 money：四捨五入、千分位、負號用 −）去掉「元」，單位另外縮小或接在別的字後面。
  * 自己再寫一套千分位，全站改格式時這幾處會悄悄跟別處不一樣。 @param {number} n @param {Deps} deps */
 const bare = (n, { money }) => money(n).replace(/ 元$/, '');
@@ -215,25 +216,28 @@ const SCREENS = {
     const { icon } = deps, { amount, current, previous, currentMonth } = s.change, date = dashboardMonthLabel(currentMonth);
     const wrong = s.monthFixes?.length ? `<div class="fd-footer"><span>有 ${s.monthFixes.length} 個月記的不是當天最後的數字。</span>${jump('fixes', '看清單', icon)}</div>` : '';
     if (amount === null || !current || !previous) return { title: '本月淨資產變動', icon: 'trending', date, html: empty('缺少上個月的快照，暫時無法比較。') + wrong };
-    const short = (/** @type {string} */ day) => `${Number(day.slice(5, 7))}/${Number(day.slice(8))}`, long = (/** @type {string} */ day) => ` ${short(day).replace('/', ' 月 ')} 日`;
+    const long = (/** @type {string} */ day) => ` ${monthDay(day).replace('/', ' 月 ')} 日`;
     const from = previous.date ?? '', monthEnd = isMonthEnd(from), today = current.date ?? '';   // 月底沒開 App 的話，比的是更早的那一天：照實寫日期，不可以叫它上月底
     const rate = previous.netWorth > 0 && amount ? Math.abs(amount / previous.netWorth * 100) : null;
     const lead = `截至${long(today)}，淨資產比${monthEnd ? '上月底' : from ? long(from) : '上個月最後一次紀錄'}${amount === 0 ? '持平' : amount > 0 ? '增加' : '減少'}${rate === null ? '' : rate < .05 ? '不到 0.1%' : `約 ${rate.toFixed(1)}%`}。`;
     return { title: '本月淨資產變動', icon: 'trending', date,
       html: hero('', plus(amount, sized(amount, deps)), lead, tone(amount))
-        + `<div class="fd-dates">${figure(`${from && `${short(from)} · `}${monthEnd ? '上月底' : '上月最後一次紀錄'}`, sized(previous.netWorth, deps))}${icon('arrow-right', 21)}${figure(`${short(today)} · 現在`, sized(current.netWorth, deps))}</div>`
+        + `<div class="fd-dates">${figure(`${from && `${monthDay(from)} · `}${monthEnd ? '上月底' : '上月最後一次紀錄'}`, sized(previous.netWorth, deps))}${icon('arrow-right', 21)}${figure(`${monthDay(today)} · 現在`, sized(current.netWorth, deps))}</div>`
         + defs([['變動來源', '收入、支出、股價和匯率都會影響淨資產，不能把增加的金額全算成投資獲利。'], ['償還本金', '現金和負債同時減少，淨資產不變。']]) + wrong };
   },
 
   fixes: ({ s, state, deps }) => {
     const { esc, money } = deps, list = s.monthFixes ?? [], busy = Boolean(state.busy);
     // 要改的數字一個一列；同一個月的第二個起不重寫月份
-    const rows = list.map(({ month, date, changes }) => changes.map(([name, from, to], i) => `<tr${i ? '' : ' class="fd-month"'}><th scope="row">${i ? '' : `<b>${dashboardMonthLabel(month)}</b> `}<small>${i ? '' : `${Number(date.slice(5, 7))}/${Number(date.slice(8))} `}${name}</small></th>
-      <td title="${money(from)}">${flat(from, deps)}</td><td title="${money(to)}">${flat(to, deps)}</td><td class="${tone(to - from)}" title="${money(to - from)}">${plus(to - from, flat(to - from, deps))}</td></tr>`).join(''));
+    const rows = list.flatMap(({ month, date, changes }) => changes.map(([name, from, to], i) => {
+      const head = i ? name : `${monthDay(date)} ${name}`, by = to - from, cell = flat(from, deps) === flat(to, deps) ? money : (/** @type {number} */ n) => flat(n, deps);   // 寫成萬兩邊會一樣的，就寫到元
+      return `<tr${i ? '' : ' class="fd-month"'}><th scope="row">${i ? '' : `<b>${dashboardMonthLabel(month)}</b> `}<small>${head}</small></th>`
+        + `<td title="${money(from)}">${cell(from)}</td><td title="${money(to)}">${cell(to)}</td><td class="${tone(by)}" title="${money(by)}">${plus(by, flat(by, deps))}</td></tr>`;
+    }));
     return { title: '以前記錯的月份',
-      html: `<p>以前的版本，同一天只記<b>第一次</b>打開 App 時的數字。下面這幾個月，記錄的那一天後來又打開過，數字已經不一樣。</p>`
+      html: `<p>以前的版本，當天<b>記過一次</b>，後來數字再變也不會自己更新。下面這幾個月，記到的是比較早的數字。</p>`
         + `<table class="fd-pf-data fd-fixes-table" aria-label="記錯的月份、原本記的與改成的數字"><thead><tr><th scope="col">月份</th><th scope="col">原本記的</th><th scope="col">改成</th><th scope="col">差多少</th></tr></thead><tbody>${rows.join('')}</tbody></table>`
-        + note('改了以後，走勢圖和「本月淨資產變動」會跟著變。每天的紀錄、帳戶和持股都不會動。')
+        + note('改了以後，用到這幾個月的走勢圖和數字會跟著變。帳戶、持股和每天的紀錄都不會動。<b>改了沒有「復原」可以按。</b>')
         + `<p class="fd-error" role="alert"${state.alert ? '' : ' hidden'}>${state.alert ? esc(state.alert) : ''}</p>`
         + `<div class="fd-end"><button type="button" class="fd-text" data-act="back" data-focus="cancel"${busy ? ' disabled' : ''}>先不改</button><button type="button" class="fd-confirm" data-act="fix-months" data-focus="fix"${busy || !list.length ? ' disabled' : ''}>${busy ? '改正中…' : '照清單改正'}</button></div>` };
   },

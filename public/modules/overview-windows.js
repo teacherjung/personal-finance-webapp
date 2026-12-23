@@ -84,9 +84,9 @@ export function openOverviewInfo(key, summary, own) {
  * 說明視窗（overview-dialogs.js 那一套）：一個視窗裡可以往下點到子畫面、按返回回來，只有一層遮罩。
  * 外殼（遮罩、焦點留在窗裡、Tab 轉圈、關窗後焦點回原處）用共用的 openModalShell；
  * Esc 與點背景是「返回上一層」，在最上層才關；存檔中不能關也不能返回。
- * 試算（拉桿、上限、展開、月年切換）只改畫面；會寫回帳本的只有「調整收支分類」按下「儲存分類」那一下。
+ * 試算（拉桿、上限、展開、月年切換）只改畫面；會寫回帳本的是「調整收支分類」的「儲存分類」、「以前記錯的月份」的「照清單改正」。
  * @param {string} key 哪一個入口（DIALOGS 裡的名字） @param {Summary} summary 目前畫面上的那一份
- * @param {() => void} onLedgerChange 分類存好之後，請開窗的那一頁重畫
+ * @param {() => void} onLedgerChange 帳本存好之後，請開窗的那一頁重畫
  * @param {{ title?: string, daily?: import('./overview-dialogs.js').Daily, notes?: [string, string][], plain?: boolean, ordered?: boolean }} [own] title＝資產配置那個畫面在別頁的名字（從總資產跳過去也一樣）；銀行收支頁帶選好的期間與自己的口徑說明；
  *   plain＝不放圖示（資產配置頁：擁有者 2026-12-21 說這一頁與它開的視窗拿掉圖示看看，插圖不算圖示照放）；ordered＝類別照給的順序，不照金額重排
  * @returns {boolean} 有這個視窗、開了
@@ -292,7 +292,7 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
     else if (act === 'choice') { at.state.draft.set(String(el.dataset.id), el.dataset.once === 'true'); at.state.alert = ''; draw(focus); }
     else if (act === 'page') { at.state.page = Number(at.state.page || 0) + Number(el.dataset.dir); draw(focus); }
     else if (act === 'save') commit();
-    else if (act === 'fix-months') fixMonths();
+    else if (act === 'fix-months' && e.detail < 2) fixMonths();   // 連按兩下「看清單」，第二下會落在剛畫出來的這一顆上；改了沒有復原，要他看過清單再按
   });
   dialog.addEventListener('input', (e) => {
     const at = /** @type {HTMLInputElement} */ (e.target);

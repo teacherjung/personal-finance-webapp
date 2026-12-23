@@ -381,6 +381,7 @@ async function withWrongMonth(body) {
 test('照清單改正：送出去的就是他看到的那一張，連點只送一次、送的時候關不掉；改好回到本月淨資產變動，視窗跟總覽都是新的數字', async () => {
   await withWrongMonth(async () => {
     const seen = wrongMonths(DB, monthsAgo(0).slice(0, 7)), button = () => el('#modal-root [data-act="fix-months"]');
+    await settle(); button().focus();   // 真的按下去時，焦點就在這一顆上
     button().click(); button().click();
     assert.deepEqual(fixes.map(each => each.list), [seen]);
     el('#modal-root .x-close').click();
@@ -393,6 +394,16 @@ test('照清單改正：送出去的就是他看到的那一張，連點只送�
     assert.ok(el('#modal-root .modal').contains(document.activeElement), '焦點還在視窗裡');
     assert.equal(text('.ov-top > section:last-child'), '本月淨資產變動+7.0萬+16.3%');
     assert.match(text('#toast-root'), /已改正 1 個月。/);
+  });
+});
+
+test('還沒看過清單就不改：連按兩下「看清單」，第二下落在「照清單改正」上不算；按「先不改」就回去，什麼都沒送', async () => {
+  await withWrongMonth(async () => {
+    el('#modal-root [data-act="fix-months"]').dispatchEvent(new globalThis.window.MouseEvent('click', { bubbles: true, detail: 2 }));
+    assert.equal(text('#modal-root h2'), '以前記錯的月份');
+    [...document.querySelectorAll('#modal-root button')].find(each => each.textContent === '先不改')?.click();
+    assert.equal(text('#modal-root h2'), '本月淨資產變動');
+    assert.deepEqual(fixes, []);
   });
 });
 
