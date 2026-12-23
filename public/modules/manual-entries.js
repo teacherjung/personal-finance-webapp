@@ -1,7 +1,9 @@
 // @ts-check
 // 使用說明書的內容：一則＝一個被問過的問題，一步講一件事。要加一則，在 ENTRIES 加一個物件就好，畫面在 manual.js。
-// 純字串、零 DOM。範例圖直接叫總覽真的在用的那幾個函式（gauge、leverageNote），總覽改了樣子，說明書跟著變；
-// 引用畫面上的字用「」，考題（test/manual.test.js）會去程式裡找那幾個字，改了按鈕名字而說明書沒改就會紅。
+// 純字串、零 DOM。範例圖的儀表、超過上限的那行小字，直接叫總覽在用的函式（gauge、leverageNote）；
+// 卡片其他的字、清單那一條、設定與跳窗那兩格是照抄的，那幾處改了樣子要回來改。
+// 引用畫面上的字用「」：考題會去程式裡找那幾個字（test/manual.test.js），別處也有同樣的字時，改了名字它看不出來。
+// 所以叫他去按、去看的那幾樣，要再加進 test/manual-ui.test.js 的清單：會打開那一頁，看是不是真的在那裡。
 // 寫法：一句一件事、三十個字上下；有例外就寫出來，不要讓人放心得太早（例如哪一種股票的股價不會自己更新）。
 
 import { gauge } from './overview-cards.js';
@@ -54,7 +56,7 @@ export const ENTRIES = [
       {
         title: '這一格告訴你三件事',
         show: (_, deps) => `<div class="mn-marked big">${tile(1.27, SAMPLE_CAP, deps, { big: ['blue', '現在幾倍'], line: ['blue', '借款是哪天更新的'], cap: ['blue', '上限：你自己訂的'] })}</div>`,
-        say: () => [`指針越靠右，離上限 ${times(SAMPLE_CAP)} 越近。`, '最左邊的 1.00，是一毛都沒借。', '點總覽的這一格，還能試算股價跌了會變幾倍。'],
+        say: () => [`指針越靠右，離上限 ${times(SAMPLE_CAP)} 越近。`, '最左邊的 1.00 是一毛都沒借，那時會寫「無融資」。', '點總覽的這一格，還能試算股價跌了會變幾倍。'],
         go: { label: '帶我去看那一格', page: 'dashboard', spot: '.ov-hit:has([data-ov="leverage"])', say: '就是這一格。先按「知道了」，再點它，就能試算股價跌了會變幾倍。' },
       },
       {
@@ -83,7 +85,7 @@ export const ENTRIES = [
           return `<div class="mn-two mn-marked">${tile(v, SAMPLE_CAP, deps, { line: over ? ['red', '提醒 1：這行變成紅字'] : ['gray', '沒超過：這行不變紅'] })}
             <div class="ov-card mn-list"><h4 class="ov-h">${deps.icon('notice', 20)}持續追蹤</h4><p>${point(`<span class="rb-pill ${row.level}">${over ? '要注意' : '參考'}</span><b>${row.title}</b>`, over ? ['red', '提醒 2：清單上標著「要注意」'] : ['gray', '沒超過：只是「參考」'])}</p></div></div>`;
         },
-        say: v => v > SAMPLE_CAP ? ['不管上限訂多低，超過就會提醒。', '清單在「小森森提醒」那張卡：按「持續追蹤」就會打開。', '這是在提醒你，網頁不會動到你的錢。']
+        say: v => v > SAMPLE_CAP ? ['只要有借錢，不管上限訂多低，超過就會提醒。', '清單在「小森森提醒」那張卡：按「持續追蹤」就會打開。', '這是在提醒你，網頁不會動到你的錢。']
           : v === SAMPLE_CAP ? ['剛好等於上限，不算超過。', `畫面只寫兩位小數：寫 ${times(SAMPLE_CAP)} 卻變紅，是多了一點點。`, '再往右拉一格看看。'] : ['還沒超過，兩邊都不會變紅。', `再往右拉，過了 ${times(SAMPLE_CAP)} 看看。`],
         go: { label: '帶我去看小森森', page: 'dashboard', spot: '.ov-guide', say: '清單在這張卡：先按「知道了」，再按「持續追蹤」。沒看到「持續追蹤」，就是現在沒有要追蹤的。' },
       },
@@ -113,23 +115,23 @@ export const ENTRIES = [
       {
         title: '兩個數字，更新的時間不一樣',
         show: (_, { icon }) => `<div class="mn-two">
-            <div class="ov-card mn-source"><h4 class="ov-h">${icon('chart-line', 20)}股價</h4><p>打開網頁時自己抓</p><small>一小時內抓過，就不再抓</small></div>
+            <div class="ov-card mn-source"><h4 class="ov-h">${icon('chart-line', 20)}股價</h4><p>打開網頁時自己抓</p><small>一小時內抓過就不再抓；按同步會再抓一次</small></div>
             <div class="ov-card mn-source"><h4 class="ov-h">${icon('landmark', 20)}借了多少</h4><p>按「IBKR 同步」才更新</p><small>IBKR 的報表只到前一個交易日</small></div></div>`,
-        say: () => ['股票跌了，倍數會跟著變，不用按「IBKR 同步」。', '網頁一直開著不會再抓，要按「投資組合」的「更新報價」。', LOAN_LATER],
+        say: () => ['先按一次「IBKR 同步」，之後股票跌了，倍數會自己跟著變。', '網頁一直開著不會自己再抓，要按「投資組合」的「更新報價」。', LOAN_LATER],
       },
       {
         title: '有一種股票，股價不會自己更新',
         show: (_, { icon }) => `<div class="mn-two">
-            <div class="ov-card mn-source"><h4 class="ov-h">${icon('trending', 20)}A 公司</h4><p>股價自己更新</p><small>有填報價代號</small></div>
+            <div class="ov-card mn-source"><h4 class="ov-h">${icon('trending', 20)}A 公司</h4><p>股價自己更新</p><small>報價代號填對了</small></div>
             <div class="ov-card mn-source"><h4 class="ov-h">${icon('trending', 20)}B 公司<span class="tag">手動</span></h4><p>股價停著不動</p><small>沒填報價代號：跌了，槓桿看不出來</small></div></div>`,
-        say: () => ['「投資組合」的持股明細裡，標著「手動」的就是這一種。', '「IBKR 同步」帶進來的新股票也是，要自己填一次。', '按那一檔的鉛筆，填「Yahoo 報價代號」，再按「更新報價」。'],
-        go: { label: '帶我去看持股明細', page: 'ib', spot: '.portfolio-holdings-head', say: '往下看這張表：代號旁邊寫著「手動」的，就要填。' },
+        say: () => ['「投資組合」裡標著「手動」的就是；「IBKR 同步」帶進來的新股票也是。', '按它的鉛筆填「Yahoo 報價代號」，「儲存」後再按「更新報價」。', '按完看一眼：股價不對，或右下角說「略過」，就檢查代號。'],
+        go: { label: '帶我去看持股明細', page: 'ib', spot: '.portfolio-holdings-head', say: '往下看這張表：IBKR 的股票，代號旁邊寫著「手動」的，就要填。' },
       },
       {
         title: '小字上的日期，是在說借款',
         show: (_, deps) => `<div class="mn-marked big">${tile(1.27, SAMPLE_CAP, deps, { line: ['blue', '說的是借款，不是股價'] })}</div>`,
         say: () => ['這一天是你按同步的日子，不是股價的日子。', '借款照那一次的報表，通常只到前一個交易日。', LOAN_LATER],
-        go: { label: '帶我去看同步按鈕', page: 'ib', spot: '#ibSync', say: '同步是這一顆。它只跟 IBKR 拿報表，不會下單，也不會動到錢。要同步的話，先按「知道了」，再按它。' },
+        go: { label: '帶我去看同步按鈕', page: 'ib', spot: '#ibSync', say: '同步是這一顆：拿 IBKR 的報表，再抓一次最近的股價。不會下單，也不會動到錢。要同步就先按「知道了」，再按它。' },
       },
     ],
   },

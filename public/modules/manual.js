@@ -15,7 +15,7 @@ function readIds() {
 /** 看到哪一則、第幾步、拉桿拉到多少：去了別頁再回來，照這個畫回來。 */
 const at = { id: '', step: -1, value: 0 };
 
-/** 網址寫的是哪一則、第幾步（`#manual?q=leverage-limit&step=2`）。沒寫就接著剛才看到的地方；寫錯、或剛打開，從第一則第一步開始。 */
+/** 網址寫的是哪一則、第幾步（`#manual?q=leverage-limit&step=2`）。沒寫就接著剛才看到的地方。剛打開、或沒有那一則，從第一則開始；步數不對，停在那一則最接近的一步。 */
 function asked() {
   const query = new URLSearchParams(location.hash.split('?')[1] || '');
   if (at.id && !query.has('q')) return at;
@@ -35,6 +35,7 @@ function tocHtml() {
 
 export function renderManual() {
   const root = view();
+  document.documentElement.scrollTop = 0;   // 別頁先印一小塊「載入中」，捲動位置會跟著歸零；這一頁不用等資料，從捲到底的頁按過來，標題會在畫面外
   root.innerHTML = `<div class="page-head"><div><h1>使用說明書</h1><p>哪裡看不懂，先來這裡找。圖上的數字都是例子，怎麼拉都不會改到你的資料。</p></div></div>
     <div class="ov"><div class="ov-board mn">
       <nav class="ov-card mn-toc" aria-label="說明書目錄">${tocHtml()}</nav>
@@ -48,6 +49,7 @@ export function renderManual() {
       </section>
     </div></div>`;
   const find = (/** @type {string} */ sel) => /** @type {any} */ (root.querySelector(sel)), range = /** @type {HTMLInputElement} */ (find('#mn-range'));
+  const here = () => `#manual?q=${at.id}&step=${at.step + 1}`;
   const now = () => { const index = ENTRIES.findIndex(each => each.id === at.id), entry = ENTRIES[index]; return { entry, step: entry.steps[at.step], next: ENTRIES[index + 1] }; };
 
   /** 跟著拉桿變的：圖、那幾句話、拉桿右邊的數字。 */
@@ -64,7 +66,7 @@ export function renderManual() {
   /** 換一步要換的。外框不重畫，焦點才會留在按的那一顆上。網址跟著換（不多一筆上一頁）：重新整理、從別頁按上一頁，都回到同一步。 */
   const draw = () => {
     const { entry, step, next } = now(), last = at.step === entry.steps.length - 1;
-    history.replaceState(history.state, '', `#manual?q=${entry.id}&step=${at.step + 1}`);
+    history.replaceState(history.state, '', here());
     keepNav();
     find('#mn-ask').textContent = entry.ask;
     find('.mn-count').textContent = `${at.step + 1} / ${entry.steps.length}`;
@@ -105,7 +107,7 @@ export function renderManual() {
       const target = at.step + Number(flip);
       if (target < entry.steps.length) turn(entry.id, target); else turn((next ?? entry).id, 0);
       if (button.disabled) find('[data-flip]:not(:disabled)').focus();   // 按到底那顆會變成不能按，焦點換到還能按的那一顆
-    } else if (step.go) pointAt(step.go, location.hash);
+    } else if (step.go) pointAt(step.go, here());   // 不讀 location.hash：連按兩下時，第一下已經把它換成那一頁的了
   };
   range.oninput = () => { at.value = Number(range.value); paint(); };
 
