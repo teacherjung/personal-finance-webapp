@@ -26,6 +26,7 @@ on:
     # 考的就是這一版；訂了它，先開草稿再轉正式的那一支，合併前要再等一場整卷。
     # 不訂之後，下面的事靠合併指令的閘：
     #   主幹在這支分岔之後又前進：跨PR試合併閘（tools/gates/check-cross-merge.js）在本機把「這支＋最新主幹」合起來跑三關。
+    #     本機那一場跟雲端必過的那一場不一樣：作業系統與 Node 版本跟著開發機走，也不跑依賴安全通報（npm audit）。
     #   這一版沒有成功的必過檢查（沒跑、跳過、還在跑）：真考卷閘（tools/gates/check-checks-really-ran.js）不放行。
     # 要補考同一版：在 GitHub 上重跑那一場；沒有場次可重跑，就把 PR 關掉再重開（所以 reopened 要留著）。
     #   不要推空提交（版本一變，舊的「通過」就失效）。
@@ -43,6 +44,7 @@ jobs:
   deploy-runtime:
     name: 上線用的 Node（.node-version）
     runs-on: ubuntu-latest
+    timeout-minutes: 30   # 卡住的那一場到這裡就停；沒寫的話要等平台預設的上限
     # 草稿也照跑（2026-08-29 半鬆綁，William 裁示；取代 2026-08-15〜08-29 的「草稿跳過省額度」）：
     #   repo 已公開＝標準 runner 免費，省錢的理由消失；而「草稿不考」的代價實測過——
     #   本機三關（Claude／Codex）全在 macOS，這裡是 Linux＝兩個把關者同一個盲點：
@@ -101,6 +103,7 @@ jobs:
   dev-machine:
     name: 開發機的 Node（最新版，前瞻｜不擋部署）
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     continue-on-error: true
     steps:
       - uses: actions/checkout@v5

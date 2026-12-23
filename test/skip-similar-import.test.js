@@ -24,7 +24,7 @@ const { bankSkipSimilarOptionHtml, bankApplyDoneText, bankPreviewFootnote } = aw
 const { getDb, saveDb } = await import('../lib/repo.js');
 
 after(() => {
-  for (const suffix of ['', '-wal', '-shm', '.bak']) {
+  for (const suffix of ['', '-wal', '-shm', '.bak', '.pre-ledger-migration.bak']) {
     try { rmSync(TEST_STORE + suffix); } catch { /* 沒有就算了 */ }
   }
 });

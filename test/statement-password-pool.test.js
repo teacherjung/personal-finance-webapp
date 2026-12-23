@@ -17,7 +17,7 @@ const { rememberedPasswords, statementPasswordPool, parseWithPool, rememberState
 const { previewBankStatement, applyBankStatement } = await import('../lib/services/bank-import.js');
 
 after(() => {
-  for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 beforeEach(() => { store.save({ ...store.emptyDb() }); });

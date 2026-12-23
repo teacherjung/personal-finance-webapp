@@ -30,7 +30,7 @@ const GET = async (p) => (await fetch(base + p)).json();
 
 after(() => {
   server.close();
-  for (const suf of ['', '.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 /** 每題重置：清交易＋學習表，明設分類樹（共用 STORE_FILE，免受別題污染）。 */

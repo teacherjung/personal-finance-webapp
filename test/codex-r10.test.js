@@ -15,7 +15,7 @@ const { renameStoreDisplay } = await import('../lib/services/statement-import.js
 const { parseFubon } = await import('../lib/statement.js');
 
 after(() => {
-  for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 // ---- [1] 全平倉只剩欠款（stock=0, cash<0）：官方資料不可被 stock>0 的門擋掉 ----

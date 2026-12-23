@@ -67,7 +67,7 @@ const GOOD_ORIGIN = 'https://noteasy.com.tw';
 after(() => {
   server.close();
   setSupabaseFactoryForTest(null);
-  for (const sfx of ['', '.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + sfx); } catch { /* 可能不存在 */ } }
+  for (const sfx of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + sfx); } catch { /* 可能不存在 */ } }
 });
 
 test('模式開關：HOSTED 判準只認 NOTEASY_HOSTED=1；缺環境變數＝fail-fast throw', () => {

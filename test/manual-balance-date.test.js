@@ -25,7 +25,7 @@ const base = `http://127.0.0.1:${/** @type {any} */ (server.address()).port}/api
 
 after(() => {
   server.close();
-  for (const suf of ['', '.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 /** 本機日曆的今天（蓋章用當地日曆日，不是 UTC 日）。 */

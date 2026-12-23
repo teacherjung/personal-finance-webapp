@@ -18,7 +18,7 @@ const port = /** @type {any} */ (server.address()).port;
 
 after(() => {
   server.close();
-  for (const suffix of ['', '.bak', '-wal', '-shm', '.json']) {
+  for (const suffix of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) {
     try { rmSync(TEST_STORE + suffix); } catch { /* 可能不存在 */ }
   }
 });

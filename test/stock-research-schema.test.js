@@ -22,7 +22,7 @@ const base = `http://127.0.0.1:${port}/api`;
 
 after(() => {
   server.close();
-  for (const suffix of ['', '.bak', '-wal', '-shm', '.json']) {
+  for (const suffix of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) {
     try { rmSync(TEST_STORE + suffix); } catch { /* 可能不存在 */ }
   }
 });

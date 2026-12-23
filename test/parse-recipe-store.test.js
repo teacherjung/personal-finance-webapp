@@ -22,7 +22,7 @@ const { sanitizeDbForWrite, READONLY_COLLECTIONS } = await import('../lib/schema
 const { AI_BANK_MODELS } = await import('../lib/ai-parse.js');
 
 after(() => {
-  for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 // ---- 夾具（抄 P2-1 test/parse-recipe.test.js 的版面 A；兩份考題各自持有＝改一份不會靜默影響另一份）----
@@ -520,7 +520,7 @@ test('r2｜/api/import 重複 id＝驗證階段 400＋零寫入（使用者壞�
   const express = (await import('express')).default;
   const app = express(); app.use(express.json({ limit: '50mb' })); app.use(coreRoutes);
   const http = await import('node:http');
-  const srv = http.createServer(app); await new Promise((ok) => srv.listen(0, ok)); srv.unref();   // 考題結束不等它＝事件圈可收
+  const srv = http.createServer(app); await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); srv.unref();   // 考題結束不等它＝事件圈可收
   const port = /** @type {any} */ (srv.address()).port;
   const dup = { settings: {}, parseRecipes: [row({ id: 'dup' }), row({ id: 'dup' })] };   // 備份 JSON 需含 settings
   const res = await fetch(`http://127.0.0.1:${port}/api/import`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(dup) });

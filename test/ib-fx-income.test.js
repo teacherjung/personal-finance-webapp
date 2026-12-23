@@ -14,7 +14,7 @@ process.env.STORE_FILE = TEST_STORE;
 const store = await import('../lib/store.js');
 const { syncIb } = await import('../lib/services/ib-sync.js');
 
-after(() => { for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } } });
+after(() => { for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } } });
 
 beforeEach(() => {
   const db = store.emptyDb();

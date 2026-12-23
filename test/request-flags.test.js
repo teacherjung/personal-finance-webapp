@@ -47,7 +47,7 @@ const GET = async (p) => (await fetch(base + p)).json();
 
 after(() => {
   server.close();
-  for (const suf of ['', '.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 /** 同品牌兩家分店（storeKeyOf 收斂成同一把鑰匙），用來看「整批傳播／品牌規則」有沒有真的發生。 */

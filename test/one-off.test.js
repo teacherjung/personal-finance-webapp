@@ -18,7 +18,7 @@ const server = app.listen(0, '127.0.0.1');
 await once(server, 'listening');
 after(() => {
   server.close();
-  for (const suffix of ['', '.bak', '-wal', '-shm']) rmSync(TEST_STORE + suffix, { force: true });
+  for (const suffix of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) rmSync(TEST_STORE + suffix, { force: true });
 });
 
 const monthsAgo = (/** @type {number} */ n, now = new Date()) => { const d = new Date(now.getFullYear(), now.getMonth() - n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };

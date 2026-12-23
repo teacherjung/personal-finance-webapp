@@ -28,7 +28,7 @@
 
 - **FIN-008｜完整執行身分與來源記帳的未驗界線**。位置：scripts/grok-scan.js、scripts/grok-relay.js、lib/git-env.js、provider。有限磁碟來源帳已交付；若載入身分成為安全判定、載入架構／範圍改變或有漏替換反例，再裁受控載入架構。不能把有限帳說成完整映像保證。 來源：[掃描來源帳原條][p]；[#720][pr720]。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。
 
-- **FIN-009｜型別射程註解的過時 PDF 例子**。位置：test/ts-check-coverage.test.js 的 trackedJs 註解。下次修改該註解／題目或實際誤導診斷時移除例子或標歷史；保留正確追蹤檔判準。既有裁示不另開純註解 PR。 來源：[型別射程註解待辦][p]；[#719][pr719]。
+- **FIN-009｜型別射程註解的過時 PDF 例子**。位置：test/ts-check-coverage.test.js 的 trackedJs 註解。下次修改該註解／題目或實際誤導診斷時移除例子或標歷史；保留正確追蹤檔判準。既有裁示不另開純註解 PR。 來源：[型別射程註解待辦][p]；[#719][pr719]。 **12/24 結案**：xlsx 與 PDF 兩個例子都改寫成 9/11 當時的經過（探針已不寫進 lib/，見 FIN-072）。只認追蹤中的檔案，照舊。
 
 - **FIN-010｜生命週期舊斷言的修法指路**。位置：test/scan-fixture-cleanup.test.js。下次實改指定斷言或依其失敗輸出排障時，只補核對位置與重跑指路；不改判斷、不另開純訊息 PR。 來源：[生命週期斷言指路待辦][p]；[#718][pr718]。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。
 
@@ -36,7 +36,7 @@
 
 - **FIN-012｜reporter 區分整個 suite 的 skip**。位置：test/helpers/temp-root-lifecycle-reporter.js、scan-fixture-cleanup.test.js。FILES 任一受觀察考題開始用 describe 時，帶 details.type 並分 suite／個別題，補真行為及反控；現有缺口向安全方向拒收，不是已證假綠。 來源：[暫存整組跳過待辦][p]；[#683][pr683]。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。
 
-- **FIN-013｜CI 支援版本判斷的直接反例**。位置：test/deploy-config.test.js。調整 CI 前瞻版本或 HOSTED 復工時，採既有支援判斷補不支援版本反例；現行支援版本不能當作已修此題。 來源：[CI 版本靜態覆蓋待辦][p]。
+- **FIN-013｜CI 支援版本判斷的直接反例**。位置：test/deploy-config.test.js。調整 CI 前瞻版本或 HOSTED 復工時，採既有支援判斷補不支援版本反例；現行支援版本不能當作已修此題。 來源：[CI 版本靜態覆蓋待辦][p]。 **12/24 結案**：反例放在 test/runtime-version.test.js「雲端檢查用的 Node 版本都在支援範圍裡」，用既有的支援判斷核對 ci.yml 每個 `node-version` 與 .node-version；ci.yml 的 26 改成 23 會紅。
 
 - **FIN-014｜銀行與信用卡匯入服務拆分候選**。位置：lib/services/bank-import.js、lib/services/statement-import.js。有具體維護需求且必要後台修正完成，再核當版循環與職責、交 Sol 裁架構；不照舊規格的時態直接施工。 來源：[#729 收件][issue729]；[#732][pr732]；[共同待辦][p]。
 
@@ -134,7 +134,7 @@
 
 FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐條對 FIN 編號。下列三條是已交付、但當時寫著「什麼情況下還要再做」的部分，原本只寫在那一節，補登在這裡。
 
-- **FIN-072｜正式產名或探針位置改變時，同步核忽略清單考題與登記**。位置：test/ignore-positions.test.js；三份登記與生成檔見 docs/ignore-positions-plan.md。忽略清單位置的限定整理已隨 [#684][pr684] 合併。正式產名或探針位置改變時，同步核 test/ignore-positions.test.js 與登記。 來源：[交接原12][p]。
+- **FIN-072｜正式產名或探針位置改變時，同步核忽略清單考題與登記**。位置：test/ignore-positions.test.js；三份登記與生成檔見 docs/ignore-positions-plan.md。忽略清單位置的限定整理已隨 [#684][pr684] 合併。正式產名或探針位置改變時，同步核 test/ignore-positions.test.js 與登記。 來源：[交接原12][p]。 **12/24 結案**：等的那件事已經發生：PDF 考題不再往 lib/、public/ 放探針，那兩行樣式沒有東西可配。xlsx 護欄那題這次也改成不寫檔（給 ESLint 文字與假路徑），四行一起從 .gitignore 與三份登記拿掉。
 - **FIN-073｜錢邊界考題探針的原因或量測射程改變時同步核註解**。位置：test/helpers/money-family-probes.js、test/money-boundary.test.js 的指定探針註解與 helper 完整性雜湊。通用機制的重述已改指共同正本（[#692][pr692]）。探針原因或量測射程改變時，同步核對註解與完整性題。 來源：[交接原14][p]。
 - **FIN-074｜掃描配方公開欄位的跨次有限資訊通道**。位置：scripts/grok-scan.js 的配方模型欄投影、docs/grok-model-projection-plan.md。單次配方模型欄的值域收窄已隨 [#696][pr696] 合併；跨次的有限資訊通道仍在，那一支也不是外洩量測或整份輸出零風險的證明。掃描外送範圍擴大或配方改版時，再做專項。 來源：[交接原18][p]。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。
 
@@ -250,7 +250,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/18 登記（1）
 
-- **FIN-133｜statement-pipeline 的架構題自己遞迴列檔**。位置：test/statement-pipeline.test.js「架構題｜會把交易明細拿掉的地方寫死」用 `readdirSync` 遞迴列 lib 的 .js；docs/contracts/cloud-security.md「修法兩層」那一段要求架構掃描題的檔案清單一律用 `git ls-files --cached --others --exclude-standard`（經 `lib/git-env.js` 的 `gitEnv()`）。後果是推論、沒有重現：lib 內若有被 Git 忽略的副本，可能假紅。完成條件：改用契約那種列法，題目範圍不變。值得做：擴大掃描根、增加忽略目錄，或本機真的假紅時。來源：[#781 Codex r7](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7809112744)（P3、非阻擋）。
+- **FIN-133｜statement-pipeline 的架構題自己遞迴列檔**。位置：test/statement-pipeline.test.js「架構題｜會把交易明細拿掉的地方寫死」用 `readdirSync` 遞迴列 lib 的 .js；docs/contracts/cloud-security.md「修法兩層」那一段要求架構掃描題的檔案清單一律用 `git ls-files --cached --others --exclude-standard`（經 `lib/git-env.js` 的 `gitEnv()`）。後果是推論、沒有重現：lib 內若有被 Git 忽略的副本，可能假紅。完成條件：改用契約那種列法，題目範圍不變。值得做：擴大掃描根、增加忽略目錄，或本機真的假紅時。來源：[#781 Codex r7](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7809112744)（P3、非阻擋）。 **12/24 結案**：改用契約那種列法（`libFiles()`），題目範圍不變。假紅這次重現了：lib/ 裡放一個被 Git 忽略的副本，改之前會紅、改之後不會。
 
 ## 12/18 #786 掃描新增（5）
 
@@ -266,13 +266,13 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/18 轉正式不重考時新增（2）
 
-- **FIN-139｜雲端兩個 job 沒有設時間上限**。位置：.github/workflows/ci.yml 的 `deploy-runtime` 與 `dev-machine`（套件範本 templates/ci-github.yml 有 `timeout-minutes`）。某一場卡住時要等到平台預設的上限才結束。必過的 `deploy-runtime` 卡住時，合併指令等不到會不放行，不會誤放；`dev-machine` 不是必過檢查，卡住不擋合併。完成條件：兩個 job 各加 `timeout-minutes`，值要高過量到的最長一場並留餘裕，補一題釘住。值得做：真的遇到卡住不結束的場次時。來源：實作者依 12/17 全盤評估登記（評估報告不在倉庫裡，沒有公開連結）；登記它的那一支只做轉正式不重考，沒有一起做。
+- **FIN-139｜雲端兩個 job 沒有設時間上限**。位置：.github/workflows/ci.yml 的 `deploy-runtime` 與 `dev-machine`（套件範本 templates/ci-github.yml 有 `timeout-minutes`）。某一場卡住時要等到平台預設的上限才結束。必過的 `deploy-runtime` 卡住時，合併指令等不到會不放行，不會誤放；`dev-machine` 不是必過檢查，卡住不擋合併。完成條件：兩個 job 各加 `timeout-minutes`，值要高過量到的最長一場並留餘裕，補一題釘住。值得做：真的遇到卡住不結束的場次時。來源：實作者依 12/17 全盤評估登記（評估報告不在倉庫裡，沒有公開連結）；登記它的那一支只做轉正式不重考，沒有一起做。 **12/24 結案**：照[裁示](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8005534315)兩場都訂 30 分鐘。量了 12/19 到 12/23 的 120 場：必過的那一場最長 14.7 分，不擋部署的那一場最長 22.7 分。考題只收整數 30。
 - **FIN-140｜ci.yml 沒寫「本機試合」跟雲端那一場差在哪**。位置：.github/workflows/ci.yml 的 `types` 上方那段、
   docs/github-branch-protection-setup.md 講 `ready_for_review` 不訂的那一句。現象：主幹前進時接手的跨PR試合併閘在開發機上跑，
   系統與 Node 版本跟雲端必過的那一場不同，也不跑依賴安全通報；這個差別只寫在那一支的 PR 說明，檔案裡沒有。
   值得做的時候：下次有人改那段註解，或真的發生「合併前都綠、合進主幹那一場才紅」。
   完成條件：那段註解補一句劃界，只寫量得到的差別，不寫「以前轉正式那一場會考到最新主幹」（查過場次紀錄，多數沒有）。
-  來源：登記它的那一支的掃描第 3 條。
+  來源：登記它的那一支的掃描第 3 條。 **12/24 結案**：ci.yml 的 `types` 上方補一行：作業系統與 Node 版本跟著開發機走，也不跑依賴安全通報；設定說明那一句指過去。
 
 ## 12/18 日常數字不誤導時新增（3）
 
@@ -346,7 +346,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/23 更新報價匯率那一支新增（3）
 
-- **FIN-169｜三支考題的伺服器聽全部網卡，兩份考卷同時跑時，請求可能打到別人的伺服器**。位置：test/parse-recipe-store.test.js（重複 id 那一題）、test/etf-weights.test.js、test/philosophy.test.js 的 `listen(0)`；其他考題寫 `listen(0, '127.0.0.1')`。在 macOS 量過：別人只聽 127.0.0.1 的那個埠號，`listen(0)` 照樣會拿到同一個，兩邊都開得起來，打 127.0.0.1 的請求到先開的別人那裡；寫 `listen(0, '127.0.0.1')` 時，系統會跳過別人占住的號碼。照這個先後擺好，第一支會得到 404。12/23 兩份考卷同時跑時它出現過一次 404，重跑就沒有；那一次是不是這個原因，沒有當場抓到。完成條件：三處都改成只聽 127.0.0.1。值得做：下次動這三支，或又出現一次查不出原因的 404。 來源：#822 施工時跑考題看到，機制在這一支量的。
+- **FIN-169｜三支考題的伺服器聽全部網卡，兩份考卷同時跑時，請求可能打到別人的伺服器**。位置：test/parse-recipe-store.test.js（重複 id 那一題）、test/etf-weights.test.js、test/philosophy.test.js 的 `listen(0)`；其他考題寫 `listen(0, '127.0.0.1')`。在 macOS 量過：別人只聽 127.0.0.1 的那個埠號，`listen(0)` 照樣會拿到同一個，兩邊都開得起來，打 127.0.0.1 的請求到先開的別人那裡；寫 `listen(0, '127.0.0.1')` 時，系統會跳過別人占住的號碼。照這個先後擺好，第一支會得到 404。12/23 兩份考卷同時跑時它出現過一次 404，重跑就沒有；那一次是不是這個原因，沒有當場抓到。完成條件：三處都改成只聽 127.0.0.1。值得做：下次動這三支，或又出現一次查不出原因的 404。 來源：#822 施工時跑考題看到，機制在這一支量的。 **12/24 結案**：三處都只聽 127.0.0.1，寫法由 test/test-hygiene.test.js 守。只加位址不夠：埠號要等它開始聽才問得到，test/etf-weights.test.js、test/philosophy.test.js 多等這一步。
 - **FIN-170｜持股加願望清單的報價代號滿 38 個，按「更新報價」就會說匯率沒抓到**。位置：public/modules/portfolio-quotes.js 的 `portfolioQuoteSymbols`（匯率代號排最後）、lib/services/market-data.js 的 `getQuotes`（只取前 40 個）。代號太多時，先被切掉的是匯率：30 檔持股加 7 檔願望清單三種都抓得到，加 8 檔少日圓，41 檔加 3 檔三種都沒有。匯率真的不會更新，其實來源是好的；這支之前就這樣。開網頁時的自動抓價把匯率排最前面、設定頁「立即更新」只抓匯率，都沒有這個情形。完成條件：先決定超過 40 個時怎麼辦（分批問，或匯率排最前面、被切掉的那幾檔也要在提示裡講），補「30 檔加 8 檔」的考題。值得做：代號快到 38 個時，或看到匯率每次都沒抓到。 來源：這一支送審前的自我審查。 **12/24 結案**：照 [Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/824#issuecomment-7996992894)改成分批問，一批最多 40 個，全部拿到才開始寫；不到 38 個時，送出去的請求跟原本一樣。這一條原本漏講兩件，一起修好：開網頁時的自動抓價，從第 38 檔持股起也會漏掉；按「更新報價」時，第 41 個代號起按幾次都不會問到。沒量過：一次問 Yahoo 超過 40 個，它會不會擋；被擋的照舊留著原來的價，持股會算進略過，願望清單沒有提示。
 - **FIN-171｜別處刪掉一檔持股之後，開著的投資組合頁按「更新報價」會停在那一檔**。位置：public/modules/portfolio-remote-actions.js 的 `refreshQuotes` 逐檔寫回持股的迴圈。後端找不到那一檔就整個停下：前面的已經存了、後面的沒更新，畫面沒有重畫，提示是英文的「更新失敗：not found」；再按也一樣，換頁再回來才好。這支之前就這樣；寫願望清單的迴圈也一樣（兩邊都量過）。完成條件：找不到的那一檔算進略過、繼續寫下一檔，其他錯誤照舊停下來；補一題。值得做：下次動更新報價的寫入，或有人遇到時。 來源：同上。
 
@@ -383,11 +383,17 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-125｜更正版帳單的應繳金額：帳單層級摘要、沒勾任何列也送出、衝突時畫面提示**。位置：public/modules/transactions-import.js 的 `doImport`（沒勾任何列時只跳「沒有勾選任何項目」、不送請求）、lib/services/statement-import.js 的 `importRowsToDb`（伺服器已接得住空的列清單，回 `ok:true, imported:0`）。現在只有使用者手動勾「已存在」的列再匯入，才會在既有明細記下 `stmtDueAlt`、時間軸改寫「查看帳單」；照預設按法不會留記號，畫面也不說明為什麼變成「查看帳單」。整批改卡撞重複時也會記（[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7795739881)）：照預設按法就走得到（匯入完成窗的「改到其他卡片」），改卡完成的提示照舊只說幾筆重複已略過，不說明時間軸為什麼變成「查看帳單」。不守的（前端功能契約「未來付款時間軸」界線①〜⑦）：使用者自己拿掉的、卡上沒地方記的、讀不到截止日或應繳金額的、記號跟著明細被改到別張卡多出一次「查看帳單」、手改資料的怪形狀。做法候選：帳單層級摘要（一份帳單一筆紀錄，選項 a）、沒勾任何列也把摘要送到伺服器、衝突時給提示、改卡時先問。值得做：William 實際遇到更正版或重讀金額不同而時間軸沒反應，或想在畫面看到原因時（畫面流程屬畫面驗收）；或複審再抓到同族、而且要再加寫入條件或寫入口才守得住時，照裁示改做帳單層級摘要（會有新畫面，要他驗收）。整批改卡記 `stmtDueAlt` 的次數是被丟掉的筆數乘帳上筆數：[掃描後的 Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7805787839) 4.3 用原型量到 2,000 筆乘 20,000 筆約 12 秒，一般大小是幾十到一百多毫秒；同一組截止日與金額只記一次可降到幾毫秒，做帳單層級摘要時一起消掉。來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7793888046)。
 
-- **FIN-126｜考題在系統暫存區留下 `*.db.pre-ledger-migration.bak`**。位置：test/statement-pipeline.test.js、test/ai-card-pipeline.test.js 收尾的清理清單（只列空字串、`.bak`、`-wal`、`-shm`、`.json` 幾種尾碼）。考題建的測試資料庫跑過帳本遷移時會多一份這種備份，清理清單沒有它，留在系統暫存區越積越多（12/17 Fable 只看檔名數到兩千多個，沒有開檔）。不影響考題結果，主幹原有。值得做：下次動到這兩支考題的收尾、或系統暫存區占空間時。來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7795739881)第五節第 1 點。
+- **FIN-126｜考題在系統暫存區留下 `*.db.pre-ledger-migration.bak`**。位置：test/statement-pipeline.test.js、test/ai-card-pipeline.test.js 收尾的清理清單（只列空字串、`.bak`、`-wal`、`-shm`、`.json` 幾種尾碼）。考題建的測試資料庫跑過帳本遷移時會多一份這種備份，清理清單沒有它，留在系統暫存區越積越多（12/17 Fable 只看檔名數到兩千多個，沒有開檔）。不影響考題結果，主幹原有。值得做：下次動到這兩支考題的收尾、或系統暫存區占空間時。來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7795739881)第五節第 1 點。 **12/24 結案**：留下東西的比這裡寫的多，把改到的 65 支逐支跑過：改之前 52 支留這種備份、4 支留整個暫存資料夾，改之後都沒有。寫法由 test/test-hygiene.test.js 守；以前留下的沒有去刪。
 
 ## 12/18 刪 Gemini、Grok 協作程式時新增（1）
 
 - **FIN-142｜只講已刪程式的幾份計畫檔還留在 docs/**。位置：docs/runner-source-output-plan.md、docs/fixture-lifecycle-plan.md、docs/lifecycle-failure-evidence-plan.md、docs/test-temp-cleanup-plan.md（四份講的 Grok 複審與掃描腳本、暫存生命週期考題與夾具都在 2026-12-18 刪了），以及 docs/kit-review-sync-plan.md（套件同步與已刪腳本混在一起）。2026-12-18 刪的是檔名帶 gemini、grok 的計畫檔，這幾份檔名不帶、沒有一起刪。它們是當時施工的紀錄，沒有現行流程照著它們做。值得做的時候：下次整理 docs/ 的計畫檔，或有人照這幾份找不到程式。完成條件：決定搬進 docs/archive/ 或刪掉（刪檔照常設指示先問），連到它們的 docs/archive/backlog-history.md 一起改。來源：[#791 掃描第 3 條](https://github.com/teacherjung/personal-finance-webapp/pull/791#issuecomment-7838424719)。
+
+## 12/24 考題收乾淨那一支新增（2）
+
+- **FIN-180｜架構題向 git 要檔案清單的兩個旗標，拿掉也不會紅**。位置：test/statement-pipeline.test.js 的 `libFiles()`（`--exclude-standard`、`core.quotePath=false`）。兩個都有用：放一個被忽略的檔、一個中文檔名量過。但平常的樹上沒有這種檔，拿掉其中一個考題照樣全綠。不能往 `lib/` 放誘餌，會撞到同時在跑的考題。完成條件：在另外開的沙盒倉庫放那兩種檔，拿掉旗標要紅。值得做的時機：下次改到列檔案那一支。 來源：[#830 複審](https://github.com/teacherjung/personal-finance-webapp/pull/830#issuecomment-8007662854) 第 3 條。
+
+- **FIN-181｜考題檔載入途中就失敗時，暫存資料夾不會收**。位置：用 `after()` 收暫存資料夾的考題（例如 test/philosophy.test.js）。12/24 量過：檔案最外層就拋錯時，Node 不跑 `after()`，登記得再早也一樣；改用 `process.on('exit')` 收得到。每失敗一次多留一個資料夾，平常考題全綠時不會發生。值得做的時機：系統暫存區又堆起來，而且多半是這種時。 來源：[#830 複審](https://github.com/teacherjung/personal-finance-webapp/pull/830#issuecomment-8007662854) 第 3 條。
 
 ## 停線、封存或其他擁有線（19）
 

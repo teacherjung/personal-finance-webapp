@@ -16,7 +16,7 @@ const { accountFingerprint } = await import('../lib/services/security-trades.js'
 const { parseStatement } = await import('../lib/ib.js');
 const FP = accountFingerprint('U9990001');
 
-after(() => { for (const suf of ['', '.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 不存在 */ } } });
+after(() => { for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 不存在 */ } } });
 
 await updateSettings({ ib: { flexToken: 'test-token', flexQueryId: 'q1' } });
 assert.ok((await getSettings()).ib);

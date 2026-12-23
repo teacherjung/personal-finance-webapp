@@ -1,4 +1,4 @@
-// `.github/workflows/` 的兩件事（2026-09-17 搬家第 5 步從 `test/collab-invariant-docs.test.js` 拆出來）。
+// `.github/workflows/` 的三件事（①② 是 2026-09-17 搬家第 5 步從 `test/collab-invariant-docs.test.js` 拆出來的，③ 是 2026-12-24 加的）。
 //
 // ## 這個檔案在防什麼
 //
@@ -12,6 +12,7 @@
 // ② **所有 workflow 的字元集**：只准 SPACE／TAB／LF。對 `collab-fields.yml` 而言這是「與 templates/ 逐字相等」
 //    之外的額外格式政策；對其他 workflow（`ci.yml`）而言，這是它們僅有的字元集合防線。判準的由來與射程見
 //    `firstBadWorkflowChar()` 的檔頭；列檔→讀檔→掃描這條路的每一段各有一題釘著（漏檔、截斷、濾掉都要紅）。
+// ③ **`ci.yml` 的每一場都有時間上限**：卡住的那一場要自己停下來，不等平台預設的上限。
 //
 // 倉庫根＝本檔往上一層（本檔住 `test/` 第一層）。
 import { test } from 'node:test';
@@ -325,4 +326,13 @@ test('⭐ 判準本身：整個家族都要拒收、位置要報對、正常內�
   assert.deepEqual(firstBadWorkflowChar(`ab${String.fromCharCode(0xa0)}cd`), { at: 2, code: 0xa0 },
     '回報的位置不對——訊息會指到錯的行');
   assert.equal(firstBadWorkflowChar(`${'x'.repeat(9000)}\r`)?.at, 9000, '晚位置的違規字元漏掃了');
+});
+
+test('ci.yml 的每一場都寫了時間上限，剛好是整數 30 分鐘', () => {
+  // jobs: 底下縮兩格、不是註解的每一行都是一場的開頭：認縮排不認名字的寫法，後面帶註解或加引號的也算一場
+  const jobs = read(join(WF_DIR, 'ci.yml')).split(/^jobs:.*\n/m)[1].split(/^(?= {2}[^\s#])/m).filter((b) => /^ {2}[^\s#]/.test(b));
+  // 整格原文拿來比：只抓開頭的數字，30.5 會被當成 30。同一場寫兩行的，兩行都列出來比
+  const limits = Object.fromEntries(jobs.map((b) => [b.trim().split(':')[0], [...b.matchAll(/^ {4}timeout-minutes:(.*)$/gm)].map((m) => m[1].replace(/\s#.*$/, '').trim())]));
+  assert.deepEqual(limits, { 'deploy-runtime': ['30'], 'dev-machine': ['30'] },
+    `每一場剛好一行 timeout-minutes: 30（多一場就在這裡登記），不然卡住的那一場會一直占到平台預設的上限。現在是 ${JSON.stringify(limits)}：改 .github/workflows/ci.yml，再跑 node --test test/workflow-files.test.js`);
 });

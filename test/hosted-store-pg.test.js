@@ -408,7 +408,7 @@ test('匯入：壞備份被擋下時，原資料一筆都不動', async () => {
 
 test('HOSTED：整輪跑完，本機 store.db 從未被建立（而且 API 確實是通的，不是整條路壞掉）', async () => {
   assert.equal((await as('tokA', '/api/summary')).status, 200, '正面對照：HOSTED 的 API 是活的');
-  for (const sfx of ['', '.bak', '-wal', '-shm', '.json']) {
+  for (const sfx of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) {
     assert.equal(existsSync(TEST_STORE + sfx), false, `HOSTED 不可以建立 ${TEST_STORE + sfx}`);
   }
   assert.deepEqual(readdirSync(DIR), [], '資料夾必須全空——連 backups/ 都不該出現');

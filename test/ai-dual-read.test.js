@@ -3,13 +3,15 @@
 // 仲裁「恰一份全欄一致」／三讀不同＝ai_disagree 列欄位不列值＋零發票／服務錯照實丟／
 // 開關關閉回單讀階梯（那條路的完整行為卷在 test/ai-parse.test.js）／fail-open 判準／呼叫數釘 2·3·4。
 // 隔離＝STORE_FILE 暫存檔；引擎全假＝零鑰匙零費用。
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
+import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const TEST_STORE = join(tmpdir(), `finance-dualread-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
+after(() => { for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) rmSync(TEST_STORE + suf, { force: true }); });
 
 const { aiBankRoute, previewBankStatement } = await import('../lib/services/bank-import.js');
 const { getDb, saveDb } = await import('../lib/repo.js');

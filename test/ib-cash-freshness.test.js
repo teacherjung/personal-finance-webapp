@@ -22,7 +22,7 @@ const { getDb, saveDb } = await import('../lib/repo.js');
 const { balanceAsOfNote } = await import('../public/modules/accounts-model.js');
 
 after(() => {
-  for (const suffix of ['', '-wal', '-shm', '.bak']) {
+  for (const suffix of ['', '-wal', '-shm', '.bak', '.pre-ledger-migration.bak']) {
     try { rmSync(TEST_STORE + suffix); } catch { /* 沒有就算了 */ }
   }
 });

@@ -1,12 +1,15 @@
 // ETF 國家比重自動更新：申報怎麼讀、一檔股票算哪一國、什麼時候換、什麼時候不換，以及抓檔那一段。
 // 守不到：SEC 真的改版面（這裡的申報是照真檔形狀縮小做的）；門檻數字合不合適。
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-process.env.STORE_FILE = join(mkdtempSync(join(tmpdir(), 'etf-weights-')), 'store.db');
+const STORE_DIR = mkdtempSync(join(tmpdir(), 'etf-weights-'));
+process.env.STORE_FILE = join(STORE_DIR, 'store.db');
+after(() => rmSync(STORE_DIR, { recursive: true, force: true }));
 
 const E = await import('../lib/etf-weights.js');
 const { startEtfWeightsRefresh, refreshEtfWeights, decideEtfWeights, shouldCheck, latestFiling, CHECK_EVERY_MS, RETRY_AFTER_MS } = await import('../lib/services/etf-weights.js');
@@ -300,7 +303,7 @@ test('核對後的決定：改用就換上、維持就不再提，下一份新�
 test('決定的入口：存進帳本、其他記錄不動；更新過的回 409、少給欄位回 400，都不會改到帳本', async () => {
   const state = { ...stoppedAt('EIMI'), accessions: { VT: '0000857489-26-000275' }, checkedAt: '2026-12-31T03:00:00.000Z' };
   await updateEtfWeights(() => state);
-  const server = express().use(express.json()).use(etfWeightsRoutes).listen(0);
+  const server = express().use(express.json()).use(etfWeightsRoutes).listen(0, '127.0.0.1'); await once(server, 'listening');
   const send = async (/** @type {any} */ body) => {
     const res = await fetch(`http://127.0.0.1:${/** @type {any} */ (server.address()).port}/api/etf-weights/decide`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     return [res.status, await res.json()];

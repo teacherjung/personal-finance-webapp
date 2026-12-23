@@ -19,7 +19,7 @@ const store = await import('../lib/store.js');
 const { normalizeIfRulesChanged } = await import('../lib/services/statement-import.js');
 
 after(() => {
-  for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 /** 兩家分店（同品牌）被教成不同分類 ＋ 一條會把它們併成一把鑰匙的規則。storeRulesHash 刻意留空＝「規則像是新的」。 */

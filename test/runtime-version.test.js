@@ -37,6 +37,19 @@ test('專案 engines 與鎖檔根共用支援範圍及最低版本', () => {
   assert.equal(lock.packages[''].engines.node, pkg.engines.node);
 });
 
+test('雲端檢查用的 Node 版本都在支援範圍裡（寫成 23 這種不支援的版本要紅）', () => {
+  const yml = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+  // 整格都讀進來、不只讀數字：26-nightly 是預覽版、'26 || 23' 可能裝到 23，都不可以當成 26
+  const written = [...yml.matchAll(/^[ \t]*(?:-[ \t]+)?node-version:(.*)$/gm)].map((m) => m[1].replace(/\s#.*$/, '').trim().replace(/^(['"])(.*)\1$/, '$2'));
+  const again = '再跑 node --test test/runtime-version.test.js';
+  assert.ok(written.length > 0, `ci.yml 裡沒有掃到寫死的 node-version，這一題等於沒驗：查本題的寫法，${again}`);
+  for (const version of [...written, readFileSync(join(ROOT, '.node-version'), 'utf8').trim()]) {
+    // 只寫主版號（例如 26）時，用那一版的第一個版本判斷
+    const full = /^\d+(?:\.\d+)?$/.test(version) ? [...version.split('.'), '0', '0'].slice(0, 3).join('.') : version;
+    assert.equal(isSupportedNodeVersion(full), true, `雲端檢查用的 Node「${version}」不在 package.json 寫的支援範圍：改 .github/workflows/ci.yml 或 .node-version，${again}`);
+  }
+});
+
 for (const [version, supported] of CASES) {
   test(`版本 CLI 真入口｜${version} ${supported ? '可啟動' : '拒絕並給完整範圍'}`, (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'finance-node-entry-'));

@@ -11,9 +11,12 @@
 import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { ROOT } from './helpers/repo-root.js';
-import { rmSync, readdirSync, readFileSync } from 'node:fs';
+import { gitEnv } from '../lib/git-env.js';
+import { injectDirtyGitEnv, assertChildGitEnvClean } from './helpers/dirty-git-env.js';
+import { rmSync, readFileSync } from 'node:fs';
 import * as XLSX from 'xlsx';
 
 const TEST_STORE = join(tmpdir(), `finance-pipeline-${process.pid}.db`);
@@ -26,7 +29,7 @@ const { cjkPdf } = await import('./helpers/build-pdf.js');
 const { computeUpcomingPayments } = await import('../lib/derive.js');
 
 after(() => {
-  for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 /**
@@ -561,27 +564,32 @@ test('繳款截止日｜對照：整批改卡沒有撞到重複時，搬過去�
   assert.equal(cardItem()?.amount, null);
 });
 
+/** 正式程式碼的檔案清單（給下面那題掃）。問 git、不自己走訪：被 Git 忽略的副本不該算進來。
+ *  擋不住的：考題在 lib/ 放一下就刪、Git 又沒忽略的檔案，一樣會讀到一半不見，所以考題不要往 lib/ 寫東西。
+ *  core.quotePath=false：中文檔名才照原樣印，不然認不出 .js。env: gitEnv() 不可省，理由在 lib/git-env.js。 @returns {string[]} */
+function libFiles() {
+  const out = execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files', '--cached', '--others', '--exclude-standard', 'lib', 'server.js'], { encoding: 'utf8', cwd: ROOT, env: gitEnv() });
+  return out.split('\n').filter(f => f.endsWith('.js')).sort();
+}
+
+test('架構題的檔案清單｜向 git 要，繼承到的 GIT_* 帶不去別棵樹', () => {
+  const restore = injectDirtyGitEnv();
+  try {
+    const files = libFiles();
+    assert.ok(files.includes('lib/services/statement-import.js') && files.includes('server.js') && files.length > 20, `清單不對（${files.length} 支），架構題會掃到別棵樹、或什麼都沒掃：查 libFiles()，再跑 node --test test/statement-pipeline.test.js`);
+  } finally { restore(); }
+  assertChildGitEnvClean(assert, 'statement-pipeline 的 libFiles()', () => libFiles());
+});
+
 test('架構題｜會把交易明細拿掉的地方寫死：對 .transactions 重新指定的 3 處、deleteItem／replaceCollection 的 3 個呼叫點', () => {
   // 為什麼：同卡同截止日的不同應繳金額掛在明細上（stmtDueAlt），明細被系統丟掉時要照 markDueConflict 的規則記下來
   // （Fable 裁示 https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7795739881 第二節第 7 點）。
   // 這題紅了＝多了一條會拿掉明細的路，怎麼分類寫在下面的失敗訊息裡。
   // 擋不住的：透過別名就地 splice、另組新物件再整包寫回。它防手滑，不防刻意。
-  /** @type {string[]} */
-  const files = [];
-  const walk = (/** @type {string} */ dir) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const f = join(dir, e.name);
-      if (e.isDirectory()) walk(f); else if (e.name.endsWith('.js')) files.push(f);
-    }
-  };
-  const root = ROOT;   // 不可用 import.meta.url 的 .pathname：專案目錄有空白與中文時留著 %20 而 ENOENT（Antigravity #781 掃描第 1 條）
-  walk(join(root, 'lib'));
-  files.push(join(root, 'server.js'));
   /** @type {string[]} */ const assigns = [];
   /** @type {string[]} */ const calls = [];
-  for (const f of files) {
-    const rel = relative(root, f);
-    readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
+  for (const rel of libFiles()) {
+    readFileSync(join(ROOT, rel), 'utf8').split('\n').forEach((line, i) => {
       const t = line.trim();
       if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) return;
       if (/\.transactions\s*=(?!=)/.test(line)) assigns.push(`${rel}:${i + 1}`);

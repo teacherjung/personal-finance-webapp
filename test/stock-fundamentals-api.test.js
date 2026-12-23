@@ -67,7 +67,7 @@ beforeEach(async () => {
 after(async () => {
   server.close();
   setStockFundamentalsOptionsForTest(null);
-  for (const suffix of ['', '.bak', '-wal', '-shm']) {
+  for (const suffix of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) {
     await rm(TEST_STORE + suffix, { force: true });
   }
 });

@@ -25,7 +25,7 @@ const { importRows, normalizeBranches } = await import('../lib/services/statemen
 const { cleanStore } = await import('../lib/statement.js');
 
 after(() => {
-  for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 const CARD = { id: 'c1', name: '測試卡', type: 'credit', lastFour: '0001' };

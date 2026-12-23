@@ -19,7 +19,7 @@ const { consumptionByMonth } = await import('../lib/derive.js');
 const { storeKeyOf } = await import('../lib/statement.js');
 
 after(() => {
-  for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 /** 三筆同卡、同額、跨月的合成消費／退款；回傳六月與七月的交通合計與未對應退款數。 */
