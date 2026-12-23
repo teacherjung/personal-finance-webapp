@@ -729,7 +729,8 @@ test('架構｜正式程式碼碰接縫的**各種寫法**都要被 lint 擋下�
     observedFs.writeFileSync(controlFile, 'export const positive = true;\n');
     assert.equal(observedFs.readFileSync(controlFile, 'utf8'), 'export const positive = true;\n',
       '正控寫入後須能逐字讀回；請核對 test/pdf-isolate.test.js 的架構題與 eslintSeamFindings、eslint.config.js；重跑 node --test test/pdf-isolate.test.js。');
-    const lint = new ESLint({ cwd: ROOT, overrideConfigFile: join(ROOT, 'eslint.config.js'), fix: false, cache: false });
+    // 不指定設定檔：有人在 lib/ 或 public/ 裡另放一份設定、讓這條護欄在那裡失效時，要看得出來
+    const lint = new ESLint({ cwd: ROOT, fix: false, cache: false });
     const probeDir = join(ROOT, 'lib', '_seam_probe_virtual');
     const pubProbeDir = join(ROOT, 'public', '_seam_probe_virtual');
     for (const [k, [name, src]] of FORMS.entries()) {

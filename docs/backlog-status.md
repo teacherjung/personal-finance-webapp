@@ -28,7 +28,7 @@
 
 - **FIN-008｜完整執行身分與來源記帳的未驗界線**。位置：scripts/grok-scan.js、scripts/grok-relay.js、lib/git-env.js、provider。有限磁碟來源帳已交付；若載入身分成為安全判定、載入架構／範圍改變或有漏替換反例，再裁受控載入架構。不能把有限帳說成完整映像保證。 來源：[掃描來源帳原條][p]；[#720][pr720]。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。
 
-- **FIN-009｜型別射程註解的過時 PDF 例子**。位置：test/ts-check-coverage.test.js 的 trackedJs 註解。下次修改該註解／題目或實際誤導診斷時移除例子或標歷史；保留正確追蹤檔判準。既有裁示不另開純註解 PR。 來源：[型別射程註解待辦][p]；[#719][pr719]。 **12/24 結案**：PDF 那個例子拿掉；xlsx 那個改寫成 9/11 當時的經過（探針已不寫進 lib/，見 FIN-072）。只認追蹤中的檔案，照舊。
+- **FIN-009｜型別射程註解的過時 PDF 例子**。位置：test/ts-check-coverage.test.js 的 trackedJs 註解。下次修改該註解／題目或實際誤導診斷時移除例子或標歷史；保留正確追蹤檔判準。既有裁示不另開純註解 PR。 來源：[型別射程註解待辦][p]；[#719][pr719]。 **12/24 結案**：xlsx 與 PDF 兩個例子都改寫成 9/11 當時的經過（探針已不寫進 lib/，見 FIN-072）。只認追蹤中的檔案，照舊。
 
 - **FIN-010｜生命週期舊斷言的修法指路**。位置：test/scan-fixture-cleanup.test.js。下次實改指定斷言或依其失敗輸出排障時，只補核對位置與重跑指路；不改判斷、不另開純訊息 PR。 來源：[生命週期斷言指路待辦][p]；[#718][pr718]。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。
 
@@ -379,7 +379,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-125｜更正版帳單的應繳金額：帳單層級摘要、沒勾任何列也送出、衝突時畫面提示**。位置：public/modules/transactions-import.js 的 `doImport`（沒勾任何列時只跳「沒有勾選任何項目」、不送請求）、lib/services/statement-import.js 的 `importRowsToDb`（伺服器已接得住空的列清單，回 `ok:true, imported:0`）。現在只有使用者手動勾「已存在」的列再匯入，才會在既有明細記下 `stmtDueAlt`、時間軸改寫「查看帳單」；照預設按法不會留記號，畫面也不說明為什麼變成「查看帳單」。整批改卡撞重複時也會記（[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7795739881)）：照預設按法就走得到（匯入完成窗的「改到其他卡片」），改卡完成的提示照舊只說幾筆重複已略過，不說明時間軸為什麼變成「查看帳單」。不守的（前端功能契約「未來付款時間軸」界線①〜⑦）：使用者自己拿掉的、卡上沒地方記的、讀不到截止日或應繳金額的、記號跟著明細被改到別張卡多出一次「查看帳單」、手改資料的怪形狀。做法候選：帳單層級摘要（一份帳單一筆紀錄，選項 a）、沒勾任何列也把摘要送到伺服器、衝突時給提示、改卡時先問。值得做：William 實際遇到更正版或重讀金額不同而時間軸沒反應，或想在畫面看到原因時（畫面流程屬畫面驗收）；或複審再抓到同族、而且要再加寫入條件或寫入口才守得住時，照裁示改做帳單層級摘要（會有新畫面，要他驗收）。整批改卡記 `stmtDueAlt` 的次數是被丟掉的筆數乘帳上筆數：[掃描後的 Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7805787839) 4.3 用原型量到 2,000 筆乘 20,000 筆約 12 秒，一般大小是幾十到一百多毫秒；同一組截止日與金額只記一次可降到幾毫秒，做帳單層級摘要時一起消掉。來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7793888046)。
 
-- **FIN-126｜考題在系統暫存區留下 `*.db.pre-ledger-migration.bak`**。位置：test/statement-pipeline.test.js、test/ai-card-pipeline.test.js 收尾的清理清單（只列空字串、`.bak`、`-wal`、`-shm`、`.json` 幾種尾碼）。考題建的測試資料庫跑過帳本遷移時會多一份這種備份，清理清單沒有它，留在系統暫存區越積越多（12/17 Fable 只看檔名數到兩千多個，沒有開檔）。不影響考題結果，主幹原有。值得做：下次動到這兩支考題的收尾、或系統暫存區占空間時。來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7795739881)第五節第 1 點。 **12/24 結案**：留下東西的比這裡寫的多，把改到的 64 支逐支跑過：改之前 52 支留這種備份、4 支留整個暫存資料夾，改之後都沒有。寫法由 test/test-hygiene.test.js 守；以前留下的沒有去刪。
+- **FIN-126｜考題在系統暫存區留下 `*.db.pre-ledger-migration.bak`**。位置：test/statement-pipeline.test.js、test/ai-card-pipeline.test.js 收尾的清理清單（只列空字串、`.bak`、`-wal`、`-shm`、`.json` 幾種尾碼）。考題建的測試資料庫跑過帳本遷移時會多一份這種備份，清理清單沒有它，留在系統暫存區越積越多（12/17 Fable 只看檔名數到兩千多個，沒有開檔）。不影響考題結果，主幹原有。值得做：下次動到這兩支考題的收尾、或系統暫存區占空間時。來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/781#issuecomment-7795739881)第五節第 1 點。 **12/24 結案**：留下東西的比這裡寫的多，把改到的 65 支逐支跑過：改之前 52 支留這種備份、4 支留整個暫存資料夾，改之後都沒有。寫法由 test/test-hygiene.test.js 守；以前留下的沒有去刪。
 
 ## 12/18 刪 Gemini、Grok 協作程式時新增（1）
 

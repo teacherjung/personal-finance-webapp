@@ -383,7 +383,7 @@ test('架構｜xlsx 收斂點護欄必須還掛在 eslint.config.js 上（規則
   }
   assert.ok(/ignores:\s*\['lib\/statement\.js',\s*'test\/\*\*'\]/.test(cfg),
     'xlsx 護欄的 ignores 清單被改動了——允許名單只能有 lib/statement.js（test/** 是考題自己要合成 XLSX）。');
-  // ⚠️ **範圍也要釘住**（Codex #374 r4 Low）：26 種探針全寫在 lib/ 底下，所以把 guard 的
+  // ⚠️ **範圍也要釘住**（Codex #374 r4 Low）：26 種探針都扮演 lib/ 底下的檔案，所以把 guard 的
   //    files 縮成只掃 server.js／lib/** 之後，那 26 題**仍然全綠**——public 會靜默失守。
   //    護欄存在 ≠ 護欄涵蓋到該涵蓋的地方，這正是本支 PR 一路在修的同一種病。
   assert.ok(/files:\s*\['\*\*\/\*\.js',\s*'\*\*\/\*\.mjs',\s*'\*\*\/\*\.cjs'\]/.test(cfg),
@@ -395,7 +395,8 @@ test('架構｜二十六種合法的引入寫法都要被 lint 擋下（列舉�
   const { fileURLToPath } = await import('node:url');
   const { ESLint } = await import('eslint');
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-  const lint = new ESLint({ cwd: root, overrideConfigFile: join(root, 'eslint.config.js'), fix: false, cache: false });
+  // 不指定設定檔：ESLint 會找離那支程式最近的一份。有人在 lib/ 或 public/ 裡另放一份，這條護欄在那裡就失效，指定了根目錄那一份反而看不出來
+  const lint = new ESLint({ cwd: root, fix: false, cache: false });
   const long = 'x'.repeat(90);
   const FORMS = [
     ["靜態", "import XLSX from 'xlsx';\nconsole.log(XLSX);\n"],

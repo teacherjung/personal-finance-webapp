@@ -1,4 +1,4 @@
-// `.github/workflows/` 的三件事（2026-09-17 搬家第 5 步從 `test/collab-invariant-docs.test.js` 拆出來）。
+// `.github/workflows/` 的三件事（①② 是 2026-09-17 搬家第 5 步從 `test/collab-invariant-docs.test.js` 拆出來的，③ 是 2026-12-24 加的）。
 //
 // ## 這個檔案在防什麼
 //

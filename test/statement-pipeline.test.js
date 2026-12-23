@@ -564,10 +564,11 @@ test('繳款截止日｜對照：整批改卡沒有撞到重複時，搬過去�
   assert.equal(cardItem()?.amount, null);
 });
 
-/** 正式程式碼的檔案清單（給下面那題掃）。問 git、不自己走訪：整卷並行時別的考題若在 lib/ 放一下就刪的檔案，
- *  走訪會讀到一半檔案不見；被 Git 忽略的副本也不該算進來。env: gitEnv() 不可省，理由在 lib/git-env.js。 @returns {string[]} */
+/** 正式程式碼的檔案清單（給下面那題掃）。問 git、不自己走訪：被 Git 忽略的副本不該算進來。
+ *  擋不住的：考題在 lib/ 放一下就刪、Git 又沒忽略的檔案，一樣會讀到一半不見，所以考題不要往 lib/ 寫東西。
+ *  core.quotePath=false：中文檔名才照原樣印，不然認不出 .js。env: gitEnv() 不可省，理由在 lib/git-env.js。 @returns {string[]} */
 function libFiles() {
-  const out = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'lib', 'server.js'], { encoding: 'utf8', cwd: ROOT, env: gitEnv() });
+  const out = execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files', '--cached', '--others', '--exclude-standard', 'lib', 'server.js'], { encoding: 'utf8', cwd: ROOT, env: gitEnv() });
   return out.split('\n').filter(f => f.endsWith('.js')).sort();
 }
 
