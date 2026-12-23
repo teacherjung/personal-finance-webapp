@@ -359,6 +359,12 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-179｜IBKR 同步把不到半分錢的現價與均價存成 0**。位置：lib/services/ib-sync.js 的 `r2`。用假報表跑過：現價、均價都是 0.004 的一檔，同步後兩個都存成 0。抓報價那條路（lib/services/price-time.js 的 `takeQuote`）會照原樣留著，註解寫著捨成 0 會被當成沒有現價。值得做：持有這種便宜股、或下次動同步寫入時；照 `takeQuote` 的捨法。來源：FIN-115、117 那一支的自審。
 
+## 12/17 Grok 退役新增（2）
+
+- **FIN-127｜理財的 Grok 腳本與考題座位已退，只剩當 Gemini 那一族的相依**。位置：scripts 底下 grok 開頭的各檔與 audit-grok-scan.js、test 底下 grok 開頭的各題與它們的夾具，以及引用它們的 gemini 各檔、test/ignore-positions.test.js（引用 grok-bump.js）；另有設定的風險表與忽略清單、驗收表考題、package.json 的 `grok:bump`。要清就把共用函式搬到中性名稱、刪 Grok 專用部分，或連 Gemini 那一族整族一起退；這一支（[#783](https://github.com/teacherjung/personal-finance-webapp/pull/783)）照 [Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)不刪、不搬、不改名、不擴充，停損線試行期間也不主動修補。值得做的時候：本人決定 Gemini 那一族也退役（整族一次刪，不必搬函式）；為了別的理由本來就要改這些檔；它們的考題在不同場正式執行裡第二次擋住推送或合併（那時先把「Gemini 那一族留不留」列給本人，不為它另開重構）；停損線 2027-02-11 到期檢討時還沒動，就把 Gemini 那一族留不留列給本人。 來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。
+
+- **FIN-128｜教學影片 repo 還寫著 Grok 的三職與查核站**。位置：教學影片 repo（`../teaching-videos/`）的 AGENTS.md（分工表、兩條生產線、看板狀態、材料前綴）、PR 範本、EP01 腳本；本 repo 對應 docs/project-collaboration.md「Grok（本專案）」與 docs/learning-hub-contract.md 第三節。三職 2026-12-16 UTC 停了、目前沒有人接；本人決定要不要補、誰補之後一次改完，含看板「待查核」那一格與工讀生手冊要不要動。那一支照那個 repo 自己的最小程序走（寫的人不能按合併鍵），不在停損線施作裡做。值得做的時候：本人回答之後；或任何人要動教學影片線之前（寫腳本、排批、改那份規則書），那一支開工前先問本人。 來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799308070)。
+
 ## 12/24 總覽這一批新增（3）
 
 - **FIN-203｜備份裡的名稱存成物件時照收，那一頁之後整頁打不開**。位置：lib/schema.js（名稱欄沒有型別規格）、public/modules/html-escape.js 的 `esc()`（轉不成文字就拋錯）。在真的網頁上用假資料量過：訂閱、卡片、保單、銀行帳戶、持股的名稱存成 `{"toString":null}`，還原都成功，之後訂閱追蹤、卡片追蹤、保險追蹤、銀行帳戶、投資組合都寫「載入失敗」；總覽已經修好（FIN-099）。手改過或壞掉的備份才會遇到。完成條件：這種名稱還原時退回點名，或那幾頁照樣打得開；補考題。值得做：下次改還原備份時。 來源：FIN-099 那一支量到。
@@ -368,12 +374,6 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 ## 12/24 帳單費用點名那一支新增（1）
 
 - **FIN-207｜匯入與整批改卡兩處，正常卡名的回應沒有考題**。位置：test/card-fees.test.js、test/statement-pipeline.test.js。「卡名讀不出來就留空白」已有考題；正常的卡名照原樣回，`importRowsToDb` 與 `reassignBatch` 這兩處沒有一行斷言。值得做：下次動到這兩支考題檔時，各補一行（例如回應的 `cardName` 是「台新」）。來源：[#832 複審](https://github.com/teacherjung/personal-finance-webapp/pull/832#issuecomment-8011138106)。
-
-## 12/17 Grok 退役新增（2）
-
-- **FIN-127｜理財的 Grok 腳本與考題座位已退，只剩當 Gemini 那一族的相依**。位置：scripts 底下 grok 開頭的各檔與 audit-grok-scan.js、test 底下 grok 開頭的各題與它們的夾具，以及引用它們的 gemini 各檔、test/ignore-positions.test.js（引用 grok-bump.js）；另有設定的風險表與忽略清單、驗收表考題、package.json 的 `grok:bump`。要清就把共用函式搬到中性名稱、刪 Grok 專用部分，或連 Gemini 那一族整族一起退；這一支（[#783](https://github.com/teacherjung/personal-finance-webapp/pull/783)）照 [Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)不刪、不搬、不改名、不擴充，停損線試行期間也不主動修補。值得做的時候：本人決定 Gemini 那一族也退役（整族一次刪，不必搬函式）；為了別的理由本來就要改這些檔；它們的考題在不同場正式執行裡第二次擋住推送或合併（那時先把「Gemini 那一族留不留」列給本人，不為它另開重構）；停損線 2027-02-11 到期檢討時還沒動，就把 Gemini 那一族留不留列給本人。 來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。
-
-- **FIN-128｜教學影片 repo 還寫著 Grok 的三職與查核站**。位置：教學影片 repo（`../teaching-videos/`）的 AGENTS.md（分工表、兩條生產線、看板狀態、材料前綴）、PR 範本、EP01 腳本；本 repo 對應 docs/project-collaboration.md「Grok（本專案）」與 docs/learning-hub-contract.md 第三節。三職 2026-12-16 UTC 停了、目前沒有人接；本人決定要不要補、誰補之後一次改完，含看板「待查核」那一格與工讀生手冊要不要動。那一支照那個 repo 自己的最小程序走（寫的人不能按合併鍵），不在停損線施作裡做。值得做的時候：本人回答之後；或任何人要動教學影片線之前（寫腳本、排批、改那份規則書），那一支開工前先問本人。 來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799308070)。
 
 ## 12/16 #779 掃描新增（2）
 
