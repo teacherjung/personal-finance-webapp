@@ -3,6 +3,10 @@
 
 import { roundRate } from './fx-rates.js';   // 四捨五入後仍是正數才寫回（丙）
 const FX_QUOTE_SYMBOLS = ['TWD=X', 'GBPTWD=X', 'JPYTWD=X'];
+/** 一次最多同時問幾個代號。/api/quotes 一個請求也只收這麼多，多的不問：兩邊都讀這個數字（lib/services/market-data.js）。 */
+export const QUOTE_GROUP = 40;
+/** 代號照 QUOTE_GROUP 分批。 @param {string[]} symbols @returns {string[][]} */
+export const quoteGroups = symbols => Array.from({ length: Math.ceil(symbols.length / QUOTE_GROUP) }, (_, i) => symbols.slice(i * QUOTE_GROUP, (i + 1) * QUOTE_GROUP));
 
 /** @typedef {{ id?: string, quoteSymbol?: string, currency?: string }} QuoteHolding */
 /** @typedef {{ id?: string, quoteSymbol?: string }} QuoteWatch */
@@ -13,11 +17,11 @@ const FX_QUOTE_SYMBOLS = ['TWD=X', 'GBPTWD=X', 'JPYTWD=X'];
  * @param {QuoteWatch[]} watchlist
  */
 export function portfolioQuoteSymbols(holdings, watchlist) {
-  return [...new Set([
+  return /** @type {string[]} */ ([...new Set([
     ...holdings.map(holding => holding.quoteSymbol).filter(Boolean),
     ...watchlist.map(item => item.quoteSymbol).filter(Boolean),
     ...FX_QUOTE_SYMBOLS
-  ])];
+  ])]);
 }
 
 /**

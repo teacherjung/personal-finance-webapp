@@ -3,7 +3,7 @@
 
 import { icon } from './icons.js';
 import { ibSyncFeedback, syncIbThenQuotes } from './portfolio-ib-sync.js';
-import { portfolioQuoteSymbols, portfolioQuoteWritePlan } from './portfolio-quotes.js';
+import { portfolioQuoteSymbols, portfolioQuoteWritePlan, quoteGroups } from './portfolio-quotes.js';
 
 /**
  * @param {{
@@ -57,7 +57,9 @@ export function createPortfolioRemoteActions(deps) {
     btn.disabled = true;
     btn.textContent = '更新中…';
     try {
-      const quotes = await deps.api('/quotes?symbols=' + encodeURIComponent(symbols.join(',')));
+      // 代號多就分批問，全部拿到才開始寫：邊問邊寫的話，後面那一批問不到時，提示說更新失敗，前面的卻已經換掉
+      const quotes = Object.create(null);   // 鍵是使用者填的代號（AGENTS 鐵則 3.5）
+      for (const group of quoteGroups(symbols)) Object.assign(quotes, await deps.api('/quotes?symbols=' + encodeURIComponent(group.join(','))));
       const plan = portfolioQuoteWritePlan(holdings, watchlist, quotes);
       if (plan.saveFx) await deps.api('/settings', { method: 'PUT', body: plan.fxBody });
       let refused = 0;   // 後端沒寫進去的：抓到的比報表舊，或別的分頁剛換了幣別（lib/services/price-time.js stampQuote）

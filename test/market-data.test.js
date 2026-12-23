@@ -112,16 +112,33 @@ test('refreshQuotesIfStale：持股都沒 quoteSymbol → 只更新匯率，upda
   assert.equal((await getDb()).settings.usdTwd, 31);
 });
 
-test('refreshQuotesIfStale：持股超過 40 檔也不會把匯率擠掉（FX 放最前、優先抓；對抗審查 D1）', async () => {
-  const many = Array.from({ length: 45 }, (_, i) => ({ id: 'h' + i, symbol: 'S' + i, quoteSymbol: 'SYM' + i, currency: 'USD', price: 1, quantity: 1 }));
-  await seedDb(many, {});
-  /** @type {Record<string,any>} */
-  const quotesMap = { 'TWD=X': { price: 33, currency: '' }, 'GBPTWD=X': { price: 40, currency: '' }, 'JPYTWD=X': { price: 0.2, currency: '' } };
-  for (let i = 0; i < 45; i++) quotesMap['SYM' + i] = { price: 2, currency: 'USD' };
-  const fetchImpl = makeFetch(quotesMap);
-  const r = await refreshQuotesIfStale({ fetchImpl, now: Date.parse('2026-07-21T10:00:00Z'), quoteTtlMs: 0 });
-  assert.equal((await getDb()).settings.usdTwd, 33);   // 匯率有被抓到（沒被 40 檔上限砍掉）
-  assert.equal(r.updated, 37);   // 40 檔上限＝3 FX＋37 持股
+/** 每個代號都有價的假 fetch：匯率照給的，其餘一律 2 美元。`count.asked`＝問了幾次、`count.peak`＝同時在路上的最多幾個。 */
+const everyCode = (/** @type {{ asked: number, peak: number }} */ count) => {
+  const known = makeFetch({ 'TWD=X': { price: 33, currency: '' }, 'GBPTWD=X': { price: 40, currency: '' }, 'JPYTWD=X': { price: 0.2, currency: '' } }), others = makeFetch({ any: { price: 2, currency: 'USD' } });
+  let live = 0;
+  return async (/** @type {string} */ url) => {
+    count.asked++; count.peak = Math.max(count.peak, ++live);
+    await new Promise(resolve => setTimeout(resolve, 1));
+    live--;
+    return /TWD%3DX/.test(String(url)) ? known(url) : others('chart/any');
+  };
+};
+
+test('refreshQuotesIfStale：持股再多，每一檔跟三種匯率都更新得到；分批問，同時在路上的最多 40 個', async () => {
+  for (const held of [37, 38, 517]) {   // 加上三種匯率是 40、41、520 個代號
+    await seedDb(Array.from({ length: held }, (_, i) => ({ id: 'h' + i, symbol: 'S' + i, quoteSymbol: 'SYM' + i, currency: 'USD', price: 1, quantity: 1 })), { usdTwd: 1, fxTwd: { GBP: 1, JPY: 1 } });
+    const count = { asked: 0, peak: 0 };
+    const r = await refreshQuotesIfStale({ fetchImpl: everyCode(count), now: Date.parse('2026-07-21T10:00:00Z'), quoteTtlMs: 0 });
+    assert.deepEqual([r.updated, r.skipped, count.asked, count.peak], [held, 0, held + 3, 40], `${held} 檔持股`);
+    const { holdings, settings } = await getDb();
+    assert.deepEqual([...new Set(holdings.map(holding => holding.price)), settings.usdTwd, settings.fxTwd], [2, 33, { GBP: 40, JPY: 0.2 }], `${held} 檔持股`);
+  }
+});
+
+test('getQuotes：沒有說要全部時只問前 40 個代號，後面的不問、也不在答案裡', async () => {
+  const count = { asked: 0, peak: 0 }, codes = Array.from({ length: 41 }, (_, i) => 'CAP' + i);
+  const quotes = await getQuotes(codes, { fetchImpl: everyCode(count), ttlMs: 0 });
+  assert.deepEqual([count.asked, Object.keys(quotes)], [40, codes.slice(0, 40)]);
 });
 
 test('refreshQuotesIfStale：抓取整個丟例外 → 不擋、回 fetch-failed、保留舊價', async () => {

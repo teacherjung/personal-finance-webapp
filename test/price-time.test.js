@@ -20,6 +20,7 @@ const { getQuotes, refreshQuotesIfStale } = await import('../lib/services/market
 const { sanitizeDbForWrite, validateImportItem } = await import('../lib/schema.js');
 const { getDb, saveDb } = await import('../lib/repo.js');
 const { holdingFormModel, holdingSubmission } = await import('../public/modules/portfolio-forms.js');
+const { QUOTE_GROUP } = await import('../public/modules/portfolio-quotes.js');
 const { createPortfolioRemoteActions } = await import('../public/modules/portfolio-remote-actions.js');
 const server = app.listen(0, '127.0.0.1');
 await once(server, 'listening');
@@ -134,13 +135,16 @@ test('「更新報價」｜瀏覽器只把現價送回來：照後端最近抓�
 });
 
 test('兩個分頁同時在抓：先送出去的那一次比較晚寫，不可以拿比較舊的價蓋掉比較新的', async () => {
-  const older = '2026-12-22T15:00:00.000Z', newer = '2026-12-22T15:00:07.000Z', cases = ['這一檔自己晚回來', '這一檔早就回來了，同一批要等的是別檔'];
+  const older = '2026-12-22T15:00:00.000Z', newer = '2026-12-22T15:00:07.000Z', cases = ['這一檔自己晚回來', '這一檔早就回來了，同一批要等的是別檔', '這一檔早就回來了，要等的是下一批'];
   for (const [i, why] of cases.entries()) {
-    const mine = `PT-RACE${i}`, mate = `PT-MATE${i}`, late = [mine, mate][i], said = yahoo({ [mine]: [100, 'USD', older], [mate]: [70, 'USD', older] });
-    await plant({ quoteSymbol: mine, priceAt: OLD }, { id: 'mate', symbol: 'MATE', quoteSymbol: mate });
-    let release = () => {};
-    const gate = new Promise(done => { release = () => done(undefined); });
-    const first = refreshQuotesIfStale({ fetchImpl: /** @type {any} */ (async (/** @type {string} */ url) => { const got = await said(url); if (String(url).includes(late)) await gate; return got; }), quoteTtlMs: 0, maxAgeMs: 0 });
+    const mine = `PT-RACE${i}`, mate = `PT-MATE${i}`, late = [mine, mate, mate][i], said = yahoo({ [mine]: [100, 'USD', older], [mate]: [70, 'USD', older] });
+    const between = Array.from({ length: i === 2 ? QUOTE_GROUP - 4 : 0 }, (_, n) => ({ id: 'fill' + n, symbol: 'FILL' + n, quoteSymbol: 'PT-FILL' + n }));   // 三種匯率、這一檔、這些剛好湊滿一批
+    await plant({ quoteSymbol: mine, priceAt: OLD }, ...between, { id: 'mate', symbol: 'MATE', quoteSymbol: mate });
+    let release = () => {}, waiting = () => {};
+    const gate = new Promise(done => { release = () => done(undefined); }), asked = new Promise(done => { waiting = () => done(undefined); });
+    const first = refreshQuotesIfStale({ fetchImpl: /** @type {any} */ (async (/** @type {string} */ url) => { const got = await said(url); if (String(url).includes(late)) { waiting(); await gate; } return got; }), quoteTtlMs: 0, maxAgeMs: 0 });
+    await Promise.race([asked, first]);   // 沒問到要等的那一檔就寫完了：下一行會紅，不要一直等
+    assert.deepEqual(await priced(), [77, OLD], `還在等的時候，先回來的也還沒寫（${why}）`);
     await refreshQuotesIfStale({ fetchImpl: yahoo({ [mine]: [75, 'USD', newer], [mate]: [70, 'USD', newer] }), quoteTtlMs: 0, maxAgeMs: 0 });
     assert.deepEqual(await priced(), [75, newer], `前提：後送出去的先寫進來了（${why}）`);
     release();
