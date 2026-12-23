@@ -75,7 +75,8 @@ export const settingsSaves = { onWay: /** @type {Set<Promise<void>>} */ (new Set
 /** @param {string} path @param {any} [opts] @returns {Promise<any>} */
 export function api(path, opts = {}) {
   const job = request(path, opts);
-  if (!SETTINGS_WRITES.includes(`${opts.method} ${path}`)) return job;
+  const method = String(opts.method).toUpperCase();   // 寫 put、post 的，瀏覽器照樣送出 PUT、POST：不先轉大寫就會漏登記
+  if (!SETTINGS_WRITES.includes(`${method} ${path}`)) return job;
   let end = () => {};
   /** @type {Promise<void>} */
   const wait = new Promise((resolve) => {
