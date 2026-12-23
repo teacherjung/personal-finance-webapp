@@ -1,5 +1,5 @@
 // @ts-check
-// 投資頁手動更新報價的純備料：整理 Yahoo 代號、匯率與逐筆寫回計畫，不碰 API 或 DOM。
+// 投資頁「更新報價」與設定頁「立即更新」的純備料：整理 Yahoo 代號、匯率與逐筆寫回計畫，不碰 API 或 DOM。
 
 import { roundRate } from './fx-rates.js';   // 四捨五入後仍是正數才寫回（丙）
 const FX_QUOTE_SYMBOLS = ['TWD=X', 'GBPTWD=X', 'JPYTWD=X'];
@@ -23,19 +23,18 @@ export function portfolioQuoteSymbols(holdings, watchlist) {
 /**
  * @param {QuoteHolding[]} holdings
  * @param {QuoteWatch[]} watchlist
- * @param {{ fxTwd?: Record<string, number|string> }} settings
  * @param {Record<string, Quote|undefined>} quotes
  */
-export function portfolioQuoteWritePlan(holdings, watchlist, settings, quotes) {
+export function portfolioQuoteWritePlan(holdings, watchlist, quotes) {
+  /** @type {{ usdTwd?: number, fxTwd?: { GBP?: number, JPY?: number } }} */
   const fxBody = {};
   // 只有「四捨五入後仍是正數」才寫回（Codex #556 r3／r4）：壞值算成 NaN、有限大數乘 1000 溢位成 Infinity，
   // 寫進 JSON 都變 null → 現在 null 是合法的「清除」，會把好好的匯率清掉。
   const usd = roundRate(quotes['TWD=X']?.price, 1000), gbp = roundRate(quotes['GBPTWD=X']?.price, 1000), jpy = roundRate(quotes['JPYTWD=X']?.price, 10000);
+  // 沒抓到的幣別整個不放：後端逐幣別合併 fxTwd（lib/repo.js 的 updateSettings），沒送的就留著存檔裡的值。拿畫面上的舊值補滿，會蓋掉別處在這中間存的新值（Codex #790 r1#2）。
   if (usd != null) fxBody.usdTwd = usd;
-  const fxTwd = { ...(settings.fxTwd || {}) };
-  if (gbp != null) fxTwd.GBP = gbp;
-  if (jpy != null) fxTwd.JPY = jpy;
-  fxBody.fxTwd = fxTwd;
+  if (gbp != null) fxBody.fxTwd = { GBP: gbp };
+  if (jpy != null) fxBody.fxTwd = { ...fxBody.fxTwd, JPY: jpy };
 
   const holdingWrites = [];
   let skippedHoldings = 0;
@@ -62,8 +61,8 @@ export function portfolioQuoteWritePlan(holdings, watchlist, settings, quotes) {
 
   return {
     fxBody,
-    saveFx: Boolean(fxBody.usdTwd || quotes['GBPTWD=X'] || quotes['JPYTWD=X']),
-    fxFailed: [usd == null && '美元', gbp == null && '英鎊', jpy == null && '日圓'].filter(Boolean),   // 這次沒拿到、沿用舊值的幣別
+    saveFx: Object.keys(fxBody).length > 0,   // 改看報價物件在不在的話，物件在、數值無效時會一邊說沒抓到、一邊又送出一次（#786 掃描第 1 條）
+    fxFailed: [usd == null && '美元', gbp == null && '英鎊', jpy == null && '日圓'].filter(Boolean),   // 這次沒拿到、沒有放進 fxBody 的幣別
     holdingWrites,
     watchWrites,
     updatedHoldings: holdingWrites.length,

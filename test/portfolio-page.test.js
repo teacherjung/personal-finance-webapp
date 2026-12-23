@@ -1,10 +1,14 @@
 // @ts-check
 // 投資組合頁整條路：帳上的持股與帳戶 → 模型 → 持股曝險、紀律檢查、幣別曝險、持股公司 Top 20 四張卡與列印報表。
-// 各函式自己的考題直接餵手造的中間資料，守不到「中間那一段沒交過去」；這裡載入真的 app.js，只給假櫃檯。
+// 各函式自己的考題直接餵手造的中間資料，守不到「中間那一段沒交過去」；這裡載入真的 app.js，只給假櫃檯（題名關鍵字「別處存了新匯率」那一題，存設定走真的後端）。
 // 做法同 test/daily-numbers-ui.test.js；不可與別的考題合檔。守不到：真瀏覽器的排版、滑鼠停留時明細有沒有浮出來。
 /* global document, location */   // boot() 把 jsdom 的 document 定到 globalThis（node --test 每檔一個行程）
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
 import { COMPOSITION } from '../public/modules/portfolio-exposure.js';
 
@@ -12,7 +16,7 @@ const etf = (/** @type {string} */ symbol) => ({ id: symbol, symbol, layer: 'cor
 // 匯率 32：每檔 32 萬台幣。SMH 拆成美 71.1%、台 10.6%、荷 9.3%、韓 8.5%、瑞士 0.5%。
 const HOLDINGS = () => [etf('CSPX'), etf('SMH'), etf('SJPA'), { ...etf('AAPL'), layer: 'stock' }];
 const SETTINGS = { usdTwd: 32, fxTwd: {}, ibConcentrationPct: 5, equityCapPct: 90, countryCapPct: 15, chinaCapPct: 15, levCapPct: 1.3, ibMaintenancePct: 25 };
-/** @type {Record<string, any>} */
+/** 路徑 → 回什麼；給函式的就由它回（收到的跟 fetch 一樣）。 @type {Record<string, any>} */
 const API = {
   '/api/holdings': HOLDINGS(), '/api/settings': SETTINGS,
   '/api/accounts': [{ id: 'a1', name: '合成美元戶', type: 'bank', class: '現金', currency: 'USD', balance: 1000 }],
@@ -20,6 +24,11 @@ const API = {
   '/api/summary': { netWorth: 2_000_000, reminders: [], defaultFx: [], missingFx: [] },
 };
 
+const realFetch = globalThis.fetch;   // boot() 會把全域的換成假櫃檯；要打真的後端就用這一份，在檔案最上面留才不會留到假的
+// 帳本也在最上面就指到暫存檔：不管哪一題先載入後端，都不會開到真帳本。
+const STORE = join(tmpdir(), `finance-portfolio-page-${process.pid}.db`);
+process.env.STORE_FILE = STORE;
+after(() => { for (const suffix of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) rmSync(STORE + suffix, { force: true }); });
 /** @type {any} */ let app;
 /** 列印視窗收到的 HTML。 */ let printed = '';
 async function boot() {
@@ -31,8 +40,10 @@ async function boot() {
     Object.defineProperty(globalThis, k, { value: k === 'window' ? win : win[k], configurable: true, writable: true });
   }
   Object.defineProperty(globalThis, 'Chart', { configurable: true, writable: true, value: class { destroy() {} } });
-  Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (/** @type {string} */ url) =>
-    new Response(JSON.stringify(API[String(url).split('?')[0]] ?? {}), { status: 200, headers: { 'Content-Type': 'application/json' } }) });
+  Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (/** @type {string} */ url, /** @type {any} */ init) => {
+    const answer = API[String(url).split('?')[0]];
+    return typeof answer === 'function' ? answer(url, init) : new Response(JSON.stringify(answer ?? {}), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  } });
   win.open = () => ({ document: { open() { printed = ''; }, write(/** @type {string} */ html) { printed += html; }, close() {} } });
   app = await import('../public/app.js');
   await app.bootSettled;
@@ -184,4 +195,63 @@ test('投資組合頁：放空的持股讓某一國變負的，卡片與報表�
   const amounts = report.rows.map(row => Number(row[1].replace('−', '-').replace(/[^\d-]/g, '')));
   assert.deepEqual(report.rows.map(row => row[0]), ['美國', '日本', '台灣', '其他']);
   assert.equal(amounts.reduce((sum, n) => sum + n, 0), total);
+});
+
+/** 按「更新報價」，等到提示出現、整頁也重畫好（按鈕換了一顆新的）。提示會自己消失，一出現就記下來、點掉（不點，它的計時器會拖住整支考題）。 @returns {Promise<string>} */
+async function refreshQuotes() {
+  const button = /** @type {any} */ (document.querySelector('#refreshQuotes'));
+  button.click();
+  let told = '';
+  for (let i = 0; i < 1000 && (!told || button.isConnected || !document.querySelector('#refreshQuotes')); i++) {
+    await new Promise(r => setTimeout(r, 10));
+    const toast = /** @type {any} */ (document.querySelector('#toast-root .toast'));
+    if (toast) { told += toast.textContent; toast.click(); }
+  }
+  return told;
+}
+
+test('投資組合頁：按「更新報價」，這一頁的持股寫回持股、願望清單寫回願望清單', async (t) => {
+  const kept = { ...API };
+  t.after(() => { for (const path of Object.keys(API)) delete API[path]; Object.assign(API, kept); });
+  /** @type {any[]} */ const wrote = [];
+  const take = async (/** @type {any} */ url, /** @type {any} */ init) => { wrote.push([init.method, url, JSON.parse(init.body)]); return new Response('{}', { status: 200 }); };
+  await open({
+    '/api/holdings': [{ ...etf('CSPX'), quoteSymbol: 'CSPX.L' }], '/api/watchlist': [{ id: 'w7', symbol: 'QQQM', quoteSymbol: 'QQQM' }],
+    '/api/quotes': { 'CSPX.L': { price: 107, currency: 'USD' }, QQQM: { price: 277 } }, '/api/holdings/CSPX': take, '/api/watchlist/w7': take,
+  });
+  assert.equal(await refreshQuotes(), '已更新 1 檔報價，匯率沒有抓到');
+  assert.deepEqual(wrote.map(([method, url, body]) => [method, url, body.price ?? body.lastPrice]), [['PUT', '/api/holdings/CSPX', 107], ['PUT', '/api/watchlist/w7', 277]]);
+});
+
+test('投資組合頁：開著的時候別處存了新匯率，按「更新報價」不會把它蓋回畫面上的舊值；沒抓到的、抓到無效數字的都不送', async (t) => {
+  // 逐幣別合併是後端做的，假櫃檯照抄一份規則就守不到它，所以設定這一條走真的後端。
+  const kept = { ...API };
+  const server = (await import('../server.js')).app.listen(0, '127.0.0.1');
+  // 起好就登記關閉：開頁面那一步就出錯時，沒關掉的伺服器會讓整支考題跑不完，也看不到錯在哪裡。
+  t.after(() => { server.close(); for (const path of Object.keys(API)) delete API[path]; Object.assign(API, kept); });
+  await once(server, 'listening');
+  const url = `http://127.0.0.1:${/** @type {any} */ (server.address()).port}/api/settings`;
+  const save = async (/** @type {any} */ body) => assert.equal((await realFetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status, 200);
+  const stored = async () => { const { usdTwd, fxTwd } = await (await realFetch(url)).json(); return { usdTwd, ...fxTwd }; };
+  const pounds = () => card('幣別曝險').GBP.tip.at(-1);
+  /** @type {any[]} */ let sent = [];
+  const settings = async (/** @type {any} */ _url, /** @type {any} */ init) => {
+    if (init?.method === 'PUT') sent.push(JSON.parse(init.body));
+    return realFetch(url, init);
+  };
+  for (const [quotes, body, ledger, said] of /** @type {[any, any[], any, string][]} */ ([
+    [{ 'JPYTWD=X': { price: 0.2177, currency: 'TWD' } }, [{ fxTwd: { JPY: 0.2177 } }], { usdTwd: 32, GBP: 77, JPY: 0.2177, EUR: 35 }, '部分匯率沒有抓到（美元、英鎊）'],
+    [{ 'TWD=X': { price: 27.7 }, 'JPYTWD=X': null }, [{ usdTwd: 27.7 }], { usdTwd: 27.7, GBP: 77, JPY: 0.2, EUR: 35 }, '部分匯率沒有抓到（英鎊、日圓）'],
+    [{ 'TWD=X': { price: 0 }, 'GBPTWD=X': { price: -7 }, 'JPYTWD=X': { price: 1e-9 } }, [], { usdTwd: 32, GBP: 77, JPY: 0.2, EUR: 35 }, '匯率沒有抓到'],
+  ])) {
+    await save({ usdTwd: 32, fxTwd: { GBP: 37, JPY: 0.2, EUR: 35 } });
+    await open({ '/api/settings': settings, '/api/quotes': quotes, '/api/accounts': [{ id: 'gbp', name: '合成英鎊戶', type: 'bank', class: '現金', currency: 'GBP', balance: 1000 }] });
+    assert.equal(pounds(), '合成英鎊戶＝3.7 萬', '前提：畫面拿的是舊的英鎊');
+    await save({ fxTwd: { GBP: 77 } });
+    sent = [];
+    assert.equal(await refreshQuotes(), `已更新 0 檔報價，${said}`);
+    assert.deepEqual(sent, body, said);
+    assert.deepEqual(await stored(), ledger, said);
+    assert.equal(pounds(), '合成英鎊戶＝7.7 萬', '重讀之後畫面也是別處存的那個');
+  }
 });

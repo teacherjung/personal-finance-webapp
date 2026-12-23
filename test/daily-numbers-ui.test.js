@@ -287,6 +287,48 @@ test('設定頁：「立即更新」只送這次抓到的幣別，別處剛存�
   } finally { settingsStore = SETTINGS0(); }
 });
 
+test('設定頁：「立即更新」送出的剛好是有效的那幾種，提示點名其餘的，那行字照存檔；三種都無效就不送', async () => {
+  await boot();
+  const quotes = API['/api/quotes'];
+  try {
+    for (const [usd, gbp, jpy, sent, said, line] of /** @type {[any, any, any, any[], string[], string][]} */ ([
+      [{ price: 0 }, null, { price: 1e-9 }, [], ['toast err', '這次抓不到匯率，沿用原本的'], '32.5'],
+      [{ price: 0 }, { price: 37.7 }, { price: 0.2177 }, [{ fxTwd: { GBP: 37.7, JPY: 0.2177 } }], ['toast', '部分匯率沒有抓到（美元），沿用原本的'], '32.5'],
+      [{ price: 29.7 }, null, { price: 0.2177 }, [{ usdTwd: 29.7, fxTwd: { JPY: 0.2177 } }], ['toast', '部分匯率沒有抓到（英鎊），沿用原本的'], '29.7'],
+      [{ price: 29.7 }, { price: 37.7 }, { price: 0.2177 }, [{ usdTwd: 29.7, fxTwd: { GBP: 37.7, JPY: 0.2177 } }], ['toast', '匯率已更新'], '29.7'],
+    ])) {
+      settingsStore = SETTINGS0();
+      await go('#settings');
+      API['/api/quotes'] = { 'TWD=X': usd, 'GBPTWD=X': gbp, 'JPYTWD=X': jpy };
+      el('#toast-root').replaceChildren();
+      calls.length = 0;
+      el('#refreshFx').click();
+      await settle();
+      assert.deepEqual(calls.map(c => [c.method, c.path.split('?')[0], c.body]), [['GET', '/api/quotes', null], ...sent.map(body => ['PUT', '/api/settings', body])], said[1]);
+      assert.deepEqual([...document.querySelectorAll('#toast-root .toast')].map(toast => [toast.className, toast.textContent]), [said]);
+      assert.equal(text('#usdTwdNow'), `現在用 ${line}`, said[1]);
+      assert.equal(el('#refreshFx').disabled, false);
+    }
+  } finally { API['/api/quotes'] = quotes; settingsStore = SETTINGS0(); }
+});
+
+test('設定頁：「立即更新」抓到了、卻存不進去：說更新失敗，那行字不動，按鈕可以再按', async () => {
+  await boot();
+  await go('#settings');
+  el('#toast-root').replaceChildren();
+  holdPutBefore = Promise.reject(new Error('存不進去'));
+  holdPutBefore.catch(() => {});   // 先接住：還沒送出就被當成沒人接的失敗，考題會直接紅
+  calls.length = 0;
+  try {
+    el('#refreshFx').click();
+    await settle();
+    assert.equal(calls.filter(c => c.method === 'PUT').length, 1, '前提：真的送出過');
+    assert.deepEqual([...document.querySelectorAll('#toast-root .toast')].map(toast => [toast.className, toast.textContent]), [['toast err', '更新失敗：存不進去']]);
+    assert.equal(text('#usdTwdNow'), '現在用 32.5');
+    assert.deepEqual([el('#refreshFx').disabled, el('#refreshFx').textContent], [false, '立即更新']);
+  } finally { holdPutBefore = null; settingsStore = SETTINGS0(); }
+});
+
 test('設定頁：匯率卡的儲存還沒回來前不能按立即更新，反過來也一樣（晚到的回應會把字改回舊值）', async () => {
   await boot();
   await go('#settings');

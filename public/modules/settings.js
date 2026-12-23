@@ -73,8 +73,7 @@ function showSavedUsd(saved) {
 }
 /**
  * 只抓三種匯率，寫回後就地換掉那一行字；不重畫整頁，免得洗掉其他格子正在打的字。
- * 只送這次真的抓到的幣別：後端 fxTwd 是逐幣別合併，沒送的就留著存檔裡最新的值。
- * 把沒抓到的舊值一起送回去，會蓋掉別的分頁在這中間存的新值（Codex #790 r1#2）。
+ * 送哪幾種、要不要送，都照 portfolioQuoteWritePlan（只送這次抓到的，理由在那裡）。
  * @param {HTMLButtonElement} btn
  */
 async function refreshFxNow(btn) {
@@ -82,11 +81,8 @@ async function refreshFxNow(btn) {
   return fxCardBusy(async () => { try {
     btn.textContent = '更新中…';   // 在鎖裡才改：鎖住時直接回來，改了就沒人改回去
     const quotes = await api('/quotes?symbols=' + encodeURIComponent(portfolioQuoteSymbols([], []).join(',')));
-    const plan = portfolioQuoteWritePlan([], [], {}, quotes);   // 舊設定給空的＝fxTwd 只含這次抓到的
-    const body = /** @type {any} */ ({});
-    if (plan.fxBody.usdTwd) body.usdTwd = plan.fxBody.usdTwd;
-    if (Object.keys(plan.fxBody.fxTwd).length) body.fxTwd = plan.fxBody.fxTwd;
-    const saved = Object.keys(body).length ? await api('/settings', { method: 'PUT', body }) : null;
+    const plan = portfolioQuoteWritePlan([], [], quotes);
+    const saved = plan.saveFx ? await api('/settings', { method: 'PUT', body: plan.fxBody }) : null;
     showSavedUsd(saved);
     if (nav !== currentNavSeq()) return;
     toast(!plan.fxFailed.length ? '匯率已更新' : plan.fxFailed.length === 3 ? '這次抓不到匯率，沿用原本的' : `部分匯率沒有抓到（${plan.fxFailed.join('、')}），沿用原本的`, plan.fxFailed.length === 3);
