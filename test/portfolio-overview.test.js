@@ -55,6 +55,12 @@ test('投資摘要｜零資產不除以零；虧損、超標與負淨值警告�
   assert.match(broken, /⚠️ 淨值已為負/);
 });
 
+test('投資摘要｜借款旁邊寫明是哪天同步的；沒有借款、或不知道日期就不寫', () => {
+  const said = over => portfolioSummaryHtml(summary(over), { formatMoney }).replace(/<[^>]+>/g, '');
+  assert.match(said({ syncDay: '11/20' }), /IB 融資 100 元（11\/20 同步）/);
+  for (const over of [{ loanTwd: 0, leverage: 1, syncDay: '11/20' }, { syncDay: null }, {}]) assert.doesNotMatch(said(over), /（/);
+});
+
 test('估值占位卡｜訊號與 CAPE 的載入節點及設定入口維持固定', () => {
   const html = valuationPlaceholdersHtml();
   assert.match(html, /id="signalsBody"/);

@@ -1091,7 +1091,6 @@ tr.sec-detail > td { background: var(--card-2); font-size: 12.5px; }
 .sel-arrow { display: none; }
 @media (min-width: 901px) {
   .sel { display: grid; position: relative; }
-  .sel:has(> select[hidden]) { display: none; }
   /* 選擇器的權重跟原本畫箭頭的那條一樣高，各頁寫在下拉上的 padding 縮寫才蓋不掉右邊留給箭頭的 42px */
   .sel > select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) { appearance: none; padding-right: 42px; }
   .sel-arrow { display: flex; position: absolute; top: 50%; right: 14px; transform: translateY(-50%); color: var(--text); pointer-events: none; }

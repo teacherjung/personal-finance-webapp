@@ -1,5 +1,5 @@
 // @ts-check
-// 投資頁 IBKR 同步的純回報層：把後端旗標翻成使用者訊息，不碰 API、DOM 或持股異動。
+// IBKR 同步：按下去要打哪兩支 API（投資組合頁與證券頁的按鈕共用）、後端旗標怎麼翻成使用者訊息。不碰 DOM 或持股異動。
 
 /**
  * @typedef {{ message: string, error: boolean }} SyncFeedback
@@ -19,9 +19,29 @@
  *   cashSummaryMissing?: boolean,
  *   cashZeroed?: number,
  *   secTradesSkipped?: number,
+ *   quotes?: { refreshed?: boolean, updated?: number, skipped?: number, reason?: string },
  *   secSkippedReasons?: { badRow?: number, cancelOrUnknown?: number, missingAccount?: number, missingCurrency?: number, missingCore?: number, unsupportedCurrency?: number, unsupportedFeeCurrency?: number }
  * }} IbSyncResult
  */
+
+/**
+ * 同步，接著再抓一次股價：報表的股價是那一天（通常是前一個交易日）的收盤價，按同步的人要看的是現在。
+ * 抓不到股價不可以把已經做完的同步講成失敗，所以那一段的錯只放進 quotes。
+ * @param {(path: string, options?: any) => Promise<any>} api @returns {Promise<any>}
+ */
+export async function syncIbThenQuotes(api) {
+  const result = await api('/ib/sync', { method: 'POST' });
+  const quotes = await api('/quotes/refresh-auto', { method: 'POST' }).catch(() => ({ updated: 0, reason: 'failed' }));
+  return { ...result, quotes };
+}
+
+/** @param {NonNullable<IbSyncResult['quotes']>} quotes @returns {SyncFeedback[]} */
+function quotesFeedback({ refreshed, updated = 0, skipped = 0, reason }) {
+  if (reason === 'fresh') return [];
+  if (refreshed && !skipped) return updated ? [{ message: `接著也抓了最近的股價（${updated} 檔）`, error: false }] : [];
+  const missed = refreshed ? `有 ${skipped} 檔這次沒抓到新的股價` : '這次沒抓到新的股價';
+  return [{ message: `提醒：${missed}，先用原來的。到「投資組合」按「更新報價」可以再抓一次${refreshed ? '；還是不行，就檢查那幾檔的報價代號' : ''}。`, error: false }];
+}
 
 /**
  * @param {IbSyncResult} result
@@ -38,6 +58,7 @@ export function ibSyncFeedback(result, formatCurrency) {
     message: `IBKR 同步完成：更新 ${result.updated} 檔、新增 ${result.created} 檔${cashText}`,
     error: false
   });
+  if (result.quotes) feedback.push(...quotesFeedback(result.quotes));
 
   if (result.skippedCurrencies?.length) {
     feedback.push({

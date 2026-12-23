@@ -4,6 +4,7 @@
 // 有 data-ov 的字可以點，視窗內容在 overview-dialogs.js（可支應生活在 overview-info.js）。
 
 import { dashboardMonthLabel, leverageNote } from './dashboard-forest.js';
+import { loanDay } from './ib-leverage.js';
 import { ASSET_CLASSES as CLASSES, FILL_BAD as NEG, FILL_GOOD as POS, GRID, TRACK } from './theme.js';
 import { upcomingDateLabel } from './upcoming-payments.js';
 
@@ -102,7 +103,7 @@ export const worthHtml = ({ assets, liabilities, netWorth, today }, { wan }) => 
 /** @param {Summary} s @param {Deps} deps */
 export function overviewTopHtml(s, deps) {
   const { wan, icon } = deps, { ib } = s, { cash, living, broker, flow } = s.overview, months = livingMonths(s.overview), plain = hasPlainFlow(s.overview);
-  const lev = !ib.hasLoan ? 1 : ib.equityWiped || ib.leverage === null ? Infinity : ib.leverage, alarm = s.reminders.some(r => r.key === 'ib-leverage' && r.level !== 'info');
+  const lev = !ib.hasLoan ? 1 : ib.equityWiped || ib.leverage === null ? Infinity : ib.leverage, alarm = s.reminders.some(r => r.key === 'ib-leverage' && r.level !== 'info'), day = loanDay(broker.basis);
   return `<div class="ov-top">
       ${worthHtml(s, deps)}
       <section class="ov-card ov-hit"><h2 class="ov-lab">${term('change', '本月淨資產變動')}</h2>${changeHtml(s.change, deps)}</section>
@@ -110,7 +111,7 @@ export function overviewTopHtml(s, deps) {
     <section class="ov-card ov-three">
       <div class="ov-hit"><div>${head('lucide-wallet', term('cash', '現金餘額'), icon)}<p class="ov-v mid">${big(wan(cash.total))}</p><p class="ov-sub">${term('months', `可支應生活：<b${months !== null && months < living.goal ? ' class="neg"' : ''}>${months === null ? '—' : monthsLabel(months)}</b>`)}</p></div>
         ${fundBadge(months, living.goal)}</div>
-      <div class="ov-hit"><div>${head('seesaw', term('leverage', '融資槓桿'), icon)}<p class="ov-v mid${lev === Infinity || !ib.hasLoan ? ' words' : ''}${lev > broker.cap ? ' neg' : ''}">${!ib.hasLoan ? '無融資' : lev === Infinity ? '淨值為負' : `${lev.toFixed(2)}×`}</p><p class="ov-sub${alarm ? ' neg' : ''}">${lev === Infinity ? '借款比股票還多，請確認 IBKR' : alarm ? leverageNote(s.reminders, ib.mcDist) : `自訂上限：<b>${broker.cap.toFixed(2)}×</b>`}</p></div>
+      <div class="ov-hit"><div>${head('seesaw', term('leverage', '融資槓桿'), icon)}<p class="ov-v mid${lev === Infinity || !ib.hasLoan ? ' words' : ''}${lev > broker.cap ? ' neg' : ''}">${!ib.hasLoan ? '無融資' : lev === Infinity ? '淨值為負' : `${lev.toFixed(2)}×`}</p><p class="ov-sub${alarm ? ' neg' : ''}">${lev === Infinity ? '借款比股票還多，請確認 IBKR' : alarm ? leverageNote(s.reminders, ib.mcDist) : ib.hasLoan && day ? `借款是 ${day} 同步的` : `自訂上限：<b>${broker.cap.toFixed(2)}×</b>`}</p></div>
         ${gauge(lev, broker.cap)}</div>
       <div class="ov-hit"><div>${head('in-out', term('flow', '前月現金流'), icon)}${plain
     ? `<p class="ov-v mid ${flow.net < 0 ? 'neg' : 'pos'}">${big(signed(flow.net, wan))}</p>` : `<p class="ov-v mid words">${flow.items.length ? '沒有平常收支' : '尚未記帳'}</p>`}

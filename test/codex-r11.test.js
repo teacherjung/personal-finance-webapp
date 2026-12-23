@@ -9,7 +9,7 @@ const TEST_STORE = join(tmpdir(), `finance-r11-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
 
 const repo = await import('../lib/repo.js');
-const { computeLeverage, computeIb, buildSummary } = await import('../lib/derive.js');
+const { computeLeverage, buildSummary } = await import('../lib/derive.js');
 const { importRows, applyCategoryToStore, renameStoreDisplay, normalizeBranches } = await import('../lib/services/statement-import.js');
 const { learnFromStmtEdit, migrateBrandName, customStoreName } = await import('../lib/services/learning.js');
 const { storeKeyOf } = await import('../lib/statement.js');
@@ -82,7 +82,7 @@ test('r11#1｜非法尾段（|#1、|垃圾）剝除重建；壞日期/缺 desc �
 test('r11#3｜持股歸零只剩欠款：mcDist=0（前後端同口徑），不再回 100', () => {
   const db = { settings: { usdTwd: 32, ib: { lastEquity: { stock: 0, cash: -1000 } } },
     holdings: [], accounts: [], transactions: [], subscriptions: [], insurance: [], snapshots: [] };
-  const lev = computeLeverage(db, computeIb(db));
+  const lev = computeLeverage(db);
   assert.equal(lev.hasLoan, true);
   assert.equal(lev.mcDist, 0, '已遭平倉/淨值轉負＝比貼線更慘，斷頭距離必須是 0');
   assert.equal(buildSummary(db).ib.mcDist, 0, '/api/summary 也要輸出 0');
@@ -91,17 +91,16 @@ test('r11#3｜持股歸零只剩欠款：mcDist=0（前後端同口徑），不�
 test('r11#3｜自算路徑（無官方淨值、只有 ibCashCur 負餘額）同樣 mcDist=0', () => {
   const db = { settings: { usdTwd: 32 }, holdings: [],
     accounts: [{ id: 'a1', name: 'IB USD', type: 'cash', currency: 'USD', balance: -100, ibCashCur: 'USD' }] };
-  const lev = computeLeverage(db, computeIb(db));
+  const lev = computeLeverage(db);
   assert.equal(lev.hasLoan, true);
   assert.equal(lev.mcDist, 0);
 });
 
 test('r11#3｜回歸：無借款仍是 100；有借款且持股>0 仍走公式', () => {
-  const none = computeLeverage({ settings: { usdTwd: 32, ib: { lastEquity: { stock: 100, cash: 50 } } }, holdings: [], accounts: [] },
-    computeIb({ settings: {}, holdings: [], accounts: [] }));
+  const none = computeLeverage({ settings: { usdTwd: 32, ib: { lastEquity: { stock: 100, cash: 50 } } }, holdings: [], accounts: [] });
   assert.equal(none.mcDist, 100, '無借款＝不存在強平風險，100 專屬這個情境');
   const db = { settings: { usdTwd: 32, ibMaintenancePct: 25, ib: { lastEquity: { stock: 100, cash: -30 } } }, holdings: [], accounts: [] };
-  const lev = computeLeverage(db, computeIb(db));
+  const lev = computeLeverage(db);
   assert.ok(Math.abs(lev.mcDist - 60) < 1e-9, `公式值 1−30/(0.75×100)=60，實得 ${lev.mcDist}`);
 });
 

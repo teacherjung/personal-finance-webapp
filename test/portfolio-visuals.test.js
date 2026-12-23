@@ -124,6 +124,21 @@ test('投資視覺｜紀律檢查鎖住上限、斷頭距離、零上限與文�
   assert.equal(disciplineSection(rows, {}, 80, 0, 1, caps, 0, 0, formatters), '');
 });
 
+test('投資視覺｜斷頭距離旁邊寫明股票與借款各是哪天的；沒有借款就沒有這一句', () => {
+  const caps = { equity: 90, stock: 5, china: 0, country: 15, lev: 1.3, maint: 25 }, basis = '股票照最近一次抓到的股價算，借款是 11/20 同步的。';
+  const said = loan => disciplineSection([], {}, 80, 100, 1.4, caps, 100, loan, formatters, basis);
+  assert.match(said(30), /會觸及強平線[\s\S]*股票照最近一次抓到的股價算，借款是 11\/20 同步的。若 IB 危機時/);
+  assert.doesNotMatch(said(0), /同步/);
+});
+
+test('投資視覺｜已經低於強平線就直說，不可以寫成「再跌 0% 會觸及」', () => {
+  const caps = { equity: 90, stock: 5, china: 0, country: 15, lev: 1.3, maint: 25 };
+  const said = loan => disciplineSection([], {}, 80, 100, 4, caps, 100, loan, formatters).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+  assert.match(said(74), /市值再跌 1% 會觸及強平線（維持率 25%）/, '前提：淨值還有 26%');
+  assert.match(said(76), /斷頭距離：已經低於強平線（維持率 25%），隨時會被自動強制賣出，請馬上登入 IBKR 確認。/);
+  assert.doesNotMatch(said(76), /再跌|距離縮到/);
+});
+
 test('投資視覺｜斷頭距離的評語跟括號裡的 −57% 對得上：未滿 57% 不可說有餘裕，四捨五入印成 57% 也一樣', () => {
   const caps = { equity: 90, stock: 5, china: 15, country: 15, lev: 5, maint: 25 };
   const block = (/** @type {number} */ loan) => disciplineSection([{ symbol: 'CSPX', layer: 'core', valueTwd: 100 }], {}, 100, 100, 1.5, caps, 100, loan, formatters);

@@ -2,7 +2,7 @@
 // 投資遠端操作：IBKR 同步與 Yahoo 報價更新的按鈕、寫入與回報順序。
 
 import { icon } from './icons.js';
-import { ibSyncFeedback } from './portfolio-ib-sync.js';
+import { ibSyncFeedback, syncIbThenQuotes } from './portfolio-ib-sync.js';
 import { portfolioQuoteSymbols, portfolioQuoteWritePlan } from './portfolio-quotes.js';
 
 /**
@@ -23,7 +23,7 @@ export function createPortfolioRemoteActions(deps) {
     btn.disabled = true;
     btn.textContent = 'IBKR 同步中…（有時要等一分鐘左右）';
     try {
-      const result = await deps.api('/ib/sync', { method: 'POST' });
+      const result = await syncIbThenQuotes(deps.api);
       for (const feedback of ibSyncFeedback(result, deps.formatOriginalMoney)) {
         deps.toast(feedback.message, feedback.error);
       }
@@ -61,15 +61,17 @@ export function createPortfolioRemoteActions(deps) {
       const quotes = await deps.api('/quotes?symbols=' + encodeURIComponent(symbols.join(',')));
       const plan = portfolioQuoteWritePlan(holdings, watchlist, settings, quotes);
       if (plan.saveFx) await deps.api('/settings', { method: 'PUT', body: plan.fxBody });
+      let refused = 0;   // 後端沒寫進去的：抓到的比報表舊，或別的分頁剛換了幣別（lib/services/price-time.js stampQuote）
       for (const write of plan.holdingWrites) {
-        await deps.api('/holdings/' + write.id, { method: 'PUT', body: write.body });
+        if ((await deps.api('/holdings/' + write.id, { method: 'PUT', body: write.body })).quoteRefused) refused++;
       }
       for (const write of plan.watchWrites) {
         await deps.api('/watchlist/' + write.id, { method: 'PUT', body: { ...write.body, lastAt: deps.today() } });
       }
       const fxText = !plan.fxFailed.length ? '與匯率'
         : plan.fxFailed.length === 3 ? '，匯率沒有抓到' : `，部分匯率沒有抓到（${plan.fxFailed.join('、')}）`;
-      deps.toast(`已更新 ${plan.updatedHoldings} 檔報價${fxText}${plan.skippedHoldings ? `，${plan.skippedHoldings} 檔略過（無資料或幣別不符）` : ''}`);
+      const skipped = plan.skippedHoldings + refused;
+      deps.toast(`已更新 ${plan.updatedHoldings - refused} 檔報價${fxText}${skipped ? `，${skipped} 檔略過（無資料、幣別不符，或抓到的比報表舊）` : ''}`);
       if (seqAtStart === deps.getRouteSeq()) deps.rerender();
     } catch (error) {
       deps.toast('更新失敗：' + error.message, true);

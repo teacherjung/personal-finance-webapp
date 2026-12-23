@@ -63,7 +63,7 @@
 | 新增 ETF 持股 | ——完整契約 → [契約：投資與 SEC・新增 ETF 持股](contracts/investment-sec.md#新增-etf-持股) |
 | `lib/etf-weights.js`（怎麼算、換不換，零 IO）、`lib/services/etf-weights.js`（向 SEC 抓檔、存檔）、`lib/routes/etf-weights.js` | ——完整契約 → [契約：投資與 SEC・ETF 國家比重自動更新](contracts/investment-sec.md#etf-國家比重自動更新) |
 | `lib/services/ib-sync.js` `DEFAULT_LAYER` 新增代號 | ——完整契約 → [契約：共用底層・IB 同步 DEFAULT_LAYER 新增代號](contracts/shared-foundation.md#ib-同步-default_layer-新增代號) |
-| IB 槓桿＋斷頭距離公式（lastEquity 優先、自算 fallback） | ——完整契約 → [契約：投資與 SEC・IB 槓桿與斷頭距離](contracts/investment-sec.md#ib-槓桿與斷頭距離) |
+| IB 槓桿＋斷頭距離公式（借款照報表，股票跟著最近一次抓到的股價；報表沒有可用的淨值那一段才自算） | ——完整契約 → [契約：投資與 SEC・IB 槓桿與斷頭距離](contracts/investment-sec.md#ib-槓桿與斷頭距離) |
 | 投資頁前端模組（`portfolio-*.js` 家族的座位表、工作流、停止線與格式單一真相） | ——完整契約 → [契約：投資與 SEC・投資頁前端模組分工](contracts/investment-sec.md#投資頁前端模組分工) |
 | **IB 現金幣別歸零**（Codex r4#3） | ——完整契約 → [契約：投資與 SEC・IB 現金幣別歸零](contracts/investment-sec.md#ib-現金幣別歸零) |
 | **多幣別損益**（缺幣別與缺匯率是兩種病） | ——完整契約 → [契約：投資與 SEC・多幣別損益](contracts/investment-sec.md#多幣別損益) |

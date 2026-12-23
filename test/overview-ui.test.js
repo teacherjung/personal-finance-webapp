@@ -289,7 +289,7 @@ test('調整收支分類：點了只是草稿，按儲存才送；連點只送�
 test('走勢圖停在使用者選的月份：調整分類存好、總覽在後面重畫，還是那個月，數字與不含幾筆一起換', async () => {
   await start();
   const trend = () => /** @type {any} */ (document.querySelector('[data-trend="flow"]')), menu = () => trend().querySelector('select');
-  const month = (/** @type {number} */ n) => `${monthsAgo(n).slice(0, 4)} 年 ${Number(monthsAgo(n).slice(5, 7))} 月`, shown = () => [menu().selectedOptions[0].textContent, text('[data-trend="flow"] .ov-trend-stats > div:nth-child(2)'), text('[data-trend="flow"] .ov-trend-foot span')];
+  const month = (/** @type {number} */ n) => `${monthsAgo(n).slice(0, 4)} 年 ${Number(monthsAgo(n).slice(5, 7))} 月`, shown = () => [text('[data-trend="flow"] .ov-trend-when'), text('[data-trend="flow"] .ov-trend-stats > div:nth-child(2)'), text('[data-trend="flow"] .ov-trend-foot span')];
   assert.deepEqual(shown(), [month(1), '收入58萬', '銀行收支帳本'], '前提：一開始停在前月');
   menu().value = [...menu().options].find(o => o.textContent === month(3)).value;
   menu().dispatchEvent(new globalThis.window.Event('change'));

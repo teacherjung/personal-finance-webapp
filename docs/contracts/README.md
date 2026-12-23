@@ -294,6 +294,7 @@
 - `lib/philosophy.js`（投資哲學一則的形狀）
 - `lib/routes/auth.js`（`authGate`——名額要在它之後才拿）
 - `lib/routes/core.js`（估值訊號 `settings.signals` 的讀寫端點）
+- `lib/routes/crud.js`（持股存檔前記下現價的時間）
 - `lib/routes/etf-weights.js`（開 App 叫一次的入口、擁有者核對後的決定）
 - `lib/routes/market.js`（`/api/quotes`／`/api/cape`／`/api/realyield`）
 - `lib/routes/philosophy.js`（投資哲學的寫入口）
@@ -303,7 +304,8 @@
 - `lib/services/etf-weights.js`（向 SEC 抓基金申報）
 - `lib/services/ib-sync.js`
 - `lib/services/insights.js`（估值跳檔）
-- `lib/services/market-data.js`（CAPE／實質殖利率取數）
+- `lib/services/market-data.js`（CAPE／實質殖利率取數；抓報價）
+- `lib/services/price-time.js`（現價是哪一刻的：IBKR 同步與抓報價拿它比新舊）
 - `lib/services/securities-import.js`（台新證券匯入）〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
 - `lib/services/security-trades.js`（`reconcileFingerprintRows` 指紋對帳）〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
 - `lib/services/stock-fundamentals.js`（SEC 服務／佇列護欄）
@@ -317,6 +319,7 @@
 - `public/modules/etf-weight-check.js`（ETF 比重待確認的卡與核對視窗）
 - `public/modules/fx-rates.js`
 - `public/modules/ib-income-period.js`
+- `public/modules/ib-leverage.js`（融資槓桿的算法，前後端同一份）
 - `public/modules/investment-philosophy.js`（投資哲學怎麼畫）
 - `public/modules/philosophy-actions.js`（投資哲學的按鈕與存檔）
 - `public/modules/portfolio-activity.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
@@ -363,10 +366,11 @@
 - `test/derive.test.js`
 - `test/etf-check-ui.test.js`
 - `test/etf-weights.test.js`
-- `test/fx-sentinel.test.js`（哨兵匯率：三個檔每一處換算都吃設定裡的匯率）
+- `test/fx-sentinel.test.js`（哨兵匯率：檔頭列的每一處換算都吃設定裡的匯率）
 - `test/heavy-admission.test.js`
 - `test/helpers/market-routes-case.js`
 - `test/ib-cash-freshness.test.js`（IB 同步寫入與 securityTrades 雙寫）
+- `test/ib-leverage.test.js`（股價變了融資槓桿跟著變，總覽與投資組合頁同一個數字）
 - `test/ib-parser-money.test.js`
 - `test/ib-sync-integrity.test.js`（IB 同步與匯率的失真守衛：匯率空值／1019 白名單／官方淨值壞值／重複持股）
 - `test/ib-trades-history.test.js`（ibTrades 跨次同步：報表範圍內換新、範圍外保留）
@@ -401,6 +405,7 @@
 - `test/portfolio-valuation-actions.test.js`
 - `test/portfolio-valuation.test.js`
 - `test/portfolio-visuals.test.js`
+- `test/price-time.test.js`（現價記下時間；IBKR 同步與抓報價都不拿比較舊的蓋掉比較新的）
 - `test/securities-contract.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔securityTrades 的 API／UI／資料形狀與直接考題〕
 - `test/securities-import.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔securityTrades 的 API／UI／資料形狀與直接考題〕
 - `test/securities-migration.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔securityTrades 的 API／UI／資料形狀與直接考題〕

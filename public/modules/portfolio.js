@@ -3,6 +3,7 @@
 // 頁面順序：投資哲學 → 紀律檢查 → 幣別曝險 → IB現金流 → 交易摘要 → 持股曝險(區域) → 投資分層 → 持股佔比(圓環) → 持股表 → 願望清單 → CAPE → 投入vs市值 → 個股研究卡
 import { api, view, byId, esc, moneyCur, todayStr, parseLocalDate, openForm, openInfo, openPrintWindow, confirmDelete, toast, currentRouteSeq } from '../app.js';
 import { buildPortfolioModel } from './portfolio-model.js';
+import { loanDay, loanNote, stockNote } from './ib-leverage.js';
 import { useUpdatedWeights } from './portfolio-exposure.js';
 import { paintPhilosophy, readPhilosophy } from './philosophy-actions.js';
 import { buildPortfolioPageState } from './portfolio-state.js';
@@ -70,10 +71,11 @@ export async function renderPortfolio() {
   useUpdatedWeights(summary.etfWeights?.updated);   // 要在算曝險之前
   const {
     fx, rows, total, totalCost, totalPnl,
-    bondV, goldV, eqV, ibValTwd, loanTwd, netEquity, leverage,
+    bondV, goldV, eqV, ibValTwd, loanTwd, netEquity, leverage, ibBasis,
     goldAll, cashV, allBase, stockRows, bondRows, goldRows,
     cashAccounts, goldAccounts, regionMap, regionSources, missingFx, defaultFx, fxSources
   } = buildPortfolioModel(holdings, accounts, settings);
+  const syncDay = loanDay(ibBasis);
   usdRate = fx.USD; usdRateSource = fxSources?.USD === 'live' ? 'live' : 'default';
   const {
     layerValues: layerV, qqqmShare, qqqmMax, netWorth,
@@ -134,10 +136,10 @@ export async function renderPortfolio() {
 
   view().innerHTML = `
     ${portfolioHeaderHtml(viewCur)}
-    ${portfolioSummaryHtml({ total, totalCost, totalPnl, eqV, bondV, cashV, goldAll, allBase, leverage, netEquity, loanTwd, levCap: CAPS.lev, missingFx, defaultFx }, { escapeHtml: esc, formatMoney: MONEY })}
+    ${portfolioSummaryHtml({ total, totalCost, totalPnl, eqV, bondV, cashV, goldAll, allBase, leverage, netEquity, loanTwd, syncDay, levCap: CAPS.lev, missingFx, defaultFx }, { escapeHtml: esc, formatMoney: MONEY })}
 
     <div id="philosophyBlock"></div>
-    ${disciplineSection(rows, regionSources, eqV, netWorth, leverage, CAPS, ibValTwd, loanTwd, visualFormatters())}
+    ${disciplineSection(rows, regionSources, eqV, netWorth, leverage, CAPS, ibValTwd, loanTwd, visualFormatters(), `股票：${stockNote(ibBasis, esc)}借款：${loanNote(ibBasis)}`)}
     ${fxSection(rows, accounts, fx, visualFormatters())}
     ${incomeActivityHtml(settings, activityOptions())}
     ${dividendActivityHtml(settings, { escapeHtml: esc, formatCurrency: moneyCur })}
@@ -164,7 +166,7 @@ export async function renderPortfolio() {
   byId('printPortfolio').onclick = () => printPortfolioReport({
     rows, accounts, fx, fxSources, settings, ibTrades, total, totalCost, totalPnl,
     layerV, regionSources, eqV, bondV, goldAll,
-    loanTwd, netEquity, leverage
+    loanTwd, netEquity, leverage, syncDay
   });
   byId('ibSync').onclick = (/** @type {any} */ e) => remoteActions.syncIb(e.currentTarget);
   view().querySelectorAll('.fee-tog[data-cur]').forEach(t => t.onclick = () => {

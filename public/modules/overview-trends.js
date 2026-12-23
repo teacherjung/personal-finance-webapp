@@ -209,16 +209,19 @@ const CARDS = /** @type {const} */ ([
   ['flow', '日常收支走勢', 'in-out', 'receipt', '近 12 個月尚無銀行收支紀錄；有資料後，這裡會顯示每月收入、支出與淨現金流。'],
 ]);
 
-/** @param {Row[]} rows */
-export const optionsHtml = (rows) => rows.map((row, i) => row.line === null ? '' : `<option value="${i}">${fullName(row)}${row.open ? '（還沒結束）' : ''}</option>`).join('');
+/** 右上角的年月，跟手機選單的選項同一句。 @param {Row} row */
+const whenText = (row) => `${fullName(row)}${row.open ? '（還沒結束）' : ''}`;
 
-/** 兩張卡的骨架；圖、數字與選單由 mountTrends 填。 @param {{ worth: Ranges, flow: Row[] }} data @param {number} oneOffCount @param {Deps} deps */
+/** @param {Row[]} rows */
+export const optionsHtml = (rows) => rows.map((row, i) => row.line === null ? '' : `<option value="${i}">${whenText(row)}</option>`).join('');
+
+/** 兩張卡的骨架；圖、數字、右上角的年月由 mountTrends 填。年月有兩份，樣式只顯示一份：電腦版直接在圖上指，只要寫字；手機沒有滑鼠可以指，維持選單（C32）。 @param {{ worth: Ranges, flow: Row[] }} data @param {number} oneOffCount @param {Deps} deps */
 export function trendsHtml(data, oneOffCount, { icon }) {
   const cards = CARDS.map(([kind, title, titleIcon, noteIcon, none]) => {
     const worth = kind === 'worth', filled = worth ? Object.values(data.worth).some(({ rows }) => !rows || rows.length) : data.flow.length > 0, note = worth ? '每月快照' : `銀行收支帳本${oneOffCount > 0 ? `・不含一次性 ${oneOffCount} 筆` : ''}`;
     const ranges = worth ? `<div class="ov-trend-ranges" role="group" aria-label="${title}的時間區間">${RANGES.map(([range, name]) => `<button type="button" data-range="${range}">${name}</button>`).join('')}</div>` : '';
     return `<section class="ov-card ov-trend" data-trend="${kind}"${worth ? '' : ` style="--trend:${LINE_NET}"`} aria-label="${title}">
-      <div class="ov-line"><h2 class="ov-h">${icon(titleIcon, 21)}${title}</h2>${filled ? `<select aria-label="選擇${title}的${worth ? '月份或日期' : '月份'}"></select>` : ''}</div>
+      <div class="ov-line"><h2 class="ov-h">${icon(titleIcon, 21)}${title}</h2>${filled ? `<span class="ov-trend-when"></span><select aria-label="選擇${title}的${worth ? '月份或日期' : '月份'}"></select>` : ''}</div>
       ${filled ? `<div class="ov-trend-stats"></div><div class="ov-trend-plot"></div>${ranges}<p class="ov-trend-said" aria-live="polite"></p>` : `<p class="ov-empty">${none}</p>`}
       <div class="ov-line ov-trend-foot"><span>${icon(noteIcon, 16)}<span class="ov-trend-note">${note}</span></span><span>新台幣（萬元）</span></div>
     </section>`;
@@ -243,7 +246,7 @@ export function mountTrends(root, data, deps, kept, reread) {
   window.addEventListener('resize', onResize);
   for (const node of root.querySelectorAll('[data-trend]')) {
     const card = /** @type {HTMLElement} */ (node), kind = /** @type {Kind} */ (card.dataset.trend), worth = kind === 'worth';
-    const find = (/** @type {string} */ sel) => /** @type {any} */ (card.querySelector(sel)), menu = find('select'), stats = find('.ov-trend-stats'), plot = find('.ov-trend-plot'), said = find('.ov-trend-said');
+    const find = (/** @type {string} */ sel) => /** @type {any} */ (card.querySelector(sel)), menu = find('select'), when = find('.ov-trend-when'), stats = find('.ov-trend-stats'), plot = find('.ov-trend-plot'), said = find('.ov-trend-said');
     if (!plot) continue;
     const buttons = /** @type {HTMLElement[]} */ ([...card.querySelectorAll('[data-range]')]), keyOf = (/** @type {Row} */ row) => row.date ?? row.month, mine = kept[kind] ??= {};
     /** @type {Row[]} */
@@ -260,7 +263,7 @@ export function mountTrends(root, data, deps, kept, reread) {
       centres = drawn.centres;
       plot.innerHTML = drawn.svg;
     };
-    const show = (/** @type {number} */ i) => { active = i; menu.value = String(i); stats.innerHTML = statsHtml(kind, rows[i], deps); draw(); };
+    const show = (/** @type {number} */ i) => { active = i; menu.value = String(i); when.textContent = whenText(rows[i]); stats.innerHTML = statsHtml(kind, rows[i], deps); draw(); };
     const pin = (/** @type {number} */ i) => {
       pinned = i; mine.pinned = keyOf(rows[i]);   // 正在預覽的就是這一個時也要記
       if (i !== active) show(i);
@@ -292,7 +295,7 @@ export function mountTrends(root, data, deps, kept, reread) {
       menu.hidden = !rows.length;
       pinned = before < 0 ? startAt(rows) : before;
       if (rows.length) show(pinned);
-      else { active = pinned; stats.innerHTML = ''; plot.innerHTML = `<p class="ov-empty">${shown.rows ? '這段期間還沒有紀錄。' : '暫時讀不到每天的紀錄。<button type="button" class="btn-link">再試一次</button>'}</p>`; }
+      else { active = pinned; when.textContent = ''; stats.innerHTML = ''; plot.innerHTML = `<p class="ov-empty">${shown.rows ? '這段期間還沒有紀錄。' : '暫時讀不到每天的紀錄。<button type="button" class="btn-link">再試一次</button>'}</p>`; }
       const again = find('.ov-trend-plot button');
       if (again) { again.onclick = retry; if (asking) again.textContent = '讀取中…'; }
     };

@@ -81,6 +81,14 @@ test('投資報表｜台幣口徑、分層狀態與 CAPE 維持原本內容', ()
   assert.match(report.html, /Shiller PE（CAPE）：<b>30\.00<\/b>（歷史分位 ~92%，偏高）/);
 });
 
+test('投資報表｜借款旁邊寫明是哪天同步的；沒有借款、或不知道日期就不寫', () => {
+  const said = over => buildPortfolioReport({ ...baseData, ...over }, {
+    viewCurrency: 'TWD', generated: '2026-07-22', sortKey: 'value', sortDir: 'desc', layers, layerOrder, escapeHtml
+  }).html.match(/IB 淨值<\/span>.*?<small>(.*?)<\/small>/)[1];
+  assert.match(said({ loanTwd: 700_000, syncDay: '11/20' }), /^IB 融資 [^（]+（11\/20 同步）・IB 融資槓桿/);
+  for (const over of [{ loanTwd: 700_000, syncDay: null }, { syncDay: '11/20' }]) assert.doesNotMatch(said(over), /（/);
+});
+
 test('投資報表｜所有持股文字都經共用消毒器，不可把標的名稱當 HTML', () => {
   const report = buildPortfolioReport(baseData, {
     viewCurrency: 'TWD', generated: '2026-07-22', sortKey: 'value', sortDir: 'desc', layers, layerOrder, escapeHtml

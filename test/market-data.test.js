@@ -72,6 +72,17 @@ test('refreshQuotesIfStale：報價 <1 小時新 → 跳過、不動價（fresh�
   assert.equal((await getDb()).holdings[0].price, 400);
 });
 
+test('refreshQuotesIfStale：上次抓過之後按過 IBKR 同步 → 一小時內也再抓一次；同步比較早就照舊，滿一小時才抓', async () => {
+  const fetchImpl = makeFetch({ VOO: { price: 500, currency: 'USD' } }), now = Date.parse('2026-07-21T10:00:00Z');
+  const at = (/** @type {string|null} */ clock) => clock && `2026-07-21T${clock}:00.000Z`;
+  for (const [fetched, synced, refreshed] of /** @type {[string, string|null, boolean][]} */ ([['09:30', '09:45', true], ['09:30', '09:15', false], ['09:30', null, false], ['09:01', '08:15', false], ['09:00', '08:15', true], ['23:00', '09:45', true]])) {
+    await seedDb([{ id: 'h1', symbol: 'VOO', quoteSymbol: 'VOO', currency: 'USD', price: 400, quantity: 10 }], { quotesLastAt: at(fetched), ib: { lastSync: at(synced) } });
+    assert.equal((await refreshQuotesIfStale({ fetchImpl, now, quoteTtlMs: 0 })).refreshed, refreshed, `十點整：上次抓 ${fetched}、上次同步 ${synced}`);
+    assert.equal((await getDb()).holdings[0].price, refreshed ? 500 : 400);
+  }
+  await seedDb([], { ib: {} });
+});
+
 test('refreshQuotesIfStale：報價幣別與持股不符 → 略過該筆（不亂改台股價）', async () => {
   await seedDb([{ id: 'h1', symbol: '2330', quoteSymbol: '2330.TW', currency: 'TWD', price: 600, quantity: 1000 }], {});
   const fetchImpl = makeFetch({
@@ -194,6 +205,28 @@ test('匯率備援｜每個管道都失敗 → 匯率仍是 null、fetchFxFallba
   const db = await getDb();
   assert.equal(db.settings.usdTwd, 30.5, '全部失敗：沿用上次抓到的匯率');
   assert.equal(db.settings.fxTwd?.GBP, 41);
+});
+
+test('匯率備援｜有一檔拿匯率代號當報價代號（美元現鈔）、匯率走到備援：它跟別檔都要寫得進去，不可讓整次刷新因為少一個時間而失敗', async () => {
+  await seedDb([{ id: 'cash', symbol: '美元現鈔', quoteSymbol: 'TWD=X', currency: 'TWD', price: 30, quantity: 7 }, { id: 'voo', symbol: 'VOO', quoteSymbol: 'VOO', currency: 'USD', price: 400, quantity: 7 }]);
+  const yahoo = makeFetch({ VOO: { price: 500, currency: 'USD' } }), fetchImpl = routeFetch([[/open\.er-api\.com/, () => erApi({ TWD: 31.5, GBP: 0.75, JPY: 150 })], [/yahoo/, yahoo]]);
+  assert.equal((await refreshQuotesIfStale({ fetchImpl, quoteTtlMs: 0 })).updated, 2);
+  const { holdings } = await getDb();
+  assert.deepEqual(holdings.map(each => each.price), [31.5, 500]);
+  assert.ok(Date.now() - Date.parse(String(holdings[0].priceAt)) < 60_000, `備援沒附成交時間：記抓到的那一刻（${holdings[0].priceAt}）`);
+});
+
+test('報價快取｜成交時間一樣、價錢不同：照後抓到的（收盤之後 Yahoo 更正過）', async () => {
+  const says = (/** @type {number} */ price) => routeFetch([[/chart\/CACHE-FIX/, () => ({ json: async () => ({ chart: { result: [{ meta: { regularMarketPrice: price, currency: 'USD', regularMarketTime: 1_798_000_000 } }] } }) })]]);
+  assert.equal((await getQuotes(['CACHE-FIX'], { fetchImpl: says(70), ttlMs: 0 }))['CACHE-FIX']?.price, 70, '前提：第一次抓到的');
+  assert.equal((await getQuotes(['CACHE-FIX'], { fetchImpl: says(77), ttlMs: 0 }))['CACHE-FIX']?.price, 77);
+});
+
+test('匯率備援｜備援記的是抓到的那一刻、不是成交時間：Yahoo 恢復之後要換回 Yahoo 的，不可以因為它的成交時間比較早就不收', async () => {
+  const down = routeFetch([[/open\.er-api\.com/, () => erApi({ TWD: 31.5, GBP: 0.75, JPY: 150 })]]), traded = Math.floor(Date.now() / 1000) - 60;
+  assert.equal((await getQuotes(['TWD=X'], { fetchImpl: down, ttlMs: 0 }))['TWD=X']?.source, 'open.er-api.com', '前提：先走到備援');
+  const back = routeFetch([[/chart\/TWD/, () => ({ json: async () => ({ chart: { result: [{ meta: { regularMarketPrice: 30.9, currency: 'TWD', regularMarketTime: traded } }] } }) })]]);
+  assert.equal((await getQuotes(['TWD=X'], { fetchImpl: back, ttlMs: 0 }))['TWD=X']?.price, 30.9);
 });
 
 test('匯率備援｜備援回的匯率是 0／負數／字串垃圾 → 不算抓到（positiveRate），退到下一個管道', async () => {

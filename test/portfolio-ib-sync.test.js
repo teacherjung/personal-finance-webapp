@@ -93,3 +93,13 @@ test('IBKR 同步回報｜沒有缺幣別時完全不提（乾淨的同步不該
   assert.equal(feedback.length, 1);
   assert.doesNotMatch(feedback[0].message, /幣別/);
 });
+
+test('IBKR 同步回報｜接著那次抓股價：抓到、沒東西要抓、一小時內抓過、漏幾檔、整個沒抓到，各說各的；都不算同步失敗', () => {
+  const said = quotes => ibSyncFeedback({ updated: 1, created: 0, quotes }, formatCurrency).slice(1);
+  assert.deepEqual(said({ refreshed: true, updated: 7, skipped: 0 }), [{ message: '接著也抓了最近的股價（7 檔）', error: false }]);
+  assert.deepEqual(said({ refreshed: true, updated: 0, skipped: 0 }), [], '一檔報價代號都沒填：沒有東西更新，就不說有');
+  assert.deepEqual(said({ refreshed: false, updated: 0, reason: 'fresh' }), []);
+  const after = '，先用原來的。到「投資組合」按「更新報價」可以再抓一次';
+  assert.deepEqual(said({ refreshed: true, updated: 7, skipped: 2 }), [{ message: `提醒：有 2 檔這次沒抓到新的股價${after}；還是不行，就檢查那幾檔的報價代號。`, error: false }]);
+  for (const reason of ['no-data', 'fetch-failed', 'error', 'failed']) assert.deepEqual(said({ refreshed: false, updated: 0, reason }), [{ message: `提醒：這次沒抓到新的股價${after}。`, error: false }], reason);
+});

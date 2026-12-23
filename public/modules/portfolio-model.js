@@ -3,11 +3,12 @@
 
 import { resolveFxTable, fxFor, fxUsageTracker, holdingCost } from './portfolio-calculations.js';
 import { compOf, regionSources, regionTotals } from './portfolio-exposure.js';
+import { ibLeverage } from './ib-leverage.js';   // 融資槓桿的算法，前後端同一份
 import { LIABILITY_TYPES } from './accounts-model.js';   // 負債型帳戶白名單（缺匯率的負債要另計：方向最危險）
 
 /** @typedef {{ symbol?: string, layer?: string, currency?: string, country?: string, price?: number|string, quantity?: number|string, avgCost?: number|string, cost?: number|string, source?: string }} ModelHolding */
 /** @typedef {{ name?: string, type?: string, class?: string, currency?: string, balance?: number|string, ibCashCur?: string }} ModelAccount */
-/** @typedef {{ usdTwd?: number|string, fxTwd?: Record<string, number|string>, ib?: { lastEquity?: { stock?: number|string, cash?: number|string } } }} ModelSettings */
+/** @typedef {{ usdTwd?: number|string, fxTwd?: Record<string, number|string>, ib?: import('../../lib/types.js').IbSettings }} ModelSettings */
 
 /**
  * 建立投資頁會重複使用的金額模型。這裡只算資料，不碰 DOM、API 或 localStorage。
@@ -36,31 +37,14 @@ export function buildPortfolioModel(holdings, accounts, settings) {
   const bondV = rows.filter(row => compOf(row).type === 'bond').reduce((sum, row) => sum + row.valueTwd, 0);
   const goldV = rows.filter(row => compOf(row).type === 'gold').reduce((sum, row) => sum + row.valueTwd, 0);
   const eqV = total - bondV - goldV;
-  // 帳戶只登記一次（accTwd 在下面會被叫好幾次：現金／黃金／融資各算一遍）
+  // 帳戶只登記一次（accTwd 在下面會被叫好幾次：現金／黃金各算一遍）
   for (const account of accountRows) {
     const f = fxFor(table, account.currency); const bal = Number(account.balance || 0);
     if (bal !== 0) usage.note(f, LIABILITY_TYPES.has(account.type || '') || bal < 0);   // 零餘額不算曝險；負債另計
   }
   const accTwd = (account) => { const f = fxFor(table, account.currency); return f.missing ? 0 : Number(account.balance || 0) * f.rate; };
 
-  // IB 融資優先採官方摘要；缺摘要才退回 IB 持股與 ibCashCur 帳戶自行換算。
-  const eqIb = settings.ib?.lastEquity;
-  let ibValTwd;
-  let negCashTwd;
-  if (eqIb && (Number(eqIb.stock) > 0 || Number(eqIb.cash) < 0)) {
-    ibValTwd = Number(eqIb.stock) * fx.USD;
-    negCashTwd = Math.min(Number(eqIb.cash) || 0, 0) * fx.USD;
-  } else {
-    ibValTwd = rows.filter(row => row.source === 'ib').reduce((sum, row) => sum + row.valueTwd, 0);
-    negCashTwd = accountRows.filter(account => account.ibCashCur).reduce((sum, account) => {
-      const value = accTwd(account);
-      return value < 0 ? sum + value : sum;
-    }, 0);
-  }
-  const loanTwd = -negCashTwd;
-  const netEquity = ibValTwd + negCashTwd;
-  const hasLoan = loanTwd > 0;
-  const leverage = hasLoan ? (netEquity > 0 ? ibValTwd / netEquity : Infinity) : 1;
+  const { stock: ibValTwd, loan: loanTwd, net: netEquity, leverage, basis: ibBasis } = ibLeverage(settings, rows, accountRows, table);
 
   const goldAccV = accountRows
     .filter(account => Number(account.balance) > 0 && account.class === '黃金')
@@ -97,6 +81,7 @@ export function buildPortfolioModel(holdings, accounts, settings) {
     loanTwd,
     netEquity,
     leverage,
+    ibBasis,
     goldAll,
     cashV,
     allBase,

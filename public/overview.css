@@ -182,7 +182,13 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-trend .ov-h .ic { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
 .ov-trend select { width: auto; min-width: 0; margin-right: -10px; field-sizing: content; text-align-last: right; border-color: transparent; background-color: transparent; color: var(--text-dim); font-size: max(13px, calc(13.5 * var(--u))); font-weight: 600; cursor: pointer; }
 .ov-trend select:hover { background-color: var(--cell-hover); }
-@media (min-width: 901px) { .ov-trend .sel { margin-right: -10px; } .ov-trend .sel > select { margin-right: 0; } }   /* 搬到 .sel：留在下拉上的話箭頭跟著往內縮 10px */
+/* 右上角的年月：電腦版直接在圖上指，這裡只寫字、不放選單；900px 以下維持選單（C32）。
+   上下留 10px（輸入框共用的內距 8 加框線 2）、行高 1.2，是照消費回顧標題列那個下拉的高度，兩張卡的標題列才一樣高 */
+.ov-trend-when { display: none; }
+@media (min-width: 901px) {
+  .ov-trend-when { display: block; padding: 10px 0; color: var(--text-dim); font-size: max(13px, calc(13.5 * var(--u))); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+  .ov-trend .sel { display: none; }
+}
 .ov-trend-stats { display: grid; grid-template-columns: 36fr 32fr 32fr; padding: calc(13 * var(--u)) 0 calc(9 * var(--u)); }
 .ov-trend-stats > div { min-width: 0; }
 .ov-trend-stats > div + div { padding-left: calc(16 * var(--u)); border-left: 1px solid var(--line); }
@@ -234,7 +240,7 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-rv-when { display: flex; align-items: center; color: var(--text-dim); }
 .ov-rv select { width: auto; min-width: 0; field-sizing: content; border-color: transparent; background-color: transparent; color: var(--text-dim); cursor: pointer; }
 .ov-rv select:hover { background-color: var(--cell-hover); }
-@media (min-width: 901px) { .ov-trend select, .ov-rv select, .ov-guide-foot .rb-go, .as-tools input { min-height: 0; } }   /* 卡片裡看起來像字的下拉、列尾的小按鈕、再平衡試算列的金額格，不吃按鈕格式的最低高度；那段只在 901px 以上生效，所以這裡也只在 901px 以上取消 */
+@media (min-width: 901px) { .ov-rv select, .ov-guide-foot .rb-go, .as-tools input { min-height: 0; } }   /* 卡片裡看起來像字的下拉、列尾的小按鈕、再平衡試算列的金額格，不吃按鈕格式的最低高度；那段只在 901px 以上生效，所以這裡也只在 901px 以上取消 */
 .ov-rv-when select { text-align-last: right; font-size: max(13px, calc(13.5 * var(--u))); font-weight: 600; }
 .ov-rv .ov-rv-why { display: grid; place-items: center; width: 34px; height: 34px; margin-right: -8px; border-radius: 50%; }
 .ov-rv .ov-rv-why:hover { background: var(--cell-hover); color: var(--accent-ink); }

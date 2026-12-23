@@ -32,6 +32,24 @@ test('提醒｜單一個股超過上限（凍結加碼）', () => {
 test('提醒｜IB 融資槓桿超上限', () => {
   const db = { settings: { usdTwd: 1, ib: { lastEquity: { stock: 100, cash: -60 } }, levCapPct: 1.3, ibMaintenancePct: 25 }, accounts: [], holdings: [], transactions: [], subscriptions: [] };
   assert.ok(buildSummary(db).reminders.some(r => /融資槓桿.*超過上限/.test(r.title)));
+  const detail = (/** @type {number} */ cash) => buildSummary({ ...db, settings: { ...db.settings, ib: { lastEquity: { stock: 100, cash } } } }).reminders.find(r => r.key === 'ib-leverage')?.detail;
+  assert.match(detail(-74), /斷頭距離約 1%（市場再跌這麼多會觸及 IB 強平線，維持率 25%）/);
+  assert.match(detail(-76), /。已經低於 IB 強平線（維持率 25%），隨時會被自動強制賣出，請馬上登入 IBKR 確認。借款是/);
+  assert.doesNotMatch(detail(-76), /再跌/, '已經低於強平線：不可以寫成「約 0%，再跌這麼多會觸及」');
+});
+
+test('提醒｜融資槓桿跟著自己訂的上限：超過就出聲，上限訂得比 1.1 倍低也一樣；沒超過又借得少就不列', () => {
+  /** 淨值固定 100，所以借 7 元＝1.07 倍。 @param {number} loan @param {number} [levCapPct] 不給＝還沒設定過 */
+  const row = (loan, levCapPct) => buildSummary({ settings: { usdTwd: 1, levCapPct, ib: { lastEquity: { stock: 100 + loan, cash: -loan } } }, accounts: [], holdings: [], transactions: [], subscriptions: [] })
+    .reminders.find(r => r.key === 'ib-leverage');
+  const over = row(7, 1.05);
+  assert.deepEqual([over?.level, over?.title], ['warn', 'IB 融資槓桿 1.07x（超過上限 1.05x，停借新錢）']);
+  assert.match(over.detail, /直到回到 1\.05x 內/);
+  assert.equal(row(5, 1.05), undefined, '剛好等於上限不算超過');
+  assert.equal(row(9), undefined, '沒超過上限、又不到 1.1 倍：不列');
+  assert.equal(row(10)?.level, 'info', '1.1 倍起列出來，但不是警告');
+  assert.equal(row(1, 1)?.level, 'warn', '上限訂成 1 倍＝一塊錢都不想借');
+  assert.equal(row(0, 1), undefined, '沒有借款就沒有這則');
 });
 
 test('提醒｜匯率進入分批區（高/低各一）', () => {
@@ -45,7 +63,7 @@ test('提醒｜正常狀態（現金充足、無投資、平衡）→ 不亂報'
 });
 
 test('computeLeverage｜斷頭距離：借款越多、距離越近', () => {
-  const mk = (cash) => computeLeverage({ settings: { usdTwd: 1, ib: { lastEquity: { stock: 100, cash } }, ibMaintenancePct: 25 }, holdings: [], accounts: [] }, { positions: [] });
+  const mk = (cash) => computeLeverage({ settings: { usdTwd: 1, ib: { lastEquity: { stock: 100, cash } }, ibMaintenancePct: 25 }, holdings: [], accounts: [] });
   const light = mk(-30), heavy = mk(-60);
   assert.ok(heavy.mcDist < light.mcDist, '借更多→斷頭距離更近');
   assert.ok(light.mcDist > 0 && light.mcDist <= 100);
@@ -53,14 +71,14 @@ test('computeLeverage｜斷頭距離：借款越多、距離越近', () => {
 
 test('computeLeverage｜淨值≤0（跌破本金）→ leverage=Infinity、mcDist=0（前端須同步顯示危險）', () => {
   const db = { settings: { usdTwd: 1, ib: { lastEquity: { stock: 100, cash: -150 } }, ibMaintenancePct: 25 }, holdings: [], accounts: [] };
-  const lev = computeLeverage(db, { positions: [] });
+  const lev = computeLeverage(db);
   assert.equal(lev.leverage, Infinity, '有借款且淨值≤0 不可算成有限值（更不可是 1）');
   assert.equal(lev.hasLoan, true);
   assert.equal(lev.mcDist, 0, '已在強平線上');
 });
 
 test('computeLeverage｜無融資時 leverage=1、hasLoan=false', () => {
-  const lev = computeLeverage({ settings: { usdTwd: 1, ib: { lastEquity: { stock: 100, cash: 50 } } }, holdings: [], accounts: [] }, { positions: [] });
+  const lev = computeLeverage({ settings: { usdTwd: 1, ib: { lastEquity: { stock: 100, cash: 50 } } }, holdings: [], accounts: [] });
   assert.equal(lev.leverage, 1);
   assert.equal(lev.hasLoan, false);
   assert.ok(!(lev.loan > 0), '無融資時借款不為正');
@@ -72,7 +90,7 @@ test('computeLeverage｜無 lastEquity 時自算（source:ib 持倉 ÷ 淨值）
     holdings: [{ symbol: 'CSPX', currency: 'TWD', quantity: 1, price: 100, source: 'ib' }],
     accounts: [{ id: 'x', ibCashCur: 'TWD', currency: 'TWD', balance: -50 }],
   };
-  const lev = computeLeverage(db, computeIb(db));
+  const lev = computeLeverage(db);
   assert.equal(lev.hasLoan, true);
   assert.equal(lev.loan, 50);
   assert.ok(Math.abs(lev.leverage - 2) < 1e-9, '100 ÷ (100−50) = 2');
@@ -162,7 +180,7 @@ test('自主體檢 Q4｜停用當月攤提用該月實際天數：2/28 滿月停
 const keyDb = (over = {}) => ({
   settings: { usdTwd: 33, fxHigh: 32, fxLow: 28, ibConcentrationPct: 5, equityCapPct: 90, ibMaintenancePct: 25, ib: { lastEquity: { stock: 100, cash: -60 } }, ...over },
   accounts: [], transactions: [], subscriptions: [],
-  holdings: [{ id: 'h', symbol: 'TSLA', layer: 'stock', currency: 'TWD', quantity: 1, price: over.price || 100, source: 'ib' }],
+  holdings: [{ id: 'h', symbol: 'TSLA', layer: 'stock', currency: 'USD', quantity: 1, price: over.price || 100, source: 'ib' }],   // 跟報表的股票總額一樣是 100 美元：少了就是股價大跌，淨值會變負
 });
 
 test('D2 提醒 key｜每條都有非空字串 key，同一次計算內互異', () => {

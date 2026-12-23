@@ -6,6 +6,7 @@
 // 可支應生活（months）參考包沒有，還是 overview-info.js 那一套。
 
 import { dashboardMonthLabel } from './dashboard-forest.js';
+import { LOAN_LATER, loanDay, loanNote, stockNote } from './ib-leverage.js';
 import { colorOf, shares } from './overview-cards.js';
 
 /** @typedef {import('./overview-cards.js').Deps} Deps */
@@ -272,8 +273,8 @@ const SCREENS = {
   },
 
   leverage: ({ s, state, deps }) => {
-    const { icon } = deps, { value: market, loan } = s.overview.broker, equity = market - loan, cap = Number(state.cap ?? s.overview.broker.cap);
-    const base = stress({ market, equity, cap }, 0), date = 'IBKR 帳戶';
+    const { icon, esc } = deps, { value: market, loan, basis } = s.overview.broker, equity = market - loan, cap = Number(state.cap ?? s.overview.broker.cap);
+    const base = stress({ market, equity, cap }, 0), day = loan > 0 ? loanDay(basis) : null, date = `IBKR 帳戶${day ? `・借款 ${day} 同步` : ''}`;
     if (base.before === null) return { title: '融資槓桿', icon: 'seesaw', date, html: empty('目前沒有股票市值，或自有資金不足，無法計算槓桿。') };
     const limit = base.threshold, marked = limit !== null && limit > 0 && limit <= 50, at = marked ? limit / 50 : 0;
     const mark = limit === 0 ? '目前已達或超過上限' : !marked ? '跌 50% 仍低於上限' : `約跌 ${limit < 10 ? limit.toFixed(1) : Math.round(limit)}% 達上限`;
@@ -286,6 +287,7 @@ const SCREENS = {
         + `<div class="fd-trial fd-market"><div class="fd-line fd-caption"><label for="fd-drop">假設股價下跌</label><output for="fd-drop" data-k="drop"></output></div>
           ${slider('drop', 50, Number(state.drop ?? 20), `<div class="fd-line fd-extremes"><span>0%</span><b class="fd-breakpoint">${mark}</b><span>50%</span></div>`, ` data-mark="${marked}" style="--break:calc(${(100 * at).toFixed(2)}% + ${(11 - 22 * at).toFixed(2)}px)"`)}
           <div class="fd-outcome" data-k="outcome" aria-live="polite" aria-atomic="true"><div><span>試算槓桿</span><strong data-k="ratio"></strong></div><b data-k="verdict"></b></div></div>`
+        + (loan > 0 ? defs([['股票市值', stockNote(basis, esc)], ['借款', `${loanNote(basis)}${basis.stockBy === 'table' ? '' : LOAN_LATER}`]], 'fd-flow-defs') : '')
         + note('假設借款不變。這裡只比較你設定的上限，不預測強制平倉。'),
       live: ({ drop = 20 }) => {
         const x = stress({ market, equity, cap }, Number(drop)), digits = x.ratio !== null && x.state !== 'near' && Number(x.ratio.toFixed(2)) === cap ? 3 : 2;
