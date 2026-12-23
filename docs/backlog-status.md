@@ -359,6 +359,10 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-179｜IBKR 同步把不到半分錢的現價與均價存成 0**。位置：lib/services/ib-sync.js 的 `r2`。用假報表跑過：現價、均價都是 0.004 的一檔，同步後兩個都存成 0。抓報價那條路（lib/services/price-time.js 的 `takeQuote`）會照原樣留著，註解寫著捨成 0 會被當成沒有現價。值得做：持有這種便宜股、或下次動同步寫入時；照 `takeQuote` 的捨法。來源：FIN-115、117 那一支的自審。
 
+## 12/24 啟動檔那一支新增（1）
+
+- **FIN-183｜存檔時資料檔被別的程式佔著，網頁收到英文原句「database is locked」**。位置：server.js 的統一錯誤處理（沒有 status 的錯誤照回 `err.message`）、lib/store.js 的存檔。12/24 用假帳本量過：網頁開著、另一條連線正在寫同一個檔時存一筆，回 500 `{"error":"database is locked"}`，那一筆沒有存進去；沒看畫面實際怎麼顯示。完成條件：存檔失敗時說中文，講清楚這一筆沒存進去、可以怎麼做，原句只印在本機終端；考題用另一條連線佔著寫入。值得做的時機：下次改存檔的錯誤處理時，或本人真的看到這句時。 來源：FIN-084 施工時的檢查。
+
 ## 12/17 Grok 退役新增（2）
 
 - **FIN-127｜理財的 Grok 腳本與考題座位已退，只剩當 Gemini 那一族的相依**。位置：scripts 底下 grok 開頭的各檔與 audit-grok-scan.js、test 底下 grok 開頭的各題與它們的夾具，以及引用它們的 gemini 各檔、test/ignore-positions.test.js（引用 grok-bump.js）；另有設定的風險表與忽略清單、驗收表考題、package.json 的 `grok:bump`。要清就把共用函式搬到中性名稱、刪 Grok 專用部分，或連 Gemini 那一族整族一起退；這一支（[#783](https://github.com/teacherjung/personal-finance-webapp/pull/783)）照 [Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)不刪、不搬、不改名、不擴充，停損線試行期間也不主動修補。值得做的時候：本人決定 Gemini 那一族也退役（整族一次刪，不必搬函式）；為了別的理由本來就要改這些檔；它們的考題在不同場正式執行裡第二次擋住推送或合併（那時先把「Gemini 那一族留不留」列給本人，不為它另開重構）；停損線 2027-02-11 到期檢討時還沒動，就把 Gemini 那一族留不留列給本人。 來源：[Fable 裁示](https://github.com/teacherjung/personal-finance-webapp/pull/783#issuecomment-7799305892)。 **12/18 結案**：本人裁「一次刪掉」，這一條講的程式已刪。
