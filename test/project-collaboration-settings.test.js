@@ -189,7 +189,7 @@ test('Sol 個案登記沿官方命令與收件防線，預設分工是 Claude �
   assert.ok(reviewVerdicts.evaluate([blocked, pass], head, 'Sol', usable).problems.length, 'Sol 通過不可替 Grok 清除阻擋；查 tools/gates/check-review-verdicts.js 的套件正本，重跑 node --test test/project-collaboration-settings.test.js');
 });
 
-test('一般代裁預設路由各段銜接（William → Carbon → Fable → Astra），保留歷史段且不回溯改配', () => {
+test('一般代裁預設路由的歷史段銜接（William → Carbon → Fable），保留歷史段且不回溯改配', () => {
   const carbon = settings.participants.find(row => row.id === 'Carbon');
   assert.ok(carbon && carbon.account === 'teacherjung', 'participants 必須登記 Carbon 與貼文帳號；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js');
   assert.ok(!carbon.role.startsWith('裁示者'), 'Carbon 角色描述不得以「裁示者」起頭以免干擾舊預設回退；查 settings.json');
