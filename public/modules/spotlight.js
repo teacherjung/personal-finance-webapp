@@ -65,7 +65,14 @@ function light(seek, say, back) {
     if (next && next.tabIndex < 0) next.tabIndex = -1;
     next?.focus({ preventScroll: true });
   };
-  const keys = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape') { e.preventDefault(); stay(); } };
+  /** Esc 關掉；Tab 只在兩顆按鈕之間走，跟共用彈窗一樣（app.js 的 bindModalAccessibility）：底下那一頁不能操作，放它走就會跑到瀏覽器的網址列。 */
+  const keys = (/** @type {KeyboardEvent} */ e) => {
+    if (e.key === 'Escape') { e.preventDefault(); stay(); }
+    if (e.key !== 'Tab') return;
+    e.preventDefault();
+    const [first, other] = e.shiftKey ? [done, home] : [home, done];
+    (document.activeElement === first ? other : first).focus({ preventScroll: true });
+  };
 
   document.body.append(cover);
   for (const each of under) each.setAttribute('inert', '');

@@ -25,7 +25,7 @@ const until = async (find) => { for (let i = 0; i < 200 && !find(); i++) await n
 const el = (/** @type {string} */ sel) => /** @type {any} */ (document.querySelector(sel));
 const text = (/** @type {string} */ sel) => String(el(sel)?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const flip = (/** @type {number} */ by) => el(`[data-flip="${by}"]`).click();
-const press = (/** @type {string} */ key) => { const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }); document.dispatchEvent(e); return e; };
+const press = (/** @type {string} */ key, shiftKey = false) => { const e = new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }); document.dispatchEvent(e); return e; };
 /** 把時鐘往後撥，不用真的等。 */
 let ahead = 0;
 const clock = Date.now, later = (/** @type {number} */ ms) => { ahead += ms; };
@@ -311,6 +311,20 @@ test('帶我去…：按「回說明書」回到同一步、焦點放回剛才�
     assert.deepEqual([el('.mn-spot'), ...under()], [null, false, false], name);
     assert.equal(press('Escape').defaultPrevented, false, `${name}：已經關掉了，不要再攔按鍵`);
   }
+});
+
+test('帶我去…：照亮的時候按 Tab、Shift+Tab，焦點只在說明的兩顆按鈕之間走；跑到別處也收得回來', async () => {
+  await open(TILE);
+  const [home, done] = (await goLook()).querySelectorAll('button'), HOME = '回說明書', DONE = '知道了';
+  /** 從哪裡按，按完停在哪一顆（比按鈕上的字：deepEqual 會把兩顆不同的按鈕當成一樣）。 */
+  const tab = (/** @type {boolean} */ back, /** @type {any} */ from) => {
+    if (from) from.focus(); else { /** @type {any} */ (document.activeElement).blur(); assert.equal(document.activeElement, document.body, '這一題要真的讓焦點離開說明'); }
+    assert.equal(press('Tab', back).defaultPrevented, true, '要自己攔下來，不然瀏覽器會再往外走一格');
+    return document.activeElement?.textContent;
+  };
+  assert.deepEqual([done, home, null].map(from => tab(false, from)), [HOME, DONE, HOME], 'Tab');
+  assert.deepEqual([home, done, null].map(from => tab(true, from)), [DONE, HOME, DONE], 'Shift+Tab');
+  assert.equal(press('Enter').defaultPrevented, false, '別的鍵不可以攔，不然兩顆按鈕用鍵盤按不下去');
 });
 
 test('帶我去…：那一頁資料還沒回來就先等；等的時候又換到別頁，就不要再跳出來；一直等不到就說一聲', async () => {
