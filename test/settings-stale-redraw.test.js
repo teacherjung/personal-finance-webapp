@@ -2,7 +2,7 @@
 // 設定頁：整頁重畫讀資料的途中有這個分頁送出的設定存檔時，畫出來的要等於存檔，不改字再按一次儲存也不會把舊值寫回去（FIN-143）。
 // 做法同 test/daily-numbers-ui.test.js：jsdom 給全域、fetch 假櫃檯、真的 import 整張 app.js。不可與別的考題合檔。
 // 假櫃檯的檢查與投影用後端真的 sanitizeSettings、projectSettings；合併照 lib/repo.js 的 updateSettings 仿寫。
-// 守不到：真瀏覽器的排版；別的分頁或裝置的寫入（待辦 FIN-144）。
+// 守不到：真瀏覽器的排版與它自己的排隊；別的瀏覽器分頁或裝置的寫入，與送出後超過 5 秒才有結果的存檔會不會寫回舊值（待辦 FIN-144）。
 /* global document, location */   // boot() 把 jsdom 的 document 定到 globalThis（node --test 每檔一個行程）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,10 +31,10 @@ const SETTINGS0 = () => ({
 /** 假存檔（含機密原文）；只有投影後的那一份會回給前端。 @type {any} */
 let store = SETTINGS0();
 /** 下一次該類請求要等誰放行；照先後各扣一個。before＝寫入（或取值）之前，after＝之後、回應之前。 */
-const hold = { putBefore: /** @type {Promise<void>[]} */ ([]), putAfter: /** @type {Promise<void>[]} */ ([]), getBefore: /** @type {Promise<void>[]} */ ([]), getAfter: /** @type {Promise<void>[]} */ ([]), clearBefore: /** @type {Promise<void>[]} */ ([]) };
+const hold = { putBefore: /** @type {Promise<void>[]} */ ([]), putAfter: /** @type {Promise<void>[]} */ ([]), getBefore: /** @type {Promise<void>[]} */ ([]), getAfter: /** @type {Promise<void>[]} */ ([]), clearBefore: /** @type {Promise<void>[]} */ ([]), autoBefore: /** @type {Promise<void>[]} */ ([]) };
 /** 下一次 PUT：fail＝失敗、沒有寫入；lost＝已經寫入、回應沒回來。 @type {''|'fail'|'lost'} */
 let badPut = '';
-/** 設了就讓下一次設定讀取失敗（開關失敗後向存檔核對的那一次）。 */
+/** 設了就讓下一次設定讀取失敗。 */
 let failGet = false;
 /** 前端讀了幾次設定、抓了幾次報價。 */
 let reads = 0, quotes = 0;
@@ -74,6 +74,8 @@ async function boot() {
       await hold.clearBefore.shift();
       store = { ...store, rememberedStatementPasswords: '' };
       body = { ok: true, count: 0 };
+    } else if (path === '/api/quotes/refresh-auto') {
+      await hold.autoBefore.shift();
     }
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   } });
@@ -81,7 +83,7 @@ async function boot() {
   await app.bootSettled;
   await settle();
 }
-const realTimeout = globalThis.setTimeout;   // 題名關鍵字「存檔一直沒有結果」會換掉計時器，等畫面靜下來要用真的那一個
+const realTimeout = globalThis.setTimeout;   // 有的題會換掉計時器，等畫面靜下來要用真的那一個
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => realTimeout(r, 1)); };
 const deferred = () => { let release = () => {}; const promise = /** @type {Promise<void>} */ (new Promise(r => { release = () => r(undefined); })); return { promise, release }; };
 const el = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
@@ -546,7 +548,7 @@ test('設定存檔失敗、送出的人忘了接：照樣冒出「沒人接的�
 });
 
 test('讀的途中沒有存檔，設定只讀一次；存了一次，只多讀一次', async () => {
-  const get = deferred();
+  const get = deferred(), put = deferred();
   const c = card('緊急預備金');
   try {
     await openAt(c);
@@ -557,8 +559,65 @@ test('讀的途中沒有存檔，設定只讀一次；存了一次，只多讀�
     await startRerender('direct', get.promise);
     c.save(); await settle();
     get.release(); await settle();
-    assert.equal(reads, 3);
-  } finally { get.release(); await settle(); reset(); }
+    assert.equal(reads, 3, '存檔先有結果');
+    hold.putBefore.push(put.promise);
+    c.save(); await settle();
+    reads = 0;
+    await startRerender('direct', null);
+    put.release(); await settle();
+    assert.equal(reads, 2, '重畫先讀完');
+  } finally { get.release(); put.release(); await settle(); reset(); }
+});
+
+test('不相干的寫入（開機自動更新報價）還在路上：設定頁不等它', async () => {
+  const slow = deferred();
+  try {
+    await openAt(card('緊急預備金'));
+    await go('#dashboard');
+    hold.autoBefore.push(slow.promise);
+    app.api('/quotes/refresh-auto', { method: 'POST', body: {} });
+    await settle();
+    assert.equal(hold.autoBefore.length, 0, '前提：送出了、還沒有結果');
+    location.hash = '#settings'; await settle();
+    assert.ok(el('saveEfund'), '設定頁不可以停在「載入中」');
+  } finally { slow.release(); await settle(); reset(); }
+});
+
+for (const typed of [true, false]) test(`存分類之後的重畫在等存檔，途中${typed ? '在別格打了字：不畫，打的字還在' : '沒有打字：有結果就畫'}`, async () => {
+  const put = deferred();
+  const c = card('緊急預備金');
+  try {
+    await openAt(c);
+    hold.putBefore.push(put.promise);
+    c.save(); await settle();
+    click('manageCatsBtn'); await settle();
+    el('toast-root').replaceChildren();
+    click('catSave'); await settle();
+    assert.match(String(el('toast-root').textContent), /分類已儲存/, '前提：分類存好了');
+    const page = mark();
+    if (typed) type('allocationDriftPct', 77);
+    put.release(); await settle();
+    assert.equal(page.painted(), !typed);
+    assert.equal(look('allocationDriftPct'), typed ? '77' : '5');
+  } finally { put.release(); await settle(); el('modal-root').replaceChildren(); reset(); }
+});
+
+test('兩次重畫在等同一次存檔，較早那次重讀得比較慢：畫面留在較晚那次讀到的店名規則', async () => {
+  const put = deferred(), again = deferred();
+  const c = card('緊急預備金'), rules = API['/api/statement/rules'];
+  try {
+    await openAt(c);
+    hold.putBefore.push(put.promise);
+    c.save(); await settle();
+    await startRerender('direct', null);
+    API['/api/statement/rules'] = { rules: { brand: [{}, {}, {}, {}, {}, {}, {}] } };
+    await startRerender('direct', null);
+    hold.getAfter.push(again.promise);
+    put.release(); await settle();
+    assert.match(viewText(), /店名規則（自己加規則） ?7 條/, '前提：較晚那次畫好了');
+    again.release(); await settle();
+    assert.match(viewText(), /店名規則（自己加規則） ?7 條/);
+  } finally { put.release(); again.release(); await settle(); API['/api/statement/rules'] = rules; reset(); }
 });
 
 test('等存檔的途中離開設定頁：存檔有結果之後，別頁不動', async () => {
