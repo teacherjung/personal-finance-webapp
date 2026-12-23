@@ -102,11 +102,11 @@ test('編輯表單開著的時候背景抓到新的股價：只改名字存檔�
   assert.deepEqual([(await stored()).name, ...await priced()], ['改名', 40, fresh]);
 });
 
-test('自動抓報價｜記報價自己的成交時間，不是抓的那一刻；沒抓到的、幣別對不上的留著原來的價與時間', async () => {
-  const traded = '2026-12-22T21:00:00.000Z', all = { 'PT-GOT': [70, 'USD', traded], 'PT-POUND': [7, 'GBP', traded] };
-  await plant({ id: 'got', quoteSymbol: 'PT-GOT', priceAt: OLD }, { id: 'lost', quoteSymbol: 'PT-LOST', priceAt: OLD }, { id: 'pound', quoteSymbol: 'PT-POUND', priceAt: OLD }, { id: 'none' });
-  assert.deepEqual(await refreshQuotesIfStale({ fetchImpl: yahoo(all) }), { refreshed: true, updated: 1, skipped: 2 }, '前提：抓到一檔、兩檔略過');
-  assert.deepEqual(await priced('got'), [70, traded]);
+test('自動抓報價｜記報價自己的成交時間，不是抓的那一刻；沒抓到的、幣別對不上的留著原來的價與時間；Yahoo 沒寫幣別就照寫', async () => {
+  const traded = '2026-12-22T21:00:00.000Z', all = { 'PT-GOT': [70, 'USD', traded], 'PT-POUND': [7, 'GBP', traded], 'PT-BARE': [70, undefined, traded] };
+  await plant({ id: 'got', quoteSymbol: 'PT-GOT', priceAt: OLD }, { id: 'lost', quoteSymbol: 'PT-LOST', priceAt: OLD }, { id: 'pound', quoteSymbol: 'PT-POUND', priceAt: OLD }, { id: 'bare', quoteSymbol: 'PT-BARE', priceAt: OLD }, { id: 'none' });
+  assert.deepEqual(await refreshQuotesIfStale({ fetchImpl: yahoo(all) }), { refreshed: true, updated: 2, skipped: 2 }, '前提：抓到兩檔、兩檔略過');
+  for (const id of ['got', 'bare']) assert.deepEqual(await priced(id), [70, traded], id);
   for (const id of ['lost', 'pound']) assert.deepEqual(await priced(id), [77, OLD], id);
   assert.deepEqual(await priced('none'), [77, undefined], '沒有填報價代號');
 });
@@ -129,6 +129,15 @@ test('「更新報價」｜瀏覽器只把現價送回來：照後端最近抓�
   await got(40, later);
   await send('PUT', '/holdings/h', { price: 70 });
   assert.deepEqual(await priced(), [40, later], '送回來之前後端又抓到新的（別的分頁觸發的）：比較舊的 70 不可以寫回去、還說成是現在的');
+});
+
+test('「更新報價」｜送回來之前，別的分頁把這一檔換成別的幣別：抓到的是舊幣別報的，不寫，留著原來的價', async () => {
+  await plant({ quoteSymbol: 'PT-MONEY', priceAt: OLD });
+  await getQuotes(['PT-MONEY'], { fetchImpl: yahoo({ 'PT-MONEY': [70, 'USD', '2026-12-22T21:00:00.000Z'] }), ttlMs: 0 });
+  await send('PUT', '/holdings/h', { currency: 'GBP' });
+  assert.equal((await send('PUT', '/holdings/h', { price: 70 })).price, 77);
+  await send('PUT', '/holdings/h', { currency: 'USD' });
+  assert.equal((await send('PUT', '/holdings/h', { price: 70 })).price, 70, '改回來就照寫');
 });
 
 test('不到半分錢的股價照原樣記：捨成 0 會被當成沒有現價，槓桿停在報表那天', async () => {

@@ -34,7 +34,8 @@ test('提醒｜IB 融資槓桿超上限', () => {
   assert.ok(buildSummary(db).reminders.some(r => /融資槓桿.*超過上限/.test(r.title)));
   const detail = (/** @type {number} */ cash) => buildSummary({ ...db, settings: { ...db.settings, ib: { lastEquity: { stock: 100, cash } } } }).reminders.find(r => r.key === 'ib-leverage')?.detail;
   assert.match(detail(-74), /斷頭距離約 1%（市場再跌這麼多會觸及 IB 強平線，維持率 25%）/);
-  assert.match(detail(-76), /。已經低於 IB 強平線（維持率 25%），隨時會被自動強制賣出，請馬上登入 IBKR 確認。$/, '已經低於強平線：不可以寫成「約 0%，再跌這麼多會觸及」');
+  assert.match(detail(-76), /。已經低於 IB 強平線（維持率 25%），隨時會被自動強制賣出，請馬上登入 IBKR 確認。借款是/);
+  assert.doesNotMatch(detail(-76), /再跌/, '已經低於強平線：不可以寫成「約 0%，再跌這麼多會觸及」');
 });
 
 test('提醒｜融資槓桿跟著自己訂的上限：超過就出聲，上限訂得比 1.1 倍低也一樣；沒超過又借得少就不列', () => {

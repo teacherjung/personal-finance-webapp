@@ -230,7 +230,10 @@ test('融資槓桿寫明借款是哪天同步的：卡片一句、視窗標題�
   assert.deepEqual([none.date, /同步|報價代號/.test(none.said)], ['IBKR 帳戶', false], '沒有借款就不用說明哪天的');
   const undated = screen('leverage', lev(-200, { lastSync: null }));
   assert.equal(undated.date, 'IBKR 帳戶');
-  assert.match(undated.said, /股票市值 IBKR 持股的股數，乘最近的股價（到 \d+\/12\/7 09:00；休市時是收盤價）。.* 借款 IBKR 現金帳戶裡的負餘額。(?!還款)/);
+  assert.match(undated.said, /股票市值 上次同步的股數，乘最近的股價（到 \d+\/12\/7 09:00；休市時是收盤價）。.* 借款 上次同步的金額（報表到 \d+\/11\/19）。還款或買賣之後/, '沒記到是哪天同步的，數字還是報表的');
+  const byCash = screen('leverage', summaryOf(ledger({ holdings: [{ symbol: 'X', name: 'X', currency: 'USD', price: 100, quantity: 12, avgCost: 1, source: 'ib', quoteSymbol: 'X' }],
+    accounts: [{ id: 'cash', name: 'IBKR 現金', type: 'cash', class: '現金', currency: 'USD', ibCashCur: 'USD', balance: -200 }] })));
+  assert.match(byCash.said, /股票市值 IBKR 持股的股數，乘投資組合上的現價。.* 借款 IBKR 現金帳戶裡的負餘額。(?!還款)/, '沒有報表可用：等隔天的報表也不會換，不要叫人等');
 });
 
 test('融資槓桿的試算：跌多少會碰到自訂上限、拉桿每一格的槓桿與判斷；沒有股票、賠光都說算不出來', () => {

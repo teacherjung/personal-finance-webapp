@@ -285,6 +285,25 @@ test('借款是哪天的、股價是哪一刻的：都從算槓桿的那一份�
   }
 });
 
+test('帳本沒記到是哪天同步的：借款還是照報表，提醒與說明都不可以說成照帳戶餘額算', async () => {
+  await synced();
+  await edit(db => { db.settings.ib.lastSync = null; });
+  await setPrices({ CSPX: 560, QQQM: 240 });
+  const now = await shown();
+  assert.deepEqual([now.loan, now.syncedAt, now.stockBy], [LOAN, null, 'marks'], '前提：借款是報表那一份');
+  assert.match(now.reminder.detail, /借款是 上次同步的金額（報表到 (\d+\/)?11\/19）。還款或買賣之後/);
+});
+
+test('直接加總持股表的時候：現價是空白的那一檔沒有算進去，它留下的時間不可以拿來說「股價到哪一刻」', async () => {
+  await synced(report({ equity: null }));
+  await edit(db => { db.accounts = [{ id: 'cash', name: 'IBKR 現金', type: 'cash', class: '現金', currency: 'USD', ibCashCur: 'USD', balance: -7000 }]; });
+  await setPrices({ CSPX: 700 }, new Date('2026-12-10T21:00:00.000Z'));
+  await setPrices({ QQQM: null }, new Date('2026-12-22T21:00:00.000Z'));
+  const now = await shown();
+  assert.equal(now.stockBy, 'table', '前提：報表沒有淨值那一段');
+  assert.equal(now.pricedAt, '2026-12-10T21:00:00.000Z');
+});
+
 test('哪幾檔的股價沒有跟上，要點名：沒抓到的、停住超過一個星期的、沒有報價代號的；各國休市差幾天不算', async () => {
   await synced(report(), [{ symbol: 'GOOGL', quantity: 50, price: 200, quoteSymbol: 'GOOGL' }]);
   const lag = async () => { const { behind, uncoded } = await shown(); return [behind, uncoded]; };
@@ -321,8 +340,10 @@ test('日期、怎麼算的、點名的寫法', () => {
   const said = (/** @type {any} */ over = {}) => stockNote(basis(over), esc, today), owed = (/** @type {any} */ over = {}) => loanNote(basis(over), today);
   assert.equal(owed(), '11/20 同步的金額（報表到 11/19）。');
   assert.equal(owed({ reportDay: null }), '11/20 同步的金額。');
-  assert.equal(owed({ syncedAt: null }), 'IBKR 現金帳戶裡的負餘額。');
+  assert.equal(owed({ syncedAt: null }), '上次同步的金額（報表到 11/19）。', '沒記到是哪天同步的，還是照報表算的');
+  assert.equal(owed({ stockBy: 'table', syncedAt: null }), 'IBKR 現金帳戶裡的負餘額。');
   assert.equal(said(), '11/20 同步的股數，乘最近的股價（到 12/22 01:00；休市時是收盤價）。');
+  assert.equal(said({ syncedAt: null }), '上次同步的股數，乘最近的股價（到 12/22 01:00；休市時是收盤價）。');
   assert.equal(said({ pricedAt: null }), '11/20 同步的股數，乘投資組合上的現價（報表到 11/19，之後還沒抓到新的股價）。', '不可以說是報表的收盤價：剛改過報價代號的那一檔，還是舊代號抓來的價');
   assert.equal(said({ pricedAt: null, reportDay: null }), '11/20 同步的股數，乘投資組合上的現價（之後還沒抓到新的股價）。');
   assert.equal(said({ stockBy: 'table', syncedAt: null }), 'IBKR 持股的股數，乘最近的股價（到 12/22 01:00；休市時是收盤價）。');
@@ -334,6 +355,6 @@ test('日期、怎麼算的、點名的寫法', () => {
   assert.match(said({ behind: ['A'], uncoded: ['B'], unmarked: ['C'] }), /。A 還是舊的.*。B 沒有報價代號.*。C 停在報表那天的值/);
   assert.equal(said({ stockBy: 'old' }), '11/20 那次同步還沒有記下每一檔的股價，所以股價漲了，這裡暫時不會跟。按一次「IBKR 同步」就好。');
   assert.match(said({ stockBy: 'old', syncedAt: null }), /^上次同步還沒有記下/);
-  assert.equal(said({ stockBy: 'unpriced' }), 'IBKR 的報表少了每一檔的市價或幣別，所以股價漲了，這裡不會跟。到 IBKR 的 Flex Query，在 Open Positions 勾選 Mark Price 和 Currency，再同步一次。');
+  assert.equal(said({ stockBy: 'unpriced' }), 'IBKR 的報表上，沒有一檔算得出市值，所以股價漲了，這裡不會跟。到 IBKR 的 Flex Query，看 Open Positions 有沒有勾 Mark Price 和 Currency，勾好再同步一次；都勾了還是這樣，就是那幾檔的幣別這裡不支援。');
   assert.equal(said({ stockBy: 'empty' }), 'IBKR 的報表上已經沒有股票。');
 });

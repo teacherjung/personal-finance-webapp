@@ -287,7 +287,7 @@ const SCREENS = {
         + `<div class="fd-trial fd-market"><div class="fd-line fd-caption"><label for="fd-drop">假設股價下跌</label><output for="fd-drop" data-k="drop"></output></div>
           ${slider('drop', 50, Number(state.drop ?? 20), `<div class="fd-line fd-extremes"><span>0%</span><b class="fd-breakpoint">${mark}</b><span>50%</span></div>`, ` data-mark="${marked}" style="--break:calc(${(100 * at).toFixed(2)}% + ${(11 - 22 * at).toFixed(2)}px)"`)}
           <div class="fd-outcome" data-k="outcome" aria-live="polite" aria-atomic="true"><div><span>試算槓桿</span><strong data-k="ratio"></strong></div><b data-k="verdict"></b></div></div>`
-        + (loan > 0 ? defs([['股票市值', stockNote(basis, esc)], ['借款', `${loanNote(basis)}${day ? LOAN_LATER : ''}`]], 'fd-flow-defs') : '')
+        + (loan > 0 ? defs([['股票市值', stockNote(basis, esc)], ['借款', `${loanNote(basis)}${basis.stockBy === 'table' ? '' : LOAN_LATER}`]], 'fd-flow-defs') : '')
         + note('假設借款不變。這裡只比較你設定的上限，不預測強制平倉。'),
       live: ({ drop = 20 }) => {
         const x = stress({ market, equity, cap }, Number(drop)), digits = x.ratio !== null && x.state !== 'near' && Number(x.ratio.toFixed(2)) === cap ? 3 : 2;
