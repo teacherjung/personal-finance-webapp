@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ibSyncFeedback } from '../public/modules/portfolio-ib-sync.js';
+import { ibSyncFeedback, syncIbThenQuotes } from '../public/modules/portfolio-ib-sync.js';
 
 const formatCurrency = (value, currency) => `${currency} ${value}`;
 
@@ -92,6 +92,13 @@ test('IBKR 同步回報｜沒有缺幣別時完全不提（乾淨的同步不該
   const feedback = ibSyncFeedback({ updated: 2, created: 1 }, formatCurrency);
   assert.equal(feedback.length, 1);
   assert.doesNotMatch(feedback[0].message, /幣別/);
+});
+
+test('IBKR 同步｜同步那一步失敗：原因原樣丟出來，不接著抓股價', async () => {
+  /** @type {string[]} */ const asked = [];
+  const failed = new Error('IB 這次回來的內容裡沒有報表');
+  await assert.rejects(syncIbThenQuotes(async path => { asked.push(path); throw failed; }), error => error === failed);
+  assert.deepEqual(asked, ['/ib/sync']);
 });
 
 test('IBKR 同步回報｜接著那次抓股價：抓到、沒東西要抓、一小時內抓過、漏幾檔、整個沒抓到，各說各的；都不算同步失敗', () => {

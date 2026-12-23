@@ -575,6 +575,7 @@ const MANIFEST = {
       'test/hosted-secrets.test.js',
       'test/hosted-store-pg.test.js',
       'test/ib-parser-money.test.js',
+      'test/ib-sync-integrity.test.js',
       'test/parse-limits.test.js',
       'test/pdf-isolate.test.js',
       'test/pdf-limits-wiring.test.js',

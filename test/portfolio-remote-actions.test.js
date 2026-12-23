@@ -277,7 +277,7 @@ test('投資遠端操作｜IBKR 同步回報異常；拒絕移除可能出清持
   assert.equal(state.getRenders(), 1);
 });
 
-test('投資遠端操作｜確認出清後逐檔刪除；同步失敗則復原按鈕', async () => {
+test('投資遠端操作｜確認出清後逐檔刪除；同步失敗則復原按鈕、不問移除、不抓股價', async () => {
   const calls = [];
   const success = setup({
     api: async (path, options) => {
@@ -296,12 +296,17 @@ test('投資遠端操作｜確認出清後逐檔刪除；同步失敗則復原�
   ]);
   assert.equal(success.notices.at(-1).message, '已移除 2 檔已出清持股');
 
-  const failure = setup({ api: async () => { throw new Error('Flex 逾時'); } });
+  /** @type {string[]} */ const asked = [];
+  const failure = setup({
+    api: async path => { asked.push(path); throw new Error('Flex 逾時'); },
+    confirmMissing: () => { throw new Error('同步沒做成，不可以問要不要移除'); }
+  });
   const button = { disabled: false, textContent: '', innerHTML: '' };
   await failure.actions.syncIb(button);
   assert.equal(button.disabled, false);
   assert.match(button.innerHTML, /IBKR 同步/);
   assert.deepEqual(failure.notices, [{ message: 'IBKR 同步失敗：Flex 逾時', error: true }]);
+  assert.deepEqual(asked, ['/ib/sync'], '不接著抓股價，也不刪持股');
   assert.equal(failure.getRenders(), 0);
 });
 
