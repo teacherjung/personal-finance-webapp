@@ -13,12 +13,15 @@
 //   Ｃ kind 進 hard 比對、期間「缺席≠矛盾」——一讀說 time 一讀說 demand＝匯入結果差一整筆錢。
 //
 // 假資料鐵則：帳號一律明顯假值（900200 前綴系），絕不複製真帳單遮罩末碼。
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-process.env.STORE_FILE = join(tmpdir(), `finance-aicd-${process.pid}.db`);
+const TEST_STORE = join(tmpdir(), `finance-aicd-${process.pid}.db`);
+process.env.STORE_FILE = TEST_STORE;
+after(() => { for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) rmSync(TEST_STORE + suf, { force: true }); });
 
 const { normalizeAiBank, canonPeriod, aiAnswersAgree, AI_BANK_SCHEMA, buildBankSystem } = await import('../lib/ai-parse.js');
 const { previewBalancesForDb, applyBalancesToDb, maturedCdAccountsForTest, previewBankStatement, applyBankStatement } = await import('../lib/services/bank-import.js');

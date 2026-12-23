@@ -30,7 +30,7 @@ const sendJson = (url, body, method = 'POST') => fetch(url, {
 
 after(() => {
   server.close();
-  for (const suffix of ['', '.bak', '-wal', '-shm']) {
+  for (const suffix of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) {
     try { rmSync(TEST_STORE + suffix); } catch { /* 可能不存在 */ }
   }
 });

@@ -63,6 +63,6 @@ test('升級清掃：違約舊列開機時濾除＋備份，合法列存活，ap
     assert.deepEqual(JSON.parse(out.trim().split('\n').pop() || '[]'), ['good'], '兩種違約列（缺核心金額／數字欄非數字）都在開機被濾除、合法列存活');
     assert.ok(existsSync(BAK), '清掃前先備份 pre-sec-contract.bak');
   } finally {
-    for (const f of [STORE, STORE + '.bak', STORE + '-wal', STORE + '-shm', BAK]) { try { rmSync(f); } catch { /* 不存在 */ } }
+    for (const f of [STORE, STORE + '.bak', STORE + '.pre-ledger-migration.bak', STORE + '-wal', STORE + '-shm', BAK]) { try { rmSync(f); } catch { /* 不存在 */ } }
   }
 });

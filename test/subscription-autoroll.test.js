@@ -23,7 +23,7 @@ const { nowLocal, takeSnapshotIfDue } = await import('../lib/services/snapshot.j
 const { buildSummary } = await import('../lib/derive.js');
 
 after(() => {
-  for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 const TODAY = '2026-07-26';

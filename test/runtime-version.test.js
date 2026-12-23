@@ -37,6 +37,17 @@ test('專案 engines 與鎖檔根共用支援範圍及最低版本', () => {
   assert.equal(lock.packages[''].engines.node, pkg.engines.node);
 });
 
+test('雲端檢查用的 Node 版本都在支援範圍裡（寫成 23 這種不支援的版本要紅）', () => {
+  const yml = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+  const written = [...yml.matchAll(/^\s*node-version:\s*['"]?([\d.]+)/gm)].map((m) => m[1]);
+  assert.ok(written.length > 0, 'ci.yml 裡沒有掃到寫死的 node-version：這一題等於沒驗');
+  for (const version of [...written, readFileSync(join(ROOT, '.node-version'), 'utf8').trim()]) {
+    // 只寫主版號（例如 26）時，用那一版的第一個版本判斷
+    const full = [...version.split('.'), '0', '0'].slice(0, 3).join('.');
+    assert.equal(isSupportedNodeVersion(full), true, `雲端檢查用的 Node ${version} 不在 package.json 寫的支援範圍`);
+  }
+});
+
 for (const [version, supported] of CASES) {
   test(`版本 CLI 真入口｜${version} ${supported ? '可啟動' : '拒絕並給完整範圍'}`, (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'finance-node-entry-'));

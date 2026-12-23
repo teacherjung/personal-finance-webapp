@@ -24,7 +24,7 @@ const base = `http://127.0.0.1:${/** @type {any} */ (server.address()).port}/api
 
 after(() => {
   server.close();
-  for (const suf of ['', '.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 不存在 */ } }
 });
 
 /** 合成解析結果（台新）。 @param {any[]} trades @param {any[]=} groups @param {object=} extra */

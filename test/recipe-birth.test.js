@@ -9,16 +9,18 @@
 //     settings 裡，會膨脹就是 DoS 面）。
 //   Ｂ**機密**：只記結果代碼＋機構名＋日期。帳單內容、配方內容、原文一律不入。
 //   Ｃ**成功也記**：沒有分母就看不出失敗率（「試了 5 次學會 0 次」和「試了 1 次沒學會」是兩件事）。
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 // ⚠️ **必須在任何會載入 repo/store 的 import 之前**（Codex #489 r2#1 的 High）：本卷有走正式
 //    applyBankStatement 與 /api/import 的行為題，會清空集合並覆寫整庫——沒有先把 STORE_FILE 指到
 //    暫存目錄，在主目錄跑 `npm test` 就會直接操作**真實的 data/store.db**（鐵則 1）。
-process.env.STORE_FILE = join(mkdtempSync(join(tmpdir(), 'finance-recipe-birth-')), 'store.db');
+const STORE_DIR = mkdtempSync(join(tmpdir(), 'finance-recipe-birth-'));
+process.env.STORE_FILE = join(STORE_DIR, 'store.db');
+after(() => rmSync(STORE_DIR, { recursive: true, force: true }));
 
 const { BIRTH_CODES, recordBirth, sanitizeBirthStats, birthSummary } = await import('../lib/recipe-birth.js');
 const { birthText, birthTextCodes, birthStatsHtml, birthSummary: feSummary } = await import('../public/modules/recipe-birth-text.js');

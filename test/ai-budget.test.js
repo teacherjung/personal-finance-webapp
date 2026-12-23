@@ -23,7 +23,7 @@ const { sanitizeSettings } = await import('../lib/schema.js');
 const { AI_BANK_MODELS, AI_ARBITER_MODEL } = await import('../lib/ai-parse.js');
 
 after(() => {
-  for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 /** 記憶體版每日櫃檯（行為同 repo.updateAiUsage：updater 收整包 settings、回新 aiUsage）。

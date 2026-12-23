@@ -35,7 +35,7 @@ const base = `http://127.0.0.1:${port}`;
 
 after(() => {
   server.close();
-  for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 test('SQLite 存讀：save→load 完整往返、交易式寫入（B3）', () => {
@@ -84,7 +84,7 @@ test('舊資料自動搬家（B3）：store.json → SQLite，資料完整、原
     assert.equal(r.amount, 777, '舊 json 的資料要完整搬進 SQLite');
     assert.equal(readFileSync(jsonPath, 'utf8').includes('777'), true, '原 store.json 保留不動（備份）');
   } finally {
-    for (const f of [dbPath, dbPath + '.bak', dbPath + '-wal', dbPath + '-shm', jsonPath]) { try { rmSync(f); } catch { /* 可能不存在 */ } }
+    for (const f of [dbPath, dbPath + '.bak', dbPath + '.pre-ledger-migration.bak', dbPath + '-wal', dbPath + '-shm', jsonPath]) { try { rmSync(f); } catch { /* 可能不存在 */ } }
   }
 });
 
@@ -111,7 +111,7 @@ test('搬家重搬規則（Codex#8-1）：db 沒寫過→安全重搬；兩邊�
     assert.ok(threw, '兩邊都改過時不可自動覆蓋（會遺失其中一邊）——必須停下來請使用者選');
     assert.ok(/store\.json.*store\.db|二選一/s.test(msg), '錯誤訊息要給使用者明確的二選一指引');
   } finally {
-    for (const f of [dbPath, dbPath + '.bak', dbPath + '-wal', dbPath + '-shm', jsonPath]) { try { rmSync(f); } catch { /* 可能不存在 */ } }
+    for (const f of [dbPath, dbPath + '.bak', dbPath + '.pre-ledger-migration.bak', dbPath + '-wal', dbPath + '-shm', jsonPath]) { try { rmSync(f); } catch { /* 可能不存在 */ } }
   }
 });
 
@@ -131,7 +131,7 @@ test('搬家 settings 清理（Codex#8-2）：舊 json 的 usdTwd 壞值→剝�
     assert.equal(r.usdTwd, '__undefined__', '壞的 usdTwd 應被剝除，而且種子不可再補 32（丙：預設值只住 fx-rates.js 的常數）');
     assert.equal(r.rate, 31, '計算時由 fx-rates 的預設值 31 接手，不污染計算');
   } finally {
-    for (const f of [dbPath, dbPath + '.bak', dbPath + '-wal', dbPath + '-shm', jsonPath]) { try { rmSync(f); } catch { /* 可能不存在 */ } }
+    for (const f of [dbPath, dbPath + '.bak', dbPath + '.pre-ledger-migration.bak', dbPath + '-wal', dbPath + '-shm', jsonPath]) { try { rmSync(f); } catch { /* 可能不存在 */ } }
   }
 });
 
@@ -151,7 +151,7 @@ test('fail-closed 每次都擋（自審r2-H1）：搬家失敗後重試不可拿
     assert.equal(r.firstThrew, true, '第一次要擋');
     assert.equal(r.secondThrew, true, '第二次也要擋（修前：第二次會拿到空資料庫繼續運作）');
   } finally {
-    for (const f of [dbPath, dbPath + '.bak', dbPath + '-wal', dbPath + '-shm', jsonPath]) { try { rmSync(f); } catch { /* 可能不存在 */ } }
+    for (const f of [dbPath, dbPath + '.bak', dbPath + '.pre-ledger-migration.bak', dbPath + '-wal', dbPath + '-shm', jsonPath]) { try { rmSync(f); } catch { /* 可能不存在 */ } }
   }
 });
 
@@ -542,6 +542,6 @@ test('丙｜data/seed.json 不含 usdTwd；全新資料庫首次 load() 後 usdT
     assert.deepEqual(r.fxTwd, {});
     assert.equal(r.rate, 31); assert.equal(r.src, 'default', '要被標成「預設值」而不是「抓到的」');
   } finally {
-    for (const f of [dbPath, dbPath + '.bak', dbPath + '-wal', dbPath + '-shm']) { try { rmSync(f); } catch { /* 可能不存在 */ } }
+    for (const f of [dbPath, dbPath + '.bak', dbPath + '.pre-ledger-migration.bak', dbPath + '-wal', dbPath + '-shm']) { try { rmSync(f); } catch { /* 可能不存在 */ } }
   }
 });

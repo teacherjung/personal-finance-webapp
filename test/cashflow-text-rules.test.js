@@ -25,7 +25,7 @@ const request = (method, path, body) => fetch(base + path, {
 
 after(() => {
   server.close();
-  for (const suffix of ['', '.bak', '-wal', '-shm', '.json']) {
+  for (const suffix of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) {
     try { rmSync(TEST_STORE + suffix); } catch { /* absent */ }
   }
 });

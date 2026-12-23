@@ -7,14 +7,15 @@
 // （開庫時的搬家 meta 也會序列化時間戳，但替身是在第一次 load/save 把開庫與搬家都做完之後才裝上的。）沒有 ROLLBACK 的話：
 // ① 交易掛著，同一條連線的下一次 load 會讀到未提交的新值；② 下一次 save 的 BEGIN 撞
 // 「cannot start a transaction within a transaction」。兩個都有斷言。
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const DIR = mkdtempSync(join(tmpdir(), 'store-rollback-'));
 process.env.STORE_FILE = join(DIR, 'store.db');
+after(() => rmSync(DIR, { recursive: true, force: true }));
 const store = await import('../lib/store.js');
 
 test('2B｜交易中途炸掉 → ROLLBACK 收乾淨：資料仍是炸之前的樣子、下一次 save 照常成功', () => {

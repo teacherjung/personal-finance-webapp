@@ -17,8 +17,6 @@ const DIRECTORIES = [
   { path: 'output', pattern: '/output/', wrong: 'output-other' },
   { path: 'test-doubles/_probe_fixture', tempPrefix: 'test-doubles/_probe_', pattern: '/test-doubles/_probe_*/', wrong: 'test-doubles/_probeX_fixture' },
   { path: 'test-doubles-evil-fixture', tempPrefix: 'test-doubles-evil-', pattern: '/test-doubles-evil-*/', wrong: 'test-doubles-evil_fixture' },
-  { path: 'lib/_seam_probe_fixture', tempPrefix: 'lib/_seam_probe_', pattern: '/lib/_seam_probe_*/', wrong: 'lib/_seam_probeX_fixture' },
-  { path: 'public/_seam_probe_fixture', tempPrefix: 'public/_seam_probe_', pattern: '/public/_seam_probe_*/', wrong: 'public/_seam_probeX_fixture' },
 ];
 
 function sandbox(t) {

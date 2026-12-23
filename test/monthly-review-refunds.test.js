@@ -15,7 +15,7 @@ const { importRows } = await import('../lib/services/statement-import.js');
 const { pickWritable, validateImportItem } = await import('../lib/schema.js');
 
 after(() => {
-  for (const suffix of ['', '.bak', '-wal', '-shm', '.json']) {
+  for (const suffix of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) {
     try { rmSync(TEST_STORE + suffix); } catch { /* 可能不存在 */ }
   }
 });

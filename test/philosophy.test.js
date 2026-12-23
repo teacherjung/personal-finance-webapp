@@ -5,13 +5,15 @@
 /* global document, location */
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
 import { JSDOM } from 'jsdom';
 
-process.env.STORE_FILE = join(mkdtempSync(join(tmpdir(), 'philosophy-')), 'store.db');
+const STORE_DIR = mkdtempSync(join(tmpdir(), 'philosophy-'));
+process.env.STORE_FILE = join(STORE_DIR, 'store.db');
 const { cleanPhilosophy } = await import('../lib/philosophy.js');
 const { philosophyRoutes } = await import('../lib/routes/philosophy.js');
 const { crudRoutes } = await import('../lib/routes/crud.js');
@@ -23,8 +25,8 @@ const { installJsonBodyParsers } = await import('../lib/http-body.js');
 const realFetch = globalThis.fetch;
 const host = express();
 installJsonBodyParsers(host);   // 用正式的請求大小上限：太長的存不進去要在這裡看得到
-const server = host.use(crudRoutes).use(philosophyRoutes).listen(0);
-after(() => server.close());
+const server = host.use(crudRoutes).use(philosophyRoutes).listen(0, '127.0.0.1'); await once(server, 'listening');
+after(() => { server.close(); rmSync(STORE_DIR, { recursive: true, force: true }); });
 /** @returns {Promise<[number, any]>} */
 const send = async (/** @type {string} */ method, /** @type {string} */ path, /** @type {any} */ body) => {
   const res = await realFetch(`http://127.0.0.1:${/** @type {any} */ (server.address()).port}/api/philosophy${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });

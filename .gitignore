@@ -52,21 +52,11 @@ node_modules
 /meeting_0724_1414.md
 
 
-# PDF 考題必須在這些位置放探針才能驗糾察；硬中止留下的目錄不應被誤提交。
+# PDF 考題必須在這兩個位置放探針，才驗得到「子行程腳本只收 test-doubles 裡的檔案」；硬中止留下的目錄不應被誤提交。
 # 目錄內的探針仍要經 ESLint，這裡只限制 Git 收檔的範圍。
 /test-doubles/_probe_*/
 /test-doubles-evil-*/
-/lib/_seam_probe_*/
-/public/_seam_probe_*/
 
-# xlsx 護欄那一題的探針目錄（`test/xlsx-isolate.test.js`；它**必須**寫在 lib/ 與 public/ 底下，
-# 否則護欄範圍被縮窄時那一題看不出來）。正常路徑上開頭與 finally 各清一次；
-# 測試被硬砍時會殘留——這兩行是為了**不讓它被 git add 收進去**。
-# ⚠️ **一定要綁死這兩個位置**：Grok 複審後掃 #2 抓到——原本寫成不帶斜線的 `_xlsx_guard_probes/`，
-# 那樣**每一層都生效**（`scripts/`、`test/`、`docs/`、倉庫根…）。後果：在那些位置放一支
-# **不引入 xlsx** 的檔，git status 看不到、ESLint 也 0 錯 ⇒ 一個真的藏身處（實測過）。
-/lib/_xlsx_guard_probes/
-/public/_xlsx_guard_probes/
 # 憑證檔（2026-10-10 整批同步，跟套件 #64 的忽略清單對上；settings.json 的 ignoreLists、test/no-hiding-places.test.js 三處同序）
 .env
 .env.local

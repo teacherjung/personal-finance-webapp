@@ -21,7 +21,7 @@ const { previewStoreRules, saveStoreRules, getStoreRules, listOrphanLearned } = 
 
 after(() => {
   setUserRules(null);
-  for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 beforeEach(() => setUserRules(null));   // 每題從「只有內建規則」開始

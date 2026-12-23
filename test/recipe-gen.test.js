@@ -22,7 +22,7 @@ const { bankApplyDoneText } = await import('../public/modules/cashflow-model.js'
 const { recipePreviewBadgeHtml } = await import('../public/modules/ai-consent.js');
 
 after(() => {
-  for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 // ---- 夾具（P2-1 版面 A 家族；出生帳單＝linesA、黃金樣本＝parseWithRecipe 的輸出） ----

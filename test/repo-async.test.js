@@ -33,7 +33,7 @@ const POST = async (/** @type {string} */ p, /** @type {any} */ body) => fetch(b
 
 after(() => {
   server.close();
-  for (const suf of ['', '.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 test('櫃檯簽名鎖：全部讀寫函式回 Promise（C4b Postgres adapter 的前提，不可改回同步）', async () => {

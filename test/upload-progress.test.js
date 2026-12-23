@@ -8,14 +8,15 @@
 //   的路，一個 ai_* 階段都不准出現。
 // ③**階段序列由資料決定**（有無規則卡、雙讀開關、要不要仲裁都不同）：四條路各自斷言真實序列。
 // 另：串流與非串流兩種回應形態的**結果與錯誤契約完全相同**（code 通道不得被串流吃掉）。
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 
 const TEST_STORE = join(tmpdir(), `finance-progress-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
+after(() => { for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) rmSync(TEST_STORE + suf, { force: true }); });
 
 const { previewBankStatement } = await import('../lib/services/bank-import.js');
 const { getDb, saveDb } = await import('../lib/repo.js');

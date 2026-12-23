@@ -12,7 +12,7 @@ process.env.STORE_FILE = TEST_STORE;
 const repo = await import('../lib/repo.js');
 const { effectiveTree, sanitizeTree, conform, saveTree, resolveImportCategory } = await import('../lib/services/categories.js');
 
-after(() => { for (const suf of ['', '.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } } });
+after(() => { for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } } });
 
 // 每個測試前重置：一組已知交易＋學習表
 async function seed() {

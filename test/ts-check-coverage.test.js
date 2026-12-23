@@ -34,8 +34,8 @@ function programFiles() {
 /** git 追蹤中的每一支 .js（`--cached`＝index：不含還沒 `git add` 的新檔、也不含別的考題暫時寫進來的探針）——拿來對照「設定算出來的集合」有沒有靜靜縮水。
  *  ⚠️ **`env: gitEnv()` 不可省**（理由同 test/hosted-store-pg.test.js 的 libFiles：`GIT_DIR` 被繼承時清單會是別棵樹的）。
  *  為什麼只看已追蹤、不走磁碟：TypeScript 算集合時讀的是磁碟，整卷並行時別的考題**跑到一半寫進 lib/ 的暫存探針**
- *  （例：xlsx 護欄那題的 `lib/_xlsx_guard_probes/p*.js`、pdf 那題的 `lib/_seam_probe_<隨機>/`）也會被算進集合、又沒有 `// @ts-check` ⇒ 這題偶爾假紅
- *  （2026-09-11 實踩：pre-push 整卷紅、單獨跑綠）。**兩邊都只認追蹤中的檔**，探針來去都不影響。
+ *  也會被算進集合、又沒有 `// @ts-check` ⇒ 這題偶爾假紅
+ *  （2026-09-11 實踩：那時 xlsx 護欄與 pdf 接縫兩題的探針真的寫在 lib/，pre-push 整卷紅、單獨跑綠）。**兩邊都只認追蹤中的檔**，探針來去都不影響。
  *  代價照實記：`--cached` 讀的是 **git index**——還沒 `git add` 的新 .js 少了標記，這題看不到；`git add` 之後就看得到（含已 add 未 commit）。
  *  起草到 `git add` 之前這題不說話。從乾淨工作樹、有跑 hook 的推送，已 commit 的新檔都在 index，pre-push 抓得到；`--no-verify`、
  *  GitHub 網頁上改檔＝只剩 CI 那一關（CI 的 checkout 裡 index＝那顆 commit，照樣抓）。⚠️ 這題讀的是 **index 的路徑集合＋工作樹的內容**，

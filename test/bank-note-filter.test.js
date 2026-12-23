@@ -18,7 +18,7 @@ process.env.STORE_FILE = TEST_STORE;
 const { bankDisplayNote, reconcileAccountNamesAuto } = await import('../lib/services/bank-import.js');
 const { getDb, saveDb } = await import('../lib/repo.js');
 
-after(() => { for (const suf of ['', '.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } } });
+after(() => { for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } } });
 
 // 假帳戶對照（純函式注入）：**帳戶全名、含尾括號**（使用者定 2026-07-27 二修：兩個「台新活儲」
 // 只差括號，剝掉就分不出錢轉進哪一個）；其他＝非自己帳戶

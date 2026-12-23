@@ -1270,10 +1270,6 @@
     "/meeting_0724_1414.md",
     "/test-doubles/_probe_*/",
     "/test-doubles-evil-*/",
-    "/lib/_seam_probe_*/",
-    "/public/_seam_probe_*/",
-    "/lib/_xlsx_guard_probes/",
-    "/public/_xlsx_guard_probes/",
     ".env",
     ".env.local"
    ]

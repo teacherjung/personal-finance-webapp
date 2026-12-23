@@ -21,7 +21,7 @@ const { getDb, saveDb } = await import('../lib/repo.js');
 const { importRows, normalizeBranches } = await import('../lib/services/statement-import.js');
 
 after(() => {
-  for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 const row = (desc, extra = {}) => ({

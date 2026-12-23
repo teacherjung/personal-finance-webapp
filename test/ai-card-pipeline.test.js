@@ -16,7 +16,7 @@ const { issueAiTicket, redeemAiTicket, clearAiTicketsForTest, aiTicketCountForTe
 const { cjkPdf, passwordPdf } = await import('./helpers/build-pdf.js');
 
 after(() => {
-  for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 // 一份內建範本認不得的「遠銀式」帳單（台新／富邦解析器都讀不出列＝card_unrecognized 的入口）。

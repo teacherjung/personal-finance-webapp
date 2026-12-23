@@ -97,7 +97,7 @@ test('帳單匯入端點：超長 desc＝400 點名且資料庫零寫入（服�
   process.env.STORE_FILE = TEST_STORE;
   const store = await import('../lib/store.js');
   const { importRows } = await import('../lib/services/statement-import.js');
-  t.after(() => { for (const sfx of ['', '.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + sfx); } catch { /* 可能不存在 */ } } });
+  t.after(() => { for (const sfx of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + sfx); } catch { /* 可能不存在 */ } } });
 
   const db = store.emptyDb();
   db.cards = [{ id: 'c1', name: '測試卡', type: 'credit' }];

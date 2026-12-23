@@ -357,22 +357,11 @@ async function productionFiles() {
  * 那這裡還做什麼？**盯著執法者還在不在**：有人把 eslint.config.js 那幾條規則刪掉、
  * 或把 `lib/statement.js` 以外的檔案加進 ignores，lint 就會安靜地全綠。下面兩題守這個。
  */
-async function eslintFindingsByFile(dir) {
-  const { execFile } = await import('node:child_process');
-  const { promisify } = await import('node:util');
-  const { join, dirname } = await import('node:path');
-  const { fileURLToPath } = await import('node:url');
-  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-  const run = promisify(execFile);
-  // ⚠️ **一次跑完所有樣本**：本來一個樣本 spawn 一次 eslint，15 個要 11 秒；
-  //    eslint 啟動成本佔了幾乎全部。一次掃一個目錄再依檔名分組，同樣的涵蓋、不到 1 秒。
-  const stdout = await run('npx', ['eslint', '--format', 'json', dir], { cwd: root, maxBuffer: 16 * 1024 * 1024 })
-    .then((r) => r.stdout, (e) => String(e?.stdout || '[]'));   // eslint 有錯時 exit code 非 0
-  const out = new Map();
-  for (const r of JSON.parse(stdout)) {
-    out.set(r.filePath, (r.messages || []).filter((m) => String(m.ruleId || '').startsWith('no-restricted-')));
-  }
-  return out;
+async function xlsxFindings(/** @type {any} */ lint, /** @type {string} */ filePath, /** @type {string} */ src) {
+  assert.equal(await lint.isPathIgnored(filePath), false, `${filePath} 被 eslint.config.js 忽略了：護欄看不到它`);
+  const [result] = await lint.lintText(src, { filePath });
+  assert.equal(result.fatalErrorCount, 0, `這段探針解析不了，不能算被護欄擋下：\n${src}`);
+  return result.messages.filter((/** @type {any} */ m) => String(m.ruleId || '').startsWith('no-restricted-'));
 }
 
 test('架構｜xlsx 收斂點護欄必須還掛在 eslint.config.js 上（規則被拿掉＝lint 從此安靜全綠）', async () => {
@@ -402,12 +391,11 @@ test('架構｜xlsx 收斂點護欄必須還掛在 eslint.config.js 上（規則
 });
 
 test('架構｜二十六種合法的引入寫法都要被 lint 擋下（列舉了三次都漏，最後改成整個模組禁掉）', async () => {
-  const { mkdirSync, writeFileSync, rmSync } = await import('node:fs');
   const { join, dirname } = await import('node:path');
   const { fileURLToPath } = await import('node:url');
+  const { ESLint } = await import('eslint');
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-  const probeDir = join(root, 'lib', '_xlsx_guard_probes');
-  const publicProbeDir = join(root, 'public', '_xlsx_guard_probes');
+  const lint = new ESLint({ cwd: root, overrideConfigFile: join(root, 'eslint.config.js'), fix: false, cache: false });
   const long = 'x'.repeat(90);
   const FORMS = [
     ["靜態", "import XLSX from 'xlsx';\nconsole.log(XLSX);\n"],
@@ -452,40 +440,16 @@ test('架構｜二十六種合法的引入寫法都要被 lint 擋下（列舉�
     ["default specifier 寫法", "import { default as mod } from 'node:module';\n"
       + "const X = mod.createRequire(import.meta.url)('xlsx');\nconsole.log(X);\n"],
   ];
-  // ⚠️ **開頭也清一次**（不是只在 finally）：這些探針**必須**寫在 `lib/` 與 `public/` 底下
-  //    （理由見下面 Codex #374 r4 Low 那段），所以測試被**硬砍**（SIGKILL、關掉終端機）時
-  //    就會留在工作樹裡。留下來的後果：`npm run lint` 會紅——而且紅得**像是有人真的在 lib/
-  //    引入 xlsx**，下一個人得先看懂這是殘骸才敢刪。#639 之後有人（我）連撞兩次才發現。
-  //    ⚠️ 開頭清一次 ⇒ **下一次跑測試就自己好了**；`.gitignore` 那一行 ⇒ **殘骸收不進 commit**。
-  //    ⚠️ 但**殘骸存在時 lint 照樣會紅**，那是對的（`lib/` 底下真的有檔案在引入 xlsx）——
-  //    這兩道只保證「自己會好」與「不會被提交」，**不保證你在硬砍之後、還沒重跑測試之前 lint 是綠的**。
-  rmSync(probeDir, { recursive: true, force: true });
-  rmSync(publicProbeDir, { recursive: true, force: true });
-  try {
-    mkdirSync(probeDir, { recursive: true });
-    mkdirSync(publicProbeDir, { recursive: true });
-    const paths = FORMS.map(([name, src], i) => {
-      const f = join(probeDir, `p${i}.js`);
-      writeFileSync(f, src);
-      return [name, f, src];
-    });
-    // ⚠️ **前端也要有探針**（Codex #374 r4 Low）：全部寫在 lib/ 底下的話，
-    //    有人把 guard 的 files 縮成只掃 server.js／lib/** 時，這題仍然全綠、public 靜默失守。
-    const pubFile = join(publicProbeDir, 'probe.js');
-    writeFileSync(pubFile, "import XLSX from 'xlsx';\nconsole.log(XLSX);\n");
-    const byFile = new Map([...(await eslintFindingsByFile(probeDir)),
-      ...(await eslintFindingsByFile(publicProbeDir))]);
-    for (const [name, f, src] of paths) {
-      const hits = byFile.get(f) || [];
-      assert.ok(hits.length > 0,
-        `「${name}」這種寫法沒有被擋下——它是合法 JS，會讓 xlsx 繞過子行程隔離。\n原始碼：\n${src}`);
-    }
-    assert.ok((byFile.get(pubFile) || []).length > 0,
-      'public/ 底下引入 xlsx 沒有被擋下——護欄的 files 範圍被縮窄了（26 種探針都在 lib/，看不出來）。');
-  } finally {
-    rmSync(probeDir, { recursive: true, force: true });
-    rmSync(publicProbeDir, { recursive: true, force: true });
+  // 路徑只決定「這段文字扮演哪個位置的檔案」，磁碟上不建檔：真的寫進 lib/ 的話，整卷同時跑時別的考題列檔會撞到它。
+  for (const [i, [name, src]] of FORMS.entries()) {
+    assert.ok((await xlsxFindings(lint, join(root, 'lib', '_xlsx_guard_virtual', `p${i}.js`), src)).length > 0,
+      `「${name}」這種寫法沒有被擋下——它是合法 JS，會讓 xlsx 繞過子行程隔離。\n原始碼：\n${src}`);
   }
+  // ⚠️ **前端也要有探針**（Codex #374 r4 Low）：全部扮演 lib/ 底下的檔案的話，
+  //    有人把 guard 的 files 縮成只掃 server.js／lib/** 時，這題仍然全綠、public 靜默失守。
+  assert.ok((await xlsxFindings(lint, join(root, 'public', '_xlsx_guard_virtual', 'probe.js'), "import XLSX from 'xlsx';\nconsole.log(XLSX);\n")).length > 0,
+    'public/ 底下引入 xlsx 沒有被擋下——護欄的 files 範圍被縮窄了（其他探針都扮演 lib/ 底下的檔案，看不出來）。');
+  assert.deepEqual(await xlsxFindings(lint, join(root, 'lib', '_xlsx_guard_virtual', 'normal.js'), 'export const normal = true;\n'), [], '正常的檔案不該被這條護欄擋下');
 });
 
 test('架構｜production 不可以有 .cjs（CJS 的 require 別名在語法上堵不住）', async () => {

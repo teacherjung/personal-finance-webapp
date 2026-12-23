@@ -13,7 +13,7 @@ process.env.STORE_FILE = TEST_STORE;
 const { syncIb, mergeIbTrades } = await import('../lib/services/ib-sync.js');
 const { getDb, saveDb, updateSettings } = await import('../lib/repo.js');
 
-after(() => { for (const suf of ['', '.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 不存在 */ } } });
+after(() => { for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 不存在 */ } } });
 
 await updateSettings({ ib: { flexToken: 'test-token', flexQueryId: 'q1' } });
 

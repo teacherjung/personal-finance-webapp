@@ -24,7 +24,7 @@ const base = `http://127.0.0.1:${port}/api`;
 
 after(() => {
   server.close();
-  for (const suffix of ['', '-wal', '-shm', '.bak']) {
+  for (const suffix of ['', '-wal', '-shm', '.bak', '.pre-ledger-migration.bak']) {
     try { rmSync(TEST_STORE + suffix); } catch { /* 沒有就算了 */ }
   }
 });

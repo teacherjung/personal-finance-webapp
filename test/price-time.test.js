@@ -28,7 +28,7 @@ const base = `http://127.0.0.1:${/** @type {any} */ (server.address()).port}/api
 
 after(() => {
   server.close();
-  for (const suffix of ['', '.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suffix); } catch { /* 沒有就算了 */ } }
+  for (const suffix of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suffix); } catch { /* 沒有就算了 */ } }
 });
 
 const OLD = '2026-01-02T03:04:05.000Z', FAKE = '2099-01-01T00:00:00.000Z';

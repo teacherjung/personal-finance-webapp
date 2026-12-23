@@ -22,7 +22,7 @@ const { parseStatement, fetchFlex } = await import('../lib/ib.js');
 const { syncIb } = await import('../lib/services/ib-sync.js');
 
 after(() => {
-  for (const suf of ['', '.bak', '-wal', '-shm', '.json']) {
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) {
     try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ }
   }
 });

@@ -18,7 +18,7 @@ const failFetch = () => Promise.reject(new Error('offline'));
 const NOW = new Date('2026-07-22T10:00:00.000Z');
 const run = () => getInsights({ fetchImpl: failFetch, now: NOW });
 
-after(() => { for (const suf of ['', '.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } } });
+after(() => { for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } } });
 
 /** 重置：控制當前提醒（用匯率門檻，最乾淨）、書籤、日線、估值訊號。直接放進資料庫：經過櫃檯的話，存檔時會替真正的今天多記一列，日線就不是這裡擺的那幾天。 */
 async function reset({ usdTwd = 30, signals = {}, insightState = {}, dailyValues = [], accounts = [], netWorthTarget = null } = {}) {

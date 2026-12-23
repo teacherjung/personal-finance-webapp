@@ -33,7 +33,7 @@ const POST = SEND('POST'), PUT = SEND('PUT'), DELETE_ = SEND('DELETE');
 
 after(() => {
   server.close();
-  for (const suf of ['', '.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 test('GET /api/summary：回傳完整總覽（seed 資料）', async () => {

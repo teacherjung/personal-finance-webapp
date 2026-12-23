@@ -25,7 +25,7 @@ const { buildPortfolioModel } = await import('../public/modules/portfolio-model.
 const { LOAN_LATER, loanDay, loanNote, stockNote } = await import('../public/modules/ib-leverage.js');
 const { marginCallDistance } = await import('../public/modules/portfolio-calculations.js');
 
-after(() => { for (const suffix of ['', '-wal', '-shm', '.bak']) { try { rmSync(TEST_STORE + suffix); } catch { /* 沒有就算了 */ } } });
+after(() => { for (const suffix of ['', '-wal', '-shm', '.bak', '.pre-ledger-migration.bak']) { try { rmSync(TEST_STORE + suffix); } catch { /* 沒有就算了 */ } } });
 
 const USD = 32, GBP = 41.6, LOAN = 22700;
 const CSPX = { symbol: 'CSPX', currency: 'USD', quantity: 100, marketPrice: 700, avgCost: 500 };

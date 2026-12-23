@@ -19,7 +19,7 @@ const { nowLocal, takeSnapshot, takeSnapshotIfDue } = await import('../lib/servi
 const { syncIb } = await import('../lib/services/ib-sync.js');
 
 after(() => {
-  for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 const today = () => { const d = new Date();

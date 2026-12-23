@@ -22,7 +22,7 @@ const { updateItem } = await import('../lib/repo.js');
 const { learnFromStmtEdit } = await import('../lib/services/learning.js');
 
 after(() => {
-  for (const suf of ['', '.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
+  for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } }
 });
 
 const ORIG = '嘟嘟房林口站';
