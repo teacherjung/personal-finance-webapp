@@ -5,8 +5,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { buildSummary } from '../lib/derive.js';
+import { emptyDb } from '../lib/store.js';
+import { leverageNote } from '../public/modules/dashboard-forest.js';
 import { icon } from '../public/modules/icons.js';
 import { ENTRIES, SAMPLE_CAP, sampleReminder } from '../public/modules/manual-entries.js';
+import { gauge } from '../public/modules/overview-cards.js';
+import { portfolioCaps } from '../public/modules/portfolio-risk.js';
 
 const read = (/** @type {string} */ path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -15,7 +19,7 @@ const shots = ENTRIES.flatMap(entry => entry.steps.flatMap((step, i) => {
   const { min, max, step: by, unit } = step.pull ?? { min: 0, max: 0, step: 1, unit: () => '' };
   return Array.from({ length: Math.round((max - min) / by) + 1 }, (_, tick) => {
     const v = Number((min + tick * by).toFixed(2));
-    return { where: `${entry.id} 第 ${i + 1} 步、拉桿 ${v}`, text: [entry.ask, step.title, unit(v), ...step.say(v), step.show(v, { icon }), step.go?.say ?? ''].join('\n').replace(/<[^>]*>/g, ' ') };
+    return { where: `${entry.id} 第 ${i + 1} 步、拉桿 ${v}`, text: [entry.ask, step.title, unit(v), ...step.say(v), step.show(v, { icon }), step.go?.label ?? '', step.go?.say ?? ''].join('\n').replace(/<[^>]*>/g, ' ') };
   });
 }));
 
@@ -54,4 +58,14 @@ test('目錄：每一則的代號不重複、放在選單上真的有的那一�
   const menu = new Map([...read('public/index.html').matchAll(/data-icon="([^"]+)"><\/span>([^<]+)<\/a>/g)].map(([, name, label]) => [label, name]));
   assert.ok(menu.size > 5, '沒有抓到選單，這一題等於沒比');
   for (const { id, page, icon: name } of ENTRIES) assert.equal(menu.get(page), name, `${id} 放在「${page}」`);
+});
+
+test('範例圖算得對：倍數、儀表、超過上限時的小字，跟總覽真的在用的函式一樣；範例的上限就是沒改過設定的那個數字', () => {
+  const [limit, price] = ENTRIES.map(({ steps }) => (/** @type {number} */ i, /** @type {number} */ v) => steps[i].show(v, { icon }));
+  for (const [v, shown] of /** @type {[number, string][]} */ ([[0, '1.00'], [27, '1.27'], [50, '1.50']])) assert.ok(limit(0, v).includes(`<b>${shown} 倍</b>`), `自己 100 萬、借 ${v} 萬`);
+  for (const [v, shown] of /** @type {[number, string][]} */ ([[0, '1.27'], [15, '1.33'], [30, '1.44']])) assert.ok(price(0, v).includes(`>${shown} 倍</b>`), `127 萬的股票跌 ${v}%、借的 27 萬不變`);
+  for (const cap of [1, 1.3, 1.7]) assert.ok(limit(1, cap).includes(gauge(1.27, cap)), `上限拉到 ${cap}，儀表跟著換`);
+  for (const lev of [1.1, 1.3, 1.31, 1.5]) assert.ok(limit(2, lev).includes(gauge(lev, SAMPLE_CAP)), `現在 ${lev} 倍的儀表`);
+  assert.ok(limit(2, 1.31).includes(leverageNote([sampleReminder(1.31, SAMPLE_CAP)], 0)));
+  assert.deepEqual([emptyDb().settings.levCapPct, portfolioCaps({}).lev], [SAMPLE_CAP, SAMPLE_CAP], '「沒改過的話」那一句要對得上');
 });

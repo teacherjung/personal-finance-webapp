@@ -120,7 +120,7 @@
 - `public/modules/select-arrow.js`（單選下拉包上圖示箭頭，之後新加的下拉也包）
 - `public/modules/settings-store-rules.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/settings.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
-- `public/modules/spotlight.js`（使用說明書的「帶我去看」：換頁、照亮、收掉）
+- `public/modules/spotlight.js`（使用說明書的「帶我去…」：換頁、照亮、收掉）
 - `public/modules/subscriptions-model.js`（重繪／`parseLocalDate`）
 - `public/modules/subscriptions.js`（重繪／`parseLocalDate`）
 - `public/modules/theme.js`（圖表色單一真相——多個前端模組共用；#638 從「被 import 但沒歸戶」的欠帳清單歸進本領域）
@@ -145,7 +145,7 @@
 - `test/helpers/subscriptions-form-case.js`
 - `test/hosted-auth.test.js`
 - `test/local-index.test.js`
-- `test/manual-ui.test.js`（使用說明書：翻頁、拉桿、記得看到哪、帶我去看）
+- `test/manual-ui.test.js`（使用說明書：翻頁、拉桿、記得看到哪、「帶我去…」）
 - `test/manual.test.js`（使用說明書引用的字與範例提醒，跟程式對得上）
 - `test/modal-ownership.test.js`（世代行為＋接線形狀考題）〔籃C 補搬點名檔〕
 - `test/monthly-review-card.test.js`（誰算數）

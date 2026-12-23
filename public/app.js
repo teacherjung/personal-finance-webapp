@@ -611,6 +611,8 @@ export const currentRouteSeq = () => routeSeq;   // 重繪世代：長流程（i
 let navSeq = 0;
 let lastNavKey = /** @type {string|null} */ (null);
 export const currentNavSeq = () => navSeq;   // 換頁世代：只有真的換頁才前進（彈窗擁有權／匯入 onPage 用這個）
+/** 說明書翻頁會自己改網址（記得看到第幾步），那不是換頁：認下新的網址，下一次背景重畫才不會被當成換頁。 */
+export const keepNav = () => { lastNavKey = location.hash; };
 const renderStockResearch = createStockResearchPage({
   api,
   getView: view,
@@ -663,6 +665,8 @@ export async function router() {
   });
   // 只在真的換頁時露出目前項目；同頁資料重畫不可搶走使用者手動捲到別處的位置。
   if (navChanged) keepActiveNavVisible(activeNav);
+  // 說明書不讀帳本，背景更新完不用重畫：一重畫，拉到一半的拉桿會斷掉，焦點也會掉回頁首
+  if (!navChanged && route === 'manual' && view().querySelector('.mn')) return;
   const fn = Object.hasOwn(ROUTES, route) ? ROUTES[route] : renderDashboard;   // hasOwn（Codex r7#4）：#toString 這種網址會撈到原型函式、頁面卡在「載入中」
   view().innerHTML = '<div class="loading">載入中…</div>';
   try { await fn(); }

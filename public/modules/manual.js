@@ -1,7 +1,7 @@
 // @ts-check
 // 使用說明書那一頁：左邊目錄，右邊小森森一次講一件事。內容在 manual-entries.js，這裡只管排版、翻頁與拉桿。
 // 說明與範例數字都是寫定的：不打 API、不讀帳本，拉桿只換畫面。裡面沒有使用者打的字，所以組 HTML 時不用 esc。
-import { view } from '../app.js';
+import { keepNav, view } from '../app.js';
 import { icon } from './icons.js';
 import { ENTRIES } from './manual-entries.js';
 import { pointAt } from './spotlight.js';
@@ -12,7 +12,7 @@ function readIds() {
   try { const list = JSON.parse(localStorage.getItem(READ_KEY) || '[]'); return Array.isArray(list) ? list : []; } catch { return []; }
 }
 
-/** 看到哪一則、第幾步、拉桿拉到多少。背景重畫（router 在同一頁再跑一次）時照這個畫回來。 */
+/** 看到哪一則、第幾步、拉桿拉到多少：去了別頁再回來，照這個畫回來。 */
 const at = { id: '', step: -1, value: 0 };
 
 /** 網址寫的是哪一則、第幾步（`#manual?q=leverage-limit&step=2`）。沒寫就接著剛才看到的地方；寫錯、或剛打開，從第一則第一步開始。 */
@@ -42,7 +42,7 @@ export function renderManual() {
         <header><h2 id="mn-ask"></h2><span class="mn-count"></span></header>
         <div class="mn-desk"><div class="mn-show"></div>
           <div class="mn-pull"><label for="mn-range"></label><output for="mn-range"></output><input type="range" id="mn-range"></div></div>
-        <div class="mn-say"><img src="assets/guide-return-positive.webp" alt="小森森">
+        <div class="mn-say"><figure><img src="assets/guide-return-positive.webp" alt=""><figcaption>小森森</figcaption></figure>
           <div class="mn-bubble" aria-live="polite"><h3></h3><ul></ul></div></div>
         <footer><div class="mn-dots"></div><button type="button" class="btn-ghost" data-go></button><button type="button" class="btn-ghost" data-flip="-1">上一步</button><button type="button" class="btn" data-flip="1"></button></footer>
       </section>
@@ -65,6 +65,7 @@ export function renderManual() {
   const draw = () => {
     const { entry, step, next } = now(), last = at.step === entry.steps.length - 1;
     history.replaceState(history.state, '', `#manual?q=${entry.id}&step=${at.step + 1}`);
+    keepNav();
     find('#mn-ask').textContent = entry.ask;
     find('.mn-count').textContent = `${at.step + 1} / ${entry.steps.length}`;
     find('.mn-bubble h3').textContent = step.title;
@@ -79,7 +80,7 @@ export function renderManual() {
     }
     const go = find('[data-go]'), forward = find('[data-flip="1"]');
     go.hidden = !step.go;
-    go.innerHTML = step.go ? `帶我去${step.go.name}看${icon('arrow-right', 16)}` : '';
+    go.innerHTML = step.go ? `${step.go.label}${icon('arrow-right', 16)}` : '';
     find('[data-flip="-1"]').disabled = at.step === 0;
     forward.textContent = !last ? '下一步' : next ? '下一則' : '再看一次';
     if (last && !readIds().includes(entry.id)) { try { localStorage.setItem(READ_KEY, JSON.stringify([...readIds(), entry.id])); } catch { /* 記不住就不打勾 */ } }
