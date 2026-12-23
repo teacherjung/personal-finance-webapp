@@ -359,6 +359,44 @@ test('付款時間軸｜編輯窗開著時離開過、又回到總覽才存：�
   assert.equal(summaryReads(), 1);
 });
 
+test('付款時間軸｜網址沒有 # 也是總覽（第一次打開的網址）：存好照樣重畫、焦點回到那一列', async () => {
+  await openRow('insurance');
+  el('#modal-root').innerHTML = '';
+  await go('');
+  assert.equal(location.hash, '', '前提：網址沒有 #');
+  row('insurance').click(); await settle();
+  calls.length = 0;
+  el('#f_premium').value = '5000';
+  await submit();
+  assert.equal(summaryReads(), 1);
+  assert.equal(document.activeElement, row('insurance'));
+});
+
+test('總覽重畫到一半離開、沒有再回來：讀到了、讀不到、還在等伺服器記下今天，都回報沒有畫上去；沒離開的回報畫好了', async (t) => {
+  await boot();
+  const { renderDashboard } = await import('../public/modules/dashboard.js');
+  await go('#dashboard');
+  assert.equal(await renderDashboard(), true, '對照');
+  const leave = async (/** @type {string} */ waitingFor, /** @type {any} */ reply, before = () => {}) => {
+    await go('#dashboard');
+    before();
+    calls.length = 0;
+    const answer = hold(waitingFor), drawing = renderDashboard();
+    await settle();
+    assert.ok(calls.some(c => `${c.method} ${c.path}` === waitingFor), `前提：真的在等 ${waitingFor}`);
+    await go('#subscriptions');
+    await answer(reply);
+    return drawing;
+  };
+  assert.equal(await leave('GET /api/summary', SUMMARY), false);
+  assert.equal(await leave('GET /api/summary', new Error('合成的讀取失敗')), false);
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  assert.equal(await leave('POST /api/snapshot/auto', {}, () => t.mock.timers.enable({ apis: ['Date'], now: tomorrow.getTime() })), false, '換日之後第一次畫總覽，會先等伺服器記下今天');
+  t.mock.timers.reset();
+  await go('#dashboard');   // 日期換回來再畫一次，記過的那一天才不會停在明天、影響別題
+});
+
 test('付款時間軸｜連點兩列：只開後點的那一列；先點的先回來、晚回來或失敗都不算數', async () => {
   const cards = API['/api/cards'], policies = API['/api/insurance'];
   for (const order of ['先回來', '晚回來', '失敗']) {

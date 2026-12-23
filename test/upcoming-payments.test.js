@@ -61,6 +61,7 @@ test('時間軸｜訂閱收錄判準與提醒牆同口徑：停用、即將停�
     { id: 'ended', name: 'ended', ...base, status: 'ended' },
     { id: 'inactive', name: 'inactive', ...base, active: false },
     { id: 'ending', name: 'ending', ...base, status: 'ending', endsOn: '2026-12-25' },
+    { id: 'ending-nodate', name: 'ending-nodate', ...base, status: 'ending' },
     { id: 'endsOn', name: 'endsOn', ...base, endsOn: '2026-12-25' },
     { id: 'life', name: 'life', ...base, cycle: 'lifetime' },
     { id: 'nodate', name: 'nodate', amount: 100, cycle: 'monthly' },
@@ -76,10 +77,17 @@ test('時間軸｜卡片只收有繳款日的信用卡；繳款日已過就排�
     { id: 'member', name: 'member', type: 'membership', dueDay: 20 },
     { id: 'none', name: 'none', type: 'credit' },
     { id: 'bad', name: 'bad', type: 'credit', dueDay: 32 },
+    { id: 'cleared', name: 'cleared', type: 'credit', dueDay: null },   // 編輯卡片時把繳款日清空，存進去就是 null
+    { id: 'zero', name: 'zero', type: 'credit', dueDay: 0 },
   ] });
   assert.deepEqual(r.items.map(i => [i.id, i.date, i.days]), [['eom', '2026-12-31', 17], ['passed', '2027-01-10', 27]]);
   const feb = computeUpcomingPayments({ cards: [{ id: 'c', name: 'c', type: 'credit', dueDay: 31 }] }, new Date(2027, 1, 3));
   assert.equal(feb.items[0].date, '2027-02-28');
+});
+
+test('時間軸｜同一天、同一類的照名稱排，不照存進去的先後', () => {
+  const sub = (/** @type {string} */ id, /** @type {string} */ name) => ({ id, name, amount: 1, cycle: 'monthly', nextCharge: '2026-12-20' });
+  assert.deepEqual(run({ subscriptions: [sub('s1', 'B 影音'), sub('s2', 'A 影音')] }).items.map(i => i.name), ['A 影音', 'B 影音']);
 });
 
 test('時間軸｜保單沒填下次繳費日、日期不合法都不收', () => {
@@ -89,6 +97,11 @@ test('時間軸｜保單沒填下次繳費日、日期不合法都不收', () =>
     { id: 'c', policyName: 'c', premium: 1, nextPayment: '2026-12-20' },
   ] });
   assert.deepEqual(r.items.map(i => i.id), ['c']);
+  // 日期存成不是文字的東西：不收，也不拋錯（時間軸拋錯，整個總覽就讀不到）
+  for (const bad of [JSON.parse('{"toString":null}'), ['2026-12-20']]) {
+    assert.deepEqual(run({ insurance: [{ id: 'x', policyName: 'x', premium: 1, nextPayment: bad }],
+      subscriptions: [{ id: 'y', name: 'y', amount: 1, cycle: 'monthly', nextCharge: bad }] }).items, []);
+  }
 });
 
 // buildSummary 用真正的今天（不收 now）：日期一律從今天往後推，3／5／10 天都落在 30 天視窗內、不受跨月影響。

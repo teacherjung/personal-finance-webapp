@@ -1,6 +1,6 @@
 // @ts-check
 // 開機自動更新（public/modules/boot-sequence.js 與 public/app.js 最後那一段；裁示者 2026-09-29 裁「乙」、2026-09-30 再裁兩則：
-// 不跳提示、改在總覽寫出狀態（#651 留言 5903711899）；每次請求有等待上限、洞察等五步全部做完（#651 留言 5903712093）；
+// 不跳提示、改在總覽寫出狀態（#651 留言 5903711899）；每次請求有等待上限、洞察等開機那幾步全部做完（#651 留言 5903712093）；
 // 區塊格式與「開始記錄」上次真的推進／對齊／整理的日期＝#653 留言 5905965930）。
 // app.js 那一段**原封不動**抽出來（連同 bootSettled 的宣告），配假的 api／toast／router 在 node:vm 裡真的跑——驗的是行為，不是字面。
 // 那一塊的 HTML（bootStatusHtml）與「等開機、等洞察」（createBootStatusWatcher）在模組裡直接考。
@@ -339,7 +339,7 @@ function bootBlock() {
   return block.replace('export const bootSettled', 'const bootSettled');   // vm 跑的是 script，不認 export
 }
 
-test('app.js：開機那五個請求只出現在最後那一段（前面若留一份同時送出的舊流程，下面幾題抽不到它）', () => {
+test('app.js：開機那幾個請求只出現在最後那一段（前面若留一份同時送出的舊流程，下面幾題抽不到它）', () => {
   const src = readFileSync(join(ROOT, 'public', 'app.js'), 'utf8');
   const i = src.indexOf(SETTLE_MARKER);
   for (const path of STEPS) assert.ok(!src.slice(0, i).includes(`'${path}'`), `${path} 出現在開機那一段前面`);
@@ -461,7 +461,7 @@ test('app.js：某個請求一直不回——等到上限就算這一步出了�
   assert.deepEqual(boot.toasts, []);
 });
 
-test('app.js：每日備份畫警告框時出錯，只算那一步，不擋後面兩步', async () => {
+test('app.js：每日備份畫警告框時出錯，只算那一步，不擋後面的', async () => {
   const boot = startBoot({ answer: quiet, getElementById: () => { throw new Error('畫面壞了'); } });
   const report = await boot.settled;
   await boot.done;

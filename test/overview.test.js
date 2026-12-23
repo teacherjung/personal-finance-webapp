@@ -60,10 +60,11 @@ test('每一類的合計加起來就是總資產，負債加起來就是總負�
 
 test('名字存成了不能轉成文字的東西：照樣算得出來，名字留空', () => {
   const name = JSON.parse('{"toString":null}');
-  const s = summaryOf(ledger({ accounts: [{ name, type: 'cash', balance: 900 }, { name, type: 'property', balance: 500 }, { name, type: 'liability', balance: -100 }],
+  const s = summaryOf(ledger({ assetTargets: [{ class: name, targetPct: 60 }, { class: ['股票'], targetPct: 40 }], accounts: [{ name, type: 'cash', class: name, balance: 900 }, { name, type: 'property', balance: 500 }, { name, type: 'liability', balance: -100 }],
     holdings: [{ symbol: 'VT', name, currency: 'TWD', price: 10, quantity: 2, avgCost: 1 }], subscriptions: [{ name, amount: 10, cycle: name, since: '2026-01' }], transactions: [tx(1, 'expense', 30, { summary: '', category: name })] }));
   assert.deepEqual(s.overview.classes.map((/** @type {any} */ c) => c.inside), [[['VT', 20]], [['', 900]], [], [['', 500]], []]);
   assert.deepEqual([s.overview.debts, s.overview.cash.accounts[0].name, s.overview.flow.items[0].name], [[['', 100, false]], '', '（沒有摘要）']);
+  assert.deepEqual(s.allocation.rows.map((/** @type {any} */ row) => [row.class, row.targetPct]), [['cash', 0], ['property', 0], ['股票', 40], ['', 60]], '類別寫不成文字的：帳戶照帳戶型別歸，目標留成沒有名字的一列；存成清單的照寫得出來的字歸');
   assert.match(screen('debt', s).said, /（未命名）/);
   assert.deepEqual([s.ib.items[0].name, s.subscriptions.items[0].name, s.subscriptions.items[0].cycle], ['', '', ''], '投資組合、固定訂閱的清單也不會因為名字整頁算不出來');
   assert.match(screen('subs', s).said, /（未命名）/);
@@ -558,7 +559,7 @@ test('前月現金流底下那一句：退款比支出多、收入被退回、�
   assert.match(daily(0), /目前沒有列入日常收支的交易。/);
 });
 
-test('跳窗裡的金額都走全站的格式器：把 money 換掉，訂閱、訂閱追蹤、融資槓桿的數字也跟著換', () => {
+test('跳窗裡的金額都走全站的格式器：把 money 換掉，訂閱、訂閱追蹤、融資槓桿的數字也跟著換；淨資產試算剛好整萬的也是', () => {
   const fmt = { ...look, money: (/** @type {number} */ n) => `FMT${Math.round(n)} 元` };
   const s = summaryOf(ledger({ subscriptions: [{ name: '影音', amount: 300, cycle: 'monthly', since: '2026-01' }, { name: '雲端', amount: 1200, cycle: 'yearly', since: '2026-01' }],
     accounts: [{ name: 'IBKR', type: 'cash', ibCashCur: 'USD', currency: 'USD', balance: -1000 }], holdings: [{ symbol: 'VT', name: '全球', currency: 'USD', price: 100, quantity: 100, avgCost: 90, source: 'ib' }] }));
@@ -568,6 +569,20 @@ test('跳窗裡的金額都走全站的格式器：把 money 換掉，訂閱、�
     assert.match(it.html, /FMT\d/, key);
     assert.doesNotMatch(it.html, /\d,\d{3}/, `${key}：不另外自己寫千分位`);
   }
+  const net = dialogScreen('net', summaryOf(ledger({ accounts: [{ name: 'a', type: 'cash', balance: 27_000_000 }, { name: 'b', type: 'liability', balance: -17_000_000 }] })), {}, fmt, {});
+  assert.ok(net);
+  const all = net.live?.({ pay: 9999 }) ?? {};
+  assert.match(net.html, /還清 FMT1700 萬/);
+  assert.equal(all.paid.text, 'FMT1700 萬');
+  assert.match(String(all['pay-input'].attr?.['aria-valuetext']), /^還款 FMT1700 萬，剩餘負債 FMT0 元/);
+});
+
+test('現金視窗展開的帳戶明細會跳脫：帳戶名稱與幣別都不會變成網頁元素', () => {
+  const s = summaryOf(ledger()), bad = '<img src=x onerror=alert(1)>';
+  s.overview.cash.accounts = [{ name: bad, currency: 'TWD', value: 7 }, { name: bad, currency: '<b>美元</b>', value: 9 }];
+  const { html } = screen('cash', s, { local: true, foreign: true });
+  assert.doesNotMatch(html, /<img src=x|<b>美元/);
+  assert.deepEqual([html.split('&lt;img').length - 1, html.includes('&lt;b>美元')], [2, true], '對照：兩份明細與幣別都真的畫了');
 });
 
 test('每一個視窗在空帳本都講得出話；沒有這個視窗就回空', () => {

@@ -67,7 +67,7 @@ test('總覽那一塊：開機還沒落定＝檢查中、洞察還沒抓；落�
   await flush();
   assert.ok(block(), '總覽上要有那一塊（id＝bootStatusBlock）');
   assert.match(String(block()?.textContent), /檢查中…/, '開機還沒落定時要先寫檢查中');
-  assert.equal(insightCalls(), 0, '開機還沒落定就不可以抓洞察（洞察讀取會寫書籤，要等五步做完）');
+  assert.equal(insightCalls(), 0, '開機還沒落定就不可以抓洞察（洞察讀取會寫書籤，要等開機那幾步做完）');
 
   holdStore.resolve();
   await app.bootSettled;

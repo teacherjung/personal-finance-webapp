@@ -22,7 +22,7 @@
 
 - **FIN-005｜前端排序鍵自有屬性防禦**。位置：public/modules/tx-sort.js、transactions.js、cashflow.js。取得正常操作可達反例，或下次修改共用排序時再評估；固定表頭提供的現有鍵不能推成已證攻擊可達。 來源：[GS-D01][p]。 **12/24 結案**：共用排序改成先查自有鍵，查不到的欄名（含 `__proto__`、`toString`）一律照日期排；補一題，改回舊寫法就紅。
 
-- **FIN-006｜保費週期標籤防禦候選**。位置：lib/derive.js、lib/schema.js、提醒考題。既有有限 LOCAL HTTP 核對完成、防禦候選未觸發；取得正常操作或可信舊資料反例再裁，不為清零純重構。 來源：[GS-D02][p]。
+- **FIN-006｜保費週期標籤防禦候選**。位置：lib/derive.js、lib/schema.js、提醒考題。既有有限 LOCAL HTTP 核對完成、防禦候選未觸發；取得正常操作或可信舊資料反例再裁，不為清零純重構。 來源：[GS-D02][p]。 **12/24 結案（不改）**：又試了五種不在清單裡的繳費週期（weekly、toString、空白、null、數字 7），新增保單、還原備份、直接存檔三條路都拒收，沒有找到反例。
 
 - **FIN-007｜本機分支、工作樹、暫存與 stash 整理**。位置：tools/tidy-list.js 的使用端、本機環境。先唯讀列清單，核持有人、未提交成果、保留證據及其他整理線；舊數量不作刪除依據，受限證據目錄不可遞迴掃描。 來源：[GS-D03][p]。
 
@@ -192,15 +192,15 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/15 #776 自審新增（1）
 
-- **FIN-099｜提醒牆把訂閱、保單、卡片名稱直接放進字串，名稱存成物件時總覽整頁讀不到**。位置：lib/derive.js 的 `computeReminders`（訂閱「將於一週內續費」等句的 `「${sub.name}」`，保單、卡片同型）。名稱欄沒有型別規格，經 API 或備份可存成 `{"toString":null}` 這種物件，放進樣板字串會拋錯，`/api/summary` 回 500。12/15 用合成資料量到：主幹上續費在 3 天後就會壞、10 天後不會（提醒只看 7 天內）；#776 的時間軸那一段已改成不是文字就當空字串，提醒牆這一段沒動。完成條件：提醒牆用到的使用者文字欄都先轉成安全文字，加一題用 `JSON.parse` 造的物件名稱考題。值得做的時機：下一支動到 `computeReminders` 的 PR。 來源：#776 送審前自審。
+- **FIN-099｜提醒牆把訂閱、保單、卡片名稱直接放進字串，名稱存成物件時總覽整頁讀不到**。位置：lib/derive.js 的 `computeReminders`（訂閱「將於一週內續費」等句的 `「${sub.name}」`，保單、卡片同型）。名稱欄沒有型別規格，經 API 或備份可存成 `{"toString":null}` 這種物件，放進樣板字串會拋錯，`/api/summary` 回 500。12/15 用合成資料量到：主幹上續費在 3 天後就會壞、10 天後不會（提醒只看 7 天內）；#776 的時間軸那一段已改成不是文字就當空字串，提醒牆這一段沒動。完成條件：提醒牆用到的使用者文字欄都先轉成安全文字，加一題用 `JSON.parse` 造的物件名稱考題。值得做的時機：下一支動到 `computeReminders` 的 PR。 來源：#776 送審前自審。 **12/24 結案**：文字欄存成轉不成文字的物件時，總覽照樣打得開，沒有名稱的寫「（未命名）」。原本用假資料一欄一欄試，有九個欄位會讓總覽讀不到：訂閱、卡片、保單的名稱與編號、被保險人、帳戶與配置目標的資產類別。考題在 test/derive-reminders.test.js、test/overview.test.js。
 
 ## 12/16 #776 掃描與裁示新增（5）
 
 - **FIN-102｜付款時間軸每一項只列下一次，同一項在 30 天內的第二次不列（已裁維持）**。位置：lib/derive.js 的 `computeUpcomingPayments`；要改就連 public/modules/subscriptions.js 的 `timelinePoints`、說明窗（public/modules/upcoming-payments.js 的 `UPCOMING_INFO`）與契約「未來付款時間軸」一起看。12/16 Fable 在 `01d2ff8` 量到：每一個繳款日（或月繳的訂閱）一年裡平年 7 天、閏年 6 天會碰上，後面那一次都落在第 28〜30 天；卡費沒有金額，那幾天只是「另有幾筆卡費」少 1，月繳的訂閱合計少一期。訂閱那一半要往後推，有現成的推進函式（public/modules/subscriptions-model.js 的 `rolledNextCharge`）；保單的下次繳費日是手填的，沒有推進機制。完成條件：先重新裁示，再照裁示改計算、說明窗、契約與考題。值得做的時機：本人說想照這張卡估「這 30 天要準備多少錢」；或要把 30 天拉長；或卡費開始帶金額。 來源：[#776 掃描第 1 條][r776-scan]、[Fable 裁示][r776-fable]。
-- **FIN-103｜付款時間軸三個判斷沒有獨立考題**。位置：lib/derive.js 的 `computeUpcomingPayments`：卡片那段的 `dd < 1`（繳款日留空存成 null 時 `Number(null)` 是 0，靠這一道擋）、訂閱那段的 `sub.status === 'ending'`（只帶「即將停用」狀態、沒填停用日的訂閱）、排序第三鍵 `localeCompare`（同一天同一類兩筆照名稱排）；考題在 test/upcoming-payments.test.js。12/16 在樹外複本量到：三個各自拿掉，該檔考題都照樣全過；拿掉 `dd < 1` 時，繳款日留空的卡會冒出一筆月底的繳款日（現版不列）。完成條件：各加一筆本題專屬資料（繳款日 null 與 0、只帶即將停用狀態的訂閱、同一天同一類兩筆名稱反序），拿掉那一個判斷要紅。值得做的時機：下一支動到 `computeUpcomingPayments` 或這支考題的 PR。 來源：[#776 掃描第 2、3 條][r776-scan]、[#776 Codex r2 第 1 條][r776-r2]。
+- **FIN-103｜付款時間軸三個判斷沒有獨立考題**。位置：lib/derive.js 的 `computeUpcomingPayments`：卡片那段的 `dd < 1`（繳款日留空存成 null 時 `Number(null)` 是 0，靠這一道擋）、訂閱那段的 `sub.status === 'ending'`（只帶「即將停用」狀態、沒填停用日的訂閱）、排序第三鍵 `localeCompare`（同一天同一類兩筆照名稱排）；考題在 test/upcoming-payments.test.js。12/16 在樹外複本量到：三個各自拿掉，該檔考題都照樣全過；拿掉 `dd < 1` 時，繳款日留空的卡會冒出一筆月底的繳款日（現版不列）。完成條件：各加一筆本題專屬資料（繳款日 null 與 0、只帶即將停用狀態的訂閱、同一天同一類兩筆名稱反序），拿掉那一個判斷要紅。值得做的時機：下一支動到 `computeUpcomingPayments` 或這支考題的 PR。 來源：[#776 掃描第 2、3 條][r776-scan]、[#776 Codex r2 第 1 條][r776-r2]。 **12/24 結案**：三個判斷各補了專屬資料（繳款日 null 與 0、只帶「即將停用」沒填停用日、同一天同一類的兩筆），各自拿掉都會紅。程式沒有改。
 - **FIN-104｜總覽頁接上時間軸與「怎麼算的？」說明鈕那兩行沒有考題**。位置：public/modules/dashboard.js 插入 `upcomingPaymentsHtml(...)` 那一行與呼叫 `wireUpcomingInfo()` 那一行；test/upcoming-payments.test.js 只測純函式與樣式檔。拿掉任一行，時間軸不見或說明鈕點了沒反應（鐵則 12）；掃描讀程式說考題不會紅，全卷沒跑過。完成條件：比照 test/monthly-review-card.test.js 對 dashboard.js 的接線題補一題，拿掉任一行要紅。值得做的時機：下一支動到 dashboard.js 的 PR。 來源：[#776 掃描第 4 條][r776-scan]。 **12/19 結案**：test/daily-numbers-ui.test.js「付款時程接在畫面上」那一題守住這兩行，拿掉任一行會紅。
 - **FIN-105｜時間軸「怎麼算的？」滑過不會變色（畫面，等本人決定）**。位置：public/styles.css 的 `.upc-head > .info-link`：它設了顏色，權重跟 `.info-link:hover` 一樣、又排在後面，把滑過變色蓋掉；別處說明鈕補回滑過變色的寫法見同檔 `.sec-info-row .info-link:hover`。完成條件：本人看過要不要跟其他說明鈕一致；要的話補一行 `.upc-head > .info-link:hover`。值得做的時機：本人驗收 #776 畫面時。 來源：[#776 掃描第 5 條][r776-scan]。 **12/19 結案**：時間軸改成表格後，說明鈕改叫「計算方式」、不再自己設顏色，滑過跟別處一樣會變色；新排版本人看過同意。
-- **FIN-106｜時間軸遇到形狀不對的資料：多長出 class、寫出不存在的日期、整頁讀不到**。位置：public/modules/upcoming-payments.js 的 `upcomingPaymentsHtml`（列的 class 用原始 kind，含空白會多長出一個 class）與 `upcomingDateLabel`（只看形狀、不驗真實日期，`2026-02-30` 寫成「2/30（一）」）；lib/derive.js 的 `computeUpcomingPayments` 讀訂閱、保單日期時多包的 `String(...)`（日期欄是 `{"toString":null}` 這種物件會拋錯，`/api/summary` 讀不到）。12/16 用合成資料量到三件都會發生。正式路徑：kind 由後端給三種之一；日期欄經 CRUD 有日期欄規格（lib/schema.js），備份還原等其他寫入路沒逐一核。完成條件：class 用收斂後的種類、日期標籤先驗真實日期、拿掉多包的 `String`，各補一題。值得做的時機：處理 FIN-099 時（同族：使用者資料不是文字時整頁壞），或下一支動到這兩個檔的 PR。 來源：[#776 掃描第 6 條][r776-scan]。 **12/19 部分完成**：前兩件隨「點一列直接編輯」做掉：認不得的種類不再進 class、不存在的日期照原文寫；剩 lib/derive.js 的 `String(...)` 那一件。
+- **FIN-106｜時間軸遇到形狀不對的資料：多長出 class、寫出不存在的日期、整頁讀不到**。位置：public/modules/upcoming-payments.js 的 `upcomingPaymentsHtml`（列的 class 用原始 kind，含空白會多長出一個 class）與 `upcomingDateLabel`（只看形狀、不驗真實日期，`2026-02-30` 寫成「2/30（一）」）；lib/derive.js 的 `computeUpcomingPayments` 讀訂閱、保單日期時多包的 `String(...)`（日期欄是 `{"toString":null}` 這種物件會拋錯，`/api/summary` 讀不到）。12/16 用合成資料量到三件都會發生。正式路徑：kind 由後端給三種之一；日期欄經 CRUD 有日期欄規格（lib/schema.js），備份還原等其他寫入路沒逐一核。完成條件：class 用收斂後的種類、日期標籤先驗真實日期、拿掉多包的 `String`，各補一題。值得做的時機：處理 FIN-099 時（同族：使用者資料不是文字時整頁壞），或下一支動到這兩個檔的 PR。 來源：[#776 掃描第 6 條][r776-scan]。 **12/19 部分完成**：前兩件隨「點一列直接編輯」做掉：認不得的種類不再進 class、不存在的日期照原文寫；剩 lib/derive.js 的 `String(...)` 那一件。 **12/24 結案**：剩下那一件也做了：時間軸讀訂閱、保單的日期時不再先包 `String(...)`，不是文字的日期那一筆不收、也不拋錯，補了考題。
 
 ## 12/16 #777 裁示與掃描新增（10）
 
@@ -286,13 +286,13 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/19 總覽上半部改版時新增（1）
 
-- **FIN-146｜洞察後端還在算畫面已經不顯示的數字**。位置：lib/services/insights.js 的 `computeWindows`（本週那一窗）、`sinceLast`、`prevSeenAt`、`calm`，與書籤 `insightState` 裡對應的 `netWorth`、`pfValue`、`prevSeenAt`（lib/schema.js、lib/types.js）。總覽拿掉今天／本週／自上次與上次開啟之後，「今天」那一窗只用來算 `calm`；提醒區重做時平靜那一行也拿掉，`calm` 就沒有畫面在讀了。留著不影響數字，只是多算、多存。完成條件：確認沒有別的讀取端後，連同 test/insights.test.js 對應的題一起拿掉；書籤欄位要照資料與儲存契約處理舊資料。值得做的時機：下一支動到 lib/services/insights.js 的 PR。 來源：總覽上半部改版（2026-12-19）。
+- **FIN-146｜洞察後端還在算畫面已經不顯示的數字**。位置：lib/services/insights.js 的 `computeWindows`（本週那一窗）、`sinceLast`、`prevSeenAt`、`calm`，與書籤 `insightState` 裡對應的 `netWorth`、`pfValue`、`prevSeenAt`（lib/schema.js、lib/types.js）。總覽拿掉今天／本週／自上次與上次開啟之後，「今天」那一窗只用來算 `calm`；提醒區重做時平靜那一行也拿掉，`calm` 就沒有畫面在讀了。留著不影響數字，只是多算、多存。完成條件：確認沒有別的讀取端後，連同 test/insights.test.js 對應的題一起拿掉；書籤欄位要照資料與儲存契約處理舊資料。值得做的時機：下一支動到 lib/services/insights.js 的 PR。 來源：總覽上半部改版（2026-12-19）。 **12/24 暫留**（[裁示 c](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8008053660)）：沒有量到拿掉的好處，拿掉書籤那三個欄位卻會失去日線補不回來的數字。書籤裡的 `usdTwd` 也沒有程式在讀，要刪時一起問。真的要刪，先請 Fable 裁，動手前要本人點頭；test/vault-and-backup-integrity.test.js 對非法匯率的那幾題要留著。
 
 ## 12/19 ETF 比重自動更新時新增（2）
 
 - **FIN-147｜SEC 沒有資料的 ETF，提醒本人丟檔案進來更新比重（本人說先暫停）**。位置：lib/etf-weights.js 的 `currentWeights`（`files` 那一格的順序與考題已有，還沒有匯入入口，所以永遠是空的）。範圍：SMH、VWRA 這類自動更新沒有涵蓋的；隔一段時間在總覽提醒、本人在網頁丟基金公司的檔、列新舊差異、確認了才換。做法已由 Fable 裁過（同一支 PR 的裁示留言）。完成條件：照那份裁示做完，並先跟本人各要一個樣本檔認格式。值得做的時機：本人說繼續。 來源：本人 2026-12-19 在對話中（Claude 轉述）：「合併後先暫停繼續做「提醒我丟 ETF 檔案」那一支」。
 
-- **FIN-148｜總覽重畫的三處小尾巴**。位置：public/modules/dashboard.js 的 `redrawOverview`、`renderDashboard`；test/etf-check-ui.test.js、test/upcoming-edit-ui.test.js、test/boot-sequence.test.js。①考題都從 `#dashboard` 開始，網址沒有 `#` 那一種沒有考題（程式本身有處理）。②重畫到一半離開總覽、沒有再回來時，`redrawOverview` 仍回報「畫完了」；現在兩個呼叫端都不受影響。③註解與題名還寫開機「五步」「五個請求」，實際已經多一步。完成條件：補①的考題、②改成離開就回報沒畫完、③改掉數字。值得做的時機：下次改總覽時順手。 來源：[#800 Antigravity r5](https://github.com/teacherjung/personal-finance-webapp/pull/800#issuecomment-7865016246)（附記，不擋合併）。
+- **FIN-148｜總覽重畫的三處小尾巴**。位置：public/modules/dashboard.js 的 `redrawOverview`、`renderDashboard`；test/etf-check-ui.test.js、test/upcoming-edit-ui.test.js、test/boot-sequence.test.js。①考題都從 `#dashboard` 開始，網址沒有 `#` 那一種沒有考題（程式本身有處理）。②重畫到一半離開總覽、沒有再回來時，`redrawOverview` 仍回報「畫完了」；現在兩個呼叫端都不受影響。③註解與題名還寫開機「五步」「五個請求」，實際已經多一步。完成條件：補①的考題、②改成離開就回報沒畫完、③改掉數字。值得做的時機：下次改總覽時順手。 來源：[#800 Antigravity r5](https://github.com/teacherjung/personal-finance-webapp/pull/800#issuecomment-7865016246)（附記，不擋合併）。 **12/24 結案**：①補了網址沒有 `#` 的考題；②重畫到一半離開總覽，改成回報沒有畫上去（讀到了、讀不到、還在等伺服器記下今天，三種都有考題）；③註解與題名不再寫開機有幾步。
 
 ## 12/19 投資哲學掃描時新增（1）
 
@@ -332,11 +332,11 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/22 總覽跳窗複審新增（3）
 
-- **FIN-159｜總覽跳窗「還清」的整萬金額沒走全站的金額格式器**。位置：public/modules/overview-dialogs.js 的 `exact()`，還清金額剛好整萬時直接用 `toLocaleString('en-US')` 拼「萬」；test/overview.test.js 題名關鍵字「跳窗裡的金額都走全站的格式器」沒涵蓋淨資產視窗的整萬情境。現在的輸出跟全站一樣，只有全站改千分位寫法時這裡才會不同。完成條件：整萬那一支也走 `deps.money`，考題補淨資產視窗的整萬情境。值得做的時機：下次動到總覽跳窗的金額寫法時。 來源：[#817 Antigravity r5](https://github.com/teacherjung/personal-finance-webapp/pull/817#issuecomment-7955581774) 發現 1。
+- **FIN-159｜總覽跳窗「還清」的整萬金額沒走全站的金額格式器**。位置：public/modules/overview-dialogs.js 的 `exact()`，還清金額剛好整萬時直接用 `toLocaleString('en-US')` 拼「萬」；test/overview.test.js 題名關鍵字「跳窗裡的金額都走全站的格式器」沒涵蓋淨資產視窗的整萬情境。現在的輸出跟全站一樣，只有全站改千分位寫法時這裡才會不同。完成條件：整萬那一支也走 `deps.money`，考題補淨資產視窗的整萬情境。值得做的時機：下次動到總覽跳窗的金額寫法時。 來源：[#817 Antigravity r5](https://github.com/teacherjung/personal-finance-webapp/pull/817#issuecomment-7955581774) 發現 1。 **12/24 結案**：剛好整萬的還款金額也走全站的格式器，考題補了淨資產試算的整萬情境。畫面上的字沒有變。
 
-- **FIN-160｜現金視窗展開明細的帳戶名稱跳脫沒有專屬考題**。位置：public/modules/overview-dialogs.js 現金視窗展開明細那一列（帳戶名稱與幣別都有 `esc()`）；test/overview.test.js、test/overview-ui.test.js 沒有放 HTML 標籤名稱的斷言，拿掉那一處跳脫考題照綠。正式碼有跳脫，審查者實測沒有被插入程式碼。完成條件：補一題含標籤的帳戶名稱，拿掉跳脫會紅。值得做的時機：下次動到現金視窗或那兩支考題檔時。 來源：[#817 Antigravity r5](https://github.com/teacherjung/personal-finance-webapp/pull/817#issuecomment-7955581774) 發現 2。
+- **FIN-160｜現金視窗展開明細的帳戶名稱跳脫沒有專屬考題**。位置：public/modules/overview-dialogs.js 現金視窗展開明細那一列（帳戶名稱與幣別都有 `esc()`）；test/overview.test.js、test/overview-ui.test.js 沒有放 HTML 標籤名稱的斷言，拿掉那一處跳脫考題照綠。正式碼有跳脫，審查者實測沒有被插入程式碼。完成條件：補一題含標籤的帳戶名稱，拿掉跳脫會紅。值得做的時機：下次動到現金視窗或那兩支考題檔時。 來源：[#817 Antigravity r5](https://github.com/teacherjung/personal-finance-webapp/pull/817#issuecomment-7955581774) 發現 2。 **12/24 結案**：補了一題含標籤的帳戶名稱與幣別，拿掉任一個跳脫都會紅；原本拿掉照過。
 
-- **FIN-161｜總覽說明視窗的檔頭註解還說銀行收支頁用 `openPlainInfo`**。位置：public/modules/overview-info.js 檔頭。銀行收支頁的說明已改開總覽的日常收支視窗，呼叫端只剩資產配置頁。只有註解過時，行為不受影響。完成條件：註解只提資產配置頁。值得做的時機：下次動到這個檔時順手。 來源：[#817 Antigravity r5](https://github.com/teacherjung/personal-finance-webapp/pull/817#issuecomment-7955581774) 發現 3。
+- **FIN-161｜總覽說明視窗的檔頭註解還說銀行收支頁用 `openPlainInfo`**。位置：public/modules/overview-info.js 檔頭。銀行收支頁的說明已改開總覽的日常收支視窗，呼叫端只剩資產配置頁。只有註解過時，行為不受影響。完成條件：註解只提資產配置頁。值得做的時機：下次動到這個檔時順手。 來源：[#817 Antigravity r5](https://github.com/teacherjung/personal-finance-webapp/pull/817#issuecomment-7955581774) 發現 3。 **12/24 結案**：檔頭註解只留資產配置頁。
 
 ## 12/23 設定頁存檔裁示與複審新增（3）
 
@@ -358,6 +358,16 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 ## 12/24 投資活動與證券頁小修新增（1）
 
 - **FIN-179｜IBKR 同步把不到半分錢的現價與均價存成 0**。位置：lib/services/ib-sync.js 的 `r2`。用假報表跑過：現價、均價都是 0.004 的一檔，同步後兩個都存成 0。抓報價那條路（lib/services/price-time.js 的 `takeQuote`）會照原樣留著，註解寫著捨成 0 會被當成沒有現價。值得做：持有這種便宜股、或下次動同步寫入時；照 `takeQuote` 的捨法。來源：FIN-115、117 那一支的自審。
+
+## 12/24 總覽這一批新增（3）
+
+- **FIN-203｜備份裡的名稱存成物件時照收，那一頁之後整頁打不開**。位置：lib/schema.js（名稱欄沒有型別規格）、public/modules/html-escape.js 的 `esc()`（轉不成文字就拋錯）。在真的網頁上用假資料量過：訂閱、卡片、保單、銀行帳戶、持股的名稱存成 `{"toString":null}`，還原都成功，之後訂閱追蹤、卡片追蹤、保險追蹤、銀行帳戶、投資組合都寫「載入失敗」；總覽已經修好（FIN-099）。手改過或壞掉的備份才會遇到。完成條件：這種名稱還原時退回點名，或那幾頁照樣打得開；補考題。值得做：下次改還原備份時。 來源：FIN-099 那一支量到。
+- **FIN-204｜銀行帳戶沒填「資產類別」，資產配置頁會多出一類，名字是英文 cash**。位置：lib/derive.js 的 `computeAssets`（沒填就用帳戶種類的英文代號）；新增銀行帳戶的視窗（public/modules/assets.js 的 `openAccForm`）沒有先填好，也不提醒。在真的網頁上用假資料量過：原本有現金 8 萬、目標現金 100%，按「新增銀行帳戶」填名稱與 2 萬、不動類別那一格就存：資產配置頁寫「現金 80%」「cash 20%」，提醒寫「現金 偏離目標 -20.0%」「cash 偏離目標 +20.0%」；總覽照種類算成現金 100%，是對的。平常就會遇到。[裁示 a](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8009634158)：沒填的照種類歸類、兩頁用同一份，視窗先填好「現金」，自己填的名稱一律保留；畫面會變，做好等本人看過才送審。 來源：FIN-099 那一支量到。
+- **FIN-205｜程式關掉時，存檔失敗的提示寫英文 Failed to fetch**。位置：public/app.js 的 `request`（瀏覽器給的那句原樣往外丟，全站的提示都接它）。在訂閱追蹤頁量過：把程式停掉再拖一列，提示是「儲存失敗：Failed to fetch」；其他頁是讀程式推的。完成條件：換成看得懂的話，新的字先給本人看；補考題。值得做：下次動全站提示的字時。 來源：FIN-017 那一支量到。
+
+## 12/24 帳單費用點名那一支新增（1）
+
+- **FIN-207｜匯入與整批改卡兩處，正常卡名的回應沒有考題**。位置：test/card-fees.test.js、test/statement-pipeline.test.js。「卡名讀不出來就留空白」已有考題；正常的卡名照原樣回，`importRowsToDb` 與 `reassignBatch` 這兩處沒有一行斷言。值得做：下次動到這兩支考題檔時，各補一行（例如回應的 `cardName` 是「台新」）。來源：[#832 複審](https://github.com/teacherjung/personal-finance-webapp/pull/832#issuecomment-8011138106)。
 
 ## 12/17 Grok 退役新增（2）
 
