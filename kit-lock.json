@@ -1,7 +1,7 @@
 {
   "repo": "teacherjung/ai-collab-kit",
-  "version": "3bbf0d6c259059c37ef5d852376de4186dd38903",
-  "syncedAt": "2026-12-19",
+  "version": "9f849adf28d253ba48f5d40d1192424ba35ba102",
+  "syncedAt": "2026-12-23",
   "entries": [
     {
       "mode": "100644",
@@ -10,12 +10,12 @@
     },
     {
       "mode": "100644",
-      "blob": "44a2406a0316c7c0af4b1959b33060d727b36914",
+      "blob": "488cbad3006d28f7b6a06e62cb2f61acc742b7b8",
       "path": "MACHINES.md"
     },
     {
       "mode": "100644",
-      "blob": "63603d6abdcc344fbe487a0acbf6e193743fcaab",
+      "blob": "b7906cc87e9f8777368a5693ad3579b75af3421d",
       "path": "RULES.md"
     },
     {
@@ -30,7 +30,7 @@
     },
     {
       "mode": "100644",
-      "blob": "5c5f35d5cb42defd19c464f15bc0d948e8a41165",
+      "blob": "eb4e3bd3f2c4c7c3773f644212135dcd8d5ea595",
       "path": "rules.json"
     },
     {
@@ -100,7 +100,7 @@
     },
     {
       "mode": "100644",
-      "blob": "3533a4db7cf90a373832f2b9daf61920e1adc263",
+      "blob": "c38e3753ea5ca19586d8dc4bc60178e97dbf160c",
       "path": "templates/progress-report.md"
     },
     {
