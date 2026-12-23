@@ -97,6 +97,7 @@ body {
   color: var(--text-dim); cursor: pointer; user-select: none;
   font-size: calc(16 * var(--u)); font-weight: 600; transition: .12s; text-decoration: none;
 }
+@media (min-width: 821px) and (max-height: 779px) { #nav a { padding-block: calc(18.4px - .8em); } }   /* 視窗矮於整條側欄時，每一列少 4px，下面的快照鈕與小字才不會被切掉 */
 .ic { display: inline-block; vertical-align: -.18em; }
 .nav-ic { display: inline-flex; opacity: .9; }
 #nav a .ic { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }

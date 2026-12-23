@@ -22,6 +22,12 @@
 
 **記得同步這裡**：畫法、選月份與滑過的行為都在 `public/modules/overview-trends.js`，樣式在 `public/overview.css` 的 `.ov-trend`，不用圖表套件。資料讀 `GET /api/summary` 與 `GET /api/dailyValues`：淨資產每月的用 `snapshots`、每天的用 `dailyValues`（見下面「淨值日線」），日常收支用 `cashflowHistory`（後端已跳過一次性，筆數＝`oneOffCount`；口徑見 [收支契約](income-expense.md)），前端不重算；日曆月的視窗與較上月的口徑用 `public/modules/dashboard-forest.js`，跟上面「本月淨資產變動」同一支。沒有資料的月份是 null，不當成零：頭尾的不畫，中間的留位置、線斷開、滑不到。時間區間的算法在 `rangeStart`、`worthRanges`：三個月以內一天一列，跟這段期間的第一筆比；再長用每月快照。同一天裡資產又改過、再開一次 App 時，每天的紀錄會更新、每月快照不會（`lib/services/snapshot.js` 的 `takeSnapshotIfDue`），兩種區間當天的數字可能差一點。今天那一點用 `GET /api/summary` 的 `netWorth`，不用讀到的那一列：開 App 時總覽比「記下今天」早畫好，而月快照今天記過就不會再觸發重畫。讀不到（null）跟沒有紀錄（[]）要分開：讀不到時短區間寫「暫時讀不到」、給「再試一次」，只重讀 `dailyValues`；一次只送一個（換區間會重畫那顆鈕，送兩個的話舊的失敗會蓋掉新的成功），讀完時焦點還在那顆鈕上才搬，使用者已經移到別處或開了視窗就不動。使用者動過的區間與固定的月份或日子記在 `dashboard.js` 的 `trendsKept`，由 `mountTrends` 寫入；不可只記在畫面上，`router()` 重畫前會先清空整頁（開 App 更新完就會走到）。右上角的年月有兩份、同一句話：`.ov-trend-when`（901px 起看得到的字）與選單（900px 以下），換月份時由 `mountTrends` 的 `show` 一起換，沒有紀錄或讀不到時由 `open` 一起清掉；看得到哪一份由 `public/overview.css` 決定（[UI 現行慣例](../ui-conventions.md)）。日常收支那張多畫的高度跟 `.ov-trend-ranges` 同高，兩張卡的底才會對齊，改一邊要改另一邊。圖照容器寬度畫，視窗大小變了要重畫；放大倍率的算式跟 `public/overview.css` 的 `--u` 是同一條，改一邊要改另一邊。考題 `test/overview-trends.test.js`、`test/overview-ui.test.js`。
 
+## 使用說明書
+
+**改這裡**：使用說明書那一頁（`#manual`），或說明書講到的功能
+
+**記得同步這裡**：內容只寫在 `public/modules/manual-entries.js`，一則＝一個被問過的問題，要加一則就在 `ENTRIES` 加一個物件；排版、翻頁、拉桿在 `manual.js`，照亮在 `spotlight.js`，樣式在 `public/manual.css`。說明書不打 API、不讀帳本，數字都是寫定的範例；看完哪幾則只記在瀏覽器（`manual_read`）。範例圖直接叫頁面在用的函式（`overview-cards.js` 的 `gauge`、`dashboard-forest.js` 的 `leverageNote`），不另畫一份。**改了說明書講到的功能，同一支要回頭改那一則**：用「」引的畫面文字、範例裡的提醒，有考題跟程式對（`test/manual.test.js`）；「帶我去看」指得到東西、照亮時按不到底下的按鈕，在 `test/manual-ui.test.js`。規則變了、字沒變的（例如多久抓一次股價、同步拿到的是哪一天的報表）沒有考題看得到，要自己搜 `manual-entries.js`。
+
 ## 未來付款時間軸
 
 **改這裡**：總覽的未來 30 天付款時間軸

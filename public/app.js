@@ -12,6 +12,7 @@ import { renderSubscriptions } from './modules/subscriptions.js';
 import { renderCards } from './modules/cards.js';
 import { renderInsurance } from './modules/insurance.js';
 import { renderSettings } from './modules/settings.js';
+import { renderManual } from './modules/manual.js';
 import { createStockResearchPage } from './modules/stock-research-page.js';
 import { hydrateIcons, icon } from './modules/icons.js';
 import { watchSelects } from './modules/select-arrow.js';   // 單選下拉都包上圖示箭頭（之後新加的也包）
@@ -638,6 +639,7 @@ const ROUTES = {
   cards: renderCards,
   insurance: renderInsurance,
   settings: renderSettings,
+  manual: renderManual,
   stock: renderStockResearch
 };
 

@@ -53,6 +53,7 @@
 | 總覽上半部的卡片、可以點的字與它們的說明視窗 | ——完整契約 → [契約：前端功能・總覽上半部與說明視窗](contracts/frontend-features.md#總覽上半部與說明視窗) |
 | 總覽的淨資產走勢、日常收支走勢 | ——完整契約 → [契約：前端功能・總覽的兩張走勢圖](contracts/frontend-features.md#總覽的兩張走勢圖) |
 | 資產配置頁的卡片、配置檢查、再平衡試算、說明視窗 | ——完整契約 → [契約：前端功能・資產配置頁](contracts/frontend-features.md#資產配置頁) |
+| 使用說明書那一頁（`#manual`），或說明書講到的功能 | ——完整契約 → [契約：前端功能・使用說明書](contracts/frontend-features.md#使用說明書) |
 | 總覽的未來 30 天付款時間軸 | ——完整契約 → [契約：前端功能・未來付款時間軸](contracts/frontend-features.md#未來付款時間軸) |
 | **async render 寫 `#view` 前要 guard 序號**（Codex r10#6） | ——完整契約 → [契約：前端功能・async render 與路由序號 guard](contracts/frontend-features.md#async-render-與路由序號-guard) |
 | **共用彈窗契約**（modal-shell.js 的邊界） | ——完整契約 → [契約：前端功能・共用彈窗契約](contracts/frontend-features.md#共用彈窗契約) |

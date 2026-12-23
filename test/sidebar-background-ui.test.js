@@ -66,7 +66,7 @@ test('彈出的視窗接到初始焦點時不畫外框', () => {
 test('側邊導覽是可由鍵盤直接啟用的真正連結，並標出目前頁面', () => {
   assert.match(html, /<nav id="nav" aria-label="主要功能">/);
   const links = [...html.matchAll(/<a href="#([a-z]+)" data-route="([a-z]+)"([^>]*)>/g)];
-  assert.equal(links.length, 11, '十一個主導覽項目都要有 href，不能只靠滑鼠 click 事件');
+  assert.equal(links.length, 12, '十二個主導覽項目都要有 href，不能只靠滑鼠 click 事件');
   for (const [, href, route] of links) assert.equal(href, route, `#${route} 的 href 要與 data-route 相同`);
   assert.match(links.find(([, , route]) => route === 'dashboard')?.[3] || '', /aria-current="page"/,
     '靜態首屏的總覽要先標成目前頁，避免路由尚未完成時語意空白');
