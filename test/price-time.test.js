@@ -183,6 +183,10 @@ test('IBKR 同步｜報表比較新、或比不出誰新：照報表的收盤價
   }
   await plant({ priceAt: OLD });
   assert.deepEqual(await sync({}, { marketPrice: 0 }), [77, OLD], '報表沒給市價：沒有東西可以蓋，原來的留著');
+  await plant({ priceAt: '2026-12-22T03:00:00.000Z', currency: 'GBP' });
+  assert.deepEqual(await sync({}, { marketPrice: 0 }), [77, undefined], '報表換了幣別、又沒給市價：那個價是用舊幣別報的，時間不可以留著');
+  assert.equal((await stored()).currency, 'USD', '前提：幣別真的換了');
+  assert.deepEqual(await sync(), [100, undefined], '補勾了 Mark Price，同一天的報表再同步一次：寫得進來');
 });
 
 test('報價停住了、報表比它新：同步寫得進來，接著自動抓、按「更新報價」都不可以把舊價寫回去；自己再改過現價也一樣', async () => {
@@ -190,7 +194,7 @@ test('報價停住了、報表比它新：同步寫得進來，接著自動抓�
   const refetch = () => refreshQuotesIfStale({ fetchImpl, quoteTtlMs: 0, maxAgeMs: 0 });
   for (const feed of [{}, { equity: { stock: 1700, cash: -170, date: '' }, period: { from: '20260101', to: '20261221' } }]) {
     const why = 'period' in feed ? '（淨值那一段沒寫日期：看報表涵蓋到哪一天）' : '';
-    await plant({ quoteSymbol: 'PT-STUCK' });
+    await plant({ quoteSymbol: 'PT-STUCK', symbol: 'period' in feed ? 'sample ' : 'SAMPLE' });
     await refetch();
     assert.deepEqual(await priced(), [77, stuck], '前提：報價停在報表之前');
     assert.deepEqual(await sync(feed, { marketPrice: 14 }), [14, undefined], `停住的價不算比報表新${why}`);
@@ -198,6 +202,11 @@ test('報價停住了、報表比它新：同步寫得進來，接著自動抓�
     assert.deepEqual(await priced(), [14, undefined], `自動抓${why}`);
     assert.equal((await send('PUT', '/holdings/h', { price: 77 })).price, 14, '「更新報價」回給瀏覽器的也是留著的那個價');
     assert.deepEqual(await priced(), [14, undefined], `「更新報價」${why}`);
+    const db = await getDb();
+    delete db.settings.ib.lastEquity.positions;
+    await saveDb(db);
+    await refetch();
+    assert.deepEqual(await priced(), [14, undefined], `舊版程式同步過、還沒有逐檔紀錄的帳本${why}`);
   }
   await send('PUT', '/holdings/h', { ...HOLDING, quoteSymbol: 'PT-STUCK', price: 7 });
   const typed = await priced();
@@ -216,6 +225,7 @@ test('報價不比報表舊、或現價比報表還舊：照報價寫', async ()
     ['不是 IBKR 的持股：報表裡沒有它', { source: 'manual' }, '2026-12-18T21:00:00.000Z'],
     ['現價是空白：沒有東西可以留', { source: 'ib', price: null }, '2026-12-18T21:00:00.000Z'],
     ['報表沒有淨值那一段：不知道是哪一天的', { source: 'ib' }, '2026-12-18T21:00:00.000Z', null],
+    ['報表沒給這一檔市價，現價也沒記時間：那不是報表的收盤價，不知道是哪一天的', { source: 'ib' }, '2026-12-18T21:00:00.000Z', { stock: 1700, cash: -170, date: '20261221', positions: [{ symbol: 'OTHER', quantity: 7, usd: 1700 }] }],
   ]);
   for (const [i, [why, planted, traded, equity = { stock: 1700, cash: -170, date: '20261221' }]] of cases.entries()) {
     await plant({ quoteSymbol: `PT-TAKE${i}`, ...planted });

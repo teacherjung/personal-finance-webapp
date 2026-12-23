@@ -112,7 +112,7 @@ export function ibLeverage(settings, holdings, accounts, table) {
       : marks.reduce((sum, { usd, now }) => (now === null ? sum : sum + now - usd * table.rates.USD), total);   // now 是 null 的那一檔，停在報表那天的值
   const loan = official ? Math.max(0, -(Number(equity.cash) || 0)) * table.rates.USD
     : accounts.reduce((sum, each) => { const f = fxFor(table, each.currency); return !each.ibCashCur || f.missing ? sum : sum + Math.max(0, -(Number(each.balance) || 0)) * f.rate; }, 0);
-  const net = stock - loan, reported = reportDay(equity);
+  const net = stock - loan, reported = official ? reportDay(equity) : null;   // 沒採用的那份報表，日子也不可以拿來比股價新舊
   const stockBy = !official ? 'table' : marks.length ? 'marks' : !total ? 'empty' : Array.isArray(equity.positions) ? 'unpriced' : 'old';
   return { stock, loan, net, leverage: loan > 0 ? (net > 0 ? stock / net : Infinity) : 1, basis: {
     syncedAt: official ? settings.ib?.lastSync ?? null : null,

@@ -171,9 +171,11 @@ test('報表沒有淨值那一段：股票只加總 IBKR 的持股，別家券�
   assert.deepEqual((await shown()).uncoded, ['QQQM'], '沒算進去的 2330 不點名');
   await edit(db => { db.settings.ib.lastEquity = { stock: 0, cash: 7, date: '20261119', positions: [], unmarked: ['CSPX'] }; });
   const zero = await shown();
-  assert.deepEqual([zero.stockBy, zero.unmarked], ['table', []], '報表的股票總額是 0、又沒有欠款：一樣照持股表加總，沒有誰停在報表那天');
+  assert.deepEqual([zero.stockBy, zero.unmarked, zero.reportDay], ['table', [], null], '報表的股票總額是 0、又沒有欠款：一樣照持股表加總，沒有誰停在報表那天');
   await setPrices({ QQQM: 240 });
   near((await shown()).lev, times(80000), '都跌兩成');
+  await edit(db => { for (const each of db.holdings) { each.quoteSymbol = each.symbol; if (each.symbol === 'CSPX') each.priceAt = '2026-11-10T21:00:00.000Z'; else delete each.priceAt; } });
+  assert.deepEqual((await shown()).behind, ['QQQM'], '沒採用的那份報表是 11/19 的：不可以拿它當 QQQM 的日子，反過來說 CSPX 是舊的');
 });
 
 test('報表上的幣別系統不支援、持股表上剛好有同代號的一檔：那一檔這次沒被更新，不可以拿它的舊股價當起點', async () => {
