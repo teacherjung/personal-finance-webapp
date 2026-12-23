@@ -20,7 +20,7 @@
 
 - **FIN-004｜設定體檢入口晚回應保護**。位置：public/modules/settings.js 體檢入口。逐入口完成行為重現後才裁修法；不把 GS-F04 原碼觀察寫成全站已證故障。 來源：[GS-F04][p]；[#743 明列排除][pr743]。
 
-- **FIN-005｜前端排序鍵自有屬性防禦**。位置：public/modules/tx-sort.js、transactions.js、cashflow.js。取得正常操作可達反例，或下次修改共用排序時再評估；固定表頭提供的現有鍵不能推成已證攻擊可達。 來源：[GS-D01][p]。
+- **FIN-005｜前端排序鍵自有屬性防禦**。位置：public/modules/tx-sort.js、transactions.js、cashflow.js。取得正常操作可達反例，或下次修改共用排序時再評估；固定表頭提供的現有鍵不能推成已證攻擊可達。 來源：[GS-D01][p]。 **12/24 結案**：共用排序改成先查自有鍵，查不到的欄名（含 `__proto__`、`toString`）一律照日期排；補一題，改回舊寫法就紅。
 
 - **FIN-006｜保費週期標籤防禦候選**。位置：lib/derive.js、lib/schema.js、提醒考題。既有有限 LOCAL HTTP 核對完成、防禦候選未觸發；取得正常操作或可信舊資料反例再裁，不為清零純重構。 來源：[GS-D02][p]。
 
@@ -40,7 +40,7 @@
 
 - **FIN-014｜銀行與信用卡匯入服務拆分候選**。位置：lib/services/bank-import.js、lib/services/statement-import.js。有具體維護需求且必要後台修正完成，再核當版循環與職責、交 Sol 裁架構；不照舊規格的時態直接施工。 來源：[#729 收件][issue729]；[#732][pr732]；[共同待辦][p]。
 
-- **FIN-015｜銀行收支樣式逐條重核**。位置：public/styles.css 的銀行收支段。下次整理該頁樣式且他線預約解除後，逐條核實再決定；原整組刪除前提已被可見箭頭反例推翻，不照舊估計刪除。 來源：[交接原5][p]；[既有階段證據][stage]。
+- **FIN-015｜銀行收支樣式逐條重核**。位置：public/styles.css 的銀行收支段。下次整理該頁樣式且他線預約解除後，逐條核實再決定；原整組刪除前提已被可見箭頭反例推翻，不照舊估計刪除。 來源：[交接原5][p]；[既有階段證據][stage]。 **12/24 結案**：逐條重核過：public/styles.css 與 public/overview.css 裡這一頁的類別，每一個在 public/ 都找得到使用處，沒有可刪的。
 
 - **FIN-016｜銀行收支跨視窗與外部寫入的一致性未驗範圍**。位置：public/modules/cashflow.js 及相關讀寫接縫。先界定具體使用路徑與反例，再裁最小承接；#700/#703/#704/#706 已有有限交付，不以未驗泛稱重開整批。此項是保留責任，不是已證所有外部寫入皆壞。 來源：[交接原6後續][p]。
 
@@ -312,11 +312,11 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-154｜銀行收支頁明細在窄於 760px 的容器裡，兩側被切掉一點**。位置：public/overview.css 的 `@container (max-width: 760px)`：`.cf-led` 的左右內距改成 12px，`.cf-scope` 與 `.cf-led .tbl-wrap` 的負邊距仍是 `calc(-22 * var(--u))`；同一斷點的 `.c-act` 欄比「⋯」窄。完成條件：表格兩側不被切、「⋯」放得進那一欄。值得做的時機：手機版面一起設計時（C32）。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 4 點。
 
-- **FIN-155｜「清除篩選」在日常收支時仍重新讀一次資料**。位置：public/modules/cashflow.js 的 `bindLedger` 裡 `#cfBack`。範圍已是日常收支、只篩了帳戶或搜尋時，清掉這兩格可以只在本機重畫；現在會重讀五支資料、整頁重畫，讀取失敗時要手動清空搜尋框。完成條件：日常收支下的清除不重新讀，有考題守。值得做的時機：下次改明細的篩選時。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 5 點。
+- **FIN-155｜「清除篩選」在日常收支時仍重新讀一次資料**。位置：public/modules/cashflow.js 的 `bindLedger` 裡 `#cfBack`。範圍已是日常收支、只篩了帳戶或搜尋時，清掉這兩格可以只在本機重畫；現在會重讀五支資料、整頁重畫，讀取失敗時要手動清空搜尋框。完成條件：日常收支下的清除不重新讀，有考題守。值得做的時機：下次改明細的篩選時。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 5 點。 **12/24 結案**：範圍是日常收支時，「清除篩選」只清空帳戶與搜尋、用手上的資料重畫，讀取失敗時也清得掉；其他範圍的「回到日常收支」照舊重新讀。同一支修好「⋯」：剛好按在三個點上時，那一列會展開又立刻收起來，改看事件走過的路。兩件都有考題，改回舊寫法就紅。
 
 - **FIN-156｜日常收入淨額為負時，主卡小字寫「收入可支應 -50% 的支出」**。位置：public/modules/cashflow-model.js 的 `cashflowCoverageText`。參考包同樣寫法；要一個月的日常收入加起來是負的才會出現。完成條件：收入不大於 0 時換一個說法並有考題，文字給擁有者看過。值得做的時機：真的出現這種月份，或下次改主卡文字時。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 6 點第 2 項。
 
-- **FIN-157｜收支契約同一段的欄位清單還寫「摘要＋備註」**。位置：docs/contracts/income-expense.md 寫「摘要與備註」的那一段：「預覽表固定五欄」與「不設說明跳窗」兩處。完成條件：描述現行欄名的地方統一成「摘要與備註」，歷史原話照舊。值得做的時機：下次改這段契約時。 來源：[#813 Codex r2](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909515995)、[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 6 點第 3 項。
+- **FIN-157｜收支契約同一段的欄位清單還寫「摘要＋備註」**。位置：docs/contracts/income-expense.md 寫「摘要與備註」的那一段：「預覽表固定五欄」與「不設說明跳窗」兩處。完成條件：描述現行欄名的地方統一成「摘要與備註」，歷史原話照舊。值得做的時機：下次改這段契約時。 來源：[#813 Codex r2](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909515995)、[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 6 點第 3 項。 **12/24 結案**：那一段的兩處都改成「摘要與備註」；引用擁有者原話的地方不動。
 
 - **FIN-158｜桌機共用下拉箭頭的兩個前提沒有考題守：`appearance: none` 與只在 `forced-colors: none` 生效**。位置：public/styles.css 共用下拉箭頭那段 `@media (min-width: 901px) and (forced-colors: none)`；考題在 test/shared-style.test.js 題名關鍵字「桌機的下拉箭頭」。主幹原本就沒守：拿掉 `appearance: none` 會同時出現原生箭頭與畫的箭頭；拿掉 `forced-colors: none` 的條件，強制色彩模式下漸層被清掉、原生箭頭又被藏起來，下拉沒有箭頭。完成條件：兩處各有一題，拿掉就轉紅。值得做的時機：下次改共用下拉箭頭那段時。 來源：[#815 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/815#issuecomment-7914331795) 第 2 點第 1、2 項。 **12/21 結案**：下拉箭頭改成圖示（`public/modules/select-arrow.js` 包的 `.sel`），`appearance: none` 有題守（test/shared-style.test.js 題名關鍵字「下拉箭頭：電腦版每個單選下拉」）；不再用漸層畫，強制色彩模式也就不必另設條件。
 

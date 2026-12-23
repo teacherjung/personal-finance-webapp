@@ -32,7 +32,7 @@ let ledgerAccount = '';    // 帳戶篩選：空字串＝全部，其餘是 cash
 let ledgerQuery = '';
 let ledgerPage = 0;
 /** @type {string|null} */ let openRow = null;   // 展開看完整內容、編輯、刪除的那一筆
-/** 搜尋、選帳戶、翻頁只重畫明細，不重新讀資料：記住最後一次讀到的那一份。
+/** 搜尋、選帳戶、翻頁、日常收支的「清除篩選」只重畫明細，不重新讀資料：記住最後一次讀到的那一份。
  * @type {{monthRows:any[], subs:any[], all:any[], accounts:any[], dataRevision:number, periodLabel:string}|null} */
 let ledgerData = null;
 let renderGeneration = 0;
@@ -616,7 +616,7 @@ function rowHtml(t, flow) {
 }
 
 /**
- * 搜尋、帳戶、翻頁：先改這份畫面自己的條件（state.ledger），用同一份資料重畫明細，不重新讀取。
+ * 搜尋、帳戶、翻頁、日常收支的「清除篩選」：先改這份畫面自己的條件（state.ledger），用同一份資料重畫明細，不重新讀取。
  * 模組變數是「下一次讀取要用的條件」：換月、主卡捷徑、回到日常收支在讀取前就把它清空，換範圍、排序在讀取前就換成新選擇，
  * 那時舊畫面還能操作。重畫只看 state，模組變數只在跟這份畫面原本一致的那幾格才跟著改；
  * 否則讀取失敗回復時，選單、明細、筆數與合計會分屬兩份條件（#813 r1 與掃描第 1 點都實測過）。
@@ -650,7 +650,16 @@ function bindLedger(state) {
   if (count) count.textContent = `${cashflowLedgerRows(data.monthRows, { scope: state.flow, account: state.ledger.account, query: state.ledger.query }).length} 筆`;
   bindSortClicks(/** @type {HTMLElement} */ (node.querySelector('.cf-led-body')), listSort, () => { ledgerPage = 0; openRow = null; renderCashflow(); });
   const back = byId('cfBack');
-  if (back) back.onclick = () => { flowFilter = 'daily'; ledgerAccount = ''; ledgerQuery = ''; ledgerPage = 0; openRow = null; renderCashflow(); };
+  if (back) back.onclick = () => {
+    // 範圍本來就是日常收支：只是把帳戶與搜尋清空，手上的資料就夠畫，不必重新讀（讀取失敗時也清得掉）
+    if (state.flow === 'daily') {
+      const account = /** @type {HTMLSelectElement} */ (node.querySelector('#cfAccount'));
+      account.value = ''; account.classList.remove('on');
+      /** @type {HTMLInputElement} */ (node.querySelector('#cfSearch')).value = '';
+      return localLedger(state, { account: '', query: '', page: 0 });
+    }
+    flowFilter = 'daily'; ledgerAccount = ''; ledgerQuery = ''; ledgerPage = 0; openRow = null; renderCashflow();
+  };
   node.querySelectorAll('.cf-pager [data-page]').forEach(b => /** @type {HTMLElement} */ (b).onclick = () => {
     localLedger(state, { page: Number(/** @type {HTMLElement} */ (b).dataset.page) });
     /** @type {HTMLElement|null} */ (node.querySelector('.cf-pager [aria-current="page"]'))?.focus({ preventScroll: true });
@@ -666,8 +675,9 @@ function bindLedger(state) {
     openRow = wasOpen ? null : id;
   };
   node.querySelectorAll('tr.cf-row').forEach(tr => /** @type {HTMLElement} */ (tr).onclick = (e) => {
-    // 點到同一列裡的按鈕（「⋯」）由按鈕自己處理，不重複切換
-    if (/** @type {HTMLElement} */ (e.target).closest('button, a, input, select')) return;
+    // 點到同一列裡的按鈕（「⋯」）由按鈕自己處理，不重複切換。看事件走過的路，不從 e.target 往上找：
+    // 按鈕自己處理時會換掉圖示，點在圖示上的那個 e.target 已經不在畫面裡，往上找不到按鈕
+    if (e.composedPath().some(x => x instanceof HTMLElement && x.matches('button, a, input, select'))) return;
     toggle(/** @type {HTMLElement} */ (tr).dataset.row || '');
   });
   node.querySelectorAll('.cf-more').forEach(b => /** @type {HTMLElement} */ (b).onclick = () => toggle(/** @type {HTMLElement} */ (b).dataset.more || ''));
