@@ -35,7 +35,7 @@ function tocHtml() {
 
 export function renderManual() {
   const root = view();
-  root.innerHTML = `<div class="page-head"><div><h1>使用說明書</h1><p>哪裡看不懂，先來這裡找。一次講一件事，也可以自己拉拉看。</p></div></div>
+  root.innerHTML = `<div class="page-head"><div><h1>使用說明書</h1><p>哪裡看不懂，先來這裡找。圖上的數字都是例子，怎麼拉都不會改到你的資料。</p></div></div>
     <div class="ov"><div class="ov-board mn">
       <nav class="ov-card mn-toc" aria-label="說明書目錄">${tocHtml()}</nav>
       <section class="ov-card mn-stage" aria-labelledby="mn-ask">

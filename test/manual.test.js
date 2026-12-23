@@ -69,23 +69,31 @@ test('範例圖算得對：倍數、儀表、超過上限時的小字，跟總�
   for (const cap of [1, 1.3, 1.7]) assert.ok(picture('leverage-limit', 1, cap).includes(gauge(1.07, cap)), `上限拉到 ${cap}，儀表跟著換`);
   for (const lev of [1.1, 1.3, 1.31, 1.5]) assert.ok(picture('leverage-limit', 2, lev).includes(gauge(lev, SAMPLE_CAP)), `現在 ${lev} 倍的儀表`);
   assert.ok(picture('leverage-limit', 2, 1.31).includes(leverageNote([sampleReminder(1.31, SAMPLE_CAP)], 0)));
+  const card = read('public/modules/overview-cards.js');
+  assert.ok(card.includes('`借款是 ${day} 同步的`') && card.includes('`${lev.toFixed(2)}×`'), '範例卡片上的這兩樣是照總覽抄的，總覽改了寫法，範例和標籤要跟著改');
   assert.deepEqual([emptyDb().settings.levCapPct, portfolioCaps({}).lev], [SAMPLE_CAP, SAMPLE_CAP], '「沒改過的話」那一句要對得上');
 });
 
-test('圖上的標籤跟著拉桿換：超過上限才標成提醒，剛好等於不算；標上限的那個框，框得到儀表上的那個數字', () => {
+test('圖上的標籤框對地方、跟著拉桿換：超過上限才標成提醒，剛好等於不算；標上限的那個框，框得到儀表上的那個數字', () => {
   const label = (/** @type {string} */ html, /** @type {string} */ tone) => [...html.matchAll(new RegExp(`class="mn-part ${tone}">[\\s\\S]*?<strong>([^<]+)</strong>`, 'g'))].map(found => found[1]);
   for (const [cap, red] of /** @type {[number, string[]][]} */ ([[1, ['這行變成紅字']], [1.05, ['這行變成紅字']], [1.07, []], [1.3, []]])) {
     const shown = picture('leverage-limit', 1, cap);
     assert.deepEqual(label(shown, 'red'), red, `上限 ${cap}、現在 1.07 倍`);
     assert.deepEqual(label(shown, 'blue'), [cap === SAMPLE_CAP ? '上限：你自己訂的' : `上限改成 ${cap.toFixed(2)}`]);
+    assert.equal(/** @type {any} */ (ENTRIES.find(each => each.id === 'leverage-limit')).steps[0].say(cap).join('').includes('超過了'), red.length > 0, `上限 ${cap}：下面那句話跟標籤說的要一樣`);
   }
   for (const [lev, tone] of /** @type {[number, string][]} */ ([[1.1, 'gray'], [1.3, 'gray'], [1.31, 'red'], [1.5, 'red']])) {
     const shown = picture('leverage-limit', 2, lev);
     assert.deepEqual([label(shown, 'red').length, label(shown, 'gray').length], tone === 'red' ? [2, 0] : [0, 2], `現在 ${lev} 倍`);
     assert.deepEqual(label(shown, 'red').map(words => words.slice(0, 5)), tone === 'red' ? ['提醒 1：', '提醒 2：'] : []);
+    assert.equal(shown.includes('ov-sub neg'), tone === 'red', `現在 ${lev} 倍：卡片自己的那行字，紅不紅要跟標籤說的一樣`);
   }
+  const framed = (/** @type {string} */ html) => [...html.matchAll(/class="mn-part (\w+)">([\s\S]*?)<strong>([^<]+)<\/strong>/g)].map(([, tone, part, words]) => [tone, part.replace(/<[^>]*>/g, ''), words]);   // [顏色, 框住的字, 標籤]
+  assert.deepEqual(framed(picture('leverage-card', 1)), [['blue', '1.27×', '現在幾倍'], ['blue', '借款是 12/17 同步的', '借款是哪天更新的'], ['blue', '', '上限：你自己訂的']]);
+  assert.deepEqual(framed(picture('leverage-price', 4)), [['blue', '借款是 12/17 同步的', '說的是借款，不是股價']]);
   const svg = gauge(1.27, SAMPLE_CAP), [left, top, width, height] = (/viewBox="([^"]+)"/.exec(svg)?.[1] ?? '').split(' ').map(Number);
-  const [, x, y] = /<text x="([\d.-]+)" y="([\d.-]+)"[^>]*>1\.30</.exec(svg) ?? [], [, w, h] = /\.mn-gauge \.mn-part \{[^}]*width: (\d+)%; height: (\d+)%/.exec(read('public/manual.css')) ?? [];
-  const at = [(left + width - Number(x)) / width * 100, (top + height - Number(y)) / height * 100];   // 那個數字離儀表右邊、下面多遠
-  assert.ok(at[0] > 0 && at[0] < Number(w) && at[1] > 0 && at[1] < Number(h), `數字離右邊 ${at[0].toFixed(1)}%、離下面 ${at[1].toFixed(1)}%，框只有 ${w}%、${h}%`);
+  const [, x, y] = /<text x="([\d.-]+)" y="([\d.-]+)"[^>]*>1\.30</.exec(svg) ?? [], [, w, h] = /\.mn-gauge \.mn-part \{[^}]*right: 0; bottom: 0; width: (\d+)%; height: (\d+)%/.exec(read('public/manual.css').replace(/\/\*[\s\S]*?\*\//g, '')) ?? [];
+  const at = [(left + width - Number(x)) / width * 100, (top + height - Number(y)) / height * 100];   // 那個數字（底線的正中間）離儀表右邊、下面多遠
+  const half = 14 / width * 100, tall = 10 / height * 100;   // 四個字寬的一半、字的高度，照 13px 的字量的：框要包住整個數字，不是只碰到它
+  assert.ok(at[0] > 0 && at[0] + half < Number(w) && at[1] > 0 && at[1] + tall < Number(h), `數字離右邊 ${at[0].toFixed(1)}%、離下面 ${at[1].toFixed(1)}%，框只有 ${w}%、${h}%`);
 });

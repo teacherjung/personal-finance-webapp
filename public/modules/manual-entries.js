@@ -53,15 +53,15 @@ export const ENTRIES = [
     steps: [
       {
         title: '這一格告訴你三件事',
-        show: (_, deps) => `<div class="mn-marked big">${tile(1.27, SAMPLE_CAP, deps, { big: ['blue', '現在幾倍'], line: ['blue', '上次同步是哪一天'], cap: ['blue', '上限：你自己訂的'] })}</div>`,
-        say: () => ['指針越靠右，離上限越近。', '最左邊的 1.00，是一毛都沒借。', '點總覽的這一格，還能試算股價跌了會變幾倍。'],
+        show: (_, deps) => `<div class="mn-marked big">${tile(1.27, SAMPLE_CAP, deps, { big: ['blue', '現在幾倍'], line: ['blue', '借款是哪天更新的'], cap: ['blue', '上限：你自己訂的'] })}</div>`,
+        say: () => [`指針越靠右，離上限 ${times(SAMPLE_CAP)} 越近。`, '最左邊的 1.00，是一毛都沒借。', '點總覽的這一格，還能試算股價跌了會變幾倍。'],
         go: { label: '帶我去看那一格', page: 'dashboard', spot: '.ov-hit:has([data-ov="leverage"])', say: '就是這一格。先按「知道了」，再點它，就能試算股價跌了會變幾倍。' },
       },
       {
         title: '幾倍：股票是自己的錢的幾倍',
         pull: { label: '拉拉看：借多少', min: 0, max: 50, step: 1, start: 27, unit: v => `${v} 萬` },
         show: v => money(OWN, v, `股票 ${OWN + v} 萬 ÷ 自己的 ${OWN} 萬 ＝ <b>${times((OWN + v) / OWN)} 倍</b>`),
-        say: v => v ? [`自己的錢 ${OWN} 萬，再借 ${v} 萬，買到 ${OWN + v} 萬的股票。`, '借越多，倍數越高，賺賠都會變大。'] : ['一毛都沒借，就是 1 倍。', '借越多，倍數越高，賺賠都會變大。'],
+        say: v => [v ? `自己的錢 ${OWN} 萬，再借 ${v} 萬，買到 ${OWN + v} 萬的股票。` : '一毛都沒借，就是 1 倍。', '借越多，倍數越高，賺賠都會變大。', '只算 IBKR 帳戶：別家的股票、銀行存款、房貸都不算。'],
       },
     ],
   },
@@ -115,20 +115,20 @@ export const ENTRIES = [
         show: (_, { icon }) => `<div class="mn-two">
             <div class="ov-card mn-source"><h4 class="ov-h">${icon('chart-line', 20)}股價</h4><p>打開網頁時自己抓</p><small>一小時內抓過，就不再抓</small></div>
             <div class="ov-card mn-source"><h4 class="ov-h">${icon('landmark', 20)}借了多少</h4><p>按「IBKR 同步」才更新</p><small>IBKR 的報表只到前一個交易日</small></div></div>`,
-        say: () => ['股票跌了，倍數會跟著變，不用按「IBKR 同步」。', '網頁一直開著的話，要重新整理才會再抓股價。', LOAN_LATER],
+        say: () => ['股票跌了，倍數會跟著變，不用按「IBKR 同步」。', '網頁一直開著不會再抓，要按「投資組合」的「更新報價」。', LOAN_LATER],
       },
       {
         title: '有一種股票，股價不會自己更新',
         show: (_, { icon }) => `<div class="mn-two">
             <div class="ov-card mn-source"><h4 class="ov-h">${icon('trending', 20)}A 公司</h4><p>股價自己更新</p><small>有填報價代號</small></div>
             <div class="ov-card mn-source"><h4 class="ov-h">${icon('trending', 20)}B 公司<span class="tag">手動</span></h4><p>股價停著不動</p><small>沒填報價代號：跌了，槓桿看不出來</small></div></div>`,
-        say: () => ['「投資組合」的持股明細裡，標著「手動」的就是這一種。', '「IBKR 同步」帶進來的新股票也是，要自己填一次。', '按那一檔的鉛筆，填「Yahoo 報價代號」。'],
+        say: () => ['「投資組合」的持股明細裡，標著「手動」的就是這一種。', '「IBKR 同步」帶進來的新股票也是，要自己填一次。', '按那一檔的鉛筆，填「Yahoo 報價代號」，再按「更新報價」。'],
         go: { label: '帶我去看持股明細', page: 'ib', spot: '.portfolio-holdings-head', say: '往下看這張表：代號旁邊寫著「手動」的，就要填。' },
       },
       {
         title: '小字上的日期，是在說借款',
         show: (_, deps) => `<div class="mn-marked big">${tile(1.27, SAMPLE_CAP, deps, { line: ['blue', '說的是借款，不是股價'] })}</div>`,
-        say: () => ['12/17 是你按同步的日子，不是股價的日子。', '借款照那一次的報表，通常只到前一個交易日。', '之後有借錢或還錢，就再按一次「IBKR 同步」。'],
+        say: () => ['這一天是你按同步的日子，不是股價的日子。', '借款照那一次的報表，通常只到前一個交易日。', LOAN_LATER],
         go: { label: '帶我去看同步按鈕', page: 'ib', spot: '#ibSync', say: '同步是這一顆。它只跟 IBKR 拿報表，不會下單，也不會動到錢。要同步的話，先按「知道了」，再按它。' },
       },
     ],

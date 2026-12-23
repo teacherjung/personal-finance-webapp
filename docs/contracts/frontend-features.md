@@ -26,7 +26,7 @@
 
 **改這裡**：使用說明書那一頁（`#manual`），或說明書講到的功能
 
-**記得同步這裡**：內容只寫在 `public/modules/manual-entries.js`，一則＝一個被問過的問題，要加一則就在 `ENTRIES` 加一個物件；排版、翻頁、拉桿在 `manual.js`，照亮在 `spotlight.js`，樣式在 `public/manual.css`。說明書不打 API、不讀帳本，數字都是寫定的範例；看完哪幾則只記在瀏覽器（`manual_read`）。因此背景更新完不重畫這一頁（`app.js` 的 `router()`）：一重畫，拉到一半的拉桿會斷掉；以後要放會跟著帳本變的東西，那一行要跟著改。翻頁會自己改網址（記得看到第幾步），改完叫 `keepNav()` 認下來，不然下一次背景重畫會被當成換頁。照亮的時候底下整頁不能操作，連按兩下的第二下也不會關掉它；關掉後焦點放進要改的那一格或頁首，不放在被指的那顆按鈕上：多按一下 Enter 會真的按下去。範例圖直接叫頁面在用的函式（`overview-cards.js` 的 `gauge`、`dashboard-forest.js` 的 `leverageNote`），不另畫一份。圖上的標籤用同一支的 `point`：框的那一塊要貼著卡片底，線才會一樣長；儀表上那一格是照 `gauge` 的版面量的比例（`public/manual.css` 的 `.mn-gauge .mn-part`），數字的位置改了要跟著改。**改了說明書講到的功能，同一支要回頭改那一則**：用「」引的畫面文字、範例裡的提醒，有考題跟程式對（`test/manual.test.js`）；「帶我去…」指得到東西、翻頁與照亮的這幾條，在 `test/manual-ui.test.js`。規則變了、字沒變的（例如多久抓一次股價、同步拿到的是哪一天的報表）沒有考題看得到，要自己搜 `manual-entries.js`。
+**記得同步這裡**：內容只寫在 `public/modules/manual-entries.js`，一則＝一個被問過的問題，要加一則就在 `ENTRIES` 加一個物件；排版、翻頁、拉桿在 `manual.js`，照亮在 `spotlight.js`，樣式在 `public/manual.css`。說明書不打 API、不讀帳本，數字都是寫定的範例；看完哪幾則只記在瀏覽器（`manual_read`）。因此背景更新完不重畫這一頁（`app.js` 的 `router()`）：一重畫，拉到一半的拉桿會斷掉；以後要放會跟著帳本變的東西，那一行要跟著改。翻頁會自己改網址（記得看到第幾步），改完叫 `keepNav()` 認下來，不然下一次背景重畫會被當成換頁。照亮的時候底下整頁不能操作，連按兩下的第二下也不會關掉它；關掉後焦點放進要改的那一格或頁首，不放在被指的那顆按鈕上：多按一下 Enter 會真的按下去。範例圖直接叫頁面在用的函式（`overview-cards.js` 的 `gauge`、`dashboard-forest.js` 的 `leverageNote`），不另畫一份。圖上的標籤用 `manual-entries.js` 的 `point`：框的那一塊要貼著卡片底，線才會一樣長（大數字除外：它的線往左拉，卡片左邊要留位置）；儀表上那一格是照 `gauge` 的版面量的比例（`public/manual.css` 的 `.mn-gauge .mn-part`），數字的位置改了要跟著改。**改了說明書講到的功能，同一支要回頭改那一則**：用「」引的畫面文字、範例裡的提醒，有考題跟程式對（`test/manual.test.js`）；「帶我去…」指得到東西、翻頁與照亮的這幾條，在 `test/manual-ui.test.js`。規則變了、字沒變的（例如多久抓一次股價、同步拿到的是哪一天的報表）沒有考題看得到，要自己搜 `manual-entries.js`。
 
 ## 未來付款時間軸
 
