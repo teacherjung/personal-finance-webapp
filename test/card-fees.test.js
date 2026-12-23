@@ -97,7 +97,10 @@ test('文字欄存成物件：費用照樣點名與加總，讀不出來的那�
     const s = summarizeCardFees([cardTx('2026-12-01', '年費', 1800, { [field]: bomb })], '2026-12-14');
     assert.equal(s.total, 1800, field);
   }
-  assert.equal(summarizeCardFees([cardTx('2026-12-01', '年費', 1800, { account: bomb })], '2026-12-14').items[0].card, '');
+  // 種類名是「循環利息」、原文是「循環信用利息」：說明讀不出來時退回的是原文，不是種類名
+  for (const [field, key, want] of [['account', 'card', ''], ['id', 'id', ''], ['note', 'name', '循環信用利息']]) {
+    assert.equal(summarizeCardFees([cardTx('2026-12-01', '循環信用利息', 120, { [field]: bomb })], '2026-12-14').items[0][key], want, field);
+  }
   for (const extra of [{}, { bankBatch: 'bk1' }]) assert.equal(txFeeKind(cardTx('2026-12-01', '年費', 1800, { note: bomb, stmtRef: '', ...extra })), null, '原文與說明都讀不出來＝不是費用');
   assert.equal(feeKindOf(bomb), null);
   const noDate = cardTx('2026-12-01', '年費', 1800, { date: bomb });
@@ -105,12 +108,13 @@ test('文字欄存成物件：費用照樣點名與加總，讀不出來的那�
   assert.equal(feesInImport([noDate])[0].date, '');
 });
 
-test('匯入：卡片名稱存成物件時，含費用的帳單照樣匯得進去', async () => {
+test('匯入：卡片名稱存成物件時，含費用的帳單照樣匯得進去，完成窗與明細拿到的卡名是空的，不是那個物件', async () => {
   const { importRowsToDb } = await import('../lib/services/statement-import.js');
   const db = { transactions: [], learnedCategories: {}, settings: {} };
   const r = importRowsToDb(db, { id: 'c1', name: JSON.parse('{"toString":null}'), type: 'credit' },
     [{ date: '2026-11-04', desc: '循環信用利息', amount: 120, category: '其他', stmtRef: 'c1|2026-11-04|120|循環信用利息' }], '2026-11', null);
   assert.deepEqual([r.imported, r.fees.map(f => [f.kind, f.card])], [1, [['interest', '']]]);
+  assert.deepEqual([r.cardName, db.transactions.map(t => t.account)], ['', ['']]);
 });
 
 test('合計：小數相加收在分（0.1＋0.2＝0.3），卡片頁與匯入完成窗都是', () => {
