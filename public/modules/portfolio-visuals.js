@@ -60,8 +60,8 @@ function capBar(value, cap) {
   return `<div class="cap-bar">${okW > 1e-6 ? `<div class="cb-ok tip-fill" style="width:${okW.toFixed(1)}%"></div>` : ''}${overW > 0 ? `<div class="cb-over tip-fill" style="width:${overW.toFixed(1)}%"></div>` : ''}<div class="cb-mark" style="left:${CAP_X}%"></div></div>`;
 }
 
-/** @param {number} ibValTwd @param {number} loanTwd @param {{maint:number}} caps */
-function marginDistanceBlock(ibValTwd, loanTwd, caps) {
+/** @param {number} ibValTwd @param {number} loanTwd @param {{maint:number}} caps @param {string} basis 股票與借款各是哪天的 */
+function marginDistanceBlock(ibValTwd, loanTwd, caps, basis) {
   if (!(loanTwd > 0)) return `<div class="rc-block" style="margin-top:12px"><b>斷頭距離</b>：目前無融資借款，不存在強制平倉風險。</div>`;
   const distance = marginCallDistance(ibValTwd, loanTwd, caps.maint) ?? 0;
   const stress = Math.min(caps.maint + 10, 50);
@@ -69,9 +69,11 @@ function marginDistanceBlock(ibValTwd, loanTwd, caps) {
   const tone = distance < 35 ? 'var(--neg)' : distance < 50 ? 'var(--warn)' : 'var(--pos)';
   const judge = distance < 35 ? '危險：一次大型回檔就會觸及' : distance < 50 ? '偏緊：撐不過 2008 級回檔（−57%）'     // 57 以上才真的撐得過括號裡那個跌幅；50～57 顏色不變、只把話講對
     : distance < 57 ? '還有一段距離，但撐不過 2008 級回檔（−57%）' : '尚有餘裕（2008 級回檔 −57%）';
-  return `<div class="rc-block" style="margin-top:12px"><b>斷頭距離</b>：IB 持倉市值再跌
-    <b style="color:${tone};font-size:15px">${distance.toFixed(0)}%</b> 會觸及強平線（維持率 ${caps.maint}%）——${judge}。
-    <span class="muted">若 IB 危機時調高維持率到 ${stress}%，距離縮到 ${stressDistance.toFixed(0)}%。IB 強平為即時自動執行、無寬限期。</span></div>`;
+  const now = distance > 0 ? `IB 持倉市值再跌
+    <b style="color:${tone};font-size:15px">${distance.toFixed(0)}%</b> 會觸及強平線（維持率 ${caps.maint}%）——${judge}。`
+    : `<b class="neg">已經低於強平線（維持率 ${caps.maint}%）</b>，隨時會被自動強制賣出，請馬上登入 IBKR 確認。`;
+  return `<div class="rc-block" style="margin-top:12px"><b>斷頭距離</b>：${now}
+    <span class="muted">${basis}${distance > 0 ? `若 IB 危機時調高維持率到 ${stress}%，距離縮到 ${stressDistance.toFixed(0)}%。` : ''}IB 強平為即時自動執行、無寬限期。</span></div>`;
 }
 
 /**
@@ -85,8 +87,9 @@ function marginDistanceBlock(ibValTwd, loanTwd, caps) {
  * @param {number} ibValueTwd
  * @param {number} loanTwd
  * @param {VisualFormatters} formatters
+ * @param {string} [basis] 斷頭距離用的股票與借款各是哪天的
  */
-export function disciplineSection(rows, regionSources, equityValue, netWorth, leverage, caps, ibValueTwd, loanTwd, formatters) {
+export function disciplineSection(rows, regionSources, equityValue, netWorth, leverage, caps, ibValueTwd, loanTwd, formatters, basis = '') {
   if (!(netWorth > 0)) return '';
   const { escapeHtml: esc, formatPercent: fmtPct } = formatters;
   const percentOfNetWorth = (value) => value / netWorth * 100;
@@ -123,7 +126,7 @@ export function disciplineSection(rows, regionSources, equityValue, netWorth, le
     <div class="region-rows" style="margin-top:12px">${items.join('')}</div>
     ${quiet.length ? `<p class="muted small" style="margin-top:10px">${quiet.map(([region, value]) => `${esc(region)} ${fmtPct(percentOfNetWorth(value))}`).join('、')}：佔比小，都在上限內。</p>` : ''}
     ${unclassifiedHtml}
-    ${marginDistanceBlock(ibValueTwd, loanTwd, caps)}
+    ${marginDistanceBlock(ibValueTwd, loanTwd, caps, basis)}
   </div>`;
 }
 

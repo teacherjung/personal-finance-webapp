@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { syncIbThenQuotes } from '../public/modules/portfolio-ib-sync.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = path => readFileSync(join(ROOT, path), 'utf8');
@@ -176,7 +177,11 @@ async function assertSyncBehavior(source) {
     let resolveApi;
     let rejectApi;
     let renders = 0;
-    const api = () => new Promise((resolve, rejectPromise) => { resolveApi = resolve; rejectApi = rejectPromise; });
+    /** @type {string[]} */ const asked = [];
+    const api = (/** @type {string} */ path) => {
+      asked.push(path);
+      return path === '/ib/sync' ? new Promise((resolve, rejectPromise) => { resolveApi = resolve; rejectApi = rejectPromise; }) : Promise.resolve({ refreshed: true, updated: 7, skipped: 0 });
+    };
     const currentRouteSeq = () => routeSeq();
     const document = { querySelectorAll: selector => selector.includes('emptySecIbSync') ? buttons : [buttons[0]] };
     const ibSyncFeedback = () => feedback;
@@ -185,7 +190,7 @@ async function assertSyncBehavior(source) {
     const toast = () => {};
     const icon = () => '<svg></svg>';
     const renderSecurities = () => { renders++; };
-    const factory = Function('api', 'currentRouteSeq', 'document', 'ibSyncFeedback', 'missingHoldingsNotice',
+    const factory = Function('api', 'syncIbThenQuotes', 'currentRouteSeq', 'document', 'ibSyncFeedback', 'missingHoldingsNotice',
       'moneyCur', 'toast', 'icon', 'renderSecurities', 'initialWarning', `
         let securitiesSyncWarning = initialWarning;
         let securitiesNotice = '';
@@ -196,11 +201,12 @@ async function assertSyncBehavior(source) {
           state: () => ({ securitiesSyncWarning, securitiesNotice }),
         };
       `);
-    const instance = factory(api, currentRouteSeq, document, ibSyncFeedback, missingHoldingsNotice,
+    const instance = factory(api, syncIbThenQuotes, currentRouteSeq, document, ibSyncFeedback, missingHoldingsNotice,
       moneyCur, toast, icon, renderSecurities, initialWarning);
     return {
       buttons,
       instance,
+      asked,
       complete: () => reject ? rejectApi(reject) : resolveApi({ missing }),
       renders: () => renders,
     };
@@ -225,12 +231,14 @@ async function assertSyncBehavior(source) {
   assert.equal(complete.instance.state().securitiesSyncWarning, '', '下一次完整成功同步要清除舊警告');
   assert.match(complete.instance.state().securitiesNotice, /同步完成/);
   assert.equal(complete.renders(), 1);
+  assert.deepEqual(complete.asked, ['/ib/sync', '/quotes/refresh-auto'], '跟投資組合頁一樣，同步完馬上再抓一次股價');
 
   const failed = createHarness({ routeSeq: () => 30, feedback: [], reject: new Error('同步失敗') });
   const failedRun = failed.instance.run();
   failed.complete();
   await failedRun;
   assert.deepEqual(failed.buttons.map(btn => btn.disabled), [false, false], '同步失敗要恢復兩個入口');
+  assert.deepEqual(failed.asked, ['/ib/sync'], '同步失敗就不用接著抓股價');
 }
 
 function assertStateCss(css) {

@@ -6,7 +6,7 @@
 
 - **投資原則（使用者拍板）**：最高指導原則＝**生存優先**（在所有環境活著 > 多數環境賺更多），規則衝突時以此裁決。所有上限口徑＝**% 淨資產**（非投組市值）；區域曝險**穿透**計算（COMPOSITION 拆 ETF 成分）；**軟上限**＝超標僅「凍結加碼」提醒，**不強制賣**。上限存 settings：`ibConcentrationPct`(單一個股5)/`equityCapPct`(90)/`countryCapPct`(15)/`chinaCapPct`(15)/`levCapPct`(1.3)，設定頁「投資原則」卡可調。
 **IB 現金幣別歸零**（Codex r4#3）：完整契約見`docs/sync-index.md` 同步點清單「IB 現金幣別歸零」列。
-- **融資槓桿只算 IB**：**優先用 IB 官方淨值摘要 `settings.ib.lastEquity`**（同步時更新、基準幣別 USD：stock ÷ (stock+cash)）；沒有同步資料才自算（`source:'ib'` 持倉 ÷ 淨值、融資＝`ibCashCur` 負餘額）。排除台新現金與台股，文案標「IB」前綴。`ibIdleCashAlert`＝IB 正現金閒置提醒門檻（USD）。
+- **融資槓桿只算 IB**：借款用上次「IBKR 同步」的報表（`settings.ib.lastEquity`，基準幣別 USD），股票用同一份報表的股數、乘最近一次抓到的股價，所以股價跌了槓桿會自己變高；沒有同步資料才自算（`source:'ib'` 持倉 ÷ 淨值、融資＝`ibCashCur` 負餘額）。算法＝同步點清單「IB 槓桿」列。排除台新現金與台股，文案標「IB」前綴。`ibIdleCashAlert`＝IB 正現金閒置提醒門檻（USD）。
 - **槓桿上限任何時期 1.3x**（2026-07-10 修訂，取消訊號期 1.6x——1.6x 撐不過 2008 級回檔）：估值訊號期加碼**只用新資金與現金、不舉新債**。**斷頭距離**＝市場再跌 x% 觸及 IB 強平線，`x = 1 − 借款 ÷ ((1−維持率) × IB 持倉市值)`（假設全倉維持率一致的近似）；維持率存 `settings.ibMaintenancePct`(25)。公式的同步規則與單一真相＝`docs/sync-index.md` 同步點清單「IB 槓桿」列（指向契約檔「IB 槓桿與斷頭距離」節）。
 - **多幣別損益**：缺幣別與缺匯率是兩種病、處置不同（2026-07-28 全域政策）；完整契約見`docs/sync-index.md` 同步點清單「多幣別損益」列。
 - **XIRR（資金加權年化，台幣）**：完整契約見`docs/sync-index.md` 同步點清單「XIRR 資金加權年化」列。

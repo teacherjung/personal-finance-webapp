@@ -107,6 +107,38 @@ test('投資組合頁：伺服器自動更新過的 ETF 比重走到卡片、紀
   assert.deepEqual(card('持股曝險').日本.tip, ['日本來自', 'SJPA＝32 萬'], '回到沒更新過的狀態，不能留著上一次的');
 });
 
+test('投資組合頁：同步之後股價跌了，槓桿照現在的股價算，借款寫明是哪天同步的；列印報表同一套', async () => {
+  const lastSync = new Date(new Date().getFullYear(), 0, 7, 9).toISOString();
+  // 同步那天 CSPX 每股 125 美元（帳上 100 股 × 現價 100）：股票從 40,000 美元跌成 37,500，借 10,000
+  const holdings = API['/api/holdings'].map((/** @type {any} */ each) => each.symbol === 'CSPX' ? { ...each, priceAt: new Date(new Date().getFullYear(), 0, 8, 9).toISOString() } : each);
+  const ib = { lastSync, lastEquity: { stock: 40_000, cash: -10_000, date: `${new Date().getFullYear()}0106`, positions: [{ symbol: 'CSPX', quantity: 100, usd: 12_500 }] } };
+  await open({ '/api/settings': { ...SETTINGS, ib }, '/api/holdings': holdings });
+  try {
+    const text = String(document.querySelector('#view')?.textContent).replace(/\s+/g, ' ');
+    assert.match(text, /IB 融資槓桿 ?1\.36 倍 ?IB 淨值 88 萬｜IB 融資 32 萬（1\/7 同步）/);
+    assert.match(card('紀律檢查')['IB 融資槓桿'].value, /^1\.36x\/1\.3x停借$/);
+    assert.match(text, /IB 持倉市值再跌 64% 會觸及強平線/, '照報表那天的 40,000 算會是 67%');
+    assert.match(text, /股票：1\/7 同步的股數，乘 1\/8 的股價。借款：1\/7 同步的金額（報表到 1\/6）。若 IB 危機時/);
+    await printedRegions();
+    assert.match(printed, /IB 融資 [^（<]+（1\/7 同步）・IB 融資槓桿 1\.36x/);
+  } finally { await open(); }
+});
+
+test('投資組合頁：借款照帳戶餘額算的時候不寫哪天同步的；點名的代號是文字，不可以變成頁面上的東西', async () => {
+  const [first] = API['/api/holdings'], accounts = API['/api/accounts'], odd = '<img src=x>';
+  await open({ '/api/settings': { ...SETTINGS, ib: { lastSync: new Date().toISOString(), lastEquity: null } },
+    '/api/holdings': [{ ...first, source: 'ib', priceAt: new Date().toISOString() }, { ...first, id: 'odd', symbol: odd, source: 'ib', priceAt: undefined }],
+    '/api/accounts': [{ id: 'usd', name: 'IB USD', type: 'cash', class: '現金', currency: 'USD', ibCashCur: 'USD', balance: -3000 }] });
+  try {
+    const view = document.querySelector('#view'), text = String(view?.textContent).replace(/\s+/g, ' ');
+    assert.match(text, /IB 融資 9\.6 萬/, '前提：真的有借款');
+    assert.match(text, /借款：IBKR 現金帳戶裡的負餘額。/);
+    assert.doesNotMatch(text, /null|undefined|同步）/);
+    assert.ok(text.includes(`${odd} 抓不到新的股價`), '前提：真的點名了');
+    assert.equal(view?.querySelectorAll('img[src="x"]').length, 0);
+  } finally { await open({ '/api/accounts': accounts }); }
+});
+
 test('投資組合頁：國家上限設 0 時，佔比再小的國家也各有一行、標凍結', async () => {
   await open({ '/api/settings': { ...SETTINGS, countryCapPct: 0 } });
   const caps = card('紀律檢查');

@@ -35,7 +35,7 @@ const fxParts = (v, fmt) => {
  * @param {{
  *   rows:ReportRow[], accounts:ReportAccount[], fx:Record<string,number>, fxSources?:Record<string,string>, settings:Record<string,any>, ibTrades:ReportRow[],
  *   total:number, totalCost:number, totalPnl:number, layerV:Record<string,number>, regionSources:Record<string, import('./portfolio-exposure.js').RegionExposure>,
- *   eqV:number, bondV:number, goldAll:number, loanTwd:number, netEquity:number, leverage:number, capeInfo?:CapeInfo
+ *   eqV:number, bondV:number, goldAll:number, loanTwd:number, netEquity:number, leverage:number, syncDay?:string|null, capeInfo?:CapeInfo
  * }} data
  * @param {{
  *   viewCurrency:'TWD'|'USD'|string, generated:string, sortKey:string, sortDir:string,
@@ -44,7 +44,7 @@ const fxParts = (v, fmt) => {
  */
 export function buildPortfolioReport(data, options) {
   const { rows, accounts, fx, fxSources = {}, settings, ibTrades, total, totalCost, totalPnl,
-    layerV, regionSources, eqV, bondV, goldAll, loanTwd, netEquity, leverage, capeInfo = null } = data;
+    layerV, regionSources, eqV, bondV, goldAll, loanTwd, netEquity, leverage, syncDay, capeInfo = null } = data;
   const { viewCurrency, generated, sortKey, sortDir, layers, layerOrder, escapeHtml: esc } = options;
   const rate = fx.USD;
   const isUS = viewCurrency === 'USD';
@@ -167,7 +167,7 @@ export function buildPortfolioReport(data, options) {
       <div class="summary">
         <div class="metric"><span>總市值</span><b>${big(total)}</b><small>投入成本 ${big(totalCost)}</small></div>
         <div class="metric"><span>未實現損益</span><b>${totalPnl >= 0 ? '+' : ''}${big(totalPnl)}</b><small>未實現報酬率 ${totalCost ? fmtPct(totalPnl / totalCost * 100) : '—'}</small></div>
-        <div class="metric"><span>IB 淨值</span><b>${big(netEquity)}</b><small>IB 融資 ${big(loanTwd)}・IB 融資槓桿 ${isFinite(leverage) ? leverage.toFixed(2) + 'x' : '∞'}</small></div>
+        <div class="metric"><span>IB 淨值</span><b>${big(netEquity)}</b><small>IB 融資 ${big(loanTwd)}${loanTwd > 0 && syncDay ? `（${syncDay} 同步）` : ''}・IB 融資槓桿 ${isFinite(leverage) ? leverage.toFixed(2) + 'x' : '∞'}</small></div>
         <div class="metric"><span>股 / 債 / 金</span><b>${[eqV, bondV, goldAll].map(value => base3 ? Math.round(value / base3 * 100) : 0).join(' / ')}</b><small>含黃金存摺，不含現金</small></div>
       </div>
       <section><h2>分層配置 vs 目標</h2>

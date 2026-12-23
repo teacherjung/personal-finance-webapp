@@ -107,6 +107,7 @@ test('投資遠端操作｜IBKR 同步回報異常；拒絕移除可能出清持
   const state = setup({
     api: async (path, options) => {
       state.calls.push({ path, options });
+      if (path === '/quotes/refresh-auto') return { refreshed: true, updated: 7, skipped: 0 };
       return { updated: 2, created: 1, cashReportMissing: true, missing: [{ id: 'h1', symbol: 'AAPL' }] };
     },
     confirmMissing: message => { warning = message; return false; }
@@ -115,10 +116,13 @@ test('投資遠端操作｜IBKR 同步回報異常；拒絕移除可能出清持
 
   await state.actions.syncIb(button);
 
-  assert.deepEqual(state.calls.map(call => call.path), ['/ib/sync']);
+  assert.deepEqual(state.calls.map(call => [call.path, call.options?.method]), [['/ib/sync', 'POST'], ['/quotes/refresh-auto', 'POST']], '同步完馬上再抓一次股價');
   assert.match(warning, /AAPL/);
-  assert.equal(state.notices[0].message, 'IBKR 同步完成：更新 2 檔、新增 1 檔');
-  assert.equal(state.notices[1].error, true);
+  assert.deepEqual(state.notices.slice(0, 2), [
+    { message: 'IBKR 同步完成：更新 2 檔、新增 1 檔', error: false },
+    { message: '接著也抓了最近的股價（7 檔）', error: false }
+  ]);
+  assert.equal(state.notices[2].error, true);
   assert.equal(state.getRenders(), 1);
 });
 
@@ -135,6 +139,7 @@ test('投資遠端操作｜確認出清後逐檔刪除；同步失敗則復原�
   await success.actions.syncIb({ disabled: false, textContent: '', innerHTML: '' });
   assert.deepEqual(calls.map(call => [call.path, call.options?.method]), [
     ['/ib/sync', 'POST'],
+    ['/quotes/refresh-auto', 'POST'],
     ['/holdings/h1', 'DELETE'],
     ['/holdings/h2', 'DELETE']
   ]);
@@ -147,4 +152,18 @@ test('投資遠端操作｜確認出清後逐檔刪除；同步失敗則復原�
   assert.match(button.innerHTML, /IBKR 同步/);
   assert.deepEqual(failure.notices, [{ message: 'IBKR 同步失敗：Flex 逾時', error: true }]);
   assert.equal(failure.getRenders(), 0);
+});
+
+test('投資遠端操作｜同步成功、接著那次抓股價斷線：同步還是成功，照樣重畫，只多說一句股價沒抓到', async () => {
+  const state = setup({
+    api: async path => {
+      if (path === '/quotes/refresh-auto') throw new Error('斷線');
+      return { updated: 2, created: 0 };
+    }
+  });
+  await state.actions.syncIb({ disabled: false, textContent: '', innerHTML: '' });
+  assert.deepEqual(state.notices.map(notice => notice.error), [false, false], '不可以說成同步失敗');
+  assert.equal(state.notices[0].message, 'IBKR 同步完成：更新 2 檔、新增 0 檔');
+  assert.match(state.notices[1].message, /^提醒：這次沒抓到新的股價，先用原來的。/);
+  assert.equal(state.getRenders(), 1);
 });

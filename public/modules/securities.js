@@ -7,7 +7,7 @@ import { openModalShell } from './modal-shell.js';
 import { icon } from './icons.js';
 import { thBuilder } from './tx-sort.js';
 import { fileToBase64 } from './file-util.js';
-import { ibSyncFeedback } from './portfolio-ib-sync.js';
+import { ibSyncFeedback, syncIbThenQuotes } from './portfolio-ib-sync.js';
 import {
   SECURITIES_INFO, nextSecSort, datePresetRange, filterSecTrades, sortSecTrades,
   secSummarize, secSummaryHtml, secTableHtml, previewBodyHtml, canImportPreview,
@@ -269,7 +269,7 @@ async function syncIbFromSecurities() {
   const seqAtStart = currentRouteSeq();
   setSecuritiesSyncButtonsBusy(true);
   try {
-    const result = await api('/ib/sync', { method: 'POST' });
+    const result = await syncIbThenQuotes(api);
     const feedback = ibSyncFeedback(result, moneyCur);
     for (const f of feedback) toast(f.message, f.error);
     const notice = missingHoldingsNotice(result.missing);

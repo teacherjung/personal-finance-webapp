@@ -9,7 +9,7 @@ const TEST_STORE = join(tmpdir(), `finance-r10-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
 
 const store = await import('../lib/store.js');
-const { computeLeverage, computeIb, buildSummary } = await import('../lib/derive.js');
+const { computeLeverage, buildSummary } = await import('../lib/derive.js');
 const { syncIb } = await import('../lib/services/ib-sync.js');
 const { renameStoreDisplay } = await import('../lib/services/statement-import.js');
 const { parseFubon } = await import('../lib/statement.js');
@@ -22,7 +22,7 @@ after(() => {
 test('r10#1｜IB 持股歸零、只剩欠款：判為淨值為負（斷頭）、觸發危險提醒，不可顯示成無融資', () => {
   const db = { settings: { usdTwd: 32, ib: { lastEquity: { stock: 0, cash: -1000 } } },
     holdings: [], accounts: [], transactions: [], subscriptions: [], insurance: [], snapshots: [] };
-  const lev = computeLeverage(db, computeIb(db));
+  const lev = computeLeverage(db);
   assert.equal(lev.hasLoan, true, '有欠款就是有融資（不再要求 ibValue>0）');
   assert.equal(Number.isFinite(lev.leverage), false, '淨值為負 → leverage=Infinity（不可 fallback 成 1）');
   assert.equal(lev.loan, 1000 * 32, '欠款金額要算出來（換算台幣）');
@@ -34,7 +34,7 @@ test('r10#1｜IB 持股歸零、只剩欠款：判為淨值為負（斷頭）、
 
 test('r10#1｜回歸：持股>0 且無欠款仍是 leverage=1、hasLoan=false（沒把正常狀態弄壞）', () => {
   const db = { settings: { usdTwd: 32, ib: { lastEquity: { stock: 100, cash: 500 } } }, holdings: [], accounts: [] };
-  const lev = computeLeverage(db, computeIb(db));
+  const lev = computeLeverage(db);
   assert.equal(lev.hasLoan, false);
   assert.equal(lev.leverage, 1);
 });

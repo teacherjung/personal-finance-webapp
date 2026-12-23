@@ -6,12 +6,14 @@
 // 為什麼依序：原本各段同時送出，雲端模式下會互相撞出 409，而每一段都把錯誤靜默吞掉。
 // 為什麼上限掛在「每一次請求」而不是「每一步」：店名整理那一步中間可能跳確認視窗等使用者按，讀視窗的時間不算卡住。
 // 為什麼區塊的畫法也放這裡（bootStatusHtml、createBootStatusWatcher）：`public/app.js`、`dashboard.js` 在 node 裡
-// import 不進來；放在這個沒有依賴的模組才考得到（考題＝`test/boot-sequence.test.js`）。
+// import 不進來；放在這個不 import app.js 的模組才考得到（考題＝`test/boot-sequence.test.js`）。
 // 為什麼**任何錯都算**出了問題、不分「連不上」：錯誤型別分不出有沒有收到回應（回應內容壞掉也會丟 TypeError，
 // #651 r1 #1 實測），猜錯就會把真的失敗吞掉。
 //
 // 守不到的：另一個分頁／手機同時寫入仍會撞（只是現在看得到）；逾時不會取消請求，伺服器那邊可能還在跑；
 // 出錯不等於沒寫進去——回應壞掉時寫入可能已成功，所以狀態只寫「沒有檢查成功」、不寫「沒做成」；30 秒合不合適沒量過。
+
+import { dateText, dayOf, literalDay, toDate } from './calendar-date.js';
 
 export const BOOT_REQUEST_TIMEOUT_MS = 30_000;
 
@@ -74,37 +76,10 @@ export function pickStamps(settings) {
 
 const pad2 = (/** @type {number} */ n) => String(n).padStart(2, '0');
 
-/** 字串轉成 Date；不是字串、或 Date 讀不出來（得到 NaN）回 null。 @param {unknown} iso */
-function toDate(iso) {
-  if (typeof iso !== 'string' || !iso) return null;
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
-/** 本地日期：跟參考時間同一年寫「9/30」，不同年寫「2025/9/30」（上次的日期可能是好幾個月前）。 @param {Date} d @param {Date|null} ref */
-function dayOf(d, ref) {
-  const md = `${d.getMonth() + 1}/${d.getDate()}`;
-  return ref && ref.getFullYear() === d.getFullYear() ? md : `${d.getFullYear()}/${md}`;
-}
-
-/** 伺服器給的日曆日字面 YYYY-MM-DD → 「9/1」或不同年時「2026/12/31」（照字面、不換時區）；讀不出來回 null。 @param {unknown} ymd @param {Date|null} ref */
-function literalDay(ymd, ref) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd ?? ''));
-  if (!m) return null;
-  const md = `${Number(m[2])}/${Number(m[3])}`;
-  return ref && ref.getFullYear() === Number(m[1]) ? md : `${m[1]}/${md}`;
-}
-
 /** 時間字串 → 本地「9/30 13:38」；toDate 讀不出來回 null。 @param {unknown} iso @param {Date|null} ref */
 function whenText(iso, ref) {
   const d = toDate(iso);
   return d ? `${dayOf(d, ref)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}` : null;
-}
-
-/** 時間字串 → 本地日期「9/15」；toDate 讀不出來回 null。 @param {unknown} iso @param {Date|null} ref */
-function dateText(iso, ref) {
-  const d = toDate(iso);
-  return d ? dayOf(d, ref) : null;
 }
 
 /** @param {BootResult|undefined} r */

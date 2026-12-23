@@ -79,7 +79,7 @@ test('投資模型｜缺官方淨值時用 IB 持股與負現金算槓桿', () =
   assert.equal(model.leverage, 4 / 3);
 });
 
-test('投資模型｜官方摘要優先，全平倉只剩欠款仍顯示負淨值風險', () => {
+test('投資模型｜報表說股票是 0、只剩欠款：持股表上還留著的不算，仍顯示負淨值風險', () => {
   const model = buildPortfolioModel(holdings, accounts, {
     usdTwd: 32,
     fxTwd: { GBP: 40.8 },

@@ -2,7 +2,7 @@
 // 投資遠端操作：IBKR 同步與 Yahoo 報價更新的按鈕、寫入與回報順序。
 
 import { icon } from './icons.js';
-import { ibSyncFeedback } from './portfolio-ib-sync.js';
+import { ibSyncFeedback, syncIbThenQuotes } from './portfolio-ib-sync.js';
 import { portfolioQuoteSymbols, portfolioQuoteWritePlan } from './portfolio-quotes.js';
 
 /**
@@ -23,7 +23,7 @@ export function createPortfolioRemoteActions(deps) {
     btn.disabled = true;
     btn.textContent = 'IBKR 同步中…（有時要等一分鐘左右）';
     try {
-      const result = await deps.api('/ib/sync', { method: 'POST' });
+      const result = await syncIbThenQuotes(deps.api);
       for (const feedback of ibSyncFeedback(result, deps.formatOriginalMoney)) {
         deps.toast(feedback.message, feedback.error);
       }

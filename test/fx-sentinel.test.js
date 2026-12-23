@@ -1,7 +1,7 @@
 // 哨兵匯率（William 2026-09-04 裁示，#558 r5 之後）：
-// 「三個檔不可自己寫死匯率」原本只靠 test/derive.test.js 的結構考題看程式形狀，連三輪被審查者用新形狀戳穿
+// 「換算的程式不可自己寫死匯率」原本只靠 test/derive.test.js 的結構考題看程式形狀，連三輪被審查者用新形狀戳穿
 // （正規式假綠假紅 → missing 豁免太寬 → `Boolean(f.missing)` 躲末端名字）。形狀列舉補不完，所以改成**行為**考題：
-// 把不可能被寫死的匯率餵進設定，lib/derive.js、lib/services/snapshot.js、public/modules/portfolio-model.js
+// 把不可能被寫死的匯率餵進設定，lib/derive.js、lib/services/snapshot.js、public/modules/portfolio-model.js、public/modules/ib-leverage.js
 // **每一處**換算都必須用到它——任何寫死的 31／41／0.2 會算出別的數字而被抓，不必再跟形狀軍備競賽
 // （結構考題留著當第二道網：抓「有匯率卻不用、退路寫死」的死程式）。
 // **兩組哨兵、分別落在每個預設值的上方與下方**（#558 r6：只有高哨兵時 `Math.max(rate, 31)` 這種下限夾制抓不到，
@@ -9,11 +9,11 @@
 // 任何把匯率夾在預設值一側的寫法，兩組至少一組會紅；低組同時走到換匯區間的「已低於」分支。
 //
 // 覆蓋的換算點（逐點突變過：每一處換成 `* 31`／`: 31`／`÷ 31`／`Math.max(…, 31)`／`Math.min(…, 31)` 本檔都轉紅）：
-//   derive.js          computeAssets 帳戶×匯率、持股×匯率；computeIb 市值／成本×匯率；computeLeverage 官方淨值×USD 兩處、
-//                      本機 ibCashCur 帳戶×匯率；cashOnHand 帳戶×匯率；提醒：融資利息×USD、閒置現金（×匯率、÷USD）、換匯區間的 usdTwd
+//   derive.js          computeAssets 帳戶×匯率、持股×匯率；computeIb 市值／成本×匯率；cashOnHand 帳戶×匯率；提醒：融資利息×USD、閒置現金（×匯率、÷USD）、換匯區間的 usdTwd
 //   snapshot.js        日線的 usdTwd／gbpTwd／jpyTwd（pfValue／netWorth 經 derive）
-//   portfolio-model.js 持股×匯率、帳戶×匯率（accTwd）、官方淨值×USD 兩處
-// ⚠️ 絆線（最後一題）：釘住三個檔「用到匯率的地方」各有幾處——新增一處那題會紅，提醒來這裡補哨兵斷言；
+//   portfolio-model.js 持股×匯率、帳戶×匯率（accTwd）
+//   ib-leverage.js     持股現值×匯率、起點換成美元（÷USD）、報表的股票×USD、起點×USD、報表的借款×USD、本機 ibCashCur 帳戶×匯率
+// ⚠️ 絆線（最後一題）：釘住這幾個檔「用到匯率的地方」各有幾處——新增一處那題會紅，提醒來這裡補哨兵斷言；
 //    這是列舉不是通則：新寫法若不長 `f.rate`／`rates.USD`／`fx.USD`／`fxTable.rates.` 這幾種樣子，絆線看不到。
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,6 +28,7 @@ const store = await import('../lib/store.js');
 const { recordDailyValue } = await import('../lib/services/snapshot.js');
 const { cashOnHand, computeAssets, computeIb, computeLeverage, buildSummary } = await import('../lib/derive.js');
 const { buildPortfolioModel } = await import('../public/modules/portfolio-model.js');
+const { ibMarks } = await import('../public/modules/ib-leverage.js');
 after(() => {
   for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) {
     try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ }
@@ -39,7 +40,7 @@ const SETS = [
   { label: '高組（預設值上方）', USD: 12345, GBP: 23456, JPY: 34567 },   // 不是任何預設值、彼此不成整數倍、一眼認得出
   { label: '低組（預設值下方）', USD: 2.5, GBP: 3.75, JPY: 0.125 },      // 全部低於 31／41／0.2；二進位精確
 ];
-const { FX_DEFAULT_TWD } = await import('../public/modules/fx-rates.js');
+const { FX_DEFAULT_TWD, resolveFxTable } = await import('../public/modules/fx-rates.js');
 for (const cur of /** @type {const} */ (['USD', 'GBP', 'JPY'])) {
   assert.ok(SETS[0][cur] > FX_DEFAULT_TWD[cur] && SETS[1][cur] < FX_DEFAULT_TWD[cur], `夾具前提：${cur} 的兩組哨兵要分別落在預設值 ${FX_DEFAULT_TWD[cur]} 兩側（改預設值時來對一下）`);
 }
@@ -83,7 +84,7 @@ test(`哨兵｜${label}｜derive.computeIb：市值與成本都乘設定裡的�
 
 test(`哨兵｜${label}｜derive.computeLeverage：官方淨值摘要的持股與欠款都乘 USD 哨兵`, () => {
   const db = any({ settings: { ...S, ib: { lastEquity: { stock: 2, cash: -1 } } }, holdings: [], accounts: [] });
-  const lev = computeLeverage(db, computeIb(db));
+  const lev = computeLeverage(db);
   assert.equal(lev.ibValue, 2 * USD);
   assert.equal(lev.loan, USD);
   assert.equal(lev.leverage, 2);
@@ -93,10 +94,17 @@ test(`哨兵｜${label}｜derive.computeLeverage：沒有官方摘要時，本�
   const db = any({ settings: S,
     holdings: [{ id: 'hu', symbol: 'VT', currency: 'USD', price: 2, quantity: 1, avgCost: 1, source: 'ib' }],
     accounts: [{ id: 'ibc', name: 'IB GBP', type: 'cash', class: '現金', currency: 'GBP', balance: -1, ibCashCur: true }] });
-  const lev = computeLeverage(db, computeIb(db));
-  assert.equal(lev.ibValue, 2 * USD, 'IB 持股市值經 computeIb 乘 USD 哨兵');
+  const lev = computeLeverage(db);
+  assert.equal(lev.ibValue, 2 * USD, 'IB 持股市值乘 USD 哨兵');
   assert.equal(lev.loan, GBP, '英鎊欠款乘 GBP 哨兵');
   assert.equal(lev.leverage, (2 * USD) / (2 * USD - GBP));
+});
+
+test(`哨兵｜${label}｜ib-leverage：同步那天記下的起點、之後的漲跌都用設定裡的匯率`, () => {
+  assert.deepEqual(ibMarks([{ ...holdingsFx[1], quantity: USD }], resolveFxTable(any(S))),
+    [{ symbol: 'ISF', quantity: USD, usd: GBP }], '起點記成美元：英鎊金額 × GBP 哨兵 ÷ USD 哨兵');
+  const db = any({ settings: { ...S, ib: { lastEquity: { stock: 5, cash: -1, positions: [{ symbol: 'ISF', quantity: 3, usd: 2 }] } } }, holdings: holdingsFx, accounts: [] });
+  assert.equal(computeLeverage(db).ibValue, 5 * USD - 2 * USD + 3 * GBP, '總額與起點乘 USD 哨兵，現在的值乘 GBP 哨兵');
 });
 
 test(`哨兵｜${label}｜derive.buildSummary 提醒：融資利息、閒置現金、換匯區間三處都用設定裡的匯率`, () => {
@@ -139,16 +147,17 @@ test(`哨兵｜${label}｜portfolio-model：持股、現金帳戶、官方淨值
   const local = buildPortfolioModel(
     [{ id: 'hu', symbol: 'VT', currency: 'USD', price: 2, quantity: 1, avgCost: 1, source: 'ib' }],
     [{ id: 'ibc', name: 'IB GBP', type: 'cash', class: '現金', currency: 'GBP', balance: -1, ibCashCur: true }], any(S));
-  assert.equal(local.ibValTwd, 2 * USD); assert.equal(local.loanTwd, GBP, '英鎊欠款經 accTwd 乘 GBP 哨兵');
+  assert.equal(local.ibValTwd, 2 * USD); assert.equal(local.loanTwd, GBP, '英鎊欠款經 ib-leverage.js 乘 GBP 哨兵');
 });
 
 }   // for SETS
 
-test('哨兵｜絆線：三個檔「用到匯率的地方」各有幾處——多一處來補斷言、少一處拿掉斷言', () => {
+test('哨兵｜絆線：每個檔「用到匯率的地方」各有幾處——多一處來補斷言、少一處拿掉斷言', () => {
   const root = new URL('../', import.meta.url);
   const count = (/** @type {string} */ f, /** @type {RegExp} */ re) => (readFileSync(new URL(f, root), 'utf8').match(re) || []).length;
   const msg = '換算點數目變了：去本檔頭的清單對一下，新增的那一處要有哨兵斷言（並逐點突變證明它會紅）';
-  assert.equal(count('lib/derive.js', /\bf\.rate\b|rates\.USD\b/g), 11, msg);
+  assert.equal(count('lib/derive.js', /\bf\.rate\b|rates\.USD\b/g), 8, msg);
+  assert.equal(count('public/modules/ib-leverage.js', /\bf\.rate\b|rates\.USD\b/g), 6, msg);
   assert.equal(count('lib/services/snapshot.js', /fxTable\.rates\./g), 3, msg);
-  assert.equal(count('public/modules/portfolio-model.js', /\bf\.rate\b|\bfx\.USD\b/g), 4, msg);
+  assert.equal(count('public/modules/portfolio-model.js', /\bf\.rate\b|\bfx\.USD\b/g), 2, msg);
 });

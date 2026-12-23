@@ -29,11 +29,11 @@ export function portfolioHeaderHtml(viewCurrency) {
 
 /**
  * 頁首三張摘要卡。
- * @param {{total:number,totalCost:number,totalPnl:number,eqV:number,bondV:number,cashV:number,goldAll:number,allBase:number,leverage:number,netEquity:number,loanTwd:number,levCap:number,missingFx?:{currency:string,count:number,liabilities?:number}[],defaultFx?:{currency:string,count:number,rate:number}[]}} data
+ * @param {{total:number,totalCost:number,totalPnl:number,eqV:number,bondV:number,cashV:number,goldAll:number,allBase:number,leverage:number,netEquity:number,loanTwd:number,syncDay?:string|null,levCap:number,missingFx?:{currency:string,count:number,liabilities?:number}[],defaultFx?:{currency:string,count:number,rate:number}[]}} data
  * @param {{formatMoney:(value:number)=>string, escapeHtml:(value:any)=>string}} formatters
  */
 export function portfolioSummaryHtml(data, formatters) {
-  const { total, totalCost, totalPnl, eqV, bondV, cashV, goldAll, allBase, leverage, netEquity, loanTwd, levCap, missingFx = [], defaultFx = [] } = data;
+  const { total, totalCost, totalPnl, eqV, bondV, cashV, goldAll, allBase, leverage, netEquity, loanTwd, syncDay, levCap, missingFx = [], defaultFx = [] } = data;
   const money = formatters.formatMoney;
   const share = (value) => allBase ? Math.round(value / allBase * 100) : 0;
   return `<div class="cards">
@@ -42,7 +42,7 @@ export function portfolioSummaryHtml(data, formatters) {
       <div class="stat-sub">含黃金存摺與現金</div>
       <div class="split-bar"><div style="width:${allBase ? eqV / allBase * 100 : 0}%;background:${CHART.blue}"></div><div style="width:${allBase ? bondV / allBase * 100 : 0}%;background:${CHART.green}"></div><div style="width:${allBase ? cashV / allBase * 100 : 0}%;background:${CHART.gray}"></div><div style="flex:1;background:${CHART.brown}"></div></div></div>
     <div class="card"><h3>IB 融資槓桿</h3><div class="stat sm ${leverage > levCap ? 'neg' : ''}">${isFinite(leverage) ? leverage.toFixed(2) + ' 倍' : '⚠️ 淨值已為負'}</div>
-      <div class="stat-sub">IB 淨值 ${money(netEquity)}｜<span class="neg" style="font-weight:700">IB 融資 ${money(loanTwd)}</span></div>
+      <div class="stat-sub">IB 淨值 ${money(netEquity)}｜<span class="neg" style="font-weight:700">IB 融資 ${money(loanTwd)}</span>${loanTwd > 0 && syncDay ? `（${syncDay} 同步）` : ''}</div>
       <div class="mini-bar"><div style="width:${Math.min((leverage - 1) * 100, 100)}%;background:${leverage > levCap + 0.15 ? CHART.red : leverage > levCap ? CHART.orange : CHART.green}"></div></div></div>
   </div>${fxNoteHtml(defaultFx, missingFx, formatters.escapeHtml)}`;
 }
