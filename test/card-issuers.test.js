@@ -863,9 +863,8 @@ test('★升級提示｜只在「挑下去真的有終點」時出現，挑完�
   assert.notEqual(run({ type: 'credit', issuer: '台新銀行' }), '');
   assert.notEqual(run({ issuer: '台新銀行' }), '', 'type 缺席＝信用卡');
   assert.equal(run({ type: 'membership', issuer: '台新銀行' }), '', '會員卡沒有帳單要歸');
-  // ★本支新增的這條路徑自己要安全（Grok 複審後掃 2026-09-02）：`issuersNamed` 裸跑 `String()`，
-  //   而 `cards.issuer` 收得到 `{toString:null}` 這族。卡片頁今天會更早死在 `esc(c.issuer)`
-  //   （base 既有、不在本支射程），但**新加的路不可以自己再開一個洞**。
+  // ★這條路徑自己要安全（Grok 複審後掃 2026-09-02）：`issuersNamed` 裸跑 `String()`，
+  //   而 `cards.issuer` 收得到 `{toString:null}` 這族；它排在 `esc` 之前，`esc` 的安全網接不到。
   assert.doesNotThrow(() => run({ issuer: { toString: null, valueOf: null } }), '★炸彈顯示名不可以炸掉提示');
   assert.equal(run({ issuer: { toString: null, valueOf: null } }), '', '炸不出字串＝清單認不得＝不提示');
   assert.equal(run({ type: 'debit', issuer: '台新' }), '',
@@ -914,11 +913,11 @@ test('★升級提示｜只在「挑下去真的有終點」時出現，挑完�
 test('★升級提示｜有接到卡片面板上，而且機構名有跳脫', () => {
   const src = read('public/modules/cards.js');
   assert.match(src, /\$\{issuerUpgradeNote\(c\)\}/, '★算出來卻沒渲染＝使用者永遠看不到，等於沒做');
-  // ⚠️ 誠實劃界：`esc(c.issuer)` 今天**沒有可達的惡意輸入**——那一格只在「寫法被兩家宣稱」時才印，
+  // ⚠️ 誠實劃界：`esc(shown)` 今天**沒有可達的惡意輸入**——那一格只在「寫法被兩家宣稱」時才印，
   //    而被宣稱的寫法只有「富邦」「富邦銀行」兩個（`issuerNameKey` 抹平之後仍要相等，塞得進標籤的
   //    字元都會讓它對不上）。所以這是防禦性的，不是修一個活著的洞——但缺了它，日後多一個共用寫法
   //    就會變成活的。這一題只釘「有呼叫 esc」，不宣稱它擋下過什麼。
-  assert.match(src, /esc\(c\.issuer\)/, '★提示裡的機構名要過 esc');
+  assert.match(src, /「\$\{esc\(shown\)\}」這個寫法/, '★提示裡的機構名要過 esc');
 });
 
 // ───────────────────────── ⑤ 突變：拿掉守門會不會紅 ─────────────────────────

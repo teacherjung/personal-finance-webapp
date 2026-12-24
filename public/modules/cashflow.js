@@ -17,6 +17,7 @@ import { TRACK } from './theme.js';
 import { openModalShell } from './modal-shell.js';
 import { cashflowDateLabel, cashflowDescriptionLines, cashflowTextKey, cashflowMonthSummary, cashflowPeriodLabel, CASHFLOW_SCOPES, cashflowCoverageText, cashflowAccountChoices, cashflowLedgerRows, cashflowSubtotal, cashflowPage, cashflowCategoryMark, bankUploadGate, runBankUpload, REMEMBER_PW_LABEL, openWhenOnPage, BANK_UPLOAD_FILE_LABEL, BANK_UPLOAD_SUBMIT_LABEL, BANK_UPLOAD_BUSY_LABEL, bankPreviewFootnote, bankBlockedWarningHtml, bankApplyLabel, bankApplyDoneText, bankSimilarWarningHtml, bankSimilarTagHtml, bankSkipSimilarOptionHtml, bankCardLedgerNote, bankBatchCountText, bankBatchDeleteConfirmText } from './cashflow-model.js';
 import { selectOptionsHtml, effectiveSelectValue, subcategoryOptionsHtml } from './form-options.js';
+import { asText } from './html-escape.js';
 import { gateSummaryHtml } from './reconcile-summary.js';
 import { accountQuestionsHtml, accountCountText, wireAccountQuestions } from './bank-account-questions.js';
 import { snapshotUpload, previewBody, applyBody, runAiFallback, shouldOfferAi, shouldAskBeforeSend, aiErrorText, isAiTicketDeadCode, aiConsentBodyHtml, aiPreviewBadgeHtml, recipePreviewBadgeHtml, AI_CONSENT_TITLE, AI_CONSENT_SUBMIT_LABEL, AI_CONSENT_BUSY_LABEL, AI_PREVIEW_LOST_TEXT } from './ai-consent.js';   // AI 同意路線（P1b-2）：判準與文案的家
@@ -712,7 +713,7 @@ function openNetInfo({ income, expense, net, dailyCount, oneOff }, periodLabel) 
 // 銀行帳戶下拉＝資產配置的現金帳戶（三層重構：收支的帳戶與帳戶明細連動）＋保留現有值。
 /** @param {any[]} accounts @param {string=} current */
 function accountOptions(accounts, current) {
-  const names = (accounts || []).map(a => a.name).filter(Boolean);
+  const names = (accounts || []).map(a => a.name).filter(asText);   // 變不成文字的名稱沒有字可選，留著會讓整個窗打不開
   const uniq = [...new Set(names)];
   if (current && !uniq.includes(current)) uniq.unshift(current);
   return [{ value: '', label: '（不指定）' }, ...uniq.map(n => ({ value: n, label: n }))];

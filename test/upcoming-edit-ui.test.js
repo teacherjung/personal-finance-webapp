@@ -1,8 +1,9 @@
 // @ts-check
 // 總覽付款時間軸：點一列直接開那一筆的編輯窗、存好留在總覽並重畫。
 // 做法同 test/daily-numbers-ui.test.js：jsdom 給全域、fetch 假櫃檯、真的 import 整張 app.js。不可與別的考題合檔。
+// 名稱壞掉時保險頁與記帳編輯窗照開的那幾題也放這裡：假的清單、編輯窗與送出的紀錄用的是同一套。
 // 守不到：真瀏覽器的排版與捲動位置；後端怎麼合併收到的欄位（各集合自己的考題守）。
-/* global document, location */   // boot() 把 jsdom 的 document 定到 globalThis（node --test 每檔一個行程）
+/* global document, window, location */   // boot() 把 jsdom 的 document 定到 globalThis（node --test 每檔一個行程）
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
@@ -132,6 +133,62 @@ test('付款時間軸｜沒有金額的卡費：「查看帳單」到信用卡�
 test('付款時間軸｜訂閱的續費信用卡選單只列信用卡', async () => {
   await openRow('subscription');
   assert.deepEqual([...document.querySelectorAll('#f_card option')].map(o => /** @type {any} */ (o).value), ['', '甲卡']);
+});
+
+// 手改過或壞掉的備份還原得進來，名稱可能存成這種物件；用 JSON.parse 造，備份檔就是這樣讀進來的
+const odd = () => JSON.parse('{"toString":null}');
+
+test('付款時間軸｜名稱存成物件（不是文字）的信用卡，不會在訂閱的續費信用卡選單裡多出一個空白選項', async () => {
+  const keep = API['/api/cards'];
+  API['/api/cards'] = [...keep, { id: 'odd', name: odd(), type: 'credit' }];
+  try {
+    await openRow('subscription');
+    assert.deepEqual([...document.querySelectorAll('#f_card option')].map(o => o.textContent), ['未指定', '甲卡']);
+  } finally { API['/api/cards'] = keep; }
+});
+
+test('保險頁｜名稱存成物件（不是文字）的保單不擋整頁：別張照舊、名稱空白；刪除問句過得去，編輯窗打得開，改好的名稱存得進去', async () => {
+  await boot();
+  const keep = API['/api/insurance'];
+  const policy = (/** @type {string} */ id) => el(`.insurance-policy [data-edit="${id}"]`)?.closest('.insurance-policy');
+  /** @type {string[]} */ const asked = [];
+  window.confirm = (text) => { asked.push(String(text)); return false; };
+  el('#modal-root').innerHTML = '';
+  await go('#insurance');
+  const usual = policy('p1').outerHTML;
+  API['/api/insurance'] = [...keep, { ...keep[0], id: 'odd', policyName: odd() }];
+  try {
+    await go('#insurance');
+    assert.equal(policy('p1')?.outerHTML, usual);
+    assert.equal(policy('odd')?.querySelector('h3').textContent, '');
+    el('[data-del="odd"]').click();
+    assert.deepEqual(asked, ['確定要刪除「」嗎？此動作無法復原。']);
+    el('[data-edit="odd"]').click();
+    await settle();
+    assert.equal(el('#f_policyName')?.value, '');
+    calls.length = 0;
+    el('#f_policyName').value = '補上的保單';
+    await submit();
+    assert.deepEqual(puts().map(c => [c.path, c.body.policyName]), [['/api/insurance/odd', '補上的保單']]);
+  } finally { API['/api/insurance'] = keep; }
+});
+
+for (const [page, ledger, listed] of /** @type {[string, string, string[]][]} */ ([
+  ['#cashflow', 'cashflow', ['（不指定）', '甲戶']], ['#transactions', 'card', ['（不指定）', '甲戶', '甲卡']],
+])) test(`${page} 編輯窗｜帳戶與卡片的名稱存成物件（不是文字）：視窗照開，帳戶選單只列讀得出名稱的`, async () => {
+  await boot();
+  const keep = { accounts: API['/api/accounts'], cards: API['/api/cards'], transactions: API['/api/transactions'] };
+  API['/api/accounts'] = [{ id: 'a1', name: '甲戶', type: 'cash', currency: 'TWD', balance: 7 }, { id: 'odd-a', name: odd(), type: 'cash', currency: 'TWD', balance: 7 }];
+  API['/api/cards'] = [...keep.cards, { id: 'odd-c', name: odd(), type: 'credit' }];
+  API['/api/transactions'] = [{ id: 'x1', date: '2026-07-07', type: 'expense', category: '其他', amount: 7, account: '甲戶', ledger }];
+  el('#modal-root').innerHTML = '';
+  try {
+    await go(page);
+    el('tbody [data-edit="x1"]').click();
+    await settle();
+    assert.deepEqual([...document.querySelectorAll('#f_account option')].map(o => o.textContent), listed);
+    assert.equal(el('#f_account').value, '甲戶');
+  } finally { API['/api/accounts'] = keep.accounts; API['/api/cards'] = keep.cards; API['/api/transactions'] = keep.transactions; }
 });
 
 test('付款時間軸｜編輯卡片的窗講明卡費改不到，連結會關窗並到信用卡費', async () => {

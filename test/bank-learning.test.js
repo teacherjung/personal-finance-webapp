@@ -168,6 +168,14 @@ test('reconcileBankTxAccountNames：用遮罩帳號身分把 stale 顯示名對�
   assert.equal(db.transactions.find(t => t.id === 'm1').account, '手打帳戶', '手動記帳（無 bankRef）不受影響');
   assert.equal(reconcileBankTxAccountNames(db), 0, '冪等：再跑一次無變動');
 });
+test('reconcileBankTxAccountNames：帳戶名稱讀不出來（備份裡存成物件）就不抄，交易留著原來的帳戶名；名稱改好後照樣對齊', () => {
+  const account = { id: 'a', name: JSON.parse('{"toString":null}'), type: 'cash', currency: 'TWD', accountNo: '900100****8791' };
+  const tx = { id: 't1', source: 'bank', account: '台新 8791', bankRef: 'bank|900100****8791|2026-06-01|in|100||存款息|' };
+  const db = { accounts: [account], transactions: [tx] };
+  assert.deepEqual([reconcileBankTxAccountNames(db), tx.account], [0, '台新 8791']);
+  account.name = '改好的帳戶';
+  assert.deepEqual([reconcileBankTxAccountNames(db), tx.account], [1, '改好的帳戶']);
+});
 test('匯入：交割角色改名「結算」後，學過交割的鑰匙套到出帳 → 保留結算(方向中性)，不誤翻成內轉出（Codex r13#4）', () => {
   const db = baseDb();
   db.transferSubs = [{ label: '內轉出', role: 'out' }, { label: '內轉入', role: 'in' }, { label: '結算', role: 'settle' }];

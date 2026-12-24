@@ -29,7 +29,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { selectOptionsHtml, effectiveSelectValue, subcategoryOptionsHtml, UNLISTED_VALUE_NOTE } from '../public/modules/form-options.js';
-import { esc } from '../public/modules/html-escape.js';
+import { asText, esc } from '../public/modules/html-escape.js';
 
 // ⚠️ 一定要 fileURLToPath：這個 repo 的路徑含空白與中文，`new URL(...).pathname` 會回百分號編碼
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -123,6 +123,22 @@ test('空值（空字串／null／undefined）不算「值」⇒ 不可因此長
     const html = selectOptionsHtml(ACCOUNT_TYPE_OPTS, empty);
     assert.equal(html, expected, `${JSON.stringify(empty)} ＝「還沒選」，原本「選第一項」就是對的行為，不可多長一項`);
     assert.equal(optionValues(html).length, ACCOUNT_TYPE_OPTS.length, '選項數量必須與舊行為相同');
+  }
+});
+
+// 手改過或壞掉的備份還原得進來，名稱可能存成這種物件；用 JSON.parse 造，備份檔就是這樣讀進來的
+const odd = () => JSON.parse('{"toString":null}');
+
+test('存成物件、轉不成文字的值當成空白，不拋錯；轉得成文字的還是那幾個字', () => {
+  for (const bad of [odd(), [odd()], JSON.parse('{"toString":1,"valueOf":{}}')]) {
+    assert.throws(() => String(bad), TypeError, '對照：直接轉真的會拋錯');
+    /** @type {string[]} */ let got = [];
+    assert.doesNotThrow(() => { got = [asText(bad), esc(bad)]; });
+    assert.deepEqual(got, ['', '']);
+  }
+  for (const [value, text] of /** @type {[any, string][]} */ ([['甲<b>', '甲<b>'], ['', ''], [null, ''], [undefined, ''], [0, '0'], [-1.5, '-1.5'], [false, 'false'], [['a', 'b'], 'a,b'], [{}, '[object Object]']])) {
+    assert.equal(asText(value), text);
+    assert.equal(esc(value), text.replace('<', '&lt;').replace('>', '&gt;'));
   }
 });
 

@@ -11,8 +11,16 @@
 // `import { esc } from '../app.js'` 一行都不用改；AGENTS 鐵則 3 寫的「app.js 提供」也仍然成立。
 
 /**
+ * 值變成文字；變不成的當成空白。手改過或壞掉的備份還原得進來，名稱可能是 `{"toString":null}` 這種物件：
+ * 直接 `String()` 會拋錯，一個壞名稱就讓整頁停在「載入失敗」，要把它改好的編輯窗也打不開。
+ * 拿名稱排序、查表、拼進句子的地方不經過 `esc`，也要先過這裡。
+ * @param {unknown} v @returns {string}
+ */
+export const asText = (v) => { try { return String(v ?? ''); } catch { return ''; } };
+
+/**
  * 插入 innerHTML 前必過（鐵則 3）。
  * 連單引號一起跳脫（`&#39;`）：目前全站屬性都用雙引號、尚未被利用，但補上後單/雙引號屬性都安全（多人化前的預防）。
  * @param {unknown} s @returns {string}
  */
-export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
+export const esc = (s) => asText(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));

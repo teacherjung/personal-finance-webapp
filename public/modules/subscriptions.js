@@ -4,6 +4,7 @@
 // subStatus 留此（吃 daysUntil＝依「今天」而變）；帶 export 的常數/函式＝報表模組的接縫（呼叫時取用、TDZ 安全）。
 import { api, view, byId, esc, money, daysUntil, monthKey, openForm, openInfo, toast, currentRouteSeq, currentNavSeq, watchModalRoot } from '../app.js';
 import { CHART, AXIS, GRID } from './theme.js';
+import { asText } from './html-escape.js';
 import { icon } from './icons.js';
 import { renderHistorySection } from './history.js';
 import { isCardTx } from './categories.js';   // 舊記帳清單只列銀行收支看得到的那幾筆
@@ -183,7 +184,7 @@ const SORTERS = {
   card: (a, b) => (a.card || '').localeCompare(b.card || '', 'zh-Hant'),
   email: (a, b) => normEmail(a.email).localeCompare(normEmail(b.email), 'zh-Hant'),
   category: (a, b) => categoryRank(a) - categoryRank(b)
-    || (a.name || '').localeCompare(b.name || '', 'zh-Hant')
+    || asText(a.name).localeCompare(asText(b.name), 'zh-Hant')
 };
 // 標題的排序三角形
 function triHtml(listKey, key) {
@@ -882,7 +883,7 @@ async function deleteSubscription(s, button) {
   const before = { page: button?.closest('.subscriptions-page'), generation: subscriptionsReadGeneration,
     modal: byId('modal-root'), modalUnchanged: watchModalRoot(),
     eligible: document.activeElement === button && flagFocusUsable(button) && !document.hidden };
-  if (!window.confirm(`確定要刪除「${s.name}」嗎？此動作無法復原。`)) return;
+  if (!window.confirm(`確定要刪除「${asText(s.name)}」嗎？此動作無法復原。`)) return;
   const acceptedHere = host === view() && host.isConnected && seq === currentRouteSeq()
     && nav === currentNavSeq() && hash === location.hash && before.generation === subscriptionsReadGeneration;
   const operation = { id: s.id, owner: acceptedHere ? takeSubscriptionsPresentation() : -1, host, seq, nav, hash, confirmed: false };
@@ -1359,7 +1360,8 @@ function drawBreakdown(activeThis, curMk) {
 
 function openSubForm(sub, creditCards = [], { onSaved = /** @type {((message:string)=>void)|null} */ (null) } = {}) {
   const seq = currentRouteSeq();
-  const cardOptions = [{ value: '', label: '未指定' }, ...creditCards.map(n => ({ value: n, label: cardLabel(n) }))];
+  // 名稱空白或變不成文字的卡不列：沒有字可以選，變不成文字的拿去查標籤還會拋錯，整個窗打不開
+  const cardOptions = [{ value: '', label: '未指定' }, ...creditCards.filter(asText).map(n => ({ value: n, label: cardLabel(n) }))];
   if (sub && sub.card && !creditCards.includes(sub.card)) cardOptions.unshift({ value: sub.card, label: cardLabel(sub.card) + '（已失效，請更新）' });
   // 顯示投影不是改寫原資料的意圖；送出比較以開窗基準為準，失敗重試也沿用。
   const optionalValues = { category: sub?.category ?? '', card: sub?.card ?? '', email: normEmail(sub?.email) };

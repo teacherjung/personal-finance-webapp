@@ -311,6 +311,19 @@ test('匯入｜選「是，同一個」：更新原本那個帳戶，不新建�
   assert.deepEqual(db.accounts.map((/** @type {any} */ a) => [a.id, a.balance]), [['mine', 370000]], '下一期認得它');
 });
 
+test('匯入｜帳戶名稱讀不出來（備份裡存成物件）：照樣問、照樣匯得進來；交易用對帳單上的名稱，拿掉的那一筆也說得出來', async () => {
+  const name = JSON.parse('{"toString":null}'), yes = (/** @type {any[]} */ questions) => questions.map(q => ({ q, id: 'mine' }));
+  const one = await send([mine({ name })], [demand()], yes);
+  assert.equal(one.status, 200, JSON.stringify(one.body));
+  assert.deepEqual(one.questions.map(names), [['']]);
+  assert.deepEqual([one.db.accounts.length, one.db.accounts[0].balance], [1, 407000]);
+  assert.deepEqual(one.db.transactions.map((/** @type {any} */ t) => t.account), Array(2).fill('台新 3301（新臺幣活存）'));
+
+  const three = await send([mine({ name, class: '定存', balance: 500000 })], THREE(), yes);
+  assert.equal(three.status, 200, JSON.stringify(three.body));
+  assert.deepEqual([three.db.accounts.length, three.body.replaced], [3, [{ name: '', count: 3 }]]);
+});
+
 test('匯入｜選「不是」：另外新建，原本的一個字都不動', async () => {
   const { status, db } = await send([mine()], [demand()], null);
   assert.equal(status, 200);

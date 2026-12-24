@@ -7,6 +7,7 @@
 //（勿在檔案頂層取用＝TDZ 陷阱，見 theme.js 註記；本檔頂層只有常數字面量與函式宣告）。
 import { esc, todayStr, openPrintWindow } from '../app.js';
 import { CHART } from './theme.js';
+import { asText } from './html-escape.js';
 import {
   CYCLE_LABELS, isLifetimeSub, feeMonthVal, costForMonth, activeInMonth, amortizedForMonth, costDetailRows,
 } from './subscriptions-model.js';
@@ -22,14 +23,14 @@ function reportTable(headers, rows, empty = '無資料') {
 
 
 function sortByMonthlyCost(rows) {
-  return rows.slice().sort((a, b) => feeMonthVal(b) - feeMonthVal(a) || (a.name || '').localeCompare(b.name || '', 'zh-Hant'));
+  return rows.slice().sort((a, b) => feeMonthVal(b) - feeMonthVal(a) || asText(a.name).localeCompare(asText(b.name), 'zh-Hant'));
 }
 
 function sortByStatusThenCost(rows) {
   const rank = { active: 0, ending: 1, ended: 2 };
   return rows.slice().sort((a, b) => (rank[subStatus(a)] ?? 9) - (rank[subStatus(b)] ?? 9)
     || feeMonthVal(b) - feeMonthVal(a)
-    || (a.name || '').localeCompare(b.name || '', 'zh-Hant'));
+    || asText(a.name).localeCompare(asText(b.name), 'zh-Hant'));
 }
 
 function reportCostTable(subs, mk, label) {

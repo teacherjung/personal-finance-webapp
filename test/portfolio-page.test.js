@@ -223,6 +223,40 @@ test('投資組合頁：按「更新報價」，這一頁的持股寫回持股�
   assert.deepEqual(wrote.map(([method, url, body]) => [method, url, body.price ?? body.lastPrice]), [['PUT', '/api/holdings/CSPX', 107], ['PUT', '/api/watchlist/w7', 277]]);
 });
 
+test('投資組合頁：持股與願望的名稱存成物件（不是文字）不擋整頁，畫面與列印報表跟名稱空著一樣；編輯窗打得開，改好的名稱存得進去', async (t) => {
+  const kept = { ...API };
+  t.after(() => { for (const path of Object.keys(API)) delete API[path]; Object.assign(API, kept); });
+  /** @type {any[]} */ const wrote = [];
+  const take = async (/** @type {any} */ url, /** @type {any} */ init) => { wrote.push([init.method, url, JSON.parse(init.body).name]); return new Response('{}', { status: 200 }); };
+  const [first, second] = HOLDINGS(), view = () => String(document.querySelector('#view')?.innerHTML);
+  /** 兩個名稱都放同一個值，回畫面與報表。 @param {any} text */
+  const look = async text => {
+    await open({
+      '/api/holdings': [{ ...first, name: text }, { ...second, name: '別檔' }], '/api/holdings/CSPX': take,
+      '/api/watchlist': [{ id: 'w7', symbol: 'QQQM', targetPrice: 200, name: text }], '/api/watchlist/w7': take,
+    });
+    const page = view();
+    printed = '';
+    /** @type {any} */ (document.querySelector('#printPortfolio'))?.click();
+    await settle();
+    return [page, printed];
+  };
+  const blank = await look('');
+  for (const said of blank) assert.match(said, /別檔/, '前提：畫面與報表都真的畫出來了');
+  assert.deepEqual(await look(JSON.parse('{"toString":null}')), blank);   // 用 JSON.parse 造：手改過或壞掉的備份檔就是這樣讀進來的
+  for (const [button, name] of [['[data-edit-h="CSPX"]', '補上的持股'], ['[data-edit-w="w7"]', '補上的願望']]) {
+    /** @type {any} */ (document.querySelector(button))?.click();
+    await settle();
+    const input = /** @type {any} */ (document.querySelector('#f_name'));
+    assert.equal(input?.value, '', button);
+    input.value = name;
+    document.querySelector('#modalForm')?.dispatchEvent(new globalThis.Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+    /** @type {any} */ (document.querySelector('#toast-root .toast'))?.click();   // 提示自己會消失，但計時器會拖住整支考題
+  }
+  assert.deepEqual(wrote, [['PUT', '/api/holdings/CSPX', '補上的持股'], ['PUT', '/api/watchlist/w7', '補上的願望']]);
+});
+
 test('投資組合頁：開著的時候別處存了新匯率，按「更新報價」不會把它蓋回畫面上的舊值；沒抓到的、抓到無效數字的都不送', async (t) => {
   // 逐幣別合併是後端做的，假櫃檯照抄一份規則就守不到它，所以設定這一條走真的後端。
   const kept = { ...API };

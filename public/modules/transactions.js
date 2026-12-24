@@ -12,6 +12,7 @@ import { sortRows, thBuilder, bindSortClicks } from './tx-sort.js';
 import { deriveMonths, deriveYears, fallbackMonth, monthOptionsHtml, monthNumbersForYear, monthNumberOptionsHtml, yearOptionsHtml } from './month-select.js';
 import { refundLookups, consumptionCategoryTotals, topSpendCategories, unmatchedRefundsForMonth, rewardsForMonth } from './refund-attribution.js';
 import { subcategoryOptionsHtml } from './form-options.js';
+import { asText } from './html-escape.js';
 import { openStatementUpload, openBatchManager } from './transactions-import.js';
 
 // 支出分類樹：每次 render 從 /api/categories 取目前生效的樹（缺→後端回內建預設）。信用卡明細只有支出，
@@ -382,7 +383,7 @@ function accountOptions(accounts, cards, current) {
   const names = [
     ...(accounts || []).map(a => a.name),
     ...(cards || []).filter(c => ['credit', 'debit'].includes(c.type || 'credit')).map(c => c.name)
-  ].filter(Boolean);
+  ].filter(asText);   // 變不成文字的名稱沒有字可選，留著會讓整個窗打不開
   const uniq = [...new Set(names)];
   if (current && !uniq.includes(current)) uniq.unshift(current);
   return [{ value: '', label: '（不指定）' }, ...uniq.map(n => ({ value: n, label: n }))];

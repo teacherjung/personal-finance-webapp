@@ -121,6 +121,14 @@ test('打開 App 記下今天的那一步會順便推，說得出推了哪一筆
   assert.ok((await getDb()).subscriptions[0].nextCharge >= nowLocal().date);
 });
 
+test('名稱讀不出來的訂閱（備份裡存成物件）照樣推到下一期，也不擋別筆', async () => {
+  const db = await getDb();
+  db.subscriptions = [JSON.parse('{"toString":null}'), '別筆'].map((name, i) => ({ id: `s${i}`, name, amount: 100, cycle: 'monthly', status: 'active', active: true, nextCharge: '2026-07-05' }));
+  await saveDb(db);
+  assert.deepEqual((await rollDueSubscriptions(TODAY)).rolled, ['', '別筆'].map((name, i) => ({ id: `s${i}`, name, from: '2026-07-05', to: '2026-08-05' })));
+  assert.deepEqual((await getDb()).subscriptions.map(s => s.nextCharge), ['2026-08-05', '2026-08-05']);
+});
+
 test('電腦日期比紀錄還早：打開 App 時續費日也不推，照錯的日子推會停在不對的日期', async (t) => {
   t.mock.method(console, 'warn', () => {});
   const db = await getDb();

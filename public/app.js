@@ -18,7 +18,7 @@ import { hydrateIcons, icon } from './modules/icons.js';
 import { watchSelects } from './modules/select-arrow.js';   // 單選下拉都包上圖示箭頭（之後新加的也包）
 import { backupAlertView } from './modules/backup-alert.js';
 import { toastMs } from './modules/toast-timing.js';   // 提示停留時間＝照長度給（零依賴純模組，考題撐得住）
-import { esc } from './modules/html-escape.js';
+import { asText, esc } from './modules/html-escape.js';
 import { makeModalOwnership } from './modules/modal-ownership.js';   // #modal-root 世代擁有權（純邏輯，r6）
 import { selectOptionsHtml } from './modules/form-options.js';
 
@@ -589,7 +589,7 @@ ${extraCss}
 
 /** 確認後執行刪除並重繪。 @param {string} name @param {() => any} fn */
 export async function confirmDelete(name, fn) {
-  if (!window.confirm(`確定要刪除「${name}」嗎？此動作無法復原。`)) return;
+  if (!window.confirm(`確定要刪除「${asText(name)}」嗎？此動作無法復原。`)) return;
   try { await fn(); toast('已刪除'); router(); }
   catch (e) { toast(e.message, true); }
 }

@@ -746,6 +746,29 @@ test('新增帳戶送出後換到別頁：存好了也不會把這一頁蓋回�
   assert.deepEqual([writes.length, all('#modal-root .modal').length], [1, 0], '已經存好，表單照樣關掉');
 });
 
+test('名稱存成物件（不是文字）的帳戶：銀行帳戶頁照開、別筆照舊、那一筆名稱空白；刪除問句過得去，編輯窗打得開，改好的名稱存得進去', async () => {
+  const names = () => all('.bank-account-name strong').map(words), first = () => all('.bank-account-table tbody tr')[0]?.outerHTML;
+  await go(ledger({ accounts: [cash(200_000)] }));
+  location.hash = '#bank'; await settle();
+  const usual = first();
+  assert.deepEqual(names(), ['甲銀行'], '對照');
+
+  // 用 JSON.parse 造：手改過或壞掉的備份檔就是這樣讀進來的
+  await go(ledger({ accounts: [cash(200_000), JSON.parse('{"id":"odd","name":{"toString":null},"type":"cash","balance":5}')] }));
+  location.hash = '#bank'; await settle();
+  assert.deepEqual([names(), first()], [['甲銀行', ''], usual]);
+  /** @type {string[]} */ const asked = [];
+  /** @type {any} */ (window).confirm = (/** @type {string} */ text) => { asked.push(text); return false; };
+  one('[data-del="odd"]').click();
+  assert.deepEqual(asked, ['確定要刪除「」嗎？此動作無法復原。']);
+  one('[data-edit="odd"]').click();
+  assert.equal(one('#f_name').value, '');
+  type(one('#f_name'), '乙銀行');
+  one('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
+  assert.deepEqual(writes.map(({ method, path, body }) => [method, path, body.name]), [['PUT', '/api/accounts/odd', '乙銀行']]);
+  assert.deepEqual(names(), ['甲銀行', '乙銀行']);
+});
+
 test('空帳本、只有負債、只有資產沒有目標：有話可說、有事可做，不會寫出 NaN', async () => {
   const debt = { id: 'x', name: '信貸', type: 'liability', balance: -5 };
   for (const accounts of [[], [debt]]) {

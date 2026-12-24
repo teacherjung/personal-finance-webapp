@@ -574,6 +574,27 @@ test('匯入正常：合法備份可還原、且還原後 summary 正常', async
   assert.ok(sum.netWorth > 0);
 });
 
+test('備份裡的帳戶名稱存成物件（不是文字）：還原得進來，只改餘額與改好名稱都存得進去，交易上的帳戶名不會被洗掉', async () => {
+  const kept = await GET('/export');   // 收尾還原，不影響別題
+  const odd = JSON.parse('{"toString":null}');
+  try {
+    assert.equal((await POST('/import', {
+      ...kept,
+      accounts: [...kept.accounts, { id: 'odd-acc', name: odd, type: 'cash', class: '現金', currency: 'TWD', balance: 7 }],
+      transactions: [...kept.transactions, { id: 'odd-tx', date: '2026-07-07', type: 'expense', category: '其他', amount: 7, account: '' }],
+    })).status, 200);
+    assert.deepEqual((await GET('/accounts')).find(a => a.id === 'odd-acc').name, odd, '前提：真的存成物件');
+    assert.equal((await PUT('/accounts/odd-acc', { balance: 8 })).status, 200);
+    assert.equal((await PUT('/accounts/odd-acc', { name: '補上的帳戶' })).status, 200);
+    assert.equal((await GET('/accounts')).find(a => a.id === 'odd-acc').name, '補上的帳戶');
+    assert.equal((await GET('/transactions')).find(t => t.id === 'odd-tx').account, '');
+    // 反過來，好好的名稱被改成讀不出來的：記在它名下的交易留著原來的帳戶名
+    await PUT('/transactions/odd-tx', { account: '補上的帳戶' });
+    assert.equal((await PUT('/accounts/odd-acc', { name: odd })).status, 200);
+    assert.equal((await GET('/transactions')).find(t => t.id === 'odd-tx').account, '補上的帳戶');
+  } finally { await POST('/import', kept); }
+});
+
 test('資產配置目標整批取代（護欄 G1）：一次原子取代；壞一筆＝整批 400、原目標完全不動', async () => {
   const orig = await GET('/assetTargets');   // 收尾還原，免污染其他考題
   const r = await POST('/assetTargets/replace', { targets: [{ class: '股票', targetPct: 60 }, { class: '債券', targetPct: 40 }] });

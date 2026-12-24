@@ -271,6 +271,24 @@ test('Grok 補強｜交易掛名繞開定存戶（accountNameForTx 直測；「�
   assert.equal(accountNameForTxForTest(db, tx, parsed), '台新活儲', '★同末碼下交易掛名要挑活存戶、不可掛到定存戶');
 });
 
+test('帳戶名稱讀不出來（備份裡存成物件），帳單照樣匯得進來：掛名用帳單上的、「轉入到」不寫名字、到期照樣歸零', async () => {
+  const { accountNameForTxForTest, ownAccountNameByAcctForTest } = await import('../lib/services/bank-import.js');
+  const name = JSON.parse('{"toString":null}');
+  const db = dbOf([
+    { id: 'demand1', name, type: 'cash', bank: '台新', currency: 'TWD', balance: 9000, accountNo: '900100****3301' },
+    { id: 'cd1', name, type: 'cash', bank: '台新', currency: 'USD', balance: 100, accountNo: '900300****162', cdKey: '台新|162|USD|2026/01/25~2026/04/25|100|#1', balanceAsOf: '2026-01-31' },
+  ]);
+  const p = /** @type {any} */ (parsedOf('2026-05-31'));
+  p.accounts = p.accounts.filter((/** @type {any} */ a) => a.kind !== 'time');
+  const tx = { acctSuffix: '3301', acctMasked: '900100****3301', date: '2026-01-05', summary: 's', direction: 'in', amount: 1, balance: null, note: '' };
+  assert.equal(accountNameForTxForTest(db, tx, p), '台新 3301（新臺幣活存）');
+  assert.equal(ownAccountNameByAcctForTest(db, '900100****3301', '台新'), null);
+  assert.equal(previewBalancesForDb(db, p, DET).rows.find((r) => r.action === 'mature-zero')?.label, '（已到期）');
+  applyBalancesToDb(db, p, DET);
+  const cd = db.accounts.find((a) => a.id === 'cd1');
+  assert.deepEqual([cd?.balance, cd?.name], [0, '（已到期）']);
+});
+
 test('r1#1｜跨月只變分隔符（~→至）＝照樣配回原戶、不裂戶雙計（期間正規化的承重）', () => {
   const db = dbOf();
   applyBalancesToDb(db, /** @type {any} */ (parsedOf('2026-01-31')), DET);
