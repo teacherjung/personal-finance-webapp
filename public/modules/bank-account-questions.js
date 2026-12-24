@@ -21,8 +21,9 @@ function yes(questions, said, q, choice, { money }) {
   const sum = `加起來 ${say(total)}，${alike ? '一樣多' : `差 ${say(Math.abs(total - choice.balance))}`}`;
   if (gone.has(choice.id)) return `${sum}${alike ? '' : '，以對帳單為準'}。換成 ${count} 張分開記`;
   if (fate === 'new') return `「${choice.name}」記成末 ${inside.find(each => !each.time)?.suffix}，這${q.time ? ` ${q.at.length} 張` : '個'}另外新建`;
-  if (count > 1) return `${sum}。對帳單的沒有比較新，餘額不動，下次匯入再問`;
-  return `餘額不動，還是 ${mine}。對帳單的沒有比較新${fate === 'inside' ? '，下次匯入再問' : ''}`;
+  // 靠帳號認出來的（matched）下次不會再問：換比較新的對帳單來，它就換成自己那一列的餘額。
+  const again = fate === 'inside' && !choice.matched ? '，下次匯入再問' : '';
+  return count > 1 ? `${sum}。對帳單的沒有比較新，餘額不動${again}` : `餘額不動，還是 ${mine}。對帳單的沒有比較新${again}`;
 }
 
 /** 一題。只有一個可能的帳戶就問「是不是」，有好幾個才列名字選。 @param {Question[]} questions @param {Question} q @param {number} n @param {Deps} deps */
