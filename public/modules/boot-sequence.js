@@ -1,7 +1,7 @@
 // @ts-check
 // 開機自動更新：一步一步跑、每次向伺服器要東西有等待上限、結果寫在總覽最下面「開 App 自動更新檢查」那一塊。
 // 裁示：2026-09-29「乙」（#649 留言 5893103735）；2026-09-30 兩則（#651 留言 5903711899＝不跳提示、改在網頁寫出狀態；
-// 5903712093＝加等待上限、洞察等五步全部做完）；區塊格式與「開始記錄」上次的日期＝William 的指示（#653 留言 5905965930）。
+// 5903712093＝加等待上限、洞察等開機那幾步全部做完）；區塊格式與「開始記錄」上次的日期＝William 的指示（#653 留言 5905965930）。
 //
 // 為什麼依序：原本各段同時送出，雲端模式下會互相撞出 409，而每一段都把錯誤靜默吞掉。
 // 為什麼上限掛在「每一次請求」而不是「每一步」：店名整理那一步中間可能跳確認視窗等使用者按，讀視窗的時間不算卡住。
@@ -23,7 +23,7 @@ export const BOOT_REQUEST_TIMEOUT_MS = 30_000;
  * @typedef {{ quotesLastAt: string|null, subsLastRolledAt: string|null, accountNamesLastAlignedAt: string|null,
  *   storeNamesLastNormalizedAt: string|null }} BootStamps 伺服器記的四個時間（ISO；沒記過或讀不到＝null）
  * @typedef {{ at: string, results: Record<string, BootResult>, stamps: BootStamps }} BootReport
- *   at＝這次開機檢查的時間（ISO）；stamps＝五步做完後從 /settings 讀到的時間
+ *   at＝這次開機檢查的時間（ISO）；stamps＝開機那幾步做完後從 /settings 讀到的時間
  * @typedef {{ state: 'pending' } | { state: 'ok', at: string } | { state: 'fail', error?: unknown }} InsightsStatus
  *   總覽抓 /insights 的結果；ok 的 at＝伺服器存書籤時回的 seenAt
  * @typedef {{ label: string, level: 'ok'|'warn'|'pending', text: string, note?: string }} BootStatusRow

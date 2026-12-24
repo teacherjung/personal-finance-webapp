@@ -1,7 +1,7 @@
 // @ts-check
 // 總覽上點了會跳出、還沒換成 overview-dialogs.js 那一套的說明：可支應生活（參考包 finance-dialogs 沒有這一個）。
 // 大數字、一句話、用他自己的數字把算式畫出來、再列要知道的事；可以拉著試，只是試算。
-// 純字串、零 DOM；算法照 lib/derive.js，那邊改了這裡要跟著改。資產配置頁、銀行收支頁也借 Info 這個形狀開自己的說明（openPlainInfo）。
+// 純字串、零 DOM；算法照 lib/derive.js，那邊改了這裡要跟著改。資產配置頁也借 Info 這個形狀開自己的說明（openPlainInfo）。
 
 import { big, monthsLabel } from './overview-cards.js';
 

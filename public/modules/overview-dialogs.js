@@ -37,8 +37,8 @@ export const DIALOGS = new Set(['assets', 'net', 'debt', 'change', 'alloc', 'cas
 const sized = (n, { wan, money }) => (Math.abs(n) < M ? money(n) : wan(n)).replace(/ ([萬元])$/, ' <small>$1</small>');
 /** 同上，不縮小：表格與明細用。 @param {number} n @param {Deps} deps */
 const flat = (n, { wan, money }) => Math.abs(n) < M ? money(n) : wan(n);
-/** 剛好整萬寫萬，不然寫到元：試算還款的金額。 @param {number} n @param {Deps['money']} money */
-const exact = (n, money) => { const r = Math.round(n); return r && r % M === 0 ? `${(r / M).toLocaleString('en-US')} 萬` : money(n); };
+/** 剛好整萬寫萬，不然寫到元：試算還款的金額。千分位與負號都照 money，理由同下面的 bare。 @param {number} n @param {Deps['money']} money */
+const exact = (n, money) => { const r = Math.round(n); return r && r % M === 0 ? money(r / M).replace(/ 元$/, ' 萬') : money(n); };
 const plus = (/** @type {number} */ n, /** @type {string} */ text) => `${n > 0 ? '+' : ''}${text}`;
 const tone = (/** @type {number} */ n) => n > 0 ? 'fd-pos' : n < 0 ? 'fd-neg' : '';
 /** 全站的金額寫法（app.js 的 money：四捨五入、千分位、負號用 −）去掉「元」，單位另外縮小或接在別的字後面。

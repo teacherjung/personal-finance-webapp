@@ -266,6 +266,25 @@ test('投資原則同步｜上限設為 0 就是零容忍，不被後端改回�
   assert.match(lev?.title || '', /超過上限 0x/, '槓桿 0x 上限要生效');
 });
 
+test('提醒｜名稱、編號、被保險人存成物件（不是文字）時不拋錯：總覽照樣讀得到，該提醒的一則都不少', () => {
+  // 用 JSON.parse 造：備份檔就是這樣讀進來的
+  const odd = () => JSON.parse('{"toString":null}');
+  const on = (/** @type {number} */ n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const sub = (/** @type {any} */ over) => ({ id: odd(), name: odd(), amount: 100, cycle: 'monthly', status: 'active', ...over });
+  const policy = (/** @type {any} */ over) => ({ id: odd(), policyName: odd(), insured: odd(), premium: 500, premiumCycle: 'yearly', ...over });
+  const rs = remind({
+    subscriptions: [sub({ nextCharge: on(3) }), sub({ nextCharge: on(-3) }), sub({ status: 'ending', nextCharge: on(4), endsOn: on(4) })],
+    cards: [{ id: odd(), name: odd(), type: 'credit', dueDay: new Date().getDate() }],
+    insurance: [policy({ nextPayment: on(3), endDate: on(30) }), policy({ nextPayment: on(-3) })],
+  });
+  assert.deepEqual(rs.filter(r => r.due).map(r => [r.key, r.due.what, r.due.days, r.due.name]).sort(), [
+    ['card-due-', 'pay', 0, ''], ['ins-ending-', 'end', 30, ''], ['ins-pay-', 'pay', -3, ''], ['ins-pay-', 'pay', 3, ''],
+    ['sub-charge-', 'pay', -3, ''], ['sub-charge-', 'pay', 3, ''], ['sub-ending-', 'end', 4, ''],
+  ]);
+  assert.match(String(rs.find(r => r.key === 'ins-pay-' && r.due.days === 3)?.detail), /，被保險人 —$/);
+  assert.match(String(remind({ insurance: [policy({ nextPayment: on(3), insured: '小森' })] })[0].detail), /，被保險人 小森$/, '填了正常的字，照樣印出來');
+});
+
 // D3 自審#1：升級提醒（將至→已過）共用穩定 key（差異引擎才判「持續中」而非「已解除＋新出現」）
 test('D3 自審#1｜訂閱/保險「已過」與「將至」共用 {base}-{id}，不用 -overdue- 另一把 key', () => {
   const iso = (delta) => { const d = new Date(); d.setDate(d.getDate() + delta); return d.toISOString().slice(0, 10); };

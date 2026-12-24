@@ -752,7 +752,7 @@ export const bootSettled = new Promise(res => { _bootResolve = res; });
       // 它有自己的專屬警告（backup-alert.js；後端吞例外、把失敗寫進狀態，畫面明顯警告、連續失敗提高強度——裁決 2026-07-24），
       // 而且雲端模式根本不做備份，列進去就等於暗示有備份（test/vault-and-backup-integrity.test.js 那一題擋這個）。
       // 抓不到回應（伺服器沒開/網路錯/等太久）＝**不警告**：分不出是備份壞了還是連不上，硬報會變狼來了。
-      // 放進同一條隊＝畫警告框時出錯也只算這一步，不擋後面兩步（#651 複審後掃）。
+      // 放進同一條隊＝畫警告框時出錯也只算這一步，不擋後面的（#651 複審後掃）。
       { key: 'backup', run: async () => {
         let status = null;
         try { status = await bootApi('/backup/daily', { method: 'POST' }); }

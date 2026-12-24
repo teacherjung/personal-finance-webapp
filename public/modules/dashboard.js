@@ -24,7 +24,7 @@ let upcomingEditRequest = 0;   // 連點兩列時只認最後點的那一列
 /** 目前畫面上的那一份：開視窗時才讀，重畫過的就是新的。 @type {import('./overview-cards.js').Summary|null} */
 let shown = null;
 
-// 每日洞察（D4）：**一次 app-open 只抓一次 /insights**，且**等開機序列（bootSettled：開機自動更新五步全部結束）落定後才抓**。
+// 每日洞察（D4）：**一次 app-open 只抓一次 /insights**，且**等開機序列（bootSettled：開機自動更新每一步都結束）落定後才抓**。
 // - 一次只抓：讀取＝更新書籤（看過了），開機重繪若每次重抓會把剛冒出的 🆕 秒吸收掉——快取整個 Promise，書籤只更新一次。
 // - 等 boot 落定（Codex r14#1/#2）：①不擋總覽首屏——總覽用 /summary 即時出畫面，洞察慢慢補（不被外部估值 API 卡住）；
 //   ②反映最新資料——在報價更新＋今天日線寫入之後才算差異，才不會「舊洞察＋新總覽」混用。抓失敗＝照樣列提醒，只是不標哪些是新的。
@@ -198,24 +198,24 @@ function recordNewDay() {
 /** 走勢圖停在哪一段期間、哪個月：開機更新會整頁重畫，記在畫面上會不見。 @type {Parameters<typeof mountTrends>[3]} */
 const trendsKept = {};
 
-/** @param {() => void} [beforeDraw] 資料到了、還沒換掉舊畫面時呼叫一次 */
+/** @param {() => void} [beforeDraw] 資料到了、還沒換掉舊畫面時呼叫一次 @returns {Promise<boolean>} 有沒有畫上去：等的時候離開了、或又重畫了一次，就沒有 */
 export async function renderDashboard(beforeDraw) {
   const seq = currentRouteSeq(), generation = ++renderGeneration;
   const isCurrent = () => seq === currentRouteSeq() && generation === renderGeneration;
   const newDay = recordNewDay();
   if (newDay) {   // 沒有要記的就不等：多等一輪，重畫跟換月份誰先問會顛倒
     await newDay;
-    if (!isCurrent()) return;   // 等的時候離開了、或又重畫了一次：不用再讀
+    if (!isCurrent()) return false;   // 等的時候離開了、或又重畫了一次：不用再讀
   }
   // /summary 與本機消費回顧並行；外部資料較慢的 /insights 仍在 bootSettled 後非阻塞補上。
   const turn = turns.redraw();
   let s, got, daily;
   try { [s, got, daily] = await Promise.all([api('/summary'), readReview(turn.month), readDaily()]); }
   catch (e) {
-    if (!isCurrent()) return;   // 已經被後面那次取代：丟出去的話，router 會把新畫好的總覽換成「載入失敗」
+    if (!isCurrent()) return false;   // 已經被後面那次取代：丟出去的話，router 會把新畫好的總覽換成「載入失敗」
     throw e;
   }
-  if (!isCurrent()) return;   // 期間切走了頁、或又重畫了一次，就別動 DOM/圖表（Codex r10#6：router 事後檢查太晚，寫入在 render 內部）
+  if (!isCurrent()) return false;   // 期間切走了頁、或又重畫了一次，就別動 DOM/圖表（Codex r10#6：router 事後檢查太晚，寫入在 render 內部）
   if (!s.overview) throw new Error('程式剛更新過，請把理財中心關掉、再打開一次。');   // 網頁是新的、後端還是更新前開著的那一個
   turns.redrawn(turn, got);
   beforeDraw?.();
@@ -263,9 +263,10 @@ export async function renderDashboard(beforeDraw) {
   wireReminderCard(null, s.reminders);
   wireUpcomingRows();
   wireMonthlyReview();
-  // 洞察在開機序列（五步全部）落定後才抓、抓到就地補上動態三段（不阻塞首屏、反映最新資料）。
+  // 洞察在開機序列落定後才抓、抓到就地補上動態三段（不阻塞首屏、反映最新資料）。
   fetchInsightsOnce().then(ins => patchInsights(ins, s, isCurrent));
   watchBoot();
+  return true;
 }
 
 /** 可以點的字各開一個說明；滑過資產配置的一類，其他類變淡。 */
@@ -323,20 +324,18 @@ async function openUpcomingEdit(kind, id) {
 /**
  * 在總覽的視窗裡存好之後整頁重畫（日期、金額、比重會牽動合計與提醒）。
  * 換頁不會關窗，所以看的是「存好的這一刻人在不在總覽」，不是開窗或按確認時在哪：在別頁就不畫，離開過又回來的要畫。
- * 回傳「畫好了，而且後面沒有又存一筆」；又存了一筆的話，失敗提示與焦點都交給那一次。
+ * 回傳有沒有畫上去；畫到一半離開、或又存了一筆都算沒有，又存一筆的話，失敗提示與焦點都交給那一次。
  * @param {() => void} [beforeDraw] @returns {Promise<boolean>}
  */
 async function redrawOverview(beforeDraw) {
   if (!['', '#dashboard'].includes(location.hash)) return false;
-  const drawing = renderDashboard(beforeDraw), generation = renderGeneration;
-  try { await drawing; }
+  try { return await renderDashboard(beforeDraw); }
   catch (e) {   // 會丟到這裡的一定還是最後一次：被後面取代的，renderDashboard 自己就停了
     toast('總覽沒有更新成功，請重新整理頁面。', true);
     // 碰上整頁正在重載時，畫面停在「載入中」，而那一次已經被這一次取代、不會再畫
     if (!view().querySelector('.forest-overview')) view().innerHTML = `<div class="hint">載入失敗：${esc(/** @type {any} */ (e).message)}</div>`;
     return false;
   }
-  return generation === renderGeneration;   // 離開過又回來的也會多畫一次，所以不用另外看換頁
 }
 
 /** 改好時間軸的一筆：重畫後焦點放回同一列，那一列不在了就不動。 @param {string} kind @param {string} id */
