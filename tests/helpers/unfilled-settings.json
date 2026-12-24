@@ -99,11 +99,7 @@
   "tool": "未設定",
   "assignedBy": "未設定",
   "tieBreak": "實作者",
-  "fallback": "實作者",
-  "strongest": "未設定",
-  "maxEffort": "未設定",
-  "source": "未設定",
-  "command": "未設定"
+  "fallback": "實作者"
  },
  "platform": {
   "name": "未設定",

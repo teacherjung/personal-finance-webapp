@@ -841,15 +841,15 @@ test('⑨設定裡填了的樣板逐一核：記號都認得、啟動指令帶�
   const s = settingsFor();
   assert.deepEqual(templateProblems(s), []);
   const bad = settingsFor({
-    reviewers: [{ ...s.reviewers[0], command: 'run {model} {oops}' }],
-    scanner: { participant: 'Beta', strongest: 'm', maxEffort: 'max', source: 'beta CLI', command: 'scan {model} --effort {effort}' },
+    reviewers: [{ ...s.reviewers[0], command: 'run {model} {oops}', scanCommand: 'scan {model} --effort {effort}' }],
+    scanner: { participant: 'Beta' },
     reviewLaunch: { ...s.reviewLaunch, changeLink: 'x/{comment}' },
   });
   const got = templateProblems(bad).join('\n');
   assert.match(got, /認不得的記號：oops/u);
   assert.match(got, /沒帶 \{effort\}/u);
   assert.match(got, /沒帶 \{reviewTree\}/u);
-  assert.match(got, /scanner\.command 沒帶 \{scanTree\}/u);
+  assert.match(got, /「Beta」轉換後的掃描啟動指令樣板沒帶 \{scanTree\}/u);
   assert.match(got, /reviewLaunch\.changeLink 有認不得的記號：comment/u);
   const noSource = settingsFor({ reviewers: [{ ...s.reviewers[0], source: '未設定' }] });
   assert.match(templateProblems(noSource).join('\n'), /「Beta」的 source 還沒填/u, '登記了的複審者少一格要看得出來');
@@ -860,18 +860,18 @@ test('⑨設定裡填了的樣板逐一核：記號都認得、啟動指令帶�
   assert.match(gotScan, /「Beta」轉換後的掃描啟動指令樣板有認不得的記號：mutationCopy/u);
   assert.match(gotScan, /「Beta」轉換後的掃描啟動指令樣板沒帶 \{scanTree\}/u);
   const disabledByParticipant = settingsFor({
-    scanner: { participant: '無', tool: '未設定', strongest: '未設定', maxEffort: '未設定', source: '未設定', command: '未設定' },
+    scanner: { participant: '無', tool: '未設定' },
   });
-  assert.deepEqual(templateProblems(disabledByParticipant), [], 'scanner.participant 填「無」時不要求填 scanner 啟動欄位');
+  assert.deepEqual(templateProblems(disabledByParticipant), [], 'scanner.participant 填「無」時不要求那一列填掃描指令');
   assert.throws(
     () => resolveScannerSpec(disabledByParticipant, null, [{ id: 'Alpha' }, { id: 'Beta' }]),
     /本專案沒有設定掃描者/u,
     'scanner.participant 填「無」時 resolveScannerSpec 視為未設定掃描者',
   );
   const disabledByTool = settingsFor({
-    scanner: { participant: 'Beta', tool: '無', strongest: '未設定', maxEffort: '未設定', source: '未設定', command: '未設定' },
+    scanner: { participant: 'Beta', tool: '無' },
   });
-  assert.deepEqual(templateProblems(disabledByTool), [], 'scanner.tool 填「無」時不要求填 scanner 啟動欄位');
+  assert.deepEqual(templateProblems(disabledByTool), [], 'scanner.tool 填「無」時不要求那一列填掃描指令');
 });
 
 test('⑥暫存區清單：比開樹晚的列出、早的不列；自己那一層與它的上層不算；讀不了的分開回報（#49 r1 R4）', () => {
@@ -1582,11 +1582,9 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
     assignedBy: '專案設定',
     tieBreaker: '由實作者發起',
     fallback: '未執行：<原因>',
-    strongest: 'gamma-strong',
-    maxEffort: 'xhigh',
-    source: 'Gamma CLI',
-    command: 'gamma --cwd {scanTree} --model {model} --reasoning-effort {effort} --permission-mode plan --sandbox read-only --prompt-file {promptFile} > {outFile}',
   };
+  // 模型、推理、來源與指令住 reviewers 那一列（只做掃描），scanner 只寫名字
+  const gammaRow = { participant: 'Gamma', strongest: 'gamma-strong', maxEffort: 'xhigh', source: 'Gamma CLI', command: '未設定', scanCommand: 'gamma --cwd {scanTree} --model {model} --reasoning-effort {effort} --permission-mode plan --sandbox read-only --prompt-file {promptFile} > {outFile}' };
   const s = settingsFor({
     participants: [
       ...settingsFor().participants,
@@ -1594,6 +1592,7 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
     ],
     owner: 'Boss',
     scanner: scannerCfg,
+    reviewers: [...settingsFor().reviewers, gammaRow],
     // 掃不掃照掃描表（G1；擁有者 2026-12-17）：tools/ 的程式要掃、tools/ 的說明與 docs/ 不掃（tools/ 在風險表是高：高風險卻不掃的那一種）
     scanPaths: { families: [{ pattern: '^tools/.*\\.js$', scan: '掃', why: '程式' }, { pattern: '^tools/.*\\.md$', scan: '不掃', why: '說明' }, { pattern: '^docs/', scan: '不掃', why: '說明' }] },
   });
@@ -1601,7 +1600,7 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
   const usable = s.participants.map((p) => p.id);
 
   try {
-    // (a) 未設定掃描者或 scanner.command 沒帶 {scanTree} → 退 2、不開樹
+    // (a) 未設定掃描者或那一列的掃描指令沒帶 {scanTree} → 退 2、不開樹
     const noScanner = main(['--scan', '7', '--dir', dir], {
       settings: settingsFor({ scanner: { ...unfilled().scanner } }),
       platform: fakePlatform(baseAns),
@@ -1611,16 +1610,16 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
     assert.match(noScanner.lines.join('\n'), /未執行：本專案無掃描者/u);
 
     const noScanTree = main(['--scan', '7', '--dir', dir], {
-      settings: { ...s, scanner: { ...scannerCfg, command: 'gamma --model {model} --reasoning-effort {effort}' } },
+      settings: { ...s, reviewers: [...settingsFor().reviewers, { ...gammaRow, scanCommand: 'gamma --model {model} --reasoning-effort {effort}' }] },
       platform: fakePlatform(baseAns),
       cwd: r.dir,
     });
     assert.equal(noScanTree.code, 2);
-    assert.match(noScanTree.lines.join('\n'), /scanner\.command 沒帶 \{model\}、\{effort\} 或 \{scanTree\}/u);
+    assert.match(noScanTree.lines.join('\n'), /「Gamma」的掃描啟動指令樣板沒帶 \{model\}、\{effort\} 或 \{scanTree\}/u);
 
     for (const overlap of ['Alpha', 'Beta']) {
       const overlapRes = main(['--scan', '7', '--dir', dir], {
-        settings: { ...s, scanner: { ...scannerCfg, participant: overlap } },
+        settings: { ...s, scanner: { ...scannerCfg, participant: overlap }, reviewers: [{ ...gammaRow, participant: overlap }] },
         platform: fakePlatform(baseAns),
         cwd: r.dir,
       });
@@ -2054,7 +2053,7 @@ test('⑫複審後掃生命週期（G1、G2）：templates/scan-record.md 提示
     };
     const usableDelta = sWithDelta.participants.map((p) => p.id);
     assert.throws(() => resolveScannerSpec(sWithDelta, 'NoSuchAI', usableDelta), /--scanner 給的「NoSuchAI」不是登記過的參與者/u);
-    assert.throws(() => resolveScannerSpec(sWithDelta, 'Boss', usableDelta), /--scanner 給的「Boss」既不是專案設定的預設掃描者，也不在 reviewers 清單裡/u);
+    assert.throws(() => resolveScannerSpec(sWithDelta, 'Boss', usableDelta), /--scanner 給的「Boss」不在 reviewers 清單裡/u);
 
     const switchOverlap = main(['--scan', '7', '--scanner', 'Beta', '--dir', dir], {
       settings: sWithDelta,
@@ -2622,11 +2621,9 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
     assignedBy: '專案設定',
     tieBreaker: '由實作者發起',
     fallback: '未執行：<原因>',
-    strongest: 'gamma-strong',
-    maxEffort: 'xhigh',
-    source: 'Gamma CLI',
-    command: 'gamma --cwd {scanTree} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} > {outFile}',
   };
+  // 模型、推理、來源與指令住 reviewers 那一列（只做掃描），scanner 只寫名字
+  const gammaRow = { participant: 'Gamma', strongest: 'gamma-strong', maxEffort: 'xhigh', source: 'Gamma CLI', command: '未設定', scanCommand: 'gamma --cwd {scanTree} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} > {outFile}' };
   const s = settingsFor({
     participants: [
       ...settingsFor().participants,
@@ -2634,6 +2631,7 @@ test('⑭一鍵執行（--run）與收樹清除容器（--purge）：複審與�
     ],
     owner: 'Boss',
     scanner: scannerCfg,
+    reviewers: [...settingsFor().reviewers, gammaRow],
   });
   const baseAns = answersFor(r);
 
@@ -4922,7 +4920,7 @@ test('Grok 座位退役（擁有者 2026-12-16；停損線配套②）：Grok �
     assert.throws(() => launch('1', who, { settings: withGrok, platform: noPlatform }), /--reviewer 給的「Grok」是已退役的 Grok 座位/u, `${who}；${hint}`);
     assert.throws(() => resolveScannerSpec(withGrok, who, usable), /--scanner 給的「Grok」是已退役的 Grok 座位/u, `${who}；${hint}`);
   }
-  const grokDefault = { ...withGrok, scanner: { participant: 'Grok', strongest: 'grok-4.7', maxEffort: 'xhigh', source: 'xAI CLI', command: 'claude -p' } };
+  const grokDefault = { ...withGrok, scanner: { participant: 'Grok' } };
   assert.throws(() => resolveScannerSpec(grokDefault, undefined, usable), /專案設定的預設掃描者「Grok」是已退役的 Grok 座位/u, hint);
   // 對照：同一份設定指名別人照常解析
   const withClaude = { ...withGrok, reviewers: [...withGrok.reviewers, { participant: 'Claude', strongest: 'c', maxEffort: 'high', source: 'Claude CLI', command: 'claude -p', scanCommand: 'claude -p --scan' }] };
@@ -5088,16 +5086,18 @@ test('只做掃描的那一列：複審指令留「未設定」、自己的 scan
   const SCAN = 'beta scan --model {model} --effort {effort} -C {scanTree} < {promptFile} > {outFile}';
   const scanOnly = { participant: 'Beta', strongest: 'm-strong', second: 'm-second', maxEffort: 'max', autoMode: 'ultra', source: 'beta CLI', launch: '只掃描', command: '未設定', scanCommand: SCAN, machine: 'x', promptOnly: 'x', verified: '' };
   const usable = ['Boss', 'Alpha', 'Beta'];
-  const alphaScanner = { participant: 'Alpha', tool: 'alpha', source: 'alpha CLI', strongest: 'a-strong', maxEffort: 'high', command: 'alpha scan --model {model} --effort {effort} -C {scanTree} < {promptFile} > {outFile}' };
+  const alphaRow = { ...scanOnly, participant: 'Alpha', source: 'alpha CLI', strongest: 'a-strong', maxEffort: 'high', scanCommand: 'alpha scan --model {model} --effort {effort} -C {scanTree} < {promptFile} > {outFile}' };
+  const reviewers = [scanOnly, alphaRow];
+  const alphaScanner = { participant: 'Alpha', tool: 'alpha' };
   const cases = {
-    它是預設掃描者: { participant: 'Beta', tool: 'beta', source: 'beta CLI', strongest: 'm-strong', maxEffort: 'max', command: SCAN },
+    它是預設掃描者: { participant: 'Beta', tool: 'beta' },
     預設掃描者是別人: alphaScanner,
-    '沒登記預設掃描者（participant 留「未設定」）': { participant: '未設定', tool: '未設定', strongest: '未設定', maxEffort: '未設定', source: '未設定', command: '未設定' },
+    '沒登記預設掃描者（participant 留「未設定」）': { participant: '未設定', tool: '未設定' },
     '停掃（scanner.tool 填「無」）': { ...alphaScanner, tool: '無' },
-    '停掃（scanner.participant 填「無」）': { participant: '無', tool: '未設定', strongest: '未設定', maxEffort: '未設定', source: '未設定', command: '未設定' },
+    '停掃（scanner.participant 填「無」）': { participant: '無', tool: '未設定' },
   };
   for (const [name, scanner] of Object.entries(cases)) {
-    const s = settingsFor({ reviewers: [scanOnly], scanner });
+    const s = settingsFor({ reviewers, scanner });
     assert.equal(isScanOnlyReviewer(s, scanOnly), true, name);
     assert.deepEqual(templateProblems(s), [], name);
     const dir = tmp('review-launch-scan-only-');
@@ -5111,7 +5111,7 @@ test('只做掃描的那一列：複審指令留「未設定」、自己的 scan
     assert.deepEqual(fs.readdirSync(dir), [], `${name}：拒絕要在開任何樹、寫任何檔之前`);
   }
   // 換掃描者之後（保存型）：先確認情境真的成立——不帶 --scanner 解出來的已是另一位；這時指名 Beta 用的是它自己那一列的掃描指令
-  const switched = settingsFor({ reviewers: [scanOnly], scanner: alphaScanner });
+  const switched = settingsFor({ reviewers, scanner: alphaScanner });
   assert.equal(resolveScannerSpec(switched, null, usable).scanner, 'Alpha', '前提：預設掃描者已換成別人');
   const named = resolveScannerSpec(switched, 'Beta', usable);
   assert.deepEqual(
@@ -5120,26 +5120,22 @@ test('只做掃描的那一列：複審指令留「未設定」、自己的 scan
   );
   // 兩種停掃寫法：不帶 --scanner、指名誰都拒絕——各列自己帶的 scanCommand 不能讓「本專案無掃描者」照樣起得了掃描（套件 #149 r1 R1）
   for (const stop of ['停掃（scanner.tool 填「無」）', '停掃（scanner.participant 填「無」）']) {
-    const stopped = settingsFor({ reviewers: [scanOnly], scanner: cases[stop] });
+    const stopped = settingsFor({ reviewers, scanner: cases[stop] });
     for (const arg of [null, 'Beta']) {
       assert.throws(() => resolveScannerSpec(stopped, arg, usable), /本專案沒有設定掃描者/u, `${stop}：--scanner ${arg}`);
     }
   }
   // 沒登記預設掃描者（participant 留「未設定」）不算停掃：不帶 --scanner 拒絕，指名照舊用那一列自己的掃描指令
-  const noDefault = settingsFor({ reviewers: [scanOnly], scanner: cases['沒登記預設掃描者（participant 留「未設定」）'] });
+  const noDefault = settingsFor({ reviewers, scanner: cases['沒登記預設掃描者（participant 留「未設定」）'] });
   assert.throws(() => resolveScannerSpec(noDefault, null, usable), /本專案沒有設定掃描者/u);
   assert.equal(resolveScannerSpec(noDefault, 'Beta', usable).command, SCAN);
 });
 
-test('兩種指令都沒填的列照舊是漏填、不能當複審者；它剛好是預設掃描者時，訊息指路把 scanner.command 那一行也填進這一列的 scanCommand（理財 FIN-076）', () => {
-  const SCAN = 'beta scan --model {model} --effort {effort} -C {scanTree} < {promptFile} > {outFile}';
+test('兩種指令都沒填的列照舊是漏填、不能當複審者；它剛好是預設掃描者時，另外報這一列的 scanCommand 還沒填（理財 FIN-076）', () => {
   const bare = { participant: 'Beta', strongest: 'm-strong', second: 'm-second', maxEffort: 'max', autoMode: 'ultra', source: 'beta CLI', launch: '只掃描', command: '未設定', machine: 'x', promptOnly: 'x', verified: '' };
-  const asDefault = settingsFor({ reviewers: [bare], scanner: { participant: 'Beta', tool: 'beta', source: 'beta CLI', strongest: 'm-strong', maxEffort: 'max', command: SCAN } });
+  const asDefault = settingsFor({ reviewers: [bare], scanner: { participant: 'Beta', tool: 'beta' } });
   assert.equal(isScanOnlyReviewer(asDefault, bare), false, '預設掃描者那一列沒有 scanCommand：不算只做掃描');
-  assert.match(
-    templateProblems(asDefault).join('\n'),
-    /「Beta」的 command 還沒填（它是預設掃描者；只做掃描的話，把 scanner\.command 那一行也填進這一列的 scanCommand）/u,
-  );
+  assert.deepEqual(templateProblems(asDefault), ['「Beta」的 command 還沒填', '「Beta」是預設掃描者：這一列的 scanCommand 還沒填']);
   const dir = tmp('review-launch-bare-row-');
   const asked = [];
   assert.throws(
@@ -5152,40 +5148,45 @@ test('兩種指令都沒填的列照舊是漏填、不能當複審者；它剛�
   assert.equal(isScanOnlyReviewer(notScanner, bare), false);
   const got = templateProblems(notScanner).join('\n');
   assert.match(got, /「Beta」的 command 還沒填/u);
-  assert.doesNotMatch(got, /預設掃描者/u, '不是預設掃描者就不指路');
+  assert.doesNotMatch(got, /預設掃描者/u, '不是預設掃描者就不報掃描指令');
 });
 
-test('預設掃描者那一列自己填的 scanCommand 要跟 scanner.command 逐字相同（不去空白）；只做掃描那一列的 scanCommand 也驗記號（理財 FIN-076）', () => {
-  const SCAN = 'beta scan --model {model} --effort {effort} -C {scanTree} < {promptFile} > {outFile}';
-  const row = (over = {}) => ({ participant: 'Beta', strongest: 'm-strong', second: 'm-second', maxEffort: 'max', autoMode: 'ultra', source: 'beta CLI', launch: '只掃描', command: '未設定', machine: 'x', promptOnly: 'x', verified: '', ...over });
-  const betaScanner = (command) => ({ participant: 'Beta', tool: 'beta', source: 'beta CLI', strongest: 'm-strong', maxEffort: 'max', command });
-  const alphaScanner = { participant: 'Alpha', tool: 'alpha', source: 'alpha CLI', strongest: 'a-strong', maxEffort: 'high', command: 'alpha scan --model {model} --effort {effort} -C {scanTree} < {promptFile} > {outFile}' };
-  const DIFF = /「Beta」是預設掃描者：這一列的 scanCommand 跟 scanner\.command 不同/u;
-  const problemsOf = (reviewer, scanner) => templateProblems(settingsFor({ reviewers: [row(reviewer)], scanner })).join('\n');
-  assert.equal(problemsOf({ scanCommand: SCAN }, betaScanner(SCAN)), '', '兩份逐字相同：沒有問題');
-  // 只差一個空白（尾端多一個、中間多一個）也要報：比對不先去空白、不正規化
-  for (const variant of [`${SCAN} `, SCAN.replace(' --effort', '  --effort')]) {
-    assert.notEqual(variant, SCAN, '前提：夾具真的跟 scanner.command 不同');
-    assert.match(problemsOf({ scanCommand: variant }, betaScanner(SCAN)), DIFF, JSON.stringify(variant));
-  }
-  // 能做複審、又是預設掃描者的列，自己填了 scanCommand 也要逐字相同
+test('預設掃描者只寫名字（擁有者 2026-12-24）：模型、推理、來源、掃描指令都用 reviewers 那一列；換人只改名字；scanner 底下再抄一份、那一列不在或沒填好都報', () => {
+  const scanOf = (who) => `${who} scan --model {model} --effort {effort} -C {scanTree} < {promptFile} > {outFile}`;
   const reviewCmd = 'beta run --model {model} --effort {effort} -C {reviewTree} --add {mutationCopy} < {promptFile} > {outFile}';
-  assert.match(problemsOf({ command: reviewCmd, scanCommand: `${SCAN} ` }, betaScanner(SCAN)), DIFF);
-  // 不比的：由複審指令轉換來的（那一列沒填 scanCommand）、不是預設掃描者的列、停掃時
-  assert.equal(problemsOf({ command: reviewCmd }, betaScanner(SCAN)), '', '轉換來的掃描指令不跟 scanner.command 比');
-  assert.equal(problemsOf({ scanCommand: SCAN }, alphaScanner), '', '不是預設掃描者的列，自己的 scanCommand 跟 scanner.command 不同是常態');
-  assert.equal(problemsOf({ scanCommand: SCAN }, { ...betaScanner(`${SCAN} `), tool: '無' }), '', '停掃時不比');
-  // 認「預設掃描者那一列」跟掃描解析器同一支正規化：識別值帶頭尾空白也是同一位，兩份不同照樣要報（套件 #149 r1 R3）
-  const padded = { ...betaScanner(SCAN), participant: ' Beta ' };
-  assert.equal(
-    resolveScannerSpec(settingsFor({ reviewers: [row({ scanCommand: `${SCAN} ` })], scanner: padded }), null, ['Boss', 'Alpha', 'Beta']).scanner,
-    'Beta',
-    '前提：帶頭尾空白的識別值，掃描解析器認得是 Beta',
-  );
-  assert.match(problemsOf({ scanCommand: `${SCAN} ` }, padded), DIFF);
-  // 只做掃描那一列的 scanCommand：--scanner 指名它時用的就是這一份，記號照驗
-  assert.match(problemsOf({ scanCommand: 'beta scan --model {model} --effort {effort}' }, alphaScanner), /「Beta」轉換後的掃描啟動指令樣板沒帶 \{scanTree\}/u);
-  assert.match(problemsOf({ scanCommand: `${SCAN} --add {mutationCopy}` }, alphaScanner), /「Beta」轉換後的掃描啟動指令樣板有認不得的記號：mutationCopy/u);
+  const row = (who, over = {}) => ({ participant: who, strongest: `${who}-strong`, second: 'x', maxEffort: `${who}-max`, autoMode: 'x', source: `${who} CLI`, launch: 'x', command: '未設定', scanCommand: scanOf(who), machine: 'x', promptOnly: 'x', verified: '', ...over });
+  const usable = ['Boss', 'Alpha', 'Beta'];
+  const rows = [row('Alpha'), row('Beta', { command: reviewCmd })];
+  const specFor = (participant, reviewers = rows, arg = null) => resolveScannerSpec(settingsFor({ reviewers, scanner: { participant } }), arg, usable);
+  const problemsOf = (scanner, reviewers = rows) => templateProblems(settingsFor({ reviewers, scanner }));
+  // 只差名字的兩份設定：解出來的四格都跟著換人，設定檢查都沒有問題；帶頭尾空白的名字照樣認得（套件 #149 r1 R3）
+  for (const [participant, who] of [['Alpha', 'Alpha'], ['Beta', 'Beta'], [' Beta ', 'Beta']]) {
+    const want = { scanner: who, strongest: `${who}-strong`, maxEffort: `${who}-max`, source: `${who} CLI`, command: scanOf(who) };
+    assert.deepEqual(specFor(participant), want, participant);
+    assert.deepEqual(specFor(participant, rows, who), want, `${participant}：指名預設那一位也一樣`);
+    assert.deepEqual(problemsOf({ participant }), [], participant);
+  }
+  // scanner 底下再抄一份：設定檢查報出來（兩種停掃寫法也報），解出來的照舊是那一列的，不會用到抄的那一份
+  const extra = { strongest: 'old', maxEffort: 'old', source: 'old CLI', command: 'old {model} {effort} {scanTree}' };
+  for (const scanner of [{ participant: 'Beta', ...extra }, { participant: 'Beta', tool: '無', ...extra }, { participant: '無', ...extra }]) {
+    assert.deepEqual(problemsOf(scanner).map((p) => (/^scanner\.(\w+) 不再填/u.exec(p) || [])[1]), ['strongest', 'maxEffort', 'source', 'command']);
+  }
+  assert.equal(resolveScannerSpec(settingsFor({ reviewers: rows, scanner: { participant: 'Beta', ...extra } }), null, usable).command, scanOf('Beta'));
+  // 那一列不在，或少一格：設定檢查報、起掃描也拒絕。預設掃描者的掃描指令不拿複審指令轉換來的頂替
+  assert.deepEqual(problemsOf({ participant: 'Beta' }, [row('Alpha')]), ['預設掃描者「Beta」不在 reviewers 清單裡']);
+  assert.throws(() => specFor('Beta', [row('Alpha')]), /專案設定的預設掃描者「Beta」不在 reviewers 清單裡/u);
+  for (const k of ['strongest', 'maxEffort', 'scanCommand']) {
+    const holed = [row('Beta', { command: reviewCmd, [k]: '未設定' })];
+    assert.deepEqual(problemsOf({ participant: 'Beta' }, holed), [`「Beta」是預設掃描者：這一列的 ${k} 還沒填`]);
+    for (const arg of [null, 'Beta']) assert.throws(() => specFor('Beta', holed, arg), new RegExp(`${k} 還沒填`, 'u'), `${k}；--scanner ${arg}`);
+  }
+  // 對照：同一列沒填 scanCommand、但預設是別人，臨時指名它照舊由複審指令轉換
+  const derived = specFor('Alpha', [row('Alpha'), row('Beta', { command: reviewCmd, scanCommand: undefined })], 'Beta');
+  assert.match(derived.command, /^beta run --model \{model\} --effort \{effort\} -C \{scanTree\}/u);
+  // 只做掃描那一列的 scanCommand 記號照驗
+  const alphaDefault = (scanCommand) => problemsOf({ participant: 'Alpha' }, [row('Alpha'), row('Beta', { scanCommand })]).join('\n');
+  assert.match(alphaDefault('beta scan --model {model} --effort {effort}'), /「Beta」轉換後的掃描啟動指令樣板沒帶 \{scanTree\}/u);
+  assert.match(alphaDefault(`${scanOf('Beta')} --add {mutationCopy}`), /「Beta」轉換後的掃描啟動指令樣板有認不得的記號：mutationCopy/u);
 });
 
 /**
@@ -5298,10 +5299,10 @@ test('⑮「相依」一格（理財 FIN-067）：照開樹時實際做的寫—
   }
   const scannerCfg = {
     participant: 'Gamma', launch: '由掃描發射者執行 tools/review-launch.js --scan', assignedBy: '專案設定', tieBreaker: '由實作者發起',
-    fallback: '未執行：<原因>', strongest: 'gamma-strong', maxEffort: 'xhigh', source: 'Gamma CLI',
-    command: 'gamma --cwd {scanTree} --model {model} --reasoning-effort {effort} --permission-mode plan --sandbox read-only --prompt-file {promptFile} > {outFile}',
+    fallback: '未執行：<原因>',
   };
-  const s = settingsFor({ participants: [...settingsFor().participants, { role: 'AI 丙', id: 'Gamma', account: 'ai-acct' }], owner: 'Boss', scanner: scannerCfg });
+  const gammaRow = { participant: 'Gamma', strongest: 'gamma-strong', maxEffort: 'xhigh', source: 'Gamma CLI', command: '未設定', scanCommand: 'gamma --cwd {scanTree} --model {model} --reasoning-effort {effort} --permission-mode plan --sandbox read-only --prompt-file {promptFile} > {outFile}' };
+  const s = settingsFor({ participants: [...settingsFor().participants, { role: 'AI 丙', id: 'Gamma', account: 'ai-acct' }], owner: 'Boss', scanner: scannerCfg, reviewers: [...settingsFor().reviewers, gammaRow] });
   const pass = verdict('Beta', 1, head2, '通過', { id: 'pass15', createdAt: '2026-10-19T12:00:00Z' });
   const dir2 = tmp('scan-launch-out-');
   try {
@@ -5420,10 +5421,10 @@ test('⑮「相依」一格：發射端自己的 package-lock.json 讀不到（�
     assert.ok(fs.existsSync(path.join(out.record.tree, 'node_modules', 'fake-dep', 'index.js')), '相依照舊複製進審查樹');
     const scannerCfg = {
       participant: 'Gamma', launch: '由掃描發射者執行 tools/review-launch.js --scan', assignedBy: '專案設定', tieBreaker: '由實作者發起',
-      fallback: '未執行：<原因>', strongest: 'gamma-strong', maxEffort: 'xhigh', source: 'Gamma CLI',
-      command: 'gamma --cwd {scanTree} --model {model} --reasoning-effort {effort} --permission-mode plan --sandbox read-only --prompt-file {promptFile} > {outFile}',
+      fallback: '未執行：<原因>',
     };
-    const s = settingsFor({ participants: [...settingsFor().participants, { role: 'AI 丙', id: 'Gamma', account: 'ai-acct' }], owner: 'Boss', scanner: scannerCfg });
+    const gammaRow = { participant: 'Gamma', strongest: 'gamma-strong', maxEffort: 'xhigh', source: 'Gamma CLI', command: '未設定', scanCommand: 'gamma --cwd {scanTree} --model {model} --reasoning-effort {effort} --permission-mode plan --sandbox read-only --prompt-file {promptFile} > {outFile}' };
+    const s = settingsFor({ participants: [...settingsFor().participants, { role: 'AI 丙', id: 'Gamma', account: 'ai-acct' }], owner: 'Boss', scanner: scannerCfg, reviewers: [...settingsFor().reviewers, gammaRow] });
     const pass = verdict('Beta', 1, head, '通過', { id: 'pass15u', createdAt: '2026-10-19T12:00:00Z' });
     const ok = main(['--scan', '7', '--dir', dir2], { settings: s, platform: fakePlatform(answersFor({ head, base }, { comments: [pass] })), cwd: r.dir });
     assert.equal(ok.code, 0, ok.lines.join('\n'));

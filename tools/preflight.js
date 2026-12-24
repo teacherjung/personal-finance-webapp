@@ -216,18 +216,12 @@ function collectSeats(settings = {}) {
   if (sc && sc.tool !== '無' && filled(sc.participant) && sc.participant.trim() !== '無') {
     const key = seatKey(sc.participant);
     const existing = seats.get(key);
+    // 預設掃描者只寫名字，指令與模型用它在 reviewers 的那一列（上面收過了）；那一列沒有自己的掃描指令、或根本沒有那一列＝還沒填
     if (existing) {
+      if (!existing.roles.includes('掃描候選')) existing.commands.push('未設定');
       existing.roles.push('掃描者');
-      if (!existing.commands.includes(sc.command)) existing.commands.push(sc.command);
     } else {
-      seats.set(key, {
-        participant: key,
-        roles: ['掃描者'],
-        source: filled(sc.source) ? sc.source : '未填來源',
-        model: filled(sc.strongest) ? sc.strongest : '未填模型',
-        effort: filled(sc.maxEffort) ? sc.maxEffort : '未填推理',
-        commands: [sc.command],
-      });
+      seats.set(key, { participant: key, roles: ['掃描者'], source: '未填來源', model: '未填模型', effort: '未填推理', commands: ['未設定'] });
     }
   }
   return seats;

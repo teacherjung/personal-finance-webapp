@@ -332,9 +332,16 @@ function isScanOnlyReviewer(settings, row) {
   return Boolean(row) && filled(row.participant) && !filled(row.command) && filled(row.scanCommand);
 }
 
+/** 掃描者的這四格只住 reviewers 那一列；從前 scanner 底下另抄一份，換預設掃描者要兩處抄成一字不差（擁有者 2026-12-24 裁只寫名字）。 */
+const SCANNER_ROW_KEYS = ['strongest', 'maxEffort', 'source', 'command'];
+/** reviewers 裡這一位的那一列；沒有就 undefined。 */
+const reviewerRowOf = (settings, who, usable) => (Array.isArray(settings && settings.reviewers) ? settings.reviewers : [])
+  .find((r) => r && canonicalRole(r.participant, usable) === who);
+
 /**
- * 設定裡填了的樣板逐一核：登記了的複審者與掃描者格位都有、記號都認得、啟動指令帶著模型、推理與工作樹路徑；
- * 預設掃描者那一列自己填了 scanCommand 時，要跟 scanner.command 逐字相同。回問題清單；沒登記的不核（新專案還沒填）。
+ * 設定裡填了的樣板逐一核：登記了的複審者格位都有、記號都認得、啟動指令帶著模型、推理與工作樹路徑。
+ * 預設掃描者只在 scanner.participant 寫名字，模型、推理、來源與掃描指令住它在 reviewers 的那一列：那一列要在、要填好，
+ * scanner 底下不再留第二份。回問題清單；沒登記的不核（新專案還沒填）。
  */
 function templateProblems(settings) {
   const out = [];
@@ -346,15 +353,11 @@ function templateProblems(settings) {
   const defaultScanner = sc.tool !== '無' && filled(sc.participant) && sc.participant.trim() !== '無' ? canonicalRole(sc.participant, usable) : null;
   for (const r of Array.isArray(settings.reviewers) ? settings.reviewers : []) {
     if (!r || !filled(r.participant)) continue;
-    const isDefaultScanner = defaultScanner !== null && canonicalRole(r.participant, usable) === defaultScanner;
     // 登記了一位複審者，產生器就要得到它的來源字串與啟動樣板（設定形狀那題對陣列只看「是陣列」，少一格看不出來）；
     // 只做掃描的那一列例外：複審指令刻意不填
     const scanOnly = isScanOnlyReviewer(settings, r);
     if (!filled(r.source)) out.push(`「${r.participant}」的 source 還沒填`);
-    if (!filled(r.command) && !scanOnly) {
-      // 預設掃描者那一列兩種指令都沒填，多半是掃描指令只寫在 scanner.command、這一列沒放一份：指路補上
-      out.push(`「${r.participant}」的 command 還沒填${isDefaultScanner ? '（它是預設掃描者；只做掃描的話，把 scanner.command 那一行也填進這一列的 scanCommand）' : ''}`);
-    }
+    if (!filled(r.command) && !scanOnly) out.push(`「${r.participant}」的 command 還沒填`);
     if (filled(r.command)) {
       const used = tokensOf(r.command);
       const bad = used.filter((t) => !COMMAND_TOKENS.includes(t));
@@ -369,22 +372,15 @@ function templateProblems(settings) {
       if (scanBad.length) out.push(`「${r.participant}」轉換後的掃描啟動指令樣板有認不得的記號：${scanBad.join('、')}`);
       for (const t of ['model', 'effort', 'scanTree']) if (!scanUsed.includes(t)) out.push(`「${r.participant}」轉換後的掃描啟動指令樣板沒帶 {${t}}`);
     }
-    // 同一位掃描者的掃描指令在設定裡有兩份時逐字比，不去空白、不正規化：兩份各改各的就在這裡紅。
-    // 只比預設掃描者那一列自己填的 scanCommand；由複審指令轉換來的、不是預設掃描者的列都不比
-    if (isDefaultScanner && filled(r.scanCommand) && r.scanCommand !== sc.command) {
-      out.push(`「${r.participant}」是預設掃描者：這一列的 scanCommand 跟 scanner.command 不同（兩份要逐字相同；改掃描指令時兩處一起改）`);
-    }
   }
-  if (((filled(sc.participant) && sc.participant.trim() !== '無') || filled(sc.command)) && sc.tool !== '無') {
-    for (const k of ['participant', 'strongest', 'maxEffort', 'source', 'command']) {
-      if (!filled(sc[k])) out.push(`scanner.${k} 還沒填`);
-    }
-    if (filled(sc.command)) {
-      const used = tokensOf(sc.command);
-      const bad = used.filter((t) => !SCAN_COMMAND_TOKENS.includes(t));
-      if (bad.length) out.push(`scanner.command 有認不得的記號：${bad.join('、')}`);
-      for (const t of ['model', 'effort', 'scanTree']) if (!used.includes(t)) out.push(`scanner.command 沒帶 {${t}}`);
-    }
+  for (const k of SCANNER_ROW_KEYS) {
+    if (filled(sc[k])) out.push(`scanner.${k} 不再填：掃描者的模型、推理、來源與指令只住 reviewers 裡它那一列，把這一格刪掉`);
+  }
+  if (defaultScanner !== null) {
+    const row = reviewerRowOf(settings, defaultScanner, usable);
+    if (!row) out.push(`預設掃描者「${defaultScanner}」不在 reviewers 清單裡`);
+    // source 對每一列都核過了（上面），這裡只補另外三格
+    else for (const k of ['strongest', 'maxEffort', 'scanCommand']) if (!filled(row[k])) out.push(`「${defaultScanner}」是預設掃描者：這一列的 ${k} 還沒填`);
   }
   const rl = settings.reviewLaunch || {};
   const allow = { changeLink: ['project', 'change'], commentLink: ['project', 'change', 'comment'], postComment: ['project', 'change'], copyTest: ['mutationCopy'] };
@@ -2291,58 +2287,28 @@ function resolveScannerSpec(settings, scannerArg, usable) {
   if (hasConfigured && !configuredScanner) {
     throw new LaunchError(`專案設定的 scanner.participant「${sc.participant || ''}」不是登記過的參與者`);
   }
-  const refuseRetiredScanner = (who, how) => {
-    if (isRetiredSeat(who)) throw new LaunchError(`${how}「${who}」是已退役的 Grok 座位（擁有者 2026-12-16「不要Grok這個座位了」），不起掃描`);
-  };
-  if (scannerArg === null || scannerArg === undefined) {
-    if (!hasConfigured) {
-      throw new LaunchError('本專案沒有設定掃描者（PR說明的「### 複審後掃」下寫「未執行：本專案無掃描者」）');
-    }
-    refuseRetiredScanner(configuredScanner, '專案設定的預設掃描者');
-    for (const k of ['strongest', 'maxEffort', 'source', 'command']) {
-      if (!filled(sc[k])) throw new LaunchError(`專案設定的 scanner.${k} 還沒填`);
-    }
-    return {
-      scanner: configuredScanner,
-      strongest: sc.strongest,
-      maxEffort: sc.maxEffort,
-      source: sc.source,
-      command: sc.command,
-      origin: 'scanner',
-    };
+  const byDefault = scannerArg === null || scannerArg === undefined;
+  if (byDefault && !hasConfigured) {
+    throw new LaunchError('本專案沒有設定掃描者（PR說明的「### 複審後掃」下寫「未執行：本專案無掃描者」）');
   }
-  const want = canonicalRole(scannerArg, usable);
+  const want = byDefault ? configuredScanner : canonicalRole(scannerArg, usable);
   if (!want) {
     throw new LaunchError(`--scanner 給的「${scannerArg || ''}」不是登記過的參與者（${usable.join('／') || '一個都沒登記'}）`);
   }
-  refuseRetiredScanner(want, '--scanner 給的');
-  if (configuredScanner === want && ['strongest', 'maxEffort', 'source', 'command'].every((k) => filled(sc[k]))) {
-    return {
-      scanner: want,
-      strongest: sc.strongest,
-      maxEffort: sc.maxEffort,
-      source: sc.source,
-      command: sc.command,
-      origin: 'scanner',
-    };
-  }
-  const revEntry = (Array.isArray(settings && settings.reviewers) ? settings.reviewers : []).find((r) => r && canonicalRole(r.participant, usable) === want);
-  if (!revEntry) {
-    throw new LaunchError(`--scanner 給的「${scannerArg}」既不是專案設定的預設掃描者，也不在 reviewers 清單裡：不知道它用什麼模型、怎麼起`);
-  }
+  const how = byDefault ? '專案設定的預設掃描者' : '--scanner 給的';
+  if (isRetiredSeat(want)) throw new LaunchError(`${how}「${want}」是已退役的 Grok 座位（擁有者 2026-12-16「不要Grok這個座位了」），不起掃描`);
+  const row = reviewerRowOf(settings, want, usable);
+  if (!row) throw new LaunchError(`${how}「${byDefault ? want : scannerArg}」不在 reviewers 清單裡：不知道它用什麼模型、怎麼起`);
   for (const k of ['strongest', 'maxEffort', 'source']) {
-    if (!filled(revEntry[k])) throw new LaunchError(`專案設定裡「${want}」那一列的 ${k} 還沒填`);
+    if (!filled(row[k])) throw new LaunchError(`專案設定裡「${want}」那一列的 ${k} 還沒填`);
   }
-  const rawCmd = filled(revEntry.scanCommand) ? revEntry.scanCommand : deriveScanCommand(revEntry.command);
-  if (!filled(rawCmd)) throw new LaunchError(`專案設定裡「${want}」那一列的 command 還沒填`);
-  return {
-    scanner: want,
-    strongest: revEntry.strongest,
-    maxEffort: revEntry.maxEffort,
-    source: revEntry.source,
-    command: rawCmd,
-    origin: 'reviewers',
-  };
+  // 預設掃描者要有自己寫好的掃描指令，不拿複審指令轉換來的頂替；臨時指名別人才轉換
+  if (want === configuredScanner && !filled(row.scanCommand)) {
+    throw new LaunchError(`「${want}」是預設掃描者：專案設定裡這一列的 scanCommand 還沒填`);
+  }
+  const command = filled(row.scanCommand) ? row.scanCommand : deriveScanCommand(row.command);
+  if (!filled(command)) throw new LaunchError(`專案設定裡「${want}」那一列的 command 還沒填`);
+  return { scanner: want, strongest: row.strongest, maxEffort: row.maxEffort, source: row.source, command };
 }
 
 function scanLaunch(changeArg, { scanner: scannerArg = null, tier: tierArg = null, settings = readSettings(), platform = { ask }, cwd = process.cwd(), dir: dirArg = os.tmpdir(), template = null, now = () => new Date() } = {}) {
@@ -2356,8 +2322,7 @@ function scanLaunch(changeArg, { scanner: scannerArg = null, tier: tierArg = nul
   const scanner = spec.scanner;
   const used = new Set([...spec.command.matchAll(TOKEN)].map((m) => m[1]));
   if (!used.has('model') || !used.has('effort') || !used.has('scanTree')) {
-    const label = spec.origin === 'scanner' ? 'scanner.command' : `「${scanner}」的掃描啟動指令樣板`;
-    throw new LaunchError(`${label} 沒帶 {model}、{effort} 或 {scanTree}：漏帶時掃描者照預設跑或不在掃描樹目錄下執行（G1）`);
+    throw new LaunchError(`「${scanner}」的掃描啟動指令樣板沒帶 {model}、{effort} 或 {scanTree}：漏帶時掃描者照預設跑或不在掃描樹目錄下執行（G1）`);
   }
   const rl = settings.reviewLaunch || {};
   for (const k of ['changeLink', 'commentLink', 'postComment']) {
