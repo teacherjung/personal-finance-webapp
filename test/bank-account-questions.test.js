@@ -18,6 +18,7 @@ process.env.STORE_FILE = TEST_STORE;
 
 const { app } = await import('../server.js');
 const { getDb, saveDb } = await import('../lib/repo.js');
+const { parseTaishinDebit } = await import('../lib/bank-statement.js');
 const { issueAiTicket } = await import('../lib/ai-confirm-ticket.js');
 const { accountLinks } = await import('../lib/services/account-questions.js');
 const { applyBalancesToDb, previewBalancesForDb, previewBankTxForDb, applyOptsFromBody } = await import('../lib/services/bank-import.js');
@@ -44,8 +45,15 @@ const time = (balance, period = '2026/07/07~2027/07/07') => demand({ balance, la
 const THREE = () => [time(270000), time(170000), time(60000)];
 /** 定存有自己的帳號，跟活存的不一樣 */
 const OWN = '900100****8802', apart = (/** @type {number} */ balance) => ({ ...time(balance), suffix: '8802', masked: OWN });
-/** 簽帳金融卡明細的那一列：帳號只印末四碼，餘額從交易明細抄來，這種版面不印定存 @param {any} [more] */
-const debit = (more = {}) => demand({ masked: '****3301', suffixOnly: true, balanceFromDetail: true, ...more });
+/** 簽帳金融卡明細讀出來的那一列（合成的座標，照真版面的欄位位置）。旗標拿解析器真的吐出來的：自己抄一份，它不吐了也不會紅 */
+const [PRINTED] = parseTaishinDebit(/** @type {any} */ ([
+  [700, [[137, '感謝您使用本行簽帳金融卡消費(存款帳號**********3301) ，對帳單期間內之消費明細提供您核對。', 293]]],
+  [690, [[137, '對帳單期間：2026/11/01 ~ 2026/11/30', 123]]],
+  [400, [[143, '日期', 13], [191, '摘要', 13], [239, '支出', 13], [291, '存入', 13], [342, '餘額', 13], [415, '備註', 13]]],
+  [390, [[131, '2026/11/07', 37], [185, '薪資', 27], [251, '0', 17], [312, '77,000', 11], [346, '407,000', 25]]],
+].map(([y, cells]) => ({ y, cells: /** @type {any[]} */ (cells).map(([x, s, w]) => ({ x, s, w })) })))).accounts;
+/** 簽帳金融卡明細的那一列：帳號只印末四碼，這種版面不印定存 @param {any} [more] */
+const debit = (more = {}) => ({ ...PRINTED, masked: '****3301', ...more });
 /** 整份對帳單的帳號都只印末四碼 */
 const ONLY = { accountCurrency: { '****3301': 'TWD' } };
 /** 對帳單自動建的一張定存 170,000，認得出來是 THREE 的第二張 @param {any} [more] */
