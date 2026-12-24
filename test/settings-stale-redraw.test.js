@@ -52,7 +52,7 @@ async function boot() {
   }
   Object.defineProperty(globalThis, 'Chart', { configurable: true, writable: true, value: class { destroy() {} } });
   Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (/** @type {string} */ url, /** @type {any} */ init) => {
-    const path = String(url).split('?')[0], method = init?.method || 'GET';
+    const path = String(url).split('?')[0], method = String(init?.method || 'GET').toUpperCase();   // 轉大寫：真的 fetch 對 get、head、post、put、delete 就是這樣送
     if (path === '/api/quotes') quotes++;
     let body = method === 'GET' && Object.hasOwn(API, path) ? API[path] : {};
     if (path === '/api/settings' && method === 'PUT') {
@@ -706,6 +706,41 @@ test('讀的途中沒有存檔，設定只讀一次；存了一次，只多讀�
     put.release(); await settle();
     assert.equal(reads, 2, '重畫先讀完');
   } finally { get.release(); put.release(); await settle(); reset(); }
+});
+
+for (const method of ['GET', 'HEAD', 'get', 'head']) test(`明寫 ${method} 去讀設定不是存檔：不登記，設定頁不等它`, async () => {
+  const slow = deferred();
+  try {
+    await openAt(card('緊急預備金'));
+    hold.getBefore.push(slow.promise);
+    const read = app.api('/settings', { method }); await settle();
+    assert.equal(hold.getBefore.length, 0, '前提：送出了、還沒有結果');
+    assert.equal(app.settingsSaves.onWay.size, 0, '登記了');
+    const page = mark();
+    await startRerender('direct', null);
+    assert.equal(page.painted(), true, '設定頁不可以等一次讀取');
+    slow.release(); await read;
+  } finally { slow.release(); await settle(); reset(); }
+});
+
+for (const [method, path, gate, body] of /** @type {[string, string, 'putBefore'|'clearBefore', any][]} */ ([
+  ['put', '/settings', 'putBefore', { emergencyFundMonths: 9 }],
+  ['post', '/statement/password/clear', 'clearBefore', {}],
+])) test(`方法寫成小寫的 ${method} 也是存檔：設定頁等它有結果才畫，畫出來等於存檔`, async () => {
+  const slow = deferred();
+  try {
+    await openAt(card('緊急預備金'));
+    hold[gate].push(slow.promise);
+    const save = app.api(path, { method, body }); await settle();
+    assert.equal(hold[gate].length, 0, '前提：送出了、還沒有結果');
+    const page = mark();
+    await startRerender('direct', null);
+    assert.equal(page.painted(), false, '還沒有結果就畫了');
+    slow.release(); await save; await settle();
+    assert.equal(page.painted(), true, '有結果就畫');
+    assert.equal(look('emergencyFundMonths'), String(store.emergencyFundMonths));
+    assert.equal(document.body.textContent?.includes('目前記住 2 組'), Boolean(store.rememberedStatementPasswords));
+  } finally { slow.release(); await settle(); reset(); }
 });
 
 test('不相干的寫入（開機自動更新報價）還在路上：設定頁不等它', async () => {
