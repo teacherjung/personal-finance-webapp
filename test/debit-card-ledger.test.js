@@ -145,18 +145,20 @@ test('既有簽帳卡（使用者自己建、發卡機構寫長名）：配到�
   assert.ok((db.transactions || []).filter((/** @type {any} */ t) => t.ledger === 'card').every((/** @type {any} */ t) => t.account === '我的金融卡'));
 });
 
-test('既有簽帳卡的名稱讀不出來（備份裡存成物件）：照樣配到它、不新建，兩筆都記進去', async () => {
-  await resetDb();
-  const db = await getDb();
-  db.cards = [{ id: 'd1', type: 'debit', name: JSON.parse('{"toString":null}'), issuer: '台新銀行', lastFour: '8808' }];
-  await saveDb(db);
-  const seen = await previewBankStatement('QUJD', '', async () => debitParsed());
-  assert.deepEqual(seen.cardLedger.cards.map((c) => [c.name, c.exists]), [['台新簽帳金融卡 8808', true]]);
-  const done = await applyBankStatement('QUJD', '', async () => debitParsed());
-  assert.deepEqual(done.cardLedger.cards.map((c) => [c.name, c.created, c.imported]), [['台新簽帳金融卡 8808', false, 2]]);
-  const now = await getDb();
-  assert.equal(now.cards.length, 1);
-  assert.deepEqual(now.transactions.filter((t) => t.ledger === 'card').map((t) => t.stmtRef.split('|')[0]), ['d1', 'd1']);
+test('既有簽帳卡的名稱讀不出來（備份裡存成物件）、或存成清單：照樣配到它、不新建，兩筆都記進去；有字可寫的寫那幾個字', async () => {
+  for (const [name, shown] of [[JSON.parse('{"toString":null}'), '台新簽帳金融卡 8808'], [['我的金融卡'], '我的金融卡']]) {
+    await resetDb();
+    const db = await getDb();
+    db.cards = [{ id: 'd1', type: 'debit', name, issuer: '台新銀行', lastFour: '8808' }];
+    await saveDb(db);
+    const seen = await previewBankStatement('QUJD', '', async () => debitParsed());
+    assert.deepEqual(seen.cardLedger.cards.map((c) => [c.name, c.exists]), [[shown, true]]);
+    const done = await applyBankStatement('QUJD', '', async () => debitParsed());
+    assert.deepEqual(done.cardLedger.cards.map((c) => [c.name, c.created, c.imported]), [[shown, false, 2]]);
+    const now = await getDb();
+    assert.equal(now.cards.length, 1);
+    assert.deepEqual(now.transactions.filter((t) => t.ledger === 'card').map((t) => t.stmtRef.split('|')[0]), ['d1', 'd1']);
+  }
 });
 
 test('★卡片配對三個條件缺一不可：信用卡同末碼不算、簽帳卡末碼不同不算、簽帳卡別家銀行不算——都要另建一張', async () => {

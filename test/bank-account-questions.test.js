@@ -324,6 +324,47 @@ test('匯入｜帳戶名稱讀不出來（備份裡存成物件）：照樣問�
   assert.deepEqual([three.db.accounts.length, three.body.replaced], [3, [{ name: '', count: 3 }]]);
 });
 
+test('匯入｜帳戶名稱存成清單、是非值或數字（備份裡才會有）：跟寫成字的一樣問得到、不多建一個；交易上寫的是字，改名時一起改', async () => {
+  const hand = (/** @type {any} */ account, /** @type {string} */ id) => ({ id, date: '2026-11-07', type: 'expense', category: '餐飲', amount: 7, account });
+  for (const [name, text] of /** @type {[any, string][]} */ ([[['我的帳戶'], '我的帳戶'], [true, 'true'], [7, '7'], [0, '0']])) {
+    const one = await send([mine({ name })], [demand()], text, {}, [hand(text, 'cash'), hand(name, 'copied')]);   // 後一筆：交易上的帳戶名也存成那個樣子
+    assert.deepEqual([one.questions.map(names), one.body.updated, one.body.created, sum(one.db.accounts)], [[[text]], 1, 0, 407000], text);
+    assert.deepEqual(one.db.transactions.filter((/** @type {any} */ t) => t.bankRef).map((/** @type {any} */ t) => t.account), [text, text]);
+    assert.deepEqual((await put('mine', { name: '新帳戶' })).db.transactions.map((/** @type {any} */ t) => t.account), Array(4).fill('新帳戶'), text);
+  }
+  const name = ['我的定存'], held = await send([mine({ name, balance: 100, balanceAsOf: '2025-01-01' })], [time(200)], '我的定存');
+  assert.deepEqual([held.questions.map(names), held.body.updated, held.body.created, sum(held.db.accounts)], [[['我的定存']], 1, 0, 200], '名稱說是定存，金額不一樣也要問；不問就多建一個，同一筆錢算兩次');
+  assert.deepEqual((await send([mine({ name, balance: 500000 })], THREE(), '我的定存')).body.replaced, [{ name: '我的定存', count: 3 }]);
+});
+
+test('「算在裡面」的帳戶，它的名稱或交易上的帳戶名存成清單（備份裡才會有）：跟寫成字的一樣認得出來', async () => {
+  const paid = { bank: '合作金庫', referenceDate: REF, accounts: [], accountCurrency: { '013355****6602': 'TWD' },
+    transactions: [{ acctSuffix: '6602', acctMasked: '013355****6602', date: '2026-11-05', summary: '轉帳', direction: 'out', amount: 47000, balance: 53000, note: '812-900100****3301' }] };
+  const owner = async () => String((await getDb()).transactions[0].account), WAYS = ['台新', ['台新']];
+  for (const name of WAYS) for (const account of WAYS) {
+    const why = JSON.stringify({ name, account }), lump = mine({ name, balance: 907000, askBank: '台新' });
+    const book = async (/** @type {any[]} */ accounts, last = '3301') => {
+      const db = await getDb();
+      Object.assign(db, { accounts: structuredClone(accounts), transactions: [{ id: 't', date: '2026-11-07', type: 'income', category: '薪資', amount: 77000, account, source: 'bank', bankRef: `bank|****${last}|2026-11-07|in|77000|470000|薪資|合成薪水` }] });
+      await saveDb(db);
+    };
+    await book([lump, mine({ id: 'other', name: '家用', balance: 7000, bank: '台新', accountNo: '3301' })]);
+    assert.equal(previewBankTxForDb({ ...(await getDb()), accounts: [lump] }, /** @type {any} */ (paid)).rows[0].type, 'transfer', `${why}：轉給它的是自己轉自己`);
+    assert.equal((await fetch(`${base}/accounts/reconcile-names`, { method: 'POST' })).status, 200);
+    assert.equal(await owner(), '台新', `${why}：打開 App，末四碼一樣的「家用」拿不走`);
+    await put('mine', { name: '台新存款' });
+    assert.equal(await owner(), '台新存款', `${why}：改名，它的交易跟著改`);
+    for (const twin of WAYS) {
+      await book([lump, mine({ id: 'twin', name: twin, balance: 7 })]);
+      await put('mine', { name: '台新存款' });
+      assert.equal(await owner(), '台新', `${why}：還有一個帳戶也叫「台新」（${JSON.stringify(twin)}），分不出是誰的，不改`);
+    }
+    await book([lump, mine({ id: 'known', name, balance: 7000, bank: '台新', accountNo: '900200****7702' })], '7702');
+    await put('known', { name: '台新活存' });
+    assert.equal(await owner(), '台新活存', `${why}：靠帳號認得的那一個改名，它的交易跟著它`);
+  }
+});
+
 test('匯入｜選「不是」：另外新建，原本的一個字都不動', async () => {
   const { status, db } = await send([mine()], [demand()], null);
   assert.equal(status, 200);

@@ -103,7 +103,7 @@
 - `public/modules/form-options.js`（`openForm` 的 select 選項唯一實作——現在的值不在選項清單裡時保留它、不被瀏覽器靜靜換成第一項；**與收支多重命中**：收支的分類／子類下拉也走它）〔#409 補宣告（彈窗下拉的通用保留機制）〕
 - `public/modules/goal-tracking.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/history.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
-- `public/modules/html-escape.js`（`esc` 的實作本體，`app.js` 原樣 re-export；鐵則 3 的承重點。`asText`＝值變成文字、變不成的當成空白，`esc` 也走它）〔#409 補宣告（彈窗下拉的通用保留機制）〕
+- `public/modules/html-escape.js`（`esc` 的實作本體，`app.js` 原樣 re-export；鐵則 3 的承重點。`asText`＝值變成文字、變不成的當成空白，`esc` 也走它；後端拿帳戶名稱比對、抄到交易上時也用它，跟畫面上的字才一致）〔#409 補宣告（彈窗下拉的通用保留機制）〕
 - `public/modules/insurance.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/manual-entries.js`（使用說明書的內容：每一則、每一步、範例圖）
 - `public/modules/manual.js`（使用說明書那一頁：目錄、翻頁、拉桿、看完打勾）
