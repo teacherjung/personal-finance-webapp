@@ -1190,8 +1190,8 @@
   },
   {
    "participant": "Claude",
-   "strongest": "claude-opus-5-5",
-   "second": "claude-fable-5-1",
+   "strongest": "claude-opus-5-6",
+   "second": "claude-fable-5-2",
    "maxEffort": "max",
    "autoMode": "Ultracode",
    "source": "Claude CLI",
@@ -1200,12 +1200,12 @@
    "scanCommand": "cd {scanTree} && claude -p \"$(cat {promptFile})\" --model {model} --effort {effort} --permission-mode dontAsk --setting-sources user,project --allowedTools 'Read,Grep,Glob,Bash(node --test *),Bash(git diff *),Bash(git log *),Bash(git show *),Bash(git rev-parse HEAD),Bash(gh pr view *),Bash(gh pr diff *),Bash(gh pr checks *),Bash(gh run view *),Bash(gh run list *),Workflow' --disallowedTools 'Write,NotebookEdit,WebFetch,WebSearch,Edit(/{scanTree}/**),Bash(gh pr comment *),Bash(gh pr merge *),Bash(gh pr edit *),Bash(gh pr close *),Bash(gh pr review *),Bash(gh pr ready *),Bash(git push *),Bash(git commit *),Bash(git checkout *),Bash(git switch *),Bash(git stash *),Bash(git worktree *),Bash(git fetch *),Bash(npm install *),Bash(npm ci *),Bash(npx *),Bash(node -e *)' < /dev/null > {outFile}",
    "machine": "原本要跳出來問的動作，不在放行清單就直接拒（dontAsk），不會停在那裡等人；拒絕清單蓋過任何放行，但只認列出來的那種寫法：直接打的合併、推送、提交、貼留言，Write、改審查樹、派大量助手的 Workflow（Workflow 只擋複審那一行；F11 不開自動模式）；--setting-sources user,project 載入專案 .claude/settings.json 的釘指紋錢攔截器鉤子與拒絕清單，不讀主目錄的本機設定檔；結論不由它自己貼：它把全文輸出、文末寫「未貼」，由外殼 --post 先核對審查樹與突變副本乾淨、HEAD 沒變、標頭與小標合規，才代貼；掃描模式另移除突變副本、仍放行 Workflow，貼留言同樣列在拒絕清單，由外層 --scan-post 核樹後代貼",
    "promptOnly": "放行清單不是完整的權限邊界：使用者層與專案層設定檔裡的放行會合併進來，本來就不必問的動作（例如派一般助手、唯讀指令）照樣能做；同一件事換個寫法（git 前面多帶旗標、gh api、在考題程式裡呼叫）拒絕清單認不出來；放行的指令仍可能寫檔（例如 git diff 的 --output），副本裡改了程式再跑考題＝能跑任意程式，所以審查樹唯讀靠提示與審後驗樹；讀檔的禁令管不到考題程式自己讀檔；助手被拒時最後的輸出看不到，要逐筆搜「has been denied」",
-   "verified": "2026-11-29 本機官方 Claude Code CLI 實測：claude --version 回 2.1.300 (Claude Code)，已登入 claude.ai；以空目錄 --tools \"\" 實測 claude -p --model opus --effort max --output-format json 正常回 OK（modelUsage: claude-opus-5-5，exit 0）。2026-12-18 改的放行與拒絕清單（副本裡的 git diff *、git checkout -- *，Workflow 與 gh pr comment 移到拒絕；結論由 --post 代貼）還沒用真的 CLI 跑過整輪：送審提示仍會先叫複審者自己貼留言，被拒後照提示輸出全文與「未貼」；第一次由 Claude 正式複審時驗，驗完補記在這一格。"
+   "verified": "2026-11-29 本機官方 Claude Code CLI 實測：claude --version 回 2.1.300 (Claude Code)，已登入 claude.ai；以空目錄 --tools \"\" 實測 claude -p --model opus --effort max --output-format json 正常回 OK（modelUsage: claude-opus-5-5，exit 0）。2026-12-25 本機 Claude Code CLI 2.1.354 實測換上的兩個模型起得來（claude-opus-5-6、claude-fable-5-2，都是 max，空目錄回 OK，modelUsage 相符，exit 0）。2026-12-18 改的放行與拒絕清單（副本裡的 git diff *、git checkout -- *，Workflow 與 gh pr comment 移到拒絕；結論由 --post 代貼）還沒用真的 CLI 跑過整輪：送審提示仍會先叫複審者自己貼留言，被拒後照提示輸出全文與「未貼」；第一次由 Claude 正式複審時驗，驗完補記在這一格。"
   },
   {
    "participant": "Codex",
-   "strongest": "gpt-6-astra",
-   "second": "gpt-6.1-sol",
+   "strongest": "gpt-6.3-astra",
+   "second": "gpt-6.2-sol",
    "maxEffort": "max",
    "autoMode": "ultra（這一檔會自動派助手）",
    "source": "codex CLI",
@@ -1214,7 +1214,7 @@
    "scanCommand": "codex exec -m {model} -c model_reasoning_effort='\"{effort}\"' -c approval_policy='\"never\"' -s read-only -C {scanTree} -o {outFile} - < {promptFile}",
    "machine": "幾乎沒有：審查樹與系統暫存區都寫得進；使用者層放行規則命中的指令在沙箱外跑；樣板帶 approval_policy＝never，申請提權一律不准（不帶就照本機設定檔自動核准）；-o 收最後回覆，外殼 --post 可核兩棵樹乾淨、版本、角色、來源及固定小標後代貼。當掃描者用唯讀沙箱（-s read-only）：哪裡都寫不進、連不了網（系統層擋），結論由 -o 寫出、外殼 --scan-post 代貼",
    "promptOnly": "唯讀、不轉正式、不合併、只貼一則留言，全靠提示與審後驗樹；退出 0 不代表通過、也不代表留言已貼成功（啟動失敗會退非零），發審的一方要自己去 PR 看留言在不在；設定檔預設推理是 low，指令漏帶就靜默降級；唯讀沙箱配 --add-dir 突變副本（2026-10-07 實測）連副本、暫存區、網路都被擋，不能拿來讓審查樹唯讀。當掃描者：要寫暫存檔的考題跑不了，照掃描範本寫「考題未執行」；讀得到樹外的檔，不去讀靠提示",
-   "verified": "2026-11-29 本機 codex-cli 0.163.0（ChatGPT 登入）實測：gpt-6.2-astra 與 gpt-6.2-sol 皆回 400 model_not_found（ChatGPT 帳號不支援），gpt-6-astra＋max 與 gpt-6.1-sol＋max 皆正常回 OK（exit 0）；另核實家目錄錢攔截器固定複本指紋與主幹一致。；2026-12-18 在套件倉庫用掃描那一行（low 推理、逐步指定動作）量：看差異、跑 node 成功，寫掃描樹、寫暫存區、連外都被擋；用最高推理掃完整一支還沒做過"
+   "verified": "2026-11-29 本機 codex-cli 0.163.0（ChatGPT 登入）實測：gpt-6.2-astra 與 gpt-6.2-sol 皆回 400 model_not_found（ChatGPT 帳號不支援），gpt-6-astra＋max 與 gpt-6.1-sol＋max 皆正常回 OK（exit 0）；另核實家目錄錢攔截器固定複本指紋與主幹一致。；2026-12-18 在套件倉庫用掃描那一行（low 推理、逐步指定動作）量：看差異、跑 node 成功，寫掃描樹、寫暫存區、連外都被擋；2026-12-24 本專案 #842、#844 用掃描那一行掃完整一支（那時登記的是 gpt-6-astra／max）；2026-12-25 本機 codex-cli 0.178.0 實測換上的兩個模型起得來（gpt-6.3-astra、gpt-6.2-sol，都是 max、唯讀沙箱，空目錄回 OK，exit 0）"
   },
   {
    "participant": "Antigravity",
