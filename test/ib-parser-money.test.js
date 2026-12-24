@@ -448,7 +448,7 @@ test('位元組上限是「從 512MB 這台機器推導出來」的，不是憑�
 });
 
 test('元素上限對真實報表要有二十倍以上的餘裕（別把牆訂到誤殺）', async () => {
-  const { MAX_IB_XML_ELEMENTS, MAX_IB_XML_CHARS, countXmlElements } = await import('../lib/parse-limits.js');
+  const { MAX_IB_XML_ELEMENTS, MAX_IB_XML_CHARS, countXmlElements, assertXmlElementLimit } = await import('../lib/parse-limits.js');
   // 一份「塞滿到位元組上限」的真實排版報表有多少元素？
   const ATTRS = Array.from({ length: 50 }, (_, i) => `a${i}="v${i}0000"`).join(' ');
   const one = `<Trade ${ATTRS}/>`;
@@ -457,6 +457,8 @@ test('元素上限對真實報表要有二十倍以上的餘裕（別把牆訂�
     `元素上限對「塞滿的真實報表」（${realistic} 個元素）只有 ${(MAX_IB_XML_ELEMENTS / realistic).toFixed(1)} 倍餘裕，太緊`);
   // 結束標籤不算（算了的話，成對寫的元素會重複數）；其餘每一個 `<` 都算：註解與宣告多數幾個不會誤擋，少數一種就是一個洞（FIN-079）
   assert.equal(countXmlElements('<a/><b></b>'), 2, '結束標籤不算');
+  assert.equal(assertXmlElementLimit('<a/>'.repeat(500_000)), 500_000, '剛好 50 萬個照收');
+  assert.throws(() => assertXmlElementLimit('<a/>'.repeat(500_001)), { code: 'ib_too_many_elements' });
   assert.equal(countXmlElements('<é/><:/><1/><!a/><?a?><![CDATA[x]]><!-- x -->'), 7);
   for (let c = 1; c < 128; c++) if (c !== 47) assert.equal(countXmlElements(`<${String.fromCharCode(c)}/>`), 1, `< 後面接第 ${c} 號字元也要算`);
 });

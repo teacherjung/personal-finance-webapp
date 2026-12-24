@@ -228,7 +228,7 @@ test('IB 第一步｜Flex 拒絕請求（Status 不是 Success）→ 立刻丟�
   }
 });
 
-test('IB 第一步｜回來的連狀態回應都不是（空白、一般網頁、斷在半路）→ 說看不懂，不叫人去查 Token；拒絕了只是沒寫原因，才叫人查', async () => {
+test('IB 第一步｜回來的連狀態回應都不是（空白、一般網頁、斷在一個標籤中間）→ 說看不懂，不叫人去查 Token；拒絕了只是沒寫原因，才叫人查', async () => {
   const real = globalThis.fetch;
   const token = 'token-07/7+7';
   const unreadable = 'IB 這次的回應看不懂，你的資料沒有動。請稍後再試。';
@@ -432,6 +432,26 @@ test('IB 兩步｜對方要求轉到別的地方（HTTP 302、301、303、307、
   }
 });
 
+test('IB 兩步｜對方一直不回：等 20 秒就停，說是逾時', async () => {
+  // 不用 t.mock.timers：跟前面開真連線的那一題一起跑，假鐘到了第二輪不會響（單跑會響）。
+  const real = globalThis.fetch, wait = globalThis.setTimeout, turn = () => new Promise(r => { setImmediate(r); });
+  try {
+    for (const silentAt of [1, 2]) {
+      const accepted = fakeIbSequence([SEND_OK]);
+      let calls = 0, said = '還在等';
+      /** @type {(() => void)[]} */ const alarms = [];
+      globalThis.setTimeout = /** @type {any} */ ((/** @type {() => void} */ ring, /** @type {number} */ ms) => ms === 20_000 ? void alarms.push(ring) : wait(ring, ms));
+      globalThis.fetch = /** @type {any} */ ((/** @type {string} */ url, /** @type {any} */ options) => ++calls < silentAt ? accepted(url)
+        : new Promise((_, stop) => { options.signal.addEventListener('abort', () => stop(options.signal.reason)); }));
+      fetchFlex('tok', 'qid', () => 1).catch((/** @type {any} */ e) => { said = e.message; });
+      while (calls < silentAt) await turn();
+      assert.deepEqual([alarms.length, said], [silentAt, '還在等'], `第 ${silentAt} 步：每一次連線各自等 20 秒`);
+      alarms[silentAt - 1](); await turn();   // 20 秒到了
+      assert.equal(said, 'IB 連線逾時，請稍後再試', `第 ${silentAt} 步：不停的話，按鈕會一直停在「同步中」`);
+    }
+  } finally { globalThis.fetch = real; globalThis.setTimeout = wait; }
+});
+
 test('IB 兩步｜連線的原始錯誤寫著整個網址時，token 不會跟著錯誤帶出去，也不會印到終端機', async (t) => {
   const real = globalThis.fetch;
   /** @type {any[]} */ const printed = [];
@@ -446,9 +466,8 @@ test('IB 兩步｜連線的原始錯誤寫著整個網址時，token 不會跟�
     ])) {
       const accepted = fakeIbSequence([SEND_OK]);
       let calls = 0;
-      globalThis.fetch = /** @type {any} */ (async (/** @type {string} */ url, /** @type {any} */ options) => {
+      globalThis.fetch = /** @type {any} */ (async (/** @type {string} */ url) => {
         assert.ok(url.includes(encodeURIComponent(token)), '前提：網址裡真的有 token');
-        assert.ok(options.signal instanceof AbortSignal, '等太久時要停得下來');
         if (++calls < failsAt) return accepted(url);
         // 內容收到一半才斷，跟一開始就連不上走同一條路
         if (cutInBody) return { ok: true, headers: { get: () => null }, body: (async function* () { yield new TextEncoder().encode('<Flex'); throw error(url); })() };
@@ -461,6 +480,18 @@ test('IB 兩步｜連線的原始錯誤寫著整個網址時，token 不會跟�
       // inspect＝console.error 印出來的樣子，連 cause 一起
       for (const secret of [token, encodeURIComponent(token)]) assert.ok(!inspect([err, printed], { depth: 9 }).includes(secret), said);
     }
+  } finally { globalThis.fetch = real; }
+});
+
+test('IB 第二步｜一份報表 500,000 個項目照收，500,001 個就停', async () => {
+  const real = globalThis.fetch;
+  // 外層三個標籤也算：FlexQueryResponse、FlexStatements、FlexStatement，再加 OpenPositions
+  const report = (/** @type {number} */ items) => `<FlexQueryResponse><FlexStatements><FlexStatement accountId="U7"><OpenPositions/>${'<a/>'.repeat(items - 4)}</FlexStatement></FlexStatements></FlexQueryResponse>`;
+  try {
+    globalThis.fetch = /** @type {any} */ (fakeIbSequence([SEND_OK, report(500_000)]));
+    assert.equal((await fetchFlex('tok', 'qid', () => 1)).account, 'U7');
+    globalThis.fetch = /** @type {any} */ (fakeIbSequence([SEND_OK, report(500_001)]));
+    await assert.rejects(() => fetchFlex('tok', 'qid', () => 1), { code: 'ib_too_many_elements' });
   } finally { globalThis.fetch = real; }
 });
 

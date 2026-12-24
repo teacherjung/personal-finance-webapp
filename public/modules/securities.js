@@ -269,6 +269,8 @@ function setSecuritiesSyncButtonsBusy(busy) {
 async function syncIbFromSecurities() {
   const seqAtStart = currentRouteSeq();
   setSecuritiesSyncButtonsBusy(true);
+  // 上一次「同步完成」那一行先拿掉：這一次失敗的話，紅字過一會兒就不見，畫面上只剩它，會以為這一次也做完了
+  document.querySelectorAll('.securities-notice:not(.warning)').forEach((/** @type {any} */ line) => line.remove());
   try {
     const result = await syncIbThenQuotes(api);
     dayRefresh.priced(result.quotes);
