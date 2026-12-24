@@ -526,6 +526,61 @@ for (const op of ['refresh', 'save']) for (const way of ['direct', 'router', 'aw
   });
 }
 
+test('設定頁匯率卡：手填匯率留空照樣能存，門檻打 0 照存 0；門檻清空就整張卡不送，手填的匯率留在格子裡', async () => {
+  await boot();
+  settingsStore = { fxTwd: {}, ibIdleCashAlert: 1700 };
+  const typeIn = (/** @type {string} */ sel, /** @type {string} */ v) => { el(sel).value = v; el(sel).dispatchEvent(new /** @type {any} */ (globalThis).Event('input', { bubbles: true })); };
+  const save = async () => { calls.length = 0; el('#toast-root').replaceChildren(); el('#saveFxCash').click(); await settle(); return calls.filter(c => c.method === 'PUT').map(c => c.body); };
+  try {
+    await go('#settings');
+    typeIn('#ibIdleCashAlert', '0');
+    assert.deepEqual(await save(), [{ ibIdleCashAlert: 0 }], '匯率空白不送，也不算沒有填');
+    assert.match(text('#toast-root'), /已儲存/);
+    typeIn('#ibIdleCashAlert', ''); typeIn('#usdTwd', '30.2');
+    assert.deepEqual(await save(), []);
+    assert.match(text('#toast-root'), /「IB 閒置現金提醒門檻」沒有填數字，這次沒有存/);
+    assert.deepEqual([settingsStore.usdTwd, settingsStore.ibIdleCashAlert, el('#usdTwd').value, el('#saveFxCash').disabled], [undefined, 0, '30.2', false]);
+    typeIn('#ibIdleCashAlert', '1700');
+    assert.deepEqual(await save(), [{ usdTwd: 30.2, ibIdleCashAlert: 1700 }], '補好再按，兩格一起存');
+    assert.equal(el('#usdTwd'), null);
+  } finally { settingsStore = SETTINGS0(); }
+});
+
+test('設定頁匯率｜手填 30.2 還在存，又打成 31.4：晚到的結果不收走那一格，再按一次照存', async () => {
+  await boot();
+  const put = deferred();
+  settingsStore = { fxTwd: {} };
+  try {
+    await go('#settings');
+    el('#usdTwd').value = '30.2';
+    holdPutBefore = put.promise;
+    el('#saveFxCash').click(); await settle();
+    el('#usdTwd').value = '31.4';
+    put.release(); await settle();
+    assert.equal(settingsStore.usdTwd, 30.2, '前提：先存好的是第一次打的');
+    assert.equal(text('#usdTwdNow').trim(), '現在用 30.2');
+    assert.equal(el('#usdTwd')?.value, '31.4');
+    el('#saveFxCash').click(); await settle();
+    assert.equal(settingsStore.usdTwd, 31.4);
+    assert.equal(text('#usdTwdNow').trim(), '現在用 31.4');
+    assert.equal(el('#usdTwd'), null, '存進去了，手填欄收起來');
+  } finally { holdPutBefore = null; put.release(); await settle(); settingsStore = SETTINGS0(); }
+});
+
+test('設定頁匯率｜手填欄打到一半，按立即更新抓到了：換成抓到的，手填欄收起來', async () => {
+  await boot();
+  const quotes0 = API['/api/quotes'];
+  settingsStore = { fxTwd: {} };
+  API['/api/quotes'] = { 'TWD=X': { price: 31.7, currency: 'TWD' }, 'GBPTWD=X': null, 'JPYTWD=X': null };
+  try {
+    await go('#settings');
+    el('#usdTwd').value = '30.2';
+    el('#refreshFx').click(); await settle();
+    assert.equal(text('#usdTwdNow').trim(), '現在用 31.7');
+    assert.equal(el('#usdTwd'), null);
+  } finally { API['/api/quotes'] = quotes0; settingsStore = SETTINGS0(); }
+});
+
 for (const way of ['direct', 'away-back']) test(`設定頁匯率｜對照：存好之後存檔又被別處改了，之後才發出的${WAY_NAME[way]}要顯示新讀到的`, async () => {
   await boot();
   const quotes0 = API['/api/quotes'];

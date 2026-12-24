@@ -17,6 +17,7 @@ async function runCase() {
     bank: ['manageBankLearnedBtn', '/bank-learned', '銀行收支學習', '讀取已學規則失敗：'],
     text: ['manageCashflowTextRulesBtn', '/settings', '摘要與備註套用', '讀取文字套用規則失敗：'],
     transfer: ['manageTransferSubsBtn', '/transfer-subcategories', '內轉分類管理', '讀取內轉分類失敗：'],
+    health: ['healthBtn', '/statement/health', '帳務體檢', '讀取帳務體檢失敗：'],   // 同時還讀支出分類；那一個不扣，扣住的只算一個
   };
   assert(source && fs.existsSync(source + '/public/modules/settings.js'));
   assert(Object.hasOwn(entries, process.env.SETTINGS_ENTRY));
@@ -35,6 +36,7 @@ async function runCase() {
     fixture.settings.expenseTree = { [marker]: ['合成支出子類'] };
     fixture.settings.incomeTree = { [marker]: ['合成收入子類'] };
     fixture.transferSubs = [{ label: marker }];
+    fixture.transactions = [{ id: 'synthetic-tx', date: '2026-01-07', type: 'expense', amount: 7, category: '其他', subcategory: '未分類', source: 'stmt', storeKey: marker, note: marker, stmtRef: 'c7|2026-01-07|7|' + marker }];
     fixture.settings.cashflowTextRules = { summary: { '合成來源': marker }, remark: {} };
     fixture.learnedBank = { '合成摘要|合成對象': { type: 'expense', category: marker, subcategory: '合成子類' },
       ' 登記的帳戶|#90020001****7702': { type: 'transfer', category: '內轉', subcategory: '', asked: '' },
@@ -77,7 +79,7 @@ async function runCase() {
       const path = String(url), method = init.method || 'GET';
       if (boot.has(method + ' ' + path)) return json(boot.get(method + ' ' + path));
       assert(path.startsWith('/api/')); assert.equal(method, 'GET', '管理初載不可寫入');
-      const hold = armed;
+      const hold = armed && !(config[0] === 'healthBtn' && path === '/api/categories');
       let request;
       if (hold) {
         let release;

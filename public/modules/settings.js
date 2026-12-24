@@ -14,6 +14,7 @@ import { thBuilder, bindSortClicks } from './tx-sort.js';   // 表頭三角形�
 import { runExport, exportNotice, defaultWithTimeout, MODE_TIMEOUT_MS } from './backup-export.js';   // 匯出備份「按下去會說話」（先驗再存，見 exportBtn 的 onclick）
 import { subcategoryOptionsHtml } from './form-options.js';   // 子類下拉「保留清單外的現值」的單一實作（#409）
 import { resolveFxTable, positiveRate } from './fx-rates.js';
+import { portfolioCaps } from './portfolio-risk.js';
 import { portfolioQuoteSymbols, portfolioQuoteWritePlan } from './portfolio-quotes.js';   // 「立即更新」只抓匯率，跟投資頁「更新報價」用同一套代號與寫回精度
 
 /** 店家表的排序狀態（模組級：切走再回來仍記得剛才排哪一欄）。 @type {{key:string, dir:string}} */
@@ -24,7 +25,7 @@ let managerEntryIntent = 0;
 let settingsRead = 0;
 /** 最近畫上去的是第幾次整頁重畫（編號同 settingsRead）：較早那次讀不到時，看它決定要不要把失敗報出來。 */
 let settingsPainted = 0;
-/** @type {{dirty:boolean, cleanup:()=>void}|null} */
+/** touched＝這一版畫面上動過、還沒存好的格子（id）。 @type {{dirty:boolean, touched:Set<string>, cleanup:()=>void}|null} */
 let settingsPresentation = null;
 
 /**
@@ -65,11 +66,79 @@ function usdTwdNowText(s) {
   const fx = resolveFxTable(s);
   return hasStoredUsd(s) ? `現在用 ${esc(fx.rates.USD)}` : `還沒抓到，暫用預設 ${esc(fx.rates.USD)}`;
 }
-/** 存檔成功後照後端回的設定換掉那一行字；存進匯率後手填欄就收起來。 @param {any} saved */
-function showSavedUsd(saved) {
+/**
+ * 存檔成功後照後端回的設定換掉那一行字；存進匯率後手填欄就收起來。
+ * @param {any} saved @param {string} [typed] 這次送出的手填匯率。欄裡是別的數字＝等的時候又打的，還沒存，連欄留著；沒給就照收（抓到匯率之後不用手填）
+ */
+function showSavedUsd(saved, typed = byId('usdTwd')?.value) {
   if (!saved || typeof saved !== 'object' || !byId('usdTwdNow')) return;
   byId('usdTwdNow').innerHTML = usdTwdNowText(saved);
-  if (hasStoredUsd(saved)) byId('usdTwd')?.remove();
+  const box = byId('usdTwd');
+  if (box && hasStoredUsd(saved) && ['', typed].includes(box.value)) box.remove();
+}
+/**
+ * 按「儲存」才存的格子要寫什麼：整頁畫的時候與存好之後換字，都從這裡拿。
+ * 存檔裡沒有的，寫算的時候用的退回值：投資原則直接問 portfolioCaps（中國沒設就跟單一國家）；其他幾格抄自 lib/derive.js，改那邊要一起改這裡。
+ * @param {any} s @returns {Record<string, any>}
+ */
+function boxTexts(s) {
+  const caps = portfolioCaps(s);
+  return {
+    emergencyFundMonths: s.emergencyFundMonths ?? 6, allocationDriftPct: s.allocationDriftPct ?? 5, netWorthTargetWan: netWorthTargetWanInput(s.netWorthTarget),
+    ibConcentrationPct: caps.stock, equityCapPct: caps.equity, countryCapPct: caps.country, chinaCapPct: caps.china, levCapPct: caps.lev, ibMaintenancePct: caps.maint,
+    ibIdleCashAlert: s.ibIdleCashAlert ?? 5000, fxHigh: s.fxHigh ?? 32, fxLow: s.fxLow ?? 28, flexQueryId: s.ib?.flexQueryId || '',
+  };
+}
+/**
+ * 兩張密碼類的卡。存過的值不會送到瀏覽器，畫面只說「有沒有設」；整頁畫的時候與存好之後換字，都從這裡拿。
+ * @type {Record<'flexToken'|'taishinSecPw', { isSet: (s: any) => any, empty: string, clearId: string, clearText: string }>}
+ */
+const SECRET_BOXES = {
+  flexToken: { isSet: s => s.ib?.flexTokenSet, empty: '貼上 token', clearId: 'clearFlexToken', clearText: '清除已存的 Token（改回未設定）' },
+  taishinSecPw: { isSet: s => s.taishinSecPdfPasswordSet, empty: '通常是身分證字號', clearId: 'clearTaishinSecPw', clearText: '清除已存的密碼（改回每次輸入）' },
+};
+/** @param {keyof typeof SECRET_BOXES} id @param {any} s */
+const secretHint = (id, s) => SECRET_BOXES[id].isSet(s) ? '已設定，留空＝不變更' : SECRET_BOXES[id].empty;
+/** @param {keyof typeof SECRET_BOXES} id @param {any} s */
+const secretClearHtml = (id, s) => !SECRET_BOXES[id].isSet(s) ? ''
+  : `<div class="full"><label class="inline-check"><input id="${SECRET_BOXES[id].clearId}" type="checkbox"><span>${SECRET_BOXES[id].clearText}</span></label></div>`;
+/**
+ * 存好之後照後端回的設定換提示字與「清除」勾選框，並清掉送出去的那串字。不重畫整頁，免得洗掉別格正在打的字（同 showSavedUsd）。
+ * @param {keyof typeof SECRET_BOXES} id
+ * @param {any} saved 沒存成是 null：什麼都不動，打的字留著可以再按一次
+ * @param {string} sent 真的送出去的那串字。等的時候又打的、勾了清除而沒有送的，跟它不同，留在格子裡
+ */
+function showSavedSecret(id, saved, sent) {
+  const box = /** @type {HTMLInputElement|null} */ (byId(id));
+  if (!saved || !box) return;
+  if (box.value === sent) box.value = '';
+  box.placeholder = secretHint(id, saved);
+  const clear = byId(SECRET_BOXES[id].clearId);
+  if (!SECRET_BOXES[id].isSet(saved)) clear?.closest('.full').remove();
+  else if (!clear) box.closest('.full')?.insertAdjacentHTML('afterend', secretClearHtml(id, saved));
+}
+/** 前一次儲存一直沒有結果時，後一次最多再等這麼久（毫秒）。 */
+const TURN_WAIT_MS = 5_000;
+/** 每張卡：last＝最近一次儲存，pressed＝按過幾次，shown＝畫面照第幾次的回應換過。放在模組裡、不放在按鈕上，理由同下面匯率卡的鎖：整頁重畫會換一組新按鈕。 @type {Record<string, { last: Promise<any>, pressed: number, shown: number }>} */
+const cardSaves = {};
+/**
+ * 同一張卡的儲存一個接一個送，免得先按的晚寫進去。
+ * 前一次沒有結果，也不可以讓後一次永遠等下去：等滿 TURN_WAIT_MS 就送；換了頁馬上送，不然會排到那一頁剛存好的後面、把它蓋掉。
+ * 所以兩次可能同時在路上：先按的晚回來時不收（回 null，跟沒存成一樣什麼都不動），畫面留在後按的那一次。
+ * @param {string} card 那張卡儲存鍵的 id @param {() => Promise<any>} run
+ */
+async function inTurn(card, run) {
+  const turns = cardSaves[card] ??= { last: Promise.resolve(), pressed: 0, shown: 0 }, mine = ++turns.pressed, before = turns.last;
+  const turn = new Promise(resolve => {
+    const go = () => { clearTimeout(timer); window.removeEventListener('hashchange', go); resolve(undefined); };
+    const timer = setTimeout(go, TURN_WAIT_MS);
+    window.addEventListener('hashchange', go);
+    before.then(go);   // 儲存失敗也會有結果（saveSettings 自己接住），不會卡在這裡
+  });
+  const saved = await (turns.last = turn.then(run));
+  if (!saved || mine < turns.shown) return null;
+  turns.shown = mine;
+  return saved;
 }
 /**
  * 只抓三種匯率，寫回後就地換掉那一行字；不重畫整頁，免得洗掉其他格子正在打的字。
@@ -176,6 +245,7 @@ export async function renderSettings(canCommit = () => true) {
     ? `<div class="tbl-wrap" id="storeMapWrap" style="max-height:44vh;overflow:auto">${storeTableHtml()}</div>`
     : '<p class="empty">尚無帳單記錄。匯入信用卡帳單後，這裡會列出每家店的顯示名與分類。</p>';
   settingsPresentation?.cleanup();
+  const text = boxTexts(s);
   view().innerHTML = `
     <div class="page-head"><div><h1>設定</h1><p>設定分成幾個區塊；信用卡費的店名與分類設定，放在「銀行收支」區塊</p></div></div>
 
@@ -184,7 +254,7 @@ export async function renderSettings(canCommit = () => true) {
     <div class="card" style="margin-bottom:18px">
       <h3 style="margin-bottom:14px">緊急預備金</h3>
       <div class="form-grid">
-        <div><label>緊急預備金目標（月）——現金可支撐幾個月支出，低於此值總覽會提醒</label><input id="emergencyFundMonths" type="number" value="${esc(s.emergencyFundMonths)}" /></div>
+        <div><label>緊急預備金目標（月）——現金可支撐幾個月支出，低於此值總覽會提醒</label><input id="emergencyFundMonths" type="number" value="${esc(text.emergencyFundMonths)}" /></div>
       </div>
       <div class="form-actions"><button class="btn" id="saveEfund">儲存</button></div>
     </div>
@@ -259,8 +329,8 @@ export async function renderSettings(canCommit = () => true) {
       <h3 style="margin-bottom:6px">淨值目標</h3>
       <p class="muted" style="font-size:12px;margin-bottom:14px">設定後，總覽會顯示目前進度，並分別用「每月現金結餘」與「整體淨值變化」估算還要多久。留空儲存即可關閉。</p>
       <div class="form-grid">
-        <div><label>淨值目標（萬元）</label><input id="netWorthTargetWan" type="number" min="0.1" step="0.1" value="${esc(netWorthTargetWanInput(s.netWorthTarget))}" placeholder="例如 5,000" /></div>
-        <div class="goal-target-preview"><span>台幣完整金額</span><b id="netWorthTargetPreview" aria-live="polite">${esc(netWorthTargetPreview(netWorthTargetWanInput(s.netWorthTarget), money))}</b></div>
+        <div><label>淨值目標（萬元）</label><input id="netWorthTargetWan" type="number" min="0.1" step="0.1" value="${esc(text.netWorthTargetWan)}" placeholder="例如 5,000" /></div>
+        <div class="goal-target-preview"><span>台幣完整金額</span><b id="netWorthTargetPreview" aria-live="polite">${esc(netWorthTargetPreview(text.netWorthTargetWan, money))}</b></div>
       </div>
       <div class="form-actions"><button class="btn" id="saveGoal">儲存目標</button></div>
     </div>
@@ -268,7 +338,7 @@ export async function renderSettings(canCommit = () => true) {
     <div class="card" style="margin-bottom:18px">
       <h3 style="margin-bottom:14px">配置偏離提醒</h3>
       <div class="form-grid">
-        <div><label>資產配置偏離提醒（%）——實際與目標差超過此值，總覽會提醒再平衡</label><input id="allocationDriftPct" type="number" value="${esc(s.allocationDriftPct)}" /></div>
+        <div><label>資產配置偏離提醒（%）——實際與目標差超過此值，總覽會提醒再平衡</label><input id="allocationDriftPct" type="number" value="${esc(text.allocationDriftPct)}" /></div>
       </div>
       <div class="form-actions"><button class="btn" id="saveAlloc">儲存</button></div>
     </div>
@@ -279,12 +349,12 @@ export async function renderSettings(canCommit = () => true) {
       <h3 style="margin-bottom:6px">投資原則</h3>
       <p class="muted" style="font-size:12px;margin-bottom:14px">口徑：% 淨資產、區域穿透計算。全部是<b>軟上限</b>：超標＝凍結加碼（總覽提醒＋投資組合「紀律檢查」卡），不強制減碼。</p>
       <div class="form-grid">
-        <div><label>單一個股上限（%）</label><input id="ibConcentrationPct" type="number" step="0.5" value="${esc(s.ibConcentrationPct ?? 5)}" /></div>
-        <div><label>股票總曝險上限（%）</label><input id="equityCapPct" type="number" value="${esc(s.equityCapPct ?? 90)}" /></div>
-        <div><label>單一國家上限（%，美國與拆不出國家的部分不設限）</label><input id="countryCapPct" type="number" value="${esc(s.countryCapPct ?? 15)}" /></div>
-        <div><label>中國上限（%，可與國家上限不同）</label><input id="chinaCapPct" type="number" value="${esc(s.chinaCapPct ?? 15)}" /></div>
-        <div><label>融資槓桿上限（x，任何時期；訊號期加碼只用新資金）</label><input id="levCapPct" type="number" step="0.1" value="${esc(s.levCapPct ?? 1.3)}" /></div>
-        <div><label>IB 維持保證金率（%，斷頭距離計算用）</label><input id="ibMaintenancePct" type="number" step="1" value="${esc(s.ibMaintenancePct ?? 25)}" /></div>
+        <div><label>單一個股上限（%）</label><input id="ibConcentrationPct" type="number" step="0.5" value="${esc(text.ibConcentrationPct)}" /></div>
+        <div><label>股票總曝險上限（%）</label><input id="equityCapPct" type="number" value="${esc(text.equityCapPct)}" /></div>
+        <div><label>單一國家上限（%，美國與拆不出國家的部分不設限）</label><input id="countryCapPct" type="number" value="${esc(text.countryCapPct)}" /></div>
+        <div><label>中國上限（%，可與國家上限不同）</label><input id="chinaCapPct" type="number" value="${esc(text.chinaCapPct)}" /></div>
+        <div><label>融資槓桿上限（x，任何時期；訊號期加碼只用新資金）</label><input id="levCapPct" type="number" step="0.1" value="${esc(text.levCapPct)}" /></div>
+        <div><label>IB 維持保證金率（%，斷頭距離計算用）</label><input id="ibMaintenancePct" type="number" step="1" value="${esc(text.ibMaintenancePct)}" /></div>
       </div>
       <div class="form-actions"><button class="btn" id="savePrinciples">儲存投資原則</button></div>
     </div>
@@ -293,9 +363,9 @@ export async function renderSettings(canCommit = () => true) {
       <h3 style="margin-bottom:14px">匯率與現金提醒</h3>
       <div class="form-grid">
         <div><label>美元兌台幣匯率 (USD→TWD)</label>${usdTwdFieldHtml(s)}</div>
-        <div><label>IB 閒置現金提醒門檻（美元 USD）</label><input id="ibIdleCashAlert" type="number" value="${esc(s.ibIdleCashAlert)}" /></div>
-        <div><label>換匯區間：美元→台幣（≥ 此值提醒分批換台幣）</label><input id="fxHigh" type="number" step="0.1" value="${esc(s.fxHigh ?? 32)}" /></div>
-        <div><label>換匯區間：台幣→美元（≤ 此值提醒分批換美元）</label><input id="fxLow" type="number" step="0.1" value="${esc(s.fxLow ?? 28)}" /></div>
+        <div><label>IB 閒置現金提醒門檻（美元 USD）</label><input id="ibIdleCashAlert" type="number" value="${esc(text.ibIdleCashAlert)}" /></div>
+        <div><label>換匯區間：美元→台幣（≥ 此值提醒分批換台幣）</label><input id="fxHigh" type="number" step="0.1" value="${esc(text.fxHigh)}" /></div>
+        <div><label>換匯區間：台幣→美元（≤ 此值提醒分批換美元）</label><input id="fxLow" type="number" step="0.1" value="${esc(text.fxLow)}" /></div>
       </div>
       <div class="form-actions"><button class="btn" id="saveFxCash">儲存</button></div>
     </div>
@@ -313,9 +383,9 @@ export async function renderSettings(canCommit = () => true) {
         此 Token 僅能讀取報表，<b>無法下單或轉帳</b>。
       </p>
       <div class="form-grid">
-        <div class="full"><label>Flex Web Service Token</label><input id="flexToken" type="password" value="" placeholder="${s.ib?.flexTokenSet ? '已設定，留空＝不變更' : '貼上 token'}" /></div>
-        ${s.ib?.flexTokenSet ? '<div class="full"><label style="display:flex;align-items:center;gap:8px;font-weight:normal"><input id="clearFlexToken" type="checkbox"> 清除已存的 Token（改回未設定）</label></div>' : ''}
-        <div class="full"><label>Flex Query ID</label><input id="flexQueryId" value="${esc(s.ib?.flexQueryId || '')}" placeholder="例：123456" /></div>
+        <div class="full"><label>Flex Web Service Token</label><input id="flexToken" type="password" value="" placeholder="${secretHint('flexToken', s)}" /></div>
+        ${secretClearHtml('flexToken', s)}
+        <div class="full"><label>Flex Query ID</label><input id="flexQueryId" value="${esc(text.flexQueryId)}" placeholder="例：123456" /></div>
       </div>
       <div class="form-actions"><button class="btn" id="saveIb">儲存 IB 設定</button></div>
     </div>
@@ -326,8 +396,8 @@ export async function renderSettings(canCommit = () => true) {
       <h3 style="margin-bottom:6px">台新證券對帳單密碼</h3>
       <p class="muted" style="font-size:12px;margin-bottom:14px">存起來後，到「證券交易」頁上傳對帳單就不用每次輸入（通常是身分證字號；只存這台電腦、永不上傳，比照信用卡帳單密碼）。不存也可以——每次上傳時再輸入。</p>
       <div class="form-grid">
-        <div class="full"><label>PDF 密碼</label><input id="taishinSecPw" type="password" value="" placeholder="${s.taishinSecPdfPasswordSet ? '已設定，留空＝不變更' : '通常是身分證字號'}" /></div>
-        ${s.taishinSecPdfPasswordSet ? '<div class="full"><label style="display:flex;align-items:center;gap:8px;font-weight:normal"><input id="clearTaishinSecPw" type="checkbox"> 清除已存的密碼（改回每次輸入）</label></div>' : ''}
+        <div class="full"><label>PDF 密碼</label><input id="taishinSecPw" type="password" value="" placeholder="${secretHint('taishinSecPw', s)}" /></div>
+        ${secretClearHtml('taishinSecPw', s)}
       </div>
       <div class="form-actions"><button class="btn" id="saveTaishinSecPw">儲存</button></div>
     </div>
@@ -371,7 +441,7 @@ export async function renderSettings(canCommit = () => true) {
       <div style="margin:0 0 14px"><button type="button" class="info-link" data-ai-info="budget">ⓘ 發數上限是什麼？怎麼算一發？</button></div>
       <div class="form-grid">
         <div class="full"><label>API key</label><input id="aiApiKey" type="password" value="" placeholder="${s.aiApiKeySet ? AI_KEY_PLACEHOLDER_SET : AI_KEY_PLACEHOLDER_UNSET}" /></div>
-        ${s.aiApiKeySet ? `<div class="full"><label style="display:flex;align-items:center;gap:8px;font-weight:normal"><input id="clearAiApiKey" type="checkbox"> ${AI_KEY_CLEAR_LABEL}</label></div>` : ''}
+        ${s.aiApiKeySet ? `<div class="full"><label class="inline-check"><input id="clearAiApiKey" type="checkbox"><span>${AI_KEY_CLEAR_LABEL}</span></label></div>` : ''}
       </div>
       <div class="form-actions"><button class="btn" id="saveAiApiKey">儲存</button></div>
     </div>
@@ -406,60 +476,81 @@ export async function renderSettings(canCommit = () => true) {
   settingsPainted = read;   // 換好了才記：讀完卻被取代、或照規則不畫的那次沒有畫上去，記了會把較早那次的失敗吞掉。組畫面時丟錯的那次也沒有畫上去（這一半沒有考題）
 
   // 小工具（自主體檢 #13）：儲存失敗別假報「已儲存」——包 try/catch，錯誤讓使用者看得見
-  const saveSettings = async (/** @type {any} */ body, /** @type {string} */ okMsg) => {
-    try { const saved = await api('/settings', { method: 'PUT', body }); toast(okMsg); return saved; }
+  const saveSettings = async (/** @type {any} */ body, /** @type {string|((saved: any) => string)} */ okMsg) => {
+    try { const saved = await api('/settings', { method: 'PUT', body }); toast(typeof okMsg === 'string' ? okMsg : okMsg(saved)); return saved; }
     catch (err) { toast('儲存失敗：' + (/** @type {any} */ (err).message || ''), true); return null; }
   };
-  const goalInput = /** @type {HTMLInputElement} */ (byId('netWorthTargetWan'));
+  /**
+   * 一張卡的「儲存」：只送動過的格子。沒動過的可能是舊畫面，別的分頁剛改過的話，送了會把它蓋回去。
+   * 存好後，那張卡的格子照存檔換；等的時候又改過的留著，還算動過。沒存成就都不動，再按一次照送。
+   * @param {string} card 儲存鍵的 id @param {string[]} ids 那張卡的格子
+   * @param {(sent: Record<string, string>) => any} body 拿按下那一刻動過的格子與裡面的字，組出要送的內容
+   * @param {string|((saved: any) => string)} okMsg
+   */
+  const saveTouched = async (card, ids, body, okMsg) => {
+    const sent = Object.fromEntries(ids.filter(id => settingsPresentation?.touched.has(id)).map(id => [id, val(id)])), patch = body(sent);
+    const saved = await inTurn(card, () => saveSettings(patch, okMsg));
+    if (!saved) return null;
+    const texts = boxTexts(saved), touched = settingsPresentation?.touched;   // 等的時候可能整頁重畫過，問現在這一版的
+    for (const id of ids) {
+      const box = byId(id);   // 換到別頁就沒有這一格
+      if (!box || (touched?.has(id) && box.value !== sent[id])) continue;
+      touched?.delete(id);
+      box.value = texts[id];
+    }
+    return saved;
+  };
+  /**
+   * 整張卡都要有數字的「儲存」。有空格就說是哪一格、整張卡都不送：空白轉成數字是 0，會真的當成 0 存進去（上限 0% 就每一檔都超過）。
+   * @param {string} card @param {string[]} ids @param {string} okMsg @param {any} [more] 同一張卡要一起送的別的內容
+   */
+  const saveNumbers = async (card, ids, okMsg, more = {}) => {
+    const empty = ids.filter(id => val(id) === '').map(id => `「${byId(id).parentElement.querySelector('label').textContent.split('（')[0]}」`);
+    if (empty.length) { toast(empty.join('') + '沒有填數字，這次沒有存', true); return null; }
+    return saveTouched(card, ids, sent => ({ ...more, ...Object.fromEntries(Object.entries(sent).map(([id, typed]) => [id, Number(typed)])) }), okMsg);
+  };
   const updateGoalPreview = () => {
-    byId('netWorthTargetPreview').textContent = netWorthTargetPreview(goalInput.value, money);
+    const line = byId('netWorthTargetPreview');   // 存好才換字時，人可能在別頁，也可能整頁重畫過：找現在畫面上的
+    if (line) line.textContent = netWorthTargetPreview(val('netWorthTargetWan'), money);
   };
-  goalInput.oninput = updateGoalPreview;
-  byId('saveGoal').onclick = () => {
-    const target = netWorthTargetFromWan(goalInput.value);
-    if (Number.isNaN(target)) return toast('淨值目標請輸入大於 0 的數字，或留空關閉。', true);
-    saveSettings({ netWorthTarget: target }, target == null ? '淨值目標已清除' : '淨值目標已儲存');
+  /** 打了不算數字的字（例如 1e），瀏覽器給的是空白：不可以當成留空。 */
+  const unreadable = (/** @type {string} */ id) => Boolean(byId(id)?.validity?.badInput);
+  byId('netWorthTargetWan').oninput = updateGoalPreview;
+  byId('saveGoal').onclick = async () => {
+    const target = netWorthTargetFromWan(val('netWorthTargetWan'));
+    if (Number.isNaN(target) || unreadable('netWorthTargetWan')) return toast('淨值目標請輸入大於 0 的數字，或留空關閉。', true);
+    // 說清除還是儲存看存檔的結果，不看這一格：這一格空白、別的分頁已經設了目標時，按儲存並沒有清掉它
+    await saveTouched('saveGoal', ['netWorthTargetWan'], sent => 'netWorthTargetWan' in sent ? { netWorthTarget: target } : {}, saved => saved.netWorthTarget == null ? '淨值目標已清除' : '淨值目標已儲存');
+    updateGoalPreview();
   };
-  byId('savePrinciples').onclick = () => saveSettings({
-    ibConcentrationPct: Number(val('ibConcentrationPct')),
-    equityCapPct: Number(val('equityCapPct')),
-    countryCapPct: Number(val('countryCapPct')),
-    chinaCapPct: Number(val('chinaCapPct')),
-    levCapPct: Number(val('levCapPct')),
-    ibMaintenancePct: Number(val('ibMaintenancePct'))
-  }, '投資原則已儲存');
+  byId('savePrinciples').onclick = () => saveNumbers('savePrinciples', ['ibConcentrationPct', 'equityCapPct', 'countryCapPct', 'chinaCapPct', 'levCapPct', 'ibMaintenancePct'], '投資原則已儲存');
   // 提醒門檻已依分頁拆成三張卡（收支／資產配置／投資組合），各自儲存自己的欄位（PUT /settings 為部分更新）
-  byId('saveEfund').onclick = () => saveSettings({ emergencyFundMonths: Number(val('emergencyFundMonths')) }, '已儲存');
-  byId('saveAlloc').onclick = () => saveSettings({ allocationDriftPct: Number(val('allocationDriftPct')) }, '已儲存');
+  byId('saveEfund').onclick = () => saveNumbers('saveEfund', ['emergencyFundMonths'], '已儲存');
+  byId('saveAlloc').onclick = () => saveNumbers('saveAlloc', ['allocationDriftPct'], '已儲存');
   byId('refreshFx').onclick = () => refreshFxNow(/** @type {HTMLButtonElement} */ (byId('refreshFx')));
   setFxButtonsDisabled(fxOpInFlight);   // 匯率操作還在路上時整頁重畫：新按鈕也要鎖住
   byId('saveFxCash').onclick = () => {
     // 匯率只有存檔裡還沒有時才有手填欄，而且空白不送：送 null 會把上次抓到的清掉、立刻改用預設 31 算淨資產（全盤評估實跑）。
     // 0、負數後端會靜靜丟掉卻照樣回成功，所以先擋下來說清楚（#790 掃描第 1 條）。
     const typed = byId('usdTwd') ? val('usdTwd') : '';
-    if (typed !== '' && positiveRate(typed) == null) return toast('美元匯率請填大於 0 的數字，或留空', true);
-    return fxCardBusy(async () => showSavedUsd(await saveSettings({
-      ...(typed !== '' ? { usdTwd: Number(typed) } : {}),
-      ibIdleCashAlert: Number(val('ibIdleCashAlert')),
-      fxHigh: Number(val('fxHigh')),
-      fxLow: Number(val('fxLow'))
-    }, '已儲存')));
+    if (unreadable('usdTwd') || (typed !== '' && positiveRate(typed) == null)) return toast('美元匯率請填大於 0 的數字，或留空', true);
+    return fxCardBusy(async () => showSavedUsd(await saveNumbers('saveFxCash', ['ibIdleCashAlert', 'fxHigh', 'fxLow'], '已儲存', typed !== '' ? { usdTwd: Number(typed) } : {}), typed));
   };
-  byId('saveIb').onclick = () => {
+  byId('saveIb').onclick = async () => {
     // flexToken 留空＝不變更（後端 ib 是巢狀合併，不送就保留舊 token，自主體檢 Q3）
-    const ib = /** @type {any} */ ({ flexQueryId: val('flexQueryId') });
     // 勾「清除」→ 明確送空字串清空（後端接受 '' ＝清除，Codex r10#10）；否則有打才更新、留空＝不變更
-    if (/** @type {HTMLInputElement} */ (byId('clearFlexToken'))?.checked) ib.flexToken = '';
-    else if (val('flexToken')) ib.flexToken = val('flexToken');
-    saveSettings({ ib }, 'IB 設定已儲存，可到「投資組合」頁按「IBKR 同步」');
+    const clear = /** @type {HTMLInputElement} */ (byId('clearFlexToken'))?.checked, token = clear ? '' : val('flexToken');
+    const saved = await saveTouched('saveIb', ['flexQueryId'], sent => ({ ib: { ...sent, ...(clear || token ? { flexToken: token } : {}) } }), 'IB 設定已儲存，可到「投資組合」頁按「IBKR 同步」');
+    showSavedSecret('flexToken', saved, token);
   };
-  byId('saveTaishinSecPw').onclick = () => {
+  byId('saveTaishinSecPw').onclick = async () => {
     // 同 flexToken 慣例（Codex r10#10）：留空＝不變更；勾「清除」＝明確送空字串清空；有打才更新
     const body = /** @type {any} */ ({});
     if (/** @type {HTMLInputElement} */ (byId('clearTaishinSecPw'))?.checked) body.taishinSecPdfPassword = '';
     else if (val('taishinSecPw')) body.taishinSecPdfPassword = val('taishinSecPw');
     else return toast('沒有變更：輸入新密碼，或勾選清除。', true);
-    saveSettings(body, body.taishinSecPdfPassword === '' ? '已清除證券對帳單密碼' : '證券對帳單密碼已儲存');
+    const saved = await inTurn('saveTaishinSecPw', () => saveSettings(body, body.taishinSecPdfPassword === '' ? '已清除證券對帳單密碼' : '證券對帳單密碼已儲存'));
+    showSavedSecret('taishinSecPw', saved, body.taishinSecPdfPassword);
   };
   { // 記住的帳單密碼：只有「全部清除」一個動作（新增走匯入時的「記住」勾選；內容絕不回瀏覽器、只有數量）
     const btn = byId('clearStmtPws');
@@ -468,11 +559,10 @@ export async function renderSettings(canCommit = () => true) {
       //   **換頁**序號；接成重繪序號時，開機背景重繪就會讓清除成功卻不提示也不重讀（畫面還顯示舊組數）。
       //   重畫本身的防覆蓋由 renderSettings 自己的 routeSeq 判準負責，不靠這裡。
       const seq = currentNavSeq();
-      try {
-        await api('/statement/password/clear', { method: 'POST', body: {} });
-        if (seq !== currentNavSeq()) return;
-        toast('已清除記住的帳單密碼'); await renderSettings();   // await：重畫失敗不變成 unhandled rejection
-      } catch (err) { if (seq !== currentNavSeq()) return; toast('清除失敗：' + /** @type {any} */ (err).message, true); }   // r5#2：換頁後不報過期錯誤
+      try { await api('/statement/password/clear', { method: 'POST', body: {} }); }
+      catch (err) { if (seq === currentNavSeq()) toast('清除失敗：' + /** @type {any} */ (err).message, true); return; }   // r5#2：換頁後不報過期錯誤
+      if (seq === currentNavSeq()) toast('已清除記住的帳單密碼');
+      await redrawSaved();
     };
   }
   { // AI 解析鑰匙（P1b-2）：判準（留空＝不變更／勾清除＝送空字串／都沒動＝報錯）住 ai-key-settings.js 的
@@ -540,12 +630,10 @@ export async function renderSettings(canCommit = () => true) {
       // r10 同款：問的是「使用者還在設定頁嗎」＝**換頁**序號；接成重繪序號時，開機背景重繪會讓
       //   儲存成功卻不提示也不重讀（清除入口不會出現）。
       const seq = currentNavSeq();
-      try {
-        await api('/settings', { method: 'PUT', body: patch });
-        if (seq !== currentNavSeq()) return;
-        toast(patch.aiApiKey === '' ? AI_KEY_CLEARED_TEXT : AI_KEY_SAVED_TEXT);
-        await renderSettings();   // await：重畫失敗不變成 unhandled rejection
-      } catch (err) { if (seq !== currentNavSeq()) return; toast('儲存失敗：' + (/** @type {any} */ (err).message || ''), true); }   // r5#2：換頁後不報過期錯誤
+      try { await api('/settings', { method: 'PUT', body: patch }); }
+      catch (err) { if (seq === currentNavSeq()) toast('儲存失敗：' + (/** @type {any} */ (err).message || ''), true); return; }   // r5#2：換頁後不報過期錯誤
+      if (seq === currentNavSeq()) toast(patch.aiApiKey === '' ? AI_KEY_CLEARED_TEXT : AI_KEY_SAVED_TEXT);
+      await redrawSaved();
     };
     // 就地解釋（設定頁首例；形狀照 securities.js；顆數不寫死＝寫死的數字自己會漂）。Object.hasOwn＝只認自有鍵（'constructor' 撈不到原型）
     view().querySelectorAll('[data-ai-info]').forEach((/** @type {any} */ b) => { b.onclick = () => {
@@ -584,6 +672,7 @@ export async function renderSettings(canCommit = () => true) {
   bindManagerEntry('manageBankLearnedBtn', () => api('/bank-learned'), openBankLearnedManager, '讀取已學規則失敗：');
   bindManagerEntry('manageCashflowTextRulesBtn', () => api('/settings'), data => openCashflowTextRulesManager(data.cashflowTextRules), '讀取文字套用規則失敗：');
   bindManagerEntry('manageTransferSubsBtn', () => api('/transfer-subcategories'), openTransferSubEditor, '讀取內轉分類失敗：');
+  bindManagerEntry('healthBtn', readHealth, openHealthCheck, '讀取帳務體檢失敗：');
   // 帳單說明／分類學習（合併卡）：編輯這一列的顯示名＋分類——以「帳單原文」為準
   //（同原文整批改＋記學習，未來匯入沿用；不同分店可各自取名/分類。2026-07-18 使用者定）
   const expParents = Object.keys(expTree || {});
@@ -622,9 +711,10 @@ export async function renderSettings(canCommit = () => true) {
         rb.type = 'button'; rb.className = 'btn-ghost'; rb.textContent = '還原自動判斷';
         rb.onclick = async () => {
           if (!confirm('還原成系統自動判斷的店名與分類？（此原文的所有記錄一起還原，並清除學習）')) return;
+          rb.disabled = true;   // 還沒有結果又按，會再送一次
           try {
             const r = await api('/statement/rename-store', { method: 'POST', body: { orig, reset: true } });
-            root.querySelector('.x-close').click();
+            if (rb.isConnected) root.querySelector('.x-close').click();   // 等的時候這個窗可能已經關掉、換成別的窗：不可以去關別人的
             toast(`已還原 ${r.changed} 筆`);
             // 同品牌共用的分類規則不會被自動清（清了會誤傷其他分店），但留著代表「還原只是暫時的」：
             // 下次匯入本原文又會被套回舊分類 → 問使用者要不要一起清（Codex#4）
@@ -632,8 +722,8 @@ export async function renderSettings(canCommit = () => true) {
               await api('/statement/rename-store', { method: 'POST', body: { orig, reset: true, clearBrand: true } });
               toast('已一併清除同品牌分類規則');
             }
-            renderSettings();
-          } catch (e2) { toast('還原失敗：' + e2.message, true); }
+            redrawSaved();
+          } catch (e2) { rb.disabled = false; toast('還原失敗：' + e2.message, true); }
         };
         root.querySelector('.form-actions')?.prepend(rb);
       },
@@ -644,7 +734,7 @@ export async function renderSettings(canCommit = () => true) {
           body: { orig, name: d.name, category: d.category, subcategory: d.subcategory || '', applyAll: !!(d.applyAll && key) } });
         if (r.applied) toast(`已更新 ${r.changed} 筆，並把「${key}」的其他 ${r.applied.changed} 筆一起改成 ${d.category}${d.subcategory ? `·${d.subcategory}` : ''}`);
         else toast(`已更新 ${r.changed} 筆記錄`);
-        renderSettings();
+        redrawSaved();   // 不等它：窗先關
       }
     });
   });
@@ -656,7 +746,6 @@ export async function renderSettings(canCommit = () => true) {
     bindSortClicks(wrap, storeSort, () => { wrap.innerHTML = storeTableHtml(); bindStoreTable(); });
   };
   bindStoreTable();
-  byId('healthBtn').onclick = () => openHealthCheck();
   byId('storeRulesBtn').onclick = () => openStoreRulesEditor(myRules);
   if (orphans.items.length) byId('orphanBtn').onclick = () => openOrphanLearned(orphans);
   // 匯出備份：**攔下瀏覽器的直接下載**，改成 fetch → 驗狀態／驗內容 → 才落檔並出聲。
@@ -748,7 +837,7 @@ export async function renderSettings(canCommit = () => true) {
     finally { input.value = ''; }   // 清空（自主體檢）：不清的話取消 confirm 或匯入失敗後，同一檔案重選不觸發 onchange
   };
   const host = view();
-  const presentation = { dirty: false, cleanup: () => {
+  const presentation = { dirty: false, touched: new Set(), cleanup: () => {
     host.removeEventListener('input', edited, true);
     host.removeEventListener('change', edited, true);
   } };
@@ -756,20 +845,38 @@ export async function renderSettings(canCommit = () => true) {
   const edited = event => {
     const control = event.target;
     if (control instanceof HTMLElement && host.contains(control)
-      && control.matches('input:not([disabled]):not([readonly]),select:not([disabled]),textarea:not([disabled]):not([readonly])')) presentation.dirty = true;
+      && control.matches('input:not([disabled]):not([readonly]),select:not([disabled]),textarea:not([disabled]):not([readonly])')) { presentation.dirty = true; presentation.touched.add(control.id); }
   };
   host.addEventListener('input', edited, true);
   host.addEventListener('change', edited, true);
   settingsPresentation = presentation;
 }
 
+/**
+ * 存好之後的整頁重畫。讀不到時只說畫面沒有更新，不可以說成沒存好。
+ * 只問現在是不是設定頁，不是就不畫，不然會畫到別的頁上。不比開窗或按下去那一刻的換頁世代：窗會留過「上一頁」「下一頁」；離開再回來的那次讀取，也可能早於這次寫入。
+ */
+async function redrawSaved() {
+  if (location.hash.replace(/^#/, '').split('?')[0] !== 'settings') return;
+  const nav = currentNavSeq(), read = settingsRead + 1;
+  try { await renderSettings(); }
+  catch (err) {
+    if (nav !== currentNavSeq() || read !== settingsRead) return;   // 換頁了，或較晚還有一次在畫：由那一次負責
+    const why = /** @type {any} */ (err).message || '';
+    // 畫面停在「載入中…」＝存的時候按了「記錄本月快照」，路由那次重畫已被這次取代，沒有別人會再畫：照路由讀不到的樣子寫
+    if (view().querySelector('.loading')) view().innerHTML = `<div class="hint">載入失敗：${esc(why)}</div>`;
+    else toast('畫面更新失敗：' + why, true);
+  }
+}
+
 // ---------- 帳務體檢佇列（第二帖，使用者定 2026-07-19） ----------
 // 佇列即時算（GET /statement/health）；動作走既有端點：未分類→apply-category（品牌層）、
 // 分類漂移→rename-store（原文層，改成自動 or 保留現值）、鑰匙類→複製回報文字貼給 Claude。
 // 每個動作完成後整窗重新抓資料重畫（項目消失＝真的修好，不是前端假裝）。
-async function openHealthCheck() {
+const readHealth = () => Promise.all([api('/statement/health'), api('/categories')]);
+/** @param {any[]} data readHealth 讀到的那一份：待確認的項目、支出分類 */
+function openHealthCheck([health, tree]) {
   const root = byId('modal-root');
-  const [health, tree] = await Promise.all([api('/statement/health'), api('/categories')]);
   const parents = Object.keys(tree || {});
   const catSelHtml = (/** @type {number} */ i) => `<select data-hcat="${i}" style="width:auto;max-width:9em">${parents.map(c => `<option>${esc(c)}</option>`).join('')}</select>
     <select data-hsub="${i}" style="width:auto;max-width:9em">${['', ...(tree[parents[0]] || [])].map(x => `<option value="${esc(x)}">${x === '' ? '（不分子類）' : esc(x)}</option>`).join('')}</select>`;
@@ -795,17 +902,34 @@ async function openHealthCheck() {
         <button type="button" class="btn" data-close>關閉</button></div>`,
   });
   root.querySelector('[data-close]').onclick = close;
-  const redo = async (/** @type {string} */ msg) => { toast(msg); await openHealthCheck(); };
-  root.querySelector('[data-hreset]')?.addEventListener('click', async () => {
-    await api('/statement/health/dismiss', { method: 'POST', body: { clearAll: true } });
-    redo('已重新顯示全部項目');
-  });
-  root.querySelectorAll('[data-hskip]').forEach(b => b.addEventListener('click', async () => {
+  /**
+   * 窗裡會寫入的動作都走這裡：送出、說結果、重讀清單、整窗重開。
+   * 還沒有結果時窗裡的動作先鎖住：再按會多送一次，而且重開之後，舊窗別列的結果就沒有地方說。
+   * 等的時候窗已經關掉、換頁、開了別的窗或按了別的管理入口，就不出聲、不重開；已經送出的寫入照算。
+   * 都從按下去那一刻算起，不從開窗算：窗會留過「上一頁」「下一頁」，那之後再按的，寫進去了也要說、也要重開。
+   * @param {string} path @param {any} body @param {(r: any) => string} done @param {string} failed @param {boolean} [rereadOnFail]
+   */
+  const send = async (path, body, done, failed, rereadOnFail = false) => {
+    const hash = location.hash, intent = managerEntryIntent, unchanged = watchModalRoot();   // 彈窗換過、關掉或換了頁都算變了；網址先變、換頁還沒處理的那一刻它看不出來，所以另外比網址
+    const eligible = () => location.hash === hash && managerEntryIntent === intent && unchanged();
+    const lock = (/** @type {boolean} */ on) => root.querySelectorAll('[data-hreset],[data-hskip],[data-hfix],[data-hauto],[data-hkeep]').forEach(b => { b.disabled = on; });
+    lock(true);
+    /** @type {string} */ let msg;
+    let bad = false;
+    try { msg = done(await api(path, { method: 'POST', body })); }
+    catch (e) { bad = true; msg = failed + /** @type {any} */ (e).message; }
+    if (!eligible()) return;
+    toast(msg, bad);
+    if (bad && !rereadOnFail) return lock(false);
+    let data;
+    try { data = await readHealth(); }
+    catch (e) { if (eligible()) { toast('畫面更新失敗：' + /** @type {any} */ (e).message, true); lock(false); } return; }
+    if (eligible()) openHealthCheck(data);
+  };
+  root.querySelector('[data-hreset]')?.addEventListener('click', () => send('/statement/health/dismiss', { clearAll: true }, () => '已重新顯示全部項目', '處理失敗：'));
+  root.querySelectorAll('[data-hskip]').forEach(b => b.addEventListener('click', () => {
     const it = items[Number(/** @type {HTMLElement} */ (b).dataset.hskip)];
-    try {
-      await api('/statement/health/dismiss', { method: 'POST', body: { id: it.id } });
-      redo('已略過（同一狀況不再提醒）');
-    } catch (e) { toast('略過失敗：' + e.message, true); await openHealthCheck(); }   // 資料已變動→重抓最新佇列
+    send('/statement/health/dismiss', { id: it.id }, () => '已略過（同一狀況不再提醒）', '略過失敗：', true);   // 沒略過成多半是資料已變動→重抓最新佇列
   }));
   root.querySelectorAll('[data-hcopy]').forEach(b => b.addEventListener('click', async () => {
     const it = items[Number(/** @type {HTMLElement} */ (b).dataset.hcopy)];
@@ -819,24 +943,17 @@ async function openHealthCheck() {
     const subs = ['', ...(tree[/** @type {HTMLSelectElement} */ (sel).value] || [])];
     sub.innerHTML = subs.map(x => `<option value="${esc(x)}">${x === '' ? '（不分子類）' : esc(x)}</option>`).join('');
   }));
-  root.querySelectorAll('[data-hfix]').forEach(b => b.addEventListener('click', async () => {
+  root.querySelectorAll('[data-hfix]').forEach(b => b.addEventListener('click', () => {
     const i = Number(/** @type {HTMLElement} */ (b).dataset.hfix);
     const it = items[i];
     const cat = /** @type {HTMLSelectElement} */ (root.querySelector(`[data-hcat="${i}"]`)).value;
     const sub = /** @type {HTMLSelectElement} */ (root.querySelector(`[data-hsub="${i}"]`)).value;
-    try {
-      const r = await api('/statement/apply-category', { method: 'POST', body: { storeKey: it.data.key, category: cat, subcategory: sub } });
-      redo(`已把「${it.data.key}」${r.changed} 筆歸到 ${cat}${sub ? `·${sub}` : ''}，以後也自動歸`);
-    } catch (e) { toast('套用失敗：' + e.message, true); }
+    send('/statement/apply-category', { storeKey: it.data.key, category: cat, subcategory: sub },
+      r => `已把「${it.data.key}」${r.changed} 筆歸到 ${cat}${sub ? `·${sub}` : ''}，以後也自動歸`, '套用失敗：');
   }));
   // 分類漂移：改成自動（分類跟上現行規則、名字不動）／保留現值（把現值學起來，之後不再報）
-  const drift = async (/** @type {any} */ it, /** @type {{category: string, subcategory: string}} */ target, /** @type {string} */ msg) => {
-    try {
-      await api('/statement/rename-store', { method: 'POST',
-        body: { orig: it.data.orig, name: it.data.note || it.data.orig, category: target.category, subcategory: target.subcategory || '' } });
-      redo(msg);
-    } catch (e) { toast('處理失敗：' + e.message, true); }
-  };
+  const drift = (/** @type {any} */ it, /** @type {{category: string, subcategory: string}} */ target, /** @type {string} */ msg) => send('/statement/rename-store',
+    { orig: it.data.orig, name: it.data.note || it.data.orig, category: target.category, subcategory: target.subcategory || '' }, () => msg, '處理失敗：');
   root.querySelectorAll('[data-hauto]').forEach(b => b.addEventListener('click', () => {
     const it = items[Number(/** @type {HTMLElement} */ (b).dataset.hauto)];
     drift(it, it.data.auto, `已改成 ${it.data.auto.category}${it.data.auto.subcategory ? `·${it.data.auto.subcategory}` : ''}（${it.data.count} 筆）`);

@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { gitEnv } from '../lib/git-env.js';
 
 const source = fileURLToPath(new URL('../', import.meta.url));
-for (const entry of ['expense', 'income', 'recipes', 'bank', 'text', 'transfer']) {
+for (const entry of ['expense', 'income', 'recipes', 'bank', 'text', 'transfer', 'health']) {
   for (const mode of ['normal', 'populated', 'other', 'other-error', 'closed', 'hash', 'hash-entry', 'navigate-return', 'root', 'view', 'background', 'stale-button', 'retry', 'cross-old-first', 'cross-new-first', 'cross-new-error', 'same-old-first', 'same-new-first', 'same-new-error']) {
     test(`設定管理初載｜${entry}/${mode}`, t => {
       const root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), 'settings-entry-')));
