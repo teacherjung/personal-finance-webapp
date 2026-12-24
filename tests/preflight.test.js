@@ -164,9 +164,9 @@ test('③ checkSeats 與 defaultWhich：AI 座位體檢、保留明確路徑、�
       reviewers: [
         { participant: 'Claude', source: 'Claude Code', strongest: 'claude-opus-4-7', maxEffort: 'xhigh', command: 'claude -p' },
         { participant: 'Codex', source: 'Codex CLI', strongest: 'gpt-5.4', maxEffort: 'xhigh', command: 'codex exec' },
-        { participant: 'Gemini', source: 'Gemini CLI', strongest: 'gemini-3.1-pro-preview', maxEffort: 'high', command: 'gemini -p' },
+        { participant: 'Gemini', source: 'Gemini CLI', strongest: 'gemini-3.1-pro-preview', maxEffort: 'high', command: 'gemini -p', scanCommand: 'gemini -p --scan' },
       ],
-      scanner: { participant: 'Gemini', tool: 'Gemini CLI', source: 'Gemini CLI', strongest: 'gemini-3.1-pro-preview', maxEffort: 'high', command: 'gemini -p --scan' },
+      scanner: { participant: 'Gemini', tool: 'Gemini CLI' },
     };
     const okRes = checkSeats(settings, { which: (b) => defaultWhich(b, { env: { PATH: binDir }, homedir: tmp }), homedir: tmp });
     assert.equal(okRes.code, 0);
@@ -195,9 +195,9 @@ test('③ checkSeats 與 defaultWhich：AI 座位體檢、保留明確路徑、�
     const splitRoleRes = checkSeats({
       defaultDivision: { implementer: 'Gemini', reviewer: 'Delta' },
       reviewers: [
-        { participant: 'Delta', source: 'Delta CLI', strongest: 'm', maxEffort: 'xhigh', command: 'claude -p' },
+        { participant: 'Delta', source: 'Delta CLI', strongest: 'm', maxEffort: 'xhigh', command: 'claude -p', scanCommand: agyScan },
       ],
-      scanner: { participant: 'Delta', tool: 'Delta CLI', source: 'Delta CLI', strongest: 'm', maxEffort: 'xhigh', command: agyScan },
+      scanner: { participant: 'Delta', tool: 'Delta CLI' },
     }, {
       which: (b) => defaultWhich(b, { env: { PATH: binDir }, homedir: tmp }),
       homedir: tmp,
@@ -206,7 +206,7 @@ test('③ checkSeats 與 defaultWhich：AI 座位體檢、保留明確路徑、�
     assert.equal(splitRoleRes.seats[0].ok, false, splitRoleRes.lines.join('\n'));
 
     // 掃描指令寫在這一列自己的 scanCommand、預設掃描者是別人或停掃時，也要查專用登入（理財 FIN-063：只看各列的複審指令會漏掉這一份）
-    for (const scanner of [{ participant: 'Claude', tool: 'Claude CLI', source: 'Claude CLI', strongest: 'opus', maxEffort: 'max', command: 'claude -p' }, { tool: '無' }]) {
+    for (const scanner of [{ participant: 'Claude', tool: 'Claude CLI' }, { tool: '無' }]) {
       const ownScanRes = checkSeats({
         defaultDivision: { implementer: 'Gemini', reviewer: 'Delta' },
         reviewers: [
@@ -248,26 +248,27 @@ test('③ checkSeats 與 defaultWhich：AI 座位體檢、保留明確路徑、�
   }
 });
 
-test('③-2 collectSeats：各列自己的 scanCommand 也收進體檢（理財 FIN-063），跟預設掃描者那一份同指令時不重複收；識別值帶頭尾空白或大小寫不同照樣是同一個座位', () => {
+test('③-2 collectSeats：各列自己的 scanCommand 也收進體檢（理財 FIN-063），它是預設掃描者時不重複收、沒有自己的掃描指令就照未填報；識別值帶頭尾空白或大小寫不同照樣是同一個座位', () => {
   const deltaScan = 'node tools/review-launch.js --agy-exec --mode scan --cwd {scanTree} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} --out {outFile} --agy-version 1.2.3';
   const delta = { participant: 'Delta', source: 'Delta CLI', strongest: 'm-strong', maxEffort: 'xhigh', command: 'node {reviewTree}/scripts/delta-review.js --model {model} --effort {effort}', scanCommand: deltaScan };
   const claude = { participant: 'Claude', source: 'Claude CLI', strongest: 'opus', maxEffort: 'max', command: 'cd {reviewTree} && claude -p x --model {model} --effort {effort}' };
-  const claudeScanner = { participant: 'Claude', tool: 'Claude CLI', source: 'Claude CLI', strongest: 'opus', maxEffort: 'max', command: 'cd {scanTree} && claude -p x --model {model} --effort {effort}' };
-  const deltaScanner = { participant: 'Delta', tool: 'Delta CLI', source: 'Delta CLI', strongest: 'm-strong', maxEffort: 'xhigh', command: deltaScan };
+  const claudeScanner = { participant: 'Claude', tool: 'Claude CLI' };
+  const deltaScanner = { participant: 'Delta', tool: 'Delta CLI' };
   const commandsOf = (scanner, who = 'Delta') => collectSeats({ reviewers: [delta, claude], scanner }).get(who).commands;
   // 預設掃描者是別人、或停掃：這一列自己的掃描指令照樣收進來
   for (const scanner of [claudeScanner, { tool: '無' }]) {
     assert.deepEqual(commandsOf(scanner), [delta.command, deltaScan], `掃描者：${scanner.participant || '停掃'}`);
   }
-  // 沒填 scanCommand 的列只有複審那一份；它同時是預設掃描者時，scanner 那一份也收
+  // 沒填 scanCommand 的列只有複審那一份；它同時是預設掃描者時，多收一格「未設定」＝體檢會報啟動指令未填（送審產生器起掃描也會拒）
   assert.deepEqual(commandsOf({ tool: '無' }, 'Claude'), [claude.command]);
-  assert.deepEqual(commandsOf(claudeScanner, 'Claude'), [claude.command, claudeScanner.command]);
-  // 預設掃描者就是這一列、兩份同指令（模型、推理、來源字串不同也一樣）：指令不重複收
-  for (const scanner of [deltaScanner, { ...deltaScanner, strongest: 'm-stronger' }, { ...deltaScanner, maxEffort: 'high' }, { ...deltaScanner, source: 'Delta CLI｜typo' }]) {
-    assert.deepEqual(commandsOf(scanner), [delta.command, deltaScan]);
-  }
-  // scanner 那一份的指令不一樣：兩份都收
-  assert.deepEqual(commandsOf({ ...deltaScanner, command: 'other-scan --model {model}' }), [delta.command, deltaScan, 'other-scan --model {model}']);
+  assert.deepEqual(commandsOf(claudeScanner, 'Claude'), [claude.command, '未設定']);
+  const holed = checkSeats({ reviewers: [delta, claude], scanner: claudeScanner }, { which: () => '/fake/bin' });
+  assert.match(holed.lines.join('\n'), /Claude（[^\n]*啟動指令未填或無法解析執行檔/u);
+  // 預設掃描者就是這一列：指令不重複收
+  assert.deepEqual(commandsOf(deltaScanner), [delta.command, deltaScan]);
+  // 預設掃描者根本不在 reviewers：列出來、照未填報
+  const alone = checkSeats({ reviewers: [claude], scanner: deltaScanner }, { which: () => '/fake/bin' });
+  assert.match(alone.lines.join('\n'), /Delta（未填來源｜未填模型／未填推理）：⚠️ 啟動指令未填或無法解析執行檔/u);
   // 識別值帶頭尾空白或大小寫不同：掃描解析器認得是同一位，座位也只有一個、key 是登記的識別值（套件 #149 掃描第 2 條）
   const participants = [{ id: 'Delta' }, { id: 'Claude' }];
   for (const [label, reviewers, scanner, withParticipants] of [
@@ -281,7 +282,7 @@ test('③-2 collectSeats：各列自己的 scanCommand 也收進體檢（理財 
     assert.deepEqual([...seats.keys()], ['Delta', 'Claude'], label);
     assert.equal(seats.get('Delta').participant, 'Delta', label);
     assert.deepEqual(seats.get('Delta').roles, ['複審候選', '掃描候選', '掃描者'], label);
-    assert.deepEqual(seats.get('Delta').commands, [delta.command, deltaScan], `${label}：兩份掃描指令相同，不重複收`);
+    assert.deepEqual(seats.get('Delta').commands, [delta.command, deltaScan], `${label}：掃描指令只有一份，不重複收`);
   }
 });
 
@@ -468,7 +469,7 @@ test('走 --agy-exec 的座位：認得隔離箱、查箱子專用登入（只�
         participants: [{ role: '裁示者（人）', id: 'Boss', account: 'boss' }, { role: 'AI', id: 'Delta', account: 'ai' }],
         defaultDivision: { implementer: 'Boss', reviewer: 'Boss' },
         reviewers: [{ participant: 'Delta', strongest: 'm', second: '未設定', maxEffort: 'high', autoMode: '不開', source: 'Delta CLI', command: '未設定', scanCommand: cmd }],
-        scanner: { participant: 'Delta', tool: 'Delta CLI', source: 'Delta CLI', strongest: 'm', maxEffort: 'high', command: cmd },
+        scanner: { participant: 'Delta', tool: 'Delta CLI' },
       };
       const linked = checkSeats(st, { env: { PATH: '/usr/bin:/bin' }, homedir: h });
       assert.equal(linked.seats.find((x) => x.participant === 'Delta').ok, false, linked.lines.join('\n'));
@@ -485,7 +486,7 @@ test('走 --agy-exec 的座位：認得隔離箱、查箱子專用登入（只�
       for (const bad of [cmd.replace(' --agy-version 1.2.3', ''), cmd.replace('1.2.3', '1.2')]) {
         const looked = [];
         const spy = { ...fs, lstatSync: (q, ...r) => { looked.push(String(q)); return fs.lstatSync(q, ...r); }, statSync: (q, ...r) => { looked.push(String(q)); return fs.statSync(q, ...r); } };
-        const res = checkSeats({ ...st, reviewers: [{ ...st.reviewers[0], scanCommand: bad }], scanner: { ...st.scanner, command: bad } }, { env: { PATH: '/usr/bin:/bin' }, homedir: h, fsImpl: spy });
+        const res = checkSeats({ ...st, reviewers: [{ ...st.reviewers[0], scanCommand: bad }] }, { env: { PATH: '/usr/bin:/bin' }, homedir: h, fsImpl: spy });
         assert.equal(res.seats.find((x) => x.participant === 'Delta').ok, false, bad);
         assert.match(res.lines.join('\n'), /指令沒帶 --agy-version 或不是「主\.次\.修」三段數字/u, bad);
         assert.ok(!looked.some((q) => q.includes('凍結副本')), '不可把說明文字當路徑查');
@@ -506,9 +507,9 @@ test('走 --agy-exec 的座位：認得隔離箱、查箱子專用登入（只�
       participants: [{ role: '裁示者（人）', id: 'Boss', account: 'boss' }, { role: 'AI 甲', id: 'Delta', account: 'ai' }, { role: 'AI 乙', id: 'Echo', account: 'ai' }],
       defaultDivision: { implementer: 'Boss', reviewer: 'Boss' },
       platform: { project: 'fake/repo' },
-      // Delta：只做掃描（複審指令未設定、自己那一列帶一份跟 scanner.command 相同的掃描指令）；Echo：兩種指令都沒填
+      // Delta：只做掃描（複審指令未設定、掃描指令住自己那一列）；Echo：兩種指令都沒填
       reviewers: [{ ...row('Delta'), scanCommand: agyScan }, row('Echo')],
-      scanner: { participant: 'Delta', tool: 'Delta CLI', source: 'Delta CLI', strongest: 'm-strong', maxEffort: 'high', command: agyScan },
+      scanner: { participant: 'Delta', tool: 'Delta CLI' },
     };
     const opts = { env: { PATH: '/usr/bin:/bin' }, homedir: home };
     const seat = (res, who) => res.seats.find((x) => x.participant === who);
@@ -597,12 +598,12 @@ test('只做掃描的座位不靠「現在是不是預設掃描者」認：它�
     fs.mkdirSync(path.dirname(loginFile), { recursive: true });
     fs.writeFileSync(loginFile, 'synthetic', { mode: 0o600 });
     const agyScan = 'node tools/review-launch.js --agy-exec --mode scan --cwd {scanTree} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} --out {outFile} --agy-version 1.2.3';
-    const deltaScanner = { participant: 'Delta', tool: 'Delta CLI', source: 'Delta CLI', strongest: 'm-strong', maxEffort: 'high', command: agyScan };
+    const deltaScanner = { participant: 'Delta', tool: 'Delta CLI' };
     const cases = {
       它是預設掃描者: deltaScanner,
-      預設掃描者換成別人: { participant: 'Echo', tool: 'Echo CLI', source: 'Echo CLI', strongest: 'e-strong', maxEffort: 'max', command: 'echo-cli scan --model {model} --effort {effort} -C {scanTree}' },
+      預設掃描者換成別人: { participant: 'Echo', tool: 'Echo CLI' },
       '停掃（scanner.tool 填「無」）': { ...deltaScanner, tool: '無' },
-      '停掃（scanner.participant 填「無」）': { participant: '無', tool: '未設定', strongest: '未設定', maxEffort: '未設定', source: '未設定', command: '未設定' },
+      '停掃（scanner.participant 填「無」）': { participant: '無', tool: '未設定' },
     };
     const opts = { env: { PATH: '/usr/bin:/bin' }, homedir: home };
     for (const [name, scanner] of Object.entries(cases)) {

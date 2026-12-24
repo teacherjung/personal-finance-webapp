@@ -16,18 +16,15 @@ test('專案設定產出的分工為 Claude 實作、Antigravity 複審、Codex 
   assert.equal(rendered, readFileSync(new URL('../PROJECT-SETTINGS.md', import.meta.url), 'utf8'));
   assert.ok(rendered.includes('實作者＝Claude；複審者＝Antigravity'));
   assert.ok(rendered.includes('- 掃描者識別值：Codex；怎麼起：Codex CLI（codex exec，唯讀沙箱）'));
-  // 本人 2026-12-22 指示由 Codex 掃描；唯讀沙箱、兩份逐字相同
+  // 本人 2026-12-22 指示由 Codex 掃描；2026-12-24 起 scanner 只寫名字，模型與指令用 reviewers 那一列
   assert.equal(settings.scanner.participant, 'Codex');
-  assert.equal(settings.scanner.source, 'codex CLI');
-  assert.match(settings.scanner.command, / -s read-only -C \{scanTree\} -o \{outFile\} - < \{promptFile\}$/u);
-  assert.equal(settings.reviewers.find(item => item.participant === 'Codex').scanCommand, settings.scanner.command);
+  assert.deepEqual(Object.keys(settings.scanner).sort(), ['assignedBy', 'fallback', 'participant', 'tieBreak', 'tool']);
   const usable = settings.participants.map(row => row.id);
   // 預設掃描者的模型與推理也要釘：改弱了，--scan 會照跑、只是掃得比較淺（RULES G1）
   const defaultScan = reviewLaunch.resolveScannerSpec(settings, undefined, usable);
-  assert.deepEqual([defaultScan.scanner, defaultScan.origin, defaultScan.source, defaultScan.strongest, defaultScan.maxEffort],
-    ['Codex', 'scanner', 'codex CLI', 'gpt-6-astra', 'max']);
-  const codexRow = settings.reviewers.find(item => item.participant === 'Codex');
-  assert.deepEqual([codexRow.source, codexRow.strongest, codexRow.maxEffort], [defaultScan.source, defaultScan.strongest, defaultScan.maxEffort], '預設掃描者要跟它自己那一列一致');
+  assert.deepEqual([defaultScan.scanner, defaultScan.source, defaultScan.strongest, defaultScan.maxEffort],
+    ['Codex', 'codex CLI', 'gpt-6-astra', 'max']);
+  assert.match(defaultScan.command, / -s read-only -C \{scanTree\} -o \{outFile\} - < \{promptFile\}$/u);
   // --scanner Claude 起的是 Claude 列的 scanCommand（Claude CLI 唯讀掃描；William 2026-11-29 指示登記的那一份）
   const spec = reviewLaunch.resolveScannerSpec(settings, 'Claude', usable);
   assert.equal(spec.scanner, 'Claude');
@@ -39,7 +36,7 @@ test('專案設定產出的分工為 Claude 實作、Antigravity 複審、Codex 
   assert.match(settings.scanner.assignedBy, /額度用完/u);
 
   // Gemini 自己那套程式 2026-12-18 起退役（本人「一次刪掉」）；Antigravity 呼叫 Gemini 4 Neon 的掃描不受影響
-  assert.throws(() => reviewLaunch.resolveScannerSpec(settings, 'Gemini', usable), /--scanner 給的「Gemini」既不是專案設定的預設掃描者，也不在 reviewers 清單裡/u);
+  assert.throws(() => reviewLaunch.resolveScannerSpec(settings, 'Gemini', usable), /--scanner 給的「Gemini」不在 reviewers 清單裡/u);
 });
 
 test('專案停用掃描設定讓掃描啟動入口在外部命令前拒絕', () => {

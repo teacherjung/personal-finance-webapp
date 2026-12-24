@@ -245,7 +245,7 @@ function goodSettings() {
     participants: [{ role: '裁示者', id: 'W', account: 'w' }],
     sources: [{ tool: '工具', string: '來源' }],
     locations: [{ item: '項目', rules: 'A1', where: '位置' }],
-    scanner: { participant: '未設定', tool: '未設定', assignedBy: '未設定', tieBreak: '未設定', fallback: '未設定', strongest: '未設定', maxEffort: '未設定', source: '未設定', command: '未設定' },
+    scanner: { participant: '未設定', tool: '未設定', assignedBy: '未設定', tieBreak: '未設定', fallback: '未設定' },
     gates: [{ name: '閘', rules: 'H1', command: 'node', args: ['g.js'], state: '未移植' }],
     mergeCommand: { command: '未設定', args: [] },
     machines: [{ name: '機器', rules: 'A1', state: '未移植', verified: '' }],
@@ -268,10 +268,10 @@ test('設定資料的每一條契約，各有一發壞資料釘著', () => {
     ['擁有者欄不是字串', mutateS((d) => { d.owner = 7; })],
     ['掃描者識別值不是登記的識別值', mutateS((d) => { d.scanner.participant = '沒登記的'; })],
     ['掃描者識別值不是字串', mutateS((d) => { d.scanner.participant = 7; })],
-    ['掃描的最強模型是空的', mutateS((d) => { d.scanner.strongest = ''; })],
-    ['掃描的最高推理有換行', mutateS((d) => { d.scanner.maxEffort = '最\n高'; })],
-    ['掃描的來源字串是空的', mutateS((d) => { d.scanner.source = ''; })],
-    ['掃描的啟動指令樣板有換行', mutateS((d) => { d.scanner.command = 'grok\n--cwd'; })],
+    ['掃描者那一列的最強模型是空的', mutateS((d) => { d.reviewers = [{ participant: 'W', strongest: '' }]; })],
+    ['掃描者那一列的最高推理有換行', mutateS((d) => { d.reviewers = [{ participant: 'W', maxEffort: '最\n高' }]; })],
+    ['掃描者那一列的來源字串是空的', mutateS((d) => { d.reviewers = [{ participant: 'W', source: '' }]; })],
+    ['掃描者那一列的掃描指令樣板有換行', mutateS((d) => { d.reviewers = [{ participant: 'W', scanCommand: 'w\n--cwd' }]; })],
     ['風險表標了三種以外的級別', mutateS((d) => { d.risk = { families: [{ pattern: '^lib/', tier: '極高' }], raise: ['條件'] }; })],
     ['複審分級表多了一種級別', mutateS((d) => { d.reviewTiers = { 極低: { full: '第 1 輪', diffOnly: '第 2 輪起', afterPassFix: '只核差異' } }; })],
     ['掃描表的掃不掃寫成第三種', mutateS((d) => { d.scanPaths = { families: [{ pattern: '^lib/', scan: '看情況', why: '程式' }] }; })],
@@ -297,17 +297,18 @@ test('設定的值域清單本身沒有被偷偷放寬', () => {
   assert.deepEqual(settings.SCAN_CHOICES, ['掃', '不掃']);
 });
 
-test('掃描設定：設定頁的字逐字釘住（識別值、模型與推理、來源字串與啟動指令樣板）', () => {
-  const out = settings.build(mutateS((d) => {
-    d.scanner.participant = 'W';
-    d.scanner.strongest = 'grok-4.7';
-    d.scanner.maxEffort = 'xhigh';
-    d.scanner.source = 'Grok CLI';
-    d.scanner.command = 'grok --model {model} --reasoning-effort {effort}';
-  }));
-  assert.ok(out.includes('- 掃描者識別值：W；怎麼起：未設定'), out);
-  assert.ok(out.includes('- 掃描用的最強模型（規矩 G1；換新模型只改這裡）：grok\\-4\\.7；最高推理：xhigh'), out);
-  assert.ok(out.includes('- 掃描留言標頭的來源字串：Grok CLI；啟動指令樣板（tools/review-launch.js --scan 替換記號後印出）：grok \\-\\-model \\{model\\} \\-\\-reasoning\\-effort \\{effort\\}'), out);
+test('掃描設定：設定頁第四節只印識別值與指路，模型、推理、來源與掃描指令印在第十一節它那一列（值只有一份）', () => {
+  const row = { participant: 'W', strongest: 'w-model', maxEffort: 'xhigh', source: 'W CLI', scanCommand: 'w --model {model} --effort {effort}' };
+  assert.doesNotThrow(() => settings.build(mutateS((d) => { d.reviewers = [{ participant: 'W' }]; })), '基準：上一題那四發壞資料只差被改壞的那一格');
+  const out = settings.build(mutateS((d) => { d.scanner.participant = 'W'; d.reviewers = [row]; }));
+  const at = out.indexOf('## 十一、');
+  assert.ok(at > 0, '前提：找得到第十一節');
+  assert.ok(out.slice(0, at).includes('- 掃描者識別值：W；怎麼起：未設定'), out);
+  assert.ok(out.slice(0, at).includes('- 掃描用的最強模型、最高推理、來源字串與啟動指令（規矩 G1）：看第十一節它那一列'), out);
+  for (const s of ['w\\-model', 'xhigh', 'W CLI', '| W | w \\-\\-model \\{model\\} \\-\\-effort \\{effort\\} |']) {
+    assert.ok(!out.slice(0, at).includes(s), `第十一節之前不該有：${s}`);
+    assert.ok(out.slice(at).includes(s), `第十一節要印出：${s}`);
+  }
 });
 
 /** 一則最小的合格案例；改一行就拿去當壞資料。 */

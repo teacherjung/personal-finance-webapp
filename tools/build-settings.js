@@ -127,8 +127,7 @@ function build(data) {
   out.push(`- 誰指派、登記在哪：${plain(sc.assignedBy, '掃描發射者的指派方式')}`);
   out.push(`- 兩方都起得了時：${plain(sc.tieBreak, '平手規則')}`);
   out.push(`- 沒有合格者時，誰記錄未執行、誰轉正式：${plain(sc.fallback, '無合格者時的替代')}`);
-  out.push(`- 掃描用的最強模型（規矩 G1；換新模型只改這裡）：${plain(sc.strongest === undefined ? '未設定' : sc.strongest, '掃描的最強模型')}；最高推理：${plain(sc.maxEffort === undefined ? '未設定' : sc.maxEffort, '掃描的最高推理')}`);
-  out.push(`- 掃描留言標頭的來源字串：${plain(sc.source === undefined ? '未設定' : sc.source, '掃描的來源字串')}；啟動指令樣板（tools/review-launch.js --scan 替換記號後印出）：${plain(sc.command === undefined ? '未設定' : sc.command, '掃描啟動指令樣板')}`);
+  out.push('- 掃描用的最強模型、最高推理、來源字串與啟動指令（規矩 G1）：看第十一節它那一列，值只有那一份；換預設掃描者只改上面的識別值');
   out.push('', '## 五、平台介面（規矩 E5、H1；閘要問平台的每一件事都走這裡）', '');
   out.push('套件只定「問什麼」與「答案長什麼樣」，每個動作填一條指令，指令要把答案印成約定形狀的 JSON。翻譯是這個專案的事，套件不碰任何平台的語彙。沒登記的動作被問到時一律不放行，不會回一個空答案假裝問過了。', '');
   out.push(`平台：${plain((data.platform && data.platform.name) || '未設定', '平台名稱')}；倉庫身分（指令裡的 {project}）：${plain((data.platform && data.platform.project) || '未設定', '倉庫身分')}；問平台前要清掉的選倉環境變數：${plain((data.platform && Array.isArray(data.platform.clearEnv) && data.platform.clearEnv.length) ? data.platform.clearEnv.join('、') : '（無）', '選倉環境變數')}`, '');
@@ -185,7 +184,7 @@ function build(data) {
   out.push('', '沒列到的路徑算高（規矩 D4：判不出＝高）。', '');
   out.push('升級條件（內容碰到任一條，整支就算高）：', '');
   for (const r of (risk.raise || ['未設定'])) out.push(`- ${plain(r, '升級條件')}`);
-  out.push('', '## 十、複審分級與掃描表（規矩 F2、G1；複審者的模型與推理見第十一節、掃描者的見第四節）', '');
+  out.push('', '## 十、複審分級與掃描表（規矩 F2、G1；複審者與掃描者的模型與推理見第十一節）', '');
   const tiers = data.reviewTiers || {};
   const strayTiers = Object.keys(tiers).filter((k) => !RISK_TIERS.includes(k));
   if (strayTiers.length) throw new Error(`複審分級表有不認得的級別：${strayTiers.join('、')}（只准 ${RISK_TIERS.join('／')}）`);
@@ -245,7 +244,7 @@ function build(data) {
   // 有自己掃描指令的列另印一張：換預設掃描者之後，指名那一位掃描時用的就是這一份，人讀的這一頁也要看得到
   const scanRows = reviewers.filter((r) => r.scanCommand !== undefined && r.scanCommand !== '未設定');
   if (scanRows.length) {
-    out.push('', '| 複審者 | 它當掃描者時的啟動指令樣板（--scanner 指名它時用；是預設掃描者時跟 scanner 那一份逐字相同） |', '|---|---|');
+    out.push('', '| 複審者 | 它當掃描者時的啟動指令樣板（它是預設掃描者、或用 --scanner 指名它時都用這一份） |', '|---|---|');
     for (const r of scanRows) out.push(`| ${rv(r, 'participant', '識別值')} | ${rv(r, 'scanCommand', '掃描指令樣板')} |`);
   }
   const rl = data.reviewLaunch || {};

@@ -1,6 +1,6 @@
 {
   "repo": "teacherjung/ai-collab-kit",
-  "version": "ba81d845a2f9f62a54b050dc47f239bbea037f12",
+  "version": "2de7b6d7ea53038edae2fe0d235cda7d9e89843e",
   "syncedAt": "2026-12-24",
   "entries": [
     {
@@ -10,7 +10,7 @@
     },
     {
       "mode": "100644",
-      "blob": "ac22b423dd907ec320a3442b6c4b100a3f038631",
+      "blob": "e4290dbce793672ab2f0255ae0df42de97ceb0d3",
       "path": "MACHINES.md"
     },
     {
@@ -220,7 +220,7 @@
     },
     {
       "mode": "100644",
-      "blob": "1f4f63309d69ea8284b418c752bd619f3cda9f1c",
+      "blob": "53fbd22ab4230bd0175ee428483ae301754f41d5",
       "path": "tests/data-contract.test.js"
     },
     {
@@ -235,7 +235,7 @@
     },
     {
       "mode": "100644",
-      "blob": "545615808f0ddd93b70d8635bef3f3bb26fe14d0",
+      "blob": "27b6acfc59c95128bcf9cc73acc73c7f662921c6",
       "path": "tests/filled-settings.test.js"
     },
     {
@@ -285,7 +285,7 @@
     },
     {
       "mode": "100644",
-      "blob": "56db0098ec51fe96a7231f8d2e0f037695506956",
+      "blob": "bc23586f834d986ed06166657f165995c00cc312",
       "path": "tests/helpers/unfilled-settings.json"
     },
     {
@@ -345,12 +345,12 @@
     },
     {
       "mode": "100644",
-      "blob": "cdd24d30c782f170412c2d87c5d3630593727339",
+      "blob": "33e7a584ccb08ed3bb3543d557f517021879bb86",
       "path": "tests/preflight.test.js"
     },
     {
       "mode": "100644",
-      "blob": "75ac4d77fd4c75847c9e7e2fafc1937c03591b1d",
+      "blob": "9dfbb5fa2e9ec3a19eea3a6f7a9871bdf45b31c4",
       "path": "tests/review-launch.test.js"
     },
     {
@@ -375,7 +375,7 @@
     },
     {
       "mode": "100644",
-      "blob": "589b4f583d1f2c2f98f108edad3d6769c26a5944",
+      "blob": "460d387909b72084d4f79d81dcad2b292712ca2b",
       "path": "tests/settings.test.js"
     },
     {
@@ -430,7 +430,7 @@
     },
     {
       "mode": "100644",
-      "blob": "d733fc3eae30207e3321bf172c6c12a0aacdc485",
+      "blob": "69227ffd44182aeb5883a32fba3794ca19f68012",
       "path": "tools/build-settings.js"
     },
     {
@@ -530,12 +530,12 @@
     },
     {
       "mode": "100644",
-      "blob": "61a244c63eb9085b334bc9aa1e0db7748f050fab",
+      "blob": "b4720a6d85b5062960375ef7d269ba8ff62807fa",
       "path": "tools/preflight.js"
     },
     {
       "mode": "100644",
-      "blob": "364863f95863aa6cbb009527fb49d6763c4b1d9d",
+      "blob": "fbc8a4741ee2655d1de6fc70386426289317baf4",
       "path": "tools/review-launch.js"
     },
     {
