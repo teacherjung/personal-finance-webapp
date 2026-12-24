@@ -126,10 +126,10 @@ test('預覽窗行為｜Stage 1：金融卡帳戶列照常出現在表格；ambi
   assert.match(normal, /將更新 1 個、新建 0 個/, '正常路線照舊出統計句');
 });
 
-test('預覽窗的餘額跟著幣別寫：美元帳戶的兩個餘額都不可以寫成「元」', () => {
+test('預覽窗的餘額跟著幣別寫：美元帳戶的兩個餘額都不可以寫成「元」；動作那一欄字多的時候，數字也不斷成兩行', () => {
   const html = renderPreviewBody({ ...RESULT, rows: [{ suffix: '7702', label: '外幣活存', currency: 'USD', balance: 2700, oldBalance: 1700, action: 'update' }] });
-  assert.match(html, /<td class="num">2700 USD<\/td>/);
-  assert.match(html, /data-bk-old="[^"]*">1700 USD<\/td>/);
+  assert.match(html, /<td class="num nowrap">2700 USD<\/td>/);
+  assert.match(html, /<td class="num muted nowrap" data-bk-old="[^"]*">1700 USD<\/td>/);
 });
 
 test('預覽窗文字顯示實際會入帳的摘要與備註，而非尚未套用規則的帳單原文', () => {

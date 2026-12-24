@@ -14,6 +14,7 @@ let endpointQueue = new Map();
 let previewSimilar = 1;
 let applyFlags = [];
 let previewAsks = [];   // 預覽要先問的帳戶
+/** @type {any} */ let previewMore = {};   // 預覽結果另外要帶的欄位（誰讀的）
 let applyAnswers = [];
 let failReads = false;
 let failWrites = false;
@@ -96,7 +97,7 @@ async function boot() {
     if (path === '/api/bank-statement/preview') {
       const body = JSON.parse(init.body);
       assert.equal(body.data, 'c3ludGhldGljLXBkZg==');
-      return new Response(JSON.stringify({ t: 'done', r: { rows: [], questions: previewAsks, transactions: { rows: [{ ...fixture()[0], similar: !!previewSimilar }], counts: { expense: 1, similar: previewSimilar } } } }) + '\n', { headers: { 'Content-Type': 'application/x-ndjson' } });
+      return new Response(JSON.stringify({ t: 'done', r: { ...previewMore, rows: [], questions: previewAsks, transactions: { rows: [{ ...fixture()[0], similar: !!previewSimilar }], counts: { expense: 1, similar: previewSimilar } } } }) + '\n', { headers: { 'Content-Type': 'application/x-ndjson' } });
     }
     if (path === '/api/bank-statement/apply') {
       const body = JSON.parse(init.body);
@@ -143,7 +144,7 @@ async function boot() {
 }
 beforeEach(async () => {
   windowErrors = [];
-  serial++; rows = fixture(); calls = []; readQueue = []; endpointQueue = new Map(); previewSimilar = 1; applyFlags = []; previewAsks = []; applyAnswers = []; failReads = false; failWrites = false; legacyText = false; holdWrite = null; holdBeforeWrite = null;
+  serial++; rows = fixture(); calls = []; readQueue = []; endpointQueue = new Map(); previewSimilar = 1; applyFlags = []; previewAsks = []; previewMore = {}; applyAnswers = []; failReads = false; failWrites = false; legacyText = false; holdWrite = null; holdBeforeWrite = null;
   await boot();
   window.confirm = () => true; deleteQueue = new Map(); deleteResponse = { ok: true };
   batchReadQueue = []; batchDeleteQueue = new Map(); failBatchReads = false; batchReplyOverride = false; batchReply = null; batchBodies = [];
@@ -992,20 +993,29 @@ test('第二階段｜原窗仍有效的匯入失敗可重試，但未知結果�
   assert.equal(writes().filter(x => x.path.endsWith('/apply')).length, 2);
 });
 
-test('先確認帳戶｜沒選不能匯入；選好送出去的有回答；送出中鎖住選項，失敗才放開', async () => {
-  previewAsks = [{ at: [0], label: '合成活存', name: '合成 7702', suffix: '7702', period: '', currency: 'TWD', time: false, total: 7000,
-    choices: [{ id: 'mine', name: '本題登記的帳戶', balance: 17000, keep: false }] }];
+test('先確認帳戶｜沒選不能匯入；選好送出去的有回答；送出中鎖住選項和「先不匯入」，失敗才放開', async () => {
+  const ask = { at: [0], label: '合成活存', suffix: '7702', period: '', currency: 'TWD', time: false, total: 7000, choices: [{ id: 'mine', name: '本題登記的帳戶', balance: 17000, keep: false }] };
+  previewAsks = [ask];
   await bankPreview();
-  const button = el('#bankApply'), group = el('[data-ask]'), applied = () => writes().filter(x => x.path.endsWith('/apply')).length;
+  const button = el('#bankApply'), group = el('[data-ask]'), leave = el('[data-close]'), applied = () => writes().filter(x => x.path.endsWith('/apply')).length;
+  const locked = () => [button.disabled, group.disabled, leave.disabled];
+  assert.equal(leave.textContent, '先不匯入', '要說出按了會怎樣');
   assert.equal(button.disabled, true); button.onclick(); await settle(); assert.equal(applied(), 0, '沒選就不送');
   await click('[data-ask] input[value="mine"]'); assert.equal(button.disabled, false);
   const wait = deferred(); holdBeforeWrite = wait; failWrites = true;
   try {
-    await click('#bankApply'); assert.deepEqual([button.disabled, group.disabled], [true, true], '送出中改答案會把確認鈕解開');
-    wait.resolve(); await settle(); assert.deepEqual([button.disabled, group.disabled], [false, false]);
+    await click('#bankApply'); assert.deepEqual(locked(), [true, true, true], '送出中改答案會把確認鈕解開；「先不匯入」這時按了，還是會匯進去');
+    wait.resolve(); await settle(); assert.deepEqual(locked(), [false, false, false]);
   } finally { wait.resolve(); holdBeforeWrite = null; failWrites = false; }
   await click('[data-ask] input[value=""]'); await click('#bankApply');
-  assert.deepEqual(applyAnswers, [[{ at: [0], id: 'mine' }], [{ at: [0], id: null }]]);
+  assert.deepEqual(applyAnswers, [[{ q: ask, id: 'mine' }], [{ q: ask, id: null }]]);
+});
+
+test('先確認帳戶｜AI 讀的憑證不見了，什麼都沒有送出去：「先不匯入」還按得下去', async () => {
+  previewMore = { engine: 'ai' };
+  await bankPreview(); await click('#bankApply');
+  assert.deepEqual([writes().filter(x => x.path.endsWith('/apply')).length, el('#bankApply').disabled, el('[data-close]').disabled], [0, true, false]);
+  await click('[data-close]'); assert.equal(el('#bankApply'), null);
 });
 
 test('第二階段｜在途讀取期間才確認部分欄位，當前重試仍鎖定不多讀', async () => {

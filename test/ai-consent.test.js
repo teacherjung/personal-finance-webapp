@@ -99,7 +99,7 @@ test('C｜applyBody：AI 分支只送 useAi＋aiTicket；模板分支不得出�
 });
 
 test('先確認帳戶的回答：模板、AI、規則卡三條路都帶著走；沒有要問的就不放這個 key', () => {
-  const accountAnswers = [{ at: [0], id: 'mine' }];
+  const accountAnswers = [{ q: { at: [0] }, id: 'mine' }];
   for (const preview of [{ rows: [] }, { engine: 'ai', aiTicket: 't' }, { engine: 'recipe', aiTicket: 't' }]) {
     const body = (/** @type {any} */ answers) => /** @type {any} */ (applyBody(preview, { data: 'b64', accountAnswers: answers }));
     assert.deepEqual(body(accountAnswers).accountAnswers, accountAnswers, `漏帶了，選好的回答到不了後端：${JSON.stringify(preview)}`);

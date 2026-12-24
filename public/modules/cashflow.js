@@ -912,8 +912,8 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
     <tbody>${rows.map((/** @type {any} */ x) => `<tr>
       <td>${esc(x.matchedName || x.label || '')}<span class="muted">・末${esc(x.suffix)}</span></td>
       <td class="muted">${esc(x.currency)}</td>
-      <td class="num">${moneyCur(x.balance, x.currency)}</td>
-      <td class="num muted" data-bk-old="${esc(x.at)}">${x.oldBalance == null ? '—' : moneyCur(x.oldBalance, x.currency)}</td>
+      <td class="num nowrap">${moneyCur(x.balance, x.currency)}</td>
+      <td class="num muted nowrap" data-bk-old="${esc(x.at)}">${x.oldBalance == null ? '—' : moneyCur(x.oldBalance, x.currency)}</td>
       <td data-bk-action="${esc(x.at)}">${esc(ACTION_LABEL[x.action] || x.action)}</td>
     </tr>`).join('') || '<tr><td colspan="5" class="empty">帳單裡沒有可更新的帳戶。</td></tr>'}</tbody></table></div>
     <p class="muted" style="margin:8px 0 18px;font-size:12px" data-bk-count>${esc(accountCountText(rows, r.questions))}</p>
@@ -929,7 +929,7 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
       const amountSign = x.type === 'income' ? '+' : x.type === 'transfer' ? '' : '−';
       return `<tr>
         <td class="nowrap">${esc(cashflowDateLabel(x.date))}</td>
-        <td class="muted nowrap cashflow-account-cell" data-bk-account title="${esc(x.account || '')}">${esc(x.account || '—')}</td>
+        <td class="muted nowrap cashflow-account-cell" data-bk-account="${esc(x.accountAt)}" title="${esc(x.account || '')}">${esc(x.account || '—')}</td>
         <td class="muted cashflow-description-cell"><div class="cf-note" title="${esc(descriptionTitle)}"><span class="cf-note-summary">${x.similar ? bankSimilarTagHtml() : ''}${x.similar ? ' ' : ''}${learnedBadge}${learnedBadge ? ' ' : ''}${esc(description.summary || '—')}</span><span class="cf-note-remark">${esc(description.note || '—')}</span></div></td>
         <td>${esc(x.category || '（不分類）')}${x.subcategory ? '<span class="muted">・' + esc(x.subcategory) + '</span>' : ''}</td>
         <td class="num nowrap ${flowCls(x.type)}">${amountSign}${money(x.amount)}</td>
@@ -947,7 +947,7 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
     ${gateSummaryHtml(r.reconcile, 'bank')}
     </div>
 `;
-  // 確認鈕放**底部動作列**（與「了解」同一排、在它右邊＝主要動作在最右；William 2026-08-12）——
+  // 確認鈕放**底部動作列**（與「先不匯入」同一排、在它右邊＝主要動作在最右；William 2026-08-12）——
   // 原本埋在內容最下方，捲到底才看得到，而且與關窗鈕分屬兩處。
   // ⚠️ **確認鈕一律給**（2026-08-13）：讀不到現值參考日不再是「整份擋下」——餘額不更新、
   //    交易照樣匯入，所以那顆鈕按下去真的有事情發生。r3#1 當初拿掉它是對的（那時按了必失敗），
@@ -991,11 +991,13 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
       const skipSimilar = skipChk?.checked === true;
       const payload = applyBody(r, { data: b64, password: pw, skipSimilar, accountAnswers: asked.answers() });
       if (!payload) { if (owns()) toast(AI_PREVIEW_LOST_TEXT, true); return; }   // 票不見＝不解鎖，引導重新預覽
+      close.disabled = true;   // 送出去就會匯入，「先不匯入」這時按了也不算數，先鎖住
       let res;
       try {
         res = await api('/bank-statement/apply', { method: 'POST', body: payload });
       } catch (e) {
         if (!owns()) return;
+        close.disabled = false;
         const code = /** @type {any} */ (e).code;
         toast(aiErrorText(code, /** @type {any} */ (e).message) || '更新失敗', true);
         if (!isAiTicketDeadCode(code)) btn.disabled = false;   // 票類錯誤＝這份沒救了，解鎖只會讓使用者再撞一次
@@ -1009,7 +1011,7 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
       if (owns()) {
         const t = res.transactions || {};
         toast(bankApplyDoneText(res, t, /** @type {any} */ (res).recipe));
-        close.click();
+        close.disabled = false; close.click();
       }
       await renderCashflow();
     };
