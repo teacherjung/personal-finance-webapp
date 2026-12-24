@@ -74,7 +74,7 @@ test('程式認不出來的現金帳戶才問；填了別的帳號、別家銀�
 test('帳號填了、程式卻認不出來的，也要問：最後幾碼不一樣才證明是別的帳號；打錯前面、多打了字，不問就會多建一個', () => {
   const ask = (/** @type {string} */ accountNo, masked = MASK) => asked([mine({ accountNo })], [demand({ masked })]).map(names);
   for (const typed of ['  ', '3301', ' 3301 ', '３３０１', '77-3301', '0100773301', '812-900100773301', '(812) 9001-0077-3301', '8120077-900100773301', '00900100773301', // 只填後面幾碼、前面多了銀行代碼或 0
-    '900100773301（活存）', '帳號：900100773301', '無', '忘記了', '-', '301', '07',                                                                                      // 前後寫了字、沒有可以比的數字
+    '900100773301（活存）', '帳號：900100773301', '2026 年開的 3301', '無', '忘記了', '-', '301', '07',                                                                                      // 前後寫了字、沒有可以比的數字
     `812-${MASK}`, '900177****3301', '9002**3301', '9002＊＊3301', '900200773301']) assert.deepEqual(ask(typed), [['薪轉戶']], typed);                         // 前面跟對帳單的不一樣，可能是打錯
   assert.deepEqual(ask('3301', '****3301'), [['薪轉戶']], '對帳單也只印末四碼');
   assert.deepEqual(ask('900200773301', '900100-****-3301'), [['薪轉戶']], '對帳單印了分隔線也一樣');
@@ -157,6 +157,7 @@ test('定存：名稱沒說是定存、金額也對不上的帳戶不問，不�
   for (const name of ['台新定存', '台新定期', '定期儲蓄存款']) assert.deepEqual(asked([mine({ name })], THREE()).map(names), [[name]]);
   assert.deepEqual(asked([mine({ class: '定存' })], THREE()).map(names), [['薪轉戶']]);
   assert.deepEqual(asked([mine({ class: '定存', currency: 'USD' })], THREE()), [], '美元的定存不會是台幣這幾張');
+  assert.deepEqual(asked([mine({ class: '定存', currency: 'USD', balance: 170000 })], THREE()), [], '數字剛好一樣也不是：一邊是美元');
   const mixed = [time(270000), { ...time(7000), currency: 'USD' }, time(230000)];
   assert.deepEqual(at([mine({ name: '台新定存', balance: 510000 }), mine({ id: 'usd', name: '美元定存', currency: 'USD', balance: 7700 })], mixed), [[[0, 2], ['台新定存']], [[1], ['美元定存']]], '兩種幣別各問各的');
 });
@@ -165,6 +166,9 @@ test('定存：對帳單自己認得出來的那一張不問，不然每個月�
   const lump = mine({ name: '台新定存', balance: 510000 });
   assert.deepEqual(at([auto(), lump], [time(170000)]), []);
   assert.deepEqual(at([auto(), lump], [time(170000), time(270000)]), [[[1], ['台新定存']]], '對照：認不出來的那一張才問');
+  const newer = [time(170000, '2026/08/07~2027/08/07')];
+  assert.deepEqual(at([auto()], newer), [], '新的一張跟自動建的另一張一樣多：那一張有自己的身分鍵，不是它');
+  assert.deepEqual(at([mine({ name: '國泰定存', bank: '國泰世華銀行', balance: 170000 })], newer), [], '記著是別家銀行的定存，一樣多也不是它');
 });
 
 test('題目帶著沒有問到的定存：同幣別、會另外新建的才算；不印定存的對帳單說不知道', () => {
@@ -658,6 +662,11 @@ test('匯入｜「算在裡面」的帳戶改名：它的銀行交易跟著改�
     await send([lump, mine({ id: 'same', name: '台新', balance: 7, ...more })], [demand(), time(500000)], '台新');
     assert.deepEqual(await rename('mine', '台新存款'), [want, want], why);
   }
+  for (const more of [{ currency: 'USD' }, { type: 'other' }]) {
+    await send([lump, mine({ id: 'same', name: '台新', balance: 7, ...more })], [demand(), time(500000)], '台新');
+    const left = await getDb(); left.accounts = left.accounts.filter((/** @type {any} */ a) => a.id === 'same'); await saveDb(left);
+    assert.deepEqual(await rename('same', '台新二'), ['台新', '台新'], `原本那一筆刪掉了，剩下同名的${more.type ? '房子' : '美元帳戶'}改名：以前匯入的交易不是它的`);
+  }
 });
 
 test('匯入｜帳號記好的帳戶改名：以前刪掉的同名帳戶留下的銀行交易，不跟著改', async () => {
@@ -686,6 +695,7 @@ test('只改餘額、沒有改名：不可以記成「剛剛對齊過帳戶名�
 
 test('選錯了：到銀行帳戶把帳號清掉或換成別的，就忘掉它是對帳單的哪一個；同一個帳號換一種寫法、改別的欄位都不算', async () => {
   const made = mine({ accountNo: MASK, bank: '台新', cdKey: '台新|3301|TWD|2026/07/07~2027/07/07|170000|1', accountNoSuffixOnly: true }), picked = { ...made, askBank: '台新' };
+  const current = mine({ accountNo: MASK, bank: '台新' }), keys = ['bank', 'cdKey', 'accountNoSuffixOnly'];
   const forgets = async (/** @type {any} */ patch, from = picked) => {
     const db = await getDb();
     db.accounts = [structuredClone(from)]; await saveDb(db);
@@ -693,15 +703,18 @@ test('選錯了：到銀行帳戶把帳號清掉或換成別的，就忘掉它�
     assert.equal(res.status, 200, JSON.stringify(patch));
     const [now] = (await getDb()).accounts;
     for (const [key, value] of Object.entries(patch)) assert.equal(now[key] ?? '', value, '前提：這次真的有改到');
-    const left = ['bank', 'cdKey', 'accountNoSuffixOnly'].filter(key => now[key] !== undefined);
-    assert.ok(left.length === 0 || left.length === 3, `要忘就三個一起忘：${left}`);
+    const had = keys.filter(key => /** @type {any} */ (from)[key] !== undefined), left = keys.filter(key => now[key] !== undefined);
+    assert.ok(left.length === 0 || left.length === had.length, `要忘就一起忘：${left}`);
     return left.length === 0;
   };
   for (const accountNo of ['', '無', '900200****7702', '7702', '國泰 900200777702', '郵局0002007777', '007']) {
     assert.equal(await forgets({ accountNo }), true, `帳號改成「${accountNo}」`);
+    assert.equal(await forgets({ accountNo }, current), true, `活存，帳號改成「${accountNo}」`);
     assert.equal(await forgets({ accountNo }, made), !/\d/.test(accountNo), `對帳單自己建的定存，換成「${accountNo}」還是它；清掉才算`);
   }
-  for (const accountNo of ['900100773301', '812-900100773301', '3301', '３３０１', '900100773301（定存）', '9001-0077-3301', '****3301', `${MASK} 活存`, '台新(812) 9001-0077-3301', '900100773301（第 2 本）']) assert.equal(await forgets({ accountNo }), false, `帳號改成「${accountNo}」`);
+  for (const accountNo of ['900100773301', '812-900100773301', '3301', '３３０１', '900100773301（定存）', '9001-0077-3301', '****3301', `${MASK} 活存`, '台新(812) 9001-0077-3301', '900100773301（第 2 本）', '3301（2026 年開的）']) {
+    assert.deepEqual([await forgets({ accountNo }), await forgets({ accountNo }, current)], [false, false], `帳號改成「${accountNo}」`);
+  }
   assert.deepEqual([await forgets({ name: '改個名字' }), await forgets({ balance: 470000 })], [false, false]);
   const db = await getDb();
   db.accounts = [mine({ bank: '台新' })]; await saveDb(db);
