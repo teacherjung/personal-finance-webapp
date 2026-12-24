@@ -1708,6 +1708,12 @@ async function seedBankBatchManager({ second = true, linked = false } = {}) {
 function batchButton(id) { return [...document.querySelectorAll('#modal-root [data-delbatch]')].find(button => button.dataset.delbatch === id); }
 async function clickBatch(id) { assert.ok(batchButton(id)); batchButton(id).click(); await settle(); }
 
+// 說的是不是真的，題在別處：那一頁做得到＝test/assets-page-ui.test.js；刪除重傳改不回來＝test/bank-account-questions.test.js
+test('匯入紀錄｜說明寫了選錯帳戶怎麼改回來：不是刪除重傳，是去銀行帳戶清掉帳號', async () => {
+  await seedBankBatchManager();
+  assert.match(text('#modal-root .batch-help'), /匯入時選錯了帳戶、餘額被換掉的，刪除重傳改不回來：到「銀行帳戶」編輯那個帳戶，把「清除已存的帳號」選「是」、餘額改回原本的。/);
+});
+
 for (const mainFails of [false, true]) for (const batchFails of [false, true]) {
   test(`批次刪除｜兩域分開處理 main=${mainFails} batches=${batchFails}`, async () => {
     const id = await seedBankBatchManager(), dialog = el('#modal-root .modal'), before = snapshot();

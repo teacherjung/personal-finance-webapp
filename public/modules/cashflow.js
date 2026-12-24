@@ -1191,6 +1191,7 @@ async function openBankBatchManager(button) {
         <ul class="muted batch-help" style="font-size:12.5px;margin:0 0 12px 18px;line-height:1.9;padding:0">
           <li>每一列代表<b class="hl">「一次對帳單上傳」</b>匯入的現金流交易。</li>
           <li>分箱判斷不對、或想換一份帳單重來，可整批<b class="hl">「刪除」</b>後重新上傳。</li>
+          <li>匯入時<b class="hl">選錯了帳戶</b>、餘額被換掉的，刪除重傳改不回來：到「銀行帳戶」編輯那個帳戶，把<b class="hl">「清除已存的帳號」</b>選「是」、餘額改回原本的。</li>
           <li>刪除會移除這批<b class="hl">「收支交易」</b>，金融卡帳單那一批也會一起拿掉<b class="hl">連帶記到卡片的刷卡消費明細</b>（筆數格括號裡那個數字）；<b class="hl">帳戶餘額不動</b>（重新上傳時，帳單日期比帳戶餘額的日期新，才會更新餘額）。</li>
         </ul>
         <div class="hint" data-bank-batch-notice role="alert" hidden></div>

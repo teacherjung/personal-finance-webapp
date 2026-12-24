@@ -661,6 +661,19 @@ test('設定目標：舊視窗的儲存晚回來，不會把後來存好的「�
   assert.equal(db.settings.allocationDriftPct, 11);
 });
 
+test('銀行帳戶頁：「清除已存的帳號」選「是」、餘額改回原本的，一次就存好（銀行收支的匯入紀錄叫人這樣改）', async () => {
+  await go(ledger({ accounts: [{ ...cash(370_000), currency: 'TWD', accountNoSet: true, accountNoLast4: '3301' }] }));
+  location.hash = '#bank'; await settle();
+  assert.equal(one('#view h1').textContent, '銀行帳戶');
+  one('[data-edit="a1"]').click();
+  const clear = one('#f_clearAccountNo');
+  assert.match(say('#modal-root form'), /清除已存的帳號（改回未設定）/);
+  assert.deepEqual([...clear.options].map(each => each.textContent), ['是', '否']);
+  clear.value = 'true'; type(one('#f_balance'), 420_000);
+  one('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
+  assert.deepEqual(writes.map(({ method, path, body }) => [method, path, body.accountNo, body.balance]), [['PUT', '/api/accounts/a1', '', 420_000]]);
+});
+
 test('銀行帳戶在銀行帳戶頁改成別的種類之後，這裡改得回去，也清得掉存過的帳號；新增的照樣不能選銀行帳戶', async () => {
   await go(ledger({ accounts: [{ id: 'm', name: '舊活存', type: 'other', class: '現金', balance: 500, accountNoSet: true, accountNoLast4: '1234' }] }));
   one('[data-edit="m"]').click();
