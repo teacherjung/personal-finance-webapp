@@ -419,8 +419,8 @@ test('卡名存成一轉字串就拋錯的物件：整批改到那張卡、匯�
   assert.deepEqual([r.moved, r.cardName, store.load().transactions.find((/** @type {any} */ t) => t.importBatch === 'bMove').account], [1, '', '']);
 });
 
-test('卡名存成清單、數字或是非值（備份裡才會有）：匯入、整批改到那張卡、匯入紀錄寫的都是畫面上那幾個字，不是空白', async () => {
-  for (const [name, text] of /** @type {[any, string][]} */ ([[['甲卡'], '甲卡'], [7, '7'], [true, 'true']])) {
+test('卡名存成清單、數字或是非值（備份裡才會有）：匯入、整批改到那張卡、匯入紀錄寫的都是畫面上那幾個字；存成物件的看不出是哪一張，留空白', async () => {
+  for (const [name, text] of /** @type {[any, string][]} */ ([[['甲卡'], '甲卡'], [7, '7'], [true, 'true'], [{ label: '甲卡' }, ''], [[{ label: '甲卡' }], '']])) {
     store.save({ ...store.emptyDb(), cards: [{ id: 'card1', name, type: 'credit' }] });
     // 後一筆：備份裡的明細，帳戶名本來就存成那樣
     seedRows([billRow('card2', '2026-11-05', 70, '合成店', { importBatch: 'bMove' }), billRow('card1', '2026-11-06', 77, '合成店', { importBatch: 'bOld', account: name })]);
