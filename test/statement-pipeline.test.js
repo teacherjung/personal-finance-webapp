@@ -454,6 +454,7 @@ test('繳款截止日｜整批改卡時明細全撞重複（Codex r3#2）：被�
     const batchBefore = await batchOf(orig.batchId);
     const r = await reassignBatch(wrong.batchId, 'card1');
     assert.deepEqual(Object.keys(r).sort(), ['cardName', 'dropped', 'moved', 'ok'], '回傳值不加欄位');
+    assert.equal(r.cardName, '台新Richart卡', '讀得到的卡名照原樣回');
     assert.deepEqual([r.moved, r.dropped], [0, 2], '前提：兩筆都撞到原卡的重複列');
     const rows = txsOf('card1');
     assert.equal(rows.length, 2, '筆數不變');

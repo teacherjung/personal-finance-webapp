@@ -1335,6 +1335,53 @@ test('Codex r11｜PUT 挾帶假 storeKey 不可劫持學習（毒化學習表的
   await POST('/learned/delete', { key: 'ZZ毒化測試店' });
 });
 
+test('編輯帳單列：下次匯入同一段帳單原文真的會歸到這一類，回應才帶 categoryLearned', async () => {
+  const { finalize } = await import('../lib/statement.js');
+  const { previewRowsForCard } = await import('../lib/services/statement-import.js');
+  /** 下次匯入時，印著這段原文的列在預覽裡會歸到哪一類（正式匯入走的就是這兩步）。前面先排一筆別的消費：服務費跟著前一筆走 */
+  const nextImport = async (/** @type {string} */ orig) =>
+    previewRowsForCard(await getDb(), 'cE', finalize(['全聯', orig].map(desc => ({ date: '2026-09-06', postDate: null, desc, amount: 77 })), '').transactions)[1];
+  const cases = /** @type {[string, string, string, any, boolean][]} */ ([
+    // 說明、帳單原文、列上存的識別鍵、一起改的欄位、該不該回報學起來
+    ['一般店家', 'ZZ回報店甲', 'ZZ回報店甲', {}, true],
+    ['同品牌的一家分店', 'ZZ回報店己（甲分店）', 'ZZ回報店己', {}, true],
+    ['國外交易服務費本身', '國外交易服務費-35.00', '國外交易服務費', { category: '其他', subcategory: '未分類' }, false],
+    ['說明改成含服務費的字', 'ZZ回報店乙', 'ZZ回報店乙', { note: 'ZZ回報店乙 國外交易服務費' }, false],
+    ['原文是服務費、店名規則改了名', '國外交易服務費-ZZ回報店丙', 'ZZ回報店丙', {}, false],
+    ['識別鍵是程式保留字', 'toString', 'toString', {}, false],
+    ['這個原文自己設過分類', 'ZZ回報店丁（分店）', 'ZZ回報店丁', {}, false],
+    ['這個原文自己設過的只差子類', 'ZZ回報店戊（分店）', 'ZZ回報店戊', {}, false],
+    ['沒有帳單原文', '', 'ZZ回報店庚', { category: '其他', subcategory: '未分類' }, false],
+    ['識別鍵是舊規則算的，下次會算出另一把', 'ZZ回報新店（信義店）', 'ZZ回報舊店', {}, false],
+    ['子類已經不在分類樹上', 'ZZ回報店辛', 'ZZ回報店辛', { subcategory: 'ZZ沒有這個子類' }, false],
+    ['大類已經改過名', 'ZZ回報店壬', 'ZZ回報店壬', { category: 'ZZ改名前的大類' }, false],
+  ]);
+  const db = await getDb();
+  db.learnedCategories = { ...db.learnedCategories, 'ZZ回報店丁（分店）': { category: '健康', subcategory: '' },
+    'ZZ回報店戊（分店）': { category: '交通', subcategory: '停車費' }, 'ZZ回報店己（乙分店）': { category: '健康', subcategory: '' } };
+  db.settings = { ...db.settings, categoryAliases: { ...db.settings?.categoryAliases, 'ZZ改名前的大類': '交通' } };
+  await saveDb(db);
+  for (const [why, orig, storeKey, extra, learned] of cases) {
+    const tx = await seedTx({ date: '2026-08-06', type: 'expense', category: '娛樂', subcategory: '', amount: 77, note: storeKey, storeKey, stmtRef: orig ? `cE|2026-08-06|77|${orig}` : '', source: 'stmt', ledger: 'card' });
+    const wanted = { category: '交通', subcategory: '', ...extra };
+    const saved = await (await PUT(`/transactions/${tx.id}`, wanted)).json();
+    assert.deepEqual([saved.category, saved.subcategory], [wanted.category, wanted.subcategory], `${why}：這次要真的存進去`);
+    assert.equal(saved.categoryLearned, learned ? true : undefined, why);
+    if (orig) {
+      const next = await nextImport(orig);
+      assert.equal(next.category === wanted.category && next.subcategory === wanted.subcategory, learned, `${why}：回報要跟下次匯入的預覽一致`);
+    }
+    const row = (await getDb()).transactions.find((/** @type {any} */ t) => t.id === tx.id);
+    assert.ok(row && !Object.hasOwn(row, 'categoryLearned'), `${why}：這個欄位只在存檔的回應裡，不寫進帳本`);
+    if (why === '同品牌的一家分店') assert.equal((await nextImport('ZZ回報店己（乙分店）')).category, '健康', '同品牌另一家分店自己設過分類：所以只能講這段原文，不能講整家店');
+    await DELETE_(`/transactions/${tx.id}`);
+  }
+  const after = await getDb();
+  after.learnedCategories = Object.fromEntries(Object.entries(after.learnedCategories || {}).filter(([k]) => !k.startsWith('ZZ回報')));
+  delete after.settings.categoryAliases['ZZ改名前的大類'];
+  await saveDb(after);
+});
+
 test('Codex r11｜還原備份保留服務層欄位（stmtRef 被剝＝帳單交易失去原文/去重/批次，絕不允許）', async () => {
   const ref = 'cE|2026-08-07|77|備份測試店E1 TAIPEI';
   const tx = await seedTx({ date: '2026-08-07', type: 'expense', category: '飲食', subcategory: '', amount: 77,

@@ -100,6 +100,7 @@ async function runCase() {
           holdRead = false; getSeen = true; await hold(getBarrier);
           if (spec.mode === 'read-error' || spec.refreshError) return json({ error: '本題合成重讀失敗' }, 503);
         }
+        if (isReassign && spec.reassignCut) return new Response(new ReadableStream({ start(c) { c.error(new TypeError('terminated')); } }), { status: 200 });
         return response;
       })();
       pending.add(task); task.then(() => pending.delete(task), e => { pending.delete(task); errors.push(e.message); }); return task;
@@ -260,14 +261,29 @@ async function runCase() {
               return { nonce: process.env.CREDIT_SAVE_NONCE, name: spec.name, passed: true, realHttp: true };
             }
             armNewRead = !spec.postAction || spec.postAction === 'cancel';
+            if (spec.postAction === 'records') {
+              const saving = query('#modal-root form').onsubmit({ preventDefault() {} }); events.push(saving);
+              await waitFor(() => reassignSeen); query('[data-cancel]').click(); releaseGet(); await work; await settle();
+              query('#stmtBatches').click(); await waitFor(() => el('#modal-root [data-batch-notice]'));
+              const text = query('#toast-root').textContent, cardsShown = () => [...document.querySelectorAll('#modal-root tbody tr')].map(tr => tr.firstElementChild.textContent.trim());
+              assert.match(query('#modal-root [data-batch-notice]').textContent, /^前一個改動還在等結果/);
+              releaseReassign(); await saving; await waitFor(() => pending.size === 0); await settle();
+              assert.equal(query('#modal-root h2').textContent, '匯入紀錄'); assert.equal(el('#modal-root [data-batch-notice]'), null, '有結果了，這一窗要自己換成新的、可以再改');
+              assert.deepEqual(cardsShown(), [spec.reassignFailure ? '合成卡甲' : '合成卡乙']);
+              assert.equal(query('#toast-root').textContent, text, '取消之後不報結果；新的內容寫在窗裡');
+              assert.equal(calls.filter(c => c.path === '/api/statement/reassign').length, 1); assert.deepEqual(errors, []);
+              return { nonce: process.env.CREDIT_SAVE_NONCE, name: spec.name, passed: true, realHttp: true };
+            }
             if (spec.postAction) {
               const beforeReassign = await (await http(base + '/api/transactions')).json();
               const saving = query('#modal-root form').onsubmit({ preventDefault() {} }); events.push(saving);
               await waitFor(() => reassignSeen); await alterContext(spec.postAction);
               if (spec.postAction === 'cancel') { await waitFor(() => newReadSeen); releaseNewGet(); await settle(); await waitFor(() => pending.size <= heldRequests.size); }
-              const modal = el('#modal-root .modal'), page = query('#view').firstElementChild, text = query('#toast-root').textContent;
+              const modal = el('#modal-root .modal'), page = query('#view').firstElementChild, text = query('#toast-root').textContent, notes = query('#toast-root').childElementCount;
               releaseReassign(); await saving; releaseGet(); await work; await waitFor(() => pending.size === 0); await settle();
-              assert.equal(el('#modal-root .modal'), modal); assert.equal(query('#view').firstElementChild, page); assert.equal(query('#toast-root').textContent, text);
+              assert.equal(el('#modal-root .modal'), modal); assert.equal(query('#view').firstElementChild, page);
+              if (spec.reassignCut && spec.postAction === 'cancel') assert.match(String(query('#toast-root').textContent).slice(text.length), /^「改卡片」的結果未確認：/, '取消之後才斷線：改卡已經送出，要說不知道有沒有改成');
+              else { assert.equal(query('#toast-root').textContent, text); assert(query('#toast-root').childElementCount <= notes, '也不可以跳出一則空白的'); }
               const reassignCalls = calls.filter(c => c.path === '/api/statement/reassign');
               assert.equal(reassignCalls.length, 1);
               assert.deepEqual(reassignCalls[0].body, { batchId: beforeReassign[0].importBatch, toCardId: 'card2' });
@@ -287,6 +303,7 @@ async function runCase() {
               reassignBefore = await (await http(base + '/api/transactions')).json();
               const submitReassign = query('#modal-root form').onsubmit({ preventDefault() {} }); events.push(submitReassign); await submitReassign;
               assert.equal(calls.filter(c => c.path === '/api/statement/reassign').length, 1);
+              if (spec.reassignCut) assert.match(query('#toast-root').textContent, /「改卡片」的結果未確認：.*請重新讀取匯入紀錄核對，先不要再做一次。$/, '後端已經改好、回應斷在半路：不可以說成失敗，也不可以說已改好');
               if (spec.reassignFailure) { assert.equal(query('#f_toCardId').value, 'card2'); assert.equal(query('#modal-root button[type=submit]').disabled, false); query('#modal-root [data-cancel]').click(); }
             }
             else if (spec.closeAction === 'backdrop') {

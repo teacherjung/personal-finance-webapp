@@ -741,6 +741,8 @@ const MANIFEST = {
       'test/boot-sequence.test.js',
       'test/cashflow-ledger-view.test.js',
       'test/cashflow-reload.test.js',
+      'test/credit-batch-window.test.js',
+      'test/credit-import-save.test.js',
       'test/daily-numbers-ui.test.js',
       'test/daily-values.test.js',
       'test/day-refresh-ui.test.js',

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { computeUpcomingPayments, buildSummary, billDueOf } from '../lib/derive.js';
+import { extractDueDate, extractStatementMonth } from '../lib/statement.js';
 import { upcomingPaymentsHtml, upcomingDateLabel, upcomingDaysLabel, upcomingHeadline } from '../public/modules/upcoming-payments.js';
 import { dialogScreen } from '../public/modules/overview-dialogs.js';
 import { esc } from '../public/modules/html-escape.js';
@@ -194,6 +195,21 @@ test('卡費金額｜日期差一天就不掛：不拿帳單期別或相近的�
   assert.equal(r.items[0].date, '2026-12-20');
   assert.equal(r.items[0].amount, null);
   assert.equal(r.unknownAmountCount, 1);
+});
+
+test('卡費金額｜表頭只印別期的結帳日、截止日又沒寫本期：不把這份帳單的錢掛到下一次繳款日', () => {
+  // 這份帳單 10/04 結帳、10/20 繳款；表頭卻只印得出下一期（或上一期）的日期。人在 11/14 看，卡片下一次繳款是 11/20
+  const timeline = (/** @type {string} */ head) => {
+    const month = extractStatementMonth(head), due = extractDueDate(head, month);
+    return computeUpcomingPayments({ subscriptions: [], insurance: [], cards: [{ id: 'c1', name: '台新卡', type: 'credit', dueDay: 20 }],
+      transactions: [billTx('c1', { date: '2026-10-02', stmtRef: 'c1|2026-10-02|100|某店', stmtMonth: month || '', stmtDueDate: due || '' })] }, new Date(2026, 10, 14, 12)).items[0];
+  };
+  for (const closing of ['下期帳單結帳日：115/11/04', '下期：帳單結帳日：115年11月04日', '（上期）帳單結帳日：115/09/04', '帳單結帳日：115/\n11/04 活動']) {
+    const card = timeline(`${closing}\n繳款截止日：115/11/20`);
+    assert.equal(card.date, '2026-11-20', '對照：卡片的下一個繳款日就是帳單印的那天，收下的話金額就掛上去了');
+    assert.equal(card.amount, null, closing);
+  }
+  assert.equal(timeline('下期結帳日：115/12/04\n帳單結帳日：115/11/04\n繳款截止日：115/11/20').amount, 23456, '對照：這一期的結帳日讀得到，金額照掛');
 });
 
 test('卡費金額｜哪張卡看 stmtRef 第一段的卡片 id：別張卡的帳單不會掛過來；改過卡名（帳上的卡名對不上）照樣認得', () => {

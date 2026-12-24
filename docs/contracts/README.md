@@ -143,6 +143,8 @@
 - `test/boot-sequence.test.js`（打開 App 那一串、總覽最下面那一塊寫的結果）
 - `test/cashflow-ledger-view.test.js`（銀行收支明細的純計算——**與收支多重命中**）
 - `test/cashflow-reload.test.js`（銀行收支重讀失敗、唯讀重試與跨頁競態）
+- `test/credit-batch-window.test.js`（信用卡匯入紀錄窗：回應晚到、讀取失敗、連按、改卡後列表跟著更新、結果未確認時舊清單只能看）
+- `test/credit-import-save.test.js`（信用卡帳單預覽到匯入完成、從完成窗改卡片：連按、換頁、關窗、斷線）
 - `test/daily-numbers-ui.test.js`（總覽的提醒區、設定頁匯率格與寫的提醒天數、訂閱頁舊記帳清單）
 - `test/daily-values.test.js`
 - `test/day-refresh-ui.test.js`（分頁開過夜：跟著股價、匯率或日期變的頁與開著的視窗換成新的數字，正在做的事不被打斷）

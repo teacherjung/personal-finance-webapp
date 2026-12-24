@@ -109,6 +109,18 @@ test('★端到端｜認不得＋useAi＝AI 讀成功：engine 標記、票、ai
   assert.deepEqual(r.statementTotals, { prevDue: 1000, paidAndRefund: 1000, newCharges: 450, due: 480 });
 });
 
+test('Excel 讀不動｜照講原本那句話、不帶 code（帶了，前端就會交給 AI，而 AI 讀的是 PDF 的字）', async () => {
+  const XLSX = await import('xlsx');
+  const { CARD_UNRECOGNIZED_MSG } = await import('../lib/statement.js');
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['不是任何一種帳單', '備註'], ['隨便', '寫的']]), '工作表1');
+  const b64 = Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })).toString('base64');
+  for (const useAi of [false, true]) {
+    await assert.rejects(previewAuto(b64, undefined, { useAi, aiEngineFactory: () => fakeEngine([GOOD_ANSWER()]).engine, aiBudget: fakeBudget() }),
+      (/** @type {any} */ e) => { assert.deepEqual([e.status, e.code, e.message], [400, undefined, CARD_UNRECOGNIZED_MSG]); return true; });
+  }
+});
+
 // 同 CARD_PDF，多印一行繳款截止日（放在摘要前面，不影響規則卡的明細起點錨）
 const CARD_PDF_WITH_DUE = () => cjkPdf([
   ['遠東國際商業銀行', '信用卡帳單'],

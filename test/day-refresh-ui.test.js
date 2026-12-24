@@ -69,7 +69,7 @@ function answer(call, body, query) {
   if (call === 'POST /ib/sync') return { updated: 1, created: 0, cash: {} };
   if (call === 'POST /statement/preview') return { resolvedCard: { id: 'c1' }, transactions: bill };
   if (call === 'POST /cards/c1/statement/import') { DB.transactions.push(...bill.map((each, n) => ({ ...each, id: `bill${n}`, type: 'expense', ledger: 'card' }))); return { imported: bill.length, skipped: 0, batchId: 'b1', cardId: 'c1', cardName: '甲卡' }; }
-  if (call === 'POST /statement/reassign') return { cardName: '乙卡', moved: bill.length };
+  if (call === 'POST /statement/reassign') return { ok: true, cardName: '乙卡', moved: bill.length, dropped: 0 };
   if (path === '/quotes') return { VT: { price, currency: 'TWD' }, 'TWD=X': { price: usd ?? 30 } };
   if (path === '/summary') { const s = buildSummary(DB); return { ...s, overview: buildOverview(DB, s.reminders) }; }
   if (path === '/monthly-review') return buildMonthlyReview(DB, query.get('month') ?? '');

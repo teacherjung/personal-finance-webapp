@@ -184,6 +184,7 @@ test('匯入：importRowsToDb 的回應帶 fees，重複略過的列不再點名
   ];
   const first = importRowsToDb(db, card, rows, '2026-11', null);
   assert.equal(first.imported, 3);
+  assert.equal(first.cardName, '台新', '讀得到的卡名照原樣回');
   assert.deepEqual(first.fees.map(f => f.kind), ['foreign', 'interest']);
   assert.deepEqual(first.newStores, ['星巴克'], '費用列不算「第一次見到的店」');
   const again = importRowsToDb(db, card, rows, '2026-11', null);
@@ -217,6 +218,15 @@ test('預覽：退回的年費帶年費標記；分期利息標其他利息、�
   ]);
   assert.match(previewFeeTagHtml(rows[1], { esc }), /class="tag amber">費用・其他利息/);
   assert.match(previewFeeTagHtml(rows[2], { esc }), /class="tag red">費用・循環利息/);
+});
+
+test('預覽：繳款列不標費用（它不會匯入）；同樣的字在一般列照標', async () => {
+  const { previewRowsForCard } = await import('../lib/services/statement-import.js');
+  const { finalize } = await import('../lib/statement.js');
+  const rows = previewRowsForCard({ transactions: [], learnedCategories: {}, settings: {} }, 'c1', finalize([
+    { date: '2026-11-02', desc: '自動扣繳 年費', amount: -1800 }, { date: '2026-11-03', desc: '自動扣繳 年費', amount: 1800 },
+  ], '').transactions);
+  assert.deepEqual(rows.map(r => [r.isPayment, r.feeKind]), [[true, undefined], [false, 'annual']]);
 });
 
 test('GET /api/card-fees：經本機的真伺服器，回的是帳本裡的費用', async (t) => {
@@ -527,20 +537,21 @@ test('卡片頁：名稱存成物件（不是文字）的卡不擋整頁——�
   assert.deepEqual(sent, types.map(type => [`/api/cards/${type}`, `補上的 ${type}`]));
 });
 
-test('信用卡帳單認不出是哪張卡：有卡名讀不出來（備份裡存成物件）、或存成清單，請他選卡片的視窗照樣打得開、選得到', async (t) => {
+test('信用卡帳單認不出是哪張卡：有卡名讀不出來（備份裡存成物件）、或存成清單，請他選卡片的視窗照樣打得開、選得到，話裡只寫讀到的銀行與末四碼', async (t) => {
   await bootCardsPage();
   t.after(() => { delete replies['/api/cards']; delete replies['/api/statement/preview']; $('#modal-root').replaceChildren(); });
   const cards = [{ id: 'odd', type: 'credit', name: JSON.parse('{"toString":null}'), lastFour: '7777' }, { id: 'list', type: 'credit', name: ['甲卡'] }, { id: 'usual', type: 'credit', name: '乙卡', lastFour: '4321' }];
   replies['/api/cards'] = cards;
   const { openStatementUpload } = await import('../public/modules/transactions-import.js');
-  for (const candidates of [[], cards]) {
-    replies['/api/statement/preview'] = { resolvedCard: null, candidates, bank: '本題銀行', lastFour: null, transactions: [] };
+  for (const [candidates, bank, lastFour, says] of [[[], '本題銀行', null, '本題銀行帳單'], [cards, '', '4321', '這份帳單（末四碼 4321）']]) {
+    replies['/api/statement/preview'] = { resolvedCard: null, candidates, bank, lastFour, transactions: [] };
     await openStatementUpload(); await settle();
     Object.defineProperty($('#f_file'), 'files', { value: [new globalThis.File(['x'], 'a.pdf')], configurable: true });
     $('#f_file').dispatchEvent(new globalThis.Event('change'));
     $('#modalForm').dispatchEvent(new globalThis.Event('submit', { bubbles: true, cancelable: true }));
     for (let n = 0; n < 50 && !$('#f_cardId'); n++) await settle();
     assert.equal($('#modal-root h2')?.textContent, '選擇要記到哪張卡片', candidates.length ? '後端列出候選' : '沒有候選，列全部');
+    assert.equal($('#modalForm label').textContent, `${says}，系統無法確定是哪張卡，請選：`);
     assert.deepEqual([...$('#f_cardId').options].map(o => [o.value, o.textContent]), [['odd', '（7777）'], ['list', '甲卡'], ['usual', '乙卡（4321）']]);
     $('#modal-root').replaceChildren();
   }

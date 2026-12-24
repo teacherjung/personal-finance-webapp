@@ -475,8 +475,9 @@ function openTxForm(tx, accounts = [], cards = [], all = []) {
         if (r.appliedNote) toast(`已儲存消費說明，並更新其他 ${r.appliedNote.changed} 筆${fields.note ? (r.appliedNote.learned ? '；未來相同帳單原文也會套用' : '') : '；已回到自動名稱，並取消這次原文的自訂名稱規則'}${r.applied ? '；分類也已同步' : ''}`);
         else if (r.applied) toast(`已儲存，並把「${sk}」的其他 ${r.applied.changed} 筆一起改成 ${body.category}${body.subcategory ? `·${body.subcategory}` : ''}`);
         // 學習是隱形的＝使用者不知道系統記住了什麼（今天「改一筆以為修好了」的一半原因）→ 說出來
-        // 服務費的分類跟著所屬消費走、後端不學，所以不可承諾「以後會自動歸到」
-        else if (sk && !isFeeKey) toast(`已儲存。以後「${sk}」的消費會自動歸到 ${body.category}${body.subcategory ? `·${body.subcategory}` : ''}`);
+        // 下次套不套得到由後端照匯入的路走一次再回報：不學、學了也套不到的情形（服務費、保留字、這個原文自己設過分類…）都不可承諾。
+        // 只講這段帳單原文、不講整家店：同一個品牌的另一家分店可能自己設過分類
+        else if (r.categoryLearned === true) toast(`已儲存。以後帳單上同樣寫「${stmtOrig(tx.stmtRef)}」的消費，會自動歸到 ${body.category}${body.subcategory ? `·${body.subcategory}` : ''}`);
         else toast('已儲存');
       } else {
         await api('/transactions', { method: 'POST', body });

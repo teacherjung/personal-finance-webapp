@@ -394,6 +394,9 @@ test('extractStatementMonth：從帳單表頭讀期別，以結帳日為準（�
   assert.equal(extractStatementMonth('台新銀行 2026/02 信用卡明細'), '2026-02');
   // 不可誤抓消費明細裡的交易日（只掃表頭區）
   assert.equal(extractStatementMonth('消費明細\n2026-06-21 星巴克 150\n2026-06-22 全聯 300'), null);
+  const rows = '06/21 全聯 700\n'.repeat(200);
+  assert.equal(extractStatementMonth(`${rows.slice(0, 1500)}帳單結帳日：115/06/21`), null, '前 1500 字之外不看');
+  assert.equal(extractStatementMonth(`${rows.slice(0, 1480)}帳單結帳日：115/06/21`), '2026-06', '對照：還在前 1500 字裡');
   assert.equal(extractStatementMonth('115年13月'), null, '不合法月份不採用');
   assert.equal(extractStatementMonth(''), null);
 });
@@ -479,6 +482,104 @@ test('自主體檢｜extractStatementMonth：「上期／下次結帳日」不�
   assert.equal(extractStatementMonth('下次結帳日 115/03/05 本期結帳日 115/02/04'), '2026-02');
   assert.equal(extractStatementMonth('結帳日 2026/02/02'), '2026-02', '裸「結帳日」照常可用');
   assert.equal(extractStatementMonth('上期結帳日：115/01/04 繳款截止日'), null, '只有上期＝寧可讀不到（退推估），不可標成上一期');
+});
+
+test('extractStatementMonth：別期字和結帳日標籤之間隔著空白、標點、括號、「帳單」、換行，都不算這一期；後面的年月規則也不撿回來', () => {
+  const others = ['下期帳單結帳日', '下期 結帳日', '下期 帳單 結帳日', '下 期 結帳日', '上期帳單結帳日', '次期\u3000結帳日', '下期帳單日期',
+    '下期：帳單結帳日', '（下期）帳單結帳日', '【下期】結帳日', '下期-帳單結帳日', '下期／結帳日', '下期 | 帳單結帳日', '下期（11月）帳單結帳日',
+    '下期帳單（11月）結帳日', '下一期帳單結帳日', '下次帳單結帳日', '下個月帳單結帳日', '次月結帳日', '帳單結帳日（下期）', '結帳日 下期',
+    '前期帳單結帳日', '前次 結帳日', '您的下期結帳日', '預計下期帳單結帳日', '下期預計結帳日', '下期帳單預估結帳日', '帳單結帳日（下期預定）', '下期\n帳單結帳日', '【下期】\n 結帳日', '感謝您。下期：帳單結帳日'];
+  for (const label of others) for (const date of ['115/11/04', '115年11月04日', '2026.11.04', '115年11月']) {
+    const field = `${label}：${date}`;
+    assert.equal(extractStatementMonth(field), null, `${field}｜單獨出現＝讀不到，不是標成那一期`);
+    assert.equal(extractStatementMonth(`${field}\n帳單結帳日：115/10/04`), '2026-10', `${field}｜後面那個才是這一期`);
+    assert.equal(extractStatementMonth(`帳單結帳日：115/10/04\n${field}`), '2026-10', `${field}｜印在後面也一樣`);
+    assert.equal(extractStatementMonth(`${field}\n2026/10 信用卡明細`), '2026-10', `${field}｜標題的年月照用`);
+  }
+  // 帳單年月欄、標題那兩條規則也一樣：剔掉的日期不可以從旁邊的字撿回來
+  for (const text of ['帳單期別 下期結帳日：115/11/04', '下期結帳日：115/11 帳單']) assert.equal(extractStatementMonth(text), null, text);
+  for (const text of ['帳單期別 115/11/04', '結帳：115/11 帳單']) assert.equal(extractStatementMonth(text), '2026-11', `${text}｜對照：沒有別期字，這兩條規則讀得到`);
+  // 技術裁示給的反例：多一個冒號就把下一期讀成這一期
+  assert.equal(extractStatementMonth('下期：帳單結帳日：115年11月04日\n本期結帳日：115/10/04\n繳款截止日：115/10/20'), '2026-10');
+});
+
+test('extractStatementMonth：結帳日後面緊接的括號寫著別期才剔掉；括號裡另外講下一期的日期不影響前面那個', () => {
+  for (const field of ['帳單結帳日：115/11/04（下期）', '帳單結帳日：115年11月04日【下期帳單】', '結帳日 115/11/04 (下期)', '帳單結帳日：115/11/04（下期預定）',
+    '帳單結帳日：115/11/04（下期，供參考）', '結帳日：115/11/04（下期結帳日）']) {
+    assert.equal(extractStatementMonth(field), null, field);
+    assert.equal(extractStatementMonth(`${field}\n結帳日：115/10/04`), '2026-10', field);
+  }
+  assert.equal(extractStatementMonth('帳單結帳日：115/10/04（下期：115/11/04）'), '2026-10');
+  assert.equal(extractStatementMonth('帳單結帳日：115/10/04（下期結帳日 115/11/04）'), '2026-10');
+  // 括號裡有「次月」「上期」，講的是別的事：日期照收
+  for (const note of ['繳款日為次月', '繳款日為次月10日', '上期帳單已繳清', '不含上期帳單']) assert.equal(extractStatementMonth(`帳單結帳日：115/10/04（${note}）`), '2026-10', note);
+});
+
+test('extractStatementMonth：同一行印好幾欄，「（上期）」只貼著前面的日期就是前面的，只貼著後面的標籤就是後面的', () => {
+  for (const [word, day] of [['上期', '115/09/04'], ['下期', '115年11月04日']]) for (const own of ['帳單結帳日：115/10/04', '結帳日：115年10月04日', '帳單日期 115/10/04']) {
+    for (const text of [`結帳日：${day}（${word}） ${own}`, `結帳日：${day}【${word}】\u3000${own}`, `${own} （${word}）結帳日：${day}`, `${own}\u3000【${word}】帳單結帳日：${day}`]) {
+      assert.equal(extractStatementMonth(`繳款截止日：115年11月02日\n${text}`), '2026-10', text);
+    }
+  }
+  assert.equal(extractStatementMonth('結帳日：115/08/04（前期） 結帳日：115/09/04（上期） 帳單結帳日：115/10/04'), '2026-10', '前面有兩欄都帶括號');
+  assert.equal(extractStatementMonth('帳單結帳日：115/10/04 （下期）帳單日期：115/11/04'), '2026-10');
+  for (const gap of ['、', '｜', '，', ' / ']) assert.equal(extractStatementMonth(`結帳日：115/09/04（上期）${gap}帳單結帳日：115/10/04`), '2026-10', gap);
+  // 兩邊都貼著、兩邊都隔開：分不出是誰的，兩欄都不收
+  for (const text of ['結帳日：115/09/04（上期）帳單結帳日：115/10/04', '結帳日：115/09/04 （上期） 帳單結帳日：115/10/04']) assert.equal(extractStatementMonth(text), null, text);
+});
+
+test('extractStatementMonth：剔掉別期不可以連累正常表頭', () => {
+  for (const text of ['本期 結帳日：115/10/04', '上期 本期結帳日：115/10/04', '上期應繳 1,200 帳單結帳日：115/10/04', '已繳清上期帳單。帳單結帳日：115/10/04',
+    '已繳清上期帳單，帳單結帳日：115/10/04', '繳款日為次月，結帳日：115/10/04', '繳款日為次月 結帳日：115/10/04', '上期\n本期結帳日：115/10/04', '上期應繳 1,200\n帳單結帳日：115/10/04', '上期\n持卡人 帳單結帳日：115/10/04',
+    '上期結帳日：115/09/04 帳單結帳日：115/10/04', '下期結帳日 115年11月04日 結帳日 115年10月04日', '本期結帳日 下期結帳日\n115/10/04 115/11/04',
+    '帳單結帳日 繳款截止日\n115/10/04 115/10/20', '帳單結帳日\n115/10/04', '帳單結帳日 115 / 10 / 04', '115年09月 消費明細\n帳單結帳日：115年10月04日',
+    '結帳日：115/09/04 帳單結帳日：115/10/04', '當期結帳日：115年10月04日', '當期帳單結帳日：115/10/04']) assert.equal(extractStatementMonth(text), '2026-10', text);
+  assert.equal(extractStatementMonth('分期結帳日：115/08/04\n2026/10 信用卡明細'), '2026-10', '「分期結帳日」這類不是帳單的結帳日');
+  assert.equal(extractStatementMonth('帳單結帳日：115/13/04\n2026/10 信用卡明細'), '2026-10', '月份不合理就換下一條規則');
+  // 兩個標籤疊在一起、日期在下一行：後面那個是「帳單結帳日」這一類時照它算，排在後面別處印的前面
+  for (const first of ['結帳日 ', '結帳日\n', '分期結帳日\n']) for (const [second, later] of [['帳單結帳日', '帳單日期'], ['本期結帳日', '帳單日期'], ['帳單日期', '帳單結帳日']])
+    assert.equal(extractStatementMonth(`${first}${second}\n115/10/04\n${later}：115/11/02`), '2026-10', `${first}${second}`);
+  // 前一個標籤空著：日期是後面那個標籤的，不可以借
+  for (const gap of [' ', '\n']) {
+    assert.equal(extractStatementMonth(`結帳日${gap}下期結帳日：115/11/04`), null);
+    assert.equal(extractStatementMonth(`下期結帳日${gap}帳單結帳日：115/10/04`), '2026-10');
+  }
+});
+
+test('extractStatementMonth：結帳日印成年月日，前後和中間沒有別的字才收；帳單自己印的年月優先', () => {
+  // 前面那一行的 9 月是對照：沒收下結帳日的話，會讀成最前面出現的那個年月
+  const early = '消費期間：115年09月05日至115年10月04日\n';
+  assert.equal(extractStatementMonth(early), '2026-09', '對照');
+  for (const field of ['帳單結帳日：115年10月04日', '結帳日 115年10月04日', '結帳日：民國115年10月4日', '結帳日：115年10月04日（五）', '結帳日：115年10月04日 (星期日)', '結帳日：115年10月04日，感謝您',
+    '結帳日：115年10月04日 循環利率 15%', '結帳日：115年10月04日 繳款截止日：115年11月20日', '本期 結帳日：115年10月04日', '感謝您。結帳日：115年10月04日', '持卡人 本期結帳日：115年10月04日'])
+    assert.equal(extractStatementMonth(early + field), '2026-10', field);
+  // 有別的字就當沒看到。收下的話，帳單標題、帳單年月欄讀對的年月會被改成 11 月或隔年 2 月
+  const odd = ['結帳日：\n繳款截止日：115年11月10日', '結帳日：繳款截止日：115年11月10日', '您的結帳日自116年02月01日起調整', '新的結帳日：116年02月01日', '結帳日：116年02月01日起改為每月1日', '結帳日：115年11月25日（預定）',
+    '結帳日：115年11月25日 （下期另行通知）', '下下期結帳日：115年11月25日', '帳單日期：115年11月01日', '結帳日 繳款截止日\n115年11月10日 115年10月25日', '本期結帳日：115年11月25日（預定）'];
+  for (const line of odd) {
+    assert.equal(extractStatementMonth(`115年10月份 信用卡帳單\n${line}`), '2026-10', `${line}｜標題`);
+    for (const month of ['帳單年月：115/10', '帳單月份：115年10月']) for (const text of [`${month}\n${line}`, `${line}\n${month}`]) assert.equal(extractStatementMonth(text), '2026-10', text);
+  }
+  // 不收的只是「結帳日」這個身分，那幾個字還在：表頭沒有別的年月時，後面的規則照樣讀得到
+  for (const line of ['帳單日期：115年11月01日', '您的結帳日自115年11月01日起調整']) assert.equal(extractStatementMonth(line), '2026-11', line);
+  assert.equal(extractStatementMonth('帳單結帳日：115年11月04日\n帳單年月：115/10'), '2026-10', '帳單年月欄排在年月日寫法的結帳日前面');
+  assert.equal(extractStatementMonth('帳單結帳日：115/11/04\n帳單年月：115/10'), '2026-11', '對照：印成斜線的照舊以結帳日為準');
+  assert.equal(extractStatementMonth('結帳日：115/10/04\n帳單結帳日：115年11月04日'), '2026-10', '兩種寫法都印：照舊用斜線那個');
+});
+
+test('extractStatementMonth：年、月、日的數字不跨行拼，四條規則都一樣', () => {
+  for (const text of ['帳單結帳日：115/\n11/04 活動', '帳單結帳日：115/11/\r\n04 活動', '帳單結帳日：115年\n11月04日 活動', '帳單年月：115/\n11', '115年\n11月份 帳單',
+    '115/\n11 信用卡明細']) {
+    assert.equal(extractStatementMonth(text), null, text);
+    assert.equal(extractStatementMonth(`${text}\n結帳日：115/10/04`), '2026-10', `${text}｜用下一個完整的`);
+  }
+  assert.equal(extractStatementMonth('帳單結帳日：115年10月\n04日'), '2026-10', '年和月在同一行就夠定期別');
+  assert.equal(extractStatementMonth('115/結帳日（下期）：115/11/04 10 信用卡明細'), null, '剔掉中間那一處之後，前後的數字也不可以黏成一個年月');
+});
+
+test('extractStatementMonth：標題的年月不可以是完整日期的前兩段（月份兩位數時也一樣）', () => {
+  for (const text of ['2026/11/04 帳單', '繳款截止日：115/10/20 帳單金額 700']) assert.equal(extractStatementMonth(text), null, text);
+  assert.equal(extractStatementMonth('2026/11 帳單'), '2026-11');
 });
 
 test('自主體檢｜rocToIso 真日曆驗證：假日期回 null，不流進交易毒死整批匯入', async () => {

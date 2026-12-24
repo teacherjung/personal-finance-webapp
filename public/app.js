@@ -102,10 +102,11 @@ async function request(path, opts) {
     body: opts.body ? JSON.stringify(opts.body) : undefined
   }).catch(offline);
   if (!res.ok) {
-    let msg = res.statusText, code;
-    try { const b = await res.json(); msg = b.error || msg; code = b.code; } catch {}
+    let msg = res.statusText, code, answered = false;
+    try { const b = await res.json(); msg = b.error || msg; code = b.code; answered = Boolean(b.error); } catch {}
     // code＝後端的機器判準（P0.5 起，如 'pdf_password'）：呼叫端據它決定行為，不 regex 訊息字面
-    throw Object.assign(new Error(msg), code ? { code: String(code) } : {});
+    // answered＝後端自己回話說不行。錯誤上沒有它＝斷線、或回來的東西看不懂：送出去的改動說不定已經寫了，要接著做別的事之前得先弄清楚
+    throw Object.assign(new Error(msg), answered ? { answered } : {}, code ? { code: String(code) } : {});
   }
   return res.status === 204 ? null : res.json();
 }

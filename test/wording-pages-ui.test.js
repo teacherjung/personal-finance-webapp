@@ -1,6 +1,6 @@
 // @ts-check
 // 畫面上講事實的句子有沒有接到對的資料：總覽的融資槓桿格與跳檔說明、設定頁 AI 卡片開關旁的字、
-// 規則卡帳單的選卡窗與預覽標題、國外交易服務費存檔後的提示。
+// 規則卡帳單的選卡窗與預覽標題、編輯帳單消費存檔後的提示。
 // 純函式的字面由各模組自己的考題守；這裡守的是頁面真的用了它們，而且參數沒有傳錯。
 // 做法同 test/ledger-split-behavior.test.js：jsdom 給全域、fetch 假櫃檯、真的 import 整張 app.js。不可與別的考題合檔。
 /* global document */   // boot() 把 jsdom 的 document 定到 globalThis（node --test 每檔一個行程）
@@ -19,7 +19,8 @@ const SUMMARY = {
   ib: { totalPnl: 0, totalValue: 0, count: 1, hasLoan: true, leverage: 1.89, mcDist: 37.4 }, subscriptions: { monthly: 0, count: 0, yearly: 0 },
   netWorth: 0, assets: 0, liabilities: 0, byClass: {}, defaultFx: [], missingFx: [],
 };
-const PREVIEW = { aiTicket: 't', aiIssuer: '甲銀行', bank: '', lastFour: '1234', bankEvidence: 'none', transactions: [], reconcile: { level: 'strong', advisories: [], stats: {} } };
+// 機構名與末四碼故意帶 & 和標籤：畫面要照原樣印出來（沒跳脫會變粗體字，跳脫兩次會印出 &amp;）
+const PREVIEW = { aiTicket: 't', aiIssuer: '甲&<b>乙</b>銀行', bank: '', lastFour: '12&4', bankEvidence: 'none', transactions: [], reconcile: { level: 'strong', advisories: [], stats: {} } };
 /** @type {Record<string, any>} */
 const API = {
   '/api/summary': SUMMARY,
@@ -31,6 +32,8 @@ const API = {
   '/api/statement/health': { items: [], dismissed: 0 }, '/api/statement/rules': { rules: null }, '/api/statement/learned/orphans': { items: [], total: 0 },
 };
 
+/** 存一筆消費時，假櫃檯在回應裡多帶的欄位 @type {Record<string, any>} */
+let saveReply = {};
 /** @type {any} */ let app;
 async function boot() {
   if (app) return;
@@ -42,7 +45,7 @@ async function boot() {
   }
   Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (/** @type {string} */ url, /** @type {any} */ init) => {
     const path = String(url).split('?')[0];
-    const body = init?.method === 'PUT' && path.startsWith('/api/transactions/') ? JSON.parse(String(init.body)) : Object.hasOwn(API, path) ? API[path] : {};
+    const body = init?.method === 'PUT' && path.startsWith('/api/transactions/') ? { ...JSON.parse(String(init.body)), ...saveReply } : Object.hasOwn(API, path) ? API[path] : {};
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   } });
   app = await import('../public/app.js');
@@ -98,8 +101,8 @@ test('設定頁：AI 卡片開關旁的字講清楚學版面那一次不另外�
 });
 
 for (const [engine, says, never] of /** @type {[string, RegExp, RegExp][]} */ ([
-  ['recipe', /這份看起來是「甲銀行」的帳單（末四碼 1234）——這是用學過的版面讀的/, /AI 讀到|AI 抄的/],
-  ['ai', /AI 讀到「甲銀行」的帳單（末四碼 1234）——機構名與末四碼都是 AI 抄的/, /學過的版面|看起來是/],
+  ['recipe', /這份看起來是「甲&<b>乙<\/b>銀行」的帳單（末四碼 12&4）——這是用學過的版面讀的/, /AI 讀到|AI 抄的/],
+  ['ai', /AI 讀到「甲&<b>乙<\/b>銀行」的帳單（末四碼 12&4）——機構名與末四碼都是 AI 抄的/, /學過的版面|看起來是/],
 ])) {
   test(`信用卡帳單選卡窗與預覽標題照實講是誰讀的（engine:${engine}）`, async () => {
     await boot();
@@ -114,27 +117,31 @@ for (const [engine, says, never] of /** @type {[string, RegExp, RegExp][]} */ ([
     assert.match(text('#modal-root'), says);
     assert.doesNotMatch(text('#modal-root'), never);
     await submit();
-    assert.match(text('#modal-root h2'), engine === 'recipe' ? /看起來是「甲銀行」/ : /AI 讀到「甲銀行」/);
+    assert.match(text('#modal-root h2'), engine === 'recipe' ? /看起來是「甲&<b>乙<\/b>銀行」/ : /AI 讀到「甲&<b>乙<\/b>銀行」/);
     assert.doesNotMatch(text('#modal-root h2'), never);
     el('#modal-root .x-close').click();
     await settle();
   });
 }
 
-test('編輯國外交易服務費：分類跟著所屬消費走，存檔後不可說「以後會自動歸到」；一般店家才說', async () => {
+test('編輯帳單消費：後端回報學起來了，存檔後才說以後會自動歸類，而且只講這段帳單原文；整批改的提示照舊', async () => {
   await boot();
   const { renderTransactions, setMonthFilter } = await import('../public/modules/transactions.js');
-  const row = { date: '2026-08-03', ledger: 'card', source: 'stmt', type: 'expense', category: '飲食', subcategory: '超市', amount: 35, account: '甲卡' };
-  API['/api/transactions'] = [
-    { ...row, id: 'fee', note: '國外交易服務費-35.00', storeKey: '國外交易服務費-35.00', stmtRef: 'k1|2026-08-03|35|國外交易服務費-35.00' },
-    { ...row, id: 'shop', note: '全聯', storeKey: '全聯', stmtRef: 'k1|2026-08-03|35|全聯' },
-  ];
-  for (const [id, expected] of /** @type {[string, RegExp][]} */ ([['fee', /^已儲存$/], ['shop', /^已儲存。以後「全聯」的消費會自動歸到 飲食·超市$/]])) {
+  API['/api/transactions'] = [{ id: 'shop', date: '2026-08-03', ledger: 'card', source: 'stmt', type: 'expense', category: '飲食', subcategory: '超市', amount: 77, account: '甲卡',
+    note: '全聯（台北信義）', storeKey: '全聯', stmtRef: 'k1|2026-08-03|77|全聯－台北信義' }];
+  for (const [reply, expected] of /** @type {[any, string][]} */ ([
+    [{}, '已儲存'],
+    [{ categoryLearned: 'false' }, '已儲存'],
+    [{ categoryLearned: true }, '已儲存。以後帳單上同樣寫「全聯－台北信義」的消費，會自動歸到 飲食·超市'],
+    [{ categoryLearned: true, applied: { changed: 7 } }, '已儲存，並把「全聯」的其他 7 筆一起改成 飲食·超市'],
+    [{ categoryLearned: true, appliedNote: { changed: 7, learned: 1 } }, '已儲存消費說明，並更新其他 7 筆；未來相同帳單原文也會套用'],
+  ])) {
+    saveReply = reply;
     setMonthFilter('2026-08');
     await renderTransactions();
     el('#toast-root').replaceChildren();
-    el(`[data-edit="${id}"]`).click();
+    el('[data-edit="shop"]').click();
     await submit();
-    assert.match(text('#toast-root').trim(), expected, id);
+    assert.equal(text('#toast-root').trim(), expected);
   }
 });

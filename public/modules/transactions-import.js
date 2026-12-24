@@ -7,7 +7,7 @@
 // 循環 import 安全：本檔 ↔ transactions.js ↔ app.js 成環，所有 import 綁定一律只在函式內取用
 //（勿在檔案頂層取用＝TDZ 陷阱，見 theme.js 註記）；transactions.js 的三個接縫
 //（renderTransactions／expenseParents／setMonthFilter）皆為呼叫時取用。
-import { api, byId, money, esc, monthKey, openForm, confirmDelete, toast, currentNavSeq, watchModalRoot } from '../app.js';
+import { api, byId, money, esc, monthKey, openForm, toast, currentNavSeq, watchModalRoot } from '../app.js';
 import { icon } from './icons.js';
 import { asText, nameOrBlank } from './html-escape.js';
 import { cardLastFourSuffix } from './card-last-four.js';   // 卡側末四碼標籤的行為本體：{toString:null} 炸彈值炸不出＝不顯示（Codex #541 r4/r5）
@@ -175,10 +175,11 @@ function openCardChoice(r, b64, cards, typedPw = '', onPage = () => true) {
   // AI 路：抄回的機構名只當顯示（不參與歸卡——#518 的判準不給 AI 投票權），幫使用者辨認是哪家的帳單
   // 規則卡（engine:'recipe'）這一次沒有請 AI：末四碼是程式照學過的版面讀的，不可說成 AI 讀到／AI 抄的。
   const byRecipe = r.engine === 'recipe';
-  const who = r.aiIssuer ? `${byRecipe ? '這份看起來是' : 'AI 讀到'}「${esc(String(r.aiIssuer))}」的帳單` : (r.bank ? r.bank + '帳單' : '這份帳單');
+  // 這串字會當欄位標籤交給 openForm，由外殼跳脫一次；這裡再 esc 一次，名字裡的 & 會變成 &amp; 給人看到。
+  const who = r.aiIssuer ? `${byRecipe ? '這份看起來是' : 'AI 讀到'}「${r.aiIssuer}」的帳單` : (r.bank ? r.bank + '帳單' : '這份帳單');
   // AI 路（Grok 掃#2）：機構名與末四碼**都是 AI 抄的、都可能有誤**——候選清單是照這組末四碼篩的，
   // 抄錯會把使用者往錯的卡推一把；就地講清楚，選卡的最後把關是人。
-  const detail = `${who}${r.lastFour ? `（末四碼 ${esc(r.lastFour)}）` : ''}${r.aiIssuer ? `——${byRecipe ? '這是用學過的版面讀的' : '機構名與末四碼都是 AI 抄的'}、可能有誤，請對照帳單原本選卡` : ''}`;
+  const detail = `${who}${r.lastFour ? `（末四碼 ${r.lastFour}）` : ''}${r.aiIssuer ? `——${byRecipe ? '這是用學過的版面讀的' : '機構名與末四碼都是 AI 抄的'}、可能有誤，請對照帳單原本選卡` : ''}`;
   openForm({
     title: '選擇要記到哪張卡片',
     size: 'sm',
@@ -404,30 +405,103 @@ function openImportDone(out, samePage) {
     if (loadingCards || !canOpen()) return;
     loadingCards = true;
     try {
-      await openReassignPicker({ batchId: out.batchId, fromCardId: out.cardId, cardName: out.cardName }, undefined, undefined, { canOpen, samePage });
+      await openReassignPicker({ batchId: out.batchId, fromCardId: out.cardId, cardName: out.cardName }, { canOpen, samePage });
     } finally { loadingCards = false; }
   };
   return () => modalOk();
 }
 
+// 匯入紀錄的改動（設年月／改卡片／刪除）跨窗共用這一份：送出去之後窗可以關掉再打開，那個改動還算數。
+const batchState = {
+  opening: 0,      // 最後一次要求開窗或重讀的序號
+  pending: 0,      // 送出去還沒有結果的改動
+  revision: 0,     // 每有一個改動寫好（或可能寫好）就加一：在那之前讀的清單算舊的
+  note: '',        // 最近一個改動的結果怎麼說；重讀失敗時要一起講，讀到新清單就清掉
+  behind: false,   // 後面那張列表還沒跟著重讀
+  window: /** @type {{mine: () => boolean, lock: (text: string) => void, locked: boolean}|null} */ (null),   // 最後畫出來的那一窗
+};
+const ONLY_LOOK = '下面是之前讀到的內容，只能看。';
+
+/** 一個改動的結果，三選一：done＝後端確認寫好（它的回應）；refused＝後端回話說不行（它的原話）；unsure＝不知道有沒有寫進去（要對人說的話）。
+ * @typedef {{done: any, refused: string, unsure: string}} BatchOutcome */
+
+/** 送出一個改動。斷線、或回來的東西看不懂都算 unsure：後端可能已經寫了，所以不重送，也不說成失敗。
+ * @param {{what: string, path: string, body: any, known: (r: any) => boolean}} change known＝看得懂的成功回應長怎樣
+ * @returns {Promise<BatchOutcome>} */
+async function sendBatchChange({ what, path, body, known }) {
+  const out = { done: /** @type {any} */ (null), refused: '', unsure: '' };
+  batchState.pending++;
+  try {
+    const r = await api(path, { method: 'POST', body });
+    if (r?.ok === true && known(r)) out.done = r;
+  } catch (e) { if (e.answered) out.refused = e.message; }
+  finally { batchState.pending--; }
+  if (out.refused) return out;
+  if (!out.done) out.unsure = `「${what}」的結果未確認：沒有收到完整的回應，資料可能已經改了。請重新讀取匯入紀錄核對，先不要再做一次。`;
+  batchState.revision++;
+  batchState.behind = true;
+  batchState.note = out.unsure || '剛才的改動已經存好，但';
+  return out;
+}
+
+/** 改動有結果了。還在送出時的那一頁：報結果、重畫後面的列表。眼前開著匯入紀錄（原來那一窗，或等待時關掉又打開的）：換成新的內容；結果未確認就寫在窗裡、鎖住，等人自己重讀。
+ * @param {BatchOutcome} out @param {() => boolean} samePage
+ * @param {(r: any) => string=} said 寫好了怎麼說；沒給＝只有結果未確認才說 @param {string=} failed 後端說不行時，加在它的話前面 */
+async function settleBatchChange(out, samePage, said, failed = '') {
+  const open = batchState.window;
+  if (samePage()) {
+    if (said && out.done) { toast(said(out.done)); refreshList(samePage); }
+    else if (said && out.refused) toast(failed + out.refused, true);
+    else if (out.unsure && !open?.mine()) toast(out.unsure, true);
+  }
+  if (!open?.mine()) return;
+  if (out.unsure) open.lock(out.unsure + ONLY_LOOK);
+  else if (out.done || open.locked) await openBatchManager();
+}
+
+/** 重畫後面的列表。 @param {() => boolean} canCommit */
+function refreshList(canCommit) {
+  batchState.behind = false;
+  return renderTransactions(canCommit).catch(e => { if (canCommit()) toast('畫面更新失敗：' + e.message, true); });
+}
+
 // 帳單批次管理：列出每次匯入（卡片／日期範圍／筆數／金額），可整批改卡片。
 export async function openBatchManager() {
-  const [batches, cards] = await Promise.all([api('/statement/batches'), api('/cards')]);
+  // 開窗前要等兩份資料：這段期間人可能換了頁、關了窗或開了別的窗，晚到的這一窗不可以蓋上去。
+  // 連按或重讀疊在一起時只認最後一次：後一次就算讀取失敗，前一次晚到也不開。
+  const opening = ++batchState.opening, revision = batchState.revision;
+  const hash = window.location.hash, nav = currentNavSeq(), untouched = watchModalRoot();
+  const samePage = () => nav === currentNavSeq() && hash === window.location.hash;
+  const canOpen = () => opening === batchState.opening && samePage() && untouched();
+  let batches, cards;
+  try { [batches, cards] = await Promise.all([api('/statement/batches'), api('/cards')]); }
+  catch (e) {
+    if (!canOpen()) return;
+    const why = `${batchState.note}讀取匯入紀錄失敗：${e.message}`, open = batchState.window;
+    batchState.behind = true;   // 後面的列表多半也沒讀到，等下一次讀成功再一起換
+    if (open?.mine()) open.lock(`${why}。${ONLY_LOOK}`); else toast(why, true);
+    return;
+  }
+  if (!canOpen()) return;
+  if (revision !== batchState.revision) return openBatchManager();   // 讀的途中有改動寫好：這份可能是舊的
+  batchState.note = '';
+  if (batchState.behind) refreshList(samePage);
   const root = byId('modal-root');
-  const render = (list) => {
+  /** 畫這一窗。notice＝這份清單為什麼只能看（舊清單不可以再拿來改）；沒有就是可以改的。 */
+  const render = (/** @type {any[]} */ list, notice = '') => {
     const rows = list.map(b => `<tr>
       <td>${esc(b.cardName || '—')}</td>
       <td class="nowrap" title="消費日範圍：${esc(b.minDate || '')} ~ ${esc(b.maxDate || '')}">
-        <span class="store-open" data-setmonth="${esc(b.batchId)}" data-cur="${esc(b.stmtMonth || '')}" title="點擊修正帳單年月">${esc(b.stmtMonth || monthKey(b.maxDate || ''))}</span>
+        <span ${notice ? '' : `class="store-open" data-setmonth="${esc(b.batchId)}" data-cur="${esc(b.stmtMonth || '')}" title="點擊修正帳單年月"`}>${esc(b.stmtMonth || monthKey(b.maxDate || ''))}</span>
         ${b.stmtMonth ? '' : '<span class="muted" style="font-size:11px" title="帳單表頭讀不出期別，這是用最後一筆消費日推估的；點左邊可修正">（推估）</span>'}</td>
       <td class="num">${b.count}</td>
       <td class="num">${money(b.amount)}</td>
       <td class="num" title="帳單自己印的「本期應繳總金額」。與匯入金額本就不同：應繳會含上期未繳、分期、年費與利息；匯入金額是本批消費扣掉本批退款後的淨額，不含真正繳款">${b.stmtDue != null ? money(b.stmtDue) : '<span class="muted">—</span>'}</td>
       <td class="nowrap" title="帳單上印的繳款截止日；讀不到顯示「—」">${b.stmtDueDate ? esc(b.stmtDueDate) : '<span class="muted">—</span>'}</td>
-      <td><div class="row-actions">
+      <td>${notice ? '' : `<div class="row-actions">
         <button class="btn-link btn-sm" data-reassign="${esc(b.batchId)}">改卡片</button>
         <button class="btn-danger btn-sm" data-delbatch="${esc(b.batchId)}" title="刪除整批">${icon('trash', 15)}</button>
-      </div></td>
+      </div>`}</td>
     </tr>`).join('');
     // 外殼歸戶（U3 擴大②）：backdrop:false＝原程式本來就沒有背景點擊關閉（搬家不裝修）
     const { close } = openModalShell({
@@ -443,59 +517,67 @@ export async function openBatchManager() {
           <li>繳款截止日 ＝ 帳單上印的<b class="hl">「繳款截止日」</b>，讀不到顯示「—」。<br>（總覽的付款時間軸要這個日期跟卡片的繳款日同一天，才會顯示這期的應繳金額。）</li>
           <li>若匯入時選錯信用卡，可按<b class="hl">「改卡片」</b>，一次將整批帳單移至正確的卡片。</li>
         </ul>
+        ${notice ? `<div class="hint" role="alert" data-batch-notice><span>${esc(notice)}</span> <button type="button" class="btn-ghost" data-reread>重新讀取匯入紀錄</button></div>` : ''}
         <div class="tbl-wrap"><table>
           <thead><tr><th>卡片</th><th>帳單年月</th><th class="num">筆數</th><th class="num">匯入金額</th><th class="num">應繳金額</th><th>繳款截止日</th><th></th></tr></thead>
           <tbody>${rows || '<tr><td colspan="7" class="empty">尚無匯入批次。</td></tr>'}</tbody>
         </table></div>
         <div class="form-actions"><button type="button" class="btn" data-close>關閉</button></div>`,
     });
+    const dialog = root.querySelector('.modal'), modalOk = watchModalRoot();
+    const mine = () => samePage() && modalOk() && root.querySelector('.modal') === dialog;
+    batchState.window = { mine, lock: (text) => render(list, text), locked: Boolean(notice) };
+    // 一次只送一個改動，而且只認這份清單還新的時候：連按不重送，也不會改到還沒更新的舊清單。
+    const usable = () => mine() && !batchState.pending && revision === batchState.revision;
+    const change = async (/** @type {{what: string, path: string, body: any, known: (r: any) => boolean, said: (r: any) => string, failed?: string}} */ c) =>
+      settleBatchChange(await sendBatchChange(c), samePage, c.said, c.failed);
+    const reread = root.querySelector('[data-reread]');
+    if (reread) reread.onclick = () => { if (!mine()) return; reread.disabled = true; return openBatchManager(); };
     root.querySelector('[data-close]').onclick = close;
-    root.querySelectorAll('[data-setmonth]').forEach(el => el.addEventListener('click', async () => {
+    root.querySelectorAll('[data-setmonth]').forEach(el => el.addEventListener('click', () => {
+      if (!usable()) return;
       const b = /** @type {HTMLElement} */ (el);
       const v = prompt('這份帳單是哪一期？請輸入年月（YYYY-MM，例：2026-01）。留白＝清除、退回用消費日推估。', b.dataset.cur || '');
       if (v === null) return;
-      try {
-        await api('/statement/batch/month', { method: 'POST', body: { batchId: b.dataset.setmonth, month: v.trim() } });
-        toast(v.trim() ? `已設為 ${v.trim()}` : '已清除，退回推估值');
-        openBatchManager();
-      } catch (e) { toast('設定失敗：' + e.message, true); }
+      const month = v.trim();
+      return change({ what: '設定帳單年月', path: '/statement/batch/month', body: { batchId: b.dataset.setmonth, month },
+        known: r => r.stmtMonth === month, said: () => month ? `已設為 ${month}` : '已清除，退回推估值', failed: '設定失敗：' });
     }));
     root.querySelectorAll('[data-reassign]').forEach(btn => btn.onclick = () => {
       const b = list.find(x => x.batchId === btn.dataset.reassign);
       // 原來那張不列進候選，不會「改到同一張」做白工。名稱和編號都對得上才是它：兩張卡可能同名；
       // 改過名稱的照樣列，選它，這一批才換得成新的卡名
       const fromCardId = cards.find(c => nameOrBlank(c.name) === b.cardName && asText(c.id) === b.cardId)?.id;
-      openReassignPicker({ batchId: b.batchId, fromCardId, cardName: b.cardName }, openBatchManager, cards);
+      openReassignPicker({ batchId: b.batchId, fromCardId, cardName: b.cardName }, { canOpen: usable, samePage,
+        reopen: out => out.unsure ? render(list, out.unsure + ONLY_LOOK) : openBatchManager() }, cards);
     });
     root.querySelectorAll('[data-delbatch]').forEach(btn => btn.onclick = () => {
+      if (!usable()) return;
       const b = list.find(x => x.batchId === btn.dataset.delbatch);
-      confirmDelete(`整批 ${b.count} 筆（${b.cardName}，${b.minDate}~${b.maxDate}）`, async () => {
-        const r = await api('/statement/batch/delete', { method: 'POST', body: { batchId: b.batchId } });
-        toast(`已刪除 ${r.removed} 筆`);
-        setTimeout(() => { openBatchManager(); renderTransactions(); }, 0);
-      });
+      if (!window.confirm(`確定要刪除「整批 ${b.count} 筆（${b.cardName}，${b.minDate}~${b.maxDate}）」嗎？此動作無法復原。`)) return;
+      return change({ what: '刪除整批', path: '/statement/batch/delete', body: { batchId: b.batchId },
+        known: r => Number.isSafeInteger(r.removed), said: r => `已刪除 ${r.removed} 筆` });
     });
   };
-  render(batches);
+  render(batches, batchState.pending ? '前一個改動還在等結果，等到了這裡會自己重新讀取。' + ONLY_LOOK : '');
 }
 
 // 改卡片選擇器：挑目標卡片 → 呼叫 reassign。cardsCache 可省一次請求。
-/** @param {{batchId:string, fromCardId?:string, cardName?:string}} src 來源批次（fromCardId 有給才能從候選排除原卡） @param {(() => void)=} onDone @param {any[]=} cardsCache
- * @param {{canOpen: () => boolean, samePage: () => boolean}=} scope 僅匯入完成窗提供的接續資格。
+/** @param {{batchId:string, fromCardId?:string, cardName?:string}} src 來源批次（fromCardId 有給才能從候選排除原卡）
+ * @param {{canOpen: () => boolean, samePage: () => boolean, reopen?: (out: BatchOutcome) => any}} scope 開這個窗的窗（匯入完成窗／匯入紀錄）給的接續資格；reopen＝有結果之後要重開的窗。
+ * @param {any[]=} cardsCache
  */
-async function openReassignPicker({ batchId, fromCardId, cardName }, onDone, cardsCache, scope) {
-  if (scope && !scope.canOpen()) return;
+async function openReassignPicker({ batchId, fromCardId, cardName }, scope, cardsCache) {
+  if (!scope.canOpen()) return;
   let cards;
   try { cards = (cardsCache || await api('/cards')).filter(c => (c.type || 'credit') === 'credit' && c.id !== fromCardId); }
-  catch (e) { if (!scope) throw e; if (scope.canOpen()) toast(e.message, true); return; }
-  if (scope && !scope.canOpen()) return;
+  catch (e) { if (scope.canOpen()) toast(e.message, true); return; }
+  if (!scope.canOpen()) return;
   if (!cards.length) return toast('沒有其他信用卡可改（請先到「卡片追蹤」新增）', true);
   let valid = () => true;
   const refresh = () => {
-    if (!scope) return;
     const modalOk = watchModalRoot();
-    const canCommit = () => scope.samePage() && modalOk();
-    return renderTransactions(canCommit).catch(e => { if (canCommit()) toast('畫面更新失敗：' + e.message, true); });
+    return refreshList(() => scope.samePage() && modalOk());
   };
   openForm({
     title: '整批改到其他卡片',
@@ -504,7 +586,7 @@ async function openReassignPicker({ batchId, fromCardId, cardName }, onDone, car
       { key: 'toCardId', label: `目前記在「${cardName || '—'}」，改到：`, type: 'select',
         options: cards.map(c => ({ value: c.id, label: c.name })) }
     ],
-    ...(scope ? { onMount: (/** @type {any} */ root) => {
+    onMount: (/** @type {any} */ root) => {
       const dialog = root.querySelector('.modal'), modalOk = watchModalRoot();
       const cancel = root.querySelector('[data-cancel]'), originalClose = cancel.onclick;
       valid = () => scope.samePage() && modalOk() && root.querySelector('.modal') === dialog;
@@ -522,24 +604,31 @@ async function openReassignPicker({ batchId, fromCardId, cardName }, onDone, car
       bg.addEventListener('mouseup', e => { upOnBg = e.target === bg; }, true);
       // 共用背景 listener 已掛好；合法背景手勢先接管，避免舊 close 再清新窗。
       bg.addEventListener('click', e => { if (downOnBg && upOnBg) { e.stopImmediatePropagation(); dismiss(); } }, true);
-    } } : {}),
+    },
     onSubmit: async (data, ctx) => {
       const stale = () => {
-        if (!scope || valid()) return false;
+        if (valid()) return false;
         // 局部 hash 已過期時，共用外殼的 nav 可能尚未推進；撤銷自身資格才能阻止後續自動關窗。
         ctx?.owns.release();
         return true;
       };
       if (stale()) return;
-      let r;
-      try { r = await api('/statement/reassign', { method: 'POST', body: { batchId, toCardId: data.toCardId } }); }
-      catch (e) { if (stale()) return; throw e; }
-      if (stale()) return;
-      toast(`已改到「${r.cardName}」，${r.moved} 筆${r.dropped ? `（${r.dropped} 筆與該卡重複已略過）` : ''}`);
-      if (scope) {
-        const owns = ctx?.owns;
-        if (owns?.handoff()) setTimeout(() => { if (scope.samePage() && owns.handoff()) refresh(); }, 0);
-      } else if (onDone) setTimeout(onDone, 0);   // 待 openForm 關閉清空 modal-root 後再重繪，避免被 close() 蓋掉
+      const out = await sendBatchChange({ what: '改卡片', path: '/statement/reassign', body: { batchId, toCardId: data.toCardId },
+        known: r => typeof r.cardName === 'string' && Number.isSafeInteger(r.moved) && Number.isSafeInteger(r.dropped) });
+      const said = (/** @type {any} */ r) => `已改到「${r.cardName}」，${r.moved} 筆${r.dropped ? `（${r.dropped} 筆與該卡重複已略過）` : ''}`;
+      // 這個窗已經不在眼前：從匯入紀錄進來的照樣報結果；匯入完成窗那條路取消之後，只有結果未確認才說
+      if (stale()) return settleBatchChange(out, scope.samePage, scope.reopen && said);
+      if (out.refused) throw new Error(out.refused);   // 後端說不行：窗留著，可以改選別張
+      const r = out.done;
+      if (r) toast(said(r));
+      else if (!scope.reopen) toast(out.unsure, true);
+      const owns = ctx?.owns;
+      if (owns?.handoff()) setTimeout(() => {   // 待 openForm 關閉清空 modal-root 後再接下一步，避免被 close() 蓋掉
+        if (!scope.samePage() || !owns.handoff()) return;
+        if (!scope.reopen) return refresh();
+        scope.reopen(out);
+        if (r) refreshList(scope.samePage);   // 重開的窗會接管 #modal-root，列表只認「還在同一頁」
+      }, 0);
     }
   });
 }
