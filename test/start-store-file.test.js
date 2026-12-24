@@ -7,10 +7,10 @@
 // 從專案資料夾外面起（跟 Finder 雙擊時工作目錄不在專案裡同型）：start.command 開頭的 cd 不見了，讀檔題就紅。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, symlinkSync, rmSync, existsSync, chmodSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, symlinkSync, rmSync, existsSync, chmodSync, readdirSync, realpathSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gitEnv } from '../lib/git-env.js';
 
@@ -136,6 +136,9 @@ const REASON = {
   noData: /找不到 \.store-file\.local 指的資料檔，或它是空的/,
   perm: /資料檔要能讀也要能寫/,
   oneByte: /資料檔只有 1 個位元組，跟空檔一樣不能開/,
+  size: /量不到資料檔的大小/,
+  folder: /資料檔所在的資料夾進不去/,
+  side: /資料檔旁邊的 -(wal|shm) 檔要能讀也要能寫/,
 };
 
 /**
@@ -173,10 +176,19 @@ test('檔指到的資料檔是空的：拒絕啟動', skipWin, (t) => {
 
 test('檔指到的資料檔只有 1 個位元組：跟空檔一樣拒絕啟動', skipWin, (t) => {
   const { dir, project, run } = makeEntry(t);
-  const data = makeDataFile(dir, 'x');
-  writeFileSync(join(project, '.store-file.local'), data + '\n');
-  const r = run();
-  assertRefused(r, project, REASON.oneByte, () => assert.ok(r.out.includes(data), '位置要印在終端'));
+  const data = makeDataFile(dir, 'x'), link = join(dir, 'alias.db');
+  symlinkSync(data, link);
+  for (const from of [data, link]) {
+    writeFileSync(join(project, '.store-file.local'), from + '\n');
+    const r = run();
+    assertRefused(r, project, REASON.oneByte, () => assert.ok(r.out.includes(from), '位置要印在終端'));
+  }
+});
+
+test('檔指到的位置最後多打一個斜線：說找不到，不說成量大小的工具壞掉', skipWin, (t) => {
+  const { dir, project, run } = makeEntry(t);
+  writeFileSync(join(project, '.store-file.local'), makeDataFile(dir) + '/\n');
+  assertRefused(run(), project, REASON.noData);
 });
 
 test('檔指到的資料檔只有 1 個位元組而且讀不到：理由說 1 位元組，不說成權限', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
@@ -196,6 +208,83 @@ test('檔指到的資料檔唯讀、只能寫或讀不到：拒絕啟動，理�
     // 收尾的整夾刪除不需要檔案本身的權限，所以不必先改回。
     const r = run();
     assertRefused(r, project, REASON.perm, () => assert.ok(r.out.includes(data), `${mode.toString(8)}：位置要印在終端`));
+  }
+});
+
+test('檔指到的資料檔所在的資料夾進不去、再上一層進不去，或它是連到那裡的連結：理由說是資料夾的權限，不說成找不到檔', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
+  // 資料檔放在另一個暫存資料夾：進不去的資料夾不能放在 listTree 會逐層走的那一棵裡。
+  const outside = mkdtempSync(join(tmpdir(), 'finance-store-folder-'));
+  t.after(() => rmSync(outside, { recursive: true, force: true }));
+  const data = makeDataFile(outside);
+  const link = join(outside, 'alias.db');
+  symlinkSync(relative(outside, data), link);   // 用相對位置寫的連結：印出來也要是完整位置
+  for (const [blocked, from] of [['App Support/ledger', data], ['App Support', data], ['App Support/ledger', link]]) {
+    const { project, run } = makeEntry(t);
+    writeFileSync(join(project, '.store-file.local'), from + '\n');
+    chmodSync(join(outside, blocked), 0o600);
+    let r;
+    try { r = run(); } finally { chmodSync(join(outside, blocked), 0o700); }
+    assertRefused(r, project, REASON.folder, () => {
+      assert.ok(r.out.includes(data), `${blocked}：印的要是真檔的位置，連結自己的資料夾沒有問題`);
+      assert.ok(from === data || !r.out.includes(from), '照著連結的位置去看，找不到毛病');
+      assert.doesNotMatch(r.out, REASON.noData);
+    });
+  }
+  assert.equal(readFileSync(data, 'utf8'), 'fake-ledger');
+  // 系統也可能回 EPERM（macOS 用 sandbox-exec 擋一個假資料夾量過）；考題用預先載入的替身回這個碼。
+  const { dir, project, run } = makeEntry(t);
+  writeFileSync(join(project, '.store-file.local'), data + '\n');
+  writeFileSync(join(dir, 'eperm.cjs'), `const fs = require('node:fs'); const real = fs.realpathSync;
+    fs.realpathSync = (p, ...rest) => { if (p === ${JSON.stringify(data)}) throw Object.assign(new Error('stand-in'), { code: 'EPERM' }); return real(p, ...rest); };`);
+  assertRefused(run({ NODE_OPTIONS: '--require ' + join(dir, 'eperm.cjs') }), project, REASON.folder);
+});
+
+test('資料檔旁邊的 -wal 或 -shm 不能讀或不能寫：拒絕啟動、說出是哪一個，檔案都不動；權限正常或兩個都不在就照常啟動', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
+  const { dir, project, run } = makeEntry(t);
+  const data = makeDataFile(dir);
+  const real = realpathSync(data);
+  // 連結在別的資料夾、用別的檔名，要解開兩層才到真檔；兩層旁邊都沒有 -wal、-shm：要核的是真檔旁邊那兩個（SQLite 放在那裡）。
+  const link = join(dir, 'alias.db');
+  symlinkSync(data, join(dir, 'via.db'));
+  symlinkSync('via.db', link);
+  const files = ['', '-wal', '-shm'].map((s) => data + s);
+  writeFileSync(files[1], 'w'); writeFileSync(files[2], 's');
+  const contents = () => files.map((f) => readFileSync(f, 'utf8'));
+  const point = (to) => writeFileSync(join(project, '.store-file.local'), to + '\n');
+  for (const side of ['-wal', '-shm']) for (const mode of [0o400, 0o200, 0o000]) for (const from of [data, link]) {
+    point(from);
+    chmodSync(data + side, mode);
+    const r = run();
+    chmodSync(data + side, 0o600);
+    assertRefused(r, project, REASON.side, () => assert.ok(r.out.includes(`：${real}${side}\n`), `${side} ${mode.toString(8)}：要印出真檔旁邊的那一個：${r.out}`));
+    assert.deepEqual(contents(), ['fake-ledger', 'w', 's']);
+  }
+  // 兩個都正常：照常啟動，帶過去的還是檔裡寫的那個位置，不是解開後的。
+  for (const from of [data, link]) {
+    point(from);
+    const r = run();
+    assert.equal(r.status, 0, r.out);
+    assert.equal(r.storeFile, from);
+  }
+  rmSync(files[1]); rmSync(files[2]);
+  assert.equal(run().status, 0, '兩個都不在是正常的');
+  // 斷掉的連結也算在：只有確認真的不在才略過。
+  symlinkSync('nowhere', files[1]);
+  assert.match(run().out, REASON.side);
+});
+
+test('查位置的 node 或量大小的 find 自己失敗：在 npm 之前停下，不當成「旁邊沒有檔」或「不是 1 位元組」放行', skipWin, (t) => {
+  // 假 node 只在查位置那一次（-e）失敗，檢查版本的那次照常。
+  for (const [name, body, reason] of [
+    ['node', `[ "$1" != -e ] || exit 1\nexec ${quote(process.execPath)} "$@"`, REASON.noData],
+    ['find', 'exit 1', REASON.size],
+  ]) {
+    const { dir, project, run } = makeEntry(t);
+    const data = makeDataFile(dir);
+    writeFileSync(join(project, '.store-file.local'), data + '\n');
+    writeFileSync(join(dir, 'bin', name), '#!/bin/sh\n' + body + '\n', { mode: 0o700 });
+    const r = run();
+    assertRefused(r, project, reason, () => assert.ok(r.out.includes(data), '位置要印在終端'));
   }
 });
 
@@ -286,6 +375,20 @@ test('呼叫端帶著 STORE_FILE 與同名的 STORE_PATH：有本機檔時只有
   assert.equal(u.status, 0, u.out);
   assert.deepEqual(u.seen, [['install', UNSET, UNSET], ['start', UNSET, UNSET]]);
   assert.deepEqual(u.opened, [[UNSET, UNSET]]);
+});
+
+test('呼叫端帶著跟啟動檔同名的 STORE_PATH、REAL_PATH：安裝與開瀏覽器收到的整份環境裡都沒有資料檔的位置', skipWin, (t) => {
+  const { dir, project, run } = makeEntry(t);
+  const data = makeDataFile(dir);
+  writeFileSync(join(project, '.store-file.local'), data + '\n');
+  // 假 npm／open 改記整份環境：位置換個變數名漏出去也看得到。
+  writeFileSync(join(dir, 'bin', 'npm'), `#!/bin/sh\nenv > ${quote(join(dir, 'env-npm-'))}"$1"\n`, { mode: 0o700 });
+  writeFileSync(join(dir, 'bin', 'open'), `#!/bin/sh\nenv > ${quote(join(dir, 'env-open'))}\n`, { mode: 0o700 });
+  const r = run({ STORE_PATH: 'caller', REAL_PATH: 'caller' });
+  assert.equal(r.status, 0, r.out);
+  const env = (name) => readFileSync(join(dir, 'env-' + name), 'utf8');
+  assert.ok(env('npm-start').includes('STORE_FILE=' + data), '對照：啟動那一步收得到');
+  for (const name of ['npm-install', 'open']) assert.ok(!env(name).includes('ledger/store.db'), name + '：' + env(name));
 });
 
 // 呼叫端匯出 SHELLOPTS=allexport 時，bash 一啟動就把後面每一次賦值都自動匯出：只靠開頭的 unset STORE_PATH 擋不住。
