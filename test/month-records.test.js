@@ -16,6 +16,7 @@ const { fixMonths, wrongMonths } = await import('../lib/month-records.js');
 const { fixMonthRecords } = await import('../lib/services/snapshot.js');
 const { buildSummary } = await import('../lib/derive.js');
 const { dashboardNetWorthChange, dashboardSnapshotSeries } = await import('../public/modules/dashboard-forest.js');
+const { investmentChartConfig } = await import('../public/modules/portfolio-chart.js');
 
 after(() => { for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } } });
 
@@ -79,6 +80,21 @@ test('很舊的備份同一個月有兩筆：走勢圖畫的是哪一筆，就�
   assert.deepEqual(db.snapshots, [fixed, fixed, month('2026-10-31', 600_000)]);
   assert.deepEqual(db.portfolioSnapshots, [pf('2026-11', 17_000), pf('2026-11', 17_000), pf('2026-10')]);
   assert.deepEqual(wrongMonths(db, '2026-12'), []);
+});
+
+test('很舊的備份同一個月有兩筆投資組合：投資組合的圖兩筆都畫，有一筆不對就列那一筆，改正之後兩筆都對', () => {
+  const right = pf('2026-11', 121_000), rows = [right, pf('2026-11'), pf('2026-11', 121_000, 77)];
+  for (const one of rows) for (const two of rows) {
+    const db = { snapshots: [month('2026-11-27', 820_000)], portfolioSnapshots: [{ ...one }, { ...two }], dailyValues: [day('2026-11-27', 820_000, { pfValue: 121_000 })] };
+    /** 圖上畫的投入與市值；最後一點是現在，不算。 */
+    const drawn = () => investmentChartConfig(db.portfolioSnapshots, 0, 0, { viewCurrency: 'TWD', usdRate: 30 }).data.datasets.map(line => line.data.slice(0, -1));
+    const from = [one, two].map(row => row.value).find(value => value !== 121_000), paid = [one, two].map(row => row.cost).find(cost => cost !== 700);
+    const changes = [...(from ? [['投資組合市值', from, 121_000]] : []), ...(paid ? [['投資組合投入', paid, 700]] : [])];
+    assert.deepEqual(wrongMonths(db, '2026-12'), changes.length ? [{ month: '2026-11', date: '2026-11-27', changes }] : [], JSON.stringify([one, two]));
+    fixMonths(db, '2026-12');
+    assert.deepEqual(drawn(), [[700, 700], [121_000, 121_000]]);
+    assert.deepEqual(wrongMonths(db, '2026-12'), []);
+  }
 });
 
 test('清單送出去再送回來還是同一張；改過就不會再列', () => {

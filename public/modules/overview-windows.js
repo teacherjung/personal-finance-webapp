@@ -1,6 +1,6 @@
 // @ts-check
 // 總覽上那些可以點的字：開哪個視窗、視窗裡怎麼拉怎麼點。內容在 overview-dialogs.js（可支應生活在 overview-info.js），這裡只接事件。
-import { api, bindBackdropClose, esc, money, toast, wan } from '../app.js';
+import { api, bindBackdropClose, esc, money, toast, todayStr, wan } from '../app.js';
 import { dashboardNetWorthChange, withThisMonth } from './dashboard-forest.js';
 import { openModalShell } from './modal-shell.js';
 import { icon } from './icons.js';
@@ -182,10 +182,10 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
   };
   document.addEventListener('keydown', onEscape, true);
 
-  /** 重讀的 /summary 沒有今天與本月變動，那兩樣是前端算的。 @param {any} fresh @returns {Summary} */
+  /** 重讀的 /summary 沒有今天與本月變動，那兩樣是前端算的。今天也重看一次：視窗可能從月底開到下個月，照開窗那天算的話，下個月的數字會拿去跟上上個月比。 @param {any} fresh @returns {Summary} */
   const keep = (fresh) => {
-    const { today } = s, month = s.change?.currentMonth;
-    return { ...fresh, today, change: month ? dashboardNetWorthChange(withThisMonth(fresh.snapshots, { month, date: today, netWorth: fresh.netWorth }), month) : s.change };
+    const today = todayStr(), month = today.slice(0, 7);
+    return { ...fresh, today, change: s.change && dashboardNetWorthChange(withThisMonth(fresh.snapshots, { month, date: today, netWorth: fresh.netWorth }), month) };
   };
 
   /** 照順序一筆一筆存；存之前先拿最新的一份核對每一筆原本的分類，被別處改過就停下來。 */

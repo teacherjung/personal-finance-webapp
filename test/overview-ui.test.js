@@ -478,6 +478,20 @@ test('分頁開過夜：換日之後第一次畫總覽，先請伺服器記下�
   } finally { autoFails = false; }
 });
 
+// 排在「分頁開過夜」後面：那一題要數從開機到現在一共記了幾次，這裡換了日子，會多記。
+test('月底開著清單，過了半夜、換了月份才按：改正之後，視窗比的是新的月份，跟後面的總覽說的一樣', async (t) => {
+  const next = new Date(now.getFullYear(), now.getMonth() + 1, 1, 9), ended = monthsAgo(0).slice(0, 7);
+  await withWrongMonth(async () => {
+    DB.snapshots.push({ month: ended, date: `${ended}-07`, netWorth: 470_000 });   // 剛過去的這個月，最後記下來的
+    t.mock.timers.enable({ apis: ['Date'], now: next.getTime() });
+    el('#modal-root [data-act="fix-months"]').click();
+    fixes[0].release(); await settle();
+    assert.equal(text('.ov-top > section:last-child'), '本月淨資產變動+3.0萬+6.4%');
+    assert.match(text('#modal-root .fd-body'), /^\+3\.0 萬/);
+    assert.match(text('#modal-root .fd-dates'), new RegExp(`${now.getMonth() + 1}/7 · 上月最後一次紀錄 ?47 萬.*${next.getMonth() + 1}/1 · 現在 ?50 萬`));
+  });
+});
+
 test('存不進去、或伺服器是舊版不認得這一格：在視窗裡說沒有存成，草稿留著、數字不變，還可以再按', async () => {
   for (const [status, reply, why] of [[500, { error: '合成的失敗' }, '合成的失敗'], [200, { id: 'car' }, '伺服器沒有存進去']]) {
     await start();
