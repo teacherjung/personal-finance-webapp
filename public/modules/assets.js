@@ -13,7 +13,7 @@ import { reminderLimits } from './reminder-limits.js';
 // 型別選項漏了 liability／creditcard（合法值選不到 ⇒ 打開那種帳戶按儲存就靜靜變 cash，
 // 50 萬負債變 50 萬資產），負債判準漏了 creditcard（信用卡帳戶被畫成藍標籤、餘額不標紅）。
 // 這些手抄清單零考題看著；理由、後果與「新增型別還要改哪裡」全寫在 accounts-model.js 檔頭。
-import { accountTypeOptions, isLiabilityAccount, ACCOUNT_CURRENCIES, balanceAsOfNote } from './accounts-model.js';
+import { accountClass, accountTypeOptions, isLiabilityAccount, ACCOUNT_CURRENCIES, balanceAsOfNote } from './accounts-model.js';
 /** 使用者在主卡上選了什麼；同一頁重畫時留著，換頁再回來就從頭。 @type {import('./assets-cards.js').Kept & { nav?: number }} */
 let kept = {};
 const draws = pageDraws();
@@ -96,10 +96,10 @@ async function redraw(canCommit = () => true) {
 
 /** 負債一律寫成減的：有人登記欠款時填正數，後端照樣算成負債（lib/derive.js computeAssets）。 @param {any} x @param {Map<string, string>} colors */
 function accRow(x, colors) {
-  const debt = isLiabilityAccount(x), cur = x.currency || 'TWD', name = x.class || x.type;
+  const debt = isLiabilityAccount(x), cur = x.currency || 'TWD', name = accountClass(x);
   return `<tr>
     <td>${esc(x.name)}</td>
-    <td>${debt ? `<span class="as-kind debt">${esc(typeLabel(x.type).replace('（負債）', ''))}</span>` : `<span class="as-kind" style="--c:${colors.get(name) ?? 'var(--line)'}"><i></i>${esc(x.class || typeLabel(x.type))}</span>`}</td>
+    <td>${debt ? `<span class="as-kind debt">${esc(typeLabel(x.type).replace('（負債）', ''))}</span>` : `<span class="as-kind" style="--c:${colors.get(name) ?? 'var(--line)'}"><i></i>${esc(name)}</span>`}</td>
     <td class="num${debt ? ' neg' : ''}">${moneyCur(debt ? -Math.abs(Number(x.balance) || 0) : x.balance, cur)}</td>
     <td><div class="row-actions"><button type="button" class="as-do" data-edit="${esc(x.id)}" aria-label="編輯 ${esc(x.name)}">編輯</button><button type="button" class="as-do" data-del="${esc(x.id)}" aria-label="刪除 ${esc(x.name)}">刪除</button></div></td>
   </tr>`;
@@ -115,6 +115,18 @@ const withUnit = ({ type, class: cls, currency, balance }, body) => (['type', 'c
 
 /** 選了種類就先幫他填好資產類別；自己改過的不動。 @type {Record<string, string>} */
 const CLASS_OF_TYPE = { cash: '現金', property: '房產', 'insurance-cv': '保單', investment: '股票' };
+/** 這個種類先填什麼；沒有的（其他資產、負債）是空白。 @param {unknown} type */
+const classToFill = (type) => Object.hasOwn(CLASS_OF_TYPE, String(type)) ? CLASS_OF_TYPE[String(type)] : '';
+/** 換種類時，先填好的類別跟著換，自己打的不動。這一次打的要記著，不能比對名稱：自己打的「現金」跟先填好的一模一樣。清空了就當沒打過，換種類再填。
+ *  改舊帳戶時分不出那個字當初是誰填的：跟原本那個種類先填的一字不差，才當成先填好的。代價是上次自己打的字剛好一樣時也會跟著換，
+ *  換了馬上看得到，存檔前改得回來。換成負債時留著原本存的字：負債那一格看不到，不可以趁這時候清掉。
+ *  @param {HTMLElement} root @param {any=} acc 改哪一個；新增的不給 */
+function followType(root, acc) {
+  const type = /** @type {HTMLSelectElement} */ (root.querySelector('#f_type')), cls = /** @type {HTMLInputElement} */ (root.querySelector('#f_class'));
+  let stored = acc ? cls.value : '', typed = Boolean(stored.trim()) && stored !== classToFill(acc.type);
+  cls.addEventListener('input', () => { stored = ''; typed = Boolean(cls.value.trim()); });
+  type.addEventListener('change', () => { if (!typed) cls.value = isLiabilityAccount({ type: type.value }) ? stored : classToFill(type.value); });
+}
 /** 這一頁登記的帳戶：新增的不是銀行，所以不問帳號；負債不分資產類別，那一格收起來。
  *  編輯時還是可以改回銀行帳戶、清掉存過的帳號：在銀行帳戶頁改成別的種類之後，只剩這裡改得到它。 @param {any=} acc */
 function openOtherForm(acc) {
@@ -129,14 +141,12 @@ function openOtherForm(acc) {
       { key: 'currency', label: '幣別', type: 'select', options: ACCOUNT_CURRENCIES },
       ...(acc?.accountNoSet ? [{ key: 'clearAccountNo', label: `清除已存的帳號（末四碼 ${acc.accountNoLast4 || '****'}）`, type: 'checkbox', full: true }] : []),
     ],
-    values: shown || { currency: 'TWD', type: 'property', class: CLASS_OF_TYPE.property },
+    values: shown || { currency: 'TWD', type: 'property', class: classToFill('property') },
     onMount: root => {
       const type = /** @type {any} */ (root.querySelector('#f_type')), cls = /** @type {any} */ (root.querySelector('#f_class'));
       const fit = () => { cls.parentElement.hidden = isLiabilityAccount({ type: type.value }); };
-      type.onchange = () => {
-        if (!cls.value || Object.values(CLASS_OF_TYPE).includes(cls.value)) cls.value = CLASS_OF_TYPE[type.value] ?? '';
-        fit();
-      };
+      followType(root, acc);
+      type.onchange = fit;
       fit();
     },
     onSubmit: async (data) => {
@@ -167,7 +177,8 @@ function openAccForm(acc, opts = {}) {
         note: acc?.accountNoSet ? '' : '存款帳戶沒填的話，轉過去的錢可能會被算成支出。定存不用填。' },
       ...(acc?.accountNoSet ? [{ key: 'clearAccountNo', label: '清除已存的帳號（改回未設定）', type: 'checkbox', full: true }] : []),
     ],
-    values: shown || { currency: 'TWD', ...(opts.defaultType ? { type: opts.defaultType } : {}) },
+    values: shown || { currency: 'TWD', ...(opts.defaultType ? { type: opts.defaultType, class: classToFill(opts.defaultType) } : {}) },
+    onMount: root => followType(root, acc),
     onSubmit: async (data, ctx) => {
       const { clearAccountNo, ...typed } = data, body = acc ? withUnit(shown, typed) : typed;
       // 勾「清除」→ 送空字串清空；否則留空＝不變更（PUT 部分合併保留舊帳號，同 pdfPassword 慣例）

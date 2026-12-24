@@ -91,6 +91,7 @@
 - `public/app.js`（重繪／`parseLocalDate`）
 - `public/index.html`
 - `public/manual.css`（使用說明書與照亮的樣式）
+- `public/modules/accounts-model.js`（帳戶算在哪一類資產：`accountClass()`——**與共用底層、收支、投資多重命中**）
 - `public/modules/assets-cards.js`（資產配置頁的主卡：圓環、配置檢查、再平衡試算與三個說明）
 - `public/modules/assets.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/backup-export.js`（匯出「先驗再存」與提示文案——#417）
@@ -147,6 +148,7 @@
 - `test/daily-values.test.js`
 - `test/day-refresh-ui.test.js`（分頁開過夜：跟著股價、匯率或日期變的頁與開著的視窗換成新的數字，正在做的事不被打斷）
 - `test/day-refresh.test.js`（分頁一直開著：什麼時候更新、照什麼順序、沒做成的什麼時候再試）
+- `test/derive-reminders.test.js`（沒填資產類別的帳戶歸在哪一類——**與投資多重命中**）
 - `test/form-number-step.test.js`（`openForm` 數字欄的 step：原值帶小數改成整數要送得出去）
 - `test/goal-tracking-ui.test.js`（頁面模組＝**與各自領域多重命中**）〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `test/goal-tracking.test.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕

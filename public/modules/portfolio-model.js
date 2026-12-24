@@ -37,7 +37,6 @@ export function buildPortfolioModel(holdings, accounts, settings) {
   const bondV = rows.filter(row => compOf(row).type === 'bond').reduce((sum, row) => sum + row.valueTwd, 0);
   const goldV = rows.filter(row => compOf(row).type === 'gold').reduce((sum, row) => sum + row.valueTwd, 0);
   const eqV = total - bondV - goldV;
-  // 帳戶只登記一次（accTwd 在下面會被叫好幾次：現金／黃金各算一遍）
   for (const account of accountRows) {
     const f = fxFor(table, account.currency); const bal = Number(account.balance || 0);
     if (bal !== 0) usage.note(f, LIABILITY_TYPES.has(account.type || '') || bal < 0);   // 零餘額不算曝險；負債另計
@@ -46,24 +45,18 @@ export function buildPortfolioModel(holdings, accounts, settings) {
 
   const { stock: ibValTwd, loan: loanTwd, net: netEquity, leverage, basis: ibBasis } = ibLeverage(settings, rows, accountRows, table);
 
-  const goldAccV = accountRows
-    .filter(account => Number(account.balance) > 0 && account.class === '黃金')
-    .reduce((sum, account) => sum + accTwd(account), 0);
-  const goldAll = goldV + goldAccV;
-  const cashV = accountRows
-    .filter(account => Number(account.balance) > 0 && account.class !== '黃金' && (account.type === 'cash' || account.class === '現金'))
-    .reduce((sum, account) => sum + accTwd(account), 0);
-  const allBase = eqV + bondV + cashV + goldAll;
-
   const stockRows = rows.filter(row => compOf(row).type === 'equity');
   const bondRows = rows.filter(row => compOf(row).type === 'bond');
   const goldRows = rows.filter(row => compOf(row).type === 'gold');
-  const cashAccounts = accountRows
-    .filter(account => Number(account.balance) > 0 && account.class !== '黃金' && (account.type === 'cash' || account.class === '現金'))
+  // 負債不是現金也不是黃金：貸款帳戶存著「現金」、欠款又填成正數時，照樣不算。只在這裡排除，因為缺匯率的提醒、融資槓桿與幣別曝險要看整份帳戶。
+  // 合計從同一份清單加，點開看到的明細才對得起來。
+  const owned = accountRows.filter(account => Number(account.balance) > 0 && !LIABILITY_TYPES.has(account.type || ''))
     .map(account => ({ ...account, valueTwd: accTwd(account) }));
-  const goldAccounts = accountRows
-    .filter(account => Number(account.balance) > 0 && account.class === '黃金')
-    .map(account => ({ ...account, valueTwd: accTwd(account) }));
+  const goldAccounts = owned.filter(account => account.class === '黃金');
+  const cashAccounts = owned.filter(account => account.class !== '黃金' && (account.type === 'cash' || account.class === '現金'));
+  const goldAll = goldV + goldAccounts.reduce((sum, account) => sum + account.valueTwd, 0);
+  const cashV = cashAccounts.reduce((sum, account) => sum + account.valueTwd, 0);
+  const allBase = eqV + bondV + cashV + goldAll;
 
   const regions = regionSources(rows);
 

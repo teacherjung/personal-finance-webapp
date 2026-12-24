@@ -317,6 +317,21 @@ test('多空相抵，持股總值變成負的、淨資產還是正的：超過�
   assert.deepEqual(await shortAt(170), [930, -70, ['conc-stock-ZZLONG'], []]);
 });
 
+test('沒填類別的帳戶，舊書籤拿種類的英文當類別：還偏離目標的是同一則，不寫「已解除」、也不標「新」；回到範圍內的照樣寫；他自己打的英文類別、別的類別都照原字認', async () => {
+  const look = async (/** @type {string} */ was, /** @type {any} */ account, /** @type {any[]} */ targets) => {
+    await reset({ accounts: [{ id: 'a', name: '測試帳戶', currency: 'TWD', balance: 700000, ...account }], insightState: bmSeed({ reminders: [{ key: `alloc-drift-${was}`, title: was, module: '資產配置', level: 'info', until: null }] }) });
+    const db = store.load(); db.assetTargets = targets.map((each, i) => ({ id: `t${i}`, ...each })); store.save(db);
+    const { reminders: said } = await run();
+    return [said.new, said.cleared, said.ongoing].map(list => list.filter((/** @type {any} */ r) => r.key.startsWith('alloc-drift-')).map((/** @type {any} */ r) => r.title.split(' ')[0]));
+  };
+  for (const [type, now] of [['cash', '現金'], ['property', '房產'], ['investment', '其他'], ['other', '其他'], ['insurance-cv', '其他']]) {
+    assert.deepEqual(await look(type, { type }, []), [[], [], [now]], type);
+    assert.deepEqual(await look(type, { type }, [{ class: now, targetPct: 100 }]), [[], [type], []], `${type}：在目標上`);
+  }
+  assert.deepEqual(await look('cash', { type: 'cash', class: 'cash' }, []), [[], [], ['cash']], '他自己打的');
+  assert.deepEqual(await look('收藏', { type: 'cash' }, []), [['現金'], ['收藏'], []], '別的類別');
+});
+
 test('沒有抓到的匯率：到了換匯區間沒有，算不出來，不寫「已解除」；抓到了、真的回到範圍內才寫', async () => {
   const rateIs = async (/** @type {number|null} */ usdTwd) => {
     const db = store.load(); db.settings = { ...db.settings, usdTwd }; store.save(db);
