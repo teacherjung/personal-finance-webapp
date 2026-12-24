@@ -90,7 +90,7 @@
 .mn-marked > .mn-tile:only-child { min-width: calc(290 * var(--u)); }
 .mn-marked:has(.ov-v .mn-part) { padding-left: calc(92 * var(--u)); }
 .mn-marked .ov-v:has(.mn-part) + .ov-sub { margin-top: calc(13 * var(--u)); }   /* 兩個框上下相鄰，不拉開會黏在一起 */
-.mn-two.mn-marked { grid-template-columns: minmax(calc(270 * var(--u)), 5fr) minmax(0, 6fr); }   /* 清單那一條的字比較長，同寬會折成兩行 */
+.mn-two.mn-marked { grid-template-columns: minmax(calc(270 * var(--u)), 5fr) minmax(0, 6fr); }   /* 「持續追蹤」那一條的字比較長，同寬會折成兩行 */
 .mn-part { --tone: #315E8E; position: relative; display: inline-block; outline: 2px solid var(--tone); outline-offset: 3px; border-radius: 4px; }
 .mn-part.red { --tone: var(--bad); }
 .mn-part.gray { --tone: var(--text-dim); }
