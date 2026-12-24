@@ -15,14 +15,20 @@ import { accountPlan } from './bank-account-plan.js';
 function yes(questions, said, q, choice, { money }) {
   const { rows, gone } = accountPlan(questions.flatMap(each => each === q ? [{ q, id: choice.id }] : said.filter(a => a.q === each)));
   const say = (/** @type {number} */ n) => money(n, q.currency), mine = say(choice.balance), fate = rows.get(q.at[0])?.fate;
-  if (fate === 'update') return say(q.total) === mine ? `餘額一樣是 ${mine}` : `更新餘額：${mine} → ${say(q.total)}`;   // 比寫出來的字：看起來一樣就說一樣
+  if (fate === 'update') {
+    if (say(q.total) === mine) return `餘額一樣是 ${mine}`;   // 比寫出來的字：看起來一樣就說一樣
+    // 變少了：定存也算在這一筆裡的，要知道那些錢去哪裡，不然會以為選「是」就少掉。
+    const rest = choice.balance < q.total ? '' : !q.apart ? `。這種明細不印定存，「${choice.name}」裡還有定存的話，請先匯綜合對帳單`
+      : q.apart.count ? `，另外 ${q.apart.count} 張定存 ${say(q.apart.total)}分開記` : '';
+    return `更新餘額：${mine} → ${say(q.total)}${rest}`;
+  }
   const inside = questions.filter(each => rows.get(each.at[0])?.id === choice.id), count = inside.flatMap(each => each.at).length;
   const total = inside.reduce((sum, each) => sum + each.total, 0), alike = say(total) === mine;
   const sum = `加起來 ${say(total)}，${alike ? '一樣多' : `差 ${say(Math.abs(total - choice.balance))}`}`;
   if (gone.has(choice.id)) return `${sum}${alike ? '' : '，以對帳單為準'}。換成 ${count} 張分開記`;
   if (fate === 'new') return `「${choice.name}」記成末 ${inside.find(each => !each.time)?.suffix}，這${q.time ? ` ${q.at.length} 張` : '個'}另外新建`;
-  // 靠帳號認出來的（matched）下次不會再問：換比較新的對帳單來，它就換成自己那一列的餘額。
-  const again = fate === 'inside' && !choice.matched ? '，下次匯入再問' : '';
+  // 靠帳號認出來的（matched）不說會再問：換比較新的對帳單來，它就換成自己那一列的餘額，其餘的照舊新建。
+  const again = fate === 'inside' && !choice.matched ? '，下一份對帳單還有的話再問' : '';
   return count > 1 ? `${sum}。對帳單的沒有比較新，餘額不動${again}` : `餘額不動，還是 ${mine}。對帳單的沒有比較新${again}`;
 }
 
