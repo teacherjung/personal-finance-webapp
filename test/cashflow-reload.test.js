@@ -98,7 +98,7 @@ async function boot() {
     if (path === '/api/bank-statement/preview') {
       const body = JSON.parse(init.body);
       assert.equal(body.data, 'c3ludGhldGljLXBkZg==');
-      return new Response(JSON.stringify({ t: 'done', r: { ...previewMore, rows: [], questions: previewAsks, transactions: { rows: [{ ...fixture()[0], similar: !!previewSimilar }], counts: { expense: 1, similar: previewSimilar } } } }) + '\n', { headers: { 'Content-Type': 'application/x-ndjson' } });
+      return new Response(JSON.stringify({ t: 'done', r: { ...previewMore, rows: [], questions: previewAsks, transactions: { rows: [{ ...fixture()[0], similar: !!previewSimilar, accountAt: 0 }], counts: { expense: 1, similar: previewSimilar } } } }) + '\n', { headers: { 'Content-Type': 'application/x-ndjson' } });
     }
     if (path === '/api/bank-statement/apply') {
       const body = JSON.parse(init.body);
@@ -994,21 +994,24 @@ test('第二階段｜原窗仍有效的匯入失敗可重試，但未知結果�
   assert.equal(writes().filter(x => x.path.endsWith('/apply')).length, 2);
 });
 
-test('先確認帳戶｜沒選不能匯入；選好送出去的有回答；送出中鎖住選項和「先不匯入」，失敗才放開', async () => {
+test('先確認帳戶｜沒選不能匯入；選好送出去的有回答，交易寫著選的那個帳戶；送出中鎖住選項和「先不匯入」，失敗才放開', async () => {
   const ask = { at: [0], label: '合成活存', suffix: '7702', period: '', currency: 'TWD', time: false, total: 7000, choices: [{ id: 'mine', name: '本題登記的帳戶', balance: 17000, keep: false }] };
   previewAsks = [ask];
   await bankPreview();
   const button = el('#bankApply'), group = el('[data-ask]'), leave = el('[data-close]'), applied = () => writes().filter(x => x.path.endsWith('/apply')).length;
   const locked = () => [button.disabled, group.disabled, leave.disabled];
-  assert.equal(leave.textContent, '先不匯入', '要說出按了會怎樣');
+  const accounts = () => [...document.querySelectorAll('#modal-root .cashflow-account-cell')].map(cell => cell.textContent), was = accounts();
+  assert.deepEqual([leave.textContent, leave.className], ['先不匯入', 'btn-ghost'], '要說出按了會怎樣；確認鈕還鎖著，它不可以是最醒目的一顆');
   assert.equal(button.disabled, true); button.onclick(); await settle(); assert.equal(applied(), 0, '沒選就不送');
   await click('[data-ask] input[value="mine"]'); assert.equal(button.disabled, false);
+  assert.deepEqual([was.length, accounts()], [1, ['本題登記的帳戶']], '這一筆交易會掛在選的那個帳戶底下');
   const wait = deferred(); holdBeforeWrite = wait; failWrites = true;
   try {
     await click('#bankApply'); assert.deepEqual(locked(), [true, true, true], '送出中改答案會把確認鈕解開；「先不匯入」這時按了，還是會匯進去');
     wait.resolve(); await settle(); assert.deepEqual(locked(), [false, false, false]);
   } finally { wait.resolve(); holdBeforeWrite = null; failWrites = false; }
-  await click('[data-ask] input[value=""]'); await click('#bankApply');
+  await click('[data-ask] input[value=""]'); assert.deepEqual(accounts(), was, '改選不是，就變回原本要新建的名字');
+  await click('#bankApply');
   assert.deepEqual(applyAnswers, [[{ q: ask, id: 'mine' }], [{ q: ask, id: null }]]);
 });
 
