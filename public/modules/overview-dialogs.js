@@ -1,6 +1,6 @@
 // @ts-check
 // 總覽（還有資產配置頁、銀行收支頁）點了會跳出的說明視窗：每一個畫面長什麼樣、拉桿與開關算出什麼。
-// 設計照 Codex 做的參考包 finance-dialogs（12 個主畫面、3 個子畫面）；數字一律用 /api/summary 那一份
+// 設計照 Codex 做的參考包 finance-dialogs；數字一律用 /api/summary 那一份
 // （lib/derive.js 的 buildSummary、lib/overview.js），這裡不另外算一套帳。試算只改畫面，不寫回帳本。
 // 純字串、不碰 document（applyPatch 只動呼叫端交進來的那一塊）：開窗、返回、存檔在 overview-windows.js。
 // 可支應生活（months）參考包沒有，還是 overview-info.js 那一套。
@@ -227,14 +227,14 @@ const SCREENS = {
   },
 
   fixes: ({ s, state, deps }) => {
-    const { esc, money } = deps, list = s.monthFixes ?? [], busy = Boolean(state.busy);
-    const near = (/** @type {number} */ n) => Math.round(n / M);
+    const { esc, money, wan } = deps, list = s.monthFixes ?? [], busy = Boolean(state.busy);
+    const seen = (/** @type {number} */ n) => Math.sign(n) * Number(wan(n).replace(/[^\d.]/g, ''));   // 寫成萬的話，畫面上看到的那個數字
     // 要改的數字一個一列；同一個月的第二個起不重寫月份
     const rows = list.flatMap(({ month, date, changes }) => changes.map(([name, from, to], i) => {
       const head = i ? name : `${monthDay(date)} ${name}`, by = to - from;
-      // 差不到一萬，或各自四捨五入到整萬之後相減對不上的（700 萬 → 701 萬，其實只差 700 元），整列寫到元：按下去沒有復原，不可以讓他猜哪個才對
-      const cell = Math.abs(by) >= M && near(to) - near(from) === near(by) ? (/** @type {number} */ n) => flat(n, deps) : money;
-      return `<tr${i ? '' : ' class="fd-month"'}><th scope="row">${i ? '' : `<b>${dashboardMonthLabel(month)}</b> `}<small>${head}</small></th>`
+      // 三個數字都滿一萬，寫成萬之後相減也還對得上，才寫萬；不然整列寫到元（700 萬 → 701 萬，其實只差 700 元）：按下去沒有復原，不可以讓他猜哪個才對
+      const cell = [from, to, by].every(n => Math.abs(n) >= M) && Math.abs(seen(to) - seen(from) - seen(by)) < .05 ? wan : money;
+      return `<tr${i ? '' : ' class="fd-month"'}><th scope="row">${i ? '' : `<b>${esc(dashboardMonthLabel(month))}</b> `}<small>${head}</small></th>`
         + `<td title="${money(from)}">${cell(from)}</td><td title="${money(to)}">${cell(to)}</td><td class="${tone(by)}" title="${money(by)}">${plus(by, cell(by))}</td></tr>`;
     }));
     return { title: '以前記錯的月份',

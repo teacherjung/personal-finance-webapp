@@ -149,20 +149,31 @@ test('以前記錯的月份：有才在本月淨資產變動的視窗多一行�
   assert.match(list.html, /<td title="4,276,394 元">428 萬<\/td><td title="4,206,394 元">421 萬<\/td><td class="fd-neg" title="−70,000 元">/, '滑過去看得到完整的數字；變少的是紅的');
   assert.match(list.said, /^App 每個月留一筆數字.*以前的版本.*下面這幾個月.*帳戶、持股和每天的紀錄都不會動。 改了沒有「復原」可以按。 先不改 照清單改正$/);
   assert.match(list.html, /role="alert" hidden><\/p>/);
-  const again = screen('fixes', s, { alert: '沒有改成：<b>' });
+  const again = screen('fixes', { ...s, monthFixes: [{ ...s.monthFixes[0], month: '<i>' }] }, { alert: '沒有改成：<b>' });
   assert.match(again.html, /role="alert">沒有改成：&lt;b/);
+  assert.match(again.html, /<b>&lt;i>/, '月份是帳本裡的字');
   assert.match(screen('fixes', s, { busy: true }).html, /data-act="fix-months"[^>]* disabled>改正中…</);
 });
 
 test('以前記錯的月份：清單上每一列的三個數字，要嘛都寫萬、要嘛都寫元；「改成」減掉「原本記的」就是「差多少」', () => {
   const clean = summaryOf(ledger()), read = (/** @type {string} */ text) => Number(text.replace(/[^\d.−]/g, '').replace('−', '-')) * (text.endsWith('萬') ? 10_000 : 1);
-  const wrong = [];
-  for (const by of [700, 7_700, 11_000, 17_000, 70_000, 124_000, -700, -17_000, -777_000]) for (let from = 7_000_000; from < 7_020_000; from += 700) {
-    const cells = rowsOf(screen('fixes', { ...clean, monthFixes: [{ month: '2026-11', date: '2026-11-27', changes: [['淨資產', from, from + by]] }] }).html, '<td[^>]*>([^<]*)</td>');
-    const [was, now, gap] = cells.map(read);
-    if (cells.length !== 3 || new Set(cells.map(cell => cell.at(-1))).size !== 1 || !(Math.abs(now - was - gap) <= 5_000)) wrong.push(cells.join(' '));   // 差多少寫到萬的小數第一位時，兩邊是整萬，最多差半萬
+  /** @type {[string, number, number][]} */ const changes = [];
+  // 大的、十萬上下、零、負的；一次走 500 元才踩得到剛好半萬的。差多少從幾百元到幾百萬，正負都有
+  for (const start of [7_000_000, 85_000, 0, -5_000, -105_000, -7_010_000]) for (let from = start; from <= start + 20_000; from += 500) {
+    for (const by of [700, 7_700, 10_000, 10_001, 11_000, 17_000, 70_000, 124_000, 7_777_000]) changes.push(['淨資產', from, from + by], ['淨資產', from, from - by]);
+  }
+  const cells = rowsOf(screen('fixes', { ...clean, monthFixes: [{ month: '2026-11', date: '2026-11-27', changes }] }).html, '<td[^>]*>([^<]*)</td>'), wrong = [], units = { 萬: 0, 元: 0 };
+  assert.equal(cells.length, changes.length * 3);
+  for (let i = 0; i < cells.length; i += 3) {
+    const row = cells.slice(i, i + 3), [was, now, gap] = row.map(read), unit = /** @type {'萬'|'元'} */ (row[0].at(-1));
+    units[unit]++;
+    // 不到一萬的寫成 0.7 萬、0.0 萬也不行：別的地方都寫元
+    if (row.some(cell => !cell.endsWith(` ${unit}`) || /^[+−]?0\.\d 萬/.test(cell)) || Math.round(now - was - gap)) wrong.push(row.join(' '));
   }
   assert.deepEqual(wrong, []);
+  // 對得上的照樣寫萬，不是全部退成元；負的也是
+  assert.ok(units.萬 > 700 && units.元 > 700, JSON.stringify(units));
+  assert.deepEqual(rowsOf(screen('fixes', { ...clean, monthFixes: [{ month: '2026-11', date: '2026-11-27', changes: [['淨資產', -777_000, -707_000]] }] }).html, '<td[^>]*>([^<]*)</td>'), ['−78 萬', '−71 萬', '+7.0 萬']);
 });
 
 test('融資槓桿：沒借款、借款中、超過上限、賠光都寫得對；指針不會跑出儀表', () => {

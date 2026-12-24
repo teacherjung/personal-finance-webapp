@@ -15,7 +15,7 @@ const store = await import('../lib/store.js');
 const { fixMonths, wrongMonths } = await import('../lib/month-records.js');
 const { fixMonthRecords } = await import('../lib/services/snapshot.js');
 const { buildSummary } = await import('../lib/derive.js');
-const { dashboardNetWorthChange } = await import('../public/modules/dashboard-forest.js');
+const { dashboardNetWorthChange, dashboardSnapshotSeries } = await import('../public/modules/dashboard-forest.js');
 
 after(() => { for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } } });
 
@@ -52,15 +52,35 @@ test('只有投資組合記錯也列、也改；那個月沒有投資組合的�
 test('不拿比較舊的或壞掉的那一天去改：每月那一筆記得比較晚、最後一天的數字缺了，都不列', () => {
   const late = { snapshots: [month('2026-11-30', 700_000)], dailyValues: [day('2026-11-27', 820_000)] };
   assert.deepEqual(wrongMonths(late, '2026-12'), []);
-  for (const key of ['netWorth', 'assets', 'liabilities', 'pfCost', 'pfValue']) {
-    const broken = { snapshots: [month('2026-11-27', 700_000)], dailyValues: [day('2026-11-26', 690_000), { ...day('2026-11-27', 820_000), [key]: null }] };
+  // 前一天的數字是好的，每月那一筆也沒有比它晚：還是不可以拿前一天來改，它不是那個月最後的數字
+  for (const key of ['netWorth', 'assets', 'liabilities', 'pfCost', 'pfValue']) for (const date of ['2026-11-25', undefined]) {
+    const broken = { snapshots: [{ ...month('2026-11-25', 700_000), date }], dailyValues: [day('2026-11-26', 690_000), { ...day('2026-11-27', 820_000), [key]: null }] };
     assert.deepEqual(wrongMonths(broken, '2026-12'), [], key);
+    assert.equal(wrongMonths({ ...broken, dailyValues: broken.dailyValues.slice(0, 1) }, '2026-12').length, 1, '對照：最後一天就是那一天的話會列');
   }
   // 每月那一筆沒有寫是哪一天的：照那個月最後一天的紀錄改，日期一起補上
   const { date, ...undated } = month('2026-11-27', 700_000), db = { snapshots: [undated], dailyValues: [day('2026-11-27', 820_000)] };
   assert.deepEqual(wrongMonths(db, '2026-12'), [{ month: '2026-11', date, changes: [['淨資產', 700_000, 820_000]] }]);
   fixMonths(db, '2026-12');
   assert.deepEqual(db.snapshots, [{ month: '2026-11', date, netWorth: 820_000, assets: 827_000, liabilities: 7_000 }]);
+});
+
+test('很舊的備份同一個月有好幾筆：跟走勢圖一樣看日期最晚的那一筆，一個月只列一次；改正時每一筆都換', () => {
+  const twice = (/** @type {any[]} */ snapshots, /** @type {any[]} */ portfolioSnapshots) => ({ snapshots, portfolioSnapshots, dailyValues: [day('2026-11-27', 820_000, { pfValue: 17_000 })] });
+  const early = month('2026-11-05', 700_000), right = month('2026-11-27', 820_000), drawn = (/** @type {any} */ db) => dashboardSnapshotSeries(db.snapshots, '2026-11', 1)[0].netWorth;
+  for (const rows of [[early, right], [right, early], [{ ...right, netWorth: 700_000 }, right]]) {
+    const db = twice(rows, [pf('2026-11', 7_000), pf('2026-11', 17_000)]);
+    assert.equal(drawn(db), 820_000);
+    assert.deepEqual(wrongMonths(db, '2026-12'), [], '圖上畫的那一筆是對的，就沒有記錯');
+  }
+  const db = twice([month('2026-11-17', 750_000), early, month('2026-10-31', 600_000)], [pf('2026-11', 7_000), pf('2026-11', 70_000), pf('2026-10')]);
+  assert.equal(drawn(db), 750_000);
+  assert.deepEqual(wrongMonths(db, '2026-12'), [{ month: '2026-11', date: '2026-11-27', changes: [['淨資產', 750_000, 820_000], ['投資組合市值', 70_000, 17_000]] }]);
+  fixMonths(db, '2026-12');
+  const fixed = { month: '2026-11', date: '2026-11-27', netWorth: 820_000, assets: 827_000, liabilities: 7_000 };
+  assert.deepEqual(db.snapshots, [fixed, fixed, month('2026-10-31', 600_000)]);
+  assert.deepEqual(db.portfolioSnapshots, [pf('2026-11', 17_000), pf('2026-11', 17_000), pf('2026-10')]);
+  assert.deepEqual(wrongMonths(db, '2026-12'), []);
 });
 
 test('清單送出去再送回來還是同一張；改過就不會再列', () => {
