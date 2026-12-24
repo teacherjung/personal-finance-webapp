@@ -527,6 +527,25 @@ test('卡片頁：名稱存成物件（不是文字）的卡不擋整頁——�
   assert.deepEqual(sent, types.map(type => [`/api/cards/${type}`, `補上的 ${type}`]));
 });
 
+test('信用卡帳單認不出是哪張卡：有卡名讀不出來（備份裡存成物件）、或存成清單，請他選卡片的視窗照樣打得開、選得到', async (t) => {
+  await bootCardsPage();
+  t.after(() => { delete replies['/api/cards']; delete replies['/api/statement/preview']; $('#modal-root').replaceChildren(); });
+  const cards = [{ id: 'odd', type: 'credit', name: JSON.parse('{"toString":null}'), lastFour: '7777' }, { id: 'list', type: 'credit', name: ['甲卡'] }, { id: 'usual', type: 'credit', name: '乙卡', lastFour: '4321' }];
+  replies['/api/cards'] = cards;
+  const { openStatementUpload } = await import('../public/modules/transactions-import.js');
+  for (const candidates of [[], cards]) {
+    replies['/api/statement/preview'] = { resolvedCard: null, candidates, bank: '本題銀行', lastFour: null, transactions: [] };
+    await openStatementUpload(); await settle();
+    Object.defineProperty($('#f_file'), 'files', { value: [new globalThis.File(['x'], 'a.pdf')], configurable: true });
+    $('#f_file').dispatchEvent(new globalThis.Event('change'));
+    $('#modalForm').dispatchEvent(new globalThis.Event('submit', { bubbles: true, cancelable: true }));
+    for (let n = 0; n < 50 && !$('#f_cardId'); n++) await settle();
+    assert.equal($('#modal-root h2')?.textContent, '選擇要記到哪張卡片', candidates.length ? '後端列出候選' : '沒有候選，列全部');
+    assert.deepEqual([...$('#f_cardId').options].map(o => [o.value, o.textContent]), [['odd', '（7777）'], ['list', '甲卡'], ['usual', '乙卡（4321）']]);
+    $('#modal-root').replaceChildren();
+  }
+});
+
 test('匯入窗接線：預覽列掛上後端標的費用，完成窗點名匯入回應的 fees', async () => {
   await bootCardsPage();
   const row = (desc, extra = {}) => ({ date: '2026-12-01', desc, store: desc, storeKey: desc, amount: 120, category: '其他', subcategory: '', stmtRef: `page-card|2026-12-01|120|${desc}`, ...extra });

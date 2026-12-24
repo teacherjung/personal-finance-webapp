@@ -21,7 +21,7 @@ const { getDb, saveDb } = await import('../lib/repo.js');
 const { parseTaishinDebit } = await import('../lib/bank-statement.js');
 const { issueAiTicket } = await import('../lib/ai-confirm-ticket.js');
 const { accountLinks } = await import('../lib/services/account-questions.js');
-const { applyBalancesToDb, previewBalancesForDb, previewBankTxForDb, applyOptsFromBody } = await import('../lib/services/bank-import.js');
+const { applyBalancesToDb, previewBalancesForDb, previewBankTxForDb, applyOptsFromBody, reconcileBankTxAccountNames } = await import('../lib/services/bank-import.js');
 const { sanitizeDbForWrite } = await import('../lib/schema.js');
 const { accountPlan } = await import('../public/modules/bank-account-plan.js');
 const { accountQuestionsHtml, accountCountText, wireAccountQuestions } = await import('../public/modules/bank-account-questions.js');
@@ -365,6 +365,43 @@ test('「算在裡面」的帳戶，它的名稱或交易上的帳戶名存成�
   }
 });
 
+test('「算在裡面」的帳戶沒有名稱、交易也沒寫帳戶名：不當成同一個，也不跟空白的混在一起；空白對空白的照樣算', () => {
+  const odd = () => JSON.parse('{"toString":null}'), GONE = [undefined, null, odd(), []], ref = (/** @type {string} */ last) => `bank|****${last}|2026-11-07|in|77000|470000|薪資|合成薪水`;
+  const paid = { bank: '合作金庫', referenceDate: REF, accounts: [], accountCurrency: { '013355****6602': 'TWD' }, transactions: [{ acctSuffix: '6602', acctMasked: '013355****6602', date: '2026-11-05', summary: '轉帳', direction: 'out', amount: 47000, balance: 53000, note: '812-900100****3301' }] };
+  const pairs = /** @type {[any, any, boolean][]} */ ([...GONE.flatMap(name => [...GONE, ''].map(account => [name, account, false])), ...GONE.map(account => ['', account, false]), ['', '', true], [0, '0', true], ['0', 0, true], [false, 'false', true]]);
+  assert.equal(pairs.length, 28);
+  for (const [name, account, same] of pairs) {
+    const why = `帳戶 ${JSON.stringify([name])}、交易 ${JSON.stringify([account])}`, lump = mine({ name, balance: 907000, askBank: '台新' });
+    const tx = { id: 't', source: 'bank', type: 'income', amount: 77000, account, bankRef: ref('3301') };
+    assert.equal(previewBankTxForDb({ accounts: [lump], transactions: [tx], settings: {} }, /** @type {any} */ (paid)).rows[0].type, same ? 'transfer' : 'expense', `${why}：認錯了，付給別人的錢會變成轉給自己`);
+    const db = { accounts: [lump, mine({ id: 'other', name: '家用', bank: '台新', accountNo: '3301' })], transactions: [{ ...tx }] };
+    assert.equal(reconcileBankTxAccountNames(db), same ? 0 : 1, why);
+    assert.equal(db.transactions[0].account === '家用', !same, `${why}：打開 App 對齊`);
+  }
+});
+
+test('改銀行帳戶的名稱：手記的收支跟著改；有卡片也叫這個舊名，卡片明細算那張卡的，不跟著改；沒有那張卡，選了這個帳戶的那幾筆照樣跟著改', async () => {
+  const tx = (/** @type {any} */ more) => ({ date: '2026-11-07', type: 'expense', category: '其他', amount: 701, account: '台新', ...more });
+  const REF1 = 'd1|2026-11-07|701|合成商店', card = (/** @type {any} */ more) => ({ id: 'd1', type: 'credit', name: '台新', ...more });
+  for (const [why, name, cards, moves] of /** @type {[string, any, any[], boolean][]} */ ([
+    ['卡片同名', '台新', [card({})], false], ['簽帳卡同名', '台新', [card({ type: 'debit' })], false], ['卡名存成清單', '台新', [card({ name: ['台新'] })], false], ['帳戶名存成清單', ['台新'], [card({})], false],
+    ['卡片叫別的名字', '台新', [card({ name: '甲卡' })], true], ['沒有卡片', '台新', [], true],
+  ])) {
+    const db = await getDb();
+    Object.assign(db, { accounts: [mine({ name })], cards, transactions: [tx({ id: 'hand', ledger: 'cashflow' }), tx({ id: 'stmt', ledger: 'card', source: 'stmt', stmtRef: REF1 }), tx({ id: 'pick', ledger: 'card' }), tx({ id: 'else', account: '別的' })] });
+    await saveDb(db);
+    const now = (await put('mine', { name: '台新薪轉' })).db, of = (/** @type {string} */ id) => now.transactions.find((/** @type {any} */ t) => t.id === id);
+    assert.deepEqual([of('hand').account, of('stmt').account, of('pick').account, of('else').account], ['台新薪轉', ...Array(2).fill(moves ? '台新薪轉' : '台新'), '別的'], why);
+    assert.equal(of('stmt').stmtRef, REF1, '認卡片靠的那一格不動');
+  }
+  for (const [name, text] of /** @type {[any, string][]} */ ([[0, '0'], [false, 'false']])) {
+    const db = await getDb();
+    Object.assign(db, { accounts: [mine({ name })], cards: [card({ name: text })], transactions: [tx({ id: 'hand', ledger: 'cashflow', account: text }), tx({ id: 'stmt', ledger: 'card', account: text })] });
+    await saveDb(db);
+    assert.deepEqual((await put('mine', { name: '台新薪轉' })).db.transactions.map((/** @type {any} */ t) => t.account), ['台新薪轉', text], text);
+  }
+});
+
 test('匯入｜選「不是」：另外新建，原本的一個字都不動', async () => {
   const { status, db } = await send([mine()], [demand()], null);
   assert.equal(status, 200);
@@ -600,6 +637,49 @@ test('匯入｜選了「算在裡面」的帳戶沒有記下帳號：匯過它�
     ['美元', { askBank: '台新', currency: 'USD' }], ['房子', { askBank: '台新', type: 'other' }]])) {
     assert.equal(kind(`bank|${MASK}`, '****3301', [mine({ name: '台新', ...more })]), 'expense', `現在這個「台新」${why}：同名的舊交易不是它的，是以前刪掉的那一個`);
   }
+});
+
+test('匯入｜選了「算在裡面」的帳戶沒有名稱、或備份壞掉讀不出來：拿對帳單上的名字當它的名稱，別家銀行轉給它的才認得；畫面寫的、寫進帳本的、帳戶的是同一個', async () => {
+  const GIVEN = '台新 3301（新臺幣活存）';
+  const other = { acctSuffix: '6602', acctMasked: '013355****6602' };
+  const paid = { bank: '合作金庫', accountCurrency: { '013355****6602': 'TWD' }, transactions: [{ ...TX[0], ...other, amount: 15000, balance: 100000 }, { ...TX[1], ...other, amount: 47000, balance: 53000, note: `812-${MASK}` }] };
+  for (const [name, want] of /** @type {[any, string][]} */ ([[JSON.parse('{"toString":null}'), GIVEN], [undefined, GIVEN], [null, GIVEN], [[], GIVEN], ['', ''], [0, '0'], [false, 'false'], [['台新'], '台新']])) {
+    const why = JSON.stringify({ name }) ?? '', lump = typed({ name, balance: 907000 }), rows = [demand(), time(500000)];
+    const page = open([lump], rows, { transactions: TX });
+    page.pick(0, 0); page.pick(1, 0);
+    assert.deepEqual(page.texts('[data-bk-account]'), [want, want], `${why}：畫面`);
+    const { db } = await send([lump], rows, questions => questions.map(q => ({ q, id: 'mine' })));
+    const text = (/** @type {any} */ v) => JSON.stringify([v]);
+    assert.equal(text(db.accounts[0].name), text(want === GIVEN ? GIVEN : name), `${why}：有字可寫的照原樣留著`);
+    assert.deepEqual([db.accounts.length, db.accounts[0].balance, db.accounts[0].accountNo, db.transactions.map((/** @type {any} */ t) => t.account)], [1, 907000, undefined, [want, want]], why);
+    // 真的再匯一份別家銀行的：錢是轉給自己的
+    const aiTicket = issueAiTicket({ parsed: statement([], paid), aiModel: 'claude-haiku-4-5-20251001' });
+    const second = await fetch(`${base}/bank-statement/apply`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ useAi: true, aiTicket, accountAnswers: [] }) });
+    assert.equal(second.status, 200, JSON.stringify(await second.json()));
+    assert.equal((await getDb()).transactions.find((/** @type {any} */ t) => t.amount === 47000)?.type, 'transfer', `${why}：算成支出，那個月的支出就多 47,000`);
+    if (want) assert.deepEqual((await put('mine', { name: '薪轉' })).db.transactions.map((/** @type {any} */ t) => t.account).slice(0, 2), ['薪轉', '薪轉'], `${why}：之後改名，它的交易跟著改`);
+  }
+});
+
+test('匯入｜沒有名稱的帳戶，兩列活存都選「算在裡面」：都掛前面那一列的名字，畫面寫的一樣；選「是，同一個」的只記帳號，不替它取名', async () => {
+  const OTHER = '900100****7702', two = [demand(), demand({ suffix: '7702', masked: OTHER, balance: 73000 })], GIVEN = '台新 3301（新臺幣活存）';
+  const second = { acctSuffix: '7702', acctMasked: OTHER };
+  const more = { accountCurrency: { [MASK]: 'TWD', [OTHER]: 'TWD' }, transactions: [...TX, { ...TX[0], ...second, amount: 17000, balance: 80000 }, { ...TX[1], ...second, amount: 7000, balance: 73000 }] };
+  const yes = (/** @type {any[]} */ questions) => questions.map(q => ({ q, id: 'mine' }));
+  const lump = typed({ name: undefined, balance: 907000 }), page = open([lump], two, more);
+  page.pick(1, 0);
+  assert.deepEqual(page.texts('[data-bk-account]'), [GIVEN, GIVEN, ...Array(2).fill('台新 7702（新臺幣活存）')], '只選了後面那一題：名字是那一列的');
+  page.pick(0, 0);
+  assert.deepEqual(page.texts('[data-bk-account]'), Array(4).fill(GIVEN));
+  const both = await send([lump], two, yes, more);
+  assert.equal(both.status, 200, JSON.stringify(both.body));
+  assert.deepEqual([both.db.accounts.map((/** @type {any} */ a) => a.name), both.db.transactions.map((/** @type {any} */ t) => t.account)], [[GIVEN], Array(4).fill(GIVEN)]);
+  const bare = mine({ name: undefined }), seen = open([bare], [demand()], { transactions: TX });
+  seen.pick(0, 0);
+  const { db } = await send([bare], [demand()], yes);
+  assert.deepEqual([db.accounts[0].name, db.accounts[0].accountNo, seen.texts('[data-bk-account]'), db.transactions.map((/** @type {any} */ t) => t.account)], [undefined, MASK, [GIVEN, GIVEN], [GIVEN, GIVEN]], '帳號記下來了，不用靠名字認');
+  const deposit = (await send([typed({ name: undefined, balance: 507000 })], [time(500000)], yes)).db;
+  assert.deepEqual([deposit.accounts.length, deposit.accounts[0].name], [1, undefined], '只有定存算在裡面：沒有交易掛在它底下，不取名');
 });
 
 test('匯入｜同一份對帳單有兩列末四碼一樣：前一列記下的帳號，不影響後一列', async () => {

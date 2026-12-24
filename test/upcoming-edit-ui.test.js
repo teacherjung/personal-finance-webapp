@@ -191,6 +191,43 @@ for (const [page, ledger, listed] of /** @type {[string, string, string[]][]} */
   } finally { API['/api/accounts'] = keep.accounts; API['/api/cards'] = keep.cards; API['/api/transactions'] = keep.transactions; }
 });
 
+test('訂閱與續費的卡名存成數字、清單（備份裡才會有）：選單列一次、認得是同一張，不說已經失效；讀不出來的卡不擋視窗', async () => {
+  await boot();
+  const keep = { cards: API['/api/cards'], subs: API['/api/subscriptions'] };
+  try {
+    for (const [name, label] of /** @type {[any, string][]} */ ([[7, '7'], [['乙卡'], '乙卡'], ['甲卡', '甲卡']])) {
+      API['/api/cards'] = [{ id: 'k1', name, type: 'credit' }, { id: 'odd', name: odd(), type: 'credit' }];
+      API['/api/subscriptions'] = [{ ...keep.subs[0], card: label }];
+      await openRow('subscription');
+      assert.deepEqual([[...document.querySelectorAll('#f_card option')].map(o => o.textContent), el('#f_card').value], [['未指定', label], label], `${label}：總覽開的視窗`);
+      el('#modal-root').innerHTML = '';
+      await go('#subscriptions');
+      assert.match(text('.subs-table tbody'), new RegExp(label), '前提：那一列真的畫出來');
+      assert.doesNotMatch(text('.subs-table tbody'), /卡片已失效/, label);
+    }
+    API['/api/subscriptions'] = [{ ...keep.subs[0], card: '停用的卡' }];
+    await go('#dashboard'); await go('#subscriptions');
+    assert.match(text('.subs-table tbody'), /卡片已失效/, '對照：真的沒有那張卡的照樣說');
+  } finally { API['/api/cards'] = keep.cards; API['/api/subscriptions'] = keep.subs; await go('#dashboard'); }
+});
+
+for (const [page, ledger] of [['#cashflow', 'cashflow'], ['#transactions', 'card']]) test(`${page} 編輯窗｜帳戶名稱存成數字、清單（備份裡才會有），交易上寫的是字：選單列一次、選著它`, async () => {
+  await boot();
+  const keep = { accounts: API['/api/accounts'], cards: API['/api/cards'], transactions: API['/api/transactions'] };
+  API['/api/accounts'] = [7, ['乙戶']].map((name, i) => ({ id: `a${i}`, name, type: 'cash', currency: 'TWD', balance: 7 }));
+  API['/api/cards'] = [];
+  try {
+    for (const account of ['7', 7, '乙戶', ['乙戶']]) {
+      API['/api/transactions'] = [{ id: 'x1', date: '2026-07-07', type: 'expense', category: '其他', amount: 7, account, ledger }];
+      el('#modal-root').innerHTML = '';
+      await go('#settings'); await go(page);
+      el('tbody [data-edit="x1"]').click();
+      await settle();
+      assert.deepEqual([[...document.querySelectorAll('#f_account option')].map(o => o.textContent), el('#f_account').value], [['（不指定）', '7', '乙戶'], String(account)], JSON.stringify(account));
+    }
+  } finally { el('#modal-root').innerHTML = ''; API['/api/accounts'] = keep.accounts; API['/api/cards'] = keep.cards; API['/api/transactions'] = keep.transactions; }
+});
+
 test('付款時間軸｜編輯卡片的窗講明卡費改不到，連結會關窗並到信用卡費', async () => {
   await openRow('card');
   assert.match(text('#modal-root .info-body'), /卡費的金額來自帳單，這裡改不到/);

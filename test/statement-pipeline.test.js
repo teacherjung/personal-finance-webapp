@@ -419,6 +419,18 @@ test('卡名存成一轉字串就拋錯的物件：整批改到那張卡、匯�
   assert.deepEqual([r.moved, r.cardName, store.load().transactions.find((/** @type {any} */ t) => t.importBatch === 'bMove').account], [1, '', '']);
 });
 
+test('卡名存成清單、數字或是非值（備份裡才會有）：匯入、整批改到那張卡、匯入紀錄寫的都是畫面上那幾個字，不是空白', async () => {
+  for (const [name, text] of /** @type {[any, string][]} */ ([[['甲卡'], '甲卡'], [7, '7'], [true, 'true']])) {
+    store.save({ ...store.emptyDb(), cards: [{ id: 'card1', name, type: 'credit' }] });
+    seedRows([billRow('card2', '2026-11-05', 70, '合成店', { importBatch: 'bMove' })]);
+    const db = store.load(), done = importRowsToDb(db, db.cards[0], [{ date: '2026-11-07', desc: '合成店', amount: 7, category: '其他', stmtRef: 'card1|2026-11-07|7|合成店' }], '2026-11', null);
+    store.save(db);
+    const moved = await reassignBatch('bMove', 'card1');
+    assert.deepEqual([done.imported, done.cardName, moved.moved, moved.cardName], [1, text, 1, text]);
+    assert.deepEqual([store.load().transactions.map((/** @type {any} */ t) => t.account), (await listBatches()).map(b => b.cardName)], [[text, text], [text, text]]);
+  }
+});
+
 test('繳款截止日｜整批改卡時明細全撞重複（Codex r3#2）：被丟掉的那幾筆帶的不同應繳金額記在原卡明細的 stmtDueAlt，時間軸寫「查看帳單」；stmtDue、匯入紀錄、回傳值不變', async () => {
   for (const corrected of [33456, -500]) {
     resetCards();
