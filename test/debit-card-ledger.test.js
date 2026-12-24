@@ -146,7 +146,8 @@ test('既有簽帳卡（使用者自己建、發卡機構寫長名）：配到�
 });
 
 test('既有簽帳卡的名稱讀不出來（備份裡存成物件）、空白、或存成清單：照樣配到它、不新建，兩筆都記進去；預覽、完成那句、明細上寫的是同一個名字，卡片自己的名稱不動', async () => {
-  for (const [name, shown] of [[JSON.parse('{"toString":null}'), '台新簽帳金融卡 8808'], ['', '台新簽帳金融卡 8808'], [['我的金融卡'], '我的金融卡'], [7, '7']]) {
+  const AUTO = '台新簽帳金融卡 8808';
+  for (const [name, shown] of [[JSON.parse('{"toString":null}'), AUTO], [undefined, AUTO], ['', AUTO], ['  ', AUTO], ['　', AUTO], [{ label: '薪轉' }, AUTO], [['我的金融卡'], '我的金融卡'], [' 我的 金融卡 ', ' 我的 金融卡 '], [7, '7'], [0, '0']]) {
     await resetDb();
     const db = await getDb();
     db.cards = [{ id: 'd1', type: 'debit', name, issuer: '台新銀行', lastFour: '8808' }];

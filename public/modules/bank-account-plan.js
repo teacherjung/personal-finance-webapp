@@ -10,27 +10,31 @@
 
 /**
  * @param {Answer[]} answers 照題目的順序；還沒答的不在裡面
- * @returns {{ rows:Map<number, {id:string, fate:Fate}>, gone:Map<string, number[]> }} rows 只有選了帳戶的那幾列；gone＝換成好幾張定存之後要拿掉的帳戶
+ * @returns {{ rows:Map<number, {id:string, fate:Fate}>, gone:Map<string, number[]>, nameless:string[] }} rows 只有選了帳戶的那幾列；gone＝換成好幾張定存之後要拿掉的帳戶；nameless＝要先取名才能匯入的帳戶
  */
 export function accountPlan(answers) {
-  /** @type {Map<string, { keep:boolean, more:boolean, demand:number[], time:number[] }>} */ const picked = new Map();
+  /** @type {Map<string, { keep:boolean, more:boolean, blank:boolean, demand:number[], time:number[] }>} */ const picked = new Map();
   for (const { q, id } of answers) {
     const choice = q.choices.find(c => c.id === id);
     if (!choice) continue;   // 都不是：另外新建
-    const all = picked.get(choice.id) || { keep: choice.keep, more: false, demand: [], time: [] };
+    const all = picked.get(choice.id) || { keep: choice.keep, more: false, blank: q.currency === 'TWD' && (choice.given !== undefined || !choice.name.trim()), demand: [], time: [] };
     (q.time ? all.time : all.demand).push(...q.at);
     if (!q.apart && choice.balance > q.total) all.more = true;   // 這種對帳單不印定存，登記的又比較多：裡面可能還有定存
     picked.set(choice.id, all);
   }
   /** @type {Map<number, {id:string, fate:Fate}>} */ const rows = new Map();
   /** @type {Map<string, number[]>} */ const gone = new Map();
-  for (const [id, { keep, more, demand, time }] of picked) {
+  /** @type {string[]} */ const nameless = [];
+  for (const [id, { keep, more, blank, demand, time }] of picked) {
     const all = [...demand, ...time], alone = all.length === 1;
     // 登記的數字比較新：只有單獨一個活存才認（記下帳號，下次不用再問）。定存不認：它可能在登記那天以前就到期換過一張，
     // 認了舊的那一張，換過的那一張下次會被當成新的，同一筆錢算兩次。裡面可能還有定存的（more）也不認：認了，下次不會再問，整筆直接換成活存那一列。
     const self = keep ? (alone && !more ? demand[0] : undefined) : demand[0] ?? (alone ? time[0] : undefined);
     for (const at of all) rows.set(at, { id, fate: at === self ? (keep ? 'known' : 'update') : keep ? 'inside' : 'new' });
     if (!keep && self === undefined) gone.set(id, all);
+    // 「算在裡面」的帳戶不會記下帳號，活存那幾列的交易之後只能靠名稱認。名稱是空的、或備份壞掉讀不出來（given），別家銀行轉給它的就分不出是不是自己的；
+    // 程式也不替他取：取的名字可能跟以前刪掉的帳戶一樣，那個帳戶留下的交易會被當成它的。外幣的交易不匯入，不用擋。
+    if (blank && demand.some(at => rows.get(at)?.fate === 'inside')) nameless.push(id);
   }
-  return { rows, gone };
+  return { rows, gone, nameless };
 }

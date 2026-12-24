@@ -588,10 +588,12 @@ test('備份裡的帳戶名稱存成物件（不是文字）：還原得進來�
     assert.equal((await PUT('/accounts/odd-acc', { name: '補上的帳戶' })).status, 200);
     assert.equal((await GET('/accounts')).find(a => a.id === 'odd-acc').name, '補上的帳戶');
     assert.equal((await GET('/transactions')).find(t => t.id === 'odd-tx').account, '');
-    // 反過來，好好的名稱被改成讀不出來的：記在它名下的交易留著原來的帳戶名
+    // 反過來，好好的名稱被改成讀不出來的、或改成物件：記在它名下的交易留著原來的帳戶名
     await PUT('/transactions/odd-tx', { account: '補上的帳戶' });
-    assert.equal((await PUT('/accounts/odd-acc', { name: odd })).status, 200);
-    assert.equal((await GET('/transactions')).find(t => t.id === 'odd-tx').account, '補上的帳戶');
+    for (const bad of [odd, { label: '家用' }]) {
+      for (const name of ['補上的帳戶', bad]) assert.equal((await PUT('/accounts/odd-acc', { name })).status, 200);
+      assert.equal((await GET('/transactions')).find(t => t.id === 'odd-tx').account, '補上的帳戶');
+    }
   } finally { await POST('/import', kept); }
 });
 
@@ -653,6 +655,42 @@ test('帳戶改名連動既有交易 account（改一次、處處同步，使用
   assert.equal(txs.find(t => t.id === t1.id).account, '台新活存NEW', '同帳戶名的手動交易跟著改（字串連動）');
   assert.equal(txs.find(t => t.id === t2.id).account, '別的帳戶ABC', '別帳戶的交易不受影響');
   await DELETE_('/transactions/' + t1.id); await DELETE_('/transactions/' + t2.id); await DELETE_('/accounts/' + acc.id);
+});
+
+test('改銀行帳戶的名稱：手記的收支跟著改；信用卡費的明細一律不動，有沒有卡片同名都一樣，退款也不會抵到別張卡', async () => {
+  const orig = await GET('/export');
+  const REF = 'd1|2026-11-07|701|合成商店', tx = (/** @type {any} */ more) => ({ date: '2026-11-07', type: 'expense', category: '其他', amount: 701, ...more });
+  try {
+    for (const [why, name, cards] of /** @type {[string, any, any[]][]} */ ([
+      ['沒有卡片', '台新', []], ['卡片同名', '台新', [{ id: 'd1', type: 'credit', name: '台新' }]], ['簽帳卡同名', '台新', [{ id: 'd1', type: 'debit', name: '台新' }]], ['卡片先改過名', '台新', [{ id: 'd1', type: 'credit', name: '甲卡' }]],
+      ['帳戶名存成清單', ['台新'], []], ['存成數字', 0, []], ['存成是非值', false, []], ['存成物件，記帳時選到的是它變成的字', { label: '台新' }, []],
+    ])) {
+      const from = String(name), db = await getDb();
+      const card = [
+        tx({ id: 'stmt', ledger: 'card', source: 'stmt', stmtRef: REF }), tx({ id: 'old', source: 'stmt' }),              // 後一筆：舊資料沒寫是哪一本帳
+        tx({ id: 'pick', ledger: 'card' }), tx({ id: 'list', ledger: 'card' }),                                         // 編輯消費時改選了銀行帳戶
+        tx({ id: 'mixed', ledger: 'card', source: 'bank', bankRef: 'bank|900100****3301|2026-11-07|out|701|7000|轉帳|合成' }),   // 改過的備份才會有
+      ].map(t => ({ ...t, account: t.id === 'list' ? structuredClone(name) : from }));
+      Object.assign(db, { cards, accounts: [{ id: 'mine', name, type: 'cash', currency: 'TWD', balance: 7000, accountNo: '900100773301', bank: '台新' }],
+        transactions: [...card, tx({ id: 'hand', ledger: 'cashflow', account: from }), tx({ id: 'bank', source: 'bank', account: '過期名', bankRef: 'bank|900100****3301|2026-11-07|out|701|7000|轉帳|合成' }), tx({ id: 'else', account: '別的' })] });
+      await saveDb(db);
+      assert.equal((await PUT('/accounts/mine', { name: '台新薪轉' })).status, 200);
+      const now = (await getDb()).transactions;
+      assert.deepEqual(now.slice(0, card.length), JSON.parse(JSON.stringify(card)), `${why}：卡片明細的帳戶名、編號、金額都不動`);
+      assert.deepEqual(now.slice(card.length).map((/** @type {any} */ t) => t.account), ['台新薪轉', '台新薪轉', '別的'], `${why}：手記的收支跟著改，銀行交易靠帳號對齊`);
+    }
+    // 兩張卡、沒有帳單原文可以分：只剩名字看得出退款是哪一張卡的
+    const db = await getDb(), shop = { storeKey: '合成商店', ledger: 'card', category: '購物' };
+    Object.assign(db, { cards: [{ id: 'c2', type: 'credit', name: '台新薪轉' }], accounts: [{ id: 'mine', name: '台新', type: 'cash', currency: 'TWD', balance: 7000 }],
+      transactions: [tx({ id: 'buy', ...shop, date: '2026-10-07', account: '台新' }), tx({ id: 'back', ...shop, amount: -701, account: '台新薪轉' })] });
+    await saveDb(db);
+    const pairs = async () => (await GET('/refund-pairs')).pairs.length;
+    assert.equal(await pairs(), 0, '前提：退的是另一張卡的');
+    await PUT('/accounts/mine', { name: '台新薪轉' });
+    assert.equal(await pairs(), 0, '跟著銀行帳戶改名，10 月的 701 就被抵成 0');
+    const same = await getDb(); same.transactions[0].account = '台新薪轉'; await saveDb(same);
+    assert.equal(await pairs(), 1, '對照：名字真的一樣，就會抵');
+  } finally { await POST('/import', orig); }
 });
 
 test('帳戶改名連動銀行交易：身分比對修既有 stale（匯入叫「台新 X」、改名後舊交易也對齊，使用者定 2026-07-21）', async () => {
