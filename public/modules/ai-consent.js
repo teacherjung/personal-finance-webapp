@@ -133,15 +133,16 @@ export function previewBody({ data, password, useAi }) {
  *   `String(undefined)==='undefined'` 是 truthy，後端 `opts.aiTicket && !ticket` 會把正常匯入 400 擋死。
  * `skipSimilar`＝「這次跳過疑似重複」（William 2026-08-14）：**嚴格 true 才放 key**——
  * 同 useAi 的紀律，undefined/'true' 這類值一律不出現在 body（後端也只認 === true，雙層嚴格）。
- * @param {any} preview 預覽回應 @param {{data:string, password?:string, skipSimilar?:boolean}} o
+ * @param {any} preview 預覽回應 @param {{data:string, password?:string, skipSimilar?:boolean, accountAnswers?:any[]}} o
  * @returns {Record<string, any>|null}
  */
-export function applyBody(preview, { data, password, skipSimilar }) {
+export function applyBody(preview, { data, password, skipSimilar, accountAnswers }) {
+  const asked = accountAnswers?.length ? { accountAnswers } : {};   // 「是不是你已經有的帳戶」的回答；沒有要問的就不放這個 key
   if (preview && preview.engine === 'ai') {
     const ticket = preview.aiTicket;
     if (typeof ticket !== 'string' || !ticket) return null;
     /** @type {Record<string, any>} */
-    const ai = { useAi: true, aiTicket: ticket };
+    const ai = { useAi: true, aiTicket: ticket, ...asked };
     if (skipSimilar === true) ai.skipSimilar = true;
     return ai;
   }
@@ -152,12 +153,12 @@ export function applyBody(preview, { data, password, skipSimilar }) {
     const ticket = preview.aiTicket;
     if (typeof ticket !== 'string' || !ticket) return null;
     /** @type {Record<string, any>} */
-    const body = { aiTicket: ticket };
+    const body = { aiTicket: ticket, ...asked };
     if (skipSimilar === true) body.skipSimilar = true;
     return body;
   }
   /** @type {Record<string, any>} */
-  const body = { data };
+  const body = { data, ...asked };
   if (typeof password === 'string') body.password = password;
   if (skipSimilar === true) body.skipSimilar = true;
   return body;

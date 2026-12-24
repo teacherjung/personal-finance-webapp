@@ -826,6 +826,7 @@ const MANIFEST = {
       'lib/routes/statement.js',
       'lib/schema.js',
       'lib/secret-fields.js',
+      'lib/services/account-questions.js',   // 匯入時，沒填帳號的帳戶先問（擁有者 2026-12-24 選 a）
       'lib/services/bank-import.js',
       'lib/services/cashflow-text.js',
       'lib/services/categories.js',
@@ -847,6 +848,7 @@ const MANIFEST = {
       'public/modules/ai-consent.js',   // P1b-2 前端（2026-08-12）
       'public/modules/ai-key-settings.js',   // P1b-2 前端（2026-08-12）
       'public/modules/assets.js',
+      'public/modules/bank-account-questions.js',   // 匯入預覽的「先確認帳戶」
       'public/modules/card-fees-view.js',   // 帳單費用點名（功能候選 6-6）
       'public/modules/card-issuers.js',   // 發卡行可選清單（2026-08-28）
       'public/modules/card-last-four.js',
@@ -876,6 +878,7 @@ const MANIFEST = {
       'test/ai-parse.test.js',   // P1b-1 AI 解析引擎（2026-08-12，★3 拍板＝Anthropic）
       'test/ai-pipeline-interception.test.js',   // P2-1 配方快取（2026-08-15，格式 A 拍板）
       'test/ai-time-deposit.test.js',   // P2-1 配方快取（2026-08-15，格式 A 拍板）
+      'test/bank-account-questions.test.js',   // 匯入先問帳戶
       'test/bank-accounts-asof-ui.test.js',   // #454：餘額旁小字的整族護欄（r13 待辦補登記）
       'test/bank-alias.test.js',   // Stage 4：機構名正規化（台新與合庫限定別名＋祖父比對形）
       'test/bank-preview-layout.test.js',   // #455：預覽窗「說明區在最下面」的排版考題（跑真樣板驗順序）

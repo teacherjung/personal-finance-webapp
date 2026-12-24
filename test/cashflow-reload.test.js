@@ -13,6 +13,8 @@ let readQueue = [];
 let endpointQueue = new Map();
 let previewSimilar = 1;
 let applyFlags = [];
+let previewAsks = [];   // 預覽要先問的帳戶
+let applyAnswers = [];
 let failReads = false;
 let failWrites = false;
 let legacyText = false;
@@ -94,12 +96,12 @@ async function boot() {
     if (path === '/api/bank-statement/preview') {
       const body = JSON.parse(init.body);
       assert.equal(body.data, 'c3ludGhldGljLXBkZg==');
-      return new Response(JSON.stringify({ t: 'done', r: { rows: [], transactions: { rows: [{ ...fixture()[0], similar: !!previewSimilar }], counts: { expense: 1, similar: previewSimilar } } } }) + '\n', { headers: { 'Content-Type': 'application/x-ndjson' } });
+      return new Response(JSON.stringify({ t: 'done', r: { rows: [], questions: previewAsks, transactions: { rows: [{ ...fixture()[0], similar: !!previewSimilar }], counts: { expense: 1, similar: previewSimilar } } } }) + '\n', { headers: { 'Content-Type': 'application/x-ndjson' } });
     }
     if (path === '/api/bank-statement/apply') {
       const body = JSON.parse(init.body);
       assert.equal(body.data, 'c3ludGhldGljLXBkZg==');
-      applyFlags.push({ hasSkip: Object.hasOwn(body, 'skipSimilar'), skip: body.skipSimilar });
+      applyFlags.push({ hasSkip: Object.hasOwn(body, 'skipSimilar'), skip: body.skipSimilar }); applyAnswers.push(body.accountAnswers);
       if (holdBeforeWrite) await holdBeforeWrite.promise;
       if (failWrites) return json({ error: '本題匯入失敗' }, 503);
       rows.push({ ...fixture()[0], id: `${serial}-import`, amount: 42000, source: 'bank', batchId: `${serial}-batch` });
@@ -141,7 +143,7 @@ async function boot() {
 }
 beforeEach(async () => {
   windowErrors = [];
-  serial++; rows = fixture(); calls = []; readQueue = []; endpointQueue = new Map(); previewSimilar = 1; applyFlags = []; failReads = false; failWrites = false; legacyText = false; holdWrite = null; holdBeforeWrite = null;
+  serial++; rows = fixture(); calls = []; readQueue = []; endpointQueue = new Map(); previewSimilar = 1; applyFlags = []; previewAsks = []; applyAnswers = []; failReads = false; failWrites = false; legacyText = false; holdWrite = null; holdBeforeWrite = null;
   await boot();
   window.confirm = () => true; deleteQueue = new Map(); deleteResponse = { ok: true };
   batchReadQueue = []; batchDeleteQueue = new Map(); failBatchReads = false; batchReplyOverride = false; batchReply = null; batchBodies = [];
@@ -988,6 +990,22 @@ test('第二階段｜原窗仍有效的匯入失敗可重試，但未知結果�
   assert.equal(reads(), 0);
   failWrites = false; await click('#bankApply'); assert.equal(rows.find(row => row.id === `${serial}-import`).amount, 42000);
   assert.equal(writes().filter(x => x.path.endsWith('/apply')).length, 2);
+});
+
+test('先確認帳戶｜沒選不能匯入；選好送出去的有回答；送出中鎖住選項，失敗才放開', async () => {
+  previewAsks = [{ at: [0], label: '合成活存', name: '合成 7702', suffix: '7702', period: '', currency: 'TWD', time: false, total: 7000,
+    choices: [{ id: 'mine', name: '本題登記的帳戶', balance: 17000, keep: false }] }];
+  await bankPreview();
+  const button = el('#bankApply'), group = el('[data-ask]'), applied = () => writes().filter(x => x.path.endsWith('/apply')).length;
+  assert.equal(button.disabled, true); button.onclick(); await settle(); assert.equal(applied(), 0, '沒選就不送');
+  await click('[data-ask] input[value="mine"]'); assert.equal(button.disabled, false);
+  const wait = deferred(); holdBeforeWrite = wait; failWrites = true;
+  try {
+    await click('#bankApply'); assert.deepEqual([button.disabled, group.disabled], [true, true], '送出中改答案會把確認鈕解開');
+    wait.resolve(); await settle(); assert.deepEqual([button.disabled, group.disabled], [false, false]);
+  } finally { wait.resolve(); holdBeforeWrite = null; failWrites = false; }
+  await click('[data-ask] input[value=""]'); await click('#bankApply');
+  assert.deepEqual(applyAnswers, [[{ at: [0], id: 'mine' }], [{ at: [0], id: null }]]);
 });
 
 test('第二階段｜在途讀取期間才確認部分欄位，當前重試仍鎖定不多讀', async () => {

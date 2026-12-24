@@ -255,7 +255,7 @@ export function bankCardLedgerDoneText(cl) {
 /** 套用完成後的提示。⚠️ **餘額沒更新一定要講**——沒說＝使用者以為餘額是新的（畫面說謊）。
  * P2-3：AI 路線寫入成功會順手生成配方卡（recipe），成功/重生要講一句（使用者才知道下次免費）；
  * 失敗**不列細節**（匯入本身已成功、不用嚇人），一句「這次沒存成」即可。
- * @param {{updated:number, created:number, skipped?:number, unsupported?:number, balancesSkipped?:boolean, noAccounts?:boolean, matured?:number, cardLedger?:any}} bal
+ * @param {{updated:number, created:number, skipped?:number, unsupported?:number, balancesSkipped?:boolean, noAccounts?:boolean, matured?:number, replaced?:{name:string, count:number}[], cardLedger?:any}} bal
  * @param {{imported:number, skipped?:number, similarSkipped?:number, foreign?:number}} tx
  * @param {{saved?:boolean, rebirth?:boolean, reason?:string}} [recipe] */
 export function bankApplyDoneText(bal, tx, recipe) {
@@ -267,7 +267,8 @@ export function bankApplyDoneText(bal, tx, recipe) {
       ? '帳戶餘額：這次沒有更新（這份帳單沒有可更新的帳戶）'
       : `帳戶：更新 ${bal.updated}、新建 ${bal.created}`
         + `${bal.skipped ? `、跳過 ${bal.skipped}` : ''}${bal.unsupported ? `、略過 ${bal.unsupported} 個不支援幣別` : ''}`
-        + `${bal.matured ? `、${bal.matured} 筆定存已到期歸零` : ''}`;   // 到期歸零要說出來（畫面不說＝餘額被清了卻不知道）
+        + `${bal.matured ? `、${bal.matured} 筆定存已到期歸零` : ''}`   // 到期歸零要說出來（畫面不說＝餘額被清了卻不知道）
+        + (bal.replaced || []).map(({ name, count }) => `、拿掉「${name}」（換成分開記的 ${count} 張定存）`).join('');   // 有帳戶不見了，要說是哪一個、換成什麼
   const rec = recipe?.saved
     ? (recipe.rebirth ? '；版面規則卡已重生（下次同版面會先用它讀，讀得過就免費）' : '；已存成版面規則卡（下次同版面會先用它讀，讀得過就免費）')
     : (recipe ? `；版面規則卡這次沒存成（不影響本次匯入）${birthText(recipe.reason || '') ? `——${birthText(recipe.reason || '')}` : ''}` : '');   // 不寫「下次仍會用 AI 讀」：重生失敗時舊卡還在，下次仍會先試卡   // 2026-08-19：講出**哪一關**沒過（原本只有通稱＝使用者與維護者都看不到卡在哪）
