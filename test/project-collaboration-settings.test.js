@@ -23,7 +23,7 @@ test('專案設定產出的分工為 Claude 實作、Antigravity 複審、Codex 
   // 預設掃描者的模型與推理也要釘：改弱了，--scan 會照跑、只是掃得比較淺（RULES G1）
   const defaultScan = reviewLaunch.resolveScannerSpec(settings, undefined, usable);
   assert.deepEqual([defaultScan.scanner, defaultScan.source, defaultScan.strongest, defaultScan.maxEffort],
-    ['Codex', 'codex CLI', 'gpt-6-astra', 'max']);
+    ['Codex', 'codex CLI', 'gpt-6.3-astra', 'max']);
   assert.match(defaultScan.command, / -s read-only -C \{scanTree\} -o \{outFile\} - < \{promptFile\}$/u);
   // --scanner Claude 起的是 Claude 列的 scanCommand（Claude CLI 唯讀掃描；William 2026-11-29 指示登記的那一份）
   const spec = reviewLaunch.resolveScannerSpec(settings, 'Claude', usable);
@@ -68,8 +68,8 @@ test('Gemini 座位已退役、官方 Claude／Codex CLI 設定符合契約', ()
   }
 
   const claude = settings.reviewers.find(item => item.participant === 'Claude');
-  assert.equal(claude.strongest, 'claude-opus-5-5');
-  assert.equal(claude.second, 'claude-fable-5-1');
+  assert.equal(claude.strongest, 'claude-opus-5-6');
+  assert.equal(claude.second, 'claude-fable-5-2');
   assert.equal(claude.maxEffort, 'max');
   assert.equal(claude.autoMode, 'Ultracode');
   assert.equal(claude.source, 'Claude CLI');
@@ -104,8 +104,8 @@ test('Gemini 座位已退役、官方 Claude／Codex CLI 設定符合契約', ()
   }, 'Claude 合成命令');
   assert.match(
     claudeCmd,
-    /^cd \/synthetic\/review && claude -p "\$\(cat \/synthetic\/prompt\.md\)" --model claude-opus-5-5 --effort max --permission-mode dontAsk --setting-sources user,project --add-dir \/synthetic\/mutation /u,
-    'Claude 複審命令須固定以官方 claude -p 與 claude-opus-5-5／max 啟動；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js',
+    /^cd \/synthetic\/review && claude -p "\$\(cat \/synthetic\/prompt\.md\)" --model claude-opus-5-6 --effort max --permission-mode dontAsk --setting-sources user,project --add-dir \/synthetic\/mutation /u,
+    'Claude 複審命令須固定以官方 claude -p 與 claude-opus-5-6／max 啟動；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js',
   );
   const { text: claudeScanCmd } = reviewLaunch.substitute(claude.scanCommand, {
     model: claude.strongest,
@@ -118,16 +118,16 @@ test('Gemini 座位已退役、官方 Claude／Codex CLI 設定符合契約', ()
   }, 'Claude 掃描合成命令');
   assert.match(
     claudeScanCmd,
-    /^cd \/synthetic\/scan && claude -p "\$\(cat \/synthetic\/scan-prompt\.md\)" --model claude-opus-5-5 --effort max --permission-mode dontAsk --setting-sources user,project --allowedTools '/u,
+    /^cd \/synthetic\/scan && claude -p "\$\(cat \/synthetic\/scan-prompt\.md\)" --model claude-opus-5-6 --effort max --permission-mode dontAsk --setting-sources user,project --allowedTools '/u,
     'Claude 掃描命令須固定以官方 claude -p 唯讀模式啟動；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js',
   );
-  assert.match(claude.verified, /claude-opus-5-5/u);
+  assert.match(claude.verified, /claude-opus-5-6/u);
   assert.doesNotMatch(claude.launch, /claude-review\.js|claude-sandbox\.sb/u);
   assert.doesNotMatch(claude.verified, /claude-review\.js|claude-sandbox\.sb/u);
 
   const codex = settings.reviewers.find(item => item.participant === 'Codex');
-  assert.equal(codex.strongest, 'gpt-6-astra');
-  assert.equal(codex.second, 'gpt-6.1-sol');
+  assert.equal(codex.strongest, 'gpt-6.3-astra');
+  assert.equal(codex.second, 'gpt-6.2-sol');
   assert.equal(codex.maxEffort, 'max');
   const { text: codexCmd } = reviewLaunch.substitute(codex.command, {
     model: codex.strongest,
@@ -138,8 +138,8 @@ test('Gemini 座位已退役、官方 Claude／Codex CLI 設定符合契約', ()
   }, 'Codex 合成命令');
   assert.equal(
     codexCmd,
-    'codex exec -m gpt-6-astra -c model_reasoning_effort=\'"max"\' -c approval_policy=\'"never"\' -s workspace-write -c sandbox_workspace_write.network_access=true -C /synthetic/review -o /synthetic/output.log - < /synthetic/prompt.md',
-    'Codex 複審命令須固定帶 gpt-6-astra／max 與 -o {outFile}；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js',
+    'codex exec -m gpt-6.3-astra -c model_reasoning_effort=\'"max"\' -c approval_policy=\'"never"\' -s workspace-write -c sandbox_workspace_write.network_access=true -C /synthetic/review -o /synthetic/output.log - < /synthetic/prompt.md',
+    'Codex 複審命令須固定帶 gpt-6.3-astra／max 與 -o {outFile}；查 settings.json，重跑 node --test test/project-collaboration-settings.test.js',
   );
 
   // Grok 座位 2026-12-16 起退役（本人「不要Grok這個座位了」）：reviewers 那一列拿掉，指名它掃描要被拒；參與者與來源字串留著認歷史留言
