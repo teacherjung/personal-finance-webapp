@@ -486,6 +486,36 @@ test('自主體檢｜匯入備份 fail-closed：自訂分類樹/店名規則型�
   assert.equal(await bad({ subAliases: 3 }), 400);
 });
 
+test('匯入備份｜編號是物件、清單或是非值的整份退回、點名是哪一筆，原本的資料都不動；數字、null 與沒有編號的照收，數字還是數字', async () => {
+  const restore = (/** @type {any} */ db) => fetch(base + '/api/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings: {}, ...db }) });
+  const saved = async () => (await fetch(base + '/api/export')).json();
+  /** @type {Record<string, any>} */
+  const rows = {
+    accounts: { name: '甲戶', type: 'cash', balance: 1 }, transactions: { date: '2026-12-01', type: 'expense', amount: 1 }, subscriptions: { name: '甲訂閱', amount: 1 },
+    insurance: { policyName: '甲保單' }, cards: { name: '甲卡' }, holdings: { symbol: 'VT', quantity: 1, price: 1 }, watchlist: { symbol: 'VT' },
+  };
+  const good = Object.fromEntries(Object.entries(rows).map(([col, row]) => [col, [{ id: 'x1', ...row }]]));
+  assert.equal((await restore(good)).status, 200, '前置條件：先放一份好的');
+  const before = await saved();
+  for (const [col, row] of Object.entries(rows)) {
+    assert.deepEqual(before[col].map((/** @type {any} */ x) => x.id), ['x1'], `前置條件：${col} 真的放進去了`);
+    // 第一個是轉不成文字的物件：「信用卡費」有一筆這樣的，整頁就打不開
+    for (const id of [JSON.parse('{"toString":null}'), ['x1'], true, false]) {
+      const r = await restore({ ...good, [col]: [...good[col], { ...row, id }] });
+      assert.equal(r.status, 400, `${col} ${JSON.stringify(id)}`);
+      assert.match((await r.json()).error, new RegExp(`：${col}\\[1\\]: id$`), '要說得出是哪個清單的哪一筆、哪一欄');
+      assert.deepEqual(await saved(), before, '退回就什麼都不動');
+    }
+  }
+  const own = await restore({ ...good, philosophy: [{ id: {}, title: '題目', versions: [] }] });
+  assert.match((await own.json()).error, /：philosophy\[0\]: id\/沒有想法的內容\//, '自己有編號規格的清單照它的規格講，不多報一次');
+  const odd = Object.fromEntries(Object.entries(rows).map(([col, row]) => [col, [{ ...row, id: 7 }, { ...row, id: null }, row]]));
+  assert.equal((await restore(odd)).status, 200);
+  const after = await saved();
+  const ids = (/** @type {string} */ col) => after[col].map((/** @type {any} */ x) => x.id);
+  for (const col of Object.keys(rows)) assert.deepEqual(ids(col), [7, null, undefined], col);
+});
+
 test('自主體檢｜dismissHealthItem(clearAll)：pruned 回真實清除數（不是恆 0）', async () => {
   const { dismissHealthItem } = await import('../lib/services/health-check.js');
   store.save({ ...store.emptyDb(), settings: { ...store.emptyDb().settings, healthDismissed: { a: '2026-07-01', b: '2026-07-02', c: '2026-07-03' } } });

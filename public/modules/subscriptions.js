@@ -951,9 +951,13 @@ function subscriptionsTableHtml(rows, validSet, opts = {}) {
 
 // 拖曳排序：放開後依新順序寫回每筆的 order，並切換成手動排序
 let draggedId = null;
+// 頁面開著時在別處刪掉的那一筆存不進去，略過就好：不略過的話，其他筆都存好了，畫面卻停在舊的順序。
+// 是不是刪掉了，重讀一次清單才算數：編號存成數字的（舊備份），那一筆還在，後端也說刪掉了。照抄那句是假話，只說儲存失敗。
+const saveOrder = (id, order) => api('/subscriptions/' + id, { method: 'PUT', body: { order } })
+  .catch(async e => { if ((await api('/subscriptions')).some(s => String(s.id) === id)) throw e.code === 'not_found' ? new Error('') : e; });
 async function applyOrder(ids, listKey) {
   const seq = currentRouteSeq();
-  await Promise.all(ids.map((id, i) => api('/subscriptions/' + id, { method: 'PUT', body: { order: i } })));
+  await Promise.all(ids.map(saveOrder));
   setListSort(listKey, 'manual', 'asc');
   if (seq !== currentRouteSeq()) return;
   renderSubscriptions({ showLoading: false });
@@ -967,7 +971,8 @@ function onDrop(dragId, targetRow, placeAfter = false) {
   ids.splice(from, 1);
   const to = ids.indexOf(targetId);
   ids.splice(to < 0 ? ids.length : to + (placeAfter ? 1 : 0), 0, dragId);
-  applyOrder(ids, targetRow.closest('.tbl-wrap')?.dataset.listKey || 'active');
+  applyOrder(ids, targetRow.closest('.tbl-wrap')?.dataset.listKey || 'active')
+    .catch(e => toast('儲存失敗' + (e.message && '：' + e.message), true));   // 不說的話，拖了沒有換過去也不知道為什麼；再拖一次會把整份順序重寫
 }
 function wireDragAndDrop() {
   view().querySelectorAll('.subs-table .drag-handle').forEach(h => {

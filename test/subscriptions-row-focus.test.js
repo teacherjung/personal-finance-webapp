@@ -880,3 +880,51 @@ for (const at of [0, 1]) test(`名稱存成物件（不是文字）的訂閱，�
   el('#modalForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
   assert.deepEqual(puts().map(c => [c.path, c.body.name]), [['/api/subscriptions/' + bad.id, '本題補上的名稱']]);
 });
+
+// 拖曳的題放在檔案最後：拖過之後，這一頁會記住「手動排序」
+const trs = () => [...document.querySelectorAll('[data-list-key="active"] tbody tr')], shown = () => trs().map(tr => tr.dataset.id);
+/** 把 id 拖到 target 的下面（below）或上面。jsdom 的列高是 0：座標大於 0 就算下面。 */
+const drag = async (id, target, below) => {
+  trs().find(tr => tr.dataset.id === id).dispatchEvent(new window.Event('dragstart', { bubbles: true }));
+  const drop = new window.Event('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(drop, 'clientY', { value: below ? 1 : -1 });
+  trs().find(tr => tr.dataset.id === target).dispatchEvent(drop); await settle();
+};
+/** 存一列；沒有那一列時，回的跟後端一樣（lib/routes/crud.js）：畫面要靠它的代號分辨，不靠那句字。 */
+const saveRow = async (row, body) => row ? json(Object.assign(row, body)) : json({ error: '這一筆已經刪掉了，請重新整理', code: 'not_found' }, 404);
+test('拖曳排序：有一筆沒存成要說儲存失敗、清單照舊；再拖一次把整份順序重寫', async () => {
+  const ids = rows.map(r => r.id);
+  assert.deepEqual(shown(), ids);
+  putPlans = [async (row, body) => json(Object.assign(row, body)), async () => json({ error: '合成寫入失敗' }, 503)];   // 前一筆存好了、後一筆沒有
+  await drag(ids[0], ids[1], true);
+  assert.match(el('#toast-root').textContent, /儲存失敗：合成寫入失敗/);
+  assert.deepEqual(shown(), ids, '沒存成，畫面不可以裝成已經換好');
+  await renderSubscriptions({ showLoading: false }); await settle();
+  assert.deepEqual(shown(), ids, '之後重畫也不可以換成存到一半的順序');
+  await drag(ids[0], ids[1], true);
+  assert.deepEqual(shown(), [ids[1], ids[0]]);
+  assert.deepEqual(ids.map(id => rows.find(r => r.id === id).order), [1, 0]);
+});
+test('拖曳排序：頁面開著時別處刪掉一筆，其他的照新順序存好、畫面跟著換過去，刪掉的不再出現', async () => {
+  const [a, b] = rows.map(r => r.id), c = `${serial}-c`;
+  rows.push({ ...rows[0], id: c, name: '本題合成c' });
+  await renderSubscriptions({ showLoading: false }); await settle();
+  assert.deepEqual(shown(), [a, b, c]);
+  rows.splice(1, 1);   // 別處刪掉 b：這一頁還看得到它
+  calls = []; putPlans = Array(3).fill(saveRow);
+  await drag(c, a, false);
+  assert.deepEqual(puts().map(x => [x.path.split('/').at(-1), x.status]), [[c, 200], [a, 200], [b, 404]], '前置條件：刪掉的那一筆真的送過、真的找不到');
+  assert.deepEqual(shown(), [c, a]);
+  assert.equal(el('#toast-root').textContent, '', '其他都存好了，不可以說成儲存失敗');
+});
+test('拖曳排序：存的時候找不到、但清單裡還在的那一筆（數字編號），要說儲存失敗，不可以當成刪掉了', async () => {
+  rows[1].id = 7;
+  await renderSubscriptions({ showLoading: false }); await settle();
+  const ids = [rows[0].id, '7'];
+  assert.deepEqual(shown(), ids);
+  calls = []; putPlans = Array(2).fill(saveRow);
+  await drag(ids[0], '7', true);
+  assert.deepEqual(puts().map(x => x.status), [404, 200], '前置條件：數字編號的那一筆真的送過、真的找不到');
+  assert.equal(el('#toast-root').textContent.trim(), '儲存失敗', '那一筆還在，不可以照抄後端的「已經刪掉了」');
+  assert.deepEqual(shown(), ids);
+});
