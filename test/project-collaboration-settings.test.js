@@ -281,8 +281,9 @@ test('一般代裁預設路由的歷史段銜接（William → Carbon → Fable�
 // 本人 2026-12-08 選 c（⚖️ 7521342689）：本人保留題裡的三類改先問代裁（Fable）、照做、做完告訴本人；其餘照舊只認本人。
 // 路由名照 templates/ruling-record.md「路由不綁人名」取 owner-delegated：換代裁時沿用同一個 id。
 // 照 templates/ruling-record.md「同一路由的範圍若實質改變，另立 id」：owner-reserved 結止，另立兩條新路由。
+// 這兩條 2026-12-24 都停用（⚖️ 8024086032，由題名關鍵字「只有擁有者、裁示者兩個角色」守）；這一題守的是停用前的歷史配對。
 // 切點取那一則建立時間（15:12:35Z）的下一秒：那一則本身在舊路由下裁、帶 owner-reserved 指派行，取同一秒會讓它落在舊路由結束之後、被待裁清單列成指派行不符。
-test('本人保留題分兩條：owner-delegated 由 Fable 收口、owner-only 只認本人，owner-reserved 結止後不得再被代裁收口', () => {
+test('本人保留題分兩條的那段期間（2026-12-08〜12-24）：owner-delegated 由 Fable 收口、owner-only 只認本人，owner-reserved 結止後不得再被代裁收口', () => {
   const CUT = '2026-12-08T15:12:36Z';
   const SRC = 'https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7521342689';
   const assignments = settings.rulingAssignments;
@@ -292,9 +293,9 @@ test('本人保留題分兩條：owner-delegated 由 Fable 收口、owner-only �
     return rows[0];
   };
   const ownerOnly = only('owner-only');
-  assert.ok(ownerOnly.decider === 'William' && ownerOnly.from === CUT && ownerOnly.until === null && ownerOnly.source === SRC, 'owner-only 由 William 本人、自本人選 c 那一則的建立時間起、不設結束；查 settings.json rulingAssignments');
+  assert.ok(ownerOnly.decider === 'William' && ownerOnly.from === CUT && ownerOnly.until === '2026-12-24T06:52:12Z' && ownerOnly.source === SRC, 'owner-only 由 William 本人、自本人選 c 那一則的建立時間起、到本人裁兩個角色那一則為止；查 settings.json rulingAssignments');
   const delegated = only('owner-delegated');
-  assert.ok(delegated.decider === 'Fable' && delegated.from === CUT && delegated.until === null && delegated.source === SRC, 'owner-delegated 由 Fable、自本人選 c 那一則的建立時間起、不設結束；查 settings.json rulingAssignments');
+  assert.ok(delegated.decider === 'Fable' && delegated.from === CUT && delegated.until === '2026-12-24T06:52:12Z' && delegated.source === SRC, 'owner-delegated 由 Fable、自本人選 c 那一則的建立時間起、到本人裁兩個角色那一則為止；查 settings.json rulingAssignments');
   assert.equal(assignments.filter(row => /fable/iu.test(row.id)).length, 0, '路由 id 不綁人名（templates/ruling-record.md）：換代裁時沿用同一個 id');
   assert.equal(only('owner-reserved').until, CUT, 'owner-reserved 在新路由生效那一刻結止，兩段相接不重疊');
 
@@ -332,8 +333,8 @@ test('本人保留題分兩條：owner-delegated 由 Fable 收口、owner-only �
   assert.equal(atCut.near.length, 1, '切點起 owner-reserved 已結止：再帶舊指派行的本人裁示要列成指派行不符');
 });
 
-// 本人 2026-12-23 UTC 主動指示一般裁示改問 Astra（⚖️ 8003520505）。他沒有點名 owner-delegated 那三類，所以那條路由不跟著換人：
-// 指派只照本人說出來的範圍登記（templates/ruling-record.md「不擴張授權」）。切點取那一則的建立時間。
+// 本人 2026-12-23 UTC 主動指示一般裁示改問 Astra（⚖️ 8003520505）。他那一次沒有點名 owner-delegated 那三類，所以那條路由當時沒跟著換人
+// （指派只照本人說出來的範圍登記，templates/ruling-record.md「不擴張授權」；三類 2026-12-24 才停，那由題名關鍵字「只有擁有者、裁示者兩個角色」守）。切點取那一則的建立時間。
 test('一般裁示改由 Astra 接：切點那一秒換人，本人保留與三類的路由都不跟著換', () => {
   const CUT = '2026-12-23T18:11:54Z';
   const astra = settings.participants.find(row => row.id === 'Astra');
@@ -341,8 +342,9 @@ test('一般裁示改由 Astra 接：切點那一秒換人，本人保留與三�
   assert.ok(!astra.role.startsWith('裁示者'), 'Astra 角色描述不得以「裁示者」起頭以免干擾舊預設回退；查 settings.json');
   const own = settings.rulingAssignments.filter(row => row.decider === 'Astra');
   assert.deepEqual(own.map(({ id, from, until, source }) => ({ id, from, until, source })), [
-    { id: 'default', from: CUT, until: null, source: 'https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8003520505' },
-  ], 'Astra 只接 default 一條、從本人那一則的建立時間起、不設結束；查 settings.json rulingAssignments');
+    { id: 'default', from: CUT, until: '2026-12-24T06:52:12Z', source: 'https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8003520505' },
+    { id: 'default', from: '2026-12-24T06:52:12Z', until: null, source: 'https://github.com/teacherjung/personal-finance-webapp/pull/840#issuecomment-8024086032' },
+  ], 'Astra 只接 default 一條、從本人那一則的建立時間起；讓檢查變鬆併進來時切成前後兩段、來源各指各的、中間不斷；查 settings.json rulingAssignments');
 
   const decider = pendingRulings.deciderOf(settings);
   const qUrl = 'https://github.com/teacherjung/personal-finance-webapp/pull/999#issuecomment-1001';
@@ -367,4 +369,47 @@ test('一般裁示改由 Astra 接：切點那一秒換人，本人保留與三�
     assert.equal(openCount('Astra', CUT, route, null), 1, `${route} 的題不得被無指派行的 Astra 裁示收口`);
   }
   assert.equal(openCount('Fable', CUT, 'owner-delegated'), 0, 'owner-delegated 照舊由 Fable 收口：一般題換人不影響它');
+});
+
+// 本人 2026-12-24（⚖️ 8024086032）：只有擁有者、裁示者兩個角色。個人資料要不要公開、刪除回到只問本人；讓檢查變鬆跟著預設裁示者。
+// 範圍變了，照 templates/ruling-record.md「同一路由的範圍若實質改變，另立 id」另立 owner，不改舊兩條的用途。
+test('只有擁有者、裁示者兩個角色：現在有效的只剩 default 與 owner，停用的兩條誰都不能再代裁', () => {
+  const CUT = '2026-12-24T06:52:12Z';
+  const BEFORE = '2026-12-24T06:52:11Z';
+  const FIX = '查 settings.json 的 rulingAssignments，重跑 node --test test/project-collaboration-settings.test.js';
+  const active = settings.rulingAssignments.filter(row => row.until === null);
+  assert.deepEqual(active.map(row => [row.id, row.decider]).sort(), [['default', 'Astra'], ['owner', 'William']], `現在有效的只能有這兩條；${FIX}`);
+  const owner = active.find(row => row.id === 'owner');
+  assert.ok(owner.from === CUT && owner.source === 'https://github.com/teacherjung/personal-finance-webapp/pull/840#issuecomment-8024086032', `owner 從本人那一則的建立時間起、來源是那一則；${FIX}`);
+  for (const word of ['錢與禁區', '個人資料要不要公開', '刪除', 'A5 本人點頭', '畫面驗收', 'G2 疑似破口']) assert.ok(owner.scope.includes(word), `只問本人的範圍少了「${word}」；${FIX}`);
+
+  // 讓檢查變鬆併進一般題是本人這一則說的，前一則（8003520505）說的是照舊問 Fable：只有新的那一段可以寫它。
+  const defaults = settings.rulingAssignments.filter(row => row.id === 'default' && row.decider === 'Astra');
+  assert.deepEqual(defaults.map(row => row.scope.includes('讓檢查變鬆')), [false, true], `只有切點起的那一段含讓檢查變鬆；${FIX}`);
+
+  const decider = pendingRulings.deciderOf(settings);
+  const qUrl = 'https://github.com/teacherjung/personal-finance-webapp/pull/999#issuecomment-1001';
+  /** 一題一答，回還沒收掉的題數；answerRoute＝答覆標的路由（null＝不寫指派行）。 */
+  const openCount = (who, at, route, answerRoute = route) => {
+    const line = (id) => (id ? `裁示指派：${id}\n` : '');
+    return pendingRulings.evaluate([
+      { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-12-20T00:00:00Z', body: `## ❓ 待裁（2026-12-20）：合成問題\n${line(route)}\n- a（建議預設）\n` },
+      { id: '1002', change: '999', author: 'teacherjung', createdAt: at, body: `## ⚖️ ${who} 裁示（2026-12-24）：合成答覆\n${line(answerRoute)}\n原話（對話中，Claude 轉述）：**「a」**\n\n原待裁：${qUrl}\n` },
+    ], decider, settings).open.length;
+  };
+  assert.equal(openCount('Fable', BEFORE, 'owner-delegated'), 0, `停用前 Fable 裁過的三類照舊有效；${FIX}`);
+  const near = (route) => pendingRulings.evaluate([
+    { id: '1001', change: '999', author: 'teacherjung', createdAt: '2026-12-24T07:00:00Z', body: `## ❓ 待裁（2026-12-24）：合成問題\n裁示指派：${route}\n\n- a（建議預設）\n` },
+    { id: '1002', change: '999', author: 'teacherjung', createdAt: '2026-12-24T07:05:00Z', body: `## ⚖️ William 裁示（2026-12-24）：合成答覆\n裁示指派：${route}\n\n原話（對話中，Claude 轉述）：**「a」**\n\n原待裁：${qUrl}\n` },
+  ], decider, settings).near.length;
+  assert.equal(near('owner'), 0, `owner 生效中：本人帶同路由指派行的裁示不列疑似；${FIX}`);
+  assert.equal(near('owner-only'), 1, `owner-only 已停用：再帶舊指派行要列成指派行不符；${FIX}`);
+  for (const route of ['owner', 'owner-only', 'owner-delegated']) {
+    for (const who of ['Fable', 'Astra']) {
+      assert.equal(openCount(who, CUT, route), 1, `${route} 的題 ${who} 不能收；${FIX}`);
+      assert.equal(openCount(who, CUT, route, null), 1, `${route} 的題，沒寫指派行的 ${who} 答覆也不能收；${FIX}`);
+    }
+    assert.equal(openCount('William', CUT, route, null), 0, `本人收得掉 ${route} 的題；${FIX}`);
+  }
+  assert.equal(openCount('Astra', CUT, 'default'), 0, `一般題（讓檢查變鬆也在內）由當時的裁示者收；${FIX}`);
 });

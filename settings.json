@@ -36,12 +36,12 @@
    "account": "teacherjung"
   },
   {
-   "role": "一般裁示代理（Fable 5.2 最高推理，2026-11-30 UTC 留痕 7284845598 授權、2026-12-23 UTC 留痕 8003520505 改由 Astra 接）；2026-12-08 UTC 起另管 owner-delegated 路由的三類：個資公開（B5 本人個人狀況除外）、刪除、讓檢查變鬆（留痕 7521342689）；錢與禁區、A5 本人點頭、產品／畫面驗收與 G2 疑似破口除外",
+   "role": "前任裁示代理（Fable 5.2 最高推理；2026-11-30 UTC 留痕 7284845598 起管一般題、2026-12-23 UTC 留痕 8003520505 改由 Astra 接；2026-12-08 UTC 起另管的三類 2026-12-24 UTC 留痕 8024086032 停；這一列留著只為認歷史留言的 Fable 身分）",
    "id": "Fable",
    "account": "teacherjung"
   },
   {
-   "role": "一般裁示代理（GPT‑6.3 Astra 最高推理，2026-12-23 UTC 留痕 8003520505 授權；走 owner-only 與 owner-delegated 的題除外）",
+   "role": "一般裁示代理（GPT‑6.3 Astra 最高推理，2026-12-23 UTC 留痕 8003520505 授權；走 owner 的題除外）",
    "id": "Astra",
    "account": "teacherjung"
   },
@@ -1615,6 +1615,14 @@
    "scope": "一般裁示代理（GPT‑6.3 Astra 最高推理 gpt-6.3-astra／max；走 owner-only 與 owner-delegated 的題除外，貼 ❓ 要標指派行；什麼時候改回 Fable 由本人再說）",
    "source": "https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8003520505",
    "from": "2026-12-23T18:11:54Z",
+   "until": "2026-12-24T06:52:12Z"
+  },
+  {
+   "id": "default",
+   "decider": "Astra",
+   "scope": "裁示者（GPT‑6.3 Astra 最高推理 gpt-6.3-astra／max）：延續本人 2026-12-23 UTC 那則（留痕 8003520505）的一般題，另加讓檢查變鬆；走 owner 的題除外，B 節絕對邊界與 A2 唯一不變量本身不可放寬；什麼時候換人由本人再說",
+   "source": "https://github.com/teacherjung/personal-finance-webapp/pull/840#issuecomment-8024086032",
+   "from": "2026-12-24T06:52:12Z",
    "until": null
   },
   {
@@ -1631,7 +1639,7 @@
    "scope": "本人保留事項專用路由（錢與禁區 B1〜B3、B5 本人個人狀況要不要公開（判不出算不算＝算）、A5 本人點頭、產品／畫面驗收、G2 疑似破口；一律只認擁有者 William 本人裁示，任何代裁不可收口）",
    "source": "https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7521342689",
    "from": "2026-12-08T15:12:36Z",
-   "until": null
+   "until": "2026-12-24T06:52:12Z"
   },
   {
    "id": "owner-delegated",
@@ -1639,6 +1647,14 @@
    "scope": "原屬本人保留、本人 2026-12-08 選 c 交給代裁的三類：個人資料要不要公開（B5 本人個人狀況除外）、刪除、讓檢查變鬆（放寬、關掉或豁免閘、弱化考題通過條件、關掉重開 PR 以脫離閘的阻擋；不及於 B 節絕對邊界與 A2 唯一不變量本身）；照 Fable 5.2 最高推理（claude-fable-5-2／max）的建議做，做完在回報告訴本人；會永久刪掉、救不回來的，Claude 動手前另依自身安全規定先跟本人確認；錢與禁區、A5 本人點頭、產品／畫面驗收與 G2 疑似破口不在此路由",
    "source": "https://github.com/teacherjung/personal-finance-webapp/pull/754#issuecomment-7521342689",
    "from": "2026-12-08T15:12:36Z",
+   "until": "2026-12-24T06:52:12Z"
+  },
+  {
+   "id": "owner",
+   "decider": "William",
+   "scope": "只問擁有者的專用路由（錢與禁區 B1〜B3、個人資料要不要公開、刪除、A5 本人點頭、產品／畫面驗收、G2 疑似破口；一律只認擁有者 William 本人裁示，任何代裁不可收口）",
+   "source": "https://github.com/teacherjung/personal-finance-webapp/pull/840#issuecomment-8024086032",
+   "from": "2026-12-24T06:52:12Z",
    "until": null
   },
   {
