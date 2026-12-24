@@ -826,7 +826,7 @@ const MANIFEST = {
       'lib/routes/statement.js',
       'lib/schema.js',
       'lib/secret-fields.js',
-      'lib/services/account-questions.js',   // 匯入時，沒填帳號的帳戶先問（擁有者 2026-12-24 選 a）
+      'lib/services/account-questions.js',   // 匯入時，認不出來的帳戶先問（擁有者 2026-12-24 選 a）
       'lib/services/bank-import.js',
       'lib/services/cashflow-text.js',
       'lib/services/categories.js',
@@ -848,6 +848,7 @@ const MANIFEST = {
       'public/modules/ai-consent.js',   // P1b-2 前端（2026-08-12）
       'public/modules/ai-key-settings.js',   // P1b-2 前端（2026-08-12）
       'public/modules/assets.js',
+      'public/modules/bank-account-plan.js',   // 匯入先問帳戶：答完之後每一列會怎樣
       'public/modules/bank-account-questions.js',   // 匯入預覽的「先確認帳戶」
       'public/modules/card-fees-view.js',   // 帳單費用點名（功能候選 6-6）
       'public/modules/card-issuers.js',   // 發卡行可選清單（2026-08-28）

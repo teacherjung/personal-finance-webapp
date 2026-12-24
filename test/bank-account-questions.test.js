@@ -61,9 +61,10 @@ test('程式認不出來的現金帳戶才問；有帳號、別家銀行、別�
   assert.deepEqual(asked([mine({ bank: '台新國際商業銀行' })], [demand()]).map(names), [['薪轉戶']], '同一家銀行的另一種寫法還是要問');
 });
 
-test('帳號只填了末幾碼也要問：程式認不出來，不問就會多建一個', () => {
+test('帳號只填了末幾碼、或前面多打了銀行代碼，也要問：程式認不出來，不問就會多建一個', () => {
   const ask = (/** @type {string} */ accountNo) => asked([mine({ accountNo })], [demand()]).map(names);
-  for (const typed of ['3301', ' 3301 ', '77-3301']) assert.deepEqual(ask(typed), [['薪轉戶']], typed);
+  for (const typed of ['3301', ' 3301 ', '77-3301', '812-900100773301', '(812) 9001-0077-3301']) assert.deepEqual(ask(typed), [['薪轉戶']], typed);
+  assert.deepEqual(ask('812-900200773301'), [], '拿掉銀行代碼，還是別的帳號');
   assert.deepEqual(ask('7702'), [], '末四碼不是這一列的');
   assert.deepEqual(ask('****3301'), [], '有星號的由帳號比對處理（分不出是誰就不動它）');
 });
@@ -85,7 +86,7 @@ test('活存：好幾個可能的都列出來，金額最接近的排前面；�
 });
 
 test('活存：名稱裡有「定存」「定期」，但不是只說定存的，也要列', () => {
-  for (const more of [{ name: '定期定額扣款戶' }, { name: '台新存款（含定存）' }, { name: '台新', class: '活存＋定存' }, { name: '薪轉和定存' }, { name: '薪轉/定存' }]) {
+  for (const more of [{ name: '定期定額扣款戶' }, { name: '定期扣款帳戶' }, { name: '台新存款（含定存）' }, { name: '台新', class: '活存＋定存' }, { name: '薪轉和定存' }, { name: '薪轉/定存' }]) {
     assert.deepEqual(asked([mine(more)], [demand()]).map(names), [[more.name]], more.name);
   }
 });
@@ -115,7 +116,8 @@ test('定存：一樣多的不只一個帳戶，全部列出來選；一樣多�
 
 test('定存：名稱沒說是定存、金額也對不上的帳戶不問，不然每多一張定存就會問一次；類別說是定存、幣別一樣的才問', () => {
   assert.deepEqual(asked([mine()], THREE()), []);
-  assert.deepEqual(asked([mine({ name: '定期定額扣款戶' })], THREE()), [], '定期定額是買基金，不是定存');
+  for (const name of ['定期定額扣款戶', '定期扣款帳戶']) assert.deepEqual(asked([mine({ name })], THREE()), [], `${name}不是定存`);
+  for (const name of ['台新定存', '台新定期', '定期儲蓄存款']) assert.deepEqual(asked([mine({ name })], THREE()).map(names), [[name]]);
   assert.deepEqual(asked([mine({ class: '定存' })], THREE()).map(names), [['薪轉戶']]);
   assert.deepEqual(asked([mine({ class: '定存', currency: 'USD' })], THREE()), [], '美元的定存不會是台幣這幾張');
 });

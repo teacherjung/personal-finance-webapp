@@ -124,15 +124,16 @@ export function previewBody({ data, password, useAi }) {
 
 /**
  * 套用請求的 body。兩條路刻意不同：
- * - **AI 路線**（preview 回 `engine:'ai'`）＝只送 `{useAi:true, aiTicket}`：**不送 data、不送 password**
+ * - **AI 路線**（preview 回 `engine:'ai'`）＝送 `{useAi:true, aiTicket}` 和畫面上選的，**不送 data、不送 password**
  *   （後端憑票取回 preview 那份已驗收答案，不解析檔案也不碰密碼池——契約字面在前端也要成立）。
  *   票不見＝回 `null`，呼叫端要引導重新預覽，**絕不可退回「送 data 讓它自己再解一次」**。
- * - **配方路線**（preview 回 `engine:'recipe'`，P2-2）＝只送 `{aiTicket}`：同 AI 的「所見即所得」
+ * - **配方路線**（preview 回 `engine:'recipe'`，P2-2）＝送 `{aiTicket}` 和畫面上選的：同 AI 的「所見即所得」
  *   紀律（憑票取回 preview 那份答案與選版）；票不見＝回 `null` 引導重新預覽。不送 useAi。
  * - **模板路線**＝照舊 `{data, password}`，且**不得出現 `aiTicket` 這個 key**：
  *   `String(undefined)==='undefined'` 是 truthy，後端 `opts.aiTicket && !ticket` 會把正常匯入 400 擋死。
  * `skipSimilar`＝「這次跳過疑似重複」（William 2026-08-14）：**嚴格 true 才放 key**——
  * 同 useAi 的紀律，undefined/'true' 這類值一律不出現在 body（後端也只認 === true，雙層嚴格）。
+ * `accountAnswers`＝「先確認帳戶」的回答。三條路都要帶：漏帶，後端當成沒有回答、整份不匯入。
  * @param {any} preview 預覽回應 @param {{data:string, password?:string, skipSimilar?:boolean, accountAnswers?:any[]}} o
  * @returns {Record<string, any>|null}
  */
