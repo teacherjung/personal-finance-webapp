@@ -141,7 +141,7 @@ function withCopy(fn, editForbidden) {
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'pfw-codex-global-')));
   try {
     const { src, forbidden } = sourceRepo(scratch, editForbidden);
-    // home 指到暫存區：「複本不可放在家目錄 .codex／.claude 底下」那條檢查不依賴真家目錄
+    // home 指到暫存區：「複本不可放在家目錄 .codex／.claude／.gemini 底下」那條檢查不依賴真家目錄
     const { copyDir, group, failure } = build({ from: 'HEAD', to: join(scratch, 'copy'), root: src, home: scratch, allowTemp: true });
     assert.equal(failure, null, `guard-copy 自我試跑沒過：${failure}`);
     assert.equal(group.matcher, '^mcp__', '全域層接線的 matcher 變了');

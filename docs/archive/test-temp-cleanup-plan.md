@@ -1,5 +1,7 @@
 # 考題暫存根收尾計畫（原第 27 項）
 
+> **歸檔（2026-12-24，FIN-142）**：歷史紀錄、不再更新。計畫隨 #683 交付；講的考題與夾具 2026-12-18 已刪。歸檔對照表見 [README.md](README.md)。
+
 依公開 GPT-6.1 Sol 極高代裁：https://github.com/teacherjung/personal-finance-webapp/pull/679#issuecomment-6126118521 。不清歷史殘骸、不改正式掃描結果保留，不新增清理框架。
 
 修改 audit-grok-scan 考題的 tmp()：登記該函式建立的根，after 用既有 rmSync recursive/force 方式逐根收尾。無法列舉的權限夾具只在原安全斷言完成後以 finally 還原自己 ws 的權限，再交總收尾，原 fail-closed 安全判準及 root 跳過不動。
