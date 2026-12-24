@@ -160,6 +160,24 @@ test('投資遠端操作｜分批問、後面那一批的代號來源都沒給�
   assert.deepEqual(state.notices, [{ message: '已更新 1 檔報價，匯率沒有抓到，40 檔略過（無資料、幣別不符，或抓到的比報表舊）', error: false }]);
 });
 
+test('投資遠端操作｜分批問、代號叫 __proto__、toString 這類物件天生就有的名字：抓到的寫自己的價格，沒抓到的略過', async () => {
+  const answers = ['{"__proto__":{"price":7,"currency":"USD"}}', '{"constructor":{"price":8,"currency":"USD"}}'];   // 物件字面量寫 __proto__ 是設原型，造不出這個鍵
+  const state = setup({ api: async (path, options) => {
+    state.calls.push({ path, options });
+    return options ? {} : JSON.parse(answers.shift());
+  } });
+  const named = code => ({ id: 'id-' + code, quoteSymbol: code, currency: 'USD' });
+  const held = [named('__proto__'), named('toString'), ...many(38)[0], named('constructor'), named('valueOf')];
+  // 天生的那些東西都沒有 price，讀到它們也只是略過、看不出讀錯；先在原型上放一個假的，讀錯了就會寫進持股
+  Object.defineProperty(Object.prototype, 'price', { value: 999, writable: true, configurable: true });
+  try { await state.actions.refreshQuotes({ disabled: false, textContent: '', innerHTML: '' }, held, []); } finally { delete Object.prototype.price; }
+
+  const asked = state.calls.filter(call => !call.options).map(call => decodeURIComponent(call.path.split('symbols=')[1]).split(','));
+  assert.deepEqual(asked.map(codes => codes.filter(code => code in {})), [['__proto__', 'toString'], ['constructor', 'valueOf']], '兩批都要問到這種名字');
+  assert.deepEqual(state.calls.filter(call => call.options).map(call => [call.path, call.options.body]), [['/holdings/id-__proto__', { price: 7 }], ['/holdings/id-constructor', { price: 8 }]]);
+  assert.deepEqual(state.notices, [{ message: '已更新 2 檔報價，匯率沒有抓到，40 檔略過（無資料、幣別不符，或抓到的比報表舊）', error: false }]);
+});
+
 test('投資遠端操作｜更新報價失敗會復原按鈕並顯示錯誤，不重畫', async () => {
   const state = setup({ api: async () => { throw new Error('網路中斷'); } });
   const button = { disabled: false, textContent: '', innerHTML: '' };

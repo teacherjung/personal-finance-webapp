@@ -60,7 +60,7 @@ function fakeFilled({ log }) {
   s.mainBranch = 'main';
   s.defaultDivision = { implementer: 'Alpha', reviewer: 'Beta' };
   s.owner = 'Boss';
-  s.scanner = { participant: 'Alpha', tool: '假的掃描者', assignedBy: 'Alpha', tieBreak: '無', fallback: '無', strongest: '假的最強', maxEffort: '假的最高', source: 'CLI', command: '假的掃描指令 {model} {effort} {scanTree} {promptFile} {outFile}' };
+  s.scanner = { participant: 'Alpha', tool: '假的掃描者', assignedBy: 'Alpha', tieBreak: '無', fallback: '無' };
   s.platform = {
     name: 'Fake', project: 'fake/repo', clearEnv: ['GH_REPO'],
     operations: Object.fromEntries(Object.entries(OPERATIONS).map(([name, op]) => [name, [...recorder(log, `op:${name}`), ...op.params.map((p) => `{${p}}`)]])),
@@ -73,6 +73,8 @@ function fakeFilled({ log }) {
   s.acceptance = { tiers: [{ id: '重', action: '重啟' }, { id: '輕', action: '看一眼' }], families: [{ pattern: '^lib/', tier: '重' }, { pattern: '^docs/', tier: '輕' }], unknownTier: '重' };
   s.risk = { families: [{ pattern: '^lib/', tier: '高' }, { pattern: '^docs/', tier: '低' }], raise: ['假的升級條件'] };
   s.reviewers = [{ participant: 'Beta', strongest: '假的最強', second: '假的次強', maxEffort: '最高', autoMode: '假的自動模式', source: '假的 CLI', launch: '假的啟動方式', command: '假的指令 {model} {effort} {reviewTree}', machine: '假的', promptOnly: '假的', verified: '2026-09-15' }];
+  // 預設掃描者只寫名字，模型與掃描指令住它在這裡的那一列
+  s.reviewers.push({ ...s.reviewers[0], participant: 'Alpha', scanCommand: '假的掃描指令 {model} {effort} {scanTree} {promptFile} {outFile}' });
   s.backlog = { file: '假的待辦.md', section: '## 假的待辦' };
   s.downstream = { projects: [{ name: '假的下游', repo: 'fake/app', branch: 'main', versionWithoutLock: 'f'.repeat(40), versionWithoutLockFrom: '假的出處' }] };
   s.reviewLaunch = { changeLink: 'https://x.invalid/{project}/{change}', commentLink: 'https://x.invalid/{project}/{change}#{comment}', postComment: '假的貼法 {change}', copyTest: '假的考法 {mutationCopy}' };

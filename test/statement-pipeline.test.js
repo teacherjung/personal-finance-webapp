@@ -8,6 +8,8 @@
 //
 // 所以這裡測的是**跨模組的交接**：解析 → 預覽 → 匯入 → 批次列表，四棒都要把值傳下去。
 // 隔離：STORE_FILE 指向 os 暫存檔（同 server.test.js 規矩），絕不碰真實 data/。
+// ⚠️ 安全宣告（AGENTS 鐵則 11）：題名關鍵字「被 Git 忽略的不列」那題會 `git init` 一個倉庫，只在 mkdtempSync 的暫存目錄裡跑、
+//    跑完或失敗都刪掉；環境從零組，只給 PATH 與 HOME，不是 process.env 扣掉幾個，繼承到的 GIT_* 才帶不進去。
 import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
@@ -16,7 +18,7 @@ import { execFileSync } from 'node:child_process';
 import { ROOT } from './helpers/repo-root.js';
 import { gitEnv } from '../lib/git-env.js';
 import { injectDirtyGitEnv, assertChildGitEnvClean } from './helpers/dirty-git-env.js';
-import { rmSync, readFileSync } from 'node:fs';
+import { rmSync, readFileSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import * as XLSX from 'xlsx';
 
 const TEST_STORE = join(tmpdir(), `finance-pipeline-${process.pid}.db`);
@@ -575,9 +577,10 @@ test('繳款截止日｜對照：整批改卡沒有撞到重複時，搬過去�
 
 /** 正式程式碼的檔案清單（給下面那題掃）。問 git、不自己走訪：被 Git 忽略的副本不該算進來。
  *  擋不住的：考題在 lib/ 放一下就刪、Git 又沒忽略的檔案，一樣會讀到一半不見，所以考題不要往 lib/ 寫東西。
- *  core.quotePath=false：中文檔名才照原樣印，不然認不出 .js。env: gitEnv() 不可省，理由在 lib/git-env.js。 @returns {string[]} */
-function libFiles() {
-  const out = execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files', '--cached', '--others', '--exclude-standard', 'lib', 'server.js'], { encoding: 'utf8', cwd: ROOT, env: gitEnv() });
+ *  core.quotePath=false：中文檔名才照原樣印，不然認不出 .js。env: gitEnv() 不可省，理由在 lib/git-env.js。
+ *  root：考題換成暫存倉庫用。 @param {string} [root] @returns {string[]} */
+function libFiles(root = ROOT) {
+  const out = execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files', '--cached', '--others', '--exclude-standard', 'lib', 'server.js'], { encoding: 'utf8', cwd: root, env: gitEnv() });
   return out.split('\n').filter(f => f.endsWith('.js')).sort();
 }
 
@@ -588,6 +591,22 @@ test('架構題的檔案清單｜向 git 要，繼承到的 GIT_* 帶不去別�
     assert.ok(files.includes('lib/services/statement-import.js') && files.includes('server.js') && files.length > 20, `清單不對（${files.length} 支），架構題會掃到別棵樹、或什麼都沒掃：查 libFiles()，再跑 node --test test/statement-pipeline.test.js`);
   } finally { restore(); }
   assertChildGitEnvClean(assert, 'statement-pipeline 的 libFiles()', () => libFiles());
+});
+
+test('架構題的檔案清單｜被 Git 忽略的不列，中文檔名的照列', () => {
+  // 誘餌放暫存倉庫：往真的 lib/ 放檔案，會絆倒同時在跑的考題
+  const box = mkdtempSync(join(tmpdir(), 'finance-lib-files-'));
+  const env = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' };   // 從零組，理由在檔頭的安全宣告
+  const git = (/** @type {string[]} */ ...args) => execFileSync('git', args, { cwd: box, env });
+  try {
+    git('init', '-q');
+    git('config', 'core.quotePath', 'true');   // 電腦自己的 git 設定可能關掉了它，那樣少帶旗標也看不出來
+    git('config', 'core.excludesFile', '/dev/null');   // 電腦自己的忽略清單可能剛好寫著 lib/，那樣沒有壞也會紅
+    mkdirSync(join(box, 'lib'));
+    for (const name of ['plain.js', '中文檔名.js', 'ignored.js']) writeFileSync(join(box, 'lib', name), '');
+    writeFileSync(join(box, '.gitignore'), 'ignored.js\n');
+    assert.deepEqual(libFiles(box), ['lib/plain.js', 'lib/中文檔名.js']);
+  } finally { rmSync(box, { recursive: true, force: true }); }
 });
 
 test('架構題｜會把交易明細拿掉的地方寫死：對 .transactions 重新指定的 3 處、deleteItem／replaceCollection 的 3 個呼叫點', () => {

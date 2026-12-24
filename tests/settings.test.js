@@ -297,8 +297,7 @@ test('⑨考題用的空白設定跟 settings.json 形狀一致，而且對外�
   for (const [op, argv] of Object.entries(u.platform.operations)) assert.deepEqual(argv, [UNSET], `平台動作 ${op} 要沒填`);
   assert.equal(u.forbidden.name, UNSET);
   assert.equal(u.scanner.participant, UNSET);
-  assert.equal(u.scanner.source, UNSET);
-  assert.equal(u.scanner.command, UNSET);
+  assert.deepEqual(Object.keys(u.scanner), ['participant', 'tool', 'assignedBy', 'tieBreak', 'fallback'], '掃描者只寫名字與程序，模型、推理、來源、指令住 reviewers 那一列');
   assert.equal(u.mergeCommand.command, UNSET);
   assert.deepEqual(u.checks.commands, [[UNSET]]);
   assert.equal(u.checks.mainWorktree, UNSET, '主目錄布局要沒登記（三關執行器照舊放行、全綠那一行說沒驗）');
