@@ -1612,9 +1612,17 @@
   {
    "id": "default",
    "decider": "Astra",
-   "scope": "一般裁示代理（GPT‑6.3 Astra 最高推理 gpt-6.3-astra／max；2026-12-24T06:52:12Z 起讓檢查變鬆也在這條，B 節絕對邊界與 A2 唯一不變量本身不可放寬；走 owner 的題除外，貼 ❓ 要標指派行；什麼時候換人由本人再說）",
+   "scope": "一般裁示代理（GPT‑6.3 Astra 最高推理 gpt-6.3-astra／max；走 owner-only 與 owner-delegated 的題除外，貼 ❓ 要標指派行；什麼時候改回 Fable 由本人再說）",
    "source": "https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8003520505",
    "from": "2026-12-23T18:11:54Z",
+   "until": "2026-12-24T06:52:12Z"
+  },
+  {
+   "id": "default",
+   "decider": "Astra",
+   "scope": "裁示者（GPT‑6.3 Astra 最高推理 gpt-6.3-astra／max）：延續本人 2026-12-23 UTC 那則（留痕 8003520505）的一般題，另加讓檢查變鬆；走 owner 的題除外，B 節絕對邊界與 A2 唯一不變量本身不可放寬；什麼時候換人由本人再說",
+   "source": "https://github.com/teacherjung/personal-finance-webapp/pull/840#issuecomment-8024086032",
+   "from": "2026-12-24T06:52:12Z",
    "until": null
   },
   {
@@ -1644,7 +1652,7 @@
   {
    "id": "owner",
    "decider": "William",
-   "scope": "只問擁有者的專用路由（錢與禁區 B1〜B3、個人資料要不要公開、刪除、A5 本人點頭、產品／畫面驗收、G2 疑似破口；一律只認擁有者 William 本人裁示，任何代裁不可收口；合併後收自己那一支的本機分支與審查資料夾，本人 2026-10-15 已准、不用再問）",
+   "scope": "只問擁有者的專用路由（錢與禁區 B1〜B3、個人資料要不要公開、刪除、A5 本人點頭、產品／畫面驗收、G2 疑似破口；一律只認擁有者 William 本人裁示，任何代裁不可收口）",
    "source": "https://github.com/teacherjung/personal-finance-webapp/pull/840#issuecomment-8024086032",
    "from": "2026-12-24T06:52:12Z",
    "until": null
