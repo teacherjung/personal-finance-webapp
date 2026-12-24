@@ -134,10 +134,20 @@ test('定存：名稱沒說是定存、金額也對不上的帳戶不問，不�
   assert.deepEqual(at([mine({ name: '台新定存', balance: 510000 }), mine({ id: 'usd', name: '美元定存', currency: 'USD', balance: 7700 })], mixed), [[[0, 2], ['台新定存']], [[1], ['美元定存']]], '兩種幣別各問各的');
 });
 
+test('定存：帳號填好、活存那一列認得出來的帳戶，對帳單比較新就不拿來問：餘額會換成活存那一列，再選它，定存那筆錢就沒有地方記', () => {
+  for (const [why, more] of /** @type {[string, any][]} */ ([['名稱提到定存', { name: '台新（活存＋定存）', balance: 907000 }], ['跟定存剛好一樣多', { balance: 500000 }]])) {
+    const known = mine({ accountNo: '900100773301', ...more }), db = { accounts: [known], transactions: [], settings: {} };
+    assert.deepEqual(at([known], [demand(), ...THREE()]), [], why);
+    applyBalancesToDb(db, statement([demand(), ...THREE()]), {});
+    assert.deepEqual(db.accounts.map(a => a.balance), [407000, 270000, 170000, 60000], `${why}：活存照對帳單，每一張定存都有地方記`);
+  }
+});
+
 test('定存：手填的數字比對帳單新、又裝得下這幾張，也要問：登記成一筆的時候，定存已經算在裡面', () => {
   const lump = (/** @type {any} */ more = {}) => mine({ balance: 907000, balanceAsOf: '2026-12-07', balanceSource: 'manual', ...more });
   assert.deepEqual(at([lump()], THREE()), [[[0, 1, 2], ['薪轉戶']]]);
   assert.deepEqual(at([lump({ accountNo: MASK, bank: '台新' })], [demand(), ...THREE()]), [[[1, 2, 3], ['薪轉戶']]], '帳號填好、活存那一列認得出來的也一樣');
+  assert.deepEqual(at([lump({ accountNo: MASK, bank: '台新', balance: 500000 })], [demand({ balance: 0 }), ...THREE()]), [[[1, 2, 3], ['薪轉戶']]], '活存是 0，剛好裝得下');
   for (const [why, more] of /** @type {[string, any][]} */ ([
     ['比這幾張加起來還少，裝不下', { balance: 470000 }], ['對帳單比較新：活存那一列會先問它，換成對帳單的數字，不會算兩次', { balanceAsOf: '2026-11-07' }],
     ['數字是從對帳單來的，裡面只有活存', { balanceSource: 'statement' }], ['美元', { currency: 'USD' }],
