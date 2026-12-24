@@ -862,11 +862,11 @@ test('畫面｜活存和定存登記成一筆：兩題都可以選它，選了�
   assert.deepEqual([...new Set(kept.texts('[data-bk-action]'))], ['算在「台新」裡']);
 });
 
-test('畫面｜選了「是」餘額會變少：說出其餘的定存會分開記；不印定存的明細，叫他先匯綜合對帳單', () => {
+test('畫面｜選了「是」餘額會變少：說出其餘的定存會分開記；只印一個帳戶的明細，叫他先匯綜合對帳單', () => {
   const said = (/** @type {number} */ balance, /** @type {any[]} */ rows, more = {}) => open([mine({ name: '台新', balance, ...more })], rows, rows[0].suffixOnly ? ONLY : {}).note(0, 0);
   const all = [demand(), ...THREE()], GO = '更新餘額：920,000 元 → 407,000 元';
   assert.equal(said(920000, all), `${GO}，另外 3 張定存 500,000 元分開記`, '他把定存也算在這一筆裡：看到只剩 407,000，會以為選「是」就少了 50 萬');
-  assert.equal(said(920000, [debit()]), `${GO}。這種明細不印定存，「台新」裡還有定存的話，請先匯綜合對帳單`);
+  assert.equal(said(920000, [debit()]), `${GO}。這種明細只印一個帳戶，「台新」裡還有別的活存或定存的話，請先匯綜合對帳單`);
   assert.equal(said(920000, [demand()]), GO, '沒有定存就不用說');
   assert.deepEqual([said(320000, all), said(320000, [debit()])], ['更新餘額：320,000 元 → 407,000 元', '更新餘額：320,000 元 → 407,000 元'], '變多的，裡面不會有定存');
   assert.equal(said(407000, [debit()]), '餘額一樣是 407,000 元');

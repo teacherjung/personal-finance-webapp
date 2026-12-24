@@ -18,7 +18,7 @@ function yes(questions, said, q, choice, { money }) {
   if (fate === 'update') {
     if (say(q.total) === mine) return `餘額一樣是 ${mine}`;   // 比寫出來的字：看起來一樣就說一樣
     // 變少了：定存也算在這一筆裡的，要知道那些錢去哪裡，不然會以為選「是」就少掉。
-    const rest = choice.balance < q.total ? '' : !q.apart ? `。這種明細不印定存，「${choice.name}」裡還有定存的話，請先匯綜合對帳單`
+    const rest = choice.balance < q.total ? '' : !q.apart ? `。這種明細只印一個帳戶，「${choice.name}」裡還有別的活存或定存的話，請先匯綜合對帳單`
       : q.apart.count ? `，另外 ${q.apart.count} 張定存 ${say(q.apart.total)}分開記` : '';
     return `更新餘額：${mine} → ${say(q.total)}${rest}`;
   }
