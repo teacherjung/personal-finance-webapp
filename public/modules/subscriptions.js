@@ -32,6 +32,8 @@ export function cardLabel(name) {
   const MAP = { '台新': '台新卡', '富邦': '富邦卡', '遠銀': '遠銀卡' };
   return (Object.hasOwn(MAP, name) ? MAP[name] : '') || name || '—';
 }
+/** 續費可以選的信用卡，名稱都換成畫面上的字：訂閱上存的是字，卡名存成數字的直接比，會說那張卡已經失效。 @param {any[]} cards @returns {string[]} */
+export const creditCardNames = (cards) => cards.filter(c => (c.type || 'credit') === 'credit').map(c => asText(c.name));
 function normEmail(e) {
   if (!e) return '';
   if (EMAIL_OPTIONS.includes(e)) return e;
@@ -769,7 +771,7 @@ async function renderSubscriptionsPage({ showLoading = true, formReload = null }
   beginFormReloadCommit(activeChain.formFocus);
   destroyCharts();
   mergeConfirmedFlags(raw, confirmedAtStart);
-  const creditCards = cards.filter(c => (c.type || 'credit') === 'credit').map(c => c.name);
+  const creditCards = creditCardNames(cards);
   const validSet = new Set(creditCards);
   freezeCompletedMonths(raw).catch(() => {});   // 月份結束後自動凍結到歷史紀錄
   if (!raw.length) {
@@ -1360,8 +1362,8 @@ function drawBreakdown(activeThis, curMk) {
 
 function openSubForm(sub, creditCards = [], { onSaved = /** @type {((message:string)=>void)|null} */ (null) } = {}) {
   const seq = currentRouteSeq();
-  // 名稱空白或變不成文字的卡不列：沒有字可以選，變不成文字的拿去查標籤還會拋錯，整個窗打不開
-  const cardOptions = [{ value: '', label: '未指定' }, ...creditCards.filter(asText).map(n => ({ value: n, label: cardLabel(n) }))];
+  // 名稱空白的卡不列（變不成文字的也是空白）：沒有字可以選
+  const cardOptions = [{ value: '', label: '未指定' }, ...creditCards.filter(Boolean).map(n => ({ value: n, label: cardLabel(n) }))];
   if (sub && sub.card && !creditCards.includes(sub.card)) cardOptions.unshift({ value: sub.card, label: cardLabel(sub.card) + '（已失效，請更新）' });
   // 顯示投影不是改寫原資料的意圖；送出比較以開窗基準為準，失敗重試也沿用。
   const optionalValues = { category: sub?.category ?? '', card: sub?.card ?? '', email: normEmail(sub?.email) };

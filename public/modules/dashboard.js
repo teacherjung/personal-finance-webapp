@@ -8,7 +8,7 @@ import { upcomingPaymentsHtml } from './upcoming-payments.js';
 import { allocationHtml, big, overviewTopHtml } from './overview-cards.js';
 import { openOverviewDialog, openOverviewInfo, pairRing } from './overview-windows.js';
 import { flowRows, mountTrends, trendsHtml, worthRanges } from './overview-trends.js';
-import { openSubForm } from './subscriptions.js';   // 時間軸點一列＝開原本那三頁的編輯窗，不另做一份
+import { creditCardNames, openSubForm } from './subscriptions.js';   // 時間軸點一列＝開原本那三頁的編輯窗，不另做一份
 import { openCardForm } from './cards.js';
 import { openInsForm } from './insurance.js';
 import { etfCheckBodyHtml } from './etf-weight-check.js';
@@ -318,7 +318,7 @@ async function openUpcomingEdit(kind, id) {
     };
   }
   else if (kind === 'insurance') openInsForm(item, { onSaved });
-  else openSubForm(item, cards.filter((/** @type {any} */ c) => (c.type || 'credit') === 'credit').map((/** @type {any} */ c) => c.name), { onSaved });
+  else openSubForm(item, creditCardNames(cards), { onSaved });
 }
 
 /**

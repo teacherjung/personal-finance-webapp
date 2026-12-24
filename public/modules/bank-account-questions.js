@@ -84,6 +84,9 @@ export function wireAccountQuestions(dialog, preview, confirm, deps) {
   const first = new Map(all('[data-bk-action], [data-bk-old], [data-bk-account]').map(cell => [cell, cell.textContent]));
   const sync = () => {
     const said = answers(), plan = accountPlan(said);
+    /** 匯進去以後交易掛的名字。帳戶沒有名稱的，是選了它的第一題（題目照對帳單的順序）那一列的名字，後端也是這樣取。 @param {Choice} choice */
+    const named = (choice) => choice.given === undefined ? choice.name
+      : said.find(a => a.id === choice.id && !a.q.time)?.q.choices.find(c => c.id === choice.id)?.given || '';
     for (const [cell, text] of first) write(cell, text);
     questions.forEach((q, n) => {
       const notes = all(`[data-ask="${n}"] [data-bk-note]`), answer = said.find(a => a.q === q), choice = q.choices.find(c => c.id === answer?.id);
@@ -95,7 +98,7 @@ export function wireAccountQuestions(dialog, preview, confirm, deps) {
         const action = !fate ? '等你選' : fate === 'update' ? `更新${name}` : fate === 'known' ? '餘額不動' : fate === 'inside' ? `算在${name}裡` : `換掉${name}`;
         for (const cell of all(`[data-bk-action="${at}"]`)) write(cell, action);
         if (!choice || fate === 'new') continue;
-        for (const cell of all(`[data-bk-account="${at}"]`)) write(cell, choice.name);
+        for (const cell of all(`[data-bk-account="${at}"]`)) write(cell, named(choice));
         if (fate !== 'inside') for (const cell of all(`[data-bk-old="${at}"]`)) write(cell, deps.money(choice.balance, q.currency));   // 算在一筆裡的不寫目前餘額：那是一整筆，不是這一列的
       }
     });

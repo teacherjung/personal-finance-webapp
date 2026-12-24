@@ -381,11 +381,11 @@ function openStoreProfile(t, all) {
 /** @param {any[]} accounts @param {any[]} cards @param {string=} current */
 function accountOptions(accounts, cards, current) {
   const names = [
-    ...(accounts || []).map(a => a.name),
-    ...(cards || []).filter(c => ['credit', 'debit'].includes(c.type || 'credit')).map(c => c.name)
-  ].filter(asText);   // 變不成文字的名稱沒有字可選，留著會讓整個窗打不開
-  const uniq = [...new Set(names)];
-  if (current && !uniq.includes(current)) uniq.unshift(current);
+    ...(accounts || []).map(a => asText(a.name)),
+    ...(cards || []).filter(c => ['credit', 'debit'].includes(c.type || 'credit')).map(c => asText(c.name))
+  ].filter(Boolean);   // 變不成文字的名稱沒有字可選，留著會讓整個窗打不開
+  const uniq = [...new Set(names)], now = asText(current);   // 名稱可能存成數字，交易上寫的是字：都變成字再比，才不會同一個列兩次
+  if (now && !uniq.includes(now)) uniq.unshift(now);
   return [{ value: '', label: '（不指定）' }, ...uniq.map(n => ({ value: n, label: n }))];
 }
 

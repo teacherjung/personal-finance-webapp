@@ -713,9 +713,9 @@ function openNetInfo({ income, expense, net, dailyCount, oneOff }, periodLabel) 
 // 銀行帳戶下拉＝資產配置的現金帳戶（三層重構：收支的帳戶與帳戶明細連動）＋保留現有值。
 /** @param {any[]} accounts @param {string=} current */
 function accountOptions(accounts, current) {
-  const names = (accounts || []).map(a => a.name).filter(asText);   // 變不成文字的名稱沒有字可選，留著會讓整個窗打不開
-  const uniq = [...new Set(names)];
-  if (current && !uniq.includes(current)) uniq.unshift(current);
+  const names = (accounts || []).map(a => asText(a.name)).filter(Boolean);   // 變不成文字的名稱沒有字可選，留著會讓整個窗打不開
+  const uniq = [...new Set(names)], now = asText(current);   // 名稱可能存成數字，交易上寫的是字：都變成字再比，才不會同一個列兩次
+  if (now && !uniq.includes(now)) uniq.unshift(now);
   return [{ value: '', label: '（不指定）' }, ...uniq.map(n => ({ value: n, label: n }))];
 }
 
