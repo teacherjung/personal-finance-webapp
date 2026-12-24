@@ -271,7 +271,7 @@ test('IB 第二步｜非 1019 的錯誤碼立刻失敗（不可當成「還在�
   } finally { globalThis.fetch = real; }
 });
 
-test('IB 第二步｜1019（還在產生中）真的會重試，下一輪成功就正常回報表', async () => {
+test('IB 第二步｜1019（還在產生中）、沒寫錯誤碼的，真的會重試，下一輪成功就正常回報表', async () => {
   // 這一題釘兩件事：①1019 在白名單內（不可當硬錯誤）②重試上限不是 1
   //（改成只試一次，任何不是立刻就緒的報表都會直接「準備逾時」＝IB 同步在真實使用上基本壞掉）。
   // ⚠️ 刻意用**真實**的 3 秒等待（production 的 sleep 寫死在 getStatement 裡）：
@@ -284,6 +284,7 @@ test('IB 第二步｜1019（還在產生中）真的會重試，下一輪成功�
   const fake = fakeIbSequence([
     SEND_OK,
     '<FlexStatementResponse><ErrorCode>1019</ErrorCode><ErrorMessage>Statement generation in progress.</ErrorMessage><Url>https://other-host.example/GetStatement</Url></FlexStatementResponse>',
+    '<FlexStatementResponse><Status>Warn</Status></FlexStatementResponse>',
     '<FlexQueryResponse><FlexStatements><FlexStatement accountId="U-RETRY">'
       + '<AccountInformation currency="USD"/><OpenPositions/></FlexStatement></FlexStatements></FlexQueryResponse>',
   ]);
@@ -293,10 +294,10 @@ test('IB 第二步｜1019（還在產生中）真的會重試，下一輪成功�
     assert.equal(parsed.account, 'U-RETRY',
       '1019 之後的重試必須真的發生並拿到報表（拿不到＝白名單或重試上限壞了）');
     // ⚠️ 次數也是契約（Codex #407 r2 M③）：成功之後不可再多抓一次。
-    assert.equal(fake.calls, 3,
-      `恰好三次請求（SendRequest→1019→成功），實際 ${fake.calls} 次`);
+    assert.equal(fake.calls, 4,
+      `恰好四次請求（SendRequest→1019→沒寫錯誤碼→成功），實際 ${fake.calls} 次`);
     const built = 'https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement?t=tok&q=1&v=3';
-    assert.deepEqual(fake.urls.slice(1), [built, built], '再問一次也送到內建的網址，帶同一個查詢碼');
+    assert.deepEqual(fake.urls.slice(1), [built, built, built], '再問一次也送到內建的網址，帶同一個查詢碼');
   } finally { globalThis.fetch = real; }
 });
 
@@ -531,7 +532,7 @@ test('IB 第二步｜回來的不是報表（CSV 格式、空白、一般網頁�
   try {
     const seen = saves();
     for (const body of ['"BOF","U7","q"\n"BOS","Trades"\n"CSPX","7"\n', '', '<html><body><h1>Service unavailable</h1><Trades/></body></html>', '<FlexStatementResponse/>',
-      '<FlexQueryResponse/>', '<FlexQueryResponse><FlexStatements count="0"/></FlexQueryResponse>', report('').replace(' accountId="U7"', ''),
+      '<FlexQueryResponse/>', '<FlexQueryResponse></FlexQueryResponse>', '<html/></FlexQueryResponse>', '<FlexQueryResponse><FlexStatements count="0"/></FlexQueryResponse>', report('').replace(' accountId="U7"', ''),
       report('只有 Trades 這幾個字').replace(' accountId="U7"', ''), report(''), report('<AccountInformation currency="USD"/>'),
       // 斷在半路：斷在一列寫完之後、斷在一列的中間（解析器的原句會夾著這一段，這裡剛好有 token）
       report('<OpenPositions/>').replace(/<\/FlexStatement>.*$/, ''), `<FlexQueryResponse><FlexStatements><FlexStatement accountId="${token}`]) {

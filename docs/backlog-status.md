@@ -145,7 +145,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/12 裁示新增（1）
 
-- **FIN-077｜IB 取報表那一步照第一步回應給的網址送出 token，沒核主機或協定**。位置：lib/ib.js 的 `sendRequest`（回傳第一步回應裡的 `Url`，沒有才用預設網址）與 `getStatement`（把 token 接在那個網址後面送出）。第一步回應來自 IBKR 的加密連線，答覆推論風險低；現有考題的假回應給的是別的主機（例如 `https://x/GetStatement`），加主機檢查時那些考題要跟著改。完成條件：先確認 IBKR 實際會回哪些主機與協定（查官方文件，或由本人在自己的機器上看；AI 不讀真實憑證與真實回應），再定判準，考題經 `fetchFlex` 用帶別的主機的假回應，斷言 token 不會送出。不併進 FIN-066 那一支。 來源：[Fable 裁示第 8 點][r766-order]。 **12/24 結案**：照[裁示](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8005526419)固定用內建的網址，第一步回應裡的那一個不用，IBKR 的說明就寫著要忽略它（[產生報表](https://www.interactivebrokers.com/docs/web-api/flex-web-service/using-flex-web-service/generate-the-report)）；兩步都不跟著重新導向走；連線與解析的原始錯誤都不往外帶，網址或回應裡的 token 不會跟著上畫面。真的 IBKR 會不會要求重新導向，沒量過（不連真的券商）；會的話，畫面會說「IB 連線失敗，請稍後再試 (HTTP 302)」。
+- **FIN-077｜IB 取報表那一步照第一步回應給的網址送出 token，沒核主機或協定**。位置：lib/ib.js 的 `sendRequest`（回傳第一步回應裡的 `Url`，沒有才用預設網址）與 `getStatement`（把 token 接在那個網址後面送出）。第一步回應來自 IBKR 的加密連線，答覆推論風險低；現有考題的假回應給的是別的主機（例如 `https://x/GetStatement`），加主機檢查時那些考題要跟著改。完成條件：先確認 IBKR 實際會回哪些主機與協定（查官方文件，或由本人在自己的機器上看；AI 不讀真實憑證與真實回應），再定判準，考題經 `fetchFlex` 用帶別的主機的假回應，斷言 token 不會送出。不併進 FIN-066 那一支。 來源：[Fable 裁示第 8 點][r766-order]。 **12/24 結案**：照[裁示](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8005526419)固定用內建的網址，第一步回應裡的那一個不用，IBKR 的說明就寫著要忽略它（[產生報表](https://www.interactivebrokers.com/docs/web-api/flex-web-service/using-flex-web-service/generate-the-report)）；兩步都不跟著重新導向走；連線與解析的原始錯誤都不往外帶，錯誤裡的網址（帶著 token）不會跟著上畫面；IBKR 自己寫的拒絕原因照舊原樣顯示。真的 IBKR 會不會要求重新導向，沒量過（不連真的券商）；會的話，畫面會說「IB 連線失敗，請稍後再試 (HTTP 302)」。
 
 ## 12/12 掃描新增（2）
 
@@ -363,10 +363,11 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-183｜存檔時資料檔被別的程式佔著，網頁收到英文原句「database is locked」**。位置：server.js 的統一錯誤處理（沒有 status 的錯誤照回 `err.message`）、lib/store.js 的存檔。12/24 用假帳本量過：網頁開著、另一條連線正在寫同一個檔時存一筆，回 500 `{"error":"database is locked"}`，那一筆沒有存進去；沒看畫面實際怎麼顯示。完成條件：存檔失敗時說中文，講清楚這一筆沒存進去、可以怎麼做，原句只印在本機終端；考題用另一條連線佔著寫入。值得做的時機：下次改存檔的錯誤處理時，或本人真的看到這句時。 來源：FIN-084 施工時的檢查。
 
-## 12/24 IBKR 回應那一批新增（2）
+## 12/24 IBKR 回應那一批新增（3）
 
 - **FIN-174｜一個元素塞滿屬性時，大小與元素數兩道上限都放行**。位置：lib/parse-limits.js 的 `countXmlElements`、lib/ib.js 解析前那幾道。數的是元素，屬性不算：12 MiB 全是 ` a=""` 只算 1 個元素，400 MB 的行程記憶體用盡（12/24 在副本量到）。另一種是剛好 50 萬個元素，每一個都有自己的名字、再帶一個屬性（約 840 萬字）：三道上限都放行，400 MB 的行程一樣記憶體用盡（12/24 在副本量到）。回應只來自 IBKR 寫死的網址，正常報表一列五十個左右的屬性。值得做：下次動這兩道上限時，連屬性一起算，或直接限制一個標籤的長度。來源：FIN-079 那一支的自審。
 - **FIN-182｜報表產生得久時，可能先撞到 IBKR 每分鐘十次的上限**。位置：lib/ib.js 的 `getStatement`（每 3 秒問一次，最多 15 次）。IBKR 的說明寫著同一個 token 每分鐘最多十次請求，超過回 1018（[錯誤碼](https://www.interactivebrokers.com/docs/web-api/flex-web-service/error-codes)）；取報表那一步算不算在內沒寫清楚。算的話，等到第 27 秒左右就會停下，畫面印 IBKR 的英文原句，不會等滿 45 秒。沒有真的遇過，也沒量過（不連真的券商）。完成條件：把間隔拉長到一分鐘不超過十次，或把 1018 當成「再等一下」；考題經 `fetchFlex`。值得做的時機：真的看到 1018 時，或下次動 `getStatement` 時。來源：FIN-077 那一支的自審。
+- **FIN-240｜同步做完了、接著移除已出清的持股沒做成，畫面說成「IBKR 同步失敗」**。位置：public/modules/portfolio-remote-actions.js 的 `syncIb`：同步、問要不要移除、逐檔刪除接在同一個 catch。讀程式看的，主幹就這樣：持股與現金已經存好，跳出來的卻是「IBKR 同步失敗：…」，投資組合也不重畫。完成條件：移除沒做成另外說、畫面照同步的結果重畫；新的字先給本人看；補考題。值得做：下次動這一段，或真的遇到時。 來源：這一批送審前的查核。
 
 ## 12/17 Grok 退役新增（2）
 
