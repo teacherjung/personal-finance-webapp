@@ -16,6 +16,7 @@ let applyFlags = [];
 let previewAsks = [];   // 預覽要先問的帳戶
 /** @type {any} */ let previewMore = {};   // 預覽結果另外要帶的欄位（誰讀的）
 let applyAnswers = [];
+let applyCode = '';   // 匯入失敗時，伺服器一併回的代碼
 let failReads = false;
 let failWrites = false;
 let legacyText = false;
@@ -104,7 +105,7 @@ async function boot() {
       assert.equal(body.data, 'c3ludGhldGljLXBkZg==');
       applyFlags.push({ hasSkip: Object.hasOwn(body, 'skipSimilar'), skip: body.skipSimilar }); applyAnswers.push(body.accountAnswers);
       if (holdBeforeWrite) await holdBeforeWrite.promise;
-      if (failWrites) return json({ error: '本題匯入失敗' }, 503);
+      if (failWrites) return json({ error: '本題匯入失敗', ...(applyCode && { code: applyCode }) }, 503);
       rows.push({ ...fixture()[0], id: `${serial}-import`, amount: 42000, source: 'bank', batchId: `${serial}-batch` });
       if (holdWrite) await holdWrite.promise;
       return json({ updated: 0, created: 0, transactions: { imported: 1 } });
@@ -144,7 +145,7 @@ async function boot() {
 }
 beforeEach(async () => {
   windowErrors = [];
-  serial++; rows = fixture(); calls = []; readQueue = []; endpointQueue = new Map(); previewSimilar = 1; applyFlags = []; previewAsks = []; previewMore = {}; applyAnswers = []; failReads = false; failWrites = false; legacyText = false; holdWrite = null; holdBeforeWrite = null;
+  serial++; rows = fixture(); calls = []; readQueue = []; endpointQueue = new Map(); previewSimilar = 1; applyFlags = []; previewAsks = []; previewMore = {}; applyAnswers = []; applyCode = ''; failReads = false; failWrites = false; legacyText = false; holdWrite = null; holdBeforeWrite = null;
   await boot();
   window.confirm = () => true; deleteQueue = new Map(); deleteResponse = { ok: true };
   batchReadQueue = []; batchDeleteQueue = new Map(); failBatchReads = false; batchReplyOverride = false; batchReply = null; batchBodies = [];
@@ -1009,6 +1010,13 @@ test('先確認帳戶｜沒選不能匯入；選好送出去的有回答；送�
   } finally { wait.resolve(); holdBeforeWrite = null; failWrites = false; }
   await click('[data-ask] input[value=""]'); await click('#bankApply');
   assert.deepEqual(applyAnswers, [[{ q: ask, id: 'mine' }], [{ q: ask, id: null }]]);
+});
+
+test('先確認帳戶｜這份預覽已經失效：確認鈕和選項都不放開，只剩「先不匯入」按得下去', async () => {
+  previewAsks = [{ at: [0], label: '合成活存', suffix: '7702', period: '', currency: 'TWD', time: false, total: 7000, choices: [{ id: 'mine', name: '本題登記的帳戶', balance: 17000, keep: false }] }];
+  failWrites = true; applyCode = 'ai_ticket_invalid';
+  await bankPreview(); await click('[data-ask] input[value="mine"]'); await click('#bankApply');
+  assert.deepEqual([el('#bankApply').disabled, el('[data-ask]').disabled, el('[data-close]').disabled], [true, true, false], '選項放開了，改選一個就會把確認鈕也解開');
 });
 
 test('先確認帳戶｜AI 讀的憑證不見了，什麼都沒有送出去：「先不匯入」還按得下去', async () => {

@@ -82,7 +82,7 @@ test('B｜previewBody：useAi 嚴格布林——沒明確要求 AI 就連 key �
 
 // ---- C 群：applyBody（票制承重）----
 
-test('C｜applyBody：AI 分支只送 useAi＋aiTicket；模板分支不得出現 aiTicket 這個 key', () => {
+test('C｜applyBody：AI 分支送 useAi＋aiTicket、不送檔案與密碼；模板分支不得出現 aiTicket 這個 key', () => {
   const ai = applyBody({ engine: 'ai', aiModel: 'm', aiTicket: 't1' }, { data: 'b64', password: 'pw' });
   assert.deepEqual(ai, { useAi: true, aiTicket: 't1' });
   assert.equal('data' in /** @type {any} */ (ai), false, '憑票寫入＝後端不解析檔案，送 data 讓契約字面不成立');

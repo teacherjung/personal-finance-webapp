@@ -10,7 +10,7 @@ import { accountPlan } from './bank-account-plan.js';
 /** @typedef {Question['choices'][number]} Choice */
 /** @typedef {{ esc:(value:any) => string, money:(n:number, currency?:string) => string }} Deps */
 
-/** 這一題選這個帳戶會怎樣；別題照現在選的，同一個帳戶可能已經被別題選走。
+/** 這一題選這個帳戶會怎樣；別題照現在選的，同一個帳戶可能別題也選了。
  * @param {Question[]} questions @param {Answer[]} said @param {Question} q @param {Choice} choice @param {Deps} deps */
 function yes(questions, said, q, choice, { money }) {
   const { rows, gone } = accountPlan(questions.flatMap(each => each === q ? [{ q, id: choice.id }] : said.filter(a => a.q === each)));
@@ -84,7 +84,7 @@ export function wireAccountQuestions(dialog, preview, confirm, deps) {
       for (const at of q.at) {
         const fate = plan.rows.get(at)?.fate, name = `「${choice?.name}」`;
         if (fate === 'new' && !plan.gone.has(String(choice?.id))) continue;
-        const action = !fate ? '等你選' : fate === 'update' ? `更新${name}` : fate === 'known' ? `就是${name}，餘額不動` : fate === 'inside' ? `算在${name}裡，餘額不動` : `換掉${name}`;
+        const action = !fate ? '等你選' : fate === 'update' ? `更新${name}` : fate === 'known' ? '餘額不動' : fate === 'inside' ? `算在${name}裡` : `換掉${name}`;
         for (const cell of all(`[data-bk-action="${at}"]`)) write(cell, action);
         if (!choice || fate === 'new') continue;
         for (const cell of all(`[data-bk-account="${at}"]`)) write(cell, choice.name);
