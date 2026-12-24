@@ -28,9 +28,17 @@ const times = (/** @type {number} */ n) => n.toFixed(2);
 /** 「以前記錯的月份」那一則從頭到尾是同一個例子，萬：11/27 早上先記下的、當天後來又多的、12 月現在的。 */
 const FIRST = 70, MORE = 7, NOW = 87;
 
-/** 一條長條：一段一段接起來，寬度照 scale 萬算。 @param {string} name @param {[string, number, string][]} parts [名字, 萬, 顏色] @param {number} scale */
-const strip = (name, parts, scale) => `<div class="mn-strip"><span>${name}</span><div>${parts.map(([label, value, color], i) => value > 0
-  ? `<i style="width:calc(${(value / scale * 100).toFixed(2)}%${i ? ' + 2px' : ''});background:${color}"><b>${label}</b><em>${wan(value)}</em></i>` : '').join('')}</div></div>`;
+/**
+ * 一條長條：一段一段接起來，寬度照 scale 萬算。不到 7% 的那一段放不下字，就不寫：只看得到半個字，比沒有字還難懂。數字在底下那一行，滑鼠移過去也看得到。
+ * @param {string} name @param {[string, number, string][]} parts [名字, 萬, 顏色] @param {number} scale
+ */
+const strip = (name, parts, scale) => {
+  const pieces = parts.filter(([, value]) => value > 0).map(([label, value, color], i) => {
+    const share = value / scale, words = share < .07 ? '' : `<b>${label}</b><em>${wan(value)}</em>`;
+    return `<i title="${label} ${wan(value)}" style="width:calc(${(share * 100).toFixed(2)}%${i ? ' + 2px' : ''});background:${color}">${words}</i>`;
+  });
+  return `<div class="mn-strip"><span>${name}</span><div>${pieces.join('')}</div></div>`;
+};
 
 /** 借多少、買多少股票：上面是錢從哪來，下面是買到多少股票。 @param {number} own @param {number} loan @param {string} sum 底下那行算式 */
 const money = (own, loan, sum) => `<div class="mn-strips">${strip('錢', [['自己的', own, FILL_GOOD], ['借的', loan, FILL_BAD]], 150)}${strip('股票', [['買到的股票', own + loan, STOCK]], 150)}</div><p class="mn-sum">${sum}</p>`;
@@ -147,7 +155,7 @@ export const ENTRIES = [
         say: () => ['留的是那個月最後的數字。整個月都沒打開 App，就沒有那一筆。', '「淨資產走勢」看很多個月時，一個月一點，畫的就是它。', '「本月淨資產變動」，就是現在減掉上個月那一筆。'],
       },
       {
-        title: '以前的版本，當天記過一次就不再更新',
+        title: '以前的版本，當天記過一次就不會自己更新',
         pull: { label: '拉拉看：記下以後，當天又多了多少', min: 0, max: 20, step: 1, start: MORE, unit: v => `${v} 萬` },
         show: v => `<div class="mn-strips">${strip('實際', [['早上的', FIRST, FILL_GOOD], ['多的', v, STOCK]], 92)}${strip('記到的', [['早上的', FIRST, FILL_GOOD]], 92)}</div><p class="mn-sum">11 月記到 ${FIRST} 萬，實際 ${FIRST + v} 萬${v ? `<small>少記了 ${v} 萬</small>` : ''}</p>`,
         say: v => v ? [`11/27 早上打開 App，11 月先記下 ${FIRST} 萬。`, `下午又多了 ${v} 萬，11 月那一筆沒有跟著改，就記錯了。`, '現在的版本每次存檔都會更新，不會再這樣。'] : ['當天後來沒有再變，記到的就是對的。', '往右拉，看 11 月那一筆有沒有跟著變。'],

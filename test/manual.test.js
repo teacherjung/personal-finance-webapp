@@ -75,16 +75,28 @@ test('樣式：說明書的樣式檔有載入；收起來的拉桿與按鈕真�
 const stepOf = (/** @type {string} */ id, /** @type {number} */ step) => /** @type {import('../public/modules/manual-entries.js').Step} */ (ENTRIES.find(each => each.id === id)?.steps[step - 1]);
 /** 某一則的第幾步（從 1 數）、拉桿在 v 時的那張圖。 @param {string} id @param {number} step @param {number} [v] */
 const picture = (id, step, v = 0) => stepOf(id, step).show(v, { icon });
+/** 一張圖裡的每一條，一段一段：名字、萬、寬度 %、顏色、上面寫的字。 @param {string} html */
+const bars = html => html.split('class="mn-strip"').slice(1).map(row => [...row.matchAll(/<i title="([^"]+) ([\d.]+) 萬" style="width:calc\(([\d.]+)%[^"]*background:([^"]+)">(.*?)<\/i>/g)]
+  .map(([, name, value, width, color, words]) => ({ name, value: Number(value), width: Number(width), color, words: words.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() })));
+
+// 7% 是在瀏覽器量的（視窗寬 1100、1280、1440、1920）：6.7% 的「10 萬」會被切到，7.3% 的「11 萬」放得下。字改大、圖改窄，要重量。
+test('長條上的字：放得下才寫，寫了就是完整的名字和數字；一開始停的那一格，每一段都有字', () => {
+  let looked = 0;
+  for (const { id, steps } of ENTRIES) for (const [i, { pull, show }] of steps.entries()) for (const v of stops(pull)) for (const { name, value, width, words } of bars(show(v, { icon })).flat()) {
+    assert.equal(words, width < 7 ? '' : `${name} ${value} 萬`, `${id} 第 ${i + 1} 步拉到 ${v}，寬 ${width}%`);
+    if (!pull || v === pull.start) assert.ok(words, `${id} 第 ${i + 1} 步一開始，「${name}」就沒有字`);
+    looked++;
+  }
+  assert.ok(looked > 100, '沒有抓到長條，這一題等於沒比');
+});
 
 test('長條和底下的算式是同一組數字：長度照萬數畫、拉到最長快要填滿；借的那一段，只有拉「借多少」才會變', () => {
-  /** 一張圖裡的兩條，每一段：[名字的頭三個字, 萬, 寬度 %, 顏色]。 @param {string} html */
-  const bars = html => html.split('class="mn-strip"').slice(1).map(row => [...row.matchAll(/width:calc\(([\d.]+)%[^"]*background:([^"]+)"><b>([^<]{1,3})[^<]*<\/b><em>([\d.]+) 萬/g)].map(([, width, color, name, value]) => ({ name, value: Number(value), width: Number(width), color })));
   const total = (/** @type {{ value: number }[]} */ row) => row.reduce((sum, { value }) => sum + value, 0);
   for (const [id, step, loanAt] of /** @type {[string, number, (v: number) => number][]} */ ([['leverage-card', 2, v => v], ['leverage-price', 1, () => 27]])) {
     const widest = [];
     for (const v of stops(stepOf(id, step).pull)) {
       const rows = bars(picture(id, step, v)), parts = rows.flat(), where = `${id} 拉到 ${v}`;
-      const own = parts.find(({ name }) => name === '自己的'), loan = parts.find(({ name }) => name.startsWith('借的'));
+      const own = parts.find(({ name }) => name.startsWith('自己的')), loan = parts.find(({ name }) => name.startsWith('借的'));
       assert.deepEqual([rows.length, loan?.value ?? 0, own?.color, loan?.color ?? FILL_BAD], [2, loanAt(v), FILL_GOOD, FILL_BAD], where);
       assert.ok(own && Math.abs(total(rows[0]) - total(rows[1])) < .11, `${where}：兩條要一樣長`);
       const [stock, mine, times] = (/股票 ([\d.]+) 萬 ÷ 自己的 ([\d.]+) 萬 ＝ <b[^>]*>([\d.]+) 倍/.exec(picture(id, step, v)) ?? []).slice(1);
@@ -118,9 +130,9 @@ test('「以前記錯的月份」：四步是同一個例子，差多少每一�
   const FIRST = 70, MORE = 7, NOW = 87, id = 'wrong-months', plain = (/** @type {string} */ html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   assert.match(plain(picture(id, 1)), new RegExp(`11 月 那個月最後的數字 ${FIRST + MORE} 萬 12 月 現在 ${NOW} 萬 現在 ${NOW} 萬 − 上個月 ${FIRST + MORE} 萬 ＝ \\+${NOW - FIRST - MORE} 萬$`));
   for (const v of stops(stepOf(id, 2).pull)) {
-    const [real, kept, sum] = picture(id, 2, v).split(/(?=<div class="mn-strip">|<p class="mn-sum">)/).slice(1).map(plain);
-    assert.deepEqual([real, kept], [`實際 早上的 ${FIRST} 萬${v ? ` 多的 ${v} 萬` : ''}`, `記到的 早上的 ${FIRST} 萬`], `拉到 ${v}：記到的那一條不會跟著變`);
-    assert.equal(sum, `11 月記到 ${FIRST} 萬，實際 ${FIRST + v} 萬${v ? ` 少記了 ${v} 萬` : ''}`);
+    const html = picture(id, 2, v), rows = bars(html).map(row => row.map(({ name, value }) => `${name} ${value}`)), names = [...html.matchAll(/class="mn-strip"><span>([^<]+)/g)].map(([, name]) => name);
+    assert.deepEqual([names, rows], [['實際', '記到的'], [[`早上的 ${FIRST}`, ...(v ? [`多的 ${v}`] : [])], [`早上的 ${FIRST}`]]], `拉到 ${v}：記到的那一條不會跟著變`);
+    assert.equal(plain(html.split('<p class="mn-sum">')[1]), `11 月記到 ${FIRST} 萬，實際 ${FIRST + v} 萬${v ? ` 少記了 ${v} 萬` : ''}`);
     assert.equal(stepOf(id, 2).say(v).join('').includes('記錯了'), v > 0, `拉到 ${v}：後來沒有再變，就不算記錯`);
   }
   assert.equal(plain(picture(id, 3)), `上個月記到 ${FIRST} 萬 ${NOW} − ${FIRST} ＝ +${NOW - FIRST} 萬 多算了 ${MORE} 萬 × 記錯的時候 上個月改成 ${FIRST + MORE} 萬 ${NOW} − ${FIRST + MORE} ＝ +${NOW - FIRST - MORE} 萬 實際多了這些 ✓ 改正以後`);

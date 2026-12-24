@@ -20,7 +20,7 @@ const DB = { settings: { usdTwd: 30 }, holdings: [], cards: [], insurance: [], s
   transactions: [...[2, 3, 4].map(n => ({ id: `old${n}`, date: monthsAgo(n), type: 'income', amount: 80_000, summary: '薪水' })), { id: 'pay', date, type: 'income', amount: 80_000, summary: '薪水' }, { id: 'car', date, type: 'income', amount: 500_000, summary: '賣車' }, { id: 'rent', date, type: 'expense', amount: 50_000, summary: '房租' }] };
 /** 送出的標記；每一次都等 release 放行才回應。 @type {{ path: string, body: any, release: (status?: number, reply?: any) => void }[]} */
 const puts = [];
-/** 按「照清單改正」送出去的；等 release 放行才回應，帶字＝伺服器擋下來的原因。 @type {{ list: any, release: (error?: string) => void }[]} */
+/** 按「照清單改正」送出去的；等 release 放行才回應，帶字＝伺服器擋下來的原因；cut＝改好了，回應卻斷在路上。 @type {{ list: any, release: (error?: string) => void, cut: () => void }[]} */
 const fixes = [];
 /** 設了就讓下一次 GET /summary 先算好、再等放行。 @type {Promise<void>[]} */
 const holdSummary = [];
@@ -56,11 +56,11 @@ async function start() {
         if (hold) await hold;
         return summaryFails ? reply({ error: '合成的讀取失敗' }, 500) : reply(oldServer ? s : body);
       }
-      if (path === '/snapshot/fix-months') return new Promise(resolve => fixes.push({ list: JSON.parse(init.body).list, release: (error) => {
+      if (path === '/snapshot/fix-months') return new Promise((resolve, reject) => fixes.push({ list: JSON.parse(init.body).list, release: (error) => {
         const list = wrongMonths(DB, monthsAgo(0).slice(0, 7));
         if (!error) fixMonths(DB, monthsAgo(0).slice(0, 7));
         resolve(error ? reply({ error }, 409) : reply({ fixed: list.length }));
-      } }));
+      }, cut: () => { fixMonths(DB, monthsAgo(0).slice(0, 7)); reject(new TypeError('Failed to fetch')); } }));
       if (path === '/snapshot/auto') { autos++; await holdAuto.shift(); return autoFails ? reply({ error: '合成的失敗' }, 500) : reply({}); }
       if (path === '/monthly-review') {
         const month = new URL(url, 'http://localhost').searchParams.get('month') ?? '', body = buildMonthlyReview(review.db, month), fails = review.fails, hold = review.hold.shift();
@@ -420,6 +420,15 @@ test('照清單改正被擋下來：在視窗裡說原因、數字不變，還�
     assert.equal(el('#modal-root .modal'), null);
     assert.match(text('#toast-root'), /已改正 1 個月。/);
     assert.match(text('#toast-root'), /總覽沒有更新成功/);
+  });
+});
+
+test('照清單改正時連線斷掉：可能已經改好了，不可以說沒有改成，請他重新整理再看', async () => {
+  await withWrongMonth(async () => {
+    const button = () => el('#modal-root [data-act="fix-months"]');
+    button().click(); fixes[0].cut(); await settle();
+    assert.equal(alert(), '沒有收到回應，不確定改了沒有。請重新整理頁面，再看一次清單。');
+    assert.deepEqual([text('#modal-root h2'), button().disabled], ['以前記錯的月份', false]);
   });
 });
 

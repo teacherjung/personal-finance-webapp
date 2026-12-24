@@ -243,7 +243,10 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
       toast(`已改正 ${fixed} 個月。`);
       onLedgerChange();
       fresh = await api('/summary').catch(() => null);
-    } catch (e) { at.state.alert = `沒有改成：${/** @type {any} */ (e).message}`; }
+    } catch (e) {
+      const { name, message } = /** @type {any} */ (e);   // 伺服器回的錯誤（api 丟的 Error）才說得準沒改成；連線斷掉是 TypeError，那時可能已經改好了
+      at.state.alert = name === 'Error' ? `沒有改成：${message}` : '沒有收到回應，不確定改了沒有。請重新整理頁面，再看一次清單。';
+    }
     at.state.busy = false;
     setBusy(false);
     if (!dialog.isConnected) return;

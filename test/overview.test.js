@@ -137,7 +137,7 @@ test('最上面那幾格：欠得比有的多、沒有資產、沒有支出紀�
   assert.equal(tile(50_000, null), 'ov-v pos">+5.0<small>萬</small>', '上個月是 0，除不出增減率');
 });
 
-test('以前記錯的月份：有才在本月淨資產變動的視窗多一行；清單寫得出哪幾個月、從多少改成多少；不到一萬的、寫成萬兩邊會一樣的，寫到元', () => {
+test('以前記錯的月份：有才在本月淨資產變動的視窗多一行；清單寫得出哪幾個月、從多少改成多少；寫成萬對不上差多少的，整列寫到元', () => {
   const clean = summaryOf(ledger());
   const compared = { currentMonth: '2026-12', amount: 390_000, pct: 9.4, current: { month: '2026-12', date: '2026-12-23', netWorth: 4_518_299 }, previous: { month: '2026-11', date: '2026-11-27', netWorth: 4_128_299 } };
   assert.doesNotMatch(screen('change', { ...clean, change: compared }).html, /fixes/);
@@ -152,6 +152,17 @@ test('以前記錯的月份：有才在本月淨資產變動的視窗多一行�
   const again = screen('fixes', s, { alert: '沒有改成：<b>' });
   assert.match(again.html, /role="alert">沒有改成：&lt;b/);
   assert.match(screen('fixes', s, { busy: true }).html, /data-act="fix-months"[^>]* disabled>改正中…</);
+});
+
+test('以前記錯的月份：清單上每一列的三個數字，要嘛都寫萬、要嘛都寫元；「改成」減掉「原本記的」就是「差多少」', () => {
+  const clean = summaryOf(ledger()), read = (/** @type {string} */ text) => Number(text.replace(/[^\d.−]/g, '').replace('−', '-')) * (text.endsWith('萬') ? 10_000 : 1);
+  const wrong = [];
+  for (const by of [700, 7_700, 11_000, 17_000, 70_000, 124_000, -700, -17_000, -777_000]) for (let from = 7_000_000; from < 7_020_000; from += 700) {
+    const cells = rowsOf(screen('fixes', { ...clean, monthFixes: [{ month: '2026-11', date: '2026-11-27', changes: [['淨資產', from, from + by]] }] }).html, '<td[^>]*>([^<]*)</td>');
+    const [was, now, gap] = cells.map(read);
+    if (cells.length !== 3 || new Set(cells.map(cell => cell.at(-1))).size !== 1 || !(Math.abs(now - was - gap) <= 5_000)) wrong.push(cells.join(' '));   // 差多少寫到萬的小數第一位時，兩邊是整萬，最多差半萬
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test('融資槓桿：沒借款、借款中、超過上限、賠光都寫得對；指針不會跑出儀表', () => {

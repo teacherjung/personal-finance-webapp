@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 
 const TEST_STORE = join(tmpdir(), `finance-month-records-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
@@ -94,9 +95,11 @@ test('照清單改正：清單上的月份換成那天最後的數字，本月�
   assert.deepEqual(buildSummary(db).monthFixes, [], '改過就不再列');
 });
 
+/** 帳本裡現在的每月紀錄。 */
+const kept = () => { const { snapshots, portfolioSnapshots } = /** @type {any} */ (store.load()); return { snapshots, portfolioSnapshots }; };
+
 test('跟他看過的那一張不一樣就一個字都不改，請他重看；沒有要改的也一樣', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 23, 21) });
-  const kept = () => { const { snapshots, portfolioSnapshots } = /** @type {any} */ (store.load()); return { snapshots, portfolioSnapshots }; };
   store.save({ ...store.emptyDb(), ...past() });
   const before = kept(), other = structuredClone(LIST);
   other[1].changes[0][1] = 777_000;
@@ -106,4 +109,16 @@ test('跟他看過的那一張不一樣就一個字都不改，請他重看；�
   }
   await fixMonthRecords(LIST);
   await assert.rejects(fixMonthRecords([]), { status: 409 }, '改過了再按一次');
+});
+
+test('存檔沒有成功就不可以說改好了：錯誤傳得出來，帳本一個字都沒變；之後再按一次照樣改得成', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 23, 21) });
+  store.save({ ...store.emptyDb(), ...past() });
+  const before = kept(), other = new DatabaseSync(TEST_STORE);
+  try {
+    other.exec("CREATE TRIGGER stop BEFORE INSERT ON kv BEGIN SELECT RAISE(ABORT, '合成的存檔失敗'); END");
+    await assert.rejects(fixMonthRecords(LIST), /合成的存檔失敗/);
+    assert.deepEqual(kept(), before);
+  } finally { other.exec('DROP TRIGGER IF EXISTS stop'); other.close(); }
+  assert.deepEqual(await fixMonthRecords(LIST), { fixed: 2 });
 });

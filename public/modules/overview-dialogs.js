@@ -228,11 +228,14 @@ const SCREENS = {
 
   fixes: ({ s, state, deps }) => {
     const { esc, money } = deps, list = s.monthFixes ?? [], busy = Boolean(state.busy);
+    const near = (/** @type {number} */ n) => Math.round(n / M);
     // 要改的數字一個一列；同一個月的第二個起不重寫月份
     const rows = list.flatMap(({ month, date, changes }) => changes.map(([name, from, to], i) => {
-      const head = i ? name : `${monthDay(date)} ${name}`, by = to - from, cell = flat(from, deps) === flat(to, deps) ? money : (/** @type {number} */ n) => flat(n, deps);   // 寫成萬兩邊會一樣的，就寫到元
+      const head = i ? name : `${monthDay(date)} ${name}`, by = to - from;
+      // 差不到一萬，或各自四捨五入到整萬之後相減對不上的（700 萬 → 701 萬，其實只差 700 元），整列寫到元：按下去沒有復原，不可以讓他猜哪個才對
+      const cell = Math.abs(by) >= M && near(to) - near(from) === near(by) ? (/** @type {number} */ n) => flat(n, deps) : money;
       return `<tr${i ? '' : ' class="fd-month"'}><th scope="row">${i ? '' : `<b>${dashboardMonthLabel(month)}</b> `}<small>${head}</small></th>`
-        + `<td title="${money(from)}">${cell(from)}</td><td title="${money(to)}">${cell(to)}</td><td class="${tone(by)}" title="${money(by)}">${plus(by, flat(by, deps))}</td></tr>`;
+        + `<td title="${money(from)}">${cell(from)}</td><td title="${money(to)}">${cell(to)}</td><td class="${tone(by)}" title="${money(by)}">${plus(by, cell(by))}</td></tr>`;
     }));
     return { title: '以前記錯的月份',
       html: `<p>App 每個月留一筆數字，給走勢圖和「本月淨資產變動」用。以前的版本，當天<b>記過一次</b>，後來數字再變也不會自己更新。下面這幾個月，記到的是比較早的數字。</p>`
