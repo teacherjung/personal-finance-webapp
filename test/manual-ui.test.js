@@ -12,7 +12,9 @@ import { buildOverview } from '../lib/overview.js';
 import { ENTRIES } from '../public/modules/manual-entries.js';
 
 /** @type {any} */
-const DB = { settings: { usdTwd: 32, levCapPct: 1.3 }, transactions: [], subscriptions: [], cards: [], insurance: [], snapshots: [],
+const DB = { settings: { usdTwd: 32, levCapPct: 1.3 }, transactions: [], subscriptions: [], cards: [], insurance: [],
+  snapshots: [{ month: '2026-10', date: '2026-10-07', netWorth: 700_000, assets: 700_000, liabilities: 0 }],   // 那天後來是 77 萬：有記錯的月份，才看得到「看清單」
+  dailyValues: [{ date: '2026-10-07', netWorth: 770_000, assets: 770_000, liabilities: 0, pfCost: 0, pfValue: 0 }],
   holdings: [{ id: 'h1', symbol: 'TST', name: '合成持股', layer: 'core', currency: 'TWD', quantity: 100, price: 12_700, avgCost: 10_000, source: 'ib' }],
   accounts: [{ id: 'a1', name: 'IBKR 現金', type: 'cash', class: '現金', currency: 'TWD', ibCashCur: 'TWD', balance: -270_000 }] };
 /** 櫃檯收到的寫入：說明書自己不該寫任何東西。 @type {string[]} */
@@ -207,24 +209,29 @@ test('說明書叫他去按、去看的那幾樣，真的在它說的那一頁�
   const shown = (within, words) => [...document.querySelectorAll(`${within} :is(button, h1, h2, h3, h4, b, span, label)`)].some(each => String(each.textContent).replace(/\s+/g, ' ').trim().startsWith(words));
   const missing = [];
   for (const [page, press, within, words] of /** @type {[string, string, string, string[]][]} */ ([
-    ['dashboard', '', '#view', ['融資槓桿', '小森森提醒', '持續追蹤']],
+    ['dashboard', '', '#view', ['融資槓桿', '小森森提醒', '持續追蹤', '淨資產走勢', '本月淨資產變動']],
     ['dashboard', '.ov-hit [data-ov="leverage"]', '.modal', ['融資槓桿', '自訂上限']],
+    ['dashboard', '.ov-hit [data-ov="change"]', '.modal', ['本月淨資產變動', '看清單']],
+    ['dashboard', '.ov-hit [data-ov="change"] → [data-go="fixes"]', '.modal', ['以前記錯的月份', '照清單改正', '先不改']],
     ['settings', '', '#view', ['設定', '投資原則', '融資槓桿上限', '儲存投資原則']],
     ['ib', '', '#view', ['投資組合', 'IBKR 同步', '更新報價']],
     ['ib', '', '#view td', ['手動']],
     ['ib', '[data-edit-h]', '.modal', ['Yahoo 報價代號', '儲存']],
   ])) {
     await open(`#${page}`);
-    if (press) { el(`#view ${press}`).click(); assert.ok(await until(() => el('.modal')), `#${page} 的 ${press} 要打得開視窗`); }
+    const [first, inside] = press.split(' → ');   // 箭頭後面＝視窗打開後，再按裡面的哪一顆
+    if (press) { el(`#view ${first}`).click(); assert.ok(await until(() => el('.modal')), `#${page} 的 ${first} 要打得開視窗`); }
+    if (inside) el(`.modal ${inside}`).click();
     missing.push(...words.filter(each => !shown(within, each)).map(each => `#${page} ${within}：${each}`));
-    if (press) { /** @type {any} */ (document.activeElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle(); assert.equal(el('.modal'), null, '關掉視窗再看下一頁'); }
+    for (let layer = press.split(' → ').length; press && layer > 0; layer--) { /** @type {any} */ (document.activeElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle(); }   // Esc 一次退一層
+    assert.equal(el('.modal'), null, '關掉視窗再看下一頁');
   }
   assert.deepEqual(missing, []);
 });
 
 const under = () => [...document.querySelectorAll('.sidebar, #view')].map(each => each.hasAttribute('inert'));
 /** 亮著的那個東西上，看得到哪幾個字（空白不算）。指到隔壁那一格，畫面照樣會亮，只有這個分得出來。 @type {Record<string, string>} */
-const SIGN = { 'leverage-card 1': '融資槓桿', 'leverage-limit 2': '小森森提醒', 'leverage-limit 3': '融資槓桿上限', 'leverage-price 3': '持股明細', 'leverage-price 4': 'IBKR同步' };
+const SIGN = { 'wrong-months 4': '本月淨資產變動', 'leverage-card 1': '融資槓桿', 'leverage-limit 2': '小森森提醒', 'leverage-limit 3': '融資槓桿上限', 'leverage-price 3': '持股明細', 'leverage-price 4': 'IBKR同步' };
 
 for (const { id, steps } of ENTRIES) for (const [i, { go }] of steps.entries()) if (go) {
   test(`帶我去…：${id} 第 ${i + 1} 步，換到 #${go.page}、指得到那個東西；照亮的時候底下整頁不能操作，點了只會關掉`, async () => {

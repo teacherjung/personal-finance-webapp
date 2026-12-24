@@ -74,6 +74,7 @@
 - `data/seed.json`（dailyValues 欄位連動）
 - `lib/derive.js`（攤提 `subCostForMonth`／`subActive`／提醒 key／`parseLocalDate`——**與收支、投資多重命中**）
 - `lib/local-index.js`
+- `lib/month-records.js`（以前記錯的月份：列清單、照清單改正）
 - `lib/overview.js`（總覽上半部往下拆的明細）
 - `lib/repo.js`（`getDb`／`saveDb`）
 - `lib/routes/core.js`（刻意不改的入口約定；`/summary` 併上總覽明細）
@@ -149,6 +150,7 @@
 - `test/manual-ui.test.js`（使用說明書：翻頁、拉桿、記得看到哪、「帶我去…」）
 - `test/manual.test.js`（使用說明書引用的字與範例提醒，跟程式對得上）
 - `test/modal-ownership.test.js`（世代行為＋接線形狀考題）〔籃C 補搬點名檔〕
+- `test/month-records.test.js`（列得出哪幾個月、看過才改、只改清單上的）
 - `test/monthly-review-card.test.js`（誰算數）
 - `test/overview-trends.test.js`（走勢圖的缺月、刻度、月份標示與滑過點選）
 - `test/overview-ui.test.js`（總覽說明視窗接在頁面上：開關窗、試算、標一次性）

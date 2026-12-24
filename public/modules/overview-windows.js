@@ -1,6 +1,7 @@
 // @ts-check
 // 總覽上那些可以點的字：開哪個視窗、視窗裡怎麼拉怎麼點。內容在 overview-dialogs.js（可支應生活在 overview-info.js），這裡只接事件。
-import { api, bindBackdropClose, esc, money, wan } from '../app.js';
+import { api, bindBackdropClose, esc, money, toast, todayStr, wan } from '../app.js';
+import { dashboardNetWorthChange, withThisMonth } from './dashboard-forest.js';
 import { openModalShell } from './modal-shell.js';
 import { icon } from './icons.js';
 import { big } from './overview-cards.js';
@@ -83,9 +84,9 @@ export function openOverviewInfo(key, summary, own) {
  * 說明視窗（overview-dialogs.js 那一套）：一個視窗裡可以往下點到子畫面、按返回回來，只有一層遮罩。
  * 外殼（遮罩、焦點留在窗裡、Tab 轉圈、關窗後焦點回原處）用共用的 openModalShell；
  * Esc 與點背景是「返回上一層」，在最上層才關；存檔中不能關也不能返回。
- * 試算（拉桿、上限、展開、月年切換）只改畫面；會寫回帳本的只有「調整收支分類」按下「儲存分類」那一下。
+ * 試算（拉桿、上限、展開、月年切換）只改畫面；會寫回帳本的是「調整收支分類」的「儲存分類」、「以前記錯的月份」的「照清單改正」。
  * @param {string} key 哪一個入口（DIALOGS 裡的名字） @param {Summary} summary 目前畫面上的那一份
- * @param {() => void} onLedgerChange 分類存好之後，請開窗的那一頁重畫
+ * @param {() => void} onLedgerChange 帳本存好之後，請開窗的那一頁重畫
  * @param {{ title?: string, daily?: import('./overview-dialogs.js').Daily, notes?: [string, string][], plain?: boolean, ordered?: boolean }} [own] title＝資產配置那個畫面在別頁的名字（從總資產跳過去也一樣）；銀行收支頁帶選好的期間與自己的口徑說明；
  *   plain＝不放圖示（資產配置頁：擁有者 2026-12-21 說這一頁與它開的視窗拿掉圖示看看，插圖不算圖示照放）；ordered＝類別照給的順序，不照金額重排
  * @returns {boolean} 有這個視窗、開了
@@ -181,13 +182,18 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
   };
   document.addEventListener('keydown', onEscape, true);
 
+  /** 重讀的 /summary 沒有今天與本月變動，那兩樣是前端算的。今天也重看一次：視窗可能從月底開到下個月，照開窗那天算的話，下個月的數字會拿去跟上上個月比。 @param {any} fresh @returns {Summary} */
+  const keep = (fresh) => {
+    const today = todayStr(), month = today.slice(0, 7);
+    return { ...fresh, today, change: s.change && dashboardNetWorthChange(withThisMonth(fresh.snapshots, { month, date: today, netWorth: fresh.netWorth }), month) };
+  };
+
   /** 照順序一筆一筆存；存之前先拿最新的一份核對每一筆原本的分類，被別處改過就停下來。 */
   const commit = async () => {
     const at = top(), flow = s.overview.flow;
     if (busy || at.id !== 'edit') return;
     const changes = changeSetOf(flow, at.state.draft);
     if (!changes.length) return;
-    const keep = (/** @type {any} */ fresh) => /** @type {Summary} */ ({ ...fresh, change: s.change, today: s.today });   // 本月變動與今天是前端自己算的，/summary 沒有
     at.state.alert = ''; at.state.busy = true;
     setBusy(true); draw('save');
     let problem = '', saved = 0, stale = false;
@@ -224,6 +230,29 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
     top().state.saved = stale ? `已經存好 ${changes.length} 筆，但數字沒有更新，請重新整理頁面。` : `已更新 ${changes.length} 筆的分類。`;
     draw('go-edit', true);
     say('已更新日常收支分類');
+  };
+
+  /** 以前記錯的月份：照他看過的這張清單改，改好回到本月淨資產變動看新的數字，後面的頁面也重畫。 */
+  const fixMonths = async () => {
+    const at = top();
+    at.state.alert = ''; at.state.busy = true;
+    setBusy(true); draw('fix');
+    let fresh = null;
+    try {
+      const { fixed } = await api('/snapshot/fix-months', { method: 'POST', body: { list: s.monthFixes } });
+      toast(`已改正 ${fixed} 個月。`);
+      onLedgerChange();
+      fresh = await api('/summary').catch(() => null);
+    } catch (e) {
+      const { name, message } = /** @type {any} */ (e);   // 伺服器回的錯誤（api 丟的 Error）才說得準沒改成；連線斷掉是 TypeError，那時可能已經改好了
+      at.state.alert = name === 'Error' ? `沒有改成：${message}` : '沒有收到回應，不確定改了沒有。請重新整理頁面，再看一次清單。';
+    }
+    at.state.busy = false;
+    setBusy(false);
+    if (!dialog.isConnected) return;
+    if (at.state.alert) draw('fix');
+    else if (!fresh) close();   // 改好了卻讀不到新數字：窗裡剩的是舊的，不留著
+    else { s = keep(fresh); stack.pop(); draw(at.from, true); }
   };
 
   /** 圓環上點到或滑到第幾類；點在中間的洞或圓環外面回 null。 @param {HTMLElement} wheel @param {MouseEvent} e */
@@ -266,6 +295,7 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
     else if (act === 'choice') { at.state.draft.set(String(el.dataset.id), el.dataset.once === 'true'); at.state.alert = ''; draw(focus); }
     else if (act === 'page') { at.state.page = Number(at.state.page || 0) + Number(el.dataset.dir); draw(focus); }
     else if (act === 'save') commit();
+    else if (act === 'fix-months' && e.detail < 2) fixMonths();   // 連按兩下「看清單」，第二下會落在剛畫出來的這一顆上；改了沒有復原，要他看過清單再按
   });
   dialog.addEventListener('input', (e) => {
     const at = /** @type {HTMLInputElement} */ (e.target);

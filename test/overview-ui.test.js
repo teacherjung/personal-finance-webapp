@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { buildMonthlyReview, buildSummary } from '../lib/derive.js';
+import { fixMonths, wrongMonths } from '../lib/month-records.js';
 import { buildOverview } from '../lib/overview.js';
 
 const now = new Date();
@@ -19,6 +20,8 @@ const DB = { settings: { usdTwd: 30 }, holdings: [], cards: [], insurance: [], s
   transactions: [...[2, 3, 4].map(n => ({ id: `old${n}`, date: monthsAgo(n), type: 'income', amount: 80_000, summary: '薪水' })), { id: 'pay', date, type: 'income', amount: 80_000, summary: '薪水' }, { id: 'car', date, type: 'income', amount: 500_000, summary: '賣車' }, { id: 'rent', date, type: 'expense', amount: 50_000, summary: '房租' }] };
 /** 送出的標記；每一次都等 release 放行才回應。 @type {{ path: string, body: any, release: (status?: number, reply?: any) => void }[]} */
 const puts = [];
+/** 按「照清單改正」送出去的；等 release 放行才回應，帶字＝伺服器擋下來的原因；cut＝改好了，回應卻斷在路上。 @type {{ list: any, release: (error?: string) => void, cut: () => void }[]} */
+const fixes = [];
 /** 設了就讓下一次 GET /summary 先算好、再等放行。 @type {Promise<void>[]} */
 const holdSummary = [];
 /** 消費回顧自己的帳本（不混進 DB，上面幾題的數字才不會跟著動）；hold 裡有東西就等它放行才回應。 */
@@ -53,6 +56,11 @@ async function start() {
         if (hold) await hold;
         return summaryFails ? reply({ error: '合成的讀取失敗' }, 500) : reply(oldServer ? s : body);
       }
+      if (path === '/snapshot/fix-months') return new Promise((resolve, reject) => fixes.push({ list: JSON.parse(init.body).list, release: (error) => {
+        const list = wrongMonths(DB, monthsAgo(0).slice(0, 7));
+        if (!error) fixMonths(DB, monthsAgo(0).slice(0, 7));
+        resolve(error ? reply({ error }, 409) : reply({ fixed: list.length }));
+      }, cut: () => { fixMonths(DB, monthsAgo(0).slice(0, 7)); reject(new TypeError('Failed to fetch')); } }));
       if (path === '/snapshot/auto') { autos++; await holdAuto.shift(); return autoFails ? reply({ error: '合成的失敗' }, 500) : reply({}); }
       if (path === '/monthly-review') {
         const month = new URL(url, 'http://localhost').searchParams.get('month') ?? '', body = buildMonthlyReview(review.db, month), fails = review.fails, hold = review.hold.shift();
@@ -354,6 +362,76 @@ test('這個月記下來的是稍早的數字：本月淨資產變動、點開�
   } finally { DB.snapshots.length = 0; }
 });
 
+/** 上個月 7 號早上記的 40 萬，那天後來是 43 萬。 @param {() => Promise<void>} body */
+async function withWrongMonth(body) {
+  const last = monthsAgo(1).slice(0, 7);
+  DB.snapshots.push({ month: last, date: `${last}-07`, netWorth: 400_000, assets: 400_000, liabilities: 0 });
+  DB.dailyValues = [{ date: `${last}-07`, netWorth: 430_000, assets: 430_000, liabilities: 0, pfCost: 0, pfValue: 0 }];
+  fixes.length = 0;
+  try {
+    await start();
+    assert.equal(text('.ov-top > section:last-child'), '本月淨資產變動+10萬+25.0%');
+    el('[data-ov="change"]').click();
+    el('#modal-root [data-go="fixes"]').click();
+    assert.equal(text('#modal-root h2'), '以前記錯的月份');
+    await body();
+  } finally { DB.snapshots.length = 0; delete DB.dailyValues; }
+}
+
+test('照清單改正：送出去的就是他看到的那一張，連點只送一次、送的時候關不掉；改好回到本月淨資產變動，視窗跟總覽都是新的數字', async () => {
+  await withWrongMonth(async () => {
+    const seen = wrongMonths(DB, monthsAgo(0).slice(0, 7)), button = () => el('#modal-root [data-act="fix-months"]');
+    await settle(); button().focus();   // 真的按下去時，焦點就在這一顆上
+    button().click(); button().click();
+    assert.deepEqual(fixes.map(each => each.list), [seen]);
+    el('#modal-root .x-close').click();
+    document.activeElement?.dispatchEvent(new globalThis.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(text('#modal-root h2'), '以前記錯的月份', '還沒改好就留在這裡');
+    fixes[0].release(); await settle();
+    assert.equal(text('#modal-root h2'), '本月淨資產變動');
+    assert.match(text('#modal-root .fd-body'), /^\+7\.0 萬.*43 萬.*50 萬/);
+    assert.equal(el('#modal-root [data-go="fixes"]'), null, '改過就沒有那一行');
+    assert.ok(el('#modal-root .modal').contains(document.activeElement), '焦點還在視窗裡');
+    assert.equal(text('.ov-top > section:last-child'), '本月淨資產變動+7.0萬+16.3%');
+    assert.match(text('#toast-root'), /已改正 1 個月。/);
+  });
+});
+
+test('還沒看過清單就不改：連按兩下「看清單」，第二下落在「照清單改正」上不算；按「先不改」就回去，什麼都沒送', async () => {
+  await withWrongMonth(async () => {
+    el('#modal-root [data-act="fix-months"]').dispatchEvent(new globalThis.window.MouseEvent('click', { bubbles: true, detail: 2 }));
+    assert.equal(text('#modal-root h2'), '以前記錯的月份');
+    [...document.querySelectorAll('#modal-root button')].find(each => each.textContent === '先不改')?.click();
+    assert.equal(text('#modal-root h2'), '本月淨資產變動');
+    assert.deepEqual(fixes, []);
+  });
+});
+
+test('照清單改正被擋下來：在視窗裡說原因、數字不變，還可以再按；改好了但讀不到新數字，視窗就不留著舊的', async () => {
+  await withWrongMonth(async () => {
+    const button = () => el('#modal-root [data-act="fix-months"]');
+    button().click(); fixes[0].release('清單變了'); await settle();
+    assert.equal(alert(), '沒有改成：清單變了');
+    assert.equal(text('.ov-top > section:last-child'), '本月淨資產變動+10萬+25.0%');
+    button().click();
+    assert.equal(alert(), '', '再按一次就不留著上一次的');
+    summaryFails = true;
+    try { fixes[1].release(); await settle(); } finally { summaryFails = false; }
+    assert.equal(el('#modal-root .modal'), null);
+    assert.match(text('#toast-root'), /已改正 1 個月。/);
+    assert.match(text('#toast-root'), /總覽沒有更新成功/);
+  });
+});
+
+test('照清單改正時連線斷掉：可能已經改好了，不可以說沒有改成，請他重新整理再看', async () => {
+  await withWrongMonth(async () => {
+    const button = () => el('#modal-root [data-act="fix-months"]');
+    button().click(); fixes[0].cut(); await settle();
+    assert.equal(alert(), '沒有收到回應，不確定改了沒有。請重新整理頁面，再看一次清單。');
+    assert.deepEqual([text('#modal-root h2'), button().disabled], ['以前記錯的月份', false]);
+  });
+});
+
 test('一筆紀錄都沒有：走勢圖照樣畫得出這個月，本月淨資產變動照實說沒有上個月可以比', async () => {
   await start();
   el('[data-range="1y"]').click();
@@ -398,6 +476,20 @@ test('分頁開過夜：換日之後第一次畫總覽，先請伺服器記下�
     assert.ok(waits.includes(5_000), `最多等五秒，實際等了：${waits}`);
     assert.deepEqual([await draw(), await draw()], [1, 0], '那一次不算記成：再試');
   } finally { autoFails = false; }
+});
+
+// 排在「分頁開過夜」後面：那一題要數從開機到現在一共記了幾次，這裡換了日子，會多記。
+test('月底開著清單，過了半夜、換了月份才按：改正之後，視窗比的是新的月份，跟後面的總覽說的一樣', async (t) => {
+  const next = new Date(now.getFullYear(), now.getMonth() + 1, 1, 9), ended = monthsAgo(0).slice(0, 7);
+  await withWrongMonth(async () => {
+    DB.snapshots.push({ month: ended, date: `${ended}-07`, netWorth: 470_000 });   // 剛過去的這個月，最後記下來的
+    t.mock.timers.enable({ apis: ['Date'], now: next.getTime() });
+    el('#modal-root [data-act="fix-months"]').click();
+    fixes[0].release(); await settle();
+    assert.equal(text('.ov-top > section:last-child'), '本月淨資產變動+3.0萬+6.4%');
+    assert.match(text('#modal-root .fd-body'), /^\+3\.0 萬/);
+    assert.match(text('#modal-root .fd-dates'), new RegExp(`${now.getMonth() + 1}/7 · 上月最後一次紀錄 ?47 萬.*${next.getMonth() + 1}/1 · 現在 ?50 萬`));
+  });
 });
 
 test('存不進去、或伺服器是舊版不認得這一格：在視窗裡說沒有存成，草稿留著、數字不變，還可以再按', async () => {
