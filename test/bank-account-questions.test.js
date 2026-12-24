@@ -696,7 +696,7 @@ test('匯入｜沒有回答、或帳戶跟預覽時不一樣：說明原因，�
 
 // ---- 改名 ----
 
-test('匯入｜「算在裡面」的帳戶改名：它的銀行交易跟著改；別的台幣現金帳戶也叫這個舊名，就不動', async () => {
+test('匯入｜「算在裡面」的帳戶改名：它的銀行交易跟著改；別的台幣現金帳戶也叫這個舊名，就不照舊名改', async () => {
   const rename = async (/** @type {string} */ id, /** @type {string} */ name) => {
     const res = await fetch(`${base}/accounts/${id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
     assert.equal(res.status, 200);
@@ -743,14 +743,17 @@ test('匯入｜沒說過「算在裡面」的帳戶改名：以前刪掉的同�
   assert.deepEqual(await rename({ ...cd, accountNo: MASK, picked: true, askBank: '國泰世華銀行' }), ['新備用', '新備用'], '一筆包了兩家銀行的：先說國泰的算在裡面，後來又選成台新的定存，國泰那幾筆還是只能靠名字認');
 });
 
-test('匯入｜選了「算在裡面」，之後打開 App、改名、改幣別：只看得到末幾碼的交易，不會被末幾碼一樣的別的帳戶拿走；帳號證明是別的帳戶的才改', async () => {
+test('匯入｜選了「算在裡面」，之後打開 App、改名、改幣別、別的帳戶改名：只看得到末幾碼的交易，不會被末幾碼一樣的別的帳戶拿走；帳號證明是別的帳戶的才改', async () => {
   const LAST = '****3301', lump = typed({ name: '台新', balance: 907000 }), rows = [demand(), time(500000)];
   const other = (/** @type {any} */ more) => mine({ id: 'other', name: '家用', balance: 7000, bank: '台新', ...more });
   const printed = (/** @type {string} */ acctMasked) => ({ transactions: TX.map(t => ({ ...t, acctMasked })), accountCurrency: { [MASK]: 'TWD', [acctMasked]: 'TWD' } });
   const owners = async () => (await getDb()).transactions.map((/** @type {any} */ t) => t.account);
   const open = async () => assert.equal((await fetch(`${base}/accounts/reconcile-names`, { method: 'POST' })).status, 200);
-  const acts = /** @type {[string, string, () => Promise<any>][]} */ ([['打開 App', '台新', open], ['改名', '台新存款', () => put('mine', { name: '台新存款' })], ['改幣別', '台新', () => put('mine', { currency: 'USD' })]]);
-  for (const [act, name, go] of acts) {
+  const acts = /** @type {[string, string, string, () => Promise<any>][]} */ ([
+    ['打開 App', '台新', '家用', open], ['改名', '台新存款', '家用', () => put('mine', { name: '台新存款' })], ['改幣別', '台新', '家用', () => put('mine', { currency: 'USD' })],
+    ['別的帳戶改名', '台新', '家用二', () => put('other', { name: '家用二' })],
+  ]);
+  for (const [act, name, theirs, go] of acts) {
     await send([lump, other({ accountNo: '3301' })], rows, '台新', printed(LAST));
     assert.deepEqual(await owners(), ['台新', '台新'], '前提：匯入的時候掛在他選的那個帳戶');
     await go();
@@ -758,7 +761,7 @@ test('匯入｜選了「算在裡面」，之後打開 App、改名、改幣別�
     for (const [why, masked, more, want] of /** @type {[string, string, any, string][]} */ ([
       ['別的帳戶填了完整帳號，可是交易只印末四碼', LAST, { accountNo: '900200773301' }, name],
       ['交易看得到前面，可是別的帳戶只知道末四碼', MASK, { accountNo: LAST, accountNoSuffixOnly: true }, name],
-      ['交易看得到前面，別的帳戶填的完整帳號對得上', MASK, { accountNo: '900100773301' }, '家用'],
+      ['交易看得到前面，別的帳戶填的完整帳號對得上', MASK, { accountNo: '900100773301' }, theirs],
     ])) {
       const { db } = await send([lump], rows, '台新', printed(masked));
       db.accounts.push(other(more)); await saveDb(db);
@@ -768,7 +771,26 @@ test('匯入｜選了「算在裡面」，之後打開 App、改名、改幣別�
     const { db } = await send([lump], rows, '台新', printed(LAST));
     delete db.accounts[0].askBank; db.accounts.push(other({ accountNo: '3301' })); await saveDb(db);
     await go();
-    assert.deepEqual(await owners(), ['家用', '家用'], `${act}：對照，沒說過「算在裡面」的，照舊靠帳號改`);
+    assert.deepEqual(await owners(), [theirs, theirs], `${act}：對照，沒說過「算在裡面」的，照舊靠帳號改`);
+  }
+});
+
+test('改名｜跟「算在裡面」的帳戶同名過的別的帳戶：靠帳號認得的那幾筆，跟著它改成新名字，不會留給「算在裡面」的帳戶', async () => {
+  const lump = mine({ name: '台新', balance: 907000, askBank: '台新' });                                                       // 說過「算在裡面」，沒有記下帳號
+  const known = mine({ id: 'known', name: '台新', balance: 7000, bank: '台新', accountNo: '900200****7702' });                  // 靠帳號認得
+  const third = mine({ id: 'third', name: '家用', balance: 7, bank: '台新', accountNo: '3301' });                               // 末四碼剛好跟整筆那幾筆交易一樣
+  for (const [why, accounts, steps, want] of /** @type {[string, any[], [string, string][], string[]][]} */ ([
+    ['本來就同名', [lump, known, third], [['known', '台新活存']], ['台新', '台新活存']],
+    ['整筆的那一個先改成同名', [{ ...lump, name: '台新定存' }, known, third], [['mine', '台新'], ['known', '台新活存']], ['台新', '台新活存']],
+    ['兩個對調名字', [{ ...lump, name: '薪轉' }, known, third], [['mine', '台新'], ['known', '薪轉']], ['台新', '薪轉']],
+  ])) {
+    const db = await getDb();
+    db.accounts = structuredClone(accounts);
+    db.transactions = [['****3301', accounts[0].name], ['****7702', '台新']].map(([masked, account], i) => ({ id: `t${i}`, date: '2026-11-07', type: 'income', category: '薪資', amount: 77000, account, source: 'bank', bankRef: `bank|${masked}|2026-11-07|in|77000|470000|薪資|合成薪水` }));
+    await saveDb(db);
+    for (const [id, name] of steps) await put(id, { name });
+    assert.equal((await fetch(`${base}/accounts/reconcile-names`, { method: 'POST' })).status, 200);
+    assert.deepEqual((await getDb()).transactions.map((/** @type {any} */ t) => t.account), want, `${why}：第一筆是他選的那一個的，第二筆是靠帳號認得的`);
   }
 });
 
@@ -949,6 +971,19 @@ test('選錯了，刪掉那一批再上傳同一份：不會再問，餘額也�
   assert.deepEqual([gone.status, left.transactions.length, left.accounts[0].balance, asks()], [200, 0, 407000, []], '刪掉的是交易；帳戶已經記得是這一列，所以不問');
   Object.assign(left, (await put('mine', { accountNo: '', balance: 420000 })).db);
   assert.deepEqual(asks(), [['備用']]);
+});
+
+test('「算在裡面」選錯了：刪掉那一批、同一份再匯一次，會再問；選「不是」，交易掛在新建的那個帳戶', async () => {
+  const LAST = '****3301', more = { ...ONLY, transactions: TX.map(t => ({ ...t, acctMasked: LAST })) }, owners = (/** @type {any} */ db) => db.transactions.map((/** @type {any} */ t) => t.account);
+  const { db } = await send([typed({ name: '家用', balance: 907000 })], [debit()], '家用', more);
+  assert.deepEqual([db.accounts.map((/** @type {any} */ a) => a.balance), owners(db)], [[907000], ['家用', '家用']], '前提：餘額沒有動，交易掛在選錯的那一個');
+  const batches = await (await fetch(`${base}/bank-statement/batches`)).json();
+  const gone = await fetch(`${base}/bank-statement/batch/delete`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ batchId: batches[0].batchId }) });
+  const left = await getDb();
+  assert.deepEqual([gone.status, left.transactions], [200, []]);
+  const again = await send(left.accounts, [debit()], null, more), [, made] = again.db.accounts;
+  assert.deepEqual([again.questions.map(names), again.db.accounts.map((/** @type {any} */ a) => a.balance)], [[['家用']], [907000, 407000]]);
+  assert.deepEqual(owners(again.db), [made.name, made.name]);
 });
 
 test('選錯了：清掉帳號再匯下一份，會重新問，不會照錯的蓋下去', async () => {
