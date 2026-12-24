@@ -22,7 +22,12 @@ test('專案設定產出的分工為 Claude 實作、Antigravity 複審、Codex 
   assert.match(settings.scanner.command, / -s read-only -C \{scanTree\} -o \{outFile\} - < \{promptFile\}$/u);
   assert.equal(settings.reviewers.find(item => item.participant === 'Codex').scanCommand, settings.scanner.command);
   const usable = settings.participants.map(row => row.id);
-  assert.equal(reviewLaunch.resolveScannerSpec(settings, undefined, usable).scanner, 'Codex');
+  // 預設掃描者的模型與推理也要釘：改弱了，--scan 會照跑、只是掃得比較淺（RULES G1）
+  const defaultScan = reviewLaunch.resolveScannerSpec(settings, undefined, usable);
+  assert.deepEqual([defaultScan.scanner, defaultScan.origin, defaultScan.source, defaultScan.strongest, defaultScan.maxEffort],
+    ['Codex', 'scanner', 'codex CLI', 'gpt-6-astra', 'max']);
+  const codexRow = settings.reviewers.find(item => item.participant === 'Codex');
+  assert.deepEqual([codexRow.source, codexRow.strongest, codexRow.maxEffort], [defaultScan.source, defaultScan.strongest, defaultScan.maxEffort], '預設掃描者要跟它自己那一列一致');
   // --scanner Claude 起的是 Claude 列的 scanCommand（Claude CLI 唯讀掃描；William 2026-11-29 指示登記的那一份）
   const spec = reviewLaunch.resolveScannerSpec(settings, 'Claude', usable);
   assert.equal(spec.scanner, 'Claude');
