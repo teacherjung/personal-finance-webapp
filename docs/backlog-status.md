@@ -352,7 +352,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/24 報價分批那一支新增（2）
 
-- **FIN-172｜分批抓價合併幾批答案的那張表，換成普通物件時沒有考題會紅**。位置：public/modules/portfolio-remote-actions.js 的 `refreshQuotes`（合併用 `Object.create(null)`）、test/portfolio-remote-actions.test.js。報價代號是使用者填的字，叫 `__proto__` 這類名字時，普通物件會丟掉或讀到不該讀的東西；正式碼寫對了，只是沒有考題守。完成條件：補一題用這類代號走完兩批，換成 `{}` 會紅。值得做：下次動到這支考題檔時。 來源：[#828 Antigravity r1](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8001531720) 發現 1。
+- **FIN-172｜分批抓價合併幾批答案的那張表，換成普通物件時沒有考題會紅**。位置：public/modules/portfolio-remote-actions.js 的 `refreshQuotes`（合併用 `Object.create(null)`）、test/portfolio-remote-actions.test.js。報價代號是使用者填的字，叫 `__proto__` 這類名字時，普通物件會丟掉或讀到不該讀的東西；正式碼寫對了，只是沒有考題守。完成條件：補一題用這類代號走完兩批，換成 `{}` 會紅。值得做：下次動到這支考題檔時。 來源：[#828 Antigravity r1](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8001531720) 發現 1。 **12/24 結案**：補一題，分兩批問、代號叫 `__proto__`、`toString` 這類名字；合併用的表換成 `{}` 就紅。那一題先在物件的原型上放一個假的價格：伺服器現在給的答案，兩種寫法量不出差別，不放就算換掉也照樣綠。
 - **FIN-173｜持股很多、Yahoo 又很慢時，開網頁的自動抓價超過 30 秒的等待上限，價格存好了，這一頁要換頁才看得到**。位置：public/app.js 開機序列的報價那一步、public/modules/boot-sequence.js 的 `BOOT_REQUEST_TIMEOUT_MS`、lib/services/market-data.js 的 `refreshQuotesIfStale`。存進去的價是新的，沒有寫錯或漏寫；總覽最下面的檢查區會寫「這次等超過 30 秒沒有回應」。要 198 檔以上、每一筆又都拖到快 6 秒才會發生；三種想過的修法都會帶出別的問題，寫在對帳那一則。完成條件：先決定要晚到再重畫、後端先收，還是放寬上限，再補考題。值得做：有報價代號的持股接近 200 檔，或檢查區出現那一句時。 來源：[#828 掃描對帳](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8001880497)。
 
 ## 12/24 投資活動與證券頁小修新增（1）
@@ -374,7 +374,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 - **FIN-203｜備份裡的名稱存成物件時照收，那一頁之後整頁打不開**。位置：lib/schema.js（名稱欄沒有型別規格）、public/modules/html-escape.js 的 `esc()`（轉不成文字就拋錯）。在真的網頁上用假資料量過：訂閱、卡片、保單、銀行帳戶、持股的名稱存成 `{"toString":null}`，還原都成功，之後訂閱追蹤、卡片追蹤、保險追蹤、銀行帳戶、投資組合都寫「載入失敗」；總覽已經修好（FIN-099）。手改過或壞掉的備份才會遇到。完成條件：這種名稱還原時退回點名，或那幾頁照樣打得開；補考題。值得做：下次改還原備份時。 來源：FIN-099 那一支量到。
 - **FIN-204｜銀行帳戶沒填「資產類別」，資產配置頁會多出一類，名字是英文 cash**。位置：lib/derive.js 的 `computeAssets`（沒填就用帳戶種類的英文代號）；新增銀行帳戶的視窗（public/modules/assets.js 的 `openAccForm`）沒有先填好，也不提醒。在真的網頁上用假資料量過：原本有現金 8 萬、目標現金 100%，按「新增銀行帳戶」填名稱與 2 萬、不動類別那一格就存：資產配置頁寫「現金 80%」「cash 20%」，提醒寫「現金 偏離目標 -20.0%」「cash 偏離目標 +20.0%」；總覽照種類算成現金 100%，是對的。平常就會遇到。[裁示 a](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8009634158)：沒填的照種類歸類、兩頁用同一份，視窗先填好「現金」，自己填的名稱一律保留；畫面會變，做好等本人看過才送審。 來源：FIN-099 那一支量到。
 - **FIN-205｜程式關掉時，存檔失敗的提示寫英文 Failed to fetch**。位置：public/app.js 的 `request`（瀏覽器給的那句原樣往外丟，全站的提示都接它）。在訂閱追蹤頁量過：把程式停掉再拖一列，提示是「儲存失敗：Failed to fetch」；其他頁是讀程式推的。完成條件：換成看得懂的話，新的字先給本人看；補考題。值得做：下次動全站提示的字時。 來源：FIN-017 那一支量到。
-- **FIN-214｜總覽重畫那一步的回傳值，少一題從用它的地方量起**。位置：public/modules/dashboard.js 的 `redrawOverview`。離開總覽時，`renderDashboard` 回「沒有畫成」有考題；`redrawOverview` 把它原樣往外傳這一行，改回舊寫法考題照樣全綠。現在讀它的只有存檔後把游標放回原位那一處，離開總覽時本來就沒有游標可放，所以看不出差別。完成條件：從用它的地方補一題，不要為了考題把它匯出。值得做：有新的地方要靠它的回傳值時。 來源：#835 第一輪複審。
+- **FIN-214｜總覽重畫那一步的回傳值，少一題從用它的地方量起**。位置：public/modules/dashboard.js 的 `redrawOverview`。離開總覽時，`renderDashboard` 回「沒有畫成」有考題；`redrawOverview` 把它原樣往外傳這一行，改回舊寫法考題照樣全綠。現在讀它的只有存檔後把游標放回原位那一處，離開總覽時本來就沒有游標可放，所以看不出差別。完成條件：從用它的地方補一題，不要為了考題把它匯出。值得做：有新的地方要靠它的回傳值時。 來源：#835 第一輪複審。 **12/24 結案（不補）**：量過，改回舊寫法時，回答有時不同，但那時總覽已經換掉、沒有那一列可以放游標。離開總覽的 72 種時機裡，36 種回答不同，畫面一種都沒有差別；沒有看得出來的差別，就沒有東西可以守。一律回「畫完了」的寫法，原本就有兩題會紅。
 
 ## 12/24 帳單費用點名那一支新增（1）
 
@@ -413,7 +413,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/24 考題收乾淨那一支新增（2）
 
-- **FIN-180｜架構題向 git 要檔案清單的兩個旗標，拿掉也不會紅**。位置：test/statement-pipeline.test.js 的 `libFiles()`（`--exclude-standard`、`core.quotePath=false`）。兩個都有用：放一個被忽略的檔、一個中文檔名量過。但平常的樹上沒有這種檔，拿掉其中一個考題照樣全綠。不能往 `lib/` 放誘餌，會撞到同時在跑的考題。完成條件：在另外開的沙盒倉庫放那兩種檔，拿掉旗標要紅。值得做的時機：下次改到列檔案那一支。 來源：[#830 複審](https://github.com/teacherjung/personal-finance-webapp/pull/830#issuecomment-8007662854) 第 3 條。
+- **FIN-180｜架構題向 git 要檔案清單的兩個旗標，拿掉也不會紅**。位置：test/statement-pipeline.test.js 的 `libFiles()`（`--exclude-standard`、`core.quotePath=false`）。兩個都有用：放一個被忽略的檔、一個中文檔名量過。但平常的樹上沒有這種檔，拿掉其中一個考題照樣全綠。不能往 `lib/` 放誘餌，會撞到同時在跑的考題。完成條件：在另外開的沙盒倉庫放那兩種檔，拿掉旗標要紅。值得做的時機：下次改到列檔案那一支。 來源：[#830 複審](https://github.com/teacherjung/personal-finance-webapp/pull/830#issuecomment-8007662854) 第 3 條。 **12/24 結案**：補一題，在暫存區另外開一個倉庫，放一個被忽略的檔、一個中文檔名；兩個旗標拿掉任一個都會紅。
 
 - **FIN-181｜考題檔載入途中就失敗時，暫存資料夾不會收**。位置：用 `after()` 收暫存資料夾的考題（例如 test/philosophy.test.js）。12/24 量過：檔案最外層就拋錯時，Node 不跑 `after()`，登記得再早也一樣；改用 `process.on('exit')` 收得到。每失敗一次多留一個資料夾，平常考題全綠時不會發生。值得做的時機：系統暫存區又堆起來，而且多半是這種時。 來源：[#830 複審](https://github.com/teacherjung/personal-finance-webapp/pull/830#issuecomment-8007662854) 第 3 條。
 
