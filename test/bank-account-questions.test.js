@@ -271,9 +271,12 @@ test('匯入｜登記的比較新：記下帳號，餘額不動；下一份比�
   assert.deepEqual(db.accounts.map((/** @type {any} */ a) => a.balance), [370000]);
 });
 
-test('匯入｜帳號只填了末四碼：選「是」就補成對帳單印的那個', async () => {
-  const { db } = await send([mine({ accountNo: '3301' })], [demand()], '薪轉戶');
-  assert.deepEqual(db.accounts.map((/** @type {any} */ a) => [a.id, a.accountNo, a.balance]), [['mine', MASK, 407000]]);
+test('匯入｜帳號只填了末四碼：選「是」就補成對帳單印的那個；打了完整的、只是多了銀行代碼，就留他打的、拿掉代碼', async () => {
+  for (const [accountNo, kept] of [['3301', MASK], ['812-900100773301', '900100773301'], ['8120077-900100773301', '900100773301']]) {
+    const { db } = await send([mine({ accountNo })], [demand()], '薪轉戶');
+    assert.deepEqual(db.accounts.map((/** @type {any} */ a) => [a.id, a.accountNo, a.balance]), [['mine', kept, 407000]], '換成有星號的，他打的中間幾碼就找不回來了');
+    assert.deepEqual([next(db, [demand({ balance: 370000 })], '2026-12-31'), db.accounts.map((/** @type {any} */ a) => a.balance)], [[], [370000]], '下一期不用再問');
+  }
 });
 
 test('匯入｜好幾張定存選「是，同一筆錢」：分開記，拿掉原本那一筆，類別跟著原本的', async () => {
