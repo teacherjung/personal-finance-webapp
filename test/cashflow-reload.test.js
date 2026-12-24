@@ -13,6 +13,10 @@ let readQueue = [];
 let endpointQueue = new Map();
 let previewSimilar = 1;
 let applyFlags = [];
+let previewAsks = [];   // 預覽要先問的帳戶
+/** @type {any} */ let previewMore = {};   // 預覽結果另外要帶的欄位（誰讀的、餘額表的每一列）
+let applyAnswers = [];
+let applyCode = '';   // 匯入失敗時，伺服器一併回的代碼
 let failReads = false;
 let failWrites = false;
 let legacyText = false;
@@ -94,14 +98,14 @@ async function boot() {
     if (path === '/api/bank-statement/preview') {
       const body = JSON.parse(init.body);
       assert.equal(body.data, 'c3ludGhldGljLXBkZg==');
-      return new Response(JSON.stringify({ t: 'done', r: { rows: [], transactions: { rows: [{ ...fixture()[0], similar: !!previewSimilar }], counts: { expense: 1, similar: previewSimilar } } } }) + '\n', { headers: { 'Content-Type': 'application/x-ndjson' } });
+      return new Response(JSON.stringify({ t: 'done', r: { rows: [], ...previewMore, questions: previewAsks, transactions: { rows: [{ ...fixture()[0], similar: !!previewSimilar, accountAt: 0 }], counts: { expense: 1, similar: previewSimilar } } } }) + '\n', { headers: { 'Content-Type': 'application/x-ndjson' } });
     }
     if (path === '/api/bank-statement/apply') {
       const body = JSON.parse(init.body);
       assert.equal(body.data, 'c3ludGhldGljLXBkZg==');
-      applyFlags.push({ hasSkip: Object.hasOwn(body, 'skipSimilar'), skip: body.skipSimilar });
+      applyFlags.push({ hasSkip: Object.hasOwn(body, 'skipSimilar'), skip: body.skipSimilar }); applyAnswers.push(body.accountAnswers);
       if (holdBeforeWrite) await holdBeforeWrite.promise;
-      if (failWrites) return json({ error: '本題匯入失敗' }, 503);
+      if (failWrites) return json({ error: '本題匯入失敗', ...(applyCode && { code: applyCode }) }, 503);
       rows.push({ ...fixture()[0], id: `${serial}-import`, amount: 42000, source: 'bank', batchId: `${serial}-batch` });
       if (holdWrite) await holdWrite.promise;
       return json({ updated: 0, created: 0, transactions: { imported: 1 } });
@@ -141,7 +145,7 @@ async function boot() {
 }
 beforeEach(async () => {
   windowErrors = [];
-  serial++; rows = fixture(); calls = []; readQueue = []; endpointQueue = new Map(); previewSimilar = 1; applyFlags = []; failReads = false; failWrites = false; legacyText = false; holdWrite = null; holdBeforeWrite = null;
+  serial++; rows = fixture(); calls = []; readQueue = []; endpointQueue = new Map(); previewSimilar = 1; applyFlags = []; previewAsks = []; previewMore = {}; applyAnswers = []; applyCode = ''; failReads = false; failWrites = false; legacyText = false; holdWrite = null; holdBeforeWrite = null;
   await boot();
   window.confirm = () => true; deleteQueue = new Map(); deleteResponse = { ok: true };
   batchReadQueue = []; batchDeleteQueue = new Map(); failBatchReads = false; batchReplyOverride = false; batchReply = null; batchBodies = [];
@@ -990,6 +994,52 @@ test('第二階段｜原窗仍有效的匯入失敗可重試，但未知結果�
   assert.equal(writes().filter(x => x.path.endsWith('/apply')).length, 2);
 });
 
+test('先確認帳戶｜沒選不能匯入；選好送出去的有回答，交易寫著選的那個帳戶；送出中鎖住選項和「先不匯入」，失敗才放開', async () => {
+  const ask = { at: [0], label: '合成活存', suffix: '7702', period: '', currency: 'TWD', time: false, total: 7000, choices: [{ id: 'mine', name: '本題登記的帳戶', balance: 17000, keep: false, matched: null }], apart: { count: 0, total: 0 } };
+  previewAsks = [ask];
+  await bankPreview();
+  const button = el('#bankApply'), group = el('[data-ask]'), leave = el('[data-close]'), applied = () => writes().filter(x => x.path.endsWith('/apply')).length;
+  const locked = () => [button.disabled, group.disabled, leave.disabled];
+  const accounts = () => [...document.querySelectorAll('#modal-root .cashflow-account-cell')].map(cell => cell.textContent), was = accounts();
+  assert.deepEqual([leave.textContent, leave.className], ['先不匯入', 'btn-ghost'], '要說出按了會怎樣；確認鈕還鎖著，它不可以是最醒目的一顆');
+  assert.equal(button.disabled, true); button.onclick(); await settle(); assert.equal(applied(), 0, '沒選就不送');
+  await click('[data-ask] input[value="mine"]'); assert.equal(button.disabled, false);
+  assert.deepEqual([was.length, accounts()], [1, ['本題登記的帳戶']], '這一筆交易會掛在選的那個帳戶底下');
+  const wait = deferred(); holdBeforeWrite = wait; failWrites = true;
+  try {
+    await click('#bankApply'); assert.deepEqual(locked(), [true, true, true], '送出中改答案會把確認鈕解開；「先不匯入」這時按了，還是會匯進去');
+    wait.resolve(); await settle(); assert.deepEqual(locked(), [false, false, false]);
+  } finally { wait.resolve(); holdBeforeWrite = null; failWrites = false; }
+  await click('[data-ask] input[value=""]'); assert.deepEqual(accounts(), was, '改選不是，就變回原本要新建的名字');
+  await click('#bankApply');
+  assert.deepEqual(applyAnswers, [[{ q: ask, id: 'mine' }], [{ q: ask, id: null }]]);
+});
+
+test('先確認帳戶｜正式的預覽視窗：動作、目前餘額、數量、還有幾題沒選、鈕上的字，都跟著選的改口；外幣的金額不寫成「元」', async () => {
+  previewAsks = [{ at: [0], label: '合成外幣', suffix: '7702', period: '', currency: 'USD', time: false, total: 2700, choices: [{ id: 'mine', name: '本題登記的帳戶', balance: 1700, keep: true, matched: null }], apart: { count: 0, total: 0 } }];
+  previewMore = { rows: [{ at: 0, suffix: '7702', currency: 'USD', balance: 2700, label: '合成外幣', matchedName: null, oldBalance: null, action: 'create' }] };
+  await bankPreview();
+  const seen = () => ['action="0"', 'old="0"', 'count', 'left', 'label'].map(mark => text(`#modal-root [data-bk-${mark}]`));
+  assert.deepEqual(seen(), ['等你選', '—', '上面選好以後，這裡會寫要更新、新建幾個帳戶。', '上面還有 1 題沒選', '確認：更新餘額＋匯入交易']);
+  assert.deepEqual([...document.querySelectorAll('#modal-root [data-bk-note]')].map(note => note.textContent), ['餘額不動，還是 1,700 USD。對帳單的沒有比較新', '另外新建一個帳戶，總資產會多 2,700 USD']);
+  await click('[data-ask] input[value="mine"]');
+  assert.deepEqual(seen(), ['餘額不動', '1,700 USD', '將更新 0 個、新建 0 個帳戶（在「銀行帳戶」頁看得到）。', '', '確認：只匯入交易（這次不更新餘額）']);
+});
+
+test('先確認帳戶｜這份預覽已經失效：確認鈕和選項都不放開，只剩「先不匯入」按得下去', async () => {
+  previewAsks = [{ at: [0], label: '合成活存', suffix: '7702', period: '', currency: 'TWD', time: false, total: 7000, choices: [{ id: 'mine', name: '本題登記的帳戶', balance: 17000, keep: false, matched: null }], apart: { count: 0, total: 0 } }];
+  failWrites = true; applyCode = 'ai_ticket_invalid';
+  await bankPreview(); await click('[data-ask] input[value="mine"]'); await click('#bankApply');
+  assert.deepEqual([el('#bankApply').disabled, el('[data-ask]').disabled, el('[data-close]').disabled], [true, true, false], '選項放開了，改選一個就會把確認鈕也解開');
+});
+
+test('先確認帳戶｜AI 讀的憑證不見了，什麼都沒有送出去：「先不匯入」還按得下去', async () => {
+  previewMore = { engine: 'ai' };
+  await bankPreview(); await click('#bankApply');
+  assert.deepEqual([writes().filter(x => x.path.endsWith('/apply')).length, el('#bankApply').disabled, el('[data-close]').disabled], [0, true, false]);
+  await click('[data-close]'); assert.equal(el('#bankApply'), null);
+});
+
 test('第二階段｜在途讀取期間才確認部分欄位，當前重試仍鎖定不多讀', async () => {
   const writeWait = deferred(), readWait = deferred(); holdWrite = writeWait; legacyText = true;
   let reading;
@@ -1657,6 +1707,12 @@ async function seedBankBatchManager({ second = true, linked = false } = {}) {
 }
 function batchButton(id) { return [...document.querySelectorAll('#modal-root [data-delbatch]')].find(button => button.dataset.delbatch === id); }
 async function clickBatch(id) { assert.ok(batchButton(id)); batchButton(id).click(); await settle(); }
+
+// 說的是不是真的，題在別處：那一頁做得到＝test/assets-page-ui.test.js；刪除重傳改不回來＝test/bank-account-questions.test.js
+test('匯入紀錄｜說明寫了選錯帳戶怎麼改回來：不是刪除重傳，是去銀行帳戶清掉帳號', async () => {
+  await seedBankBatchManager();
+  assert.match(text('#modal-root .batch-help'), /匯入時選錯了帳戶、餘額被換掉的，刪除重傳改不回來：到「銀行帳戶」編輯那個帳戶，把「清除已存的帳號」選「是」、餘額改回原本的。/);
+});
 
 for (const mainFails of [false, true]) for (const batchFails of [false, true]) {
   test(`批次刪除｜兩域分開處理 main=${mainFails} batches=${batchFails}`, async () => {

@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bankPreviewFootnote, bankBlockedWarningHtml, bankSimilarWarningHtml, bankSimilarTagHtml, bankCardLedgerNote, cashflowDateLabel, cashflowDescriptionLines } from '../public/modules/cashflow-model.js';
 import { aiPreviewBadgeHtml, recipePreviewBadgeHtml } from '../public/modules/ai-consent.js';
+import { accountQuestionsHtml, accountCountText } from '../public/modules/bank-account-questions.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (/** @type {string} */ p) => readFileSync(join(ROOT, p), 'utf8');
@@ -42,12 +43,12 @@ function renderPreviewBody(/** @type {any} */ r) {
   return Function('r', 'esc', 'money', 'ACTION_LABEL', 'gateSummaryHtml',
     'bankBlockedWarningHtml', 'bankSimilarWarningHtml', 'bankSimilarTagHtml',
     'bankPreviewFootnote', 'aiPreviewBadgeHtml', 'recipePreviewBadgeHtml', 'bankCardLedgerNote',
-    'cashflowDateLabel', 'cashflowDescriptionLines',
+    'cashflowDateLabel', 'cashflowDescriptionLines', 'accountQuestionsHtml', 'accountCountText', 'moneyCur',
     `${chunk}\n return body;`)(
     r, esc, money, ACTION_LABEL, gateSummaryHtml,
     bankBlockedWarningHtml, bankSimilarWarningHtml, bankSimilarTagHtml,
     bankPreviewFootnote, aiPreviewBadgeHtml, recipePreviewBadgeHtml, bankCardLedgerNote,
-    cashflowDateLabel, cashflowDescriptionLines);
+    cashflowDateLabel, cashflowDescriptionLines, accountQuestionsHtml, accountCountText, (/** @type {any} */ n, cur = 'TWD') => `${n} ${cur}`);
 }
 
 /** 合成資料——**刻意不用任何真實帳單內容**（PII 鐵則）。 */
@@ -123,6 +124,12 @@ test('預覽窗行為｜Stage 1：金融卡帳戶列照常出現在表格；ambi
   assert.doesNotMatch(html, />ambiguous</, '★不可把代碼原樣印出來');
   const normal = renderPreviewBody(RESULT);
   assert.match(normal, /將更新 1 個、新建 0 個/, '正常路線照舊出統計句');
+});
+
+test('預覽窗的餘額跟著幣別寫：美元帳戶的兩個餘額都不可以寫成「元」；動作那一欄字多的時候，數字也不斷成兩行', () => {
+  const html = renderPreviewBody({ ...RESULT, rows: [{ suffix: '7702', label: '外幣活存', currency: 'USD', balance: 2700, oldBalance: 1700, action: 'update' }] });
+  assert.match(html, /<td class="num nowrap">2700 USD<\/td>/);
+  assert.match(html, /<td class="num muted nowrap" data-bk-old="[^"]*">1700 USD<\/td>/);
 });
 
 test('預覽窗文字顯示實際會入帳的摘要與備註，而非尚未套用規則的帳單原文', () => {

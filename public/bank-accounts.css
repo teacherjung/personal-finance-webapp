@@ -188,3 +188,24 @@
   .bank-account-error > button { align-self: stretch; }
   .bank-account-error details { width: 100%; text-align: left; }
 }
+
+/* 匯入對帳單的預覽：先確認帳戶。選中的那格鋪底色、加影子。 */
+.bk-asks { margin-bottom: 26px; }
+.bk-asks .section-title { margin: 0 0 4px; }
+.bk-asks > p { margin: 0 0 14px; font-size: 13px; }
+.bk-ask { margin: 0 0 12px; padding: 0; border: 0; min-width: 0; }
+.bk-ask legend { padding: 0; margin-bottom: 9px; font-size: 14.5px; font-weight: 700; line-height: 1.6; }
+.bk-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.bk-pick { display: flex; align-items: flex-start; gap: 11px; padding: 12px 14px; border: 2px solid var(--frame); border-radius: 8px; cursor: pointer; }
+.bk-pick:hover { background: var(--cell-hover); }
+.bk-pick:has(:checked) { background: var(--cell-on); box-shadow: var(--card-shadow); }
+.bk-pick:has(:focus-visible) { outline: 2px dashed var(--frame); outline-offset: 2px; }
+.bk-pick:has(:disabled) { opacity: .45; cursor: not-allowed; }
+.bk-pick input { width: 18px; height: 18px; margin: 2px 0 0; flex-shrink: 0; accent-color: var(--frame); outline: 0; }
+.bk-pick span { color: var(--text-dim); font-size: 13px; line-height: 1.6; }
+.bk-pick b { display: block; color: var(--text); font-size: 14.5px; }
+/* 還沒選完不能按：樣子照「比重」視窗那顆還不能按的按鈕。 */
+#bankApply:disabled { background: var(--card-2); border-color: var(--line-2); box-shadow: none; color: var(--text-dim); cursor: default; transform: none; }
+/* 還有幾題沒選：靠左、排在按鈕前面，選完字不見時按鈕才不會跳位置。 */
+.bk-left { order: -1; margin-right: auto; align-self: center; color: var(--neg); font-size: 13.5px; font-weight: 700; }
+.form-actions:has(.skip-similar-opt) .bk-left { margin-right: 0; }

@@ -194,6 +194,7 @@
 - `lib/routes/statement.js`（帳單與店名規則端點）
 - `lib/schema.js`（`refundOf`／`dir` 進 `FIELD_SCHEMA` 但**不**進 `WRITABLE_FIELDS`）
 - `lib/secret-fields.js`（projectAccount 機密投影——**與雲端領域多重命中**）〔籃C 補搬點名檔〕
+- `lib/services/account-questions.js`（匯入時，認不出來的帳戶先問是不是同一個：要問誰、回答對不對得上、選錯了怎麼忘掉）
 - `lib/services/bank-import.js`（`applyLearnedBankToDb`／`reconcileBankTxAccountNames`／`txDirection`）
 - `lib/services/cashflow-text.js`（摘要／備註原文替換與既有交易原子傳播）
 - `lib/services/categories.js`（`effectiveTree`）
@@ -215,6 +216,8 @@
 - `public/modules/ai-consent.js`（AI 入口判準＋同意窗/徽章/錯誤碼文案的家）〔P1b-2 前端（2026-08-12）〕
 - `public/modules/ai-key-settings.js`（設定頁鑰匙欄判準＋就地解釋文案）〔P1b-2 前端（2026-08-12）〕
 - `public/modules/assets.js`〔籃C 補搬點名檔〕〔帳號 UI／型別／直接考題〕
+- `public/modules/bank-account-plan.js`（匯入先問帳戶：答完之後對帳單的每一列會怎樣，畫面與後端共用）
+- `public/modules/bank-account-questions.js`（匯入預覽的「先確認帳戶」：畫題目、收回答、下面的表格跟著改）
 - `public/modules/card-fees-view.js`（帳單費用點名的純呈現層：卡片頁區塊、匯入完成窗、就地說明文案）
 - `public/modules/card-issuers.js`（發卡行可選清單＝卡片表單與 `cardIssuerBank` 共用同一份機構清單：**機構代號**／正式名稱／別名／對應的內建範本，歧義由資料算出來；代號＝持久資料，永不改名）
 - `public/modules/card-last-four.js`（卡側末四碼安全字串化＝前後端共用單一實作：`{toString:null}` 炸彈值炸不出＝''、壞型別攤平照字串化答案——hit 比對與顯示欄共用）
@@ -244,6 +247,7 @@
 - `test/ai-parse.test.js`（假引擎考題：四道規矩／模型階梯／端到端／票制／線上格式）〔P1b-1 AI 解析引擎（2026-08-12，★3 拍板＝Anthropic）〕
 - `test/ai-pipeline-interception.test.js`（P1b-3 續集：同 23 型打全管線＝接地＋合計＋閘，與 §八「全管線重測」小節互扣）〔疑似重複提醒（2026-08-12）〕
 - `test/ai-time-deposit.test.js`（AI 路線的定存欄：三條界線）
+- `test/bank-account-questions.test.js`（匯入先問帳戶：問誰、回答之後帳本的樣子、畫面跟著改）
 - `test/bank-accounts-asof-ui.test.js`
 - `test/bank-alias.test.js`（Stage 4：機構名正規化——台新與合庫限定別名、去重鍵／定存鍵的祖父比對形、疑似重複的寬鬆尺）
 - `test/bank-preview-layout.test.js`

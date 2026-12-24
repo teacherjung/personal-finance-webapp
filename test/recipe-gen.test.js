@@ -210,7 +210,7 @@ test('端到端｜AI 預覽→兌票套用＝交易入帳＋配方順手存好�
   await seedDb();
   const pv = await previewBankStatement('QUFBQQ==', undefined, notRecognized, { useAi: true, aiEngineFactory: engineOf({}), aiExtract: extractA });
   assert.equal(pv.engine, 'ai');
-  // ⚠️ 照**正式前端的 body 形狀**打：applyBody 的 AI 分支只送 {useAi, aiTicket}——data＝undefined。
+  // ⚠️ 照**正式前端的 body 形狀**打：applyBody 的 AI 分支不送檔案——data＝undefined。
   // 首版考題在這裡帶了 b64＝假綠（生成用 b64 重抽、正式路上 decode(undefined) 必炸＝整條路 DOA、預審 W1 抓到）。
   const res = await applyBankStatement(/** @type {any} */ (undefined), undefined, notRecognized, { useAi: true, aiTicket: pv.aiTicket, aiEngineFactory: engineOf({}) });
   assert.equal(res.ok, true);

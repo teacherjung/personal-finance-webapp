@@ -82,7 +82,7 @@ test('B｜previewBody：useAi 嚴格布林——沒明確要求 AI 就連 key �
 
 // ---- C 群：applyBody（票制承重）----
 
-test('C｜applyBody：AI 分支只送 useAi＋aiTicket；模板分支不得出現 aiTicket 這個 key', () => {
+test('C｜applyBody：AI 分支送 useAi＋aiTicket、不送檔案與密碼；模板分支不得出現 aiTicket 這個 key', () => {
   const ai = applyBody({ engine: 'ai', aiModel: 'm', aiTicket: 't1' }, { data: 'b64', password: 'pw' });
   assert.deepEqual(ai, { useAi: true, aiTicket: 't1' });
   assert.equal('data' in /** @type {any} */ (ai), false, '憑票寫入＝後端不解析檔案，送 data 讓契約字面不成立');
@@ -96,6 +96,15 @@ test('C｜applyBody：AI 分支只送 useAi＋aiTicket；模板分支不得出�
   assert.equal(applyBody({ engine: 'ai' }, { data: 'b64' }), null);
   assert.equal(applyBody({ engine: 'ai', aiTicket: '' }, { data: 'b64' }), null);
   assert.equal(applyBody({ engine: 'ai', aiTicket: 123 }, { data: 'b64' }), null, '非字串票＝當作沒有');
+});
+
+test('先確認帳戶的回答：模板、AI、規則卡三條路都帶著走；沒有要問的就不放這個 key', () => {
+  const accountAnswers = [{ q: { at: [0] }, id: 'mine' }];
+  for (const preview of [{ rows: [] }, { engine: 'ai', aiTicket: 't' }, { engine: 'recipe', aiTicket: 't' }]) {
+    const body = (/** @type {any} */ answers) => /** @type {any} */ (applyBody(preview, { data: 'b64', accountAnswers: answers }));
+    assert.deepEqual(body(accountAnswers).accountAnswers, accountAnswers, `漏帶了，選好的回答到不了後端：${JSON.stringify(preview)}`);
+    for (const none of [undefined, []]) assert.equal(Object.hasOwn(body(none), 'accountAnswers'), false);
+  }
 });
 
 test('C2｜isAiTicketDeadCode：票類錯誤才算「這份沒救了」', () => {
@@ -452,7 +461,7 @@ test('F｜cashflow.js 接線：三條 preview 路徑各自正確、apply 走 app
   assert.match(src, /canOpenNext,?\n?[^)]*\) => \{\n(?:\s*\/\/[^\n]*\n)*\s*if \(!canOpenNext\(\)\) return;/u,
     '★sendToAi 第一個語句必須是 canOpenNext 重新驗證——沒有它，關窗切頁後帳單照樣送出去、照樣花錢');
   // apply 走 applyBody（插值形，不是只出現函式名）
-  assert.match(src, /const payload = applyBody\(r, \{ data: b64, password: pw, skipSimilar \}\);/,
+  assert.match(src, /const payload = applyBody\(r, \{ data: b64, password: pw, skipSimilar, accountAnswers: asked\.answers\(\) \}\);/,
     'apply 的 body 要由 applyBody 產（AI 走票、模板走檔案；skipSimilar＝勾選值一路帶進去）');
   const previewStart = src.indexOf('function showBankPreview(');
   const previewEnd = src.indexOf('async function openBankBatchManager(', previewStart);
@@ -462,7 +471,7 @@ test('F｜cashflow.js 接線：三條 preview 路徑各自正確、apply 走 app
     '勾選節點須在延後綁定前捕獲自原預覽 dialog');
   assert.match(preview, /setTimeout\(\(\) => \{\s*if \(!owns\(\)\) return;/,
     '原預覽失效時不得延後綁定同名新控制項');
-  assert.match(preview, /if \(btn\) btn\.onclick = async \(\) => \{\s*if \(!owns\(\) \|\| btn\.disabled\) return;[\s\S]*?const skipSimilar = skipChk\?\.checked === true;\s*const payload = applyBody\(r, \{ data: b64, password: pw, skipSimilar \}\);[\s\S]*?res = await api\('\/bank-statement\/apply', \{ method: 'POST', body: payload \}\);/,
+  assert.match(preview, /if \(btn\) btn\.onclick = async \(\) => \{\s*if \(!owns\(\) \|\| btn\.disabled\) return;[\s\S]*?const skipSimilar = skipChk\?\.checked === true;\s*const payload = applyBody\(r, \{ data: b64, password: pw, skipSimilar, accountAnswers: asked\.answers\(\) \}\);[\s\S]*?res = await api\('\/bank-statement\/apply', \{ method: 'POST', body: payload \}\);/,
     '原 apply callback 須核原窗身分，以捕獲節點的嚴格 true 產生並送出同一 payload；缺席不帶 key');
   assert.match(src, /body: payload/, '算出來的 payload 要真的送出去（算了不用＝白算）');
   assert.match(src, /if \(!payload\) \{[^}]*AI_PREVIEW_LOST_TEXT/, '票不見＝引導重新預覽，不可退回「送 data 讓它自己再解一次」');

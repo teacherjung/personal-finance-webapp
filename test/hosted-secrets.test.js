@@ -284,7 +284,7 @@ test('來回①：匯出→匯入回自己的帳號，完整帳號必須還在�
   const acc2 = byId(after, id);
   assert.equal(acc2?.accountNoSet, true,
     '還原自己的備份之後，完整帳號必須還在——被洗掉的話 matchAccount 會配不到，' +
-    '每期帳單多開一個重複帳戶、淨資產默默多算，而畫面回 200 說成功');
+    '下一份帳單要重新問是不是同一個、答錯就多開一個重複帳戶，而畫面回 200 說成功');
   assert.equal(acc2?.accountNoLast4, NO.slice(-4), '末四碼要對得上原值');
   // 資料層再確認一次（API 回應說 ok 正是這個 bug 的一部分）
   assert.ok(rawOf(A.id).includes(NO), '資料庫裡的完整帳號必須原封不動');

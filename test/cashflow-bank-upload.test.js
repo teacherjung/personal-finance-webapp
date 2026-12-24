@@ -515,7 +515,7 @@ test('文案｜疑似重複警語：講清楚原因與下一步，而且不可�
   const warn = bankSimilarWarningHtml(3);
   assert.match(warn, /3/, '要說出是幾筆');
   assert.match(warn, /兩種版面|版面/, '★要講出最可能的原因（同期間匯了兩種版面）');
-  assert.match(warn, /收支頁|了解/, '要給下一步');
+  assert.match(warn, /先關掉這個視窗，到「銀行收支」頁/, '要給下一步，而且不可以叫人按這個視窗上沒有的鈕');
   assert.doesNotMatch(warn, /不會匯入|不匯入|已略過/,
     '★只提醒不擋：那幾筆照樣會匯入，寫成「不會匯入」是假的');
   for (const html of [warn, bankSimilarTagHtml()]) {

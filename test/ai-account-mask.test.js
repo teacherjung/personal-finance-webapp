@@ -252,7 +252,8 @@ test('★疑似重複的前綴否決認得完整號：兩個不同完整號（�
   for (const t of other.transactions) t.summary = `${t.summary}(B戶)`;   // 原文不同＝去重鍵本來就不同
   const pv2 = await previewBankStatement('QUFBQQ==', undefined, notRecognized, { useAi: true, aiEngineFactory: engineOf(other), aiExtract: fakeExtract });
   assert.equal(pv2.transactions.counts.similar, 0, '★900100 與 900200 是兩顆戶');
-  const r = await applyBankStatement('QUFBQQ==', undefined, notRecognized, { useAi: true, aiTicket: pv2.aiTicket, aiEngineFactory: engineOf(other), aiExtract: fakeExtract, skipSimilar: true });
+  const no = pv2.questions.map((/** @type {any} */ q) => ({ q, id: null }));   // 末四碼一樣會先問是不是同一個：不是
+  const r = await applyBankStatement('QUFBQQ==', undefined, notRecognized, { useAi: true, aiTicket: pv2.aiTicket, aiEngineFactory: engineOf(other), aiExtract: fakeExtract, skipSimilar: true, accountAnswers: no });
   assert.equal(/** @type {any} */ (r).transactions.imported, 3, `★預設跳過疑似重複時三筆仍匯入（實得 ${JSON.stringify(/** @type {any} */ (r).transactions)}）`);
   // 遮罩蓋不住的完整號（寬度不同）也不是疑似重複
   clearAiTicketsForTest();
@@ -375,7 +376,8 @@ test('★分隔符：`900-100XXXX3301` 的可見前綴不可因為連字號而�
 
 
 test('★交易掛名：帳單印完整號、庫裡只有「另一個完整號、末碼相同」的戶＝不可退回末碼撿它（Codex #504 r1#1）；只有「登記的數字＝末碼本身」才退得到，銀行代碼前置／較短號／遮罩形都 autoName', () => {
-  const parsedFor = (/** @type {string} */ masked) => normalizeAiBank({ ...answer(masked), transactions: answer(masked).transactions.slice(0, 1) });
+  // 讀不到參考日的對帳單：餘額不更新，交易照匯，名字只能拿帳號找（讀得到的，照那一列算在哪個帳戶，題在 test/bank-account-questions.test.js）
+  const parsedFor = (/** @type {string} */ masked) => ({ ...normalizeAiBank({ ...answer(masked), transactions: answer(masked).transactions.slice(0, 1) }), referenceDate: null });
   const mk = (/** @type {string} */ accountNo) => ({ accounts: [{ id: 'a', name: 'A戶', type: 'cash', currency: 'TWD', balance: 1, balanceAsOf: '2026-05-31', accountNo, bank: '合成一銀' }], transactions: [], settings: {} });
   const nameOf = (/** @type {any} */ db, /** @type {string} */ masked) => previewBankTxForDb(db, /** @type {any} */ (parsedFor(masked))).rows[0].account;
   assert.notEqual(nameOf(mk('90010011223301'), '90020011223301'), 'A戶', '★B 戶的交易不可掛到 A 戶');

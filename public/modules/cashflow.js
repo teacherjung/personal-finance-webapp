@@ -4,7 +4,7 @@
 // 銀行帳單裡的「繳卡費」那筆才是刷卡消費的現金流出，計入這裡。
 // 三層分類：金流（收入/支出/內轉）→ 分類 → 子分類。收入走 incomeTree、
 // 支出沿用信用卡的 expenseTree（統計合得起來）、內轉固定 內轉出/內轉入（無分類樹）。
-import { api, apiStream, view, byId, wan, money, esc, monthKey, todayStr, openForm, openInfo, toast, currentRouteSeq, currentNavSeq, watchModalRoot } from '../app.js';
+import { api, apiStream, view, byId, wan, money, moneyCur, esc, monthKey, todayStr, openForm, openInfo, toast, currentRouteSeq, currentNavSeq, watchModalRoot } from '../app.js';
 import { progressText } from './progress-text.js';   // 上傳進度：後端推代碼、句子住這支純模組（可行為測）
 import { icon } from './icons.js';
 import { isCardTx, isOneOff } from './categories.js';
@@ -18,6 +18,7 @@ import { openModalShell } from './modal-shell.js';
 import { cashflowDateLabel, cashflowDescriptionLines, cashflowTextKey, cashflowMonthSummary, cashflowPeriodLabel, CASHFLOW_SCOPES, cashflowCoverageText, cashflowAccountChoices, cashflowLedgerRows, cashflowSubtotal, cashflowPage, cashflowCategoryMark, bankUploadGate, runBankUpload, REMEMBER_PW_LABEL, openWhenOnPage, BANK_UPLOAD_FILE_LABEL, BANK_UPLOAD_SUBMIT_LABEL, BANK_UPLOAD_BUSY_LABEL, bankPreviewFootnote, bankBlockedWarningHtml, bankApplyLabel, bankApplyDoneText, bankSimilarWarningHtml, bankSimilarTagHtml, bankSkipSimilarOptionHtml, bankCardLedgerNote, bankBatchCountText, bankBatchDeleteConfirmText } from './cashflow-model.js';
 import { selectOptionsHtml, effectiveSelectValue, subcategoryOptionsHtml } from './form-options.js';
 import { gateSummaryHtml } from './reconcile-summary.js';
+import { accountQuestionsHtml, accountCountText, wireAccountQuestions } from './bank-account-questions.js';
 import { snapshotUpload, previewBody, applyBody, runAiFallback, shouldOfferAi, shouldAskBeforeSend, aiErrorText, isAiTicketDeadCode, aiConsentBodyHtml, aiPreviewBadgeHtml, recipePreviewBadgeHtml, AI_CONSENT_TITLE, AI_CONSENT_SUBMIT_LABEL, AI_CONSENT_BUSY_LABEL, AI_PREVIEW_LOST_TEXT } from './ai-consent.js';   // AI 同意路線（P1b-2）：判準與文案的家
 // 問模式的等待上限與計時器住在匯出模組（第一個需要問 /api/mode 的畫面）；第二個消費者直接借用、不另抄一份。
 import { defaultWithTimeout, MODE_TIMEOUT_MS } from './backup-export.js';
@@ -895,8 +896,6 @@ const ACTION_LABEL = { update: '更新餘額', create: '新建帳戶', 'skip-sta
 /** @param {any} r 預覽結果 @param {string} b64 @param {string} pw */
 function showBankPreview(r, b64, pw, onPage = () => true) {
   const rows = r.rows || [];
-  const willUpdate = rows.filter((/** @type {any} */ x) => x.action === 'update').length;
-  const willCreate = rows.filter((/** @type {any} */ x) => x.action === 'create').length;
   const tx = r.transactions || { rows: [], counts: {} };
   const c = tx.counts || {};
   // 交易明細預覽（**全部即將匯入的筆數**，William 2026-08-12：只給前 12 筆看不出這次會匯入什麼；
@@ -907,16 +906,17 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
   const previewTx = (tx.rows || []).filter((/** @type {any} */ x) => !x.duplicate && !x.foreign);
   const body = `
     ${r.blocked ? bankBlockedWarningHtml() : ''}
+    ${accountQuestionsHtml(r.questions, { esc, money: moneyCur })}
     <div class="section-title" style="margin-top:0">帳戶餘額</div>
     <div class="tbl-wrap"><table><thead><tr><th>帳戶</th><th>幣別</th><th class="num">帳單餘額</th><th class="num">目前餘額</th><th>動作</th></tr></thead>
     <tbody>${rows.map((/** @type {any} */ x) => `<tr>
       <td>${esc(x.matchedName || x.label || '')}<span class="muted">・末${esc(x.suffix)}</span></td>
       <td class="muted">${esc(x.currency)}</td>
-      <td class="num">${money(x.balance)}</td>
-      <td class="num muted">${x.oldBalance == null ? '—' : money(x.oldBalance)}</td>
-      <td>${esc(ACTION_LABEL[x.action] || x.action)}</td>
+      <td class="num nowrap">${moneyCur(x.balance, x.currency)}</td>
+      <td class="num muted nowrap" data-bk-old="${esc(x.at)}">${x.oldBalance == null ? '—' : moneyCur(x.oldBalance, x.currency)}</td>
+      <td data-bk-action="${esc(x.at)}">${esc(ACTION_LABEL[x.action] || x.action)}</td>
     </tr>`).join('') || '<tr><td colspan="5" class="empty">帳單裡沒有可更新的帳戶。</td></tr>'}</tbody></table></div>
-    <p class="muted" style="margin:8px 0 18px;font-size:12px">將更新 ${willUpdate} 個、新建 ${willCreate} 個帳戶（在「銀行帳戶」頁看得到）。</p>
+    <p class="muted" style="margin:8px 0 18px;font-size:12px" data-bk-count>${esc(accountCountText(rows, r.questions))}</p>
 
     <div class="section-title">交易明細</div>
     <p class="bank-preview-flow-counts"><span class="pos">收入 <b>${c.income || 0}</b> 筆</span>・<span class="neg">支出 <b>${c.expense || 0}</b> 筆</span>・<span class="bank-preview-transfer-count">內轉 <b>${c.transfer || 0}</b> 筆</span></p>
@@ -929,7 +929,7 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
       const amountSign = x.type === 'income' ? '+' : x.type === 'transfer' ? '' : '−';
       return `<tr>
         <td class="nowrap">${esc(cashflowDateLabel(x.date))}</td>
-        <td class="muted nowrap cashflow-account-cell" title="${esc(x.account || '')}">${esc(x.account || '—')}</td>
+        <td class="muted nowrap cashflow-account-cell" data-bk-account="${esc(x.accountAt)}" title="${esc(x.account || '')}">${esc(x.account || '—')}</td>
         <td class="muted cashflow-description-cell"><div class="cf-note" title="${esc(descriptionTitle)}"><span class="cf-note-summary">${x.similar ? bankSimilarTagHtml() : ''}${x.similar ? ' ' : ''}${learnedBadge}${learnedBadge ? ' ' : ''}${esc(description.summary || '—')}</span><span class="cf-note-remark">${esc(description.note || '—')}</span></div></td>
         <td>${esc(x.category || '（不分類）')}${x.subcategory ? '<span class="muted">・' + esc(x.subcategory) + '</span>' : ''}</td>
         <td class="num nowrap ${flowCls(x.type)}">${amountSign}${money(x.amount)}</td>
@@ -947,13 +947,13 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
     ${gateSummaryHtml(r.reconcile, 'bank')}
     </div>
 `;
-  // 確認鈕放**底部動作列**（與「了解」同一排、在它右邊＝主要動作在最右；William 2026-08-12）——
+  // 確認鈕放**底部動作列**（與「先不匯入」同一排、在它右邊＝主要動作在最右；William 2026-08-12）——
   // 原本埋在內容最下方，捲到底才看得到，而且與關窗鈕分屬兩處。
   // ⚠️ **確認鈕一律給**（2026-08-13）：讀不到現值參考日不再是「整份擋下」——餘額不更新、
   //    交易照樣匯入，所以那顆鈕按下去真的有事情發生。r3#1 當初拿掉它是對的（那時按了必失敗），
   //    行為改了就要跟著改回來，不然使用者會以為這份帳單完全不能用。
   openInfo('銀行對帳單預覽', body, { size: 'xl',
-    actionsHtml: `${bankSkipSimilarOptionHtml(c.similar)}<button class="btn" id="bankApply">${icon('check', 16)}${esc(bankApplyLabel(!!r.blocked, !rows.some((/** @type {any} */ x) => ['update', 'create', 'mature-zero'].includes(x.action))))}</button>` });
+    actionsHtml: `${bankSkipSimilarOptionHtml(c.similar)}<span class="bk-left" data-bk-left role="status"></span><button class="btn" id="bankApply">${icon('check', 16)}<span data-bk-label>${esc(bankApplyLabel(!!r.blocked, !rows.some((/** @type {any} */ x) => ['update', 'create', 'mature-zero'].includes(x.action))))}</span></button>` });
 
   const root = byId('modal-root');
   const dialog = root.querySelector('.modal');
@@ -966,6 +966,8 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
   const skipChk = /** @type {HTMLInputElement|null} */ (dialog.querySelector('#skipSimilarChk'));
   const fn = dialog.querySelector('#bankPreviewFootnote');
   const close = /** @type {HTMLButtonElement} */ (dialog.querySelector('[data-close]'));
+  close.textContent = '先不匯入'; close.className = 'btn-ghost';   // 「了解」看不出來按了是不匯入；確認鈕還鎖著的時候，它又是最醒目的一顆
+  const asked = wireAccountQuestions(dialog, { questions: r.questions, rows }, btn, { esc, money: moneyCur });
   setTimeout(() => {
     if (!owns()) return;
     // 勾選一動＝腳註跟著改口（r4：勾著時「以上 N 筆都會匯入」是假話——57 標示、實匯 9）。
@@ -980,22 +982,26 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
       // 使用者會看到「失敗」卻以為沒匯入。模板路線一樣受惠（不會送兩次）。
       if (!owns() || btn.disabled) return;
       btn.disabled = true;
+      asked.hold(true);
       // AI 路線＝憑票寫入（不重送檔案與密碼）；模板路線＝照舊送 data+password。判準住 ai-consent.js
       // 勾選＝這次跳過「疑似重複」（沒有勾選框＝similar 為 0＝照舊）。
       // ⚠️ 語意講準（r1 待辦）：跳過集合是 apply 當下用 fresh db **重算**的（判準同預覽）——
       //    預覽到按下確認之間若又匯了別批銀行交易，集合會跟著變；**手動記的帳不參與判準**
       //    （similarTxIndex 只索引 source:'bank' 的既有交易，手動帳沒有機構＋帳號可比）。
       const skipSimilar = skipChk?.checked === true;
-      const payload = applyBody(r, { data: b64, password: pw, skipSimilar });
+      const payload = applyBody(r, { data: b64, password: pw, skipSimilar, accountAnswers: asked.answers() });
       if (!payload) { if (owns()) toast(AI_PREVIEW_LOST_TEXT, true); return; }   // 票不見＝不解鎖，引導重新預覽
+      close.disabled = true;   // 送出去就會匯入，「先不匯入」這時按了也不算數，先鎖住
       let res;
       try {
         res = await api('/bank-statement/apply', { method: 'POST', body: payload });
       } catch (e) {
         if (!owns()) return;
+        close.disabled = false;
         const code = /** @type {any} */ (e).code;
         toast(aiErrorText(code, /** @type {any} */ (e).message) || '更新失敗', true);
         if (!isAiTicketDeadCode(code)) btn.disabled = false;   // 票類錯誤＝這份沒救了，解鎖只會讓使用者再撞一次
+        asked.hold(btn.disabled);
         return;
       }
       // 確認事實不隨換頁或換窗消失；讀取例外也不能變成可重送同張匯入的失敗。
@@ -1005,7 +1011,7 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
       if (owns()) {
         const t = res.transactions || {};
         toast(bankApplyDoneText(res, t, /** @type {any} */ (res).recipe));
-        close.click();
+        close.disabled = false; close.click();
       }
       await renderCashflow();
     };
@@ -1185,6 +1191,7 @@ async function openBankBatchManager(button) {
         <ul class="muted batch-help" style="font-size:12.5px;margin:0 0 12px 18px;line-height:1.9;padding:0">
           <li>每一列代表<b class="hl">「一次對帳單上傳」</b>匯入的現金流交易。</li>
           <li>分箱判斷不對、或想換一份帳單重來，可整批<b class="hl">「刪除」</b>後重新上傳。</li>
+          <li>匯入時<b class="hl">選錯了帳戶</b>、餘額被換掉的，刪除重傳改不回來：到「銀行帳戶」編輯那個帳戶，把<b class="hl">「清除已存的帳號」</b>選「是」、餘額改回原本的。</li>
           <li>刪除會移除這批<b class="hl">「收支交易」</b>，金融卡帳單那一批也會一起拿掉<b class="hl">連帶記到卡片的刷卡消費明細</b>（筆數格括號裡那個數字）；<b class="hl">帳戶餘額不動</b>（重新上傳時，帳單日期比帳戶餘額的日期新，才會更新餘額）。</li>
         </ul>
         <div class="hint" data-bank-batch-notice role="alert" hidden></div>
