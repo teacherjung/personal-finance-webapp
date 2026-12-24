@@ -1,7 +1,7 @@
 # 學習專區・影片線交付契約
 
 > **這是理財 webapp 與教學影片 repo 之間的唯一接點。**
-> 教學影片線 2026-08-25 分家獨立到 `../teaching-videos/`（GitHub：`teacherjung/teaching-videos`）；
+> 教學影片線 2026-08-25 分家獨立到 `../Archive/projects/teaching-videos/`（GitHub：`teacherjung/teaching-videos`）；
 > 影片線的規矩層、EPxx 腳本、詞彙短片治理**全部住在那裡**，本 repo 不留副本。
 >
 > ⚠️ **本檔刻意不放在 `docs/contracts/`**：那個目錄的定義是「docs/sync-index.md 同步點清單的**領域拆分**」

@@ -5,7 +5,7 @@
 // - **PR 範本**（`.github/pull_request_template.md`）：四個欄位行要在說明**開頭那一段**——套件閘只讀第一個特殊行之前
 //   （讀法只有一份＝`tools/markdown-effective.js`），寫在後面的欄位機器讀不到；範本原封不動送出去套件閘要擋、換成合法值要過。
 // - **共同入口與各搬出正本（下方 RULE_DOCUMENTS）** 不可再出現舊的「五步驟合併」說法、也不可有把合併步驟串起來的摘要（摘要會落後）；
-//   「本專案協作附則」裡的工作區方案承重句（路徑、指令列、模型名）與 AGENTS.md 那句 symlink 分工，用出現次數釘住。
+//   「本專案協作附則」裡的工作區方案承重句（路徑、指令列）與 AGENTS.md 那句 symlink 分工，用出現次數釘住。
 //
 // 唯一不變量「沒有任何一份產出，由寫它的人做正式複審與放行」的正本＝`RULES.md` A2；本檔不釘它的字面，
 // 只釘機器怎麼執行它的那一半（範本餵得進套件閘）。套件閘的行為題在套件自己的考題檔（`tests/check-collab-fields.test.js`）。
@@ -126,7 +126,7 @@ test('工作區方案（實作常設／審查拋棄）：白名單句庫＋出�
   // 同一句活兩處、改壞一處由另一處滿足 includes ⇒ v5 改**出現次數精確比對**。
   // ⇒ 特性不是缺陷：改這些指令或承重句＝必先來改本考題（變更必經考題）。
   // ⚠️ 2026-09-17 搬家第 5 步：合併程序與路由表兩份文件已刪、協作規矩正本＝RULES.md。本題只剩
-  //    docs/project-collaboration.md「本專案協作附則」裡真的還在的句子（路徑、指令列、模型名）與 AGENTS.md 那句 symlink 分工；
+  //    docs/project-collaboration.md「本專案協作附則」裡真的還在的句子（路徑、指令列）與 AGENTS.md 那句 symlink 分工；
   //    以前釘在那兩份裡的備樹指令、歷史模型名、零次釘與第 6 題承重句全部拿掉——那些要嘛已不在本 repo 的活文字裡，
   //    要嘛由套件自己的考題守。
   // ⚠️ 誠實劃界：它證明「白名單句在兩份文件各出現規定次數」，證明不了「別處沒有另立
@@ -138,13 +138,10 @@ test('工作區方案（實作常設／審查拋棄）：白名單句庫＋出�
     ['docs/project-collaboration.md', '`git fetch origin && git checkout -B codex/<分支> origin/main`', 1],
     ['docs/project-collaboration.md', '功能分支（`git checkout -B codex/<分支> origin/main`）', 1],
     ['docs/project-collaboration.md', '`/private/tmp/codex-review-pr<N>`／`/private/tmp/claude-review-pr<N>`', 1],
-    ['docs/project-collaboration.md', '-C "/private/tmp/codex-review-pr<N>"', 1],   // 發射審查的指令列裡那一處
+    ['docs/project-collaboration.md', '一律由 `tools/review-launch.js` 照 `settings.json` 的 `reviewers` 印出指令，不手拼', 1],
     ['docs/project-collaboration.md', '釘住受審 commit', 2],
     ['docs/project-collaboration.md', '審查樹由實作者備與收，複審者不得自建 worktree', 1],
     ['docs/project-collaboration.md', '由實作者備樹時建、收尾時 unlink，複審者不得自行建立／安裝／移除', 1],
-    // 歷史審查模型＝William 的 2026-09-07 裁示；現行模型選法依 AGENTS C28。**這一列只守歷史模型名的出現次數，不守當輪模型**。
-    // 保留這顆釘是為了讓歷史句被增刪時可見；每輪是否真的選了最強模型與最高推理由發審者核對，這一列驗不到。
-    ['docs/project-collaboration.md', 'gpt-6-astra', 1],
     ['AGENTS.md', '正式審查的 symlink 一律由實作者備樹時處理', 1],
   ];
   for (const [file, pin, expected] of PINS) {
