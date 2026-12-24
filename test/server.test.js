@@ -672,12 +672,13 @@ test('改銀行帳戶的名稱：手記的收支跟著改；信用卡費的明�
         tx({ id: 'mixed', ledger: 'card', source: 'bank', bankRef: 'bank|900100****3301|2026-11-07|out|701|7000|轉帳|合成' }),   // 改過的備份才會有
       ].map(t => ({ ...t, account: t.id === 'list' ? structuredClone(name) : from }));
       Object.assign(db, { cards, accounts: [{ id: 'mine', name, type: 'cash', currency: 'TWD', balance: 7000, accountNo: '900100773301', bank: '台新' }],
-        transactions: [...card, tx({ id: 'hand', ledger: 'cashflow', account: from }), tx({ id: 'bank', source: 'bank', account: '過期名', bankRef: 'bank|900100****3301|2026-11-07|out|701|7000|轉帳|合成' }), tx({ id: 'else', account: '別的' })] });
+        transactions: [...card, tx({ id: 'hand', ledger: 'cashflow', account: from }), tx({ id: 'raw', ledger: 'cashflow', account: structuredClone(name) }), tx({ id: 'bank', source: 'bank', account: '過期名', bankRef: 'bank|900100****3301|2026-11-07|out|701|7000|轉帳|合成' }), tx({ id: 'else', account: '別的' })] });
       await saveDb(db);
       assert.equal((await PUT('/accounts/mine', { name: '台新薪轉' })).status, 200);
       const now = (await getDb()).transactions;
       assert.deepEqual(now.slice(0, card.length), JSON.parse(JSON.stringify(card)), `${why}：卡片明細的帳戶名、編號、金額都不動`);
-      assert.deepEqual(now.slice(card.length).map((/** @type {any} */ t) => t.account), ['台新薪轉', '台新薪轉', '別的'], `${why}：手記的收支跟著改，銀行交易靠帳號對齊`);
+      const raw = typeof name === 'object' && !Array.isArray(name) ? name : '台新薪轉';   // 交易上也存成物件的：變成文字全都一樣，不能說是同一個
+      assert.deepEqual(now.slice(card.length).map((/** @type {any} */ t) => t.account), ['台新薪轉', raw, '台新薪轉', '別的'], `${why}：手記的收支跟著改，銀行交易靠帳號對齊`);
     }
     // 兩張卡、沒有帳單原文可以分：只剩名字看得出退款是哪一張卡的
     const db = await getDb(), shop = { storeKey: '合成商店', ledger: 'card', category: '購物' };

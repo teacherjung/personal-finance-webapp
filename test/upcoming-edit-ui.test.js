@@ -211,19 +211,25 @@ test('訂閱與續費的卡名存成數字、清單（備份裡才會有）：�
   } finally { API['/api/cards'] = keep.cards; API['/api/subscriptions'] = keep.subs; await go('#dashboard'); }
 });
 
-for (const [page, ledger] of [['#cashflow', 'cashflow'], ['#transactions', 'card']]) test(`${page} 編輯窗｜帳戶名稱存成數字、清單（備份裡才會有），交易上寫的是字：選單列一次、選著它`, async () => {
+for (const [page, ledger, cards] of /** @type {[string, string, string[]][]} */ ([['#cashflow', 'cashflow', []], ['#transactions', 'card', ['17', '丙卡']]])) test(`${page} 編輯窗｜帳戶與卡片的名稱存成數字、清單（備份裡才會有），交易上寫的是字：選單列一次、選著它；交易上的名稱沒有帳戶叫那個，也列得出來，存檔不會換成別的`, async () => {
   await boot();
   const keep = { accounts: API['/api/accounts'], cards: API['/api/cards'], transactions: API['/api/transactions'] };
   API['/api/accounts'] = [7, ['乙戶']].map((name, i) => ({ id: `a${i}`, name, type: 'cash', currency: 'TWD', balance: 7 }));
-  API['/api/cards'] = [];
+  API['/api/cards'] = [17, ['丙卡']].map((name, i) => ({ id: `c${i}`, name, type: 'credit' }));
+  const usual = ['7', '乙戶', ...cards];
   try {
-    for (const account of ['7', 7, '乙戶', ['乙戶']]) {
+    // 最後一個：帳戶改過名、明細留著舊的
+    for (const account of ['7', 7, '乙戶', ['乙戶'], ...cards, '改名前的戶']) {
+      const shown = String(account);
       API['/api/transactions'] = [{ id: 'x1', date: '2026-07-07', type: 'expense', category: '其他', amount: 7, account, ledger }];
       el('#modal-root').innerHTML = '';
       await go('#settings'); await go(page);
       el('tbody [data-edit="x1"]').click();
       await settle();
-      assert.deepEqual([[...document.querySelectorAll('#f_account option')].map(o => o.textContent), el('#f_account').value], [['（不指定）', '7', '乙戶'], String(account)], JSON.stringify(account));
+      assert.deepEqual([[...document.querySelectorAll('#f_account option')].map(o => o.textContent), el('#f_account').value], [['（不指定）', ...(usual.includes(shown) ? [] : [shown]), ...usual], shown], JSON.stringify(account));
+      calls.length = 0;
+      await submit();
+      assert.deepEqual(puts().map(c => [c.path, c.body.account ?? shown]), [['/api/transactions/x1', shown]], '沒有動帳戶，不可以換成別的（銀行收支沒動過的欄位不送）');
     }
   } finally { el('#modal-root').innerHTML = ''; API['/api/accounts'] = keep.accounts; API['/api/cards'] = keep.cards; API['/api/transactions'] = keep.transactions; }
 });

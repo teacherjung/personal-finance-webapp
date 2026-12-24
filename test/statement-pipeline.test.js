@@ -422,12 +422,13 @@ test('卡名存成一轉字串就拋錯的物件：整批改到那張卡、匯�
 test('卡名存成清單、數字或是非值（備份裡才會有）：匯入、整批改到那張卡、匯入紀錄寫的都是畫面上那幾個字，不是空白', async () => {
   for (const [name, text] of /** @type {[any, string][]} */ ([[['甲卡'], '甲卡'], [7, '7'], [true, 'true']])) {
     store.save({ ...store.emptyDb(), cards: [{ id: 'card1', name, type: 'credit' }] });
-    seedRows([billRow('card2', '2026-11-05', 70, '合成店', { importBatch: 'bMove' })]);
+    // 後一筆：備份裡的明細，帳戶名本來就存成那樣
+    seedRows([billRow('card2', '2026-11-05', 70, '合成店', { importBatch: 'bMove' }), billRow('card1', '2026-11-06', 77, '合成店', { importBatch: 'bOld', account: name })]);
     const db = store.load(), done = importRowsToDb(db, db.cards[0], [{ date: '2026-11-07', desc: '合成店', amount: 7, category: '其他', stmtRef: 'card1|2026-11-07|7|合成店' }], '2026-11', null);
     store.save(db);
     const moved = await reassignBatch('bMove', 'card1');
     assert.deepEqual([done.imported, done.cardName, moved.moved, moved.cardName], [1, text, 1, text]);
-    assert.deepEqual([store.load().transactions.map((/** @type {any} */ t) => t.account), (await listBatches()).map(b => b.cardName)], [[text, text], [text, text]]);
+    assert.deepEqual([store.load().transactions.map((/** @type {any} */ t) => t.account), (await listBatches()).map(b => b.cardName)], [[text, name, text], [text, text, text]]);
   }
 });
 
