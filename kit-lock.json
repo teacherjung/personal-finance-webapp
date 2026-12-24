@@ -1,6 +1,6 @@
 {
   "repo": "teacherjung/ai-collab-kit",
-  "version": "6fd86dd24aa45541b5e32b5966f308496c291bd6",
+  "version": "ba81d845a2f9f62a54b050dc47f239bbea037f12",
   "syncedAt": "2026-12-24",
   "entries": [
     {
@@ -10,7 +10,7 @@
     },
     {
       "mode": "100644",
-      "blob": "7de531f6ef584cfcae8523e6ab65442f1b5297de",
+      "blob": "ac22b423dd907ec320a3442b6c4b100a3f038631",
       "path": "MACHINES.md"
     },
     {
@@ -100,7 +100,7 @@
     },
     {
       "mode": "100644",
-      "blob": "c38e3753ea5ca19586d8dc4bc60178e97dbf160c",
+      "blob": "cd0116202d95e5ed47a40f7d70960c77dc2a36fa",
       "path": "templates/progress-report.md"
     },
     {

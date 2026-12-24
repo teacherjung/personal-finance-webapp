@@ -46,7 +46,7 @@
    "account": "teacherjung"
   },
   {
-   "role": "AI 戊（Antigravity CLI `agy`；本人 2026-12-20 指定的掃描者，也可以指名正式複審，同一支不得又審又掃；不做實作、提交或合併）",
+   "role": "AI 戊（Antigravity CLI `agy`；本人 2026-12-22 指定的正式複審者，也可以指名掃描，同一支不得又審又掃；不做實作、提交或合併）",
    "id": "Antigravity",
    "account": "teacherjung"
   }
@@ -55,7 +55,7 @@
  "identityDomain": "現階段只准純拉丁字母：結論標頭的正則只收 A 到 Z 的字母，協作欄位閘收得寬，兩道機器值域不同——要放寬就得標頭、欄位閘整族一起改。",
  "defaultDivision": {
   "implementer": "Claude",
-  "reviewer": "Codex"
+  "reviewer": "Antigravity"
  },
  "owner": "William",
  "sources": [
@@ -158,15 +158,15 @@
  },
  "mainBranch": "main",
  "scanner": {
-  "participant": "Antigravity",
-  "tool": "Antigravity CLI（agy，Gemini 4 Neon XHigh），經 node tools/review-launch.js --scan <編號> 在暫存掃描樹啟動；實際由 node tools/review-launch.js --agy-exec 的隔離箱執行（箱子擋得住與守不到的範圍見 reviewers 的 Antigravity 列），掃完由 --scan-post 核對樹乾淨、標頭合規且不含複審結論記號後代貼 🔍 掃描留言，再用 --scan-close 收樹；步驟見 docs/project-collaboration.md「Antigravity（本專案）」。Antigravity 審的那一支改由 Codex 掃：帶 --scanner Codex（唯讀沙箱，見 reviewers 的 Codex 列）",
-  "assignedBy": "實作者或發審者（能起掃描者的那一方；RULES A1、G4）：依 William 2026-12-20 指示，複審改回 Codex、掃描用 Antigravity（原話見 docs/project-collaboration.md「本次分工更新」）；掃描者不得同時是該支實作者或複審者（G1），所以 Antigravity 審的那一支改帶 --scanner Codex。隔離箱與箱子專用登入的依據＝套件 #141 留言 7554390476、7557009198。Claude CLI（William 2026-11-29 指示，理財 #752 留言 7257511571）照舊可帶 --scanner Claude 起（Claude 列的 scanCommand）；Grok（2026-12-16 UTC）與 Gemini 自己那套程式（2026-12-18）都已退役、複審列已拿掉，指名它們掃描一律被拒。Antigravity 額度用完時依 G3 如實記錄未執行或先問本人。",
+  "participant": "Codex",
+  "tool": "Codex CLI（codex exec，唯讀沙箱），經 node tools/review-launch.js --scan <編號> 在暫存掃描樹啟動；掃完由 --scan-post 核對樹乾淨、標頭合規且不含複審結論記號後代貼 🔍 掃描留言，再用 --scan-close 收樹；步驟見 docs/project-collaboration.md「審查」一節的「掃描發射者與轉正式」。要改由 Antigravity 掃的那一支帶 --scanner Antigravity（隔離箱照舊，見 reviewers 的 Antigravity 列）",
+  "assignedBy": "實作者或發審者（能起掃描者的那一方；RULES A1、G4）：依 William 2026-12-22 指示，複審交 Antigravity、掃描交 Codex（原話見 docs/project-collaboration.md「本次分工更新」）；掃描者不得同時是該支實作者或複審者（G1），所以 Codex 審的那一支改帶 --scanner Antigravity（隔離箱照舊；依據＝套件 #141 留言 7554390476、7557009198）。Claude CLI（William 2026-11-29 指示，理財 #752 留言 7257511571）照舊可帶 --scanner Claude 起（Claude 列的 scanCommand）；Grok（2026-12-16 UTC）與 Gemini 自己那套程式（2026-12-18）都已退役、複審列已拿掉，指名它們掃描一律被拒。Codex 額度用完時依 G3 如實記錄未執行或先問本人。",
   "tieBreak": "兩方都起得了時由實作者發射；掃描者不得同時是該支實作者或複審者（G1）。",
   "fallback": "沒有任何一方起得了時（G4），由實作者在 PR說明的「### 複審後掃」下逐字寫「未執行：<原因>」並轉正式；掃得起但掃不成時（例如額度用完、輸出不合規；由 Antigravity 掃時，隔離箱拒絕啟動或碰到沒放行的動作而整輪結束，執行器退 2、不寫結果），由掃描發射者寫「未執行：<原因>」、轉正式也由它做，不盲目重送（先看印出的原因；要改放行範圍或版本＝重量後改設定、走 PR）；不自行換正式複審者；疑似破口依 G2",
-  "strongest": "gemini-4-neon-xhigh",
-  "maxEffort": "xhigh",
-  "source": "Antigravity CLI",
-  "command": "node tools/review-launch.js --agy-exec --mode scan --cwd {scanTree} --model {model} --reasoning-effort {effort} --prompt-file {promptFile} --out {outFile} --agy-version 1.5.32"
+  "strongest": "gpt-6-astra",
+  "maxEffort": "max",
+  "source": "codex CLI",
+  "command": "codex exec -m {model} -c model_reasoning_effort='\"{effort}\"' -c approval_policy='\"never\"' -s read-only -C {scanTree} -o {outFile} - < {promptFile}"
  },
  "platform": {
   "name": "GitHub",
@@ -1213,7 +1213,7 @@
    "maxEffort": "max",
    "autoMode": "ultra（這一檔會自動派助手）",
    "source": "codex CLI",
-   "launch": "送審產生器 node tools/review-launch.js <編號> --reviewer <識別值> 照下一格的樣板印出填好的那一行（產生器備樹時自動掛好獨立 node_modules 捷徑、收樹時自動卸載）；詳見 docs/project-collaboration.md「工作目錄與樹」及「審查」節；掃描用 --scanner <識別值> 指名它，用這一列的 scanCommand（它是預設掃描者時，跟 scanner.command 要逐字相同）",
+   "launch": "送審產生器 node tools/review-launch.js <編號> --reviewer <識別值> 照下一格的樣板印出填好的那一行（產生器備樹時自動掛好獨立 node_modules 捷徑、收樹時自動卸載）；詳見 docs/project-collaboration.md「工作目錄與樹」及「審查」節；掃描（2026-12-22 起由它掃，也是本專案的預設掃描者）用 scanCommand，跟 scanner.command 逐字相同，改的時候兩處一起改",
    "command": "codex exec -m {model} -c model_reasoning_effort='\"{effort}\"' -c approval_policy='\"never\"' -s workspace-write -c sandbox_workspace_write.network_access=true -C {reviewTree} -o {outFile} - < {promptFile}",
    "scanCommand": "codex exec -m {model} -c model_reasoning_effort='\"{effort}\"' -c approval_policy='\"never\"' -s read-only -C {scanTree} -o {outFile} - < {promptFile}",
    "machine": "幾乎沒有：審查樹與系統暫存區都寫得進；使用者層放行規則命中的指令在沙箱外跑；樣板帶 approval_policy＝never，申請提權一律不准（不帶就照本機設定檔自動核准）；-o 收最後回覆，外殼 --post 可核兩棵樹乾淨、版本、角色、來源及固定小標後代貼。當掃描者用唯讀沙箱（-s read-only）：哪裡都寫不進、連不了網（系統層擋），結論由 -o 寫出、外殼 --scan-post 代貼",
