@@ -23,13 +23,14 @@ function yes(questions, said, q, choice, { money }) {
     return `更新餘額：${mine} → ${say(q.total)}${rest}`;
   }
   const inside = questions.filter(each => rows.get(each.at[0])?.id === choice.id), count = inside.flatMap(each => each.at).length;
-  const total = inside.reduce((sum, each) => sum + each.total, 0), alike = say(total) === mine;
-  const sum = `加起來 ${say(total)}，${alike ? '一樣多' : `差 ${say(Math.abs(total - choice.balance))}`}`;
+  // 靠帳號認出來的（matched）：活存那一列也在他登記的那一筆裡，不加進來，剛好一樣多的也會寫成差很多。
+  const { matched } = choice, total = inside.reduce((sum, each) => sum + each.total, matched || 0), alike = say(total) === mine;
+  const sum = `${matched === null ? '加起來' : `加上活存 ${say(matched)}，一共`} ${say(total)}，${alike ? '一樣多' : `差 ${say(Math.abs(total - choice.balance))}`}`;
   if (gone.has(choice.id)) return `${sum}${alike ? '' : '，以對帳單為準'}。換成 ${count} 張分開記`;
   if (fate === 'new') return `「${choice.name}」記成末 ${inside.find(each => !each.time)?.suffix}，這${q.time ? ` ${q.at.length} 張` : '個'}另外新建`;
-  // 靠帳號認出來的（matched）不說會再問：換比較新的對帳單來，它就換成自己那一列的餘額，其餘的照舊新建。
-  const again = fate === 'inside' && !choice.matched ? '，下一份對帳單還有的話再問' : '';
-  return count > 1 ? `${sum}。對帳單的沒有比較新，餘額不動${again}` : `餘額不動，還是 ${mine}。對帳單的沒有比較新${again}`;
+  // 它也不說會再問：換比較新的對帳單來，它就換成自己那一列的餘額，其餘的照舊新建。
+  const again = fate === 'inside' && matched === null ? '，下一份對帳單還有的話再問' : '';
+  return count > 1 || matched !== null ? `${sum}。對帳單的沒有比較新，餘額不動${again}` : `餘額不動，還是 ${mine}。對帳單的沒有比較新${again}`;
 }
 
 /** 一題。只有一個可能的帳戶就問「是不是」，有好幾個才列名字選。 @param {Question[]} questions @param {Question} q @param {number} n @param {Deps} deps */

@@ -995,7 +995,7 @@ test('第二階段｜原窗仍有效的匯入失敗可重試，但未知結果�
 });
 
 test('先確認帳戶｜沒選不能匯入；選好送出去的有回答，交易寫著選的那個帳戶；送出中鎖住選項和「先不匯入」，失敗才放開', async () => {
-  const ask = { at: [0], label: '合成活存', suffix: '7702', period: '', currency: 'TWD', time: false, total: 7000, choices: [{ id: 'mine', name: '本題登記的帳戶', balance: 17000, keep: false, matched: false }], apart: { count: 0, total: 0 } };
+  const ask = { at: [0], label: '合成活存', suffix: '7702', period: '', currency: 'TWD', time: false, total: 7000, choices: [{ id: 'mine', name: '本題登記的帳戶', balance: 17000, keep: false, matched: null }], apart: { count: 0, total: 0 } };
   previewAsks = [ask];
   await bankPreview();
   const button = el('#bankApply'), group = el('[data-ask]'), leave = el('[data-close]'), applied = () => writes().filter(x => x.path.endsWith('/apply')).length;
@@ -1016,7 +1016,7 @@ test('先確認帳戶｜沒選不能匯入；選好送出去的有回答，交�
 });
 
 test('先確認帳戶｜正式的預覽視窗：動作、目前餘額、數量、還有幾題沒選、鈕上的字，都跟著選的改口；外幣的金額不寫成「元」', async () => {
-  previewAsks = [{ at: [0], label: '合成外幣', suffix: '7702', period: '', currency: 'USD', time: false, total: 2700, choices: [{ id: 'mine', name: '本題登記的帳戶', balance: 1700, keep: true, matched: false }], apart: { count: 0, total: 0 } }];
+  previewAsks = [{ at: [0], label: '合成外幣', suffix: '7702', period: '', currency: 'USD', time: false, total: 2700, choices: [{ id: 'mine', name: '本題登記的帳戶', balance: 1700, keep: true, matched: null }], apart: { count: 0, total: 0 } }];
   previewMore = { rows: [{ at: 0, suffix: '7702', currency: 'USD', balance: 2700, label: '合成外幣', matchedName: null, oldBalance: null, action: 'create' }] };
   await bankPreview();
   const seen = () => ['action="0"', 'old="0"', 'count', 'left', 'label'].map(mark => text(`#modal-root [data-bk-${mark}]`));
@@ -1027,7 +1027,7 @@ test('先確認帳戶｜正式的預覽視窗：動作、目前餘額、數量�
 });
 
 test('先確認帳戶｜這份預覽已經失效：確認鈕和選項都不放開，只剩「先不匯入」按得下去', async () => {
-  previewAsks = [{ at: [0], label: '合成活存', suffix: '7702', period: '', currency: 'TWD', time: false, total: 7000, choices: [{ id: 'mine', name: '本題登記的帳戶', balance: 17000, keep: false, matched: false }], apart: { count: 0, total: 0 } }];
+  previewAsks = [{ at: [0], label: '合成活存', suffix: '7702', period: '', currency: 'TWD', time: false, total: 7000, choices: [{ id: 'mine', name: '本題登記的帳戶', balance: 17000, keep: false, matched: null }], apart: { count: 0, total: 0 } }];
   failWrites = true; applyCode = 'ai_ticket_invalid';
   await bankPreview(); await click('[data-ask] input[value="mine"]'); await click('#bankApply');
   assert.deepEqual([el('#bankApply').disabled, el('[data-ask]').disabled, el('[data-close]').disabled], [true, true, false], '選項放開了，改選一個就會把確認鈕也解開');
