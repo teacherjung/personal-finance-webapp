@@ -4,7 +4,7 @@
 // ③畫面沒選完不能按、選了之後下面的字跟著改口；④選錯了改得回來（帳戶表單清掉帳號，就忘掉它是對帳單的哪一個）。
 // 本支不守：正式的預覽視窗接不接得上、確認鈕真的把回答送出去（題在 test/cashflow-reload.test.js）、長什麼樣子（用眼睛看）。
 // 帳號、店名、金額都是假的。每一題自己種帳本，不吃別題留下的狀態（鐵則 9③）。
-import { test, after } from 'node:test';
+import { test, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -30,6 +30,9 @@ const { bankApplyDoneText } = await import('../public/modules/cashflow-model.js'
 const server = app.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const base = `http://127.0.0.1:${/** @type {any} */ (server.address()).port}/api`;
+
+// 日子釘住：手動改餘額蓋的是電腦當天，對帳單的日期是寫死的。電腦的日子過了那一期，帳單就比手動的舊、不更新，考題會紅。
+mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 24, 12) });
 
 after(() => {
   server.close();
