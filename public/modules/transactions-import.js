@@ -9,7 +9,7 @@
 //（renderTransactions／expenseParents／setMonthFilter）皆為呼叫時取用。
 import { api, byId, money, esc, monthKey, openForm, confirmDelete, toast, currentNavSeq, watchModalRoot } from '../app.js';
 import { icon } from './icons.js';
-import { asText } from './html-escape.js';
+import { asText, nameOrBlank } from './html-escape.js';
 import { cardLastFourSuffix } from './card-last-four.js';   // 卡側末四碼標籤的行為本體：{toString:null} 炸彈值炸不出＝不顯示（Codex #541 r4/r5）
 import { fileToBase64 } from './file-util.js';
 import { openModalShell } from './modal-shell.js';
@@ -462,8 +462,9 @@ export async function openBatchManager() {
     }));
     root.querySelectorAll('[data-reassign]').forEach(btn => btn.onclick = () => {
       const b = list.find(x => x.batchId === btn.dataset.reassign);
-      // 補上 fromCardId（由卡名反查）：候選清單才會排除原卡，不會「改到同一張」做白工
-      const fromCardId = cards.find(c => c.name === b.cardName)?.id;
+      // 原來那張不列進候選，不會「改到同一張」做白工。名稱和編號都對得上才是它：兩張卡可能同名；
+      // 改過名稱的照樣列，選它，這一批才換得成新的卡名
+      const fromCardId = cards.find(c => nameOrBlank(c.name) === b.cardName && asText(c.id) === b.cardId)?.id;
       openReassignPicker({ batchId: b.batchId, fromCardId, cardName: b.cardName }, openBatchManager, cards);
     });
     root.querySelectorAll('[data-delbatch]').forEach(btn => btn.onclick = () => {

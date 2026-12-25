@@ -12,7 +12,7 @@ import { sortRows, thBuilder, bindSortClicks } from './tx-sort.js';
 import { deriveMonths, deriveYears, fallbackMonth, monthOptionsHtml, monthNumbersForYear, monthNumberOptionsHtml, yearOptionsHtml } from './month-select.js';
 import { refundLookups, consumptionCategoryTotals, topSpendCategories, unmatchedRefundsForMonth, rewardsForMonth } from './refund-attribution.js';
 import { subcategoryOptionsHtml } from './form-options.js';
-import { asText } from './html-escape.js';
+import { nameOrBlank } from './html-escape.js';
 import { openStatementUpload, openBatchManager } from './transactions-import.js';
 
 // 支出分類樹：每次 render 從 /api/categories 取目前生效的樹（缺→後端回內建預設）。信用卡明細只有支出，
@@ -271,7 +271,7 @@ function rowHtml(t, ctx = {}) {
     : esc(t.note || '')) + pairTag;
   return `<tr>
     <td class="nowrap" title="${esc(t.date)}"><span class="credit-mobile-only">${esc(t.date)}</span><span class="credit-desktop-only">${esc(cashflowDateLabel(t.date))}</span></td>
-    <td class="muted nowrap" title="${esc(t.account || '')}">${esc(t.account || '—')}</td>
+    <td class="muted nowrap" title="${esc(nameOrBlank(t.account))}">${esc(nameOrBlank(t.account) || '—')}</td>
     <td class="muted">${noteCell}</td>
     <td>${esc(t.category)}</td>
     <td class="muted">${esc(t.subcategory || '—')}</td>
@@ -381,10 +381,10 @@ function openStoreProfile(t, all) {
 /** @param {any[]} accounts @param {any[]} cards @param {string=} current */
 function accountOptions(accounts, cards, current) {
   const names = [
-    ...(accounts || []).map(a => asText(a.name)),
-    ...(cards || []).filter(c => ['credit', 'debit'].includes(c.type || 'credit')).map(c => asText(c.name))
-  ].filter(Boolean);   // 變不成文字的名稱沒有字可選，留著會讓整個窗打不開
-  const uniq = [...new Set(names)], now = asText(current);   // 名稱可能存成數字，交易上寫的是字：都變成字再比，才不會同一個列兩次
+    ...(accounts || []).map(a => nameOrBlank(a.name)),
+    ...(cards || []).filter(c => ['credit', 'debit'].includes(c.type || 'credit')).map(c => nameOrBlank(c.name))
+  ].filter(Boolean);   // 讀不出來的、存成物件的沒有字可選
+  const uniq = [...new Set(names)], now = nameOrBlank(current);   // 名稱可能存成數字，交易上寫的是字：都變成字再比，才不會同一個列兩次
   if (now && !uniq.includes(now)) uniq.unshift(now);
   return [{ value: '', label: '（不指定）' }, ...uniq.map(n => ({ value: n, label: n }))];
 }
@@ -399,7 +399,7 @@ function openTxForm(tx, accounts = [], cards = [], all = []) {
   const isFeeKey = /國外交易服務費/.test(sk);
   const siblings = (sk && !isFeeKey) ? (all || []).filter(x => x.id !== tx.id && x.source === 'stmt' && String(x.storeKey || '') === sk) : [];
   const propagable = siblings.length;
-  const originalNote = String(tx?.note || '');
+  const originalNote = String(tx?.note || ''), account = nameOrBlank(tx?.account);
   const sameNotes = originalNote.trim() ? all.filter(x => x.id !== tx.id && isCardTx(x) && String(x.note || '') === originalNote) : [];
   const canLearnNote = [tx, ...sameNotes].some(x => x?.source === 'stmt' && Boolean(stmtOrig(x.stmtRef))
     && !/國外交易服務費/.test(String(x.storeKey || '')) && !/國外交易服務費/.test(stmtOrig(x.stmtRef)))
@@ -419,7 +419,7 @@ function openTxForm(tx, accounts = [], cards = [], all = []) {
       ...(canSyncNote ? [{ key: 'applySameNote', label: `同時套用「消費說明」到其他相同的說明（共 ${sameNotes.length} 筆）`, type: 'checkbox', full: true }] : []),
       ...(propagable ? [{ key: 'applyAll', label: `同時套用「分類」「子分類」到其他相同的店家（共 ${propagable} 筆）`, type: 'checkbox', full: true }] : []),
     ],
-    values: tx || {},
+    values: tx ? { ...tx, account } : {},
     onMount: (/** @type {any} */ root) => {
       const catSel = root.querySelector('#f_category');
       const subSel = root.querySelector('#f_subcategory');
@@ -441,6 +441,7 @@ function openTxForm(tx, accounts = [], cards = [], all = []) {
       const fields = /** @type {any} */ (rest);
       const body = { ...fields, type: 'expense', subcategory: fields.subcategory || '' };   // 信用卡明細一律支出（ledger:'card' 由後端保留，前端不送）
       if (tx) {
+        if (fields.account === account) delete body.account;   // 沒改就不送：讀不出來的、存成物件的，選單上是「（不指定）」，送了就把原來那一格蓋掉
         // 「同店一起改」原子化（護欄 G3）：勾了就把 applyAll 併進同一個 PUT，後端一次寫檔完成編輯＋傳播——
         // 不再前端「PUT 再另呼 apply-category」兩次寫（中途失敗會半套用、且這條原本沒接錯誤）
         if (applyAll && sk) body.applyAll = true;

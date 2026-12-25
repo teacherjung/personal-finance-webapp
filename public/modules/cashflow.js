@@ -17,7 +17,7 @@ import { TRACK } from './theme.js';
 import { openModalShell } from './modal-shell.js';
 import { cashflowDateLabel, cashflowDescriptionLines, cashflowTextKey, cashflowMonthSummary, cashflowPeriodLabel, CASHFLOW_SCOPES, cashflowCoverageText, cashflowAccountChoices, cashflowLedgerRows, cashflowSubtotal, cashflowPage, cashflowCategoryMark, bankUploadGate, runBankUpload, REMEMBER_PW_LABEL, openWhenOnPage, BANK_UPLOAD_FILE_LABEL, BANK_UPLOAD_SUBMIT_LABEL, BANK_UPLOAD_BUSY_LABEL, bankPreviewFootnote, bankBlockedWarningHtml, bankApplyLabel, bankApplyDoneText, bankSimilarWarningHtml, bankSimilarTagHtml, bankSkipSimilarOptionHtml, bankCardLedgerNote, bankBatchCountText, bankBatchDeleteConfirmText } from './cashflow-model.js';
 import { selectOptionsHtml, effectiveSelectValue, subcategoryOptionsHtml } from './form-options.js';
-import { asText } from './html-escape.js';
+import { nameOrBlank } from './html-escape.js';
 import { gateSummaryHtml } from './reconcile-summary.js';
 import { accountQuestionsHtml, accountCountText, wireAccountQuestions } from './bank-account-questions.js';
 import { snapshotUpload, previewBody, applyBody, runAiFallback, shouldOfferAi, shouldAskBeforeSend, aiErrorText, isAiTicketDeadCode, aiConsentBodyHtml, aiPreviewBadgeHtml, recipePreviewBadgeHtml, AI_CONSENT_TITLE, AI_CONSENT_SUBMIT_LABEL, AI_CONSENT_BUSY_LABEL, AI_PREVIEW_LOST_TEXT } from './ai-consent.js';   // AI 同意路線（P1b-2）：判準與文案的家
@@ -604,12 +604,12 @@ function ledgerBodyHtml(th, flow, sort, ledger) {
 function rowHtml(t, flow) {
   const f = flowOf(t), { summary, note } = cashflowDescriptionLines(t), id = esc(t.id), open = openRow === t.id, mark = cashflowCategoryMark(t);
   const text = (/** @type {unknown} */ v) => (typeof v === 'string' ? v : '');
-  const category = [text(t.category), text(t.subcategory)].filter(Boolean);
-  const detail = [text(t.date).replaceAll('-', '/'), text(t.account), category.join(' / '), note].filter(Boolean).map(esc).join('<i>·</i>');
+  const category = [text(t.category), text(t.subcategory)].filter(Boolean), account = nameOrBlank(t.account);
+  const detail = [text(t.date).replaceAll('-', '/'), account, category.join(' / '), note].filter(Boolean).map(esc).join('<i>·</i>');
   return `<tr class="cf-row${open ? ' open' : ''}" data-row="${id}">
     <td class="nowrap cf-day">${esc(cashflowDateLabel(t.date))}</td>
     <td class="cashflow-description-cell"><div class="cf-name"><span class="cf-mark" style="--tone:${esc(mark.tone)}" aria-hidden="true">${icon(mark.icon, 18)}</span><div class="cf-note" title="${esc([summary, note].filter(Boolean).join('｜'))}"><span class="cf-note-summary">${esc(summary || '—')}</span><span class="cf-note-remark">${esc(note || '—')}</span></div></div></td>
-    <td class="cashflow-account-cell" title="${esc(text(t.account))}">${esc(text(t.account) || '—')}</td>
+    <td class="cashflow-account-cell" title="${esc(account)}">${esc(account || '—')}</td>
     <td class="cf-cat">${category.map(esc).join('<i>/</i>') || '—'}</td>
     <td class="num nowrap cf-amt ${f.cls}">${f.sign}${money(t.amount).replace(/ 元$/, '')}${isOneOff(t) && flow !== 'once' ? '<span class="cf-oneoff">一次性</span>' : ''}</td>
     <td class="cf-act"><button type="button" class="cf-more" data-more="${id}" aria-expanded="${open}" aria-controls="cf-more-${id}" aria-label="${open ? '收合' : '查看或編輯'}：${esc(summary || f.label)}">${icon(open ? 'chevron-up' : 'more', 18)}</button></td>
@@ -713,8 +713,8 @@ function openNetInfo({ income, expense, net, dailyCount, oneOff }, periodLabel) 
 // 銀行帳戶下拉＝資產配置的現金帳戶（三層重構：收支的帳戶與帳戶明細連動）＋保留現有值。
 /** @param {any[]} accounts @param {string=} current */
 function accountOptions(accounts, current) {
-  const names = (accounts || []).map(a => asText(a.name)).filter(Boolean);   // 變不成文字的名稱沒有字可選，留著會讓整個窗打不開
-  const uniq = [...new Set(names)], now = asText(current);   // 名稱可能存成數字，交易上寫的是字：都變成字再比，才不會同一個列兩次
+  const names = (accounts || []).map(a => nameOrBlank(a.name)).filter(Boolean);   // 讀不出來的、存成物件的沒有字可選
+  const uniq = [...new Set(names)], now = nameOrBlank(current);   // 名稱可能存成數字，交易上寫的是字：都變成字再比，才不會同一個列兩次
   if (now && !uniq.includes(now)) uniq.unshift(now);
   return [{ value: '', label: '（不指定）' }, ...uniq.map(n => ({ value: n, label: n }))];
 }
@@ -1311,7 +1311,7 @@ function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevisi
       { key: 'oneOff', label: '一次性嗎？選「是」就不算進平常的收入、支出和平均（例如賣掉大東西、整修房子）', type: 'checkbox', full: true },
       ...(propagable ? [{ key: 'applyAll', label: `將金流與分類套用到其他 ${propagable} 筆同類（摘要、備註不包含）`, type: 'checkbox', full: true }] : []),
     ],
-    values: tx ? { ...tx, flow: initFlow, summary: description.summary, remark: description.note } : {},
+    values: tx ? { ...tx, account: nameOrBlank(tx.account), flow: initFlow, summary: description.summary, remark: description.note } : {},
     onMount: (/** @type {any} */ root) => {
       guardCashflowFormPage(root, nav);
       for (const key of ['summary', 'remark', 'oneOff']) {

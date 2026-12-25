@@ -29,7 +29,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { selectOptionsHtml, effectiveSelectValue, subcategoryOptionsHtml, UNLISTED_VALUE_NOTE } from '../public/modules/form-options.js';
-import { asText, esc } from '../public/modules/html-escape.js';
+import { asText, esc, nameOrBlank, nameText } from '../public/modules/html-escape.js';
 
 // ⚠️ 一定要 fileURLToPath：這個 repo 的路徑含空白與中文，`new URL(...).pathname` 會回百分號編碼
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -139,6 +139,13 @@ test('存成物件、轉不成文字的值當成空白，不拋錯；轉得成�
   for (const [value, text] of /** @type {[any, string][]} */ ([['甲<b>', '甲<b>'], ['', ''], [null, ''], [undefined, ''], [0, '0'], [-1.5, '-1.5'], [false, 'false'], [['a', 'b'], 'a,b'], [{}, '[object Object]']])) {
     assert.equal(asText(value), text);
     assert.equal(esc(value), text.replace('<', '&lt;').replace('>', '&gt;'));
+  }
+});
+
+test('名稱拿去比對、抄寫用的字：數字、清單、是非值變成字；沒有名稱、讀不出來、存成物件的分得出來是「沒有」，跟留白的不一樣；要填要列的時候都是空白', () => {
+  for (const [name, text] of /** @type {[any, string|undefined][]} */ ([['甲戶', '甲戶'], ['', ''], ['  ', '  '], [7, '7'], [0, '0'], [false, 'false'], [['甲戶'], '甲戶'], ['[object Object]', '[object Object]'],
+    [undefined, undefined], [null, undefined], [[], undefined], [odd(), undefined], [{ label: '甲戶' }, undefined], [[{ label: '甲戶' }], undefined], [['甲戶', {}], undefined]])) {
+    assert.deepEqual([nameText(name), nameOrBlank(name)], [text, text ?? ''], JSON.stringify(name));
   }
 });
 

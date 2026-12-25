@@ -159,6 +159,7 @@ test('reconcileBankTxAccountNames：用遮罩帳號身分把 stale 顯示名對�
       { id: 't1', source: 'bank', account: '台新 8791', bankRef: 'bank|900100****8791|2026-06-01|in|100||存款息|' },   // 舊自動名，屬 a
       { id: 't2', source: 'bank', account: '台新 8791', bankRef: 'bank|900200****8791|2026-06-02|out|50||提款|' },     // 屬 b
       { id: 'm1', source: 'manual', account: '手打帳戶', note: 'x' },   // 手動無 bankRef，不動
+      { id: 'm2', source: 'manual', account: '手打帳戶', bankRef: 'bank|900100****8791|2026-06-03|out|70||提款|' },   // 手動記的帶著銀行編號（改過的備份才會有），證明不了是誰的帳號
     ],
   };
   const changed = reconcileBankTxAccountNames(db);
@@ -166,15 +167,18 @@ test('reconcileBankTxAccountNames：用遮罩帳號身分把 stale 顯示名對�
   assert.equal(db.transactions.find(t => t.id === 't1').account, '【台新】活儲（Richart）');
   assert.equal(db.transactions.find(t => t.id === 't2').account, '別的帳戶', '同末碼靠前綴區分、不誤對');
   assert.equal(db.transactions.find(t => t.id === 'm1').account, '手打帳戶', '手動記帳（無 bankRef）不受影響');
+  assert.equal(db.transactions.find(t => t.id === 'm2').account, '手打帳戶', '手動記的帶著銀行編號，也照它寫的');
   assert.equal(reconcileBankTxAccountNames(db), 0, '冪等：再跑一次無變動');
 });
-test('reconcileBankTxAccountNames：帳戶名稱讀不出來（備份裡存成物件）就不抄，交易留著原來的帳戶名；名稱改好後照樣對齊', () => {
-  const account = { id: 'a', name: JSON.parse('{"toString":null}'), type: 'cash', currency: 'TWD', accountNo: '900100****8791' };
-  const tx = { id: 't1', source: 'bank', account: '台新 8791', bankRef: 'bank|900100****8791|2026-06-01|in|100||存款息|' };
-  const db = { accounts: [account], transactions: [tx] };
-  assert.deepEqual([reconcileBankTxAccountNames(db), tx.account], [0, '台新 8791']);
-  account.name = '改好的帳戶';
-  assert.deepEqual([reconcileBankTxAccountNames(db), tx.account], [1, '改好的帳戶']);
+test('reconcileBankTxAccountNames：帳戶名稱讀不出來、存成物件、空白（改過的備份才會有）就不抄，交易留著原來的帳戶名；名稱改好後照樣對齊', () => {
+  for (const name of [JSON.parse('{"toString":null}'), { label: '薪轉' }, undefined, null, '', '  ', '　']) {
+    const account = { id: 'a', name, type: 'cash', currency: 'TWD', accountNo: '900100****8791' };
+    const tx = { id: 't1', source: 'bank', account: '台新 8791', bankRef: 'bank|900100****8791|2026-06-01|in|100||存款息|' };
+    const db = { accounts: [account], transactions: [tx] };
+    assert.deepEqual([reconcileBankTxAccountNames(db), tx.account], [0, '台新 8791'], JSON.stringify([name]));
+    account.name = '改好的帳戶';
+    assert.deepEqual([reconcileBankTxAccountNames(db), tx.account], [1, '改好的帳戶'], `對照：${JSON.stringify([name])}`);
+  }
 });
 
 test('reconcileBankTxAccountNames：帳戶名稱存成數字、清單或是非值（備份裡才會有），交易上寫的是字；寫好了就不再動', () => {

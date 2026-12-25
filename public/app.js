@@ -18,7 +18,7 @@ import { hydrateIcons, icon } from './modules/icons.js';
 import { watchSelects } from './modules/select-arrow.js';   // 單選下拉都包上圖示箭頭（之後新加的也包）
 import { backupAlertView } from './modules/backup-alert.js';
 import { toastMs } from './modules/toast-timing.js';   // 提示停留時間＝照長度給（零依賴純模組，考題撐得住）
-import { asText, esc } from './modules/html-escape.js';
+import { asText, esc, nameOrBlank } from './modules/html-escape.js';
 import { makeModalOwnership } from './modules/modal-ownership.js';   // #modal-root 世代擁有權（純邏輯，r6）
 import { selectOptionsHtml } from './modules/form-options.js';
 
@@ -449,6 +449,7 @@ export function openForm({ title, fields, values = {}, onSubmit, onMount, size =
   const owns = claimModalRoot();   // r6：async onSubmit 回來時只在仍擁有 modal-root 才 close/toast（切頁或開新窗都作廢）
   const fieldHtml = fields.map(f => {
     const v = values[f.key] ?? f.default ?? '';
+    const typed = nameOrBlank(v);   // 打字的格子：存成物件的留空白。填成「[object Object]」的話，只改別的欄位按儲存，也會把這幾個字寫進帳本
     const id = 'f_' + f.key;
     let input;
     if (f.type === 'select') {
@@ -457,7 +458,7 @@ export function openForm({ title, fields, values = {}, onSubmit, onMount, size =
       // 使用者只改別的欄位按儲存就會把這欄靜靜改掉（帳戶型別踩過：50 萬負債變 50 萬資產）。
       input = `<select id="${id}" data-modal-initial>${selectOptionsHtml(f.options, v)}</select>`;
     } else if (f.type === 'textarea') {
-      input = `<textarea id="${id}" data-modal-initial rows="2" placeholder="${esc(f.placeholder || '')}">${esc(v)}</textarea>`;
+      input = `<textarea id="${id}" data-modal-initial rows="2" placeholder="${esc(f.placeholder || '')}">${esc(typed)}</textarea>`;
     } else if (f.type === 'checkbox') {
       // ⚠️ 這個自製下拉**刻意不套用 form-options.js 的「保留現值」機制**，理由是它沒有那個病
       //（#409 逐條查證，不是憑印象）：①它的值域只有是／否兩項，而送出時 `val = raw === 'true'`
@@ -472,7 +473,7 @@ export function openForm({ title, fields, values = {}, onSubmit, onMount, size =
       // 只收 …、-0.63、0.37、1.37…，把餘額改成 0 會被瀏覽器擋下、表單送不出去（William 12/17 在銀行帳戶頁碰到）。
       // 有給 step 的欄位照它給的值：那幾欄在原值比 step 更細時一樣會擋，記在待辦 FIN-122。
       const step = f.step || (f.type === 'number' ? 'any' : '');
-      input = `<input id="${id}" data-modal-initial type="${f.type || 'text'}" value="${esc(v)}" placeholder="${esc(f.placeholder || '')}" ${step ? `step="${step}"` : ''} />`;
+      input = `<input id="${id}" data-modal-initial type="${f.type || 'text'}" value="${esc(typed)}" placeholder="${esc(f.placeholder || '')}" ${step ? `step="${step}"` : ''} />`;
     }
     return `<div class="${f.full ? 'full' : ''}"><label>${esc(f.label)}${f.required ? ' *' : ''}</label>${input}${f.note ? `<p class="field-note">${esc(f.note)}</p>` : ''}</div>`;
   }).join('');

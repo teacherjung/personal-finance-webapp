@@ -67,6 +67,16 @@ test('consumptionByMonth：同店同額也不可跨卡或用同日交易配對�
   assert.equal(JSON.stringify(db), before, '彙總只能推導，不可偷寫 refundOf 或改交易');
 });
 
+test('pairRefunds：明細沒有帳單編號時靠卡名認同一張，卡名存成數字、清單的跟寫成字的認得；讀不出來、存成物件的不拿來認，也不會整塊算不出來（備份裡才會有）', () => {
+  const odd = JSON.parse('{"toString":null}');
+  for (const [buy, back, same, shown] of [['甲卡', '甲卡', true], ['甲卡', '乙卡', false, '乙卡'], [' 甲卡 ', '甲卡', true], [7, '7', true], ['0', 0, true], [7, 8, false, '8'], [['甲卡'], '甲卡', true],
+    [{ label: '甲卡' }, { label: '乙卡' }, false, ''], [{ label: '甲卡' }, { label: '甲卡' }, false, ''], [odd, odd, false, ''], ['', '', false, '']]) {
+    const { pairs, unmatchedRefunds } = pairRefunds({ transactions: [
+      tx('buy', '2026-05-01', 500, { account: buy, stmtRef: undefined }), tx('refund', '2026-07-01', -500, { account: back, stmtRef: undefined })] });
+    assert.deepEqual([pairs.map(p => [p.purchase.id, p.refund.id]), unmatchedRefunds.map(r => r.account)], same ? [[['buy', 'refund']], []] : [[], [shown]], JSON.stringify([buy, back]));
+  }
+});
+
 test('consumptionByMonth：排除繳卡費、外幣、壞日期與非支出；使用者文字不污染原型', () => {
   const protoCategory = JSON.parse('{"id":"proto","date":"2026-05-03","amount":100,"type":"expense","ledger":"cashflow","category":"__proto__","subcategory":"toString","account":"cash","storeKey":"shop"}');
   const out = consumptionByMonth({ transactions: [

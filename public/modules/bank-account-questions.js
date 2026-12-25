@@ -72,7 +72,7 @@ export function accountCountText(rows, questions = [], said = []) {
   return `將更新 ${update} 個、新建 ${create} 個帳戶${gone ? `、拿掉原本的 ${gone} 個` : ''}（在「銀行帳戶」頁看得到）。`;
 }
 
-/** 開窗之後接上：選了什麼，選項底下的說明、下面的表格、數量、交易的帳戶名就跟著改口；每一題都選了、選到的帳戶也都有名稱可以認，才能按確認。
+/** 開窗之後接上：選了什麼，選項底下的說明、下面的表格、數量、交易的帳戶名就跟著改口；每一題都選了、選到的帳戶也都不用先取名，才能按確認。
  * @param {Element} dialog @param {{questions?:Question[], rows:any[]}} preview @param {HTMLButtonElement|null} confirm @param {Deps} deps
  * @returns {{ answers:() => Answer[], hold:(on:boolean) => void }} hold＝送出中鎖住選項：這時改答案會把確認鈕解開，同一份帳單就送得出第二次 */
 export function wireAccountQuestions(dialog, preview, confirm, deps) {

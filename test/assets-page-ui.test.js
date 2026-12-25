@@ -33,7 +33,7 @@ const FULL = () => ledger({
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setTimeout(r, 1)); };
 /** 假櫃檯只收這一頁會做的幾種寫入，別的一律算錯。 @param {string} method @param {string} path @param {any} body */
 function write(method, path, body) {
-  const id = path.split('/')[3];
+  const id = decodeURIComponent(path.split('/')[3] ?? '');   // 跟真的後端一樣：網址上的編號先解回原樣再找
   if (path === '/api/assetTargets/replace') db.assetTargets = body.targets;
   else if (method === 'PUT' && path === '/api/settings') Object.assign(db.settings, body);
   else if (method === 'POST' && path === '/api/accounts') db.accounts.push({ id: 'new', ...body });
@@ -767,6 +767,16 @@ test('名稱存成物件（不是文字）的帳戶：銀行帳戶頁照開、�
   one('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
   assert.deepEqual(writes.map(({ method, path, body }) => [method, path, body.name]), [['PUT', '/api/accounts/odd', '乙銀行']]);
   assert.deepEqual(names(), ['甲銀行', '乙銀行']);
+
+  // 匯入對帳單時會請他到這一頁取名（bank-account-questions.js）：編號帶符號的也要存得進去，不然那一份就一直匯不進來
+  for (const id of ['a/b', 'a?b', 'a#b', '100%', '甲 乙']) {
+    await go(ledger({ accounts: [cash(200_000), { id, type: 'cash', balance: 5 }] }));
+    location.hash = '#bank'; await settle();
+    all('.bank-account-table tbody tr')[1].querySelector('[data-edit]').click();
+    type(one('#f_name'), '乙銀行');
+    one('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
+    assert.deepEqual([names(), db.accounts.map((/** @type {any} */ each) => each.name)], [['甲銀行', '乙銀行'], ['甲銀行', '乙銀行']], id);
+  }
 });
 
 test('空帳本、只有負債、只有資產沒有目標：有話可說、有事可做，不會寫出 NaN', async () => {

@@ -4,7 +4,7 @@
 // subStatus 留此（吃 daysUntil＝依「今天」而變）；帶 export 的常數/函式＝報表模組的接縫（呼叫時取用、TDZ 安全）。
 import { api, view, byId, esc, money, daysUntil, monthKey, openForm, openInfo, toast, currentRouteSeq, currentNavSeq, watchModalRoot } from '../app.js';
 import { CHART, AXIS, GRID } from './theme.js';
-import { asText } from './html-escape.js';
+import { asText, nameOrBlank } from './html-escape.js';
 import { icon } from './icons.js';
 import { renderHistorySection } from './history.js';
 import { isCardTx } from './categories.js';   // 舊記帳清單只列銀行收支看得到的那幾筆
@@ -32,8 +32,11 @@ export function cardLabel(name) {
   const MAP = { '台新': '台新卡', '富邦': '富邦卡', '遠銀': '遠銀卡' };
   return (Object.hasOwn(MAP, name) ? MAP[name] : '') || name || '—';
 }
-/** 續費可以選的信用卡，名稱都換成畫面上的字：訂閱上存的是字，卡名存成數字的直接比，會說那張卡已經失效。 @param {any[]} cards @returns {string[]} */
-export const creditCardNames = (cards) => cards.filter(c => (c.type || 'credit') === 'credit').map(c => asText(c.name));
+/** 訂閱上的續費卡，換成畫面上的字，沒有卡是空的。先換成字，再看有沒有卡：存成數字 0 的有卡，存成空清單的沒有。 @param {any} sub */
+export const cardOf = (sub) => asText(sub?.card);
+/** 續費可以選的信用卡，名稱都換成畫面上的字。拿訂閱上的續費卡來比，那一邊也要換：兩邊都可能存成數字，只換一邊，會說那張卡已經失效。
+ * 存成物件的留空白、不列：變成字全都一樣，續費卡也存成物件的那幾筆會被當成就是這一張，看不到已經失效。 @param {any[]} cards @returns {string[]} */
+export const creditCardNames = (cards) => cards.filter(c => (c.type || 'credit') === 'credit').map(c => nameOrBlank(c.name));
 function normEmail(e) {
   if (!e) return '';
   if (EMAIL_OPTIONS.includes(e)) return e;
@@ -183,7 +186,7 @@ const SORTERS = {
   feeMonth: (a, b) => feeMonthVal(a) - feeMonthVal(b),
   feeYear: (a, b) => feeYearVal(a) - feeYearVal(b),
   when: (a, b) => effDate(a).localeCompare(effDate(b)),
-  card: (a, b) => (a.card || '').localeCompare(b.card || '', 'zh-Hant'),
+  card: (a, b) => cardOf(a).localeCompare(cardOf(b), 'zh-Hant'),
   email: (a, b) => normEmail(a.email).localeCompare(normEmail(b.email), 'zh-Hant'),
   category: (a, b) => categoryRank(a) - categoryRank(b)
     || asText(a.name).localeCompare(asText(b.name), 'zh-Hant')
@@ -686,10 +689,10 @@ function subscriptionDeltaText(delta) {
 }
 
 function staleSubscriptionsHtml(subs, validSet) {
-  const staleSubs = subs.filter(s => s.card && !validSet.has(s.card));
+  const staleSubs = subs.filter(s => cardOf(s) && !validSet.has(cardOf(s)));
   return staleSubs.length ? `<div class="subscriptions-attention danger">
       <span class="subscriptions-attention-mark">卡片</span>
-      <div><strong>續費卡已失效</strong><p>有 <b>${staleSubs.length}</b> 筆訂閱的續費卡已不在「卡片追蹤」中（${esc([...new Set(staleSubs.map(s => cardLabel(s.card)))].join('、'))}），可能該卡已換發或停用。請編輯這些訂閱、改用有效的卡片。</p></div>
+      <div><strong>續費卡已失效</strong><p>有 <b>${staleSubs.length}</b> 筆訂閱的續費卡已不在「卡片追蹤」中（${esc([...new Set(staleSubs.map(s => cardLabel(cardOf(s))))].join('、'))}），可能該卡已換發或停用。請編輯這些訂閱、改用有效的卡片。</p></div>
     </div>` : '';
 }
 
@@ -1158,7 +1161,7 @@ function subRow(s, validSet) {
   const off = st === 'ended';
   const cat = s.category || '未分類';
   const email = normEmail(s.email);
-  const staleCard = s.card && validSet && !validSet.has(s.card);
+  const staleCard = cardOf(s) && validSet && !validSet.has(cardOf(s));
 
   // 續費 / 停用 欄：主表格只顯示日期，剩餘天數留給時間線與提醒區。
   const whenDateVal = isLifetimeSub(s) ? '終身訂閱' : ((st === 'active') ? (s.nextCharge || '') : (s.endsOn || ''));
@@ -1174,7 +1177,7 @@ function subRow(s, validSet) {
     <td class="num">${fmtFee(feeYearVal(s))}</td>
     <td class="nowrap">${CYCLE_LABELS[s.cycle] || '月繳'}</td>
     <td class="nowrap">${whenCell}</td>
-    <td class="muted nowrap">${esc(cardLabel(s.card))}${staleCard ? ' <span class="tag amber">卡片已失效</span>' : ''}</td>
+    <td class="muted nowrap">${esc(cardLabel(cardOf(s)))}${staleCard ? ' <span class="tag amber">卡片已失效</span>' : ''}</td>
     <td class="muted nowrap">${esc(email || '—')}</td>
     <td><div class="row-actions">
       <button class="btn-link btn-sm flag-action${s.considerCancel ? ' flag-on' : ''}" data-flag="${esc(s.id)}" title="${s.considerCancel ? '已標記考慮停用' : '標記考慮停用'}">${icon(s.considerCancel ? 'box-x' : 'box', 15)}</button>
@@ -1350,7 +1353,7 @@ function drawBreakdown(activeThis, curMk) {
 
   // 各信用卡總額。Object.create(null)：卡片名是使用者文字（Codex r6#3——r5#5 那輪漏了這一份）
   const byCard = Object.create(null);
-  activeThis.forEach(s => { const c = cardLabel(s.card || '未指定'); byCard[c] = (byCard[c] || 0) + costForMonth(s, curMk); });
+  activeThis.forEach(s => { const c = cardLabel(cardOf(s) || '未指定'); byCard[c] = (byCard[c] || 0) + costForMonth(s, curMk); });
   const cardRows = Object.entries(byCard).sort((a, b) => b[1] - a[1]);
   const cardTable = byId('cardTotalsTable');
   if (!cardTable) return;
@@ -1364,9 +1367,10 @@ function openSubForm(sub, creditCards = [], { onSaved = /** @type {((message:str
   const seq = currentRouteSeq();
   // 名稱空白的卡不列（變不成文字的也是空白）：沒有字可以選
   const cardOptions = [{ value: '', label: '未指定' }, ...creditCards.filter(Boolean).map(n => ({ value: n, label: cardLabel(n) }))];
-  if (sub && sub.card && !creditCards.includes(sub.card)) cardOptions.unshift({ value: sub.card, label: cardLabel(sub.card) + '（已失效，請更新）' });
+  const card = cardOf(sub);
+  if (card && !creditCards.includes(card)) cardOptions.unshift({ value: card, label: cardLabel(card) + '（已失效，請更新）' });
   // 顯示投影不是改寫原資料的意圖；送出比較以開窗基準為準，失敗重試也沿用。
-  const optionalValues = { category: sub?.category ?? '', card: sub?.card ?? '', email: normEmail(sub?.email) };
+  const optionalValues = { category: sub?.category ?? '', card, email: normEmail(sub?.email) };
   const initStatus = sub ? subStatus(sub) : 'active';
   const dateLabel = (st, cycle) => cycle === 'lifetime' ? '終身（不需續費日）' : st === 'active' ? '下次續費日' : '停用日（這天起不再續費）';
   const whenVal = sub ? (isLifetimeSub(sub) ? '' : (subStatus(sub) === 'active' ? sub.nextCharge : sub.endsOn)) : '';

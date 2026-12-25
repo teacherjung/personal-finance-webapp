@@ -11,7 +11,7 @@ import { asText } from './html-escape.js';
 import {
   CYCLE_LABELS, isLifetimeSub, feeMonthVal, costForMonth, activeInMonth, amortizedForMonth, costDetailRows,
 } from './subscriptions-model.js';
-import { subStatus, timelinePoints, cardLabel, fmtFee, CATEGORIES, CAT_COLOR } from './subscriptions.js';
+import { subStatus, timelinePoints, cardLabel, cardOf, fmtFee, CATEGORIES, CAT_COLOR } from './subscriptions.js';
 
 const STATUS_LABELS = { active: '使用中', ending: '即將停用', ended: '已停用' };
 
@@ -70,7 +70,8 @@ function reportBreakdown(subs, mk) {
   active.forEach(s => {
     const cost = costForMonth(s, mk);
     byCat[s.category || '未分類'] = (byCat[s.category || '未分類'] || 0) + cost;
-    byCard[cardLabel(s.card || '未指定')] = (byCard[cardLabel(s.card || '未指定')] || 0) + cost;
+    const card = cardLabel(cardOf(s) || '未指定');
+    byCard[card] = (byCard[card] || 0) + cost;
   });
   const catRows = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   const total = catRows.reduce((sum, [, v]) => sum + v, 0);

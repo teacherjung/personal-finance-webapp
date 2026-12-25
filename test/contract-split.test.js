@@ -858,6 +858,7 @@ const MANIFEST = {
       'public/modules/cashflow.js',
       'public/modules/categories.js',
       'public/modules/form-options.js',   // #409 補宣告
+      'public/modules/html-escape.js',   // 帳戶名、卡名拿去比對與抄進明細（FIN-203）
       'public/modules/ndjson-stream.js',   // P2-1 配方快取（2026-08-15，格式 A 拍板）
       'public/modules/parse-recipes-ui.js',   // P2-1 配方快取（2026-08-15，格式 A 拍板）
       'public/modules/progress-text.js',   // P2-1 配方快取（2026-08-15，格式 A 拍板）

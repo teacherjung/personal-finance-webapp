@@ -574,7 +574,7 @@ test('匯入正常：合法備份可還原、且還原後 summary 正常', async
   assert.ok(sum.netWorth > 0);
 });
 
-test('備份裡的帳戶名稱存成物件（不是文字）：還原得進來，只改餘額與改好名稱都存得進去，交易上的帳戶名不會被洗掉', async () => {
+test('備份裡的帳戶名稱存成物件（不是文字）：還原得進來；後端收到只改餘額的、改好名稱的，都存得進去，交易上的帳戶名不會被洗掉（編輯窗會不會把看不懂的字當成名稱送來，由 test/upcoming-edit-ui.test.js 守）', async () => {
   const kept = await GET('/export');   // 收尾還原，不影響別題
   const odd = JSON.parse('{"toString":null}');
   try {
@@ -588,9 +588,9 @@ test('備份裡的帳戶名稱存成物件（不是文字）：還原得進來�
     assert.equal((await PUT('/accounts/odd-acc', { name: '補上的帳戶' })).status, 200);
     assert.equal((await GET('/accounts')).find(a => a.id === 'odd-acc').name, '補上的帳戶');
     assert.equal((await GET('/transactions')).find(t => t.id === 'odd-tx').account, '');
-    // 反過來，好好的名稱被改成讀不出來的、或改成物件：記在它名下的交易留著原來的帳戶名
+    // 反過來，好好的名稱被改成讀不出來的、物件、或空白：手動記在它名下的交易留著原來的帳戶名
     await PUT('/transactions/odd-tx', { account: '補上的帳戶' });
-    for (const bad of [odd, { label: '家用' }]) {
+    for (const bad of [odd, { label: '家用' }, '', '  ']) {
       for (const name of ['補上的帳戶', bad]) assert.equal((await PUT('/accounts/odd-acc', { name })).status, 200);
       assert.equal((await GET('/transactions')).find(t => t.id === 'odd-tx').account, '補上的帳戶');
     }

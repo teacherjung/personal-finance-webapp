@@ -103,7 +103,7 @@
 - `public/modules/form-options.js`（`openForm` 的 select 選項唯一實作——現在的值不在選項清單裡時保留它、不被瀏覽器靜靜換成第一項；**與收支多重命中**：收支的分類／子類下拉也走它）〔#409 補宣告（彈窗下拉的通用保留機制）〕
 - `public/modules/goal-tracking.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/history.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
-- `public/modules/html-escape.js`（`esc` 的實作本體，`app.js` 原樣 re-export；鐵則 3 的承重點。`asText`＝值變成文字、變不成的當成空白，`esc` 也走它；後端拿名稱比對、寫到交易上時走建在它上面的 `nameText`，跟畫面上的字才一致；存成物件的當成沒有名稱）〔#409 補宣告（彈窗下拉的通用保留機制）〕
+- `public/modules/html-escape.js`（`esc` 的實作本體，`app.js` 原樣 re-export；鐵則 3 的承重點。`asText`＝值變成文字、變不成的當成空白，`esc` 也走它；拿名稱去認是不是同一個、抄進帳本時走建在它上面的 `nameText`，編輯窗打字的格子、拿名稱當值的選單、篩選與搜尋走 `nameOrBlank`，前後端才會是同一個字；存成物件的當成沒有名稱，照 `asText` 的例外有兩處：帳戶改名時認手動記帳的那一步，和訂閱上的續費卡，當成空白就看不到它已失效）〔#409 補宣告（彈窗下拉的通用保留機制）〕
 - `public/modules/insurance.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/manual-entries.js`（使用說明書的內容：每一則、每一步、範例圖）
 - `public/modules/manual.js`（使用說明書那一頁：目錄、翻頁、拉桿、看完打勾）
@@ -226,6 +226,7 @@
 - `public/modules/cashflow.js`（銀行收支 `applyAll` 與方向略過 toast）
 - `public/modules/categories.js`
 - `public/modules/form-options.js`（收支的分類／子類下拉「保留清單外的現值」的唯一實作——分類事後被刪掉、或匯入資料帶著舊分類時，這一層決定那筆錢會不會被靜靜改成別的分類；**與前端多重命中**）〔#409 補宣告〕
+- `public/modules/html-escape.js`（帳戶名、卡名拿去比對、抄進明細、填進編輯窗的 `nameText` 與 `nameOrBlank`：備份裡存成數字、清單的，前後端要當成同一個字）
 - `public/modules/ndjson-stream.js`（串流協議解讀：半行/壞行/終端 frame/斷線，純模組可直測）
 - `public/modules/parse-recipes-ui.js`（規則卡刪除流程的行為核心：confirm 語意／API 恰一次）
 - `public/modules/progress-text.js`（進度句白話文案）

@@ -15,10 +15,26 @@
  * 值變成文字；變不成的當成空白。手改過或壞掉的備份還原得進來，名稱可能是 `{"toString":null}` 這種物件：
  * 直接 `String()` 會拋錯，一個壞名稱就讓整頁停在「載入失敗」，要把它改好的編輯窗也打不開。
  * 拿名稱排序、查表、拼進句子的地方不經過 `esc`，也要先過這裡。
- * 後端拿帳戶名稱去比對、抄到交易上時也用這一支，跟畫面上看到的字才會一樣；`lib/derive.js` 的 `textOf` 不行，清單會變成空白。
+ * 拿名稱去認是不是同一個、抄進帳本、填進編輯窗時不用這一支，用下面的 `nameText`。`lib/derive.js` 的 `textOf` 也不行，清單會變成空白。
+ * 例外照這一支：手動記帳寫著「[object Object]」的，帳戶改名時照字比（`lib/routes/crud.js` 的 `onAccountSave`）；
+ * 訂閱上的續費卡（`subscriptions.js` 的 `cardOf`）存成物件的，要看得出「有寫、但已失效」，當成空白就變成沒有卡。
  * @param {unknown} v @returns {string}
  */
 export const asText = (v) => { try { return String(v ?? ''); } catch { return ''; } };
+
+/**
+ * 名稱拿去認「是不是同一個」、抄進帳本時用的字。名稱可能存成數字或清單，寫在別筆上的是字，直接比會認不出是同一個。
+ * 沒有名稱、或備份壞掉讀不出來的回 undefined，跟留白的（空字串）分開：缺的那一格什麼都證明不了。
+ * 存成物件的也是：變成文字全都是「[object Object]」，兩個不同的看起來會一樣，抄進帳本也沒有人看得懂。
+ * @param {unknown} name @returns {string|undefined}
+ */
+export const nameText = (name) => {
+  if (typeof name === 'string') return name;
+  const text = asText(name);
+  return text && !text.includes('[object Object]') ? text : undefined;
+};
+/** 同上，沒有字的當成空白：編輯窗打字的格子、拿名稱當值的選單、篩選與搜尋走這裡，才會是同一個字。拿編號當值的選單（選卡片）只是把名稱印出來，不用。 @param {unknown} name @returns {string} */
+export const nameOrBlank = (name) => nameText(name) ?? '';
 
 /**
  * 插入 innerHTML 前必過（鐵則 3）。
