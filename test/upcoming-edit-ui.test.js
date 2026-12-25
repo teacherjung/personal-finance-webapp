@@ -1,8 +1,9 @@
 // @ts-check
 // 總覽付款時間軸：點一列直接開那一筆的編輯窗、存好留在總覽並重畫。
 // 做法同 test/daily-numbers-ui.test.js：jsdom 給全域、fetch 假櫃檯、真的 import 整張 app.js。不可與別的考題合檔。
+// 名稱壞掉時各頁編輯窗照開的那幾題、匯入紀錄「改卡片」認原來那張的那一題也放這裡：假的清單、編輯窗與送出的紀錄用的是同一套。
 // 守不到：真瀏覽器的排版與捲動位置；後端怎麼合併收到的欄位（各集合自己的考題守）。
-/* global document, location */   // boot() 把 jsdom 的 document 定到 globalThis（node --test 每檔一個行程）
+/* global document, window, location */   // boot() 把 jsdom 的 document 定到 globalThis（node --test 每檔一個行程）
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
@@ -132,6 +133,243 @@ test('付款時間軸｜沒有金額的卡費：「查看帳單」到信用卡�
 test('付款時間軸｜訂閱的續費信用卡選單只列信用卡', async () => {
   await openRow('subscription');
   assert.deepEqual([...document.querySelectorAll('#f_card option')].map(o => /** @type {any} */ (o).value), ['', '甲卡']);
+});
+
+// 手改過或壞掉的備份還原得進來，名稱可能存成這種物件；用 JSON.parse 造，備份檔就是這樣讀進來的
+const odd = () => JSON.parse('{"toString":null}');
+
+test('付款時間軸｜名稱存成物件（不是文字）的信用卡，不會在訂閱的續費信用卡選單裡多出一個空白選項', async () => {
+  const keep = API['/api/cards'];
+  API['/api/cards'] = [...keep, { id: 'odd', name: odd(), type: 'credit' }];
+  try {
+    await openRow('subscription');
+    assert.deepEqual([...document.querySelectorAll('#f_card option')].map(o => o.textContent), ['未指定', '甲卡']);
+  } finally { API['/api/cards'] = keep; }
+});
+
+test('保險頁｜名稱存成物件（不是文字）的保單不擋整頁：別張照舊、名稱空白；刪除問句過得去，編輯窗打得開，改好的名稱存得進去', async () => {
+  await boot();
+  const keep = API['/api/insurance'];
+  const policy = (/** @type {string} */ id) => el(`.insurance-policy [data-edit="${id}"]`)?.closest('.insurance-policy');
+  /** @type {string[]} */ const asked = [];
+  window.confirm = (text) => { asked.push(String(text)); return false; };
+  el('#modal-root').innerHTML = '';
+  await go('#insurance');
+  const usual = policy('p1').outerHTML;
+  API['/api/insurance'] = [...keep, { ...keep[0], id: 'odd', policyName: odd() }];
+  try {
+    await go('#insurance');
+    assert.equal(policy('p1')?.outerHTML, usual);
+    assert.equal(policy('odd')?.querySelector('h3').textContent, '');
+    el('[data-del="odd"]').click();
+    assert.deepEqual(asked, ['確定要刪除「」嗎？此動作無法復原。']);
+    el('[data-edit="odd"]').click();
+    await settle();
+    assert.equal(el('#f_policyName')?.value, '');
+    calls.length = 0;
+    el('#f_policyName').value = '補上的保單';
+    await submit();
+    assert.deepEqual(puts().map(c => [c.path, c.body.policyName]), [['/api/insurance/odd', '補上的保單']]);
+  } finally { API['/api/insurance'] = keep; }
+});
+
+for (const [page, ledger, listed] of /** @type {[string, string, string[]][]} */ ([
+  ['#cashflow', 'cashflow', ['（不指定）', '甲戶']], ['#transactions', 'card', ['（不指定）', '甲戶', '甲卡']],
+])) test(`${page} 編輯窗｜帳戶與卡片的名稱存成物件（不是文字）：視窗照開，帳戶選單只列讀得出名稱的`, async () => {
+  await boot();
+  const keep = { accounts: API['/api/accounts'], cards: API['/api/cards'], transactions: API['/api/transactions'] };
+  API['/api/accounts'] = ['甲戶', odd(), { label: '丁戶' }].map((name, i) => ({ id: `a${i}`, name, type: 'cash', currency: 'TWD', balance: 7 }));
+  API['/api/cards'] = [...keep.cards, { id: 'odd-c', name: odd(), type: 'credit' }, { id: 'obj-c', name: { label: '丁卡' }, type: 'credit' }];
+  API['/api/transactions'] = [{ id: 'x1', date: '2026-07-07', type: 'expense', category: '其他', amount: 7, account: '甲戶', ledger }];
+  el('#modal-root').innerHTML = '';
+  try {
+    await go(page);
+    el('tbody [data-edit="x1"]').click();
+    await settle();
+    assert.deepEqual([...document.querySelectorAll('#f_account option')].map(o => o.textContent), listed);
+    assert.equal(el('#f_account').value, '甲戶');
+  } finally { API['/api/accounts'] = keep.accounts; API['/api/cards'] = keep.cards; API['/api/transactions'] = keep.transactions; }
+});
+
+test('卡片的名稱、訂閱上的續費卡，存成數字、清單、是非值（備份裡才會有）：選單列一次、認得是同一張，不說已經失效，照卡片排序也排得出來；讀不出來的卡不擋視窗', async () => {
+  await boot();
+  const keep = { cards: API['/api/cards'], subs: API['/api/subscriptions'] };
+  try {
+    // 卡片上存的、訂閱上存的、畫面上的字：兩邊都存成數字，跟只有一邊是數字，都是同一張
+    for (const [name, card, label] of /** @type {[any, any, string][]} */ ([[7, '7', '7'], [7, 7, '7'], ['7', 7, '7'], [true, true, 'true'], [['乙卡'], '乙卡', '乙卡'], [['乙卡'], ['乙卡'], '乙卡'], ['甲卡', '甲卡', '甲卡']])) {
+      const why = JSON.stringify([name, card]);
+      API['/api/cards'] = [{ id: 'k1', name, type: 'credit' }, { id: 'odd', name: odd(), type: 'credit' }];
+      API['/api/subscriptions'] = [{ ...keep.subs[0], card }];
+      await openRow('subscription');
+      assert.deepEqual([[...document.querySelectorAll('#f_card option')].map(o => o.textContent), el('#f_card').value], [['未指定', label], label], `${why}：總覽開的視窗`);
+      el('#modal-root').innerHTML = '';
+      await go('#subscriptions');
+      assert.match(text('.subs-table tbody'), new RegExp(label), '前提：那一列真的畫出來');
+      assert.doesNotMatch(text('#view'), /已失效/, `${why}：那一列、上面的提醒都不可以說`);
+    }
+    const rows = (/** @type {any} */ none) => [['s-b', '乙服務', ['乙卡']], ['s-7', '丙服務', 7], ['s-a', '甲服務', '甲卡'], ['s-0', '丁服務', none]].map(([id, name, card]) => ({ ...keep.subs[0], id, name, card }));
+    const order = () => [...document.querySelectorAll('.subs-table .service-name')].map(b => b.textContent).join('');
+    const sortBy = async (/** @type {string} */ key) => { /** @type {any} */ (document.querySelector(`.subs-table [data-sort="${key}"]`)).click(); await settle(); };
+    // 排在前面的、後面的各試一次：比大小的兩邊都要輪得到沒有卡的那一筆
+    for (const list of [rows(null), rows(null).reverse(), rows(odd()), rows(odd()).reverse()]) {
+      API['/api/subscriptions'] = list;
+      await go('#dashboard'); await go('#subscriptions');
+      await sortBy('card'); const up = order(); await sortBy('card'); const down = order(); await sortBy('when');
+      assert.deepEqual([up, down], ['丁服務丙服務乙服務甲服務', '甲服務乙服務丙服務丁服務'], '照卡片排序：沒有卡的、7、乙卡、甲卡；再按一次倒過來');
+    }
+    API['/api/subscriptions'] = [{ ...keep.subs[0], card: '停用的卡' }];
+    await go('#dashboard'); await go('#subscriptions');
+    assert.match(text('.subs-table tbody'), /卡片已失效/, '對照：真的沒有那張卡的照樣說'); assert.match(text('#view'), /續費卡已失效/, '對照：上面的提醒也在');
+  } finally { API['/api/cards'] = keep.cards; API['/api/subscriptions'] = keep.subs; await go('#dashboard'); }
+});
+
+test('訂閱上的續費卡｜存成數字 0 的有卡，空清單、讀不出來的沒有卡，存成物件的不會跟另一張也存成物件的當成同一張（備份裡才會有）：那一列、失效提醒、各卡總額、報表、編輯窗都照畫面上的字；只改費用，不會改到續費卡', async () => {
+  await boot();
+  const keep = { cards: API['/api/cards'], subs: API['/api/subscriptions'] }, open = window.open; let printed = '';
+  /** @type {any} */ (window).open = () => ({ document: { open() { printed = ''; }, write(/** @type {string} */ html) { printed += html; }, close() {} } });
+  try {
+    for (const [why, name, card, shown, stale] of /** @type {[string, any, any, string, boolean][]} */ ([
+      ['卡名、續費卡都是數字 0', 0, 0, '0', false], ['卡名是字，續費卡是數字', '0', 0, '0', false], ['沒有叫 0 的卡', '甲卡', 0, '0', true], ['兩邊都是清單', ['甲卡'], ['甲卡'], '甲卡', false],
+      ['卡名、續費卡都存成物件，不是同一個', { label: '乙卡' }, { label: '甲卡' }, '[object Object]', true],
+      ['空清單', '甲卡', [], '', false], ['沒有卡', '甲卡', null, '', false], ['讀不出來', '甲卡', odd(), '', false],
+    ])) {
+      API['/api/cards'] = [{ id: 'k1', name, type: 'credit' }]; API['/api/subscriptions'] = ['s1', 's2'].map(id => ({ ...keep.subs[0], id, card }));   // 同一張卡兩筆，各卡總額要加起來
+      await go('#dashboard'); await go('#subscriptions');
+      const cell = [...document.querySelectorAll('.subs-table tbody td.muted.nowrap')].map(td => String(td.textContent).trim());
+      assert.ok(cell.includes(`${shown || '—'}${stale ? ' 卡片已失效' : ''}`), `${why}：那一列寫的是 ${JSON.stringify(cell)}`);
+      assert.equal(/續費卡已不在「卡片追蹤」中（(.*?)），/.exec(text('#view'))?.[1], stale ? shown : undefined, `${why}：上面的提醒`);
+      el('#printSubs').click();
+      const panel = [...new JSDOM(printed).window.document.querySelectorAll('.report-panel')].find(p => p.querySelector('h3')?.textContent === '依信用卡合計');
+      const sums = [el('#cardTotalsTable'), panel].map(each => [...(each?.querySelectorAll('td') || [])].slice(0, 2).map(td => td.textContent));
+      assert.deepEqual(sums, [[shown || '未指定', '780 元'], [shown || '未指定', '780 元']], `${why}：各卡總額、報表`);
+      el('.subs-table tbody [data-edit]').click(); await settle();
+      const usual = ['未指定', ...(typeof name === 'object' && !Array.isArray(name) ? [] : [String(name)])];
+      assert.deepEqual([[...document.querySelectorAll('#f_card option')].map(o => o.textContent), el('#f_card').value], [stale ? [`${shown}（已失效，請更新）`, ...usual] : usual, shown], `${why}：編輯窗`);
+      calls.length = 0; el('#f_amount').value = '77';
+      await submit();
+      assert.deepEqual(puts().map(c => [c.path, c.body.amount, 'card' in c.body]), [['/api/subscriptions/s1', 77, false]], `${why}：只改費用，續費卡不送`);
+    }
+  } finally { window.open = open; el('#modal-root').innerHTML = ''; API['/api/cards'] = keep.cards; API['/api/subscriptions'] = keep.subs; await go('#dashboard'); }
+});
+
+for (const [page, ledger, cards] of /** @type {[string, string, string[]][]} */ ([['#cashflow', 'cashflow', []], ['#transactions', 'card', ['17', '丙卡']]])) test(`${page} 編輯窗｜帳戶與卡片的名稱存成數字、清單（備份裡才會有），交易上寫的是字：選單列一次、選著它；交易上的名稱沒有帳戶叫那個，也列得出來，存檔不會換成別的`, async () => {
+  await boot();
+  const keep = { accounts: API['/api/accounts'], cards: API['/api/cards'], transactions: API['/api/transactions'] };
+  API['/api/accounts'] = [7, ['乙戶']].map((name, i) => ({ id: `a${i}`, name, type: 'cash', currency: 'TWD', balance: 7 }));
+  API['/api/cards'] = [17, ['丙卡']].map((name, i) => ({ id: `c${i}`, name, type: 'credit' }));
+  const usual = ['7', '乙戶', ...cards];
+  try {
+    // 最後一個：帳戶改過名、明細留著舊的
+    for (const account of ['7', 7, '乙戶', ['乙戶'], ...cards, '改名前的戶']) {
+      const shown = String(account);
+      API['/api/transactions'] = [{ id: 'x1', date: '2026-07-07', type: 'expense', category: '其他', amount: 7, account, ledger }];
+      el('#modal-root').innerHTML = '';
+      await go('#settings'); await go(page);
+      el('tbody [data-edit="x1"]').click();
+      await settle();
+      assert.deepEqual([[...document.querySelectorAll('#f_account option')].map(o => o.textContent), el('#f_account').value], [['（不指定）', ...(usual.includes(shown) ? [] : [shown]), ...usual], shown], JSON.stringify(account));
+      calls.length = 0;
+      await submit();
+      assert.deepEqual(puts().map(c => [c.path, 'account' in c.body]), [['/api/transactions/x1', false]], '沒有動帳戶，就不可以送');
+    }
+  } finally { el('#modal-root').innerHTML = ''; API['/api/accounts'] = keep.accounts; API['/api/cards'] = keep.cards; API['/api/transactions'] = keep.transactions; }
+});
+
+/** 名稱那一格、按儲存之後送出去的。 @param {string} key */
+const typed = (key) => el(`#f_${key}`)?.value;
+for (const [page, path, key, pencil, row, wide] of /** @type {[string, string, string, string, any, string?][]} */ ([
+  ['#bank', '/api/accounts', 'name', '.bank-account-table [data-edit]', { type: 'cash', currency: 'TWD', balance: 7 }],
+  ['#assets', '/api/accounts', 'name', '#view [data-edit]', { type: 'property', class: '房地產', currency: 'TWD', balance: 7 }],
+  ['#cards', '/api/cards', 'name', '#view [data-edit]', { type: 'credit' }, 'benefits'],
+  ['#subscriptions', '/api/subscriptions', 'name', '.subs-table tbody [data-edit]', { amount: 7, cycle: 'monthly', status: 'active', active: true, since: '2026-06', nextCharge: '2099-12-01' }],
+  ['#insurance', '/api/insurance', 'policyName', '#view [data-edit]', { insurer: '合成人壽', premium: 7, premiumCycle: 'yearly' }, 'coverage'],
+])) test(`${page} 編輯窗｜名稱存成物件、讀不出來的（備份裡才會有），名稱那一格是空白，按儲存會請他填、什麼都不送；填了才送。存成數字、清單的照畫面上的字`, async () => {
+  await boot();
+  const keep = API[path], db = API['/api/db'];
+  API['/api/summary'] = { ...SUMMARY, allocation: { rows: [], total: 0 } };   // 資產配置頁要的
+  try {
+    for (const [name, shown] of /** @type {[any, string][]} */ ([[{ label: '甲' }, ''], [[{ label: '甲' }], ''], [odd(), ''], [7, '7'], [['甲'], '甲']])) {
+      API[path] = [{ id: 'n1', [key]: name, ...(wide ? { [wide]: name } : {}), ...row }]; API['/api/db'] = { accounts: API[path], holdings: [], settings: {}, assetTargets: [] };
+      el('#modal-root').innerHTML = ''; el('#toast-root').innerHTML = '';
+      await go('#settings'); await go(page);
+      el(pencil).click(); await settle();
+      assert.equal(typed(key), shown, `${JSON.stringify(name)}：打開的時候`);
+      if (wide) assert.equal(typed(wide), shown, `${JSON.stringify(name)}：打開的時候，多行的那一格也一樣`);
+      calls.length = 0;
+      await submit();
+      if (!shown) {
+        assert.deepEqual([puts(), /不能空白/.test(text('#toast-root'))], [[], true], `${JSON.stringify(name)}：沒有名稱，不可以送出去`);
+        el(`#f_${key}`).value = '補上的名稱';
+        await submit();
+      }
+      assert.deepEqual(puts().map(c => [c.path, c.body[key]]), [[`${path}/n1`, shown || '補上的名稱']], JSON.stringify(name));
+    }
+  } finally { el('#modal-root').innerHTML = ''; API[path] = keep; API['/api/summary'] = SUMMARY; if (db === undefined) delete API['/api/db']; else API['/api/db'] = db; await go('#dashboard'); }
+});
+
+for (const [page, ledger, usual, cell] of /** @type {[string, string, string[], (id:string) => any][]} */ ([
+  ['#cashflow', 'cashflow', ['（不指定）', '甲戶', '乙戶'], id => el(`tr[data-row="${id}"] .cashflow-account-cell`)],
+  ['#transactions', 'card', ['（不指定）', '甲戶', '乙戶', '甲卡'], id => el(`tbody [data-edit="${id}"]`).closest('tr').children[1]],
+])) test(`${page} 明細｜那一筆的帳戶名讀不出來、存成物件（備份裡才會有）：照帳戶排序排得出來，換頁回來整頁還在；編輯窗打得開、寫「（不指定）」，沒改帳戶就不送，選了才送`, async () => {
+  await boot();
+  const keep = { accounts: API['/api/accounts'], transactions: API['/api/transactions'] };
+  API['/api/accounts'] = ['甲戶', '乙戶'].map((name, i) => ({ id: `a${i}`, name, type: 'cash', currency: 'TWD', balance: 7 }));
+  const order = () => [...document.querySelectorAll('#view tbody [data-edit]')].map(b => /** @type {any} */ (b).dataset.edit).join('');
+  const sortBy = async (/** @type {string} */ key) => { el(`#view [data-sort="${key}"]`).click(); await settle(); };
+  try {
+    for (const [account, shown, last] of /** @type {[any, string, boolean?][]} */ ([[odd(), '—'], [odd(), '—', true], [{ label: '丁戶' }, '—'], [[{ label: '丁戶' }], '—'], [7, '7'], [['丁戶'], '丁戶']])) {
+      const why = `${JSON.stringify(account)}${last ? '，排在最後一筆' : ''}`, others = [['y', '甲戶'], ['z', '乙戶']];   // 排序時比的是兩筆，讀不出來的那一筆在前、在後都要過得去
+      API['/api/transactions'] = (last ? [...others, ['x', account]] : [['x', account], ...others]).map(([id, name]) => ({ id, date: '2026-07-07', type: 'expense', category: '其他', amount: 7, account: name, ledger }));
+      el('#modal-root').innerHTML = '';
+      await go('#settings'); await go(page);
+      assert.deepEqual([cell('x').textContent.trim(), cell('x').title], [shown, shown === '—' ? '' : shown], `${why}：列表、滑過去看到的`);
+      if (shown === '—') {
+        await sortBy('account'); const up = order(); await sortBy('account'); const down = order();
+        assert.deepEqual([[...up].sort().join(''), [...down].reverse().join('')], ['xyz', up], `${why}：再按一次倒過來`);
+        await go('#settings'); await go(page);
+        assert.equal(order(), down, `${why}：換頁回來，照排好的列`);
+        await sortBy('date');
+      }
+      el('tbody [data-edit="x"]').click(); await settle();
+      const now = shown === '—' ? '' : shown;
+      assert.deepEqual([[...document.querySelectorAll('#f_account option')].map(o => o.textContent), el('#f_account')?.value], [[usual[0], ...(now ? [now] : []), ...usual.slice(1)], now], `${why}：選單`);
+      for (const [pick, sent] of [[now, undefined], ['甲戶', '甲戶']]) {
+        if (!el('#f_account')) { el('tbody [data-edit="x"]').click(); await settle(); }
+        calls.length = 0; el('#f_amount').value = '77'; el('#f_account').value = pick;
+        await submit();
+        assert.deepEqual(puts().map(c => [c.path, c.body.amount, c.body.account]), [['/api/transactions/x', 77, sent]], `${why}：選著「${pick}」存檔`);
+      }
+    }
+  } finally { el('#modal-root').innerHTML = ''; API['/api/accounts'] = keep.accounts; API['/api/transactions'] = keep.transactions; await go('#dashboard'); }
+});
+
+test('匯入紀錄「改卡片」｜原來那張不列進候選，名稱和編號都對得上才是它：兩張卡同名、名稱存成數字或讀不出來的也分得出來；改過名稱的、刪掉重新登記的照樣選得到', async () => {
+  await boot();
+  const keep = { cards: API['/api/cards'], batches: API['/api/statement/batches'], transactions: API['/api/transactions'] };
+  API['/api/transactions'] = [{ id: 'x1', date: '2026-07-07', type: 'expense', category: '其他', amount: 7, account: '甲卡', ledger: 'card', importBatch: 'b1' }];   // 有匯入過，才有「匯入紀錄」那顆按鈕
+  try {
+    for (const [why, cards, cardId, cardName, listed] of /** @type {[string, [any, any][], string, string, string[]][]} */ ([
+      ['平常的', [['c1', '甲卡'], ['c2', '乙卡']], 'c1', '甲卡', ['c2']],
+      ['兩張同名，現在是後面那一張', [['c1', '甲卡'], ['c2', '甲卡']], 'c2', '甲卡', ['c1']],
+      ['名稱存成數字', [['c1', 7], ['c2', '乙卡']], 'c1', '7', ['c2']], ['名稱存成物件，另一張是空白', [['c1', { label: '甲' }], ['c2', '']], 'c1', '', ['c2']],
+      ['讀不出來，另一張也是', [['c1', odd()], ['c2', odd()]], 'c2', '', ['c1']], ['編號存成數字', [[7, '甲卡'], ['c2', '乙卡']], '7', '甲卡', ['c2']],
+      ['改過名稱', [['c1', '甲卡的新名稱'], ['c2', '乙卡']], 'c1', '甲卡', ['c1', 'c2']], ['刪掉以後用同一個名稱重新登記', [['c9', '甲卡'], ['c2', '乙卡']], 'c1', '甲卡', ['c9', 'c2']],
+      ['第一筆自己改記到乙卡', [['c1', '甲卡'], ['c2', '乙卡']], 'c1', '乙卡', ['c1', 'c2']], ['只有這一張', [['c1', 7]], 'c1', '7', []],
+    ])) {
+      API['/api/cards'] = cards.map(([id, name]) => ({ id, name, type: 'credit' }));
+      API['/api/statement/batches'] = [{ batchId: 'b1', cardId, cardName, count: 1, amount: 7, minDate: '2026-07-07', maxDate: '2026-07-07' }];
+      el('#modal-root').innerHTML = ''; el('#toast-root').innerHTML = '';
+      await go('#settings'); await go('#transactions');
+      el('#stmtBatches').click(); await settle();
+      el('[data-reassign="b1"]').click(); await settle();
+      assert.deepEqual([...document.querySelectorAll('#f_toCardId option')].map(o => /** @type {any} */ (o).value), listed, why);
+      assert.equal(/沒有其他信用卡可改/.test(text('#toast-root')), !listed.length, why);
+    }
+  } finally {
+    el('#modal-root').innerHTML = ''; API['/api/cards'] = keep.cards; API['/api/transactions'] = keep.transactions;
+    if (keep.batches === undefined) delete API['/api/statement/batches']; else API['/api/statement/batches'] = keep.batches;
+    await go('#dashboard');
+  }
 });
 
 test('付款時間軸｜編輯卡片的窗講明卡費改不到，連結會關窗並到信用卡費', async () => {

@@ -162,7 +162,7 @@ function assertStateWiring(source) {
     '表頭排序只能原地更新，不可把整頁清成載入狀態');
   assert.match(source, /function rerenderSubscriptionsAfterAction\(seq, message, focusJob = null, operation = null\) \{\s*if \(seq !== currentRouteSeq\(\)\) \{ finishFlagFocus\(focusJob\); return; \}\s*if \(operation && !flagPresentationCurrent\(operation\)\) return;\s*subscriptionNotice = message;\s*return renderSubscriptionsPage\(\{ showLoading: false \}, focusJob, null, operation\);/);
   const deletion = namedFunction(source, 'deleteSubscription');
-  assert.match(deletion, /if \(!window\.confirm\(`確定要刪除「\$\{s\.name\}」嗎？此動作無法復原。`\)\) return;/);
+  assert.match(deletion, /if \(!window\.confirm\(`確定要刪除「\$\{asText\(s\.name\)\}」嗎？此動作無法復原。`\)\) return;/);
   assert.match(deletion, /await api\('\/subscriptions\/' \+ s\.id, \{ method: 'DELETE' \}\);\s*confirmSubscriptionDelete\(operation\);\s*if \(flagPresentationCurrent\(operation\)\) \{\s*subscriptionNotice = '訂閱已刪除';\s*await renderSubscriptionsPage\(\{ showLoading: false \}, null, null, operation, focusJob\);/);
   assert.match(source, /async function applyOrder\(ids, listKey\) \{\s*const seq = currentRouteSeq\(\);\s*await Promise\.all[\s\S]*?setListSort\(listKey, 'manual', 'asc'\);\s*if \(seq !== currentRouteSeq\(\)\) return;\s*renderSubscriptions\(\{ showLoading: false \}\);\s*\}/,
     '拖曳排序必須保留手動排序偏好，並且只在原路由原地更新');

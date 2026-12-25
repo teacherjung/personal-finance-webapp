@@ -148,7 +148,8 @@ function openAccForm(acc, opts = {}) {
       // 勾「清除」→ 送空字串清空；否則留空＝不變更（PUT 部分合併保留舊帳號，同 pdfPassword 慣例）
       if (acc && clearAccountNo) body.accountNo = '';
       else if (acc && (body.accountNo == null || body.accountNo === '')) delete body.accountNo;
-      if (acc) await api('/accounts/' + acc.id, { method: 'PUT', body });
+      // 改過的備份裡，編號可能有「/」「?」，也可能是數字：放進網址前要編碼；是數字的，連打開時看到的整筆一起送，後端才認得出是不是它
+      if (acc) await api('/accounts/' + encodeURIComponent(acc.id), { method: 'PUT', body: typeof acc.id === 'string' ? body : { ...body, seen: acc } });
       else await api('/accounts', { method: 'POST', body });
       toast('已儲存'); done();
     }
@@ -189,6 +190,9 @@ function bankAccountLoadErrorHtml(message) {
     </section>
   </div>`;
 }
+
+/** 存檔時指得到它：編號是文字或數字，沒有別的帳戶用同一個，放得進網址（空的、「.」「..」會指到別的地方）。 @param {any[]} accounts @param {any} acc */
+const reachable = (accounts, acc) => ['string', 'number'].includes(typeof acc.id) && !/^\.{0,2}$/.test(String(acc.id)) && accounts.filter(each => each.id === acc.id).length === 1;
 
 let bankAccountNotice = '';
 
@@ -264,9 +268,13 @@ export async function renderBankAccounts() {
   if (emptyAdd) emptyAdd.onclick = () => openAccForm(null, {
     defaultType: 'cash', onDone: () => rerenderBankAccountsAfterSave(seq, '銀行帳戶已新增')
   });
-  view().querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openAccForm(accounts.find(x => x.id === b.dataset.edit), {
-    onDone: () => rerenderBankAccountsAfterSave(seq, '銀行帳戶資料已更新')
-  }));
+  // 第幾支鉛筆就是第幾列，不拿編號回頭找：標籤上的編號一律是文字，數字的找不到（會開成「新增帳戶」）、或找到編號是文字的另一個
+  view().querySelectorAll('[data-edit]').forEach((b, n) => b.onclick = () => {
+    if (!reachable(db.accounts, accounts[n])) return toast('這個帳戶的編號壞了，這裡改不了。請到「設定」匯入一份沒有壞的備份。', true);
+    openAccForm(accounts[n], {
+      onDone: () => rerenderBankAccountsAfterSave(seq, '銀行帳戶資料已更新')
+    });
+  });
   view().querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
     const x = accounts.find(y => y.id === b.dataset.del);
     confirmDelete(x.name, () => api('/accounts/' + x.id, { method: 'DELETE' }));   // confirmDelete 內建 router() 重繪目前頁（銀行帳戶）

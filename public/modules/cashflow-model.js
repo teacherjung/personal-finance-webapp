@@ -1,5 +1,6 @@
 // @ts-check
 import { isOneOff } from './categories.js';
+import { nameOrBlank } from './html-escape.js';
 import { FILL_GOOD, SPEND_COLORS, SPEND_REST } from './theme.js';
 import { birthText } from './recipe-birth-text.js';   // 規則卡出生結果的白話句（後端只給代碼；2026-08-19）
 
@@ -59,11 +60,11 @@ export function cashflowCoverageText({ dailyCount, income, expense, net }, money
 }
 
 /** 帳戶選單的值：空字串＝全部帳戶，其餘加前綴，帳戶名剛好叫什麼都不會跟「全部」撞在一起。 @param {unknown} name */
-export const cashflowAccountKey = (name) => `a:${typeof name === 'string' ? name : ''}`;
+export const cashflowAccountKey = (name) => `a:${nameOrBlank(name)}`;
 
 /** 這個月出現過的帳戶，照名稱排；沒有填帳戶的排最後。 @param {any[]} rows @returns {{value:string, label:string}[]} */
 export function cashflowAccountChoices(rows) {
-  const names = [...new Set(rows.map(t => (typeof t?.account === 'string' ? t.account : '')))];
+  const names = [...new Set(rows.map(t => nameOrBlank(t?.account)))];
   const named = names.filter(Boolean).sort((a, b) => a.localeCompare(b, 'zh-Hant-TW'));
   return [...named.map(name => ({ value: cashflowAccountKey(name), label: name })),
     ...(names.includes('') ? [{ value: cashflowAccountKey(''), label: '（不指定）' }] : [])];
@@ -81,7 +82,7 @@ export function cashflowLedgerRows(rows, { scope, account, query }) {
     if (account && cashflowAccountKey(t?.account) !== account) return false;
     if (!q) return true;
     const { summary, note } = cashflowDescriptionLines(t);
-    return [summary, note, t?.category, t?.subcategory, t?.account, t?.date, cashflowDateLabel(t?.date)]
+    return [summary, note, t?.category, t?.subcategory, nameOrBlank(t?.account), t?.date, cashflowDateLabel(t?.date)]
       .map(part => (typeof part === 'string' ? part : '')).join('\n').toLowerCase().includes(q);
   });
 }

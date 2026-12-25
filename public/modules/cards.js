@@ -130,9 +130,8 @@ function issuerUpgradeNote(c) {
     return `<div class="card-issuer-upgrade"><span>要動一下</span><p>這張卡登記的發卡行和它記住的編號<strong>對不起來</strong>，程式認不出它是哪一家——<strong>這張卡的帳單現在要你自己選</strong>。打開這張卡、從清單挑一次，就修好了。</p></div>`;
   }
   // ⚠️ 走 `cardIssuerText` 而不是 `c.issuer`（Grok 複審後掃 2026-09-02）：`issuersNamed` 內部裸跑
-  //    `String()`，而 `cards.issuer` 收得到 `{toString:null}` 這族。卡片頁**今天**會更早死在
-  //    `esc(c.issuer)`（那是 base 既有、不在本支射程），但這是**本支新增的一條路徑**——
-  //    日後誰把 `esc` 收成安全網卻沒動這裡，這裡就會變成新的 500。新加的路自己要安全。
+  //    `String()`，而 `cards.issuer` 收得到 `{toString:null}` 這族；這條路排在 `esc` 之前，
+  //    `esc` 的安全網接不到，自己要先安全。
   const shown = cardIssuerText(c);
   const named = issuersNamed(shown);
   if (!named.length) return '';

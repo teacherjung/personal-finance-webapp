@@ -7,10 +7,11 @@
 //（勿在檔案頂層取用＝TDZ 陷阱，見 theme.js 註記；本檔頂層只有常數字面量與函式宣告）。
 import { esc, todayStr, openPrintWindow } from '../app.js';
 import { CHART } from './theme.js';
+import { asText } from './html-escape.js';
 import {
   CYCLE_LABELS, isLifetimeSub, feeMonthVal, costForMonth, activeInMonth, amortizedForMonth, costDetailRows,
 } from './subscriptions-model.js';
-import { subStatus, timelinePoints, cardLabel, fmtFee, CATEGORIES, CAT_COLOR } from './subscriptions.js';
+import { subStatus, timelinePoints, cardLabel, cardOf, fmtFee, CATEGORIES, CAT_COLOR } from './subscriptions.js';
 
 const STATUS_LABELS = { active: '使用中', ending: '即將停用', ended: '已停用' };
 
@@ -22,14 +23,14 @@ function reportTable(headers, rows, empty = '無資料') {
 
 
 function sortByMonthlyCost(rows) {
-  return rows.slice().sort((a, b) => feeMonthVal(b) - feeMonthVal(a) || (a.name || '').localeCompare(b.name || '', 'zh-Hant'));
+  return rows.slice().sort((a, b) => feeMonthVal(b) - feeMonthVal(a) || asText(a.name).localeCompare(asText(b.name), 'zh-Hant'));
 }
 
 function sortByStatusThenCost(rows) {
   const rank = { active: 0, ending: 1, ended: 2 };
   return rows.slice().sort((a, b) => (rank[subStatus(a)] ?? 9) - (rank[subStatus(b)] ?? 9)
     || feeMonthVal(b) - feeMonthVal(a)
-    || (a.name || '').localeCompare(b.name || '', 'zh-Hant'));
+    || asText(a.name).localeCompare(asText(b.name), 'zh-Hant'));
 }
 
 function reportCostTable(subs, mk, label) {
@@ -69,7 +70,8 @@ function reportBreakdown(subs, mk) {
   active.forEach(s => {
     const cost = costForMonth(s, mk);
     byCat[s.category || '未分類'] = (byCat[s.category || '未分類'] || 0) + cost;
-    byCard[cardLabel(s.card || '未指定')] = (byCard[cardLabel(s.card || '未指定')] || 0) + cost;
+    const card = cardLabel(cardOf(s) || '未指定');
+    byCard[card] = (byCard[card] || 0) + cost;
   });
   const catRows = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   const total = catRows.reduce((sum, [, v]) => sum + v, 0);

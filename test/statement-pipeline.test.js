@@ -419,6 +419,30 @@ test('卡名存成一轉字串就拋錯的物件：整批改到那張卡、匯�
   assert.deepEqual([r.moved, r.cardName, store.load().transactions.find((/** @type {any} */ t) => t.importBatch === 'bMove').account], [1, '', '']);
 });
 
+test('匯入、整批改到那張卡、匯入紀錄寫的都是畫面上的卡名，卡名存成清單、數字或是非值（備份裡才會有）也一樣；存成物件的看不出是哪一張，留空白', async () => {
+  for (const [name, text] of /** @type {[any, string][]} */ ([['甲卡', '甲卡'], [['甲卡'], '甲卡'], [7, '7'], [true, 'true'], [{ label: '甲卡' }, ''], [[{ label: '甲卡' }], '']])) {
+    store.save({ ...store.emptyDb(), cards: [{ id: 'card1', name, type: 'credit' }] });
+    // 後一筆：備份裡的明細，帳戶名本來就存成那樣
+    seedRows([billRow('card2', '2026-11-05', 70, '合成店', { importBatch: 'bMove' }), billRow('card1', '2026-11-06', 77, '合成店', { importBatch: 'bOld', account: name })]);
+    const db = store.load(), done = importRowsToDb(db, db.cards[0], [{ date: '2026-11-07', desc: '合成店', amount: 7, category: '其他', stmtRef: 'card1|2026-11-07|7|合成店' }], '2026-11', null);
+    store.save(db);
+    const moved = await reassignBatch('bMove', 'card1');
+    assert.deepEqual([done.imported, done.cardName, moved.moved, moved.cardName], [1, text, 1, text]);
+    assert.deepEqual([store.load().transactions.map((/** @type {any} */ t) => t.account), (await listBatches()).map(b => b.cardName)], [[text, name, text], [text, text, text]]);
+  }
+});
+
+test('匯入紀錄帶著現在是哪一張卡（兩張卡同名才分得出來），整批改卡之後跟著換；卡片改過名稱的，整批改到同一張，就換成新的卡名', async () => {
+  store.save({ ...store.emptyDb(), cards: [{ id: 'card1', name: '甲卡', type: 'credit' }, { id: 'card2', name: '甲卡', type: 'credit' }] });
+  seedRows([billRow('card2', '2026-11-05', 70, '合成店', { account: '改名前的卡' })]);
+  const now = async () => (await listBatches()).map(b => [b.cardId, b.cardName]);
+  assert.deepEqual(await now(), [['card2', '改名前的卡']]);
+  assert.equal((await reassignBatch('bOld', 'card2')).moved, 1);
+  assert.deepEqual(await now(), [['card2', '甲卡']]);
+  await reassignBatch('bOld', 'card1');
+  assert.deepEqual(await now(), [['card1', '甲卡']]);
+});
+
 test('繳款截止日｜整批改卡時明細全撞重複（Codex r3#2）：被丟掉的那幾筆帶的不同應繳金額記在原卡明細的 stmtDueAlt，時間軸寫「查看帳單」；stmtDue、匯入紀錄、回傳值不變', async () => {
   for (const corrected of [33456, -500]) {
     resetCards();
