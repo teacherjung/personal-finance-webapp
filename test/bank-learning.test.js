@@ -9,7 +9,8 @@ import { rmSync } from 'node:fs';
 const TEST_STORE = join(tmpdir(), `finance-banklearn-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
 
-const { bankKeyOf, learnFromBankEdit, importBankTxToDb, previewBankTxForDb, listLearnedBank, deleteLearnedBank, applyLearnedBankToExisting, reconcileBankTxAccountNames } = await import('../lib/services/bank-import.js');
+const { bankKeyOf } = await import('../lib/bank-alias.js');
+const { learnFromBankEdit, importBankTxToDb, previewBankTxForDb, listLearnedBank, deleteLearnedBank, applyLearnedBankToExisting, reconcileBankTxAccountNames } = await import('../lib/services/bank-import.js');
 const { sanitizeLearnedBank } = await import('../lib/schema.js');
 const { saveIncomeTree } = await import('../lib/services/categories.js');
 const { getDb, saveDb } = await import('../lib/repo.js');

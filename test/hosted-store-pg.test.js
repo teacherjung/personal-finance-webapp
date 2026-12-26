@@ -140,7 +140,7 @@ test('A/B 隔離：兩人各自有全套資料，A 打每一個讀取端點都�
     '/api/securities', '/api/securities/batches',
     '/api/stock-fundamentals/CAL',
     '/api/db', '/api/summary', '/api/settings', '/api/export',
-    '/api/learned', '/api/bank-learned', '/api/parse-recipes', '/api/statement/batches', '/api/bank-statement/batches',
+    '/api/learned', '/api/bank-learned', '/api/own-transfers', '/api/parse-recipes', '/api/statement/batches', '/api/bank-statement/batches',
     '/api/refund-pairs', '/api/monthly-review', '/api/categories', '/api/income-categories',
     '/api/transfer-subcategories', '/api/statement/rules', '/api/statement/health',
   ];

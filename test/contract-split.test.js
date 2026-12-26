@@ -790,6 +790,7 @@ const MANIFEST = {
       '店家消費檔案',
       '銀行對帳單解析與分箱',
       '帳戶完整帳號與餘額匯入',
+      '跟自己登記的帳戶之間轉的錢',
       '帳單原文取法 origFromStmtRef',
       '帳單費用點名',
       '帳單原文摘要與備註分兩欄留底',
@@ -814,6 +815,7 @@ const MANIFEST = {
       'lib/card-fees.js',   // 帳單費用點名（功能候選 6-6）
       'lib/card-identity.js',
       'lib/derive.js',
+      'lib/own-transfers.js',   // 跟自己登記的帳戶之間轉的錢，匯入時沒認出來的
       'lib/parse-recipe-card.js',
       'lib/parse-recipe.js',   // P2-1 配方快取（2026-08-15，格式 A 拍板）
       'lib/pdf-isolate.js',
@@ -905,6 +907,7 @@ const MANIFEST = {
       'test/multi-currency-account.test.js',   // P2-1 配方快取（2026-08-15，格式 A 拍板）
       'test/note-naming.test.js',   // 預覽與收支明細統一「摘要與備註」，顯示值與帳單原文分開
       'test/one-off.test.js',
+      'test/own-transfers.test.js',   // 跟自己登記的帳戶之間轉的錢：找得出來、問過才改、答過就記得
       'test/parse-recipe-card.test.js',
       'test/parse-recipe-store.test.js',   // P2-1 配方快取（2026-08-15，格式 A 拍板）
       'test/parse-recipe.test.js',   // P2-1 配方快取（2026-08-15，格式 A 拍板）

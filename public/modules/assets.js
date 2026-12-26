@@ -139,20 +139,29 @@ function openAccForm(acc, opts = {}) {
       { key: 'balance', label: '目前餘額（原幣，負債請填負數）', type: 'number', required: true },
       // 完整帳號不投影到瀏覽器，GET 只回是否已設定與末四碼；供銀行對帳單匯入辨識帳戶。
       { key: 'accountNo', label: '完整帳號（選填，用於辨識對帳單）', type: 'text', full: true,
-        placeholder: acc?.accountNoSet ? `已設定（末四碼 ${acc.accountNoLast4 || '****'}），留空＝不變更` : '例：9001001234 53301（銀行對帳單匯入時用來對到這個帳戶）' },
+        placeholder: acc?.accountNoSet ? `已設定（末四碼 ${acc.accountNoLast4 || '****'}），留空＝不變更` : '例：9001001234 53301（銀行對帳單匯入時用來對到這個帳戶）',
+        note: acc?.accountNoSet ? '' : '存款帳戶沒填的話，轉過去的錢可能會被算成支出。定存不用填。' },
       ...(acc?.accountNoSet ? [{ key: 'clearAccountNo', label: '清除已存的帳號（改回未設定）', type: 'checkbox', full: true }] : []),
     ],
     values: acc || { currency: 'TWD', ...(opts.defaultType ? { type: opts.defaultType } : {}) },
-    onSubmit: async (data) => {
+    onSubmit: async (data, ctx) => {
       const { clearAccountNo, ...body } = data;
       // 勾「清除」→ 送空字串清空；否則留空＝不變更（PUT 部分合併保留舊帳號，同 pdfPassword 慣例）
       if (acc && clearAccountNo) body.accountNo = '';
       else if (acc && (body.accountNo == null || body.accountNo === '')) delete body.accountNo;
-      if (acc) await api('/accounts/' + acc.id, { method: 'PUT', body });
-      else await api('/accounts', { method: 'POST', body });
+      const saved = acc ? await api('/accounts/' + acc.id, { method: 'PUT', body }) : await api('/accounts', { method: 'POST', body });
       toast('已儲存'); done();
+      if (body.accountNo) askOwnTransfers(saved?.name, ctx?.owns);   // 不等它：表單先關，查到有才開下一個視窗
     }
   });
+}
+
+/** 剛填好帳號的這個帳戶，以前有沒有錢轉過去、轉回來：有就接著問是不是同一個，沒有就什麼都不做。答案改的是收支，銀行帳戶頁的數字不會跟著變，不用重畫。
+ * @param {string} name @param {any} owns 帳戶表單的擁有權把手 */
+async function askOwnTransfers(name, owns) {
+  const all = /** @type {{names:string[]}[]} */ (await api('/own-transfers').catch(() => []));
+  const asks = /** @type {any} */ (all.filter(q => q.names.includes(name)));
+  if (asks.length && owns?.handoff()) openOverviewDialog('own', /** @type {any} */ ({}), () => {}, { asks });
 }
 
 // ---- 銀行帳戶頁（獨立自資產配置，使用者定 2026-07-21）：只列現金/銀行帳戶（type:'cash'），管理餘額＋對帳單末碼。----
@@ -234,7 +243,7 @@ export async function renderBankAccounts() {
 
       <aside class="bank-privacy-note" aria-label="帳號隱私說明">
         <span class="bank-privacy-icon">${icon('shield', 18)}</span>
-        <div><strong>帳號只顯示末四碼</strong><p>完整帳號只用於辨識銀行對帳單；編輯帳戶時留空，原本設定不會被清除。</p></div>
+        <div><strong>帳號只顯示末四碼</strong><p>完整帳號只用於辨識銀行對帳單、認出你自己帳戶之間轉的錢；編輯帳戶時留空，原本設定不會被清除。</p></div>
       </aside>
 
       <section class="bank-account-details">
