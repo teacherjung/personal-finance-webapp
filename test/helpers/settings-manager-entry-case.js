@@ -37,9 +37,9 @@ async function runCase() {
     fixture.transferSubs = [{ label: marker }];
     fixture.settings.cashflowTextRules = { summary: { '合成來源': marker }, remark: {} };
     fixture.learnedBank = { '合成摘要|合成對象': { type: 'expense', category: marker, subcategory: '合成子類' },
-      '登記的帳戶|#90020001****7702': { type: 'transfer', category: '內轉', subcategory: '', asked: '' },
-      '不是登記的帳戶|#90030001****7703': { type: 'expense', category: '其他', subcategory: '未分類', asked: '' },
-      '登記的帳戶|#90040001****7704': { type: 'transfer', category: '內轉', subcategory: '', asked: '', past: true },
+      ' 登記的帳戶|#90020001****7702': { type: 'transfer', category: '內轉', subcategory: '', asked: '' },
+      ' 不是登記的帳戶|#90030001****7703': { type: 'expense', category: '其他', subcategory: '未分類', asked: '' },
+      ' 登記的帳戶|#90040001****7704': { type: 'transfer', category: '內轉', subcategory: '', asked: '', past: true },
       '不是登記的帳戶|合成說明': { type: 'expense', category: '飲食', subcategory: '聚餐' } };
     const { RECIPE_FORMAT_VERSION } = await import(pathToFileURL(source + '/lib/parse-recipe.js'));
     fixture.parseRecipes = [{ id: 'synthetic-recipe', bank: marker, graduateStreak: 2, graduated: false, suspect: false, rebirths: 0,

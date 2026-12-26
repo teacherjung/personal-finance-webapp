@@ -1128,7 +1128,7 @@ function openBankLearnedManager(list) {
   const render = (/** @type {any[]} */ rows) => {
     const body = rows.map(r => `<tr>
       <td>${esc(r.summary)}${r.counterparty ? `<br><span class="muted" style="font-size:11px">→ ${esc(r.counterparty)}</span>` : ''}</td>
-      <td>${r.key.startsWith('不是登記的帳戶|#') ? '不算內轉' : `<span class="flow-tag ${flowCls(r.type)}">${flowLbl(r.type)}</span> ${esc(r.category || '（不分類）')}${r.subcategory ? '・' + esc(r.subcategory) : ''}`}</td>
+      <td>${r.key.startsWith(' 不是登記的帳戶|#') ? '不算內轉' : `<span class="flow-tag ${flowCls(r.type)}">${flowLbl(r.type)}</span> ${esc(r.category || '（不分類）')}${r.subcategory ? '・' + esc(r.subcategory) : ''}`}</td>
       <td><button class="btn-danger btn-sm" data-del="${esc(r.key)}" title="刪除這條規則">${icon('trash', 15)}</button></td>
     </tr>`).join('');
     const tableBody = body || '<tr><td colspan="3" class="empty">還沒有學過任何規則。編輯銀行交易的金流或分類後，系統會記住判斷。</td></tr>';
