@@ -8,7 +8,7 @@
 
 **改這裡**：**資料存取單一櫃檯（B1）**
 
-**記得同步這裡**：讀寫資料一律走 `lib/repo.js`（getDb/saveDb/getCollection/addItem/updateItem/deleteItem/getSettings/updateSettings；uid/emptyDb 也由它轉供）——**除了 repo.js 自己，任何檔案都不要直接 import `lib/store.js`**。每一次存檔都會順手記下今天的淨資產（`withToday` 叫 `lib/today-record.js`，在寫檔之前；規則見[前端功能契約](frontend-features.md#淨值日線-dailyvalues)）。附帶效果要與更新同一次寫檔時用 `updateItem` 的 `beforeSave`（例：帳單交易改分類→寫學習表）；新增一筆也一樣，用 `addItem` 的 `beforeSave(db, item)`（例：新建帳戶蓋手動更新的章）；刪除一筆用 `deleteItem` 的 `beforeSave(db, gone)`（例：刪掉帳戶，連他對那個帳號說過的「是」一起拿掉），三者同一份「同步、只動記憶體、重跑也對」的約。未來換資料庫（B3 SQLite）只改 repo.js。
+**記得同步這裡**：讀寫資料一律走 `lib/repo.js`（getDb/saveDb/getCollection/addItem/updateItem/deleteItem/getSettings/updateSettings；uid/emptyDb 也由它轉供）——**除了 repo.js 自己，任何檔案都不要直接 import `lib/store.js`**。每一次存檔都會順手記下今天的淨資產（`withToday` 叫 `lib/today-record.js`，在寫檔之前；規則見[前端功能契約](frontend-features.md#淨值日線-dailyvalues)）。附帶效果要與更新同一次寫檔時用 `updateItem` 的 `beforeSave`（例：帳單交易改分類→寫學習表）；新增一筆也一樣，用 `addItem` 的 `beforeSave(db, item)`（例：新建帳戶蓋手動更新的章）；刪除一筆用 `deleteItem` 的 `beforeSave(db, gone)`（例：刪掉帳戶，他對那個帳號說過的「是」就不算數了），三者同一份「同步、只動記憶體、重跑也對」的約。未來換資料庫（B3 SQLite）只改 repo.js。
 
 ## repo 介面的新增與修改
 

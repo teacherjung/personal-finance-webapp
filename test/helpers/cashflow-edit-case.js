@@ -204,7 +204,7 @@ async function runCase() {
     }
     if (bank) {
       const other = saved.find(x => x.id === 'sibling'), expected = { ...initialSibling };
-      if (scenario === 'apply-all') Object.assign(expected, { category: '居住', subcategory: '房租' });
+      if (scenario === 'apply-all') Object.assign(expected, { category: '居住', subcategory: '房租', chosen: true });   // chosen＝這個類別是他選的
       if (scenario === 'apply-summary') expected.summary = aSummary;
       if (scenario === 'apply-remark') expected.remark = aRemark;
       assert.deepEqual(other, expected, '單次 PUT 同類套用的回讀');

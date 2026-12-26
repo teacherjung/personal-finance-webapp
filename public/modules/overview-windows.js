@@ -246,7 +246,7 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
       if (stack.length > 1) fresh = await api('/summary').catch(() => null);
     } catch (e) {
       const { name, message } = /** @type {any} */ (e);   // 伺服器回的錯誤（api 丟的 Error）才說得準沒改成；連線斷掉是 TypeError，那時可能已經改好了
-      at.state.alert = name === 'Error' ? `沒有改成：${message}` : `沒有收到回應，不確定改了沒有。請重新整理頁面，${focus === 'fix' ? '再看一次清單' : '到「銀行收支」再看一次'}。`;
+      at.state.alert = name === 'Error' ? `沒有改成：${message}` : `沒有收到回應，不確定改了沒有。請重新整理頁面，${focus === 'fix' ? '再看一次清單' : own.again ? '到「銀行收支」看其餘那幾筆算成哪一類；沒改到，就再改其中一筆' : '到「銀行收支」再看一次'}。`;
       if (name === 'Error') (own.reread ?? onLedgerChange)();   // 多半是別的分頁改過了：後面那一頁也還是舊的，關掉視窗要看得到現在的
     }
     at.state.busy = false;

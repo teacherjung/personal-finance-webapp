@@ -117,7 +117,9 @@ async function boot() {
     if (path === '/api/own-transfers') return json(ownAsks);
     if (path === '/api/own-transfers/answer') {
       if (failWrites) return json({ error: '清單跟剛才看到的不一樣了' }, 409);
-      ownAnswers.push(JSON.parse(init.body).answers); ownAsks = []; return json(ownDone);
+      ownAnswers.push(JSON.parse(init.body).answers); ownAsks = [];
+      if (!ownDone) throw new TypeError('Failed to fetch');   // 改好了，回應沒有收到
+      return json(ownDone);
     }
     if (path.startsWith('/api/transactions/') && method === 'DELETE') {
       const id = path.split('/').at(-1), action = deleteQueue.get(id)?.shift();
@@ -2470,6 +2472,13 @@ test('自己帳戶之間轉的錢｜編輯改成跟之前的回答相反：存�
   holdWrite.resolve(); holdWrite = null; await settle();
   assert.equal(rows.find(x => x.id === `${serial}-a`).amount, 35000);
   assert.notEqual(text('#modal-root h2'), '這是你登記的帳戶嗎？');
+});
+
+test('自己帳戶之間轉的錢｜編輯之後再問的那一次，連線斷掉：不說沒有改成，說去看那幾筆現在算成什麼、沒改到怎麼再來一次', async () => {
+  putMore = { ownAsk: ownQuestion() }; ownDone = null;
+  await submit('PUT'); pickOwn(true); await click('#modal-root [data-act="own-save"]');
+  assert.equal(ownAnswers.length, 1, '先確認：送出去了');
+  assert.equal(text('#modal-root [role="alert"]'), '沒有收到回應，不確定改了沒有。請重新整理頁面，到「銀行收支」看其餘那幾筆算成哪一類；沒改到，就再改其中一筆。');
 });
 
 test('自己帳戶之間轉的錢｜編輯存到一半把它關了、開了別的視窗：存好以後不會跳出來蓋掉', async () => {
