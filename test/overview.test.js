@@ -214,7 +214,7 @@ test('這是你登記的帳戶嗎：沒選不能存，選了就能；存的時�
 
 test('前月現金流：有幾筆可能是在他登記的帳戶之間轉的，就多一行；別的月份、標成一次性的、已經算成內轉的都不算在那一行裡', () => {
   const accounts = [{ name: '合庫', type: 'cash', balance: 7, accountNo: '7702' }], said = (/** @type {any[]} */ ...transactions) => screen('flow', summaryOf(ledger({ accounts, transactions: [tx(1, 'income', 77_000), ...transactions] }))).said;
-  assert.match(said(wired(1, 7), wired(1, 70), wired(2, 700), wired(1, 1, { oneOff: true }), wired(1, 2, { type: 'transfer', category: '內轉', subcategory: '內轉出' })), /有 2 筆可能是在你登記的帳戶之間轉的，現在算在裡面。 看清單/);
+  assert.match(said(wired(1, 7), wired(1, 70, { id: 700 }), wired(2, 700), wired(1, 1, { oneOff: true }), wired(1, 2, { type: 'transfer', category: '內轉', subcategory: '內轉出' })), /有 2 筆可能是在你登記的帳戶之間轉的，現在算在裡面。 看清單/);
   for (const row of [wired(2, 7), wired(1, 7, { oneOff: true }), wired(1, 7, { bankNote: '房租' })]) assert.doesNotMatch(said(row), /看清單/, row.bankNote);
 });
 
