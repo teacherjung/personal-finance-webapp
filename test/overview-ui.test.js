@@ -59,12 +59,12 @@ async function start() {
         if (hold) await hold;
         return summaryFails ? reply({ error: '合成的讀取失敗' }, 500) : reply(oldServer ? s : body);
       }
-      if (path === '/snapshot/fix-months') return new Promise((resolve, reject) => fixes.push({ list: JSON.parse(init.body).list, release: (error) => {
+      if (path === '/snapshot/fix-months' && init?.method === 'POST') return new Promise((resolve, reject) => fixes.push({ list: JSON.parse(init.body).list, release: (error) => {
         const list = wrongMonths(DB, monthsAgo(0).slice(0, 7));
         if (!error) fixMonths(DB, monthsAgo(0).slice(0, 7));
         resolve(error ? reply({ error }, 409) : reply({ fixed: list.length }));
       }, cut: () => { fixMonths(DB, monthsAgo(0).slice(0, 7)); reject(new TypeError('Failed to fetch')); } }));
-      if (path === '/own-transfers/answer') return new Promise((resolve, reject) => {
+      if (path === '/own-transfers/answer' && init?.method === 'POST') return new Promise((resolve, reject) => {
         const { answers } = JSON.parse(init.body), write = () => {
           for (const { acct, own, rows } of answers) { setOwnAnswer(DB, acct, own); if (own) for (const row of rows) Object.assign(DB.transactions.find((/** @type {any} */ t) => t.id === row.id), { type: 'transfer', category: '內轉', subcategory: '內轉出' }); }
           return { moved: answers.filter((/** @type {any} */ a) => a.own).flatMap((/** @type {any} */ a) => a.rows).length, back: 0 };
@@ -504,6 +504,7 @@ test('這是你登記的帳戶嗎：之後再說就回去、什麼都沒送；�
     const reads = summaryReads;
     answered[0].release('清單變了'); await settle();
     assert.deepEqual([alert(), saveOwn().disabled, el(`#modal-root input[data-acct="${COOP}"][value="true"]`).checked, summaryReads], ['沒有改成：清單變了', false, true, reads + 1]);
+    assert.ok(document.activeElement === saveOwn(), '焦點回到「儲存答案」，再按一次就好');
     saveOwn().click();
     assert.equal(alert(), '', '再按一次就不留著上一次的');
     answered[1].cut(); await settle();
