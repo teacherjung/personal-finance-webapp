@@ -1137,7 +1137,7 @@ function openBankLearnedManager(list) {
       const { close } = openModalShell({
       title: '銀行收支學習', size: 'lg',
       bodyHtml: `
-        <p class="muted" style="font-size:12px;margin-bottom:10px">每一列是你教過的一條金流與分類規則。刪除只影響下次匯入，不會回改既有紀錄。</p>
+        <p class="muted" style="font-size:12px;margin-bottom:10px">每一列是你教過的一條金流與分類規則。刪除只影響下次匯入，不會回改既有紀錄。「登記的帳戶」「不是登記的帳戶」是你回答過的對方帳號，刪掉就當作沒回答過。</p>
         <div class="tbl-wrap"><table>
           <thead><tr><th>摘要／對方</th><th>金流・分類</th><th></th></tr></thead>
           <tbody>${tableBody}</tbody>

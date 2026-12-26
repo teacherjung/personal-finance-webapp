@@ -17,7 +17,7 @@ import { colorOf, shares } from './overview-cards.js';
  * @typedef {Record<string, { text?: string, hidden?: boolean, style?: Record<string, string>, attr?: Record<string, string>, toggle?: Record<string, boolean> }>} Patch */
 /** hover＝滑到第幾項（null＝離開）時畫面要改的地方，只有資產配置有。
  * @typedef {{ title: string, icon?: string, date?: string, head?: string, html: string, live?: (state: Record<string, any>) => Patch, hover?: (i: number|null) => Patch }} Screen */
-/** @typedef {{ s: Summary, state: Record<string, any>, deps: Deps, own: { title?: string, daily?: Daily, notes?: [string, string][], plain?: boolean, ordered?: boolean } }} Ctx */
+/** @typedef {{ s: Summary, state: Record<string, any>, deps: Deps, own: { title?: string, daily?: Daily, notes?: [string, string][], plain?: boolean, ordered?: boolean, asks?: Summary['ownTransfers'], again?: boolean } }} Ctx */
 /** @typedef {Summary['overview']['flow']} Flow */
 
 const M = 10_000, PAGE = 4, TOP = 5;
@@ -29,7 +29,7 @@ const CYCLE = /** @type {Record<string, [string, number]>} */ ({ monthly: ['月�
 const safeColor = (/** @type {unknown} */ c, /** @type {string} */ name) => typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c) ? c : colorOf(name);
 
 /** 哪些入口用這一套視窗（其餘的還是 overview-info.js）。 */
-export const DIALOGS = new Set(['assets', 'net', 'debt', 'change', 'alloc', 'cash', 'leverage', 'flow', 'daily', 'pay', 'subs', 'holdings']);
+export const DIALOGS = new Set(['assets', 'net', 'debt', 'change', 'alloc', 'cash', 'leverage', 'flow', 'daily', 'pay', 'subs', 'holdings', 'own']);
 
 // ── 數字的寫法 ──────────────────────────────────────────────
 
@@ -321,11 +321,36 @@ const SCREENS = {
 
   flow: ({ s, state, deps }) => {
     const { icon } = deps, { flow } = s.overview, date = dashboardMonthLabel(flow.month);
+    // 標成一次性的不在上面的數字裡，不說它算在裡面
+    const asked = new Set((s.ownTransfers ?? []).flatMap(q => q.rows.map(row => row.id))), mixed = flow.items.filter(item => asked.has(item.id) && !item.oneOff).length;
     if (!flow.items.length) return { title: '前月現金流', icon: 'in-out', date, html: empty(`${date}還沒有銀行收支紀錄。匯入那個月的銀行對帳單，這裡就會有數字。`) };
     return { title: '前月現金流', icon: 'in-out', date,
       html: flowBody(flowTotals(flow), deps)
-        + defs([['為什麼看前月', '本月還沒結束，帳單可能還沒到齊。'], ['怎麼計算', '卡費在銀行扣款時才算支出，自己的帳戶互轉不計入。']], 'fd-flow-defs')
+        + (mixed ? `<div class="fd-footer"><span>有 ${mixed} 筆可能是在你登記的帳戶之間轉的，現在算在裡面。</span>${jump('own', '看清單', icon)}</div>` : '')
+        + defs([['為什麼看前月', '本月還沒結束，帳單可能還沒到齊。'], ['怎麼計算', '卡費在銀行扣款時才算支出。自己的帳戶互轉不計入；沒登記帳號的帳戶多半認不出來，會算進去。']], 'fd-flow-defs')
         + `<div class="fd-end">${state.saved ? `<span class="fd-small" role="status">${state.saved}</span>` : ''}<button type="button" class="fd-confirm" data-act="go" data-go="edit" data-focus="go-edit">${icon('sliders', 18)}調整收支分類</button></div>` };
+  },
+
+  // 對方帳號的最後幾碼跟他登記的帳戶一樣、匯入時卻沒認出來的（lib/own-transfers.js）：是不是同一個，由他選。
+  own: ({ s, state, deps, own }) => {
+    const { esc, money } = deps, picks = /** @type {Map<string, boolean>} */ (state.picks ?? new Map()), busy = Boolean(state.busy);
+    const questions = (own.asks ?? s.ownTransfers ?? []).map(({ acct, names, rows, kept }, n) => {
+      const option = (/** @type {boolean} */ same, /** @type {string} */ title, /** @type {string} */ about) => `<label class="bk-pick"><input type="radio" name="own${n}" value="${same}" data-acct="${esc(acct)}"${picks.get(acct) === same ? ' checked' : ''}><span><b>${title}</b><span>${about}</span></span></label>`;
+      const lines = rows.map(row => {
+        const amount = row.out ? -row.amount : row.amount;
+        return `<li><span>${esc(row.date.replaceAll('-', '/'))}</span><span>${esc(row.summary || '（沒有摘要）')}<small>${esc(row.account)}</small>${row.kind ? `<small class="in">${esc(row.kind)}</small>` : ''}</span><b class="${row.moved ? 'in' : tone(amount)}">${plus(amount, money(amount))}</b></li>`;
+      }).join('');
+      const moved = rows.filter(row => row.moved).length, left = rows.length - moved;
+      return `<fieldset class="bk-ask"${busy ? ' disabled' : ''}><legend>對方帳號 ${esc(acct)}，${names.length ? `就是你登記的「${names.map(esc).join('」或「')}」` : '是你自己的帳戶'}嗎？</legend><ul class="fd-ownrows">${lines}</ul>${kept ? `<p class="fd-small">同一個帳號另外 ${kept} 筆已經分過類別，不動。</p>` : ''}
+        <div class="bk-picks">${option(true, '是，同一個帳戶', !left ? '照舊算內轉，以後匯入的也是。' : moved ? `其他 ${left} 筆也改成內轉，以後匯入的也是。` : `這 ${left} 筆改成內轉，以後匯入的也是。`)}${option(false, '不是，剛好像', moved ? `${moved} 筆「內轉」改回支出或收入，不再問。` : '照舊算支出或收入，不再問。')}</div></fieldset>`;
+    }).join('');
+    return { title: '這是你登記的帳戶嗎？', icon: 'bank',
+      html: note(own.again ? '你剛改的那一筆，跟你之前的回答不一樣，所以<b>其餘的再問你一次</b>。'
+        : '對方帳號的最後幾碼，跟你登記的帳戶一樣，也可能只是剛好像，所以請你選。匯入時沒認出來的，<b>現在算成支出或收入</b>。')
+        + questions
+        + defs([['改了以後', '那幾個月的收支和「可支應生活」會跟著變，帳戶餘額不會動。'], ['選錯了', '到「銀行收支」找其中一筆，按「編輯」改過來，其餘的會再問你一次。算成內轉的，要先按「內轉」才看得到。']])
+        + `<p class="fd-error" role="alert"${state.alert ? '' : ' hidden'}>${state.alert ? esc(state.alert) : ''}</p>`
+        + `<div class="fd-end"><button type="button" class="fd-text" data-act="back" data-focus="cancel"${busy ? ' disabled' : ''}>${own.again ? '先不改' : '之後再說'}</button><button type="button" class="fd-confirm" data-act="own-save" data-focus="own-save"${busy || !picks.size ? ' disabled' : ''}>${busy ? '儲存中…' : '儲存答案'}</button></div>` };
   },
 
   daily: ({ own, deps }) => {

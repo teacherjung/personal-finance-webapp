@@ -206,7 +206,7 @@ function currentWorkspace() {
 const NET_NOTES = /** @type {[string, string][]} */ ([
   ['收入', '列為「收入」的紀錄，例如薪資、股息或利息。自己的帳戶互相轉入的錢屬於內轉，不算收入。'],
   ['支出', '列為「支出」的紀錄，例如房租、生活費或繳信用卡帳單。刷卡消費另列在信用卡費頁，銀行實際扣繳卡費時才算這裡的支出，同一筆錢不會算兩次。'],
-  ['內轉', '自己的帳戶之間移動資金，例如帳戶互轉、銀行與證券帳戶間的劃撥；不算收入也不算支出，也不影響淨現金流。上面「內轉」那一格的金額只計轉出：轉出 1 萬、另一個帳戶轉入 1 萬，只算 1 萬；舊紀錄或手動記帳看不出是轉出的，不計入這個金額。內轉明細則轉入、轉出都列。'],
+  ['內轉', '自己的帳戶之間移動資金，例如帳戶互轉、銀行與證券帳戶間的劃撥；不算收入也不算支出，也不影響淨現金流。上面「內轉」那一格的金額只計轉出：轉出 1 萬、另一個帳戶轉入 1 萬，只算 1 萬；舊紀錄或手動記帳看不出是轉出的，不計入這個金額。內轉明細則轉入、轉出都列。沒登記帳號的帳戶多半認不出來：轉過去的錢會算成支出，轉回來的會算成收入。'],
   ['一次性', '標成一次性的收入或支出（例如賣大東西、整修房子）另外列，不算在日常收支裡。'],
 ]);
 
@@ -377,7 +377,8 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   let responses;
   try {
     responses = await Promise.all([
-      api('/transactions'), api('/accounts'), api('/categories'), api('/income-categories'), api('/transfer-subcategories')]);
+      api('/transactions'), api('/accounts'), api('/categories'), api('/income-categories'), api('/transfer-subcategories'),
+      api('/own-transfers').catch(() => [])]);   // 只是多問一句：這一份讀不到，收支照樣要看得到
   } catch (e) {
     if (cashflowRead === flight) cashflowRead = null;
     if (current()) {
@@ -418,7 +419,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   }
   if (cashflowRead === flight) cashflowRead = null;
   if (!current()) return;
-  const [allRaw, accounts, expTreeRes, incTreeRes, transferRes] = responses;
+  const [allRaw, accounts, expTreeRes, incTreeRes, transferRes, ownRes] = responses, asks = Array.isArray(ownRes) ? ownRes : [];
   expTree = expTreeRes && typeof expTreeRes === 'object' ? expTreeRes : {};
   incTree = incTreeRes && typeof incTreeRes === 'object' ? incTreeRes : {};
   if (Array.isArray(transferRes) && transferRes.length) transferSubs = transferRes.map(s => s.label).filter(Boolean);
@@ -439,7 +440,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   // 在換掉 DOM 前才取焦點，避免等待資料期間使用者已移到別處卻被拉回。
   const active = document.activeElement;
   const focusedControl = active instanceof HTMLElement && view().contains(active)
-    && active.matches('#monthPick, #cfPrev, #cfNext, #cfScope, #cfAccount, #cfSearch, #cfNetInfo, #cfBack, .cf-sum [data-flow]')
+    && active.matches('#monthPick, #cfPrev, #cfNext, #cfScope, #cfAccount, #cfSearch, #cfNetInfo, #cfOwn, #cfBack, .cf-sum [data-flow]')
     ? active : null;
   // 打字中的搜尋框也算：重畫後游標放回原位（不用 HTMLInputElement：測試環境只掛了 HTMLElement）
   // 說明鈕沿用同一顆：開著的說明窗關掉時要把焦點還給它，重畫換成新的一顆就還不回去
@@ -459,7 +460,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
         </div>
       </div>
       <div class="ov-board" style="--track:${TRACK}">
-        ${summaryCardHtml(summary, periodLabel)}
+        ${ownCardHtml(asks)}${summaryCardHtml(summary, periodLabel)}
         <section class="ov-card cashflow-ledger-section cf-led" aria-label="銀行收支列表">
           <div class="cf-led-head">
             <h2 id="cashflow-ledger-title">交易明細<span class="cf-count" aria-live="polite"></span></h2>
@@ -482,6 +483,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   byId('uploadBank').onclick = () => openBankUpload();
   { const bb = byId('bankBatches'); if (bb) bb.onclick = () => openBankBatchManager(bb); }
   byId('cfNetInfo').onclick = () => openNetInfo(summary, periodLabel);
+  { const own = byId('cfOwn'); if (own) own.onclick = () => openOwnAsks(asks); }
   const goMonth = (/** @type {string} */ month) => {
     if (!month) return;
     monthFilter = month;
@@ -539,6 +541,16 @@ function monthPickerHtml(months, cur) {
     `<button type="button" class="cf-step" id="${id}" aria-label="${label}"${to ? ` data-month="${esc(to)}"` : ' disabled'}>${icon(ic, 18)}</button>`;
   return `<div class="cf-month" role="group" aria-label="收支月份">${step('cfPrev', older, '上一個有紀錄的月份', 'chevron-left')}<select id="monthPick" aria-label="月份">${list.map(month => `<option value="${esc(month)}"${month === cur ? ' selected' : ''}>${esc(cashflowPeriodLabel(month))}</option>`).join('')}</select>${step('cfNext', newer, '下一個有紀錄的月份', 'chevron-right')}</div>`;
 }
+
+/** 問「這是你登記的帳戶嗎？」（lib/own-transfers.js）；答完，這一頁重讀。 @param {any[]} asks @param {boolean} [again] 剛改的那一筆跟他之前的回答相反 */
+const openOwnAsks = (asks, again) => openOverviewDialog('own', /** @type {any} */ ({}), () => { registerCashflowWrite({}, {}); renderCashflow(); }, { asks, again });
+
+/** 有幾筆可能是在他登記的帳戶之間轉的：放在最上面，都答完就不見。 @param {{rows:any[]}[]} asks */
+const ownCardHtml = (asks) => asks.length ? `<section class="ov-card cf-own" aria-label="可能是自己帳戶之間轉的錢">
+          <p>有 <b>${asks.reduce((count, q) => count + q.rows.filter(row => !row.moved).length, 0)} 筆</b>錢，可能是在你登記的帳戶之間轉的，現在算成支出或收入。</p>
+          <button type="button" class="btn-ghost cf-outline" id="cfOwn" aria-haspopup="dialog">看清單</button>
+        </section>
+        ` : '';
 
 /** @param {ReturnType<typeof cashflowMonthSummary>} summary @param {string} periodLabel */
 function summaryCardHtml({ income, expense, transfer, net, oneOff, dailyCount, monthRows }, periodLabel) {
@@ -1358,7 +1370,7 @@ function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevisi
         initialValues = { ...payloadValues(values), oneOff: values.oneOff };
       }
     },
-    onSubmit: async (data) => {
+    onSubmit: async (data, ctx) => {
       // 列表重讀不會換掉已開啟表單的欄位，不能因提示消失就准它送回舊值。
       if (tx && dataRevision !== editRevision) {
         throw new Error('資料已更新；請關閉編輯視窗，重新讀取後再編輯。');
@@ -1392,6 +1404,7 @@ function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevisi
         if (r.appliedText && body.applySameRemark) changes.push(`備註同步 ${r.appliedText.remark} 筆${hasBankOriginal ? '，未來相同帳單原文匯入也適用' : ''}`);
         if (nav !== currentNavSeq()) return;
         toast(changes.length ? `已儲存；${changes.join('；')}` : '已儲存');
+        if (r.ownAsk) openWhenOnPage(() => ctx?.owns.handoff(), () => openOwnAsks([r.ownAsk], true));
       } else {
         if (!body.oneOff) delete body.oneOff;   // 沒標就不送：平常的新紀錄不必多一格
         const r = await api('/transactions', { method: 'POST', body });

@@ -200,6 +200,21 @@
 .fd .fd-flow-defs{border:0;padding-top:0}
 .fd .fd-flow-defs>div{grid-template-columns:7em minmax(0,1fr)}
 .fd .fd-end{justify-content:flex-end;gap:10px;flex-wrap:wrap}
+/* 是不是他登記的帳戶：選項是匯入對帳單那一套卡片（bank-accounts.css 的 .bk-pick）；上面 .fd label 會把它攤成一般文字，這裡改回來 */
+.fd .bk-ask{margin:0}
+.fd .bk-ask legend{font-size:var(--fd-text);font-weight:780}
+.fd .bk-pick{display:flex}
+.fd .bk-pick b{display:block}
+.fd .bk-pick b+span{word-break:keep-all;overflow-wrap:anywhere}
+.fd .fd-ownrows{list-style:none;margin:0 0 14px;padding:0;max-height:15em;overflow:auto;border-block:1px solid var(--fd-rule)}
+.fd .fd-ownrows+.fd-small{margin:0 0 14px}
+.fd .fd-ownrows li{display:grid;grid-template-columns:auto 1fr auto;align-items:baseline;gap:14px;padding:7px 2px;font-size:var(--fd-minor)}
+.fd .fd-ownrows li+li{border-top:1px solid var(--fd-rule)}
+.fd .fd-ownrows :is(span:first-child,small){color:var(--fd-muted)}
+.fd .fd-ownrows small{margin-left:9px}
+.fd .fd-ownrows b{white-space:nowrap}
+.fd .fd-ownrows b.in{color:var(--fd-muted)}
+.fd .fd-ownrows small.in{border:1px solid var(--fd-rule);border-radius:9px;padding:0 7px}
 .fd .fd-draft{gap:8px 14px;flex-wrap:wrap}
 .fd .fd-draft>div{display:grid;gap:3px}
 .fd .fd-draft>div span,.fd .fd-draft>span{font-size:var(--fd-minor);color:var(--fd-muted)}

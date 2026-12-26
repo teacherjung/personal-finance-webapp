@@ -9,6 +9,8 @@ import { JSDOM } from 'jsdom';
 import { readFileSync } from 'node:fs';
 import { buildSummary } from '../lib/derive.js';
 import { buildOverview } from '../lib/overview.js';
+import { ownTransfers } from '../lib/own-transfers.js';
+import { projectAccount } from '../lib/secret-fields.js';
 import { ASSET_CLASSES, SPEND_COLORS } from '../public/modules/theme.js';
 import { assetsModel, gapText } from '../public/modules/assets-cards.js';
 
@@ -29,9 +31,10 @@ const FULL = () => ledger({
 /** @type {Map<string, string>} */ const broken = new Map();
 /** @type {Promise<void>|null} */ let holdSummary = null;
 /** 下一筆寫入先扣住，放行才回應；只扣一筆。 @type {Promise<void>|null} */ let holdWrite = null;
+/** @type {Promise<void>|null} */ let holdOwn = null;
 /** @type {any} */ let app;
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setTimeout(r, 1)); };
-/** 假櫃檯只收這一頁會做的幾種寫入，別的一律算錯。 @param {string} method @param {string} path @param {any} body */
+/** 假櫃檯只收這一頁會做的幾種寫入，別的一律算錯；存帳戶的回存好的那一個。 @param {string} method @param {string} path @param {any} body */
 function write(method, path, body) {
   const id = path.split('/')[3];
   if (path === '/api/assetTargets/replace') db.assetTargets = body.targets;
@@ -40,6 +43,7 @@ function write(method, path, body) {
   else if (method === 'PUT' && path.startsWith('/api/accounts/')) Object.assign(db.accounts.find((/** @type {any} */ each) => each.id === id), body);
   else if (method === 'DELETE' && path.startsWith('/api/accounts/')) db.accounts = db.accounts.filter((/** @type {any} */ each) => each.id !== id);
   else throw new Error(`沒想到會寫 ${method} ${path}`);
+  return method === 'POST' ? db.accounts.at(-1) : db.accounts.find((/** @type {any} */ each) => each.id === id);
 }
 const BOOT = /^\/api\/(quotes|snapshot|backup|statement|etf-weights|accounts\/reconcile-names)/;
 /** 換一本帳，從總覽重新走進資產配置頁。 @param {any} next */
@@ -59,13 +63,13 @@ const go = async next => {
         holdWrite = null;
         if (wait) await wait;
         if (broken.has(path)) return reply({ error: broken.get(path) }, 500);
-        write(method, path, body);
-        return reply({});
+        return reply(write(method, path, body) ?? {});
       }
       if (path === '/api/summary' && holdSummary) await holdSummary;
       if (broken.has(`GET ${path}`)) return reply({ error: broken.get(`GET ${path}`) }, 500);
+      if (path === '/api/own-transfers') { if (holdOwn) await holdOwn; return reply(ownTransfers(db)); }
       const s = buildSummary(db);
-      return reply(path === '/api/db' ? db : path === '/api/summary' ? { ...s, overview: buildOverview(db, s.reminders) } : path === '/api/settings' ? db.settings : {});
+      return reply(path === '/api/db' ? { ...db, accounts: db.accounts.map((/** @type {any} */ each) => (each.accountNo ? projectAccount(each) : each)) } : path === '/api/summary' ? { ...s, overview: buildOverview(db, s.reminders) } : path === '/api/settings' ? db.settings : {});
     } });
     app = await import('../public/app.js');
     await app.bootSettled;
@@ -672,6 +676,44 @@ test('銀行帳戶頁：「清除已存的帳號」選「是」、餘額改回�
   clear.value = 'true'; type(one('#f_balance'), 420_000);
   one('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
   assert.deepEqual(writes.map(({ method, path, body }) => [method, path, body.accountNo, body.balance]), [['PUT', '/api/accounts/a1', '', 420_000]]);
+});
+
+test('銀行帳戶頁：填好帳號存起來，就接著問以前轉到那裡的錢；沒填帳號的不問，別的帳戶的那一題不拿來問；同一頁在後面重畫照樣問，他換了頁、開了別的視窗就不打斷', async () => {
+  const sent = (/** @type {string} */ id, /** @type {string} */ to) => ({ id, date: '2026-11-05', type: 'expense', amount: 70_000, source: 'bank', dir: 'out', category: '其他', subcategory: '未分類', bankSummary: '跨行轉出', bankNote: `006-90020001****${to}` });
+  const at = async () => { await go(ledger({ accounts: [{ ...cash(7), name: '玉山', accountNo: '90040001237707' }], transactions: [sent('t1', '7702'), sent('t2', '7707')] })); location.hash = '#bank'; await settle(); };
+  const save = async (/** @type {Record<string, any>} */ fields) => { for (const [name, value] of Object.entries(fields)) one(`#f_${name}`).value = value; one('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle(); };
+  const add = { name: '合庫', balance: 7, accountNo: '90020001237702' }, asking = () => all('#modal-root h2').map(words).includes('這是你登記的帳戶嗎？'), note = /存款帳戶沒填的話，轉過去的錢可能會被算成支出。定存不用填。/;
+  const hold = () => { /** @type {() => void} */ let go = () => {}; holdOwn = new Promise(resolve => { go = () => { holdOwn = null; resolve(); }; }); return async () => { go(); await settle(); }; };
+  await at();
+  one('[data-edit="a1"]').click();
+  assert.doesNotMatch(say('#modal-root form'), note, '已經填過了');
+  await save({ balance: 70 });
+  assert.equal(asking(), false, '這次沒有填帳號');
+  one('#addBankAcc').click();
+  assert.match(say('#modal-root form'), note);
+  await save({ name: '合庫', balance: 7 });
+  assert.equal(all('#modal-root .modal').length, 0);
+  one('[data-edit="new"]').click(); await save({ accountNo: '90070001233301' });
+  assert.equal(all('#modal-root .modal').length, 0, '沒有轉到那裡的錢');
+  one('[data-edit="new"]').click(); await save({ accountNo: add.accountNo });
+  assert.equal(asking(), true);
+  assert.deepEqual(all('#modal-root legend').map(words), ['對方帳號 006-90020001****7702，就是你登記的「合庫」嗎？']);
+  one('#modal-root [data-act="back"]').click();
+  assert.equal(all('#modal-root .modal').length, 0);
+
+  await at(); let release = hold();
+  one('#addBankAcc').click(); await save(add);
+  await app.router(); await release();
+  assert.equal(asking(), true, '同一頁在後面重畫過');
+  await at(); release = hold();
+  one('#addBankAcc').click(); await save(add);
+  one('#addBankAcc').click(); await release();
+  assert.deepEqual([asking(), all('#modal-root form').length], [false, 1], '正在填下一個');
+  one('#modal-root .x-close').click();
+  await at(); release = hold();
+  one('#addBankAcc').click(); await save(add);
+  location.hash = '#assets'; await settle(); await release();
+  assert.equal(all('#modal-root .modal').length, 0, '已經在別頁了');
 });
 
 test('銀行帳戶在銀行帳戶頁改成別的種類之後，這裡改得回去，也清得掉存過的帳號；新增的照樣不能選銀行帳戶', async () => {

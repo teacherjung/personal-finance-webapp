@@ -71,7 +71,8 @@ async function runCase() {
       ['POST /api/statement/normalize-auto', { ran: false }], ['POST /api/etf-weights/refresh-auto', { started: false }], ['GET /api/settings', {}], ['GET /api/mode', { hosted: false }],
       ['GET /api/categories', { 居住: ['房租', '房貸'], 飲食: ['超市', '餐廳'] }],
       ['GET /api/income-categories', { 工作: ['薪資', '獎金'] }],
-      ['GET /api/transfer-subcategories', [{ label: '內轉出', role: 'out' }, { label: '內轉入', role: 'in' }]]
+      ['GET /api/transfer-subcategories', [{ label: '內轉出', role: 'out' }, { label: '內轉入', role: 'in' }]],
+      ['GET /api/own-transfers', []]
     ]);
     globalThis.fetch = (url, init = {}) => {
       const path = String(url), method = init.method || 'GET', key = method + ' ' + path;

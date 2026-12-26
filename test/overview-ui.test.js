@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { buildMonthlyReview, buildSummary } from '../lib/derive.js';
 import { fixMonths, wrongMonths } from '../lib/month-records.js';
+import { ownTransfers, setOwnAnswer } from '../lib/own-transfers.js';
 import { buildOverview } from '../lib/overview.js';
 
 const now = new Date();
@@ -22,6 +23,8 @@ const DB = { settings: { usdTwd: 30 }, holdings: [], cards: [], insurance: [], s
 const puts = [];
 /** 按「照清單改正」送出去的；等 release 放行才回應，帶字＝伺服器擋下來的原因；cut＝改好了，回應卻斷在路上。 @type {{ list: any, release: (error?: string) => void, cut: () => void }[]} */
 const fixes = [];
+/** 按「儲存答案」送出去的，放行與斷線同上。 @type {{ answers: any[], release: (error?: string) => void, cut: () => void }[]} */
+const answered = [];
 /** 設了就讓下一次 GET /summary 先算好、再等放行。 @type {Promise<void>[]} */
 const holdSummary = [];
 /** 消費回顧自己的帳本（不混進 DB，上面幾題的數字才不會跟著動）；hold 裡有東西就等它放行才回應。 */
@@ -61,6 +64,13 @@ async function start() {
         if (!error) fixMonths(DB, monthsAgo(0).slice(0, 7));
         resolve(error ? reply({ error }, 409) : reply({ fixed: list.length }));
       }, cut: () => { fixMonths(DB, monthsAgo(0).slice(0, 7)); reject(new TypeError('Failed to fetch')); } }));
+      if (path === '/own-transfers/answer') return new Promise((resolve, reject) => {
+        const { answers } = JSON.parse(init.body), write = () => {
+          for (const { acct, own, rows } of answers) { setOwnAnswer(DB, acct, own); if (own) for (const row of rows) Object.assign(DB.transactions.find((/** @type {any} */ t) => t.id === row.id), { type: 'transfer', category: '內轉', subcategory: '內轉出' }); }
+          return { moved: answers.filter((/** @type {any} */ a) => a.own).flatMap((/** @type {any} */ a) => a.rows).length, back: 0 };
+        };
+        answered.push({ answers, release: (error) => resolve(error ? reply({ error }, 409) : reply(write())), cut: () => { write(); reject(new TypeError('Failed to fetch')); } });
+      });
       if (path === '/snapshot/auto') { autos++; await holdAuto.shift(); return autoFails ? reply({ error: '合成的失敗' }, 500) : reply({}); }
       if (path === '/monthly-review') {
         const month = new URL(url, 'http://localhost').searchParams.get('month') ?? '', body = buildMonthlyReview(review.db, month), fails = review.fails, hold = review.hold.shift();
@@ -429,6 +439,72 @@ test('照清單改正時連線斷掉：可能已經改好了，不可以說沒�
     button().click(); fixes[0].cut(); await settle();
     assert.equal(alert(), '沒有收到回應，不確定改了沒有。請重新整理頁面，再看一次清單。');
     assert.deepEqual([text('#modal-root h2'), button().disabled], ['以前記錯的月份', false]);
+  });
+});
+
+const COOP = '006-90020001****7702', ESUN = '808-90040001****7707';
+/** 前月轉 70,000 到合庫、7,000 到玉山，匯入之後才登記那兩個帳戶；從前月現金流點進「這是你登記的帳戶嗎？」。 @param {(pick: (acct: string, own: boolean) => void) => Promise<void>} body */
+async function withOwnTransfers(body) {
+  const kept = [DB.accounts, DB.transactions], bank = (/** @type {string} */ id, /** @type {number} */ amount, /** @type {string} */ note) => ({ id, date, type: 'expense', amount, source: 'bank', dir: 'out', category: '其他', subcategory: '未分類', bankSummary: '跨行轉出', bankNote: note });
+  DB.accounts = [...DB.accounts, { id: 'a7', name: '合庫', type: 'cash', balance: 0, accountNo: '7702' }, { id: 'a8', name: '玉山', type: 'cash', balance: 0, accountNo: '7707' }];
+  DB.transactions = [...DB.transactions, bank('own1', 70_000, COOP), bank('own2', 7_000, ESUN)];
+  answered.length = 0;
+  try {
+    await start();
+    el('[data-ov="flow"]').click();
+    assert.match(text('#modal-root .fd-body'), /有 2 筆可能是在你登記的帳戶之間轉的/);
+    el('#modal-root [data-go="own"]').click();
+    assert.equal(text('#modal-root h2'), '這是你登記的帳戶嗎？');
+    await body((acct, own) => el(`#modal-root input[data-acct="${acct}"][value="${own}"]`).click());
+  } finally { [DB.accounts, DB.transactions] = kept; delete DB.learnedBank; }
+}
+const saveOwn = () => el('#modal-root [data-act="own-save"]');
+
+test('這是你登記的帳戶嗎：選了才能存；送出去的是他看到的那一題加上他選的，沒選的不送；連點只送一次、送的時候關不掉；存好回到前月現金流，視窗跟總覽都是新的數字', async () => {
+  await withOwnTransfers(async (pick) => {
+    const seen = ownTransfers(DB), before = flowCard();
+    saveOwn().click();
+    assert.deepEqual([saveOwn().disabled, answered.length], [true, 0]);
+    pick(COOP, false); pick(COOP, true);
+    await settle(); saveOwn().focus(); saveOwn().click(); saveOwn().click();
+    assert.deepEqual(answered.map(each => each.answers), [[{ ...seen[0], own: true }]], '改選過的照最後選的；玉山那一題沒選');
+    el('#modal-root .x-close').click();
+    document.activeElement?.dispatchEvent(new globalThis.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(text('#modal-root h2'), '這是你登記的帳戶嗎？', '還沒存好就留在這裡');
+    assert.equal(el(`#modal-root input[data-acct="${COOP}"][value="true"]`).checked, true, '重畫之後，選過的還在');
+    answered[0].release(); await settle();
+    assert.equal(text('#modal-root h2'), '前月現金流');
+    assert.match(text('#modal-root .fd-body'), /有 1 筆可能是在你登記的帳戶之間轉的/);
+    assert.ok(el('#modal-root .modal').contains(document.activeElement), '焦點還在視窗裡');
+    assert.notEqual(flowCard(), before, '後面的總覽也換成新的數字');
+    assert.match(text('#toast-root'), /已把 1 筆改成內轉。/);
+    el('#modal-root [data-go="own"]').click();
+    pick(ESUN, false); saveOwn().click(); answered[1].release(); await settle();
+    assert.doesNotMatch(text('#modal-root .fd-body'), /看清單/, '都答完就沒有那一行');
+    assert.match(text('#toast-root'), /記住了，不再問。/);
+  });
+});
+
+test('這是你登記的帳戶嗎：之後再說就回去、什麼都沒送；連按兩下的第二下不算選；沒改成的說原因、選過的還在，後面的總覽也重讀；連線斷掉不可以說沒有改成', async () => {
+  await withOwnTransfers(async (pick) => {
+    pick(COOP, true);
+    [...document.querySelectorAll('#modal-root button')].find(each => each.textContent === '之後再說')?.click();
+    assert.deepEqual([text('#modal-root h2'), answered], ['前月現金流', []]);
+    el('#modal-root [data-go="own"]').click();
+    const chosen = () => document.querySelectorAll('#modal-root input:checked').length, press = (/** @type {number} */ detail) => el('#modal-root .bk-pick').dispatchEvent(new globalThis.window.MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+    assert.deepEqual([saveOwn().disabled, chosen()], [true, 0], '重新打開就從頭選');
+    press(2);
+    assert.deepEqual([saveOwn().disabled, chosen()], [true, 0], '連按兩下「看清單」，第二下落在選項上');
+    press(1);
+    assert.deepEqual([saveOwn().disabled, chosen()], [false, 1], '對照：按一下就選');
+    pick(COOP, true); saveOwn().click();
+    const reads = summaryReads;
+    answered[0].release('清單變了'); await settle();
+    assert.deepEqual([alert(), saveOwn().disabled, el(`#modal-root input[data-acct="${COOP}"][value="true"]`).checked, summaryReads], ['沒有改成：清單變了', false, true, reads + 1]);
+    saveOwn().click();
+    assert.equal(alert(), '', '再按一次就不留著上一次的');
+    answered[1].cut(); await settle();
+    assert.equal(alert(), '沒有收到回應，不確定改了沒有。請重新整理頁面，到「銀行收支」再看一次。');
   });
 });
 

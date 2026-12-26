@@ -630,6 +630,10 @@ li.next .ov-days { color: var(--accent-ink); }
 .cf-sum :is(.cf-bar, .cf-cell)[aria-pressed="true"] { background: var(--cell-on); }
 .cf-sum-foot > .cf-cell:last-child { border-bottom-right-radius: calc(7 * var(--u)); }
 
+/* 可能是自己帳戶之間轉的：一句話、一顆鈕 */
+.cf-own { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; padding: calc(12 * var(--u)) calc(22 * var(--u)); }
+.cf-own p { margin: 0; font-size: max(13px, calc(14.5 * var(--u))); }
+
 /* 明細 */
 .cf-led { overflow: hidden; padding: calc(14 * var(--u)) calc(22 * var(--u)) calc(12 * var(--u)); }
 .cf-led-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-bottom: calc(10 * var(--u)); }
