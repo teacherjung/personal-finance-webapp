@@ -87,8 +87,9 @@ export function openOverviewInfo(key, summary, own) {
  * 試算（拉桿、上限、展開、月年切換）只改畫面；會寫回帳本的是「調整收支分類」的「儲存分類」、「以前記錯的月份」的「照清單改正」、「這是你登記的帳戶嗎？」的「儲存答案」。
  * @param {string} key 哪一個入口（DIALOGS 裡的名字） @param {Summary} summary 目前畫面上的那一份
  * @param {() => void} onLedgerChange 帳本存好之後，請開窗的那一頁重畫
- * @param {{ title?: string, daily?: import('./overview-dialogs.js').Daily, notes?: [string, string][], plain?: boolean, ordered?: boolean, asks?: Summary['ownTransfers'], again?: boolean }} [own] title＝資產配置那個畫面在別頁的名字（從總資產跳過去也一樣）；銀行收支頁帶選好的期間與自己的口徑說明；
- *   plain＝不放圖示（資產配置頁：擁有者 2026-12-21 說這一頁與它開的視窗拿掉圖示看看，插圖不算圖示照放）；ordered＝類別照給的順序，不照金額重排；asks＝別頁直接開「這是你登記的帳戶嗎？」時要問的那幾題，again＝剛改的那一筆跟他之前的回答相反、所以再問
+ * @param {{ title?: string, daily?: import('./overview-dialogs.js').Daily, notes?: [string, string][], plain?: boolean, ordered?: boolean, asks?: Summary['ownTransfers'], again?: boolean, reread?: () => void }} [own] title＝資產配置那個畫面在別頁的名字（從總資產跳過去也一樣）；銀行收支頁帶選好的期間與自己的口徑說明；
+ *   plain＝不放圖示（資產配置頁：擁有者 2026-12-21 說這一頁與它開的視窗拿掉圖示看看，插圖不算圖示照放）；ordered＝類別照給的順序，不照金額重排；asks＝別頁直接開「這是你登記的帳戶嗎？」時要問的那幾題，again＝剛改的那一筆跟他之前的回答相反、所以再問；
+ *   reread＝沒有改成時怎麼重讀後面那一頁（沒給就用 onLedgerChange）：那一頁存好會說「資料已儲存」的，要分開給
  * @returns {boolean} 有這個視窗、開了
  */
 export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
@@ -246,7 +247,7 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
     } catch (e) {
       const { name, message } = /** @type {any} */ (e);   // 伺服器回的錯誤（api 丟的 Error）才說得準沒改成；連線斷掉是 TypeError，那時可能已經改好了
       at.state.alert = name === 'Error' ? `沒有改成：${message}` : `沒有收到回應，不確定改了沒有。請重新整理頁面，${focus === 'fix' ? '再看一次清單' : '到「銀行收支」再看一次'}。`;
-      if (name === 'Error') onLedgerChange();   // 多半是別的分頁改過了：後面那一頁也還是舊的，關掉視窗要看得到現在的
+      if (name === 'Error') (own.reread ?? onLedgerChange)();   // 多半是別的分頁改過了：後面那一頁也還是舊的，關掉視窗要看得到現在的
     }
     at.state.busy = false;
     setBusy(false);

@@ -36,7 +36,8 @@ async function runCase() {
     fixture.settings.incomeTree = { [marker]: ['合成收入子類'] };
     fixture.transferSubs = [{ label: marker }];
     fixture.settings.cashflowTextRules = { summary: { '合成來源': marker }, remark: {} };
-    fixture.learnedBank = { '合成摘要|合成對象': { type: 'expense', category: marker, subcategory: '合成子類' } };
+    fixture.learnedBank = { '合成摘要|合成對象': { type: 'expense', category: marker, subcategory: '合成子類' },
+      '不是登記的帳戶|#90030001****7703': { type: 'expense', category: '其他', subcategory: '未分類', asked: '' } };
     const { RECIPE_FORMAT_VERSION } = await import(pathToFileURL(source + '/lib/parse-recipe.js'));
     fixture.parseRecipes = [{ id: 'synthetic-recipe', bank: marker, graduateStreak: 2, graduated: false, suspect: false, rebirths: 0,
       createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', current: {
@@ -181,6 +182,8 @@ async function runCase() {
         if (mode === 'populated') {
           const inputs = Array.from(modal().querySelectorAll('input'), input => input.value);
           assert(inputs.includes(marker) || modal().textContent.includes(marker), '正式投影應保留本題自訂內容');
+          // 他說過「不是」的那一列：之後匯入的是照帳單上的字分，不一定是未分類
+          if (config[0] === 'manageBankLearnedBtn') assert.deepEqual(Array.from(modal().querySelectorAll('tr'), row => row.textContent.replace(/\s+/g, ' ').trim()).filter(row => row.startsWith('不是')), ['不是登記的帳戶→ 90030001****7703 不算內轉']);
         }
       }
       assert.equal(requests.length, mode === 'retry' ? 2 : 1);

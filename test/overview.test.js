@@ -186,6 +186,7 @@ test('這是你登記的帳戶嗎：一個對方帳號一題，寫得出是哪�
   assert.equal(it.title, '這是你登記的帳戶嗎？');
   assert.match(it.html, /<legend>對方帳號 006-90020001\*\*\*\*7702，就是你登記的「合庫&lt;i>」或「舊的」嗎？<\/legend>/);
   assert.deepEqual(rowsOf(it.html, '<li>([\\s\\S]*?)</li>'), [`${day(1)} 跨行轉出 台新 −70,000 元`, `${day(2)} （沒有摘要） 台新&lt;b> +700 元`, `${day(4)} 跨行轉出 台新 居住&lt;i>・房貸 −27,000 元`, `${day(3)} 轉帳&lt;u> 台新 內轉 −7 元`]);
+  assert.deepEqual([...it.html.matchAll(/<b class="([\w-]*)">[−+]/g)].map(m => m[1]), ['fd-neg', 'fd-pos', 'fd-neg', 'in'], '支出紅、收入綠、內轉灰');
   assert.doesNotMatch(it.html, /<i>|<u>|<b>>/, '帳戶名稱和摘要是帳本裡的字，不會變成網頁元素');
   const options = (/** @type {any} */ asks = s.ownTransfers) => rowsOf(screen('own', s, {}, { asks }).html, '<label[^>]*>([\\s\\S]*?)</label>'), [q] = s.ownTransfers;
   assert.deepEqual(options(), ['是，同一個帳戶 其他 3 筆也改成內轉，以後匯入的也是。', '不是，剛好像 1 筆「內轉」改回支出或收入，不再問。']);

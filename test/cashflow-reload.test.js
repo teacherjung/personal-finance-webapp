@@ -2398,8 +2398,9 @@ const pickOwn = own => el(`#modal-root input[data-acct][value="${own}"]`).click(
 
 test('自己帳戶之間轉的錢｜有才在最上面多一塊，寫還沒認出來的有幾筆，後面重畫時焦點還在那一顆上；那一份讀不到，收支照樣看得到', async () => {
   assert.equal(el('.cf-own'), null);
-  ownAsks = [ownQuestion()]; await renderCashflow();
-  assert.equal(text('.cf-own p'), '有 1 筆錢，可能是在你登記的帳戶之間轉的，現在算成支出或收入。');
+  ownAsks = [ownQuestion(), { ...ownQuestion(), acct: '808-90040001****7707' }]; await renderCashflow();
+  assert.equal(text('.cf-own p'), '有 2 筆錢，可能是在你登記的帳戶之間轉的，現在算成支出或收入。');
+  await click('#cfOwn'); assert.equal(document.querySelectorAll('#modal-root legend').length, 2); await click('#modal-root [data-act="back"]');
   assert.equal(el('.ov-board').firstElementChild, el('.cf-own'));
   el('#cfOwn').focus(); await renderCashflow();
   assert.equal(document.activeElement, el('#cfOwn'));
@@ -2430,6 +2431,15 @@ test('自己帳戶之間轉的錢｜沒有改成的，原因寫在視窗裡；�
   assert.equal(text('.cf-own p'), '有 2 筆錢，可能是在你登記的帳戶之間轉的，現在算成支出或收入。');
   await click('#cfOwn');
   assert.match(text('#modal-root .fd-ownrows'), /7,000/);
+});
+
+test('自己帳戶之間轉的錢｜沒有改成、後面這一頁也讀不到新的：說畫面沒更新，不說資料已儲存', async () => {
+  ownAsks = [ownQuestion()]; await renderCashflow();
+  await click('#cfOwn'); pickOwn(true);
+  failWrites = failReads = true; await click('#modal-root [data-act="own-save"]');
+  assert.match(text('#modal-root [role="alert"]'), /^沒有改成/);
+  assert.match(text('#cashflowReadError'), /畫面暫時無法更新/);
+  assert.doesNotMatch(text('#cashflowReadError'), /已儲存/);
 });
 
 test('自己帳戶之間轉的錢｜答案存好了、這一頁卻讀不到新的：說資料已儲存、畫面還沒更新；舊的那一列打得開，不能再送出', async () => {

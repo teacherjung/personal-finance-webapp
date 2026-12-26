@@ -542,8 +542,8 @@ function monthPickerHtml(months, cur) {
   return `<div class="cf-month" role="group" aria-label="收支月份">${step('cfPrev', older, '上一個有紀錄的月份', 'chevron-left')}<select id="monthPick" aria-label="月份">${list.map(month => `<option value="${esc(month)}"${month === cur ? ' selected' : ''}>${esc(cashflowPeriodLabel(month))}</option>`).join('')}</select>${step('cfNext', newer, '下一個有紀錄的月份', 'chevron-right')}</div>`;
 }
 
-/** 問「這是你登記的帳戶嗎？」（lib/own-transfers.js）；答完，這一頁重讀。 @param {any[]} asks @param {boolean} [again] 剛改的那一筆跟他之前的回答相反 */
-const openOwnAsks = (asks, again) => openOverviewDialog('own', /** @type {any} */ ({}), () => { registerCashflowWrite({}, {}); renderCashflow(); }, { asks, again });
+/** 問「這是你登記的帳戶嗎？」（lib/own-transfers.js）；答完，這一頁重讀。沒有改成的也重讀，但是不說「資料已儲存」。 @param {any[]} asks @param {boolean} [again] 剛改的那一筆跟他之前的回答相反 */
+const openOwnAsks = (asks, again) => openOverviewDialog('own', /** @type {any} */ ({}), () => { registerCashflowWrite({}, {}); renderCashflow(); }, { asks, again, reread: renderCashflow });
 
 /** 有幾筆可能是在他登記的帳戶之間轉的：放在最上面，都答完就不見。 @param {{rows:any[]}[]} asks */
 const ownCardHtml = (asks) => asks.length ? `<section class="ov-card cf-own" aria-label="可能是自己帳戶之間轉的錢">

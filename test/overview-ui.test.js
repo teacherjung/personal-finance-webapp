@@ -497,7 +497,10 @@ test('這是你登記的帳戶嗎：之後再說就回去、什麼都沒送；�
     assert.deepEqual([saveOwn().disabled, chosen()], [true, 0], '連按兩下「看清單」，第二下落在選項上');
     press(1);
     assert.deepEqual([saveOwn().disabled, chosen()], [false, 1], '對照：按一下就選');
-    pick(COOP, true); saveOwn().click();
+    pick(COOP, true); pick(ESUN, false);
+    assert.equal(chosen(), 2, '兩題各選各的');
+    saveOwn().click();
+    assert.deepEqual([answered[0].answers.map(each => each.own), [...document.querySelectorAll('#modal-root input:checked')].map(each => /** @type {any} */ (each).value)], [[true, false], ['true', 'false']]);
     const reads = summaryReads;
     answered[0].release('清單變了'); await settle();
     assert.deepEqual([alert(), saveOwn().disabled, el(`#modal-root input[data-acct="${COOP}"][value="true"]`).checked, summaryReads], ['沒有改成：清單變了', false, true, reads + 1]);
