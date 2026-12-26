@@ -3,6 +3,7 @@
 // 純字串、零 DOM：數字由後端算好（lib/derive.js 的 buildSummary＋lib/overview.js）。esc、wan、money、icon 由呼叫端注入（鐵則 2）。
 // 有 data-ov 的字可以點，視窗內容在 overview-dialogs.js（可支應生活在 overview-info.js）。
 
+import { literalDay } from './calendar-date.js';
 import { dashboardMonthLabel, leverageNote } from './dashboard-forest.js';
 import { loanDay } from './ib-leverage.js';
 import { ASSET_CLASSES as CLASSES, FILL_BAD as NEG, FILL_GOOD as POS, GRID, TRACK } from './theme.js';
@@ -63,7 +64,7 @@ export function bars(income, expense, wan) {
 export const head = (/** @type {string} */ ic, /** @type {string} */ title, /** @type {Deps['icon']} */ icon) => `<h2 class="ov-h">${icon(ic, 21)}${title}</h2>`;
 
 /** @typedef {import('../../lib/derive.js').buildSummary} BuildSummary */
-/** @typedef {ReturnType<BuildSummary> & { overview: ReturnType<typeof import('../../lib/overview.js').buildOverview>, change: ReturnType<typeof import('./dashboard-forest.js').dashboardNetWorthChange>, today: string }} Summary /api/summary 加上前端算的本月變動與今天的日期（YYYY-MM-DD） */
+/** @typedef {ReturnType<BuildSummary> & { overview: ReturnType<typeof import('../../lib/overview.js').buildOverview>, change: ReturnType<typeof import('./dashboard-forest.js').dashboardNetWorthChange>, today: string, quoted?: string }} Summary /api/summary 加上前端算的本月變動、今天的日期（YYYY-MM-DD），與股價不是今天的時候要寫的那幾個字（day-refresh.js 的 note） */
 
 /** 可支應幾個月；沒有支出紀錄就除不出來。 @param {Summary['overview']} overview */
 const livingMonths = ({ cash, living }) => living.spend > 0 ? Math.floor(cash.total / living.spend) : null;
@@ -92,8 +93,8 @@ function shareHtml(assets, liabilities) {
   return `<div class="ov-share" style="--seg-off:${GRID}"><span class="pos">${whole(own)}</span><i aria-hidden="true"><b class="own" style="--seg:${POS};flex:${own.toFixed(1)}"></b><b class="debt" style="--seg:${NEG};flex:${Math.min(100, debt).toFixed(1)}"></b></i><span class="neg">${debt > 100 ? whole(debt) : `${100 - Math.round(own)}%`}</span></div>`;
 }
 
-/** 總資產、淨資產與總負債兩張卡；資產配置頁也用。 @param {Pick<Summary, 'assets'|'liabilities'|'netWorth'|'today'>} s @param {Deps} deps */
-export const worthHtml = ({ assets, liabilities, netWorth, today }, { wan }) => `<section class="ov-card ov-hit"><h2 class="ov-lab">${term('assets', '總資產')}</h2><p class="ov-v">${big(wan(assets))}</p><p class="ov-sub">${today.slice(0, 4)}/${upcomingDateLabel(today)}</p></section>
+/** 總資產、淨資產與總負債兩張卡；資產配置頁也用。後面要寫報價是哪一天的時候，日期寫短的：視窗 1024 寬時，長的會超出卡片。 @param {Pick<Summary, 'assets'|'liabilities'|'netWorth'|'today'|'quoted'>} s @param {Deps} deps */
+export const worthHtml = ({ assets, liabilities, netWorth, today, quoted = '' }, { wan }) => `<section class="ov-card ov-hit"><h2 class="ov-lab">${term('assets', '總資產')}</h2><p class="ov-v">${big(wan(assets))}</p><p class="ov-sub">${quoted ? `${literalDay(today, new Date())}・${quoted}` : `${today.slice(0, 4)}/${upcomingDateLabel(today)}`}</p></section>
       <section class="ov-card ov-split">
         <div class="ov-hit"><h2 class="ov-lab">${term('net', '淨資產')}</h2><p class="ov-v${netWorth < 0 ? ' neg' : ''}">${big(wan(netWorth))}</p></div>
         <div class="ov-hit"><h2 class="ov-lab">${term('debt', '總負債')}</h2><p class="ov-v">${big(wan(liabilities))}</p></div>

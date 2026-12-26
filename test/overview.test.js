@@ -9,7 +9,7 @@ import { buildSummary } from '../lib/derive.js';
 import { buildOverview } from '../lib/overview.js';
 import { allocationHtml, gauge, monthsLabel, overviewTopHtml, shares } from '../public/modules/overview-cards.js';
 import { overviewInfo } from '../public/modules/overview-info.js';
-import { changeSetOf, DIALOGS, dialogScreen, flowTotals, paymentRange, percentText, repay, segmentAt, stress } from '../public/modules/overview-dialogs.js';
+import { changeSetOf, DIALOGS, dialogScreen, flowTotals, paymentRange, percentText, repay, samePayment, segmentAt, stress } from '../public/modules/overview-dialogs.js';
 import { trendsHtml } from '../public/modules/overview-trends.js';
 import { icon } from '../public/modules/icons.js';
 
@@ -240,7 +240,7 @@ test('資產配置：沒有的類別也列出來但不佔位子；點一類看�
   const shut = screen('alloc', s);
   assert.match(shut.said, /^總資產 720 萬 類別 金額 占比 現金 360 萬 50% 房產 360 萬 50% 股票 — — 債券 — — 黃金 — — 占比怎麼算/);
   assert.equal(shut.html.match(/data-act="pick"/g)?.length, 2, '沒有的類別點不開');
-  const cash = screen('alloc', s, { pick: 0 });
+  const cash = screen('alloc', s, { pick: '現金' });
   assert.match(cash.said, /現金明細 &lt;img src=x> 80 萬 帳戶1 70 萬 帳戶2 60 萬 帳戶3 50 萬 帳戶4 40 萬 帳戶5 30 萬 帳戶6 20 萬 帳戶7 10 萬 占比怎麼算/, '八筆全部列出');
   assert.doesNotMatch(cash.html, /<img src=x/);
   assert.match(screen('assets', s).said, /^720 萬 名下所有資產的台幣總值，還沒扣掉負債。 現金 銀行與券商帳戶的現金 360 萬 房產 360 萬 借款列在負債/);
@@ -683,6 +683,14 @@ test('每一個視窗在空帳本都講得出話；沒有這個視窗就回空',
   assert.ok(overviewInfo('months', s, deps));
   for (const key of ['toString', '__proto__', 'months']) assert.equal(dialogScreen(key, s, {}, look, {}), null, key);
   assert.equal(overviewInfo('toString', s, deps), null);
+});
+
+test('還款拉桿停在哪一格：帳本的數字換了，金額照舊；拉到底的還是在底；還不了那麼多就到底', () => {
+  const s = (/** @type {number} */ cash, /** @type {number} */ debt) => /** @type {any} */ ({ overview: { cash: { total: cash } }, liabilities: debt }), was = s(7_000_000, 170_000);
+  assert.equal(samePayment(70, was, s(7_000_000, 1_700_000)), 7, '七萬：一格從一千變成一萬');
+  assert.equal(samePayment(170, was, s(7_000_000, 2_700_000)), 270);
+  assert.equal(samePayment(70, was, s(7_000_000, 50_000)), 500);
+  assert.equal(samePayment(70, was, s(-7, 170_000)), 0, '沒有現金可以還');
 });
 
 test('還款試算的純函式：拉桿一格多少錢、最後一格剛好落在上限；還款後兩邊一起少、淨資產不變；比例沒意義時回 —', () => {

@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import vm from 'node:vm';
 import { runBootSteps, withTimeout, bootStatusView, bootStatusHtml, createBootStatusWatcher, pickStamps, insightsStatusOf, BOOT_REQUEST_TIMEOUT_MS } from '../public/modules/boot-sequence.js';
-import { backupAlertView } from '../public/modules/backup-alert.js';
+import { paintBackupAlert } from '../public/modules/backup-alert.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -197,6 +197,8 @@ test('狀態區塊：報價只更新了一部分、抓不到新的、報價時�
     '只抓到匯率、持股沒更新也是 refreshed:true——不可以寫成全部更新了（#651 r4 #2）；幣別對不上也算在 skipped 裡，所以不說「沒抓到」');
   assert.deepEqual(quote({ refreshed: false, updated: 0, reason: 'no-data' }, localIso(2026, 9, 28, 9, 5)),
     { label: '更新報價', level: 'warn', text: '這次抓不到新報價（沿用 9/28 09:05 的價格）' });
+  assert.deepEqual(quote({ refreshed: true, updated: 0, skipped: 7, reason: 'no-prices' }, localIso(2026, 9, 28, 9, 5)),
+    { label: '更新報價', level: 'warn', text: '這次抓不到新報價（沿用 9/28 09:05 的價格）' }, '匯率抓到了、股價一檔都沒有：時間沒有記，不可以說已更新');
   assert.deepEqual(quote({ refreshed: false, reason: 'error' }, null), { label: '更新報價', level: 'warn', text: '這次抓不到新報價（沿用舊的價格）' });
   assert.equal(quote({ refreshed: true, updated: 3 }, null).text, '已更新', '讀不到報價時間就不寫時間——不拿這次開機的時間頂替（#651 r4 #2）');
   assert.equal(quote({ refreshed: false, reason: 'fresh' }, null).text, '一小時內已更新（不重抓）');
@@ -254,7 +256,7 @@ test('bootStatusHtml：開頭那句照 #653 留言 5905965930、結尾那句照�
   const html = bootStatusHtml({ at: AT, results: { ...QUIET, quotes: bad(conflict()) }, stamps: { ...NO_STAMPS, ...OLD_STAMPS } }, { state: 'ok', at: AT }, escHtml, () => '');
   assert.ok(html.includes('開 App 自動更新檢查（2026-09-30）'));
   assert.ok(html.includes('<p class="boot-status-intro">每次打開 App 會自動做這幾件事：</p>'));
-  assert.ok(html.includes('標 ⚠ 的是這次沒有檢查成功的項目。'));
+  assert.ok(html.includes('標 ⚠ 的是這次沒有檢查成功的項目。網頁一直開著的話，隔天、或隔一小時以上再回來，報價、快照和訂閱會再更新一次。'));
   assert.ok(!html.includes('\uFE0F'), '⚠ 不可以帶 U+FE0F（要求彩色圖示的變體符號；#654 留言 5912470107「請把⚠️改成⚠」）');
   assert.ok(html.includes('<li class="warn"><span class="boot-status-mark">⚠</span><span class="boot-status-label">更新報價</span>'));
   assert.ok(html.includes('<li class="ok"><span class="boot-status-mark">✓</span><span class="boot-status-label">更新訂閱</span><span class="boot-status-text">續費日沒有需要推進的<span class="boot-status-note">（上次推進 9/15）</span></span></li>'));
@@ -321,6 +323,20 @@ test('createBootStatusWatcher：洞察回了錯誤（帶 error）或直接失敗
   assert.equal(w2.state.insights.state, 'fail');
 });
 
+test('createBootStatusWatcher：分頁開過夜，隔天又看一次洞察 → 重新等；前一次的比較晚回來，不可以蓋掉', async () => {
+  const first = deferred(), second = deferred();
+  let changes = 0;
+  const w = createBootStatusWatcher({ settled: Promise.resolve(/** @type {any} */ ({ at: AT, results: QUIET, stamps: NO_STAMPS })), fetchInsights: () => first.promise, timeoutMs: 1000, onChange: () => { changes++; } });
+  w.start(); await flush();
+  const before = changes;
+  w.follow(second.promise);
+  assert.deepEqual([w.state.insights.state, changes - before], ['pending', 1], '要叫重畫');
+  first.resolve({ seenAt: AT }); await flush();
+  assert.equal(w.state.insights.state, 'pending', '前一次的成功不可以當成這一次的');
+  second.reject(new TypeError('Failed to fetch')); await flush();
+  assert.equal(w.state.insights.state, 'fail');
+});
+
 // ─── app.js 最後那一段，真的跑 ──────────────────────────────────────────────
 
 const SETTLE_MARKER = '// 開機序列落定信號（每日洞察引擎 D3/D4';
@@ -362,7 +378,7 @@ function startBoot(opts = {}) {
     },
     toast: (/** @type {string} */ msg, isErr = false) => { toasts.push({ msg, isErr }); },
     router: () => { routerAt.push(calls.length); },
-    runBootSteps, withTimeout, pickStamps, backupAlertView, BOOT_REQUEST_TIMEOUT_MS: opts.timeoutMs ?? BOOT_REQUEST_TIMEOUT_MS,
+    runBootSteps, withTimeout, pickStamps, paintBackupAlert, BOOT_REQUEST_TIMEOUT_MS: opts.timeoutMs ?? BOOT_REQUEST_TIMEOUT_MS,
     icon: () => '', esc: (/** @type {string} */ s) => s,
     document: { getElementById: opts.getElementById ?? (() => null) },
     confirm: () => { confirms++; return opts.confirm ? opts.confirm() : false; },

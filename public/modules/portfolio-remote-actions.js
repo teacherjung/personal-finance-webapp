@@ -6,9 +6,11 @@ import { ibSyncFeedback, syncIbThenQuotes } from './portfolio-ib-sync.js';
 import { portfolioQuoteSymbols, portfolioQuoteWritePlan, quoteGroups } from './portfolio-quotes.js';
 
 /**
+ * priced＝拿到新的股價了：總覽日期旁邊的「報價 ○/○」不用再寫。
  * @param {{
  *   api: (path:string, options?:any) => Promise<any>,
  *   toast: (message:string, error?:boolean) => void,
+ *   priced: () => void,
  *   rerender: () => any,
  *   getRouteSeq: () => number,
  *   today: () => string,
@@ -24,6 +26,7 @@ export function createPortfolioRemoteActions(deps) {
     btn.textContent = 'IBKR 同步中…（有時要等一分鐘左右）';
     try {
       const result = await syncIbThenQuotes(deps.api);
+      if (!result.quotes.reason) deps.priced();
       for (const feedback of ibSyncFeedback(result, deps.formatOriginalMoney)) {
         deps.toast(feedback.message, feedback.error);
       }
@@ -72,6 +75,7 @@ export function createPortfolioRemoteActions(deps) {
       const fxText = !plan.fxFailed.length ? '與匯率'
         : plan.fxFailed.length === 3 ? '，匯率沒有抓到' : `，部分匯率沒有抓到（${plan.fxFailed.join('、')}）`;
       const skipped = plan.skippedHoldings + refused;
+      if (plan.updatedHoldings > refused) deps.priced();
       deps.toast(`已更新 ${plan.updatedHoldings - refused} 檔報價${fxText}${skipped ? `，${skipped} 檔略過（無資料、幣別不符，或抓到的比報表舊）` : ''}`);
       if (seqAtStart === deps.getRouteSeq()) deps.rerender();
     } catch (error) {

@@ -15,8 +15,8 @@ import { colorOf, shares } from './overview-cards.js';
  * @typedef {{ income: number, expense: number, net: number, dailyCount: number, oneOff: { count: number, net: number }, label: string }} Daily */
 /** 拉桿一動就跟著換的元素：data-k 對到要換的字、樣式、屬性、藏不藏、哪個 class 開關。
  * @typedef {Record<string, { text?: string, hidden?: boolean, style?: Record<string, string>, attr?: Record<string, string>, toggle?: Record<string, boolean> }>} Patch */
-/** hover＝滑到第幾項（null＝離開）時畫面要改的地方，只有資產配置有。
- * @typedef {{ title: string, icon?: string, date?: string, head?: string, html: string, live?: (state: Record<string, any>) => Patch, hover?: (i: number|null) => Patch }} Screen */
+/** hover＝滑到第幾項（null＝離開）時畫面要改的地方，names＝每一項的名字，只有資產配置有。
+ * @typedef {{ title: string, icon?: string, date?: string, head?: string, html: string, live?: (state: Record<string, any>) => Patch, hover?: (i: number|null) => Patch, names?: string[] }} Screen */
 /** @typedef {{ s: Summary, state: Record<string, any>, deps: Deps, own: { title?: string, daily?: Daily, notes?: [string, string][], plain?: boolean, ordered?: boolean, asks?: Summary['ownTransfers'], again?: boolean } }} Ctx */
 /** @typedef {Summary['overview']['flow']} Flow */
 
@@ -58,7 +58,14 @@ export function percentText(n, total) {
 /** 還款拉桿一格多少錢：越大一格越大，最後一格剛好落在上限（不到一萬的零頭也還得到）。 @param {number} most */
 export function paymentRange(most) {
   const top = Math.max(0, most), step = top >= 1_000_000 ? M : top >= 100_000 ? 1000 : top >= M ? 100 : 1;
-  return { steps: Math.ceil(top / step), at: (/** @type {number} */ i) => Math.min(Math.max(0, i) * step, top) };
+  return { steps: Math.ceil(top / step), step, at: (/** @type {number} */ i) => Math.min(Math.max(0, i) * step, top) };
+}
+/** 還得了多少：欠的錢，最多到手上的現金。 @param {Summary} s */
+const payable = (s) => Math.min(Math.max(0, s.overview.cash.total), s.liabilities);
+/** 帳本的數字換了，拉桿停在哪一格要跟著換：照原來那個金額算，拉到底的還是在底。 @param {number} pay 第幾格 @param {Summary} was @param {Summary} now */
+export function samePayment(pay, was, now) {
+  const before = paymentRange(payable(was)), after = paymentRange(payable(now));
+  return pay >= before.steps ? after.steps : Math.min(Math.round(before.at(pay) / after.step), after.steps);
 }
 
 /** 用現金還掉 paid：資產、負債一起變少，淨資產不變。還款後資產是零或淨資產是負的，比例沒有意義，回 null。
@@ -177,15 +184,15 @@ const SCREENS = {
       + `<div class="fd-footer"><span>借款列在負債，不重複加進資產。</span>${jump('alloc', '查看資產配置', icon)}</div>` };
   },
 
-  net: ({ s, deps }) => {
-    const { money } = deps, { assets, liabilities: debt, netWorth } = s, cash = Math.max(0, s.overview.cash.total);
-    const most = Math.min(cash, debt), range = paymentRange(most), ends = `<div class="fd-line fd-extremes"><span>0 元</span><span>${!(debt > 0) ? '無負債' : most === debt ? `還清 ${exact(debt, money)}` : `可用現金 ${exact(most, money)}`}</span></div>`;
+  net: ({ s, state, deps }) => {
+    const { money } = deps, { assets, liabilities: debt, netWorth } = s;
+    const most = payable(s), range = paymentRange(most), ends = `<div class="fd-line fd-extremes"><span>0 元</span><span>${!(debt > 0) ? '無負債' : most === debt ? `還清 ${exact(debt, money)}` : `可用現金 ${exact(most, money)}`}</span></div>`;
     const row = (/** @type {string} */ name, /** @type {number} */ now, /** @type {string} */ key) => `<tr><th scope="row">${name}</th><td title="${money(now)}">${flat(now, deps)}</td><td data-k="${key}"></td></tr>`;
     return { title: '淨資產', icon: 'scale',
       html: hero('net', sized(netWorth, deps), '總資產扣掉所有負債後，剩下的就是淨資產。', netWorth < 0 ? 'fd-neg' : '')
         + `<div class="fd-relation"><div class="fd-stack" role="img" data-k="graph"><span class="fd-bar-net" data-k="net-bar"></span><span class="fd-bar-debt" data-k="debt-bar"></span></div>
           <div class="fd-line fd-keyline" data-k="legend"><span><i class="fd-dot fd-dot-net"></i>淨資產 <span data-k="net-share"></span></span><span><i class="fd-dot fd-dot-debt"></i>負債 <span data-k="debt-share"></span></span></div><p class="fd-note" data-k="unavailable" hidden></p></div>`
-        + `<div class="fd-trial fd-net-trial"><div class="fd-line fd-caption"><label for="fd-pay">試算還款金額</label><output for="fd-pay" data-k="paid"></output></div>${slider('pay', range.steps, 0, ends)}
+        + `<div class="fd-trial fd-net-trial"><div class="fd-line fd-caption"><label for="fd-pay">試算還款金額</label><output for="fd-pay" data-k="paid"></output></div>${slider('pay', range.steps, Number(state.pay ?? 0), ends)}
           <table class="fd-matrix" aria-label="還款前後金額"><thead><tr><th scope="col">項目</th><th scope="col">現在</th><th scope="col">還款後</th></tr></thead>
           <tbody>${row('總資產', assets, 'assets-after')}${row('負債', debt, 'debt-after')}${row('淨資產', netWorth, 'net-after')}</tbody></table></div>`
         + note('<b>只還本金，淨資產不變。</b>現金與負債同時減少，利息和手續費另計。'),
@@ -249,7 +256,7 @@ const SCREENS = {
     const { esc, icon } = deps, total = s.assets, list = classList(s, own), active = list.filter(each => each.value > 0);
     const part = total > 0 ? shares(list.map(each => Math.max(0, each.value)), total) : [];
     const share = (/** @type {typeof list[number]} */ each, /** @type {number} */ i) => each.text ?? (each.value > 0 && part[i] === 0 ? '<1%' : `${part[i]}%`);
-    const picked = Number.isInteger(state.pick) ? active[state.pick] : undefined, [num, unit] = flat(total, deps).split(' ');
+    const picked = active.find(each => each.name === state.pick), [num, unit] = flat(total, deps).split(' ');
     // 滑到一類時其他類淡掉，跟總覽卡片的 .fade 同一個濃度（overview.css 的 opacity .28）；圓環是一張漸層，淡掉＝顏色混進底色
     const bandsFor = (/** @type {number|null} */ focus) => {
       let start = 0;
@@ -271,6 +278,7 @@ const SCREENS = {
       html: `<div class="fd-allocation">${wheel}<div class="fd-legend"><div class="fd-allocrow fd-small"><span>類別</span><span>金額</span><span>占比</span><span></span></div>${rows}</div></div>`
         + `<div class="fd-detail" id="fd-mix-detail" aria-live="polite"${picked ? '' : ' hidden'}>${detail}</div>`
         + defs([['占比怎麼算', '這裡用總資產計算。投資組合頁的紀律檢查用淨資產計算，有負債時比重會較高。'], ['ETF 分類', '依投資內容歸類，例如債券型 ETF 算在債券。']]),
+      names: active.map(each => each.name),   // 記得的是哪一類、不是第幾項：換成新的數字後，金額變了順序也會變
       hover: i => {
         const each = i === null ? undefined : active[i], [n, u] = each ? flat(each.value, deps).split(' ') : [num, unit];
         /** @type {Patch} */

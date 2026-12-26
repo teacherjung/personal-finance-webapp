@@ -1,0 +1,360 @@
+// @ts-check
+// 分頁一直開著時的背景更新：什麼時候要做、照什麼順序、請頁面重畫幾次、沒做成的什麼時候再試。時鐘、視窗的事件與伺服器都是假的。
+// 守不到：真的瀏覽器從睡眠醒來時會送哪幾個事件；頁面真的換成新的數字（test/day-refresh-ui.test.js）。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createDayRefresh } from '../public/modules/day-refresh.js';
+
+const MIN = 60_000;
+const QUOTES = '/quotes/refresh-auto', SNAPSHOT = '/snapshot/auto', BACKUP = '/backup/daily', SETTINGS = '/settings';
+/** 2026 年 12 月的某一天幾點；用本地時間造，考題不綁時區。 */
+const at = (/** @type {number} */ day, hour = 9, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setImmediate(r)); };
+
+/**
+ * 打開 App，然後讓時間過去。server 裡的每一支要回什麼都可以中途換；回 Promise 就是先扣著。
+ * @param {import('node:test').TestContext} t
+ * @param {{ now?: number, boot?: any, onRedraw?: (tab: any) => void, settle?: boolean }} [opts]
+ */
+async function open(t, { now = at(23), boot = { refreshed: true, updated: 7, skipped: 0 }, onRedraw, settle = true } = {}) {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now });
+  const win = new EventTarget(), doc = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  /** @type {string[]} */ let asked = [];
+  /** @type {any[]} */ const redrawn = [];
+  /** @type {any[]} */ const backups = [];
+  /** @type {any[]} */ const reports = [];
+  let priceAt = new Date(now).toISOString();   // 伺服器記著的「上次抓到股價」
+  /** @type {Record<string, () => any>} */
+  const server = {
+    [QUOTES]: () => { priceAt = new Date().toISOString(); return { refreshed: true, updated: 7, skipped: 0 }; },
+    [SNAPSHOT]: () => ({ recorded: true, subsRolled: [] }), [BACKUP]: () => ({ created: true }), [SETTINGS]: () => ({ quotesLastAt: priceAt }),
+  };
+  /** @type {(report: any) => void} */ let bootDone = () => {};
+  const settled = new Promise(r => { bootDone = r; });
+  const day = createDayRefresh({
+    api: async path => { asked.push(path); return server[path](); }, settled: () => settled, timeoutMs: 30_000,
+    redraw: change => { redrawn.push(change); onRedraw?.(tab); }, showBackup: status => { backups.push(status); },
+  });
+  day.onReport(report => { reports.push(report); });
+  const tab = {
+    day, win, doc, server, redrawn, backups, reports,
+    /** 開機那一串跑完了。 */
+    settle: async () => {
+      bootDone({ at: new Date(now).toISOString(), stamps: { quotesLastAt: priceAt }, results: { quotes: { ok: true, value: boot }, snapshot: { ok: true, value: {} }, accounts: { ok: true, value: { changed: 7 } } } });
+      await flush();
+    },
+    /** 從上次看到現在，送出去過哪幾個請求。 */
+    sent: async () => { await flush(); const list = asked; asked = []; return list; },
+    /** 時鐘跳到這個時候，計時器不動。 */
+    jump: (/** @type {number} */ to) => t.mock.timers.setTime(to),
+    /** 開著看，過幾分鐘。 */
+    pass: async (/** @type {number} */ minutes) => { for (let i = 0; i < minutes; i++) { t.mock.timers.tick(MIN); await flush(); } },
+    back: () => win.dispatchEvent(new Event('focus')),
+  };
+  day.watch(/** @type {any} */ (win), /** @type {any} */ (doc));
+  await flush();
+  if (settle) await tab.settle();
+  return tab;
+}
+/** 先扣著不回；叫它才放行。 */
+const held = () => { /** @type {(answer: any) => void} */ let go = () => {}; const wait = new Promise(r => { go = r; }); return { reply: () => wait, go }; };
+const NO_DATA = () => ({ refreshed: false, updated: 0, reason: 'no-data' });
+const fail = () => { throw new TypeError('Failed to fetch'); };
+const FIRST = [QUOTES, SNAPSHOT, BACKUP, SETTINGS], AGAIN = [QUOTES, SNAPSHOT, SETTINGS];
+
+/** 他回來的每一種樣子。 @type {[string, (tab: any) => unknown][]} */
+const RETURNS = [
+  ['換頁', tab => tab.win.dispatchEvent(new Event('hashchange'))], ['切回這個視窗', tab => tab.back()], ['按上一頁回到這個網站', tab => tab.win.dispatchEvent(new Event('pageshow'))],
+  ['切回這個分頁', tab => tab.doc.dispatchEvent(new Event('visibilitychange'))], ['網路剛通', tab => tab.win.dispatchEvent(new Event('online'))], ['一直開著看，過了半夜', tab => tab.pass(1)],
+];
+
+test('隔天：他回來的每一種樣子都會更新一次；分頁藏在後面時都不動，回來才做', async (t) => {
+  for (const [how, come] of RETURNS) await t.test(how, async (t) => {
+    const tab = await open(t);
+    tab.jump(at(24, 0, 1));
+    tab.doc.visibilityState = 'hidden';
+    await come(tab);
+    assert.deepEqual(await tab.sent(), [], '藏著的時候不動');
+    tab.doc.visibilityState = 'visible';
+    await come(tab);
+    assert.deepEqual(await tab.sent(), FIRST);
+    await come(tab);
+    assert.deepEqual(await tab.sent(), [], '同一天不重做');
+  });
+});
+
+test('打開 App 那一串還沒跑完：過了一天、換頁、開始畫，都不另外更新，也不叫頁面等', async (t) => {
+  const tab = await open(t, { settle: false });
+  tab.jump(at(24));
+  for (const [, come] of RETURNS) await come(tab);
+  assert.deepEqual([tab.day.wait(() => true), tab.day.latest(), await tab.sent()], [undefined, undefined, []]);
+  await tab.settle();
+  tab.back();
+  assert.deepEqual(await tab.sent(), FIRST, '跑完之後就照看');
+});
+
+test('同一天：隔不到一小時回來不動，滿一小時才重抓，不再備份一次；沒有離開過就不抓', async (t) => {
+  const tab = await open(t);
+  tab.jump(at(23, 9, 59));
+  tab.back();
+  assert.deepEqual(await tab.sent(), []);
+  tab.jump(at(23, 10));
+  tab.back();
+  assert.deepEqual([await tab.sent(), tab.redrawn, tab.day.turn], [AGAIN, [{ newDay: false, rolled: false }], 0]);
+  await tab.pass(3 * 60);
+  assert.deepEqual(await tab.sent(), [], '一直看著，過了三小時');
+  tab.back();
+  assert.deepEqual(await tab.sent(), AGAIN);
+});
+
+test('電腦睡過：醒來時沒有任何事件，也當成他剛回來', async (t) => {
+  const tab = await open(t);
+  tab.jump(at(23, 14));   // 睡著的時候計時器停著，醒來時鐘已經往前跳了
+  await tab.pass(1);
+  assert.deepEqual(await tab.sent(), AGAIN);
+});
+
+test('電腦的時鐘往回調過：回來就重抓，不必等時鐘追上原來的時間', async (t) => {
+  const tab = await open(t, { now: at(23, 14) });
+  tab.jump(at(23, 9));
+  tab.back();
+  assert.deepEqual(await tab.sent(), AGAIN);
+});
+
+test('一件一件來：股價有結果才記今天，兩件都好了才請頁面重畫，再備份、再讀時間；做到一半又回來幾次，還是只有這一次', async (t) => {
+  const tab = await open(t), steps = { [QUOTES]: held(), [SNAPSHOT]: held(), [BACKUP]: held(), [SETTINGS]: held() };
+  for (const [path, step] of Object.entries(steps)) tab.server[path] = step.reply;
+  tab.jump(at(24));
+  tab.back();
+  for (const [i, path] of FIRST.entries()) {
+    for (const [, come] of RETURNS.slice(0, 5)) await come(tab);
+    assert.deepEqual(await tab.sent(), [path], `第 ${i + 1} 件還沒有結果，下一件不可以先送`);
+    assert.deepEqual([tab.redrawn.length, tab.backups.length, tab.reports.length], [i > 1 ? 1 : 0, i > 2 ? 1 : 0, 0], path);
+    steps[path].go({ refreshed: true, recorded: true, created: true });
+  }
+  await flush();
+  assert.deepEqual([await tab.sent(), tab.redrawn, tab.backups, tab.reports.length], [[], [{ newDay: true, rolled: false }], [{ refreshed: true, recorded: true, created: true }], 1]);
+});
+
+test('股價一直沒有回應：等到上限就當成沒抓到，今天照樣記', async (t) => {
+  const tab = await open(t);
+  tab.server[QUOTES] = held().reply;
+  tab.jump(at(24));
+  tab.back();
+  assert.deepEqual(await tab.sent(), [QUOTES]);
+  t.mock.timers.tick(30_000);
+  assert.deepEqual([await tab.sent(), tab.day.note()], [[SNAPSHOT, BACKUP, SETTINGS], '報價 12/23']);
+});
+
+test('隔天股價沒抓到：今天照記；十分鐘內不再試，滿十分鐘再試，網路剛通馬上試；抓到了就恢復', async (t) => {
+  for (const [why, miss] of /** @type {[string, () => any][]} */ ([['伺服器說沒抓到', NO_DATA], ['匯率有、股價一檔都沒有', () => ({ refreshed: true, updated: 0, skipped: 7, reason: 'no-prices' })], ['斷線', fail]])) await t.test(why, async (t) => {
+    const tab = await open(t);
+    tab.server[QUOTES] = miss;
+    tab.jump(at(24));
+    tab.back();
+    assert.deepEqual([await tab.sent(), tab.day.note(), tab.day.turn], [FIRST, '報價 12/23', 1]);
+    await tab.pass(9);
+    tab.back();
+    assert.deepEqual(await tab.sent(), [], '九分鐘');
+    await tab.pass(1);
+    assert.deepEqual(await tab.sent(), AGAIN, '十分鐘；今天的備份做過了');
+    tab.win.dispatchEvent(new Event('online'));
+    assert.deepEqual(await tab.sent(), AGAIN, '網路剛通');
+    tab.server[QUOTES] = () => ({ refreshed: true, updated: 7, skipped: 0 });
+    tab.win.dispatchEvent(new Event('online'));
+    assert.deepEqual([await tab.sent(), tab.day.note()], [AGAIN, '']);
+    await tab.pass(20);
+    tab.back();
+    assert.deepEqual(await tab.sent(), [], '抓到了，回到一小時才抓一次');
+  });
+});
+
+test('今天沒記成：不說換了一天、不備份；十分鐘後再試，他換頁馬上再試，記成了才算', async (t) => {
+  const tab = await open(t);
+  tab.server[SNAPSHOT] = fail;
+  tab.jump(at(24));
+  await tab.pass(1);
+  assert.deepEqual([await tab.sent(), tab.redrawn, tab.day.turn, tab.backups], [AGAIN, [{ newDay: false, rolled: false }], 0, []]);
+  await tab.pass(9);
+  assert.deepEqual(await tab.sent(), []);
+  await tab.pass(1);
+  assert.deepEqual(await tab.sent(), AGAIN);
+  tab.server[SNAPSHOT] = () => ({ recorded: true });
+  tab.win.dispatchEvent(new Event('hashchange'));
+  assert.deepEqual([await tab.sent(), tab.redrawn.at(-1), tab.day.turn, tab.backups.length], [FIRST, { newDay: true, rolled: false }, 1, 1]);
+});
+
+test('備份連不上：不當成備份壞了，後面照做', async (t) => {
+  const tab = await open(t);
+  tab.server[BACKUP] = fail;
+  tab.jump(at(24));
+  tab.back();
+  assert.deepEqual([await tab.sent(), tab.backups, tab.reports.length], [FIRST, [], 1]);
+});
+
+test('同一天再更新一次，畫面要不要重畫：有新的股價、今天的數字變了、續費日往後推了、或日期旁邊那幾個字要換，才重畫', async (t) => {
+  const got = () => ({ refreshed: true, updated: 7, skipped: 0 }), same = () => ({ recorded: false, subsRolled: [] });
+  for (const [why, boot, quotes, snapshot, want] of /** @type {[string, any, () => any, () => any, any[]][]} */ ([
+    ['有新的股價', got(), got, same, [{ newDay: false, rolled: false }]],
+    ['伺服器說一小時內抓過：可能是別的分頁抓的，這一頁還是舊的', got(), () => ({ refreshed: false, updated: 0, reason: 'fresh' }), same, [{ newDay: false, rolled: false }]],
+    ['上次有、這次沒抓到：要寫是哪一天的', got(), NO_DATA, same, [{ newDay: false, rolled: false }]],
+    ['上次、這次都沒抓到，也沒有別的變', NO_DATA(), NO_DATA, same, []],
+    ['都沒抓到，今天的數字變了', NO_DATA(), NO_DATA, () => ({ recorded: true }), [{ newDay: false, rolled: false }]],
+    ['都沒抓到，續費日往後推了', NO_DATA(), NO_DATA, () => ({ recorded: false, subsRolled: [{ id: 's1' }] }), [{ newDay: false, rolled: true }]],
+  ])) await t.test(why, async (t) => {
+    const tab = await open(t, { boot });
+    tab.redrawn.length = 0;
+    tab.server[QUOTES] = quotes; tab.server[SNAPSHOT] = snapshot;
+    tab.jump(at(23, 11));
+    tab.back();
+    assert.deepEqual([await tab.sent(), tab.redrawn], [AGAIN, want]);
+  });
+});
+
+test('換了一天，股價上次、這次都沒抓到，今天的數字也沒有變：還是要重畫，日期跟「還有幾天」都換了', async (t) => {
+  const tab = await open(t, { boot: NO_DATA() });
+  tab.redrawn.length = 0;
+  tab.server[QUOTES] = NO_DATA; tab.server[SNAPSHOT] = () => ({ recorded: false, subsRolled: [] });
+  tab.jump(at(24));
+  tab.back();
+  assert.deepEqual([await tab.sent(), tab.redrawn], [FIRST, [{ newDay: true, rolled: false }]]);
+});
+
+test('換日後的第一次畫要等新的數字：好了才放行，不另外請頁面重畫；同一天、或已經有結果了就不用等', async (t) => {
+  const tab = await open(t), prices = held();
+  assert.equal(tab.day.wait(() => true), undefined);
+  tab.server[QUOTES] = prices.reply;
+  tab.jump(at(24));
+  let drawn = 0;
+  const first = tab.day.wait(() => true)?.then(() => { drawn++; }), second = tab.day.wait(() => true)?.then(() => { drawn++; });
+  assert.ok(first && second);
+  assert.deepEqual([await tab.sent(), drawn], [[QUOTES], 0], '同時畫兩次也只更新一次');
+  prices.go({ refreshed: true });
+  assert.deepEqual([await tab.sent(), drawn, tab.redrawn], [[SNAPSHOT, BACKUP, SETTINGS], 2, []]);
+  assert.equal(tab.day.wait(() => true), undefined);
+  tab.server[QUOTES] = held().reply;
+  tab.jump(at(24, 11));
+  tab.back();
+  assert.deepEqual([await tab.sent(), tab.day.wait(() => true)], [[QUOTES], undefined], '同一天正在更新：畫面上的字都還對，不用等');
+});
+
+test('在等的那一次畫已經不算數、或等了五秒先畫了：數字到了要請頁面重畫，不然停在昨天的', async (t) => {
+  await t.test('不算數了', async (t) => {
+    const tab = await open(t);
+    tab.jump(at(24));
+    void tab.day.wait(() => false);
+    assert.deepEqual([await tab.sent(), tab.redrawn], [FIRST, [{ newDay: true, rolled: false }]]);
+  });
+  await t.test('等了五秒', async (t) => {
+    const tab = await open(t), prices = held();
+    tab.server[QUOTES] = prices.reply;
+    tab.jump(at(24));
+    let drawn = 0;
+    void tab.day.wait(() => true)?.then(() => { drawn++; });
+    t.mock.timers.tick(4_999); await flush();
+    assert.equal(drawn, 0);
+    t.mock.timers.tick(1); await flush();
+    assert.deepEqual([drawn, tab.day.note()], [1, '報價 12/23'], '先畫出來，寫上是哪一天的股價');
+    prices.go({ refreshed: true });
+    await flush();
+    assert.deepEqual(tab.redrawn, [{ newDay: true, rolled: false }]);
+  });
+});
+
+test('請頁面重畫時，頁面又問要不要等：今天一直記不成也不可以再叫出一次更新，不然會停不下來', async (t) => {
+  /** @type {any[]} */ const waits = [];
+  const tab = await open(t, { onRedraw: each => { waits.push(each.day.wait(() => true)); } });
+  tab.server[SNAPSHOT] = fail;
+  tab.jump(at(24));
+  tab.back();
+  assert.deepEqual([await tab.sent(), waits], [AGAIN, [undefined]]);
+});
+
+test('日期旁邊寫的字：股價不是今天的才寫是哪一天的；讀不到是哪一天就說沒更新；他自己按更新拿到了就拿掉', async (t) => {
+  for (const [why, stamp, want] of /** @type {[string, any, string][]} */ ([
+    ['昨天的', new Date(at(23, 13, 40)).toISOString(), '報價 12/23'], ['去年的要寫年份', new Date(2025, 11, 31, 9).toISOString(), '報價 2025/12/31'],
+    ['今天稍早抓過的不用寫', new Date(at(24, 0, 30)).toISOString(), ''], ['讀不到', null, '報價沒更新'],
+  ])) await t.test(why, async (t) => {
+    const tab = await open(t);
+    assert.equal(tab.day.note(), '');
+    tab.server[QUOTES] = NO_DATA;
+    tab.server[SETTINGS] = () => ({ quotesLastAt: stamp });
+    tab.jump(at(24));
+    tab.back();
+    await flush();
+    assert.equal(tab.day.note(), want);
+    tab.day.priced();
+    assert.equal(tab.day.note(), '');
+  });
+});
+
+test('他自己按更新拿到了股價，之後自動的又抓不到：日期旁邊照比較晚的那一次寫，不會寫回更早的那一天', async (t) => {
+  const tab = await open(t), works = tab.server[QUOTES];
+  const nextDay = async (/** @type {number} */ day) => { tab.jump(at(day)); tab.back(); await flush(); return tab.day.note(); };
+  tab.server[QUOTES] = NO_DATA;
+  assert.equal(await nextDay(24), '報價 12/23');
+  tab.day.priced();
+  await tab.sent();
+  await tab.pass(10);
+  assert.deepEqual([await tab.sent(), tab.day.note()], [AGAIN, ''], '十分鐘後自動再試，還是沒有；他今天按過了');
+  assert.equal(await nextDay(25), '報價 12/24');
+  tab.server[QUOTES] = works;
+  assert.equal(await nextDay(26), '');
+  tab.server[QUOTES] = NO_DATA;
+  assert.equal(await nextDay(27), '報價 12/26', '自動的又抓到過一次，那次比較晚');
+});
+
+test('打開 App 那一次就沒抓到股價：馬上請頁面重畫一次，寫上是哪一天的；抓到的不用', async (t) => {
+  for (const [boot, want] of /** @type {[any, any[]][]} */ ([[NO_DATA(), [{ newDay: false, rolled: false }]], [{ refreshed: false, reason: 'fresh' }, []]])) await t.test(boot.reason, async (t) => {
+    const tab = await open(t, { boot });
+    assert.deepEqual([tab.redrawn, await tab.sent()], [want, []]);
+  });
+});
+
+test('股價到了、請頁面重畫的那一刻，日期旁邊就不寫是哪一天的了', async (t) => {
+  /** @type {string[]} */ const notes = [];
+  const tab = await open(t, { onRedraw: each => { notes.push(each.day.note()); } });
+  tab.jump(at(24));
+  tab.back();
+  assert.deepEqual([await tab.sent(), notes], [FIRST, ['']]);
+});
+
+test('按「記錄本月快照」：該更新的先更新、等股價與今天的數字有結果；同一天剛抓過的不用等', async (t) => {
+  const tab = await open(t), prices = held(), settings = held();
+  assert.deepEqual([tab.day.latest(), await tab.sent()], [undefined, []]);
+  tab.server[QUOTES] = prices.reply; tab.server[SETTINGS] = settings.reply;
+  tab.jump(at(23, 11));
+  let ready = false;
+  void tab.day.latest()?.then(() => { ready = true; });
+  assert.deepEqual([await tab.sent(), ready], [[QUOTES], false]);
+  assert.ok(tab.day.latest(), '已經在更新了，也要等它');
+  prices.go({ refreshed: true });
+  assert.deepEqual([await tab.sent(), ready, tab.day.latest()], [[SNAPSHOT, SETTINGS], true, undefined], '數字到了就好，不用等到整串跑完');
+  settings.go({});
+  await flush();
+  assert.equal(tab.day.latest(), undefined);
+});
+
+test('更新完交出結果：報價、快照、幾點換成這一次的，這一次沒有重做的留著打開 App 那一次的；時間讀不到就不寫', async (t) => {
+  const tab = await open(t);
+  assert.equal(tab.day.report?.results.accounts.ok, true);
+  tab.jump(at(24));
+  const settings = held();
+  tab.server[SETTINGS] = settings.reply;
+  tab.back();
+  let done = false;
+  void tab.day.done.then(() => { done = true; });
+  await flush();
+  assert.deepEqual([done, tab.reports.length], [false, 0], '讀完時間才算跑完');
+  settings.go({ quotesLastAt: 'x', usdTwd: 32 });
+  await flush();
+  const [report] = tab.reports;
+  assert.deepEqual([done, tab.day.report === report, report.at, report.stamps.quotesLastAt], [true, true, new Date(at(24)).toISOString(), 'x']);
+  assert.deepEqual(report.results, { quotes: { ok: true, value: { refreshed: true, updated: 7, skipped: 0 } }, snapshot: { ok: true, value: { recorded: true, subsRolled: [] } }, accounts: { ok: true, value: { changed: 7 } } });
+  tab.server[SETTINGS] = fail;
+  tab.jump(at(24, 11));
+  tab.back();
+  await flush();
+  assert.equal(tab.reports[1].stamps.quotesLastAt, null);
+  await tab.day.done;   // 沒有在跑的時候問，馬上就好
+});

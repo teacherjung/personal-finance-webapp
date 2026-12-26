@@ -160,7 +160,7 @@ test('以前抓到過、這一次沒抓到：不可以拿以前那一筆來寫�
   assert.equal((await stored()).price, 70, '前提：以前抓到過');
   await send('PUT', '/holdings/h', { ...HOLDING, quoteSymbol: 'PT-GONE', price: 40 });
   const typed = await priced();
-  assert.deepEqual(await refreshQuotesIfStale({ fetchImpl: yahoo({}), quoteTtlMs: 0, maxAgeMs: 0 }), { refreshed: true, updated: 0, skipped: 1 }, '前提：這一次沒抓到');
+  assert.deepEqual(await refreshQuotesIfStale({ fetchImpl: yahoo({}), quoteTtlMs: 0, maxAgeMs: 0 }), { refreshed: true, updated: 0, skipped: 1, reason: 'no-prices' }, '前提：這一次沒抓到');
   assert.deepEqual(await priced(), typed);
 });
 
@@ -184,7 +184,7 @@ test('「更新報價」｜抓到的比報表舊、後端沒寫進去的那一�
   const said = /** @type {string[]} */ ([]);
   const { refreshQuotes } = createPortfolioRemoteActions({
     api: async (path, options) => (options ? send(options.method, path, options.body) : getQuotes(decodeURIComponent(path.split('symbols=')[1]).split(','), { fetchImpl: yahoo(quotes), ttlMs: 0 })),
-    toast: message => { said.push(message); }, rerender: () => {}, getRouteSeq: () => 7, today: () => '2026-12-23', formatOriginalMoney: String, confirmMissing: () => false,
+    toast: message => { said.push(message); }, priced: () => {}, rerender: () => {}, getRouteSeq: () => 7, today: () => '2026-12-23', formatOriginalMoney: String, confirmMissing: () => false,
   });
   await refreshQuotes({}, db.holdings, []);
   assert.deepEqual([await priced('fresh'), await priced('stale')], [[70, quotes['PT-FRESH'][2]], [14, undefined]], '前提：一檔寫進去、一檔被擋下');

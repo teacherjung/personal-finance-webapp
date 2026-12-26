@@ -2,7 +2,7 @@
 // 最重要的一條反著測：**成功與抓不到回應時絕不可出現警告**——誤報會讓使用者學會忽略它。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backupAlertView, ESCALATE_AT } from '../public/modules/backup-alert.js';
+import { backupAlertView, ESCALATE_AT, paintBackupAlert } from '../public/modules/backup-alert.js';
 
 test('成功／抓不到回應＝不警告（誤報比不報更糟）', () => {
   assert.equal(backupAlertView({ created: true, failStreak: 0 }).show, false, '今天備份成功');
@@ -40,4 +40,17 @@ test('錯誤訊息截 300 字＋壞輸入不炸', () => {
   assert.doesNotThrow(() => backupAlertView(/** @type {any} */ ({ failStreak: 'abc', error: null })));
   assert.equal(backupAlertView(/** @type {any} */ ({ failStreak: 'abc' })).show, false, '非數字＝當 0＝不警告');
   assert.equal(backupAlertView(/** @type {any} */ ({ failStreak: -3 })).show, false, '負數＝當 0');
+});
+
+test('畫進頁首那一格：有事才打開、伺服器回來的字會跳脫；沒事就收起來、清空；找不到那一格也不炸', () => {
+  const box = /** @type {any} */ ({ hidden: true, innerHTML: '' }), esc = (/** @type {string} */ s) => s.replaceAll('<', '&lt;'), icon = (/** @type {string} */ name) => `[${name}]`;
+  paintBackupAlert(box, { failStreak: ESCALATE_AT, error: '<b>滿了' }, esc, icon);
+  assert.equal(box.hidden, false);
+  assert.match(box.innerHTML, /^<div class="backup-alert danger">\s*\[alert\]/);
+  assert.match(box.innerHTML, /錯誤訊息：&lt;b>滿了/);
+  paintBackupAlert(box, { failStreak: 1 }, esc, icon);
+  assert.doesNotMatch(box.innerHTML, /錯誤訊息/, '沒有訊息就不留一行空的');
+  paintBackupAlert(box, { created: true, failStreak: 0 }, esc, icon);
+  assert.deepEqual([box.hidden, box.innerHTML], [true, '']);
+  assert.doesNotThrow(() => paintBackupAlert(null, { failStreak: 1 }, esc, icon));
 });

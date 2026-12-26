@@ -1,10 +1,10 @@
 // @ts-check
-import { api, view, byId, wan, money, moneyCur, esc, openForm, openInfo, confirmDelete, toast, todayStr, currentNavSeq, currentRouteSeq, watchModalRoot } from '../app.js';
+import { api, view, byId, wan, money, moneyCur, esc, openForm, openInfo, confirmDelete, toast, todayStr, currentNavSeq, currentRouteSeq, dayRefresh, watchModalRoot } from '../app.js';
 import { actualText, assetsInfo, assetsModel, composing, goal, heading, mainCardHtml, mountMain } from './assets-cards.js';
 import { fxFactHtml, wireFxInfo } from './dashboard.js';
 import { openModalShell } from './modal-shell.js';
 import { worthHtml } from './overview-cards.js';
-import { openOverviewDialog, openOverviewInfo, openPlainInfo } from './overview-windows.js';
+import { fillPlainInfo, followPage, handNumbers, openOverviewDialog, openOverviewInfo, openPlainInfo } from './overview-windows.js';
 import { ASSET_CLASSES, TRACK } from './theme.js';
 import { icon } from './icons.js';
 // 型別選項、幣別選項與「算不算負債」一律走 accounts-model（#409 r8）：本檔原本各自手抄一份，
@@ -14,13 +14,23 @@ import { icon } from './icons.js';
 import { accountTypeOptions, isLiabilityAccount, ACCOUNT_CURRENCIES, balanceAsOfNote } from './accounts-model.js';
 /** 使用者在主卡上選了什麼；同一頁重畫時留著，換頁再回來就從頭。 @type {import('./assets-cards.js').Kept & { nav?: number }} */
 let kept = {};
+let renderGeneration = 0;   // 背景更新完也會就地重畫：先問的比較晚回來時，不可以把舊的蓋回去
 
-/** @param {() => boolean} [canCommit] 儲存接續另須核對彈窗生命週期；一般路由只用重繪世代。 */
-export async function renderAssets(canCommit = () => true) {
-  const seq = currentRouteSeq();
-  const [db, s] = await Promise.all([api('/db'), api('/summary')]);
-  if (seq !== currentRouteSeq()) return;   // 期間切走了頁就別動 DOM/圖表（Codex r10#6）
+/** @param {() => boolean} [canCommit] 儲存接續另須核對彈窗生命週期；一般路由只用重繪世代。 @param {() => void} [beforeDraw] 資料到了、還沒換掉舊畫面時呼叫一次 */
+export async function renderAssets(canCommit = () => true, beforeDraw) {
+  const seq = currentRouteSeq(), generation = ++renderGeneration;
+  const isCurrent = () => seq === currentRouteSeq() && generation === renderGeneration;
+  const update = dayRefresh.wait(isCurrent);   // 換日後的第一次畫：先等新的股價，總資產才不會是昨天的錢配今天的日期
+  if (update) await update;
+  let db, s;
+  try { [db, s] = await Promise.all([api('/db'), api('/summary')]); }
+  catch (e) {
+    if (!isCurrent()) return;   // 已經被後面那次取代：丟出去的話，新畫好的這一頁會被換成「載入失敗」
+    throw e;
+  }
+  if (!isCurrent()) return;   // 期間切走了頁就別動 DOM/圖表（Codex r10#6）
   if (!canCommit()) return;
+  beforeDraw?.();
   if (kept.nav !== currentNavSeq()) kept = { nav: currentNavSeq() };
   const accounts = db.accounts || [], listed = accounts.filter(x => (x.type || 'cash') !== 'cash');   // 銀行/現金帳戶獨立到「銀行帳戶」頁（使用者定 2026-07-21）
   const model = assetsModel(s.allocation, db.settings.allocationDriftPct || 5), cards = { esc, wan, money, icon }, fxFacts = fxFactHtml(s.defaultFx, s.missingFx), ready = model.targets > 0;
@@ -33,7 +43,7 @@ export async function renderAssets(canCommit = () => true) {
         <div class="page-actions"><button type="button" class="btn-ghost" id="editTargets">設定目標</button>${ready ? `<button type="button" class="btn" id="rebalBtn"></button>` : ''}</div>
       </div>
       <div class="ov-board" style="--track:${TRACK}">
-        <div class="ov-top as-top">${worthHtml({ ...s, today: todayStr() }, cards)}</div>
+        <div class="ov-top as-top">${worthHtml({ ...s, today: todayStr(), quoted: dayRefresh.note() }, cards)}</div>
         ${fxFacts ? `<div class="forest-fx-facts">${fxFacts}</div>` : ''}
         ${mainCardHtml(model, kept, cards)}
         <section class="ov-card as-more" aria-label="其他資產與負債">
@@ -46,12 +56,13 @@ export async function renderAssets(canCommit = () => true) {
   `;
 
   const page = /** @type {any} */ (view().querySelector('.assets-page'));
+  // 總覽把自己打的類別合成「其他」；這一頁一類一類列，視窗也要照這一頁的分法，同一類的百分比才會一樣
+  const classes = model.rows.filter(row => row.value > 0).map(row => ({ ...row, inside: row.inside ?? [], text: actualText(row) }));
+  const mine = { ...s, overview: { ...s.overview, classes }, infoOf: (/** @type {string} */ key) => assetsInfo(key, model, cards) };
+  handNumbers(mine);
   const info = (/** @type {string} */ key) => {
-    const own = assetsInfo(key, model, cards);
-    // 總覽把自己打的類別合成「其他」；這一頁一類一類列，視窗也要照這一頁的分法，同一類的百分比才會一樣
-    const classes = model.rows.filter(row => row.value > 0).map(row => ({ ...row, inside: row.inside ?? [], text: actualText(row) }));
-    const mine = { ...s, overview: { ...s.overview, classes } };
-    if (own) openPlainInfo(own);
+    const own = mine.infoOf(key);
+    if (own) { const box = openPlainInfo(own); followPage(box, (next) => fillPlainInfo(box, next.infoOf(key))); }
     else if (!openOverviewDialog(key, mine, () => {}, { plain: true, ordered: true, title: '資產分布' })) openOverviewInfo(key, mine, { icon: undefined });
   };
   for (const each of /** @type {HTMLElement[]} */ ([...page.querySelectorAll('[data-ov]')])) each.onclick = () => info(String(each.dataset.ov));
@@ -69,6 +80,9 @@ export async function renderAssets(canCommit = () => true) {
     confirmDelete(x.name, () => api('/accounts/' + x.id, { method: 'DELETE' }));
   });
 }
+
+/** 背景更新完，就地換成新的數字。 @param {() => void} beforeDraw */
+export const redrawAssets = (beforeDraw) => renderAssets(undefined, beforeDraw);
 
 /** 存好之後重畫。重讀錯誤不能冒充保存失敗，也不能在換頁或新操作之後冒出提示。 @param {() => boolean} [canCommit] */
 async function redraw(canCommit = () => true) {

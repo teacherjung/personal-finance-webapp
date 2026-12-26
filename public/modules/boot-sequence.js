@@ -92,7 +92,7 @@ function problemText(r) {
  * 誠實劃界（這幾行的 ✓ 守不到的）：
  * - 「帳戶對齊」只看得到開 app 自動對齊那條路——銀行匯入交易的遮罩帳號剛好對到一個帳戶的才會被改；手動記帳、
  *   同一個帳號對到兩個帳戶的交易不在這條路裡（lib/services/bank-import.js reconcileBankTxAccountNames）。
- * - 「更新報價」只看持股漏抓（skipped），匯率全沒抓到但持股有抓到時仍是 ✓；一小時內再開寫「一小時內不重抓」，
+ * - 「更新報價」只看持股漏抓（skipped、no-prices），匯率全沒抓到但持股有抓到時仍是 ✓；一小時內再開寫「一小時內不重抓」，
  *   上一次漏抓了哪幾檔不會留下來。
  * - 「更新洞察」看的是 /insights 有沒有存好書籤回來；CAPE／實質殖利率抓不到而洞察照常回來時仍是 ✓——那兩個數字
  *   12 小時內用快取，過期又抓不到就退回手動填的值，沒填就缺值（market-data.js getCape／getRealYield）。
@@ -111,12 +111,12 @@ export function bootStatusView(report, insights = { state: 'pending' }) {
   /** @param {string} label @param {boolean} ok @param {string} text @param {string|null} [note] */
   const push = (label, ok, text, note) => rows.push({ label, level: ok ? 'ok' : 'warn', text, ...(note ? { note } : {}) });
 
-  // 報價時間＝settings.quotesLastAt＝「上次自動更新抓到任何一筆報價或匯率」的時間（market-data.js），
+  // 報價時間＝settings.quotesLastAt＝上次自動更新抓到股價的時間（market-data.js；沒有一檔要抓的話，看匯率），
   // 不代表每一檔持股都是那個時間的價格；讀不到就不寫時間（不拿這次開機的時間頂替，#651 r4 #2）。
   const lastQuote = whenText(stamps.quotesLastAt, ref);
   const q = res.quotes;
   if (!q?.ok) push('更新報價', false, problemText(q));
-  else if (q.value?.refreshed) {
+  else if (q.value?.refreshed && !q.value.reason) {
     const skipped = Number(q.value.skipped) || 0;   // 抓不到、或幣別對不上而沒更新價格的持股
     push('更新報價', !skipped, (lastQuote ? `${lastQuote} 已更新` : '已更新') + (skipped ? `，但有 ${skipped} 檔持股沒有更新價格` : ''));
   }
@@ -215,33 +215,34 @@ export function bootStatusHtml(report, insights, esc, icon) {
     <div class="boot-status-title">${esc(title)}</div>
     <p class="boot-status-intro">每次打開 App 會自動做這幾件事：</p>
     <ul class="boot-status-list">${rows.map((r) => `<li class="${r.level}"><span class="boot-status-mark">${MARKS[r.level]}</span><span class="boot-status-label">${esc(r.label)}</span><span class="boot-status-text">${esc(r.text)}${r.note ? `<span class="boot-status-note">（${esc(r.note)}）</span>` : ''}</span></li>`).join('')}</ul>
-    <p class="muted boot-status-foot">標 ⚠ 的是這次沒有檢查成功的項目。</p></details>`;
+    <p class="muted boot-status-foot">標 ⚠ 的是這次沒有檢查成功的項目。網頁一直開著的話，隔天、或隔一小時以上再回來，報價、快照和訂閱會再更新一次。</p></details>`;
 }
 
 /**
  * 等開機落定、再等洞察，每次有新結果就叫 onChange（總覽拿去重畫那一塊）。start() 多叫幾次也只掛一次。
  * 洞察那一行有自己的等待上限：逾時先標 ⚠，之後真的回來了就改成實際結果；上限只管這一行，不改 fetchInsights 本身。
+ * 分頁一直開著、換了一天：follow 改看新抓的那一次洞察。
  * @param {{ settled: Promise<BootReport>, fetchInsights: () => Promise<any>, timeoutMs: number, onChange: () => void }} deps
  */
 export function createBootStatusWatcher({ settled, fetchInsights, timeoutMs, onChange }) {
   /** @type {{ report: BootReport|null, insights: InsightsStatus }} */
   const state = { report: null, insights: { state: 'pending' } };
   let started = false;
+  /** @type {Promise<any>|null} */
+  let latest = null;
+  const follow = (/** @type {Promise<any>} */ p) => {
+    latest = p;
+    const put = (/** @type {InsightsStatus} */ now) => { if (latest === p) { state.insights = now; onChange(); } };   // 前一天那一次比較晚回來，不可以蓋掉今天的
+    put({ state: 'pending' });
+    withTimeout(p, timeoutMs).catch((e) => put({ state: 'fail', error: e }));
+    p.then((ins) => put(insightsStatusOf(ins)), (e) => put({ state: 'fail', error: e }));
+  };
   return {
-    state,
+    state, follow,
     start() {
       if (started) return;
       started = true;
-      settled.then((r) => {
-        state.report = r;
-        onChange();
-        const p = fetchInsights();
-        withTimeout(p, timeoutMs).catch((e) => {
-          if (state.insights.state === 'pending') { state.insights = { state: 'fail', error: e }; onChange(); }
-        });
-        p.then((ins) => { state.insights = insightsStatusOf(ins); onChange(); },
-          (e) => { state.insights = { state: 'fail', error: e }; onChange(); });
-      });
+      settled.then((r) => { state.report = r; follow(fetchInsights()); });   // follow 一開始就會叫重畫
     },
   };
 }

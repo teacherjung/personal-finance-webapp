@@ -2,10 +2,11 @@
 // 個人理財中心 — 前端主程式
 import { makeNdjsonParser, reduceFrames, TRUNCATED } from './modules/ndjson-stream.js';   // 串流協議解讀（純模組＝可直測）
 import { runBootSteps, withTimeout, pickStamps, BOOT_REQUEST_TIMEOUT_MS } from './modules/boot-sequence.js';   // 開機自動更新依序跑＋等待上限（純模組＝可直測）
-import { renderDashboard } from './modules/dashboard.js';
+import { createDayRefresh } from './modules/day-refresh.js';   // 分頁一直開著：隔天或隔一小時以上再回來，再更新一次股價與今天的數字
+import { redrawOverview, renderDashboard } from './modules/dashboard.js';
 import { renderCashflow } from './modules/cashflow.js';
 import { renderTransactions } from './modules/transactions.js';
-import { renderAssets, renderBankAccounts } from './modules/assets.js';
+import { redrawAssets, renderAssets, renderBankAccounts } from './modules/assets.js';
 import { renderPortfolio } from './modules/portfolio.js';
 import { renderSecurities } from './modules/securities.js';
 import { renderSubscriptions } from './modules/subscriptions.js';
@@ -16,7 +17,8 @@ import { renderManual } from './modules/manual.js';
 import { createStockResearchPage } from './modules/stock-research-page.js';
 import { hydrateIcons, icon } from './modules/icons.js';
 import { watchSelects } from './modules/select-arrow.js';   // 單選下拉都包上圖示箭頭（之後新加的也包）
-import { backupAlertView } from './modules/backup-alert.js';
+import { paintBackupAlert } from './modules/backup-alert.js';
+import { findMarked, holdPlace, markOf } from './modules/hold-place.js';   // 背景重畫前記住焦點與打到一半的字，畫完放回去
 import { toastMs } from './modules/toast-timing.js';   // 提示停留時間＝照長度給（零依賴純模組，考題撐得住）
 import { esc } from './modules/html-escape.js';
 import { makeModalOwnership } from './modules/modal-ownership.js';   // #modal-root 世代擁有權（純邏輯，r6）
@@ -233,8 +235,9 @@ export function bindModalAccessibility(root, fallbackClose, returnFocusTo = docu
   const dialog = /** @type {HTMLElement|null} */ (root.querySelector('.modal'));
   if (!dialog) return;
   modalReturnWatch.get(root)?.();
-  const previousReturnTarget = modalReturnFocus.get(root);
-  const returnTarget = previousReturnTarget?.isConnected ? previousReturnTarget : returnFocusTo;
+  // 窗開著的時候後面那一頁重畫過，按的那一顆就換成了新的一顆：靠它身上的記號認回來，不然焦點會掉到頁首
+  const nowOf = (/** @type {Element|null|undefined} */ el) => el && !el.isConnected ? findMarked(view(), markOf(el)) : el;
+  const returnTarget = nowOf(modalReturnFocus.get(root)) ?? returnFocusTo;
   if (returnTarget) modalReturnFocus.set(root, returnTarget);
   const focusOwner = Symbol();
   modalFocusOwner.set(root, focusOwner);
@@ -292,7 +295,7 @@ export function bindModalAccessibility(root, fallbackClose, returnFocusTo = docu
     if (dialog.isConnected) return;
     observer.disconnect(); document.removeEventListener('keydown', onKeydown);
     if (root.querySelector('.modal')) return;
-    const target = /** @type {HTMLElement|null} */ (modalReturnFocus.get(root) || returnTarget);
+    const target = /** @type {HTMLElement|null} */ (nowOf(modalReturnFocus.get(root) || returnTarget) ?? null);
     queueMicrotask(() => {
       // 新窗可能已開過又關空；只看 root 是否為空無法辨認過期的回焦工作。
       if (modalFocusOwner.get(root) !== focusOwner || root.querySelector('.modal')) return;
@@ -694,16 +697,54 @@ function keepActiveNavVisible(activeNav) {
 }
 window.addEventListener('hashchange', router);
 
-export let bootDay = '';   // 打開 App 那幾步是哪一天記下「今天」的；空的＝還沒走到那一步。總覽一畫就會讀，要宣告在下面第一次 router() 之前
+/**
+ * 背景更新完，把他正在看的這一頁換成新的數字，焦點與打到一半的字留著。
+ * 不走 router()：重繪世代一前進，之前開著的表單存好之後就不會重畫它那一頁。
+ * 只換會跟著股價或日期變的頁；別頁重畫只會打斷他，例如設定頁填到一半。
+ * @param {import('./modules/day-refresh.js').Change} change
+ */
+async function redrawPage({ newDay, rolled }) {
+  const route = location.hash.replace(/^#/, '').split('?')[0] || 'dashboard';
+  let back = () => {};
+  const beforeDraw = () => { back = holdPlace(view()); };
+  try {
+    if (route === 'dashboard') await redrawOverview(beforeDraw, true);
+    else if (route === 'assets') await redrawAssets(beforeDraw);
+    else if (route === 'ib') await renderPortfolio(beforeDraw);
+    else if (newDay || (rolled && route === 'subscriptions')) {   // 這三頁不看股價，只有「還有幾天」跟續費日會變；沒有要打字的格子，早一點記也一樣
+      beforeDraw();
+      if (route === 'subscriptions') await renderSubscriptions({ showLoading: false });
+      else if (route === 'cards') await renderCards();
+      else if (route === 'insurance') await renderInsurance();
+    }
+  } catch (e) {   // 舊的那一頁還在就留著；碰上整頁正在換的時候，那一次已經被這一次取代，不寫出來會停在「載入中」
+    if ($('.loading', view())) view().innerHTML = `<div class="hint">載入失敗：${esc(/** @type {any} */ (e).message)}</div>`;
+  }
+  back();
+}
+/** 分頁一直開著時，什麼時候要再更新一次。頁面第一次畫就會問它，要宣告在下面第一次 router() 之前。 */
+export const dayRefresh = createDayRefresh({
+  api, timeoutMs: BOOT_REQUEST_TIMEOUT_MS, redraw: redrawPage,
+  settled: () => bootSettled,
+  showBackup: (status) => paintBackupAlert(byId('backup-alert'), status, esc, icon),
+});
 
 $('#snapshotBtn').addEventListener('click', async () => {
-  try { await api('/snapshot', { method: 'POST' }); toast('已記錄本月淨資產快照 📸'); router(); }
-  catch (e) { toast(e.message, true); }
+  const button = byId('snapshotBtn'), prices = dayRefresh.latest();
+  button.disabled = true;
+  try {
+    if (prices) { toast('先抓最新的股價，抓好就記錄。'); await prices; }
+    await api('/snapshot', { method: 'POST' });
+    const late = dayRefresh.note();   // 抓不到新的股價照樣記，但要說是哪一天的
+    toast(`已記錄本月淨資產快照 📸${late && `（${late}）`}`); router();
+  } catch (e) { toast(e.message, true); }
+  finally { button.disabled = false; }
 });
 
 hydrateIcons(document);
 watchSelects(document.body);
 router();
+dayRefresh.watch(window, document);   // 要在上面 router 掛好 hashchange 之後：換頁先畫，才輪到它看該不該更新
 
 // 開機序列落定信號（每日洞察引擎 D3/D4，Codex r14#1/#2）：開機自動更新每一步都結束才 resolve，帶著各步結果。
 // **洞察引擎要在這之後才抓 /insights**——否則會用開機前的舊淨值/舊日線算差異，跟重繪後的總覽對不上（#2）；
@@ -738,7 +779,6 @@ export const bootSettled = new Promise(res => { _bootResolve = res; });
         return q;
       } },
       { key: 'snapshot', run: async () => {
-        bootDay = new Date().toDateString();
         try {
           const r = await bootApi('/snapshot/auto', { method: 'POST' });
           // 續費日自動推進（Codex 複審 2026-07-26）：資料庫已經改了，畫面也要跟上——
@@ -757,15 +797,7 @@ export const bootSettled = new Promise(res => { _bootResolve = res; });
         let status = null;
         try { status = await bootApi('/backup/daily', { method: 'POST' }); }
         catch { /* 連不上就當沒這回事，下次開 app 再說 */ }
-        const v = backupAlertView(status);
-        const box = document.getElementById('backup-alert');
-        if (box) {
-          box.hidden = !v.show;
-          box.innerHTML = v.show ? `<div class="backup-alert ${v.level}">
-    ${icon('alert', 18)}
-    <div><b>${esc(v.title)}</b><div>${esc(v.body)}</div>${v.why ? `<div class="backup-alert-why">錯誤訊息：${esc(v.why)}</div>` : ''}</div>
-  </div>` : '';
-        }
+        paintBackupAlert(document.getElementById('backup-alert'), status, esc, icon);
       } },
       // 開 app 自動對齊帳戶名（使用者定 2026-07-21「改一次、處處同步」）：修「帳戶改名後、既有交易顯示名沒跟上」的舊資料。
       // 零操作、有變動才重繪（帳戶儲存時的 beforeSave 也會對齊）。

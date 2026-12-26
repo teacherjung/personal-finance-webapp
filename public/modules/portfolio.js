@@ -1,7 +1,7 @@
 // @ts-check
 // 投資組合：核心–衛星架構儀表板
 // 頁面順序：投資哲學 → 紀律檢查 → 幣別曝險 → IB現金流 → 交易摘要 → 持股曝險(區域) → 投資分層 → 持股佔比(圓環) → 持股表 → 願望清單 → CAPE → 投入vs市值 → 個股研究卡
-import { api, view, byId, esc, moneyCur, todayStr, parseLocalDate, openForm, openInfo, openPrintWindow, confirmDelete, toast, currentRouteSeq } from '../app.js';
+import { api, view, byId, esc, moneyCur, todayStr, parseLocalDate, openForm, openInfo, openPrintWindow, confirmDelete, toast, currentRouteSeq, dayRefresh } from '../app.js';
 import { buildPortfolioModel } from './portfolio-model.js';
 import { loanDay, loanNote, stockNote } from './ib-leverage.js';
 import { useUpdatedWeights } from './portfolio-exposure.js';
@@ -57,16 +57,25 @@ let portfolioRenderGeneration = 0;
 let hSortKey = localStorage.getItem('pf_hSortKey') || 'value';
 let hSortDir = localStorage.getItem('pf_hSortDir') || 'desc';
 
-export async function renderPortfolio() {
+/** @param {() => void} [beforeDraw] 資料到了、還沒換掉舊畫面時呼叫一次 */
+export async function renderPortfolio(beforeDraw) {
   const seq = currentRouteSeq();
   const generation = ++portfolioRenderGeneration;
   const isCurrentRoute = () => seq === currentRouteSeq();
   const isCurrentRender = () => isCurrentRoute() && generation === portfolioRenderGeneration;
   const rerenderIfCurrentRoute = () => { if (isCurrentRoute()) renderPortfolio(); };
-  const [holdings, watchlist, research, settings, psnaps, accounts, ibTrades, summary] = await Promise.all([
-    api('/holdings'), api('/watchlist'), api('/research'), api('/settings'), api('/portfolioSnapshots'), api('/accounts'), api('/ibTrades'), api('/summary'), readPhilosophy()
-  ]);
+  let read;
+  try {
+    read = await Promise.all([
+      api('/holdings'), api('/watchlist'), api('/research'), api('/settings'), api('/portfolioSnapshots'), api('/accounts'), api('/ibTrades'), api('/summary'), readPhilosophy()
+    ]);
+  } catch (e) {
+    if (!isCurrentRender()) return;   // 已經被後面那次取代：丟出去的話，新畫好的這一頁會被換成「載入失敗」
+    throw e;
+  }
+  const [holdings, watchlist, research, settings, psnaps, accounts, ibTrades, summary] = read;
   if (!isCurrentRender()) return;   // 切頁或同頁已有更新一代 render：舊請求都不可再動 DOM／圖表。
+  beforeDraw?.();
   if (lineChart) { lineChart.destroy(); lineChart = null; }
   useUpdatedWeights(summary.etfWeights?.updated);   // 要在算曝險之前
   const {
@@ -100,6 +109,7 @@ export async function renderPortfolio() {
   const remoteActions = createPortfolioRemoteActions({
     api,
     toast,
+    priced: dayRefresh.priced,
     rerender: renderPortfolio,
     getRouteSeq: currentRouteSeq,
     today: todayStr,

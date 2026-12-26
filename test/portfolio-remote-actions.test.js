@@ -5,18 +5,19 @@ import { createPortfolioRemoteActions } from '../public/modules/portfolio-remote
 function setup(overrides = {}) {
   const calls = [];
   const notices = [];
-  let renders = 0;
+  let renders = 0, priced = 0;
   const actions = createPortfolioRemoteActions({
     api: async (path, options) => { calls.push({ path, options }); return {}; },
     toast: (message, error = false) => { notices.push({ message, error }); },
     rerender: () => { renders += 1; },
+    priced: () => { priced += 1; },
     getRouteSeq: () => 1,
     today: () => '2026-07-22',
     formatOriginalMoney: (amount, currency) => `${amount} ${currency}`,
     confirmMissing: () => false,
     ...overrides
   });
-  return { actions, calls, notices, getRenders: () => renders };
+  return { actions, calls, notices, getRenders: () => renders, getPriced: () => priced };
 }
 
 test('投資遠端操作｜更新報價依序寫匯率、持股、願望清單，成功後才提示與重畫', async () => {
@@ -176,6 +177,25 @@ test('投資遠端操作｜分批問、代號叫 __proto__、toString 這類物�
   assert.deepEqual(asked.map(codes => codes.filter(code => code in {})), [['__proto__', 'toString'], ['constructor', 'valueOf']], '兩批都要問到這種名字');
   assert.deepEqual(state.calls.filter(call => call.options).map(call => [call.path, call.options.body]), [['/holdings/id-__proto__', { price: 7 }], ['/holdings/id-constructor', { price: 8 }]]);
   assert.deepEqual(state.notices, [{ message: '已更新 2 檔報價，匯率沒有抓到，40 檔略過（無資料、幣別不符，或抓到的比報表舊）', error: false }]);
+});
+
+test('投資遠端操作｜拿到新的股價才說「拿到了」（總覽日期旁邊的「報價 ○/○」靠它拿掉）：只有匯率、全部被擋下、或這次沒抓到都不算', async () => {
+  const button = () => ({ disabled: false, textContent: '', innerHTML: '' }), held = [{ id: 'h1', quoteSymbol: 'AAPL', currency: 'USD' }, { id: 'h2', quoteSymbol: 'MSFT', currency: 'USD' }];
+  const both = { AAPL: { price: 207, currency: 'USD' }, MSFT: { price: 377, currency: 'USD' }, 'TWD=X': { price: 32.7 } };
+  for (const [why, quotes, refused, times] of /** @type {[string, any, string[], number][]} */ ([
+    ['兩檔都寫進去', both, [], 1], ['一檔寫進去、一檔比報表舊', both, ['h1'], 1], ['兩檔都比報表舊', both, ['h1', 'h2'], 0], ['只抓到匯率', { 'TWD=X': { price: 32.7 } }, [], 0],
+  ])) {
+    const state = setup({ api: async path => path.startsWith('/quotes?') ? quotes : refused.includes(path.split('/')[2]) ? { quoteRefused: true } : {} });
+    await state.actions.refreshQuotes(button(), held, []);
+    assert.equal(state.getPriced(), times, why);
+  }
+  for (const [why, quotes, times] of /** @type {[string, any, number][]} */ ([
+    ['同步完抓到了', { refreshed: true, updated: 7, skipped: 0 }, 1], ['同步完股價一檔都沒回來', { refreshed: true, updated: 0, skipped: 7, reason: 'no-prices' }, 0], ['同步完全部沒抓到', { refreshed: false, updated: 0, reason: 'no-data' }, 0],
+  ])) {
+    const state = setup({ api: async path => path === '/quotes/refresh-auto' ? quotes : { updated: 2, created: 0 } });
+    await state.actions.syncIb(button());
+    assert.equal(state.getPriced(), times, why);
+  }
 });
 
 test('投資遠端操作｜更新報價失敗會復原按鈕並顯示錯誤，不重畫', async () => {

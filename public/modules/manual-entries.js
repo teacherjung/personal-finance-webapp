@@ -128,7 +128,7 @@ export const ENTRIES = [
         show: (_, { icon }) => `<div class="mn-two">
             <div class="ov-card mn-source"><h4 class="ov-h">${icon('chart-line', 20)}股價</h4><p>打開網頁時自己抓</p><small>一小時內抓過就不再抓；按同步會再抓一次</small></div>
             <div class="ov-card mn-source"><h4 class="ov-h">${icon('landmark', 20)}借了多少</h4><p>按「IBKR 同步」才更新</p><small>IBKR 的報表只到前一個交易日</small></div></div>`,
-        say: () => ['先按一次「IBKR 同步」，之後股票跌了，倍數會自己跟著變。', '網頁一直開著不會自己再抓，要按「投資組合」的「更新報價」。', LOAN_LATER],
+        say: () => ['先按一次「IBKR 同步」，之後股票跌了，倍數會自己跟著變。', '網頁一直開著的話，隔天、或隔一小時以上再回來，也會自己再抓。', LOAN_LATER],
       },
       {
         title: '有一種股票，股價不會自己更新',
