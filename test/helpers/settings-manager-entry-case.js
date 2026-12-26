@@ -40,7 +40,8 @@ async function runCase() {
       ' 登記的帳戶|#90020001****7702': { type: 'transfer', category: '內轉', subcategory: '', asked: '' },
       ' 不是登記的帳戶|#90030001****7703': { type: 'expense', category: '其他', subcategory: '未分類', asked: '' },
       ' 登記的帳戶|#90040001****7704': { type: 'transfer', category: '內轉', subcategory: '', asked: '', past: true },
-      '不是登記的帳戶|合成說明': { type: 'expense', category: '飲食', subcategory: '聚餐' } };
+      '不是登記的帳戶|合成說明': { type: 'expense', category: '飲食', subcategory: '聚餐' },
+      '不是登記的帳戶|#90050001****7705': { type: 'expense', category: '居住', subcategory: '房租' } };
     const { RECIPE_FORMAT_VERSION } = await import(pathToFileURL(source + '/lib/parse-recipe.js'));
     fixture.parseRecipes = [{ id: 'synthetic-recipe', bank: marker, graduateStreak: 2, graduated: false, suspect: false, rebirths: 0,
       createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', current: {
@@ -187,7 +188,7 @@ async function runCase() {
           assert(inputs.includes(marker) || modal().textContent.includes(marker), '正式投影應保留本題自訂內容');
           // 他說過「不是」的那一列：之後匯入的是照帳單上的字分，不一定是未分類。不算數了的（past）不列；摘要剛好寫這幾個字的，還是他教過的類別
           if (config[0] === 'manageBankLearnedBtn') assert.deepEqual(Array.from(modal().querySelectorAll('tr'), row => row.textContent.replace(/\s+/g, ' ').trim()).filter(row => row.includes('登記的帳戶')),
-            ['登記的帳戶→ 90020001****7702 內轉 內轉', '不是登記的帳戶→ 90030001****7703 不算內轉', '不是登記的帳戶→ 合成說明 支出 飲食・聚餐']);
+            ['登記的帳戶→ 90020001****7702 內轉 內轉', '不是登記的帳戶→ 90030001****7703 不算內轉', '不是登記的帳戶→ 合成說明 支出 飲食・聚餐', '不是登記的帳戶→ 90050001****7705 支出 居住・房租']);
         }
       }
       assert.equal(requests.length, mode === 'retry' ? 2 : 1);

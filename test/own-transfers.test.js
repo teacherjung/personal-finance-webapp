@@ -104,14 +104,15 @@ test('兩邊印的不一樣，也比得出是不是同一個；碰巧像的不�
     ['006-00090030****7702', '9002000***702', false, '只看得到三碼，前面對不起來'],
     ['006-90020001****702', '90020001237702', true, '帳單只印三碼，前面對得起來'], ['006-90020001****702', '006-90020001237702', true, '自己填的前面多了銀行代碼'], ['006-90020001****702', '00600090020001237702', true, '代碼後面還補了零'], ['00690020001****702', '90020001237702', true, '帳單印的前面多了銀行代碼，中間沒有橫線'],
     ['006-90020001****702', '006-90030001237702', false, '有銀行代碼的，前面對不起來'],
-    [THERE, '702', false, '只填了三碼，前面看不到'], ['轉出 ****7702', '702', false, '兩邊都看不到前面，只有三碼一樣'],
+    [THERE, '702', false, '只填了三碼，前面看不到'], [THERE, '90020001****02', false, '自己這邊只看得到兩碼'], ['轉出 ****7702', '702', false, '兩邊都看不到前面，只有三碼一樣'],
     [THERE, '90020001237703', false, '末碼不一樣'], [THERE, '90020077020001', false, '那幾碼在中間，不在最後'],
     [THERE, '7702 停用', true, '號碼後面寫了字'], [THERE, '2 號帳戶 90020001237702', true, '前面的字裡也有號碼'], [THERE, '90020001237702 第 2 戶', true, '後面的字裡也有號碼'], [THERE, '9002-0001-2377-02', true, '橫線在最後幾碼中間'],
     [THERE, '沒有', false, '不是號碼'], [THERE, '', false, '沒填'], [THERE, undefined, false, '沒有這一格'],
     ['轉出 ****7702', '90020001237702', true, '帳單只印了最後幾碼'], ['轉出 *7702', '90020001237702', true, '只印一顆星號'],
     ['90020001**** 7702', '90020001237702', true, '星號後面空一格'],
-    ['006-9002000*702', '90020001237702', true, '只印一顆星號、後三碼（合庫）'], ['9002000* 702', '90020001237702', true, '一顆星號、後三碼，中間空一格'], ['006-9003000*702', '90020001237702', false, '一顆星號、後三碼，前面對不起來'], ['900*702', '90020001237702', false, '一顆星號、後三碼，前面也只有三碼'],
+    ['006-9002000*702', '90020001237702', true, '只印一顆星號、後三碼（合庫）'], ['9002000* 702', '90020001237702', true, '一顆星號、後三碼，中間空一格'], ['006-9003000*702', '90020001237702', false, '一顆星號、後三碼，前面對不起來'], ['9002*702', '90020001237702', true, '後三碼，前面剛好四碼'], ['900*702', '90020001237702', false, '一顆星號、後三碼，前面也只有三碼'],
     ['轉出 ****702', '90020001237702', false, '只印了三碼，前面看不到'], ['轉出 *702', '90020001237702', false, '只印了三碼，前面看不到，星號也只有一顆'], ['900***702', '90020001237702', false, '只印了三碼，前面也只有三碼'], ['90020001****02', '90020001237702', false, '只印了兩碼'], ['轉出 90020001237702', '90020001237702', false, '整串都印出來、沒有遮的，不當成帳號'],
+    ['訂單 20261128*123 轉出 ****7702', '90020001237702', true, '前面另有一串編號，遮起來以後印了三碼'], ['訂單 20261128**123 轉出 ****7702', '90020001237702', true, '編號有兩顆星號'], ['0912-345*678 轉出 *7702', '90020001237702', true, '前面是電話'], ['會員 *1234 轉出 90020001****7702', '90020001237702', true, '前面另有四碼的，看得到前段的才是帳號'], ['0912-345*67 轉出 9002000*702', '90020001237702', true, '電話只剩兩碼，帳號印後三碼'],
   ];
   for (const [theirs, mine, same, why] of cases) {
     const db = ledger(line(theirs));
@@ -130,7 +131,7 @@ test('只拿現金帳戶來比；同一個帳號底下有定存的，說的是�
   assert.deepEqual(names(account('合庫 定存', '90020001237702', { cdKey: 'k1' })), [['合庫 定存']]);
   // 帳號不一樣的定存是另一個帳戶：只說活存的話，答了「不是」，就再也不會問到它
   const saving = (/** @type {string} */ no) => account('合庫 定存', no, { cdKey: 'k1' });
-  for (const [mine, no, both, why] of /** @type {[string, string, boolean, string][]} */ ([['90020001237702', '90050001237702', true, '前面不一樣'], ['90020001237702', '90050001****7702', true, '前面不一樣，定存是遮起來的'], ['90020001237702', '90020001557702', true, '中間不一樣'], ['900200**237702', '900200**557702', true, '都遮起來，看得到的那幾碼不一樣'],
+  for (const [mine, no, both, why] of /** @type {[string, string, boolean, string][]} */ ([['90020001237702', '90050001237702', true, '前面不一樣'], ['90020001237702', '90050001****7702', true, '前面不一樣，定存是遮起來的'], ['90020001237702', '90020001557702', true, '中間不一樣'], ['90020001237702', '90025001****7702', true, '第五碼才不一樣'], ['9002000***702', '9002500***702', true, '都只印後三碼，第五碼才不一樣'], ['900200**237702', '900200**557702', true, '都遮起來，看得到的那幾碼不一樣'],
     ['90020001237702', '90020001****7702', false, '看得到的都一樣'], ['7702', '90020001****7702', false, '活存只填了末四碼'], ['001237702', '90020001****7702', false, '活存只填了末九碼'], ['8001237702', '90020001****7702', true, '十碼的是整個帳號，前面不一樣'], ['006-90020001237702', '90020001****7702', false, '活存多填了銀行代碼'], ['90020001237702', '00690020001****7702', false, '定存連著銀行代碼'], ['0090020001237702', '90020001****7702', false, '前面補了零'],
     ['90020001****7702', '90020001237702', false, '活存是遮起來的']])) assert.deepEqual(names(account('合庫 活存', mine), saving(no)), [both ? ['合庫 活存', '合庫 定存'] : ['合庫 活存']], why);
   assert.deepEqual(names(account('合庫 活存', '90020001237702'), account('合庫 另一個', '90050001237702'), saving('90050001****7702')), [['合庫 活存', '合庫 另一個']], '有兩個活存，定存是其中一個底下的');
@@ -291,6 +292,31 @@ test('「不是」說的是那時候問的那幾個帳戶：之後又登記一�
   assert.deepEqual([ownTransfers(done), again(done, THERE, { amount: 2 })], [[], 'expense・其他・未分類'], '兩個都說過不是，就不再問');
 });
 
+test('說過「不是」的裡面有定存：每續存一次，匯入就建一個新的帳戶，同一家銀行、帳號印得一樣的不再問，到期的那一張刪掉了也一樣；別家的、自己登記的、印得不一樣的，照樣問', () => {
+  const NO = '90050001****7702', db = ledger(line(THERE));
+  /** 匯入合庫的對帳單，上面印著一張定存；給的是新建的那個帳戶。 */
+  const deposit = (/** @type {string} */ ref, /** @type {string} */ period, masked = NO) => {
+    applyBalancesToDb(db, /** @type {any} */ ({ bank: '合作金庫', referenceDate: ref, accounts: [{ label: '定期存款', kind: 'time', period, suffix: '7702', masked, currency: 'TWD', balance: 70_000 }], accountCurrency: { [masked]: 'TWD' }, transactions: [] }));
+    return db.accounts.at(-1);
+  };
+  const asks = () => ownTransfers(db).map(q => q.names), first = deposit('2026-10-31', '2026/10/01~2026/11/01');
+  assert.deepEqual(asks(), [[first.name]]);
+  setOwnAnswer(db, THERE, false);
+  const second = deposit('2026-11-30', '2026/11/01~2026/12/01');
+  assert.deepEqual([db.accounts.length, first.accountNo, second.accountNo], [3, NO, NO], '先確認：續存的是新的帳戶，帳號印得一樣');
+  assert.deepEqual(asks(), []);
+  change(db, first, null);
+  assert.deepEqual(asks(), []);
+  deposit('2026-12-31', '2026/12/01~2027/01/01');
+  assert.deepEqual([db.accounts.length, asks()], [3, []], '說「不是」的時候的那一張已經不在了，接著續存的也不再問');
+  for (const other of [account('別家的', NO, { bank: '玉山' }), account('自己登記的', NO)]) {
+    db.accounts.push(other);
+    assert.deepEqual(asks(), [[other.name]]);
+    change(db, other, null);
+  }
+  assert.deepEqual([deposit('2027-01-31', '2027/01/01~2027/02/01', '90050****7702').name], asks()[0], '帳號印得不一樣的');
+});
+
 test('說過「是」的：他把其中一筆改回「未分類」，之後又登記一個最後幾碼也一樣的，都不主動問', async () => {
   const db = ledger(line(THERE, { amount: 1 }), line(THERE, { amount: 2 }));
   db.accounts.push(account('合庫 活存', '90020001237702', { id: 'a2' }));
@@ -315,6 +341,13 @@ test('說過「不是」以後，那個帳戶的帳號改過：問的是舊的�
   assert.equal(again(db, THERE), 'expense・其他・未分類', '還沒再答：照他說過的');
   change(db, other, null);
   assert.deepEqual([ownAnswer(db, THERE), again(db, THERE, { amount: 1 })], [false, 'expense・其他・未分類']);
+  // 選過「已經算在裡面」的，也看它的銀行交易是哪一個號碼：交易上還是舊的，照樣再問
+  const both = byName();
+  Object.assign(both.accounts[1], { accountNo: '90020001****7702', bank: '合作金庫' });
+  setOwnAnswer(both, THERE, false);
+  assert.deepEqual(ownTransfers(both), []);
+  change(both, both.accounts[1], { accountNo: '90020001237702' });
+  assert.deepEqual(ownTransfers(both).map(q => q.names), [['合庫一筆']]);
 });
 
 test('說「不是」之前就自己改成內轉的那一筆：帳號換過、再問一次，又說「不是」，它還是內轉', async () => {
@@ -598,14 +631,14 @@ test('視窗開著的時候，別的分頁把那個帳戶換成末幾碼一樣�
   const start = async () => {
     const db = ledger(line(THERE, { amount: 1 }), line(THERE, { amount: 2 }), line(FRIEND));
     db.transactions[1].oneOff = true;
-    db.accounts.push(account('合庫 活存', '90020001237702', { id: 'a2' }), account('玉山 活存', '90030001237703', { id: 'a3' }), account('遠東 活存', '90040001237704', { id: 'a4' }));
+    db.accounts.push(account('合庫 活存', '90020001237702', { id: 'a2' }), account('玉山 活存', '90030001237703', { id: 'a3' }), account('遠東 活存', '90040001237704', { id: 'a4' }), account('合庫 另一個', '99990001237702', { id: 'a5' }));
     await store(db);
     const asks = await listOwnTransfers();
     assert.doesNotMatch(JSON.stringify(asks), /2377/, '只有對方帳號，沒有他登記的');
     return /** @type {any} */ (asks.find(q => q.acct === THERE));
   };
   for (const [change, ok, why] of /** @type {[(db: any) => void, boolean, string][]} */ ([
-    [db => { db.accounts[1].accountNo = '90020001337702'; }, false, '換了一碼'], [db => { db.accounts[1].accountNo = '90090001237702'; }, false, '換了前面的一碼'], [db => { db.accounts[1].accountNo = '90020001327702'; }, false, '兩碼對調'], [db => { db.accounts[1].accountNo = '7702'; }, false, '只留末四碼'],
+    [db => { db.accounts[1].accountNo = '90020001337702'; }, false, '換了一碼'], [db => { db.accounts[1].accountNo = '90090001237702'; }, false, '換了前面的一碼'], [db => { db.accounts[1].accountNo = '90020001327702'; }, false, '兩碼對調'], [db => { db.accounts[1].accountNo = '7702'; }, false, '只留末四碼'], [db => { db.accounts[4].accountNo = '99990001337702'; }, false, '換的是另一個像的'],
     [db => { db.transactions[0].oneOff = true; }, false, '又標了一筆'], [db => { db.transactions[1].oneOff = false; }, false, '拿掉了'], [db => { db.transactions[0].oneOff = true; db.transactions[1].oneOff = false; }, false, '換成標另一筆'],
     [db => { db.accounts[3].accountNo = '90040009997704'; db.accounts[2].accountNo = '90030009997703'; db.transactions[2].oneOff = true; }, true, '動的是別的帳戶、別題的'], [() => {}, true, '沒有動'],
   ])) for (const own of [true, false]) {
@@ -619,6 +652,22 @@ test('視窗開著的時候，別的分頁把那個帳戶換成末幾碼一樣�
     assert.deepEqual([ownAnswer(now, THERE), marks(now)], ok ? [own, own ? [false, false, marks(db)[2]] : marks(db)] : [null, marks(db)], why);
     if (!ok) await answerOwnTransfers((await listOwnTransfers()).filter(q => q.acct === THERE).map(q => ({ ...q, own })));   // 重看一次再答，就收
     assert.equal(ownAnswer(await getDb(), THERE), own, why);
+  }
+});
+
+test('「再問一次」的視窗開著的時候也一樣：別的分頁換了那個帳戶的帳號、改了哪一筆的一次性，舊的答案不收', async () => {
+  for (const [change, ok, why] of /** @type {[(db: any) => void, boolean, string][]} */ ([[db => { db.accounts[1].accountNo = '90020001337702'; }, false, '換了一碼'], [db => { db.transactions[2].oneOff = true; }, false, '標了一筆'], [() => {}, true, '沒有動']])) {
+    const db = ledger(...[1, 2, 3].map(amount => line(THERE, { amount })));
+    db.accounts.push(account('合庫 活存', '90020001237702', { id: 'a2' }));
+    await store(db);
+    await answerOwnTransfers((await listOwnTransfers()).map(q => ({ ...q, own: true })));
+    const now = /** @type {any} */ (await getDb()), seen = edit(now, now.transactions[0], RENT);
+    assert.deepEqual([seen?.was, seen?.rows.length], [true, 2], '先確認：其餘的再問一次');
+    change(now);
+    await saveDb(now);
+    const answer = answerOwnTransfers([{ ...seen, own: false }]);
+    if (ok) assert.deepEqual(await answer, { moved: 0, back: 2 }, why); else await assert.rejects(answer, { status: 409 }, why);
+    assert.equal(ownAnswer(await getDb(), THERE), !ok, why);
   }
 });
 
@@ -687,10 +736,15 @@ test('帳單的摘要剛好就叫「登記的帳戶」「不是登記的帳戶�
     teach(db, db.transactions[0], own ? RENT : MOVED);
     assert.equal(ownAnswer(db, there), own, `${summary}：後來改教別的，他說過的還在`);
     await store(db);
-    const rules = await listLearnedBank();
+    const rules = await listLearnedBank(), taught = db.transactions[0].bankKey, said = rules.map(rule => rule.key).find(key => key !== taught);
     assert.deepEqual(rules.map(rule => [rule.summary, rule.counterparty]), Array(2).fill([summary, there]));
-    await deleteLearnedBank(db.transactions[0].bankKey);
-    assert.deepEqual([(await listLearnedBank()).length, ownAnswer(await getDb(), there)], [1, own]);
+    // 刪哪一條，就只有那一條沒了：再匯一份，照剩下的那一條分
+    for (const [key, left, next] of /** @type {[string, boolean|null, string[]][]} */ ([[taught, own, own ? MOVED : NONE], [String(said), null, own ? RENT : MOVED]])) {
+      await store(db);
+      await deleteLearnedBank(key);
+      const now = await getDb();
+      assert.deepEqual([(await listLearnedBank()).length, ownAnswer(now, there), again(now, there, { summary, amount: 3 })], [1, left, next.join('・')], `${summary}：刪「${key}」`);
+    }
   }
 });
 
@@ -713,7 +767,7 @@ test('教過類別的照類別，方向不合的照他說的帳戶；只改備�
 });
 
 test('手續費那一列也印著對方帳號：錢是付給銀行的，退回來也是銀行退的，都不算內轉；「含手續費」「免手續費」說的是轉帳的那一筆', () => {
-  for (const [summary, away] of /** @type {[string, boolean][]} */ ([['跨轉手續費', true], ['手續費退還', true], ['刷卡消費', true], ['刷卡退貨', true], ['金融卡消費', true], ['簽帳卡扣款', true], ['行動支付消費', true], ['刷卡', false], ['消費', false], ['轉帳至消費帳戶', false], ['刷卡消費帳戶轉出', false], ['繳台新卡費', false], ['信用卡款', false], ['跨行轉帳(含手續費)', false], ['免手續費轉帳', false], ['轉帳支取', false], ['', false]])) assert.equal(paidAway(summary), away, summary);
+  for (const [summary, away] of /** @type {[string, boolean][]} */ ([['跨轉手續費', true], ['手續費退還', true], ['刷卡消費', true], ['刷卡退貨', true], ['金融卡消費', true], ['簽帳卡扣款', true], ['行動支付消費', true], ['刷卡', false], ['消費', false], ['國外刷卡消費', false], ['轉帳刷卡消費', false], ['信用卡費', false], ['卡費', false], ['轉帳至消費帳戶', false], ['刷卡消費帳戶轉出', false], ['繳台新卡費', false], ['信用卡款', false], ['跨行轉帳(含手續費)', false], ['免手續費轉帳', false], ['轉帳支取', false], ['', false]])) assert.equal(paidAway(summary), away, summary);
   const db = ledger();
   db.accounts.push(account('合庫 活存', '90020001237702'));
   assert.equal(again(db, THERE), 'transfer・內轉・內轉出', '先確認：這個帳號認得出來');
@@ -758,14 +812,21 @@ test('刷卡買東西的：帳戶登記了還沒問、說「是」、說「不�
   }
 });
 
-test('手續費、刷卡、劃撥教過「未分類」的：之後答了同一個號碼的那一題，說「是」說「不是」都不影響，再匯進來還是未分類', () => {
-  for (const own of [true, false]) for (const [summary, note, usual] of [['刷卡消費', '房貸顧問 *7702', 'expense・居住・房貸'], ['跨轉手續費', '轉出 ****7702', 'expense・其他・手續費'], ['劃撥', '轉出 ****7702', 'transfer・內轉・交割']]) {
+test('手續費、刷卡、劃撥教過「未分類」的：之後答了同一個號碼的那一題，說「是」說「不是」都不影響，再匯進來還是未分類；只有備註寫劃撥、其餘都跟轉帳一樣的，算同一種，教過的那條規則一起拿掉', () => {
+  for (const own of [true, false]) for (const [summary, note, usual] of [['刷卡消費', '房貸顧問 *7702', 'expense・居住・房貸'], ['跨轉手續費', '轉出 ****7702', 'expense・其他・手續費'], ['劃撥', '轉出 ****7702', 'transfer・內轉・交割'], ['跨行轉出', '劃撥 轉出 ****7702', 'transfer・內轉・交割']]) {
     const db = ledger(line('轉出 ****7702'), line(note, { summary, amount: 7 })), [t, odd] = db.transactions;
     assert.equal(kinds(db)[1], usual, `${summary}：先確認沒教過的，照帳單上的字分`);
     teach(db, odd, NONE);
     setOwnAnswer(db, '****7702', own, [t]);
     assert.equal(again(db, '轉出 ****7702', { amount: 77 }), (own ? MOVED : NONE).join('・'), '先確認：轉帳的那一種照他說的');
     assert.equal(again(db, note, { summary, amount: 70 }), NONE.join('・'), `${summary}：說${own ? '是' : '不是'}`);
+  }
+  for (const own of [true, false]) {
+    const db = ledger(line(THERE), line(`${THERE} 劃撥`, { amount: 7 })), [t, odd] = db.transactions;
+    assert.equal(t.bankKey, odd.bankKey, '先確認：同一種');
+    teach(db, t, NONE);
+    setOwnAnswer(db, THERE, own, [t]);
+    assert.equal(again(db, `${THERE} 劃撥`, { amount: 70 }), own ? 'transfer・內轉・交割' : NONE.join('・'), `同一種的，說${own ? '是' : '不是'}`);
   }
 });
 
