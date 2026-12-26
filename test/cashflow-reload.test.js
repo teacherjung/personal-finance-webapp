@@ -17,6 +17,10 @@ let previewAsks = [];   // 預覽要先問的帳戶
 /** @type {any} */ let previewMore = {};   // 預覽結果另外要帶的欄位（誰讀的、餘額表的每一列）
 let applyAnswers = [];
 let applyCode = '';   // 匯入失敗時，伺服器一併回的代碼
+let ownAsks = [];   // 要問他「這是你登記的帳戶嗎」的那幾題
+let ownAnswers = [];
+let ownDone = { moved: 1, back: 0 };   // 答完之後，伺服器說改了幾筆
+/** @type {any} */ let putMore = {};   // 編輯存好之後，伺服器另外回的欄位
 let failReads = false;
 let failWrites = false;
 let legacyText = false;
@@ -110,6 +114,13 @@ async function boot() {
       if (holdWrite) await holdWrite.promise;
       return json({ updated: 0, created: 0, transactions: { imported: 1 } });
     }
+    if (path === '/api/own-transfers') return json(ownAsks);
+    if (path === '/api/own-transfers/answer') {
+      if (failWrites) return json({ error: '清單跟剛才看到的不一樣了' }, 409);
+      ownAnswers.push(JSON.parse(init.body).answers); ownAsks = [];
+      if (!ownDone) throw new TypeError('Failed to fetch');   // 改好了，回應沒有收到
+      return json(ownDone);
+    }
     if (path.startsWith('/api/transactions/') && method === 'DELETE') {
       const id = path.split('/').at(-1), action = deleteQueue.get(id)?.shift();
       if (action) return action();
@@ -128,7 +139,7 @@ async function boot() {
       if (method === 'PUT') { stored = { ...rows.find(x => x.id === path.split('/').at(-1)), ...body }; rows = rows.map(x => x.id === stored.id ? stored : x); }
       else { stored = { id: `${serial}-new`, ledger: 'cashflow', ...body }; rows.push(stored); }
       if (holdWrite) await holdWrite.promise;
-      return json(stored);
+      return json({ ...stored, ...putMore });
     }
     if (path === '/api/transactions') {
       const snapshot = structuredClone(rows), action = readQueue.shift();
@@ -145,7 +156,7 @@ async function boot() {
 }
 beforeEach(async () => {
   windowErrors = [];
-  serial++; rows = fixture(); calls = []; readQueue = []; endpointQueue = new Map(); previewSimilar = 1; applyFlags = []; previewAsks = []; previewMore = {}; applyAnswers = []; applyCode = ''; failReads = false; failWrites = false; legacyText = false; holdWrite = null; holdBeforeWrite = null;
+  serial++; rows = fixture(); calls = []; readQueue = []; endpointQueue = new Map(); previewSimilar = 1; applyFlags = []; previewAsks = []; previewMore = {}; applyAnswers = []; applyCode = ''; ownAsks = []; ownAnswers = []; ownDone = { moved: 1, back: 0 }; putMore = {}; failReads = false; failWrites = false; legacyText = false; holdWrite = null; holdBeforeWrite = null;
   await boot();
   window.confirm = () => true; deleteQueue = new Map(); deleteResponse = { ok: true };
   batchReadQueue = []; batchDeleteQueue = new Map(); failBatchReads = false; batchReplyOverride = false; batchReply = null; batchBodies = [];
@@ -1213,7 +1224,7 @@ for (const withoutSnapshot of [false, true]) for (const outcome of ['success', '
     failReads = outcome === 'failure'; button.click(); await settle();
     assert.equal(reads(), before + 1); assert.equal(writes().length, 0);
     assert.equal(button.isConnected, false);
-    assert.deepEqual(calls.slice(callStart).map(call => `${call.method} ${call.path}`).sort(), ['/api/transactions', '/api/accounts', '/api/categories', '/api/income-categories', '/api/transfer-subcategories'].map(path => `GET ${path}`).sort());
+    assert.deepEqual(calls.slice(callStart).map(call => `${call.method} ${call.path}`).sort(), ['/api/transactions', '/api/accounts', '/api/categories', '/api/income-categories', '/api/transfer-subcategories', '/api/own-transfers'].map(path => `GET ${path}`).sort());
     const target = outcome === 'failure' ? el('#retryCashflowRead') : el('.cashflow-head h1');
     assert.equal(document.activeElement, target);
     if (outcome === 'failure') assert.equal(target.disabled, false);
@@ -2139,10 +2150,10 @@ test('月份｜空資料只提供目前期間，前後月停用，既有選擇�
   assert.equal(el('#cashflowReadError'), null);
 });
 
-const pendingReadPaths = ['/api/transactions', '/api/accounts', '/api/categories', '/api/income-categories', '/api/transfer-subcategories'];
+const pendingReadPaths = ['/api/transactions', '/api/accounts', '/api/categories', '/api/income-categories', '/api/transfer-subcategories', '/api/own-transfers'];
 function queuePendingReads(fails = false) {
   const wait = deferred();
-  const values = { '/api/accounts': [], '/api/categories': { 居住: ['房租'] }, '/api/income-categories': { 工作: ['薪資'] }, '/api/transfer-subcategories': [] };
+  const values = { '/api/accounts': [], '/api/categories': { 居住: ['房租'] }, '/api/income-categories': { 工作: ['薪資'] }, '/api/transfer-subcategories': [], '/api/own-transfers': [] };
   for (const path of pendingReadPaths) {
     if (!endpointQueue.has(path)) endpointQueue.set(path, []);
     endpointQueue.get(path).push(async () => {
@@ -2172,7 +2183,7 @@ for (const method of ['PUT', 'POST']) for (const fails of [false, true]) test(`�
     assert.equal(el('#cashflowReadError'), notice);
     assert.equal(el('#retryCashflowRead'), button);
     assert.equal(writes().length, 1);
-    assert.equal(calls.filter(x => x.method === 'GET').length, 5);
+    assert.equal(calls.filter(x => x.method === 'GET').length, pendingReadPaths.length);
     wait.resolve(); await settle();
     if (fails) {
       assert.match(text('#cashflowReadError'), /資料已儲存，畫面尚未更新/);
@@ -2193,19 +2204,19 @@ for (const oldFails of [false, true]) test(`讀取在途｜舊讀取${oldFails ?
   try {
     await submit('PUT');
     assert.equal(writes().length, 1);
-    assert.equal(calls.filter(c => c.method === 'GET').length, 5);
+    assert.equal(calls.filter(c => c.method === 'GET').length, pendingReadPaths.length);
     const notice = el('#cashflowReadError'), button = el('#retryCashflowRead');
     assert.ok(notice);
     assert.equal(button.disabled, true, pendingCheck);
     latest = renderCashflow(); await settle();
-    assert.equal(calls.filter(c => c.method === 'GET').length, 10);
+    assert.equal(calls.filter(c => c.method === 'GET').length, 2 * pendingReadPaths.length);
     old.resolve(); await settle();
     assert.equal(el('#cashflowReadError'), notice);
     assert.equal(el('#retryCashflowRead'), button);
     assert.equal(button.disabled, true, pendingCheck);
     assert.doesNotMatch(notice.textContent, /載入失敗/);
     button.click(); button.onclick(); await settle();
-    assert.equal(calls.filter(c => c.method === 'GET').length, 10);
+    assert.equal(calls.filter(c => c.method === 'GET').length, 2 * pendingReadPaths.length);
     assert.equal(writes().length, 1);
     fresh.resolve(); await latest;
     assert.equal(el('#cashflowReadError'), null);
@@ -2231,7 +2242,7 @@ for (const kind of ['external', 'duplicate-notice', 'duplicate-button', 'detache
   let pending;
   try {
     pending = renderCashflow(); await settle();
-    assert.equal(calls.filter(c => c.method === 'GET').length, before + 5);
+    assert.equal(calls.filter(c => c.method === 'GET').length, before + pendingReadPaths.length);
     assert.equal(writes().length, 0);
     assert.equal(button.disabled, kind === 'outside-same-id', pendingCheck);
     if (kind === 'wrong-element') assert.equal(other.disabled, false, pendingCheck);
@@ -2379,4 +2390,104 @@ test('明細｜點一列展開完整內容，編輯與刪除在展開那一列�
   await click(`[data-del="${serial}-a"]`);
   assert.equal(rows.some(row => row.id === `${serial}-a`), false, '從展開那一列刪除照舊會刪');
   assert.equal(writes().length, 1);
+});
+
+/** 一題：還沒認出來的一筆、已經算成內轉的一筆。 */
+const ownQuestion = () => ({ acct: '006-90020001****7702', names: ['合庫'], kept: 0, rows: [
+  { id: `${serial}-a`, date: '2025-03-04', summary: '跨行轉出', account: '合成帳戶', out: true, amount: 21000, moved: false, kind: '' },
+  { id: `${serial}-x`, date: '2025-02-04', summary: '跨行轉出', account: '合成帳戶', out: true, amount: 7, moved: true, kind: '內轉' }] });
+const pickOwn = own => el(`#modal-root input[data-acct][value="${own}"]`).click();
+
+test('自己帳戶之間轉的錢｜有才在最上面多一塊，寫還沒認出來的有幾筆，後面重畫時焦點還在那一顆上；那一份讀不到，收支照樣看得到', async () => {
+  assert.equal(el('.cf-own'), null);
+  ownAsks = [ownQuestion(), { ...ownQuestion(), acct: '808-90040001****7707' }]; await renderCashflow();
+  assert.equal(text('.cf-own p'), '有 2 筆錢，可能是在你登記的帳戶之間轉的，現在算成支出或收入。');
+  await click('#cfOwn'); assert.equal(document.querySelectorAll('#modal-root legend').length, 2); await click('#modal-root [data-act="back"]');
+  assert.equal(el('.ov-board').firstElementChild, el('.cf-own'));
+  el('#cfOwn').focus(); await renderCashflow();
+  assert.equal(document.activeElement, el('#cfOwn'));
+  const before = snapshot();
+  endpointQueue.set('/api/own-transfers', [() => readError()]); await renderCashflow();
+  assert.equal(el('.cf-own'), null); assert.equal(el('#cashflowReadError'), null); assert.deepEqual(snapshot(), before);
+});
+
+test('自己帳戶之間轉的錢｜按「看清單」選好存起來：送出去的是那一題加上他選的，視窗關掉、這一頁重讀，那一塊就不見；之後再說就什麼都沒送', async () => {
+  const [q] = ownAsks = [ownQuestion()]; await renderCashflow(); calls = [];
+  await click('#cfOwn');
+  assert.equal(text('#modal-root h2'), '這是你登記的帳戶嗎？');
+  pickOwn(true); await click('#modal-root [data-act="back"]');
+  assert.deepEqual([el('#modal-root .modal'), calls], [null, []]);
+  await click('#cfOwn'); pickOwn(false); await click('#modal-root [data-act="own-save"]');
+  assert.deepEqual(ownAnswers, [[{ ...q, own: false }]]);
+  assert.deepEqual([el('#modal-root .modal'), el('.cf-own'), reads()], [null, null, 1]);
+  assert.match(text('#toast-root'), /已把 1 筆改成內轉。/);
+});
+
+test('自己帳戶之間轉的錢｜沒有改成的，原因寫在視窗裡；後面這一頁也重讀：關掉再按「看清單」，看到的是現在的', async () => {
+  const [q] = ownAsks = [ownQuestion()]; await renderCashflow();
+  await click('#cfOwn'); pickOwn(true);
+  failWrites = true; ownAsks = [{ ...q, rows: [{ ...q.rows[0], id: `${serial}-n`, amount: 7000 }, ...q.rows] }];
+  await click('#modal-root [data-act="own-save"]');
+  assert.equal(text('#modal-root [role="alert"]'), '沒有改成：清單跟剛才看到的不一樣了');
+  await click('#modal-root .x-close');
+  assert.equal(text('.cf-own p'), '有 2 筆錢，可能是在你登記的帳戶之間轉的，現在算成支出或收入。');
+  await click('#cfOwn');
+  assert.match(text('#modal-root .fd-ownrows'), /7,000/);
+});
+
+test('自己帳戶之間轉的錢｜沒有改成、後面這一頁也讀不到新的：說畫面沒更新，不說資料已儲存', async () => {
+  ownAsks = [ownQuestion()]; await renderCashflow();
+  await click('#cfOwn'); pickOwn(true);
+  failWrites = failReads = true; await click('#modal-root [data-act="own-save"]');
+  assert.match(text('#modal-root [role="alert"]'), /^沒有改成/);
+  assert.match(text('#cashflowReadError'), /畫面暫時無法更新/);
+  assert.doesNotMatch(text('#cashflowReadError'), /已儲存/);
+});
+
+test('自己帳戶之間轉的錢｜答案存好了、這一頁卻讀不到新的：說資料已儲存、畫面還沒更新；舊的那一列打得開，不能再送出', async () => {
+  ownAsks = [ownQuestion()]; await renderCashflow();
+  await click('#cfOwn'); pickOwn(true);
+  failReads = true; await click('#modal-root [data-act="own-save"]');
+  assert.equal(el('#modal-root .modal'), null);
+  assert.match(text('#cashflowReadError'), /資料已儲存，畫面尚未更新/);
+  await submit('PUT');
+  assert.match(text('#toast-root'), /資料已更新.*重新讀取後再編輯/);
+  assert.equal(rows.find(x => x.id === `${serial}-a`).amount, 21000);
+});
+
+test('自己帳戶之間轉的錢｜編輯改成跟之前的回答相反：存好以後接著問其餘的，答完這一頁重讀；沒有要問的就不開；存的時候換了頁也不開', async () => {
+  await submit('PUT');
+  assert.equal(el('#modal-root .modal'), null);
+  const ask = ownQuestion(); putMore = { ownAsk: ask };
+  await submit('PUT');
+  assert.equal(text('#modal-root h2'), '這是你登記的帳戶嗎？');
+  assert.match(text('#modal-root .fd-body'), /你剛改的那一筆，跟你之前的回答不一樣/);
+  const before = reads();
+  ownDone = { moved: 1, back: 2 }; pickOwn(true); await click('#modal-root [data-act="own-save"]');
+  assert.deepEqual(ownAnswers, [[{ ...ask, own: true }]]);
+  assert.match(text('#toast-root'), /已把 1 筆改成內轉、2 筆改回支出或收入。/);
+  assert.deepEqual([el('#modal-root .modal'), reads()], [null, before + 1]);
+  holdWrite = deferred();
+  await submit('PUT'); await navigate('#cards');
+  holdWrite.resolve(); holdWrite = null; await settle();
+  assert.equal(rows.find(x => x.id === `${serial}-a`).amount, 35000);
+  assert.notEqual(text('#modal-root h2'), '這是你登記的帳戶嗎？');
+});
+
+test('自己帳戶之間轉的錢｜編輯之後再問的那一次，連線斷掉：不說沒有改成，說去看那幾筆現在算成什麼、沒改到怎麼再來一次', async () => {
+  putMore = { ownAsk: ownQuestion() }; ownDone = null;
+  await submit('PUT'); pickOwn(true); await click('#modal-root [data-act="own-save"]');
+  assert.equal(ownAnswers.length, 1, '先確認：送出去了');
+  assert.equal(text('#modal-root [role="alert"]'), '沒有收到回應，不確定改了沒有。請重新整理頁面，到「銀行收支」看其餘那幾筆算成哪一類；沒改到，就再改其中一筆。');
+});
+
+test('自己帳戶之間轉的錢｜編輯存到一半把它關了、開了別的視窗：存好以後不會跳出來蓋掉', async () => {
+  putMore = { ownAsk: ownQuestion() }; holdWrite = deferred();
+  await submit('PUT'); await click('#modal-root .x-close');
+  assert.equal(el('#modal-root .modal'), null, '先確認：關掉了');
+  await click('#addCf');
+  assert.equal(text('#modal-root h2'), '記一筆收支');
+  holdWrite.resolve(); holdWrite = null; await settle();
+  assert.equal(rows.find(x => x.id === `${serial}-a`).amount, 35000, '先確認：那一筆存好了');
+  assert.equal(text('#modal-root h2'), '記一筆收支');
 });

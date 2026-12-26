@@ -47,6 +47,12 @@ test('★不可亂合併：台新證券≠台新；只剩通用詞不回空；�
   assert.ok(!canonicalBank('台新|x').includes('|'), '分段符一律剝掉（去重鍵用 | 分段，機構段含它就切錯位）');
 });
 
+test('機構名超過一百個字的不剝：一層一層剝的時間是字數的平方，改過的備份放得進幾萬個字，總覽又每一筆都算', () => {
+  const name = (/** @type {number} */ n) => '玉'.repeat(n) + '股份有限公司';
+  assert.deepEqual([canonicalBank(name(94)), canonicalBank(name(95))], ['玉'.repeat(94), name(95)]);
+  assert.equal(canonicalBank(`${name(95)}|`), name(95), '分段符照樣去掉：去重鍵用它分段');
+});
+
 test('sameBank｜兩邊都正規化後相等才同家；空字串與任何名字都不同家（缺席語意由呼叫端決定）', () => {
   assert.equal(sameBank('台新', '台新國際商業銀行'), true);
   assert.equal(sameBank('Taishin Bank', '臺新銀行'), true);

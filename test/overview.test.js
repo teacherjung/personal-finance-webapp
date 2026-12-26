@@ -176,6 +176,48 @@ test('以前記錯的月份：清單上每一列的三個數字，要嘛都寫�
   assert.deepEqual(rowsOf(screen('fixes', { ...clean, monthFixes: [{ month: '2026-11', date: '2026-11-27', changes: [['淨資產', -777_000, -707_000]] }] }).html, '<td[^>]*>([^<]*)</td>'), ['−78 萬', '−71 萬', '+7.0 萬']);
 });
 
+/** 對帳單匯入的一列，備註印著對方帳號。 @param {number} n 往前第幾個月 @param {number} amount */
+const wired = (n, amount, more = {}) => tx(n, 'expense', amount, { source: 'bank', dir: 'out', account: '台新', category: '其他', subcategory: '未分類', summary: '跨行轉出', bankSummary: '跨行轉出', bankNote: '006-90020001****7702', ...more });
+
+test('這是你登記的帳戶嗎：一個對方帳號一題，寫得出是哪幾筆、現在算成什麼、登記的是哪一個；另外有幾筆不動；兩個選項各會改什麼，照沒認出來的和已經算成內轉的各幾筆寫', () => {
+  const twins = [{ id: 'a', name: '合庫<i>', type: 'cash', balance: 7, accountNo: '90020001237702' }, { id: 'b', name: '舊的', type: 'cash', balance: 7, accountNo: '7702' }];
+  const s = summaryOf(ledger({ accounts: twins, transactions: [wired(1, 70_000), wired(2, 700, { type: 'income', dir: 'in', subcategory: '其他收入', summary: '', account: '台新<b>' }), wired(3, 7, { type: 'transfer', category: '內轉', subcategory: '內轉出', summary: '轉帳<u>' }), wired(4, 27_000, { category: '居住<i>', subcategory: '房貸' })] }));
+  const day = (/** @type {number} */ n) => on(n).replaceAll('-', '/'), it = screen('own', s);
+  assert.equal(it.title, '這是你登記的帳戶嗎？');
+  assert.match(it.html, /<legend>對方帳號 006-90020001\*\*\*\*7702，就是你登記的「合庫&lt;i>」或「舊的」嗎？<\/legend>/);
+  assert.deepEqual(rowsOf(it.html, '<li>([\\s\\S]*?)</li>'), [`${day(1)} 跨行轉出 台新 −70,000 元`, `${day(2)} （沒有摘要） 台新&lt;b> +700 元`, `${day(4)} 跨行轉出 台新 居住&lt;i>・房貸 −27,000 元`, `${day(3)} 轉帳&lt;u> 台新 內轉 −7 元`]);
+  assert.deepEqual([...it.html.matchAll(/<b class="([\w-]*)">[−+]/g)].map(m => m[1]), ['fd-neg', 'fd-pos', 'fd-neg', 'in'], '支出紅、收入綠、內轉灰');
+  assert.doesNotMatch(it.html, /<i>|<u>|<b>>/, '帳戶名稱和摘要是帳本裡的字，不會變成網頁元素');
+  const options = (/** @type {any} */ asks = s.ownTransfers) => rowsOf(screen('own', s, {}, { asks }).html, '<label[^>]*>([\\s\\S]*?)</label>'), [q] = s.ownTransfers;
+  assert.deepEqual(options(), ['是，同一個帳戶 其他 3 筆也改成內轉，以後匯入的也是。', '不是，剛好像 1 筆「內轉」改回支出或收入，不再問。']);
+  assert.deepEqual(options([{ ...q, rows: q.rows.slice(0, 2) }]), ['是，同一個帳戶 這 2 筆改成內轉，以後匯入的也是。', '不是，剛好像 照舊算支出或收入，不再問。']);
+  assert.deepEqual(options([{ ...q, rows: q.rows.slice(3) }]), ['是，同一個帳戶 照舊算內轉，以後匯入的也是。', '不是，剛好像 1 筆「內轉」改回支出或收入，不再問。']);
+  assert.match(screen('own', s, {}, { asks: [{ ...q, acct: '"<b>', rows: [] }] }).html, /<legend>對方帳號 &quot;&lt;b>，[\s\S]*data-acct="&quot;&lt;b>"/);
+  assert.doesNotMatch(it.said, /另外 \d+ 筆/);
+  assert.match(screen('own', s, {}, { asks: [{ ...q, kept: 7, names: [] }] }).said, /對方帳號 006-90020001\*\*\*\*7702，是你自己的帳戶嗎？ .* 同一個帳號另外 7 筆已經分過類別，不動。 是，同一個帳戶/, '那個帳戶已經刪掉了，沒有名字可以寫');
+});
+
+test('這是你登記的帳戶嗎：沒選不能存，選了就能；存的時候都停住；說得出沒改成的原因。剛改的那一筆跟之前的回答相反時，換一種說法', () => {
+  const s = summaryOf(ledger({ accounts: [{ name: '合庫', type: 'cash', balance: 7, accountNo: '7702' }], transactions: [wired(1, 7)] })), acct = '006-90020001****7702';
+  const button = (/** @type {any} */ state) => screen('own', s, state).html.match(/<button[^>]*data-act="own-save"[^>]*>[^<]*/)?.[0].replace(/^<button[^>]*?( disabled)?>/, '$1|'), checked = (/** @type {any} */ state) => [...screen('own', s, state).html.matchAll(/value="(true|false)"[^>]* checked/g)].map(m => m[1]);
+  assert.deepEqual([button({}), checked({})], [' disabled|儲存答案', []], '不先幫他選好');
+  for (const pick of [true, false]) assert.deepEqual([button({ picks: new Map([[acct, pick]]) }), checked({ picks: new Map([[acct, pick]]) })], ['|儲存答案', [String(pick)]]);
+  const busy = screen('own', s, { picks: new Map([[acct, true]]), busy: true }).html;
+  assert.equal(button({ picks: new Map([[acct, true]]), busy: true }), ' disabled|儲存中…');
+  assert.match(busy, /<fieldset class="bk-ask" disabled>[\s\S]*data-act="back"[^>]* disabled>/);
+  assert.match(screen('own', s).html, /role="alert" hidden><\/p>/);
+  assert.match(screen('own', s, { alert: '沒有改成：<b>' }).html, /role="alert">沒有改成：&lt;b/);
+  const first = screen('own', s).said, again = screen('own', s, {}, { asks: s.ownTransfers, again: true }).said;
+  assert.match(first, /^對方帳號的最後幾碼，跟你登記的帳戶一樣，也可能只是剛好像，所以請你選。.*帳戶餘額不會動。 選錯了 到「銀行收支」找其中一筆，按「編輯」改過來，.*要先按「內轉」才看得到。 之後再說 儲存答案$/);
+  assert.match(again, /^你剛改的那一筆，跟你之前的回答不一樣，所以 其餘的再問你一次 。 .*先不改 儲存答案$/);
+});
+
+test('前月現金流：有幾筆可能是在他登記的帳戶之間轉的，就多一行；別的月份、標成一次性的、已經算成內轉的都不算在那一行裡', () => {
+  const accounts = [{ name: '合庫', type: 'cash', balance: 7, accountNo: '7702' }], said = (/** @type {any[]} */ ...transactions) => screen('flow', summaryOf(ledger({ accounts, transactions: [tx(1, 'income', 77_000), ...transactions] }))).said;
+  assert.match(said(wired(1, 7), wired(1, 70, { id: 700 }), wired(2, 700), wired(1, 1, { oneOff: true }), wired(1, 2, { type: 'transfer', category: '內轉', subcategory: '內轉出' })), /有 2 筆可能是在你登記的帳戶之間轉的，現在算在裡面。 看清單/);
+  for (const row of [wired(2, 7), wired(1, 7, { oneOff: true }), wired(1, 7, { bankNote: '房租' })]) assert.doesNotMatch(said(row), /看清單/, row.bankNote);
+});
+
 test('融資槓桿：沒借款、借款中、超過上限、賠光都寫得對；指針不會跑出儀表', () => {
   const lev = (/** @type {number} */ stock, /** @type {number} */ cash, /** @type {number} */ levCapPct = 1.3) => summaryOf(ledger({ settings: { levCapPct, ib: { lastEquity: { stock, cash } } } }));
   const tile = (/** @type {any} */ s) => words(overviewTopHtml(s, deps)).replace(/.*(融資槓桿.*) 前月現金流.*/, '$1');

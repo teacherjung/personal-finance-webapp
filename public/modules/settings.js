@@ -208,7 +208,7 @@ export async function renderSettings(canCommit = () => true) {
 
     <div class="card" style="margin-bottom:18px">
       <h3 style="margin-bottom:6px">銀行收支學習</h3>
-      <p class="muted" style="font-size:12px;margin-bottom:14px">編輯銀行交易後，系統以帳單原始「<b>摘要＋對方帳號</b>」記住金流與分類；沒有對方帳號時改用原始備註。未來匯入同類交易、方向相容才會套用。刪除規則只影響未來匯入，不回改既有交易。</p>
+      <p class="muted" style="font-size:12px;margin-bottom:14px">編輯銀行交易的金流或分類後，系統以帳單原始「<b>摘要＋對方帳號</b>」記住；沒有對方帳號時改用原始備註。未來匯入同類交易、方向相容才會套用。刪除規則只影響未來匯入，不回改既有交易。</p>
       <div><button class="btn-ghost" id="manageBankLearnedBtn">${icon('history', 16) || ''}管理已學規則</button></div>
     </div>
 
@@ -1128,7 +1128,7 @@ function openBankLearnedManager(list) {
   const render = (/** @type {any[]} */ rows) => {
     const body = rows.map(r => `<tr>
       <td>${esc(r.summary)}${r.counterparty ? `<br><span class="muted" style="font-size:11px">→ ${esc(r.counterparty)}</span>` : ''}</td>
-      <td><span class="flow-tag ${flowCls(r.type)}">${flowLbl(r.type)}</span> ${esc(r.category || '（不分類）')}${r.subcategory ? '・' + esc(r.subcategory) : ''}</td>
+      <td>${r.key.startsWith(' 不是登記的帳戶|#') ? '不算內轉' : `<span class="flow-tag ${flowCls(r.type)}">${flowLbl(r.type)}</span> ${esc(r.category || '（不分類）')}${r.subcategory ? '・' + esc(r.subcategory) : ''}`}</td>
       <td><button class="btn-danger btn-sm" data-del="${esc(r.key)}" title="刪除這條規則">${icon('trash', 15)}</button></td>
     </tr>`).join('');
     const tableBody = body || '<tr><td colspan="3" class="empty">還沒有學過任何規則。編輯銀行交易的金流或分類後，系統會記住判斷。</td></tr>';
@@ -1137,7 +1137,7 @@ function openBankLearnedManager(list) {
       const { close } = openModalShell({
       title: '銀行收支學習', size: 'lg',
       bodyHtml: `
-        <p class="muted" style="font-size:12px;margin-bottom:10px">每一列是你教過的一條金流與分類規則。刪除只影響下次匯入，不會回改既有紀錄。</p>
+        <p class="muted" style="font-size:12px;margin-bottom:10px">每一列是你教過的一條金流與分類規則。刪除只影響下次匯入，不會回改既有紀錄。「登記的帳戶」「不是登記的帳戶」是你回答過的對方帳號，刪掉就當作沒回答過，可能會再問你。</p>
         <div class="tbl-wrap"><table>
           <thead><tr><th>摘要／對方</th><th>金流・分類</th><th></th></tr></thead>
           <tbody>${tableBody}</tbody>
