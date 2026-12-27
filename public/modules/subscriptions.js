@@ -1427,8 +1427,8 @@ function openSubForm(sub, creditCards = [], { onSaved = /** @type {((message:str
       if (!data.since) data.since = (sub && sub.since) || monthKey();   // 新訂閱從「當月」起算，避免回填先前月份歷史
       if (sub) {
         for (const key of ['category', 'card', 'email']) if (data[key] === optionalValues[key]) delete data[key];
-        // 他沒有動日期就不送：開窗之後續費日可能已經自動往後推，送回去會把它改回過期的那一天
-        if (data.status === initStatus && data.cycle === sub.cycle && date === (whenVal || '')) { delete data.nextCharge; delete data.endsOn; }
+        // 續費日跟開窗時一樣就不送：開窗之後它可能已經自動往後推，送回去會改回過期的那一天
+        if (data.status === initStatus && data.cycle === sub.cycle && data.nextCharge === sub.nextCharge) delete data.nextCharge;
         await api('/subscriptions/' + sub.id, { method: 'PUT', body: data });
       }
       else await api('/subscriptions', { method: 'POST', body: data });

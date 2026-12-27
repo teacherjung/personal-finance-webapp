@@ -353,7 +353,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 ## 12/24 報價分批那一支新增（2）
 
 - **FIN-172｜分批抓價合併幾批答案的那張表，換成普通物件時沒有考題會紅**。位置：public/modules/portfolio-remote-actions.js 的 `refreshQuotes`（合併用 `Object.create(null)`）、test/portfolio-remote-actions.test.js。報價代號是使用者填的字，叫 `__proto__` 這類名字時，普通物件會丟掉或讀到不該讀的東西；正式碼寫對了，只是沒有考題守。完成條件：補一題用這類代號走完兩批，換成 `{}` 會紅。值得做：下次動到這支考題檔時。 來源：[#828 Antigravity r1](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8001531720) 發現 1。 **12/24 結案**：補一題，分兩批問、代號叫 `__proto__`、`toString` 這類名字；合併用的表換成 `{}` 就紅。那一題先在物件的原型上放一個假的價格：伺服器現在給的答案，兩種寫法量不出差別，不放就算換掉也照樣綠。
-- **FIN-173｜持股很多、Yahoo 又很慢時，開網頁的自動抓價超過 30 秒的等待上限，價格存好了，這一頁要換頁才看得到**。位置：public/app.js 開機序列的報價那一步、public/modules/boot-sequence.js 的 `BOOT_REQUEST_TIMEOUT_MS`、lib/services/market-data.js 的 `refreshQuotesIfStale`。存進去的價是新的，沒有寫錯或漏寫；總覽最下面的檢查區會寫「這次等超過 30 秒沒有回應」。要 198 檔以上、每一筆又都拖到快 6 秒才會發生；三種想過的修法都會帶出別的問題，寫在對帳那一則。完成條件：先決定要晚到再重畫、後端先收，還是放寬上限，再補考題。值得做：有報價代號的持股接近 200 檔，或檢查區出現那一句時。 來源：[#828 掃描對帳](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8001880497)。
+- **FIN-173｜持股很多、Yahoo 又很慢時，開網頁的自動抓價超過 30 秒的等待上限，價格存好了，這一頁要等十分鐘後自己再試的那一次、或換頁才看得到**。位置：public/app.js 開機序列的報價那一步、public/modules/boot-sequence.js 的 `BOOT_REQUEST_TIMEOUT_MS`、lib/services/market-data.js 的 `refreshQuotesIfStale`。存進去的價是新的，沒有寫錯或漏寫；總覽最下面的檢查區會寫「這次等超過 30 秒沒有回應」。要 198 檔以上、每一筆又都拖到快 6 秒才會發生；三種想過的修法都會帶出別的問題，寫在對帳那一則。完成條件：先決定要晚到再重畫、後端先收，還是放寬上限，再補考題。值得做：有報價代號的持股接近 200 檔，或檢查區出現那一句時。 來源：[#828 掃描對帳](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8001880497)。
 
 ## 12/24 投資活動與證券頁小修新增（1）
 

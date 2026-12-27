@@ -12,6 +12,7 @@ import { upcomingDateLabel, upcomingDaysLabel, upcomingHeadline } from './upcomi
 /** @typedef {{ esc: (value: any) => string, icon: (name: string, size?: number) => string }} Deps */
 /** @typedef {{ tone: 'danger'|'warn'|'info', pill: string, date: string, title: string, note: string, to: readonly string[]|null }} Row 明細視窗的一列 */
 
+export const NOTHING_TRACKED = '目前沒有要追蹤的';
 const RANK = { danger: 0, warn: 1, info: 2 };
 const SCOPE_RANK = { total: 0, country: 1, stock: 2 };
 const SCOPE_NAME = { total: '整體', country: '國家', stock: '個股' };
@@ -55,7 +56,8 @@ const limitsOf = (/** @type {Reminder[]} */ reminders) => reminders.flatMap(r =>
   .sort((a, b) => SCOPE_RANK[a.scope] - SCOPE_RANK[b.scope] || (b.pct - b.cap) - (a.pct - a.cap));
 
 const pillHtml = (/** @type {string} */ tone, /** @type {string} */ text, /** @type {Deps['esc']} */ esc) => `<span class="rb-pill ${tone}">${esc(text)}</span>`;
-const goHtml = (/** @type {readonly string[]|null} */ to, /** @type {Deps} */ { esc, icon }) => to ? `<a class="btn-ghost rb-go" data-rb-go href="${to[0]}">${esc(to[1])}${icon('arrow-right', 16)}</a>` : '';
+/** 記號寫是哪一項提醒：連到同一頁的有好幾列，上面少了一列時，焦點才不會跑到別列。 */
+const goHtml = (/** @type {readonly string[]|null} */ to, /** @type {Deps} */ { esc, icon }, key = '') => to ? `<a class="btn-ghost rb-go" data-rb-go="${esc(key)}" href="${to[0]}">${esc(to[1])}${icon('arrow-right', 16)}</a>` : '';
 
 const DUE_SOON = 3;   // 幾天內要付的錢才搶最上面那一句
 /** 沒有「高」的事情時，換成最近幾天要付的那一筆；也沒有就講整體狀況。 @param {Reminder[]} reminders */
@@ -70,10 +72,15 @@ function leadOf(reminders) {
   return soon.length ? { top: soon[0], guide, title: upcomingHeadline(soon.map(r => r.due)), line: '' } : { top: undefined, guide, title: guide.title, line: '' };
 }
 
-/** 上次看過之後才出現的。洞察還沒到、抓不到、或第一次開，就不講哪些是新的。 @param {any} ins /insights 的回應 */
-function changesOf(ins) {
-  const known = Boolean(ins) && !ins.error && !ins.firstRun;
-  return { known, fresh: new Set(known ? (ins.reminders?.new || []).map((/** @type {any} */ r) => r.key) : []), tiers: known ? ins.tierChanges || [] : [], cleared: known ? ins.reminders?.cleared || [] : [] };
+/**
+ * 上次看過之後才出現的。洞察還沒到、抓不到、或第一次開，就不講哪些是新的。
+ * 洞察一天看一次，提醒每次重畫都是新的：股價跌回去、又超過上限的那一項，要列在追蹤的清單裡，不可以同時寫「已解除」。
+ * @param {any} ins /insights 的回應 @param {Reminder[]} reminders 現在的提醒，全部都給
+ */
+function changesOf(ins, reminders) {
+  const known = Boolean(ins) && !ins.error && !ins.firstRun, now = new Set(reminders.map(r => r.key));
+  return { known, fresh: new Set(known ? (ins.reminders?.new || []).map((/** @type {any} */ r) => r.key) : []), tiers: known ? ins.tierChanges || [] : [],
+    cleared: known ? (ins.reminders?.cleared || []).filter((/** @type {any} */ r) => !now.has(r.key)) : [] };
 }
 const newTag = (/** @type {number} */ n) => n ? ` <i class="rb-new">新 ${n}</i>` : '';
 
@@ -83,20 +90,20 @@ const newTag = (/** @type {number} */ n) => n ? ` <i class="rb-new">新 ${n}</i>
  * @param {Reminder[]} reminders 以 /summary 的為準 @param {any} ins /insights 的回應，還沒到就是 null @param {string} today YYYY-MM-DD @param {Deps} deps
  */
 export function reminderCardHtml(reminders, ins, today, deps) {
-  const { esc } = deps, { top, guide, title, line } = leadOf(reminders), { fresh, tiers, cleared } = changesOf(ins);
+  const { esc } = deps, { top, guide, title, line } = leadOf(reminders), { fresh, tiers, cleared } = changesOf(ins, reminders);
   const checks = reminders.filter(r => r.etfCheck), tracked = reminders.filter(r => !r.etfCheck), isNew = (/** @type {Reminder[]} */ list) => list.filter(r => fresh.has(r.key)).length;
   const count = (/** @type {string} */ key, /** @type {string} */ name, /** @type {number} */ n, /** @type {number} */ added) => n ? `<span><button type="button" class="ov-term" data-rb-open="${key}">${name} ${n} 項</button>${newTag(added)}</span>` : '';
   const counts = count('invest', '投資提醒', checks.length + tiers.length, isNew(checks) + tiers.length) + count('track', '持續追蹤', tracked.length, isNew(tracked));
   return `<img src="assets/guide-return-${guide.mood}.webp" alt="小森森">
       <div><p class="ov-guide-top"><b>小森森提醒${top?.level === 'danger' ? pillHtml('danger', '優先處理', esc) : ''}</b><time>${esc(today.replaceAll('-', '/'))}</time></p><h2>${esc(title)}</h2>${line ? `<p class="ov-guide-line">${esc(line)}</p>` : ''}
-        <p class="ov-guide-foot">${counts || '<span>目前沒有要追蹤的</span>'}${count('cleared', '已解除', cleared.length, 0)}${top ? goHtml(pageOf(top), deps) : ''}</p></div>`;
+        <p class="ov-guide-foot">${counts || `<span>${NOTHING_TRACKED}</span>`}${count('cleared', '已解除', cleared.length, 0)}${top ? goHtml(pageOf(top), deps, top.key) : ''}</p></div>`;
 }
 
-/** 「投資提醒」視窗：要核對的 ETF 比重、估值換檔。 @param {Reminder[]} reminders @param {any} ins @param {Deps} deps */
+/** 「投資提醒」視窗：要核對的 ETF 比重、估值換檔。什麼都沒有就回空的。 @param {Reminder[]} reminders @param {any} ins @param {Deps} deps */
 export function investReminderHtml(reminders, ins, deps) {
-  const { esc, icon } = deps, { known, fresh, tiers } = changesOf(ins), checks = reminders.filter(r => r.etfCheck), news = checks.filter(r => fresh.has(r.key)).length + tiers.length;
+  const { esc, icon } = deps, { known, fresh, tiers } = changesOf(ins, reminders), checks = reminders.filter(r => r.etfCheck), news = checks.filter(r => fresh.has(r.key)).length + tiers.length;
   const bell = !known ? '' : `<p class="rb-side${news ? ' hot' : ''}">${icon('bell', 18)}${news ? `上次查看後新增 ${news} 項` : '沒有新提醒'}</p>`;
-  return `<div class="rb-invest">${bell}${checks.map(r => r.etfCheck ? etfCheckCardHtml(r.etfCheck, fresh.has(r.key), deps) : '').join('')}${tiers.map((/** @type {any} */ c, /** @type {number} */ i) =>
+  return !known && !checks.length ? '' : `<div class="rb-invest">${bell}${checks.map(r => r.etfCheck ? etfCheckCardHtml(r.etfCheck, fresh.has(r.key), deps) : '').join('')}${tiers.map((/** @type {any} */ c, /** @type {number} */ i) =>
     `<article class="rb-card rb-tier"><h4>${esc(marketName(c.market))}估值：${esc(tierName(c.from))} → ${esc(tierName(c.to))}</h4><button type="button" class="btn-ghost rb-go" data-tier="${i}">看說明${icon('arrow-right', 16)}</button></article>`).join('')}</div>`;
 }
 
@@ -118,16 +125,16 @@ function limitTableHtml(limits, mark, { esc, icon }) {
 }
 
 /**
- * 「持續追蹤」視窗：繳費與到期、投資上限、其他，各自一張卡；最急的那一類排最前面。
+ * 「持續追蹤」視窗：繳費與到期、投資上限、其他，各自一張卡；最急的那一類排最前面。一項都沒有就回空的。
  * @param {Reminder[]} reminders @param {any} ins @param {string} today YYYY-MM-DD @param {Deps} deps
  */
 export function reminderDetailHtml(reminders, ins, today, deps) {
-  const { esc, icon } = deps, { fresh, cleared } = changesOf(ins), mark = (/** @type {string} */ key) => fresh.has(key) ? ' <i class="rb-new">新</i>' : '';
+  const { esc, icon } = deps, { fresh, cleared } = changesOf(ins, reminders), mark = (/** @type {string} */ key) => fresh.has(key) ? ' <i class="rb-new">新</i>' : '';
   const list = reminders.filter(r => !r.etfCheck), limits = limitsOf(list);
   const dated = list.filter(r => r.due).sort((a, b) => (a.due?.days ?? 0) - (b.due?.days ?? 0)), others = list.filter(r => !r.due && !r.limit).sort(bySeverity);
   const rows = (/** @type {Reminder[]} */ items) => `<ul class="rb-rows">${items.map(r => {
     const row = rowOf(r);
-    return `<li class="rb-row lined">${pillHtml(row.tone, row.pill, esc)}<div><b>${row.date ? `<time>${esc(row.date)}</time>` : ''}${esc(row.title)}${mark(r.key)}</b>${row.note ? `<p>${esc(row.note)}</p>` : ''}</div>${goHtml(row.to, deps)}</li>`;
+    return `<li class="rb-row lined">${pillHtml(row.tone, row.pill, esc)}<div><b>${row.date ? `<time>${esc(row.date)}</time>` : ''}${esc(row.title)}${mark(r.key)}</b>${row.note ? `<p>${esc(row.note)}</p>` : ''}</div>${goHtml(row.to, deps, r.key)}</li>`;
   }).join('')}</ul>`;
   const worst = (/** @type {Reminder[]} */ items) => Math.min(...items.map(r => RANK[r.level]));
   const cards = [
@@ -135,5 +142,5 @@ export function reminderDetailHtml(reminders, ins, today, deps) {
     { items: list.filter(r => r.limit), html: () => heading('bars', '投資上限', `${pillHtml('warn', `${limits.length} 項凍結加碼`, esc)}<button type="button" class="rb-side rb-all" data-rb-rules>查看規則${deps.icon('arrow-right', 16)}</button>`, deps) + limitTableHtml(limits, mark, deps) },
     { items: others, html: () => heading('notice', '其他提醒', '', deps) + rows(others) },
   ];
-  return `<div class="rb-detail">${cards.filter(c => c.items.length).sort((a, b) => worst(a.items) - worst(b.items)).map(c => `<section class="rb-panel">${c.html()}</section>`).join('')}${cleared.map((/** @type {any} */ r) => `<p class="rb-done">${icon('check', 16)}已解除：${esc(r.title)}</p>`).join('')}</div>`;
+  return !list.length && !cleared.length ? '' : `<div class="rb-detail">${cards.filter(c => c.items.length).sort((a, b) => worst(a.items) - worst(b.items)).map(c => `<section class="rb-panel">${c.html()}</section>`).join('')}${cleared.map((/** @type {any} */ r) => `<p class="rb-done">${icon('check', 16)}已解除：${esc(r.title)}</p>`).join('')}</div>`;
 }

@@ -169,6 +169,25 @@ test('狀態區塊：這次沒有要改的——補上伺服器記的「上次�
   assert.equal(lastYearQuote.rows[0].text, '2025/12/31 23:59 已更新（一小時內不重抓）');
 });
 
+test('狀態區塊：分頁開過夜之後再更新——帳戶、店名只在打開 App 時做，不管那一次結果是什麼都寫出是哪一天的；同一天的不寫', () => {
+  const next = localIso(2026, 10, 1, 9, 0), snapshot = ok({ recorded: false, daily: { date: '2026-10-01' }, subsRolled: [] });
+  const rows = (/** @type {string} */ openedAt, /** @type {any} */ results = QUIET, stamps = {}) =>
+    bootStatusView({ at: next, openedAt, results: { ...results, snapshot }, stamps: { ...NO_STAMPS, quotesLastAt: next, ...stamps } }, { state: 'ok', at: next }).rows;
+  assert.deepEqual(rows(AT, QUIET, OLD_STAMPS), [
+    { label: '更新報價', level: 'ok', text: '10/1 09:00 已更新' },
+    { label: '紀錄快照', level: 'ok', text: '10/1 09:00 已紀錄' },
+    { label: '更新訂閱', level: 'ok', text: '續費日沒有需要推進的', note: '上次推進 9/15' },
+    { label: '帳戶對齊', level: 'ok', text: '所有帳戶名都已是最新', note: '9/30 打開 App 時；上次對齊 9/20' },
+    { label: '店名整理', level: 'ok', text: '店名規則沒變（不整理）', note: '9/30 打開 App 時；上次整理 2025/12/3' },
+    { label: '更新洞察', level: 'ok', text: '10/1 09:00 已更新' },
+  ]);
+  for (const storeNames of [bad(timeoutError()), QUIET.storeNames, ALL_CHANGED.storeNames, ok({ outcome: 'applied' }), ok({ outcome: 'declined' }), ok({ outcome: 'blocked' }), ok({ outcome: '?' })]) for (const accounts of [bad(conflict()), ALL_CHANGED.accounts]) {
+    assert.deepEqual(rows(AT, { ...QUIET, accounts, storeNames }).slice(3, 5).map(row => row.note), ['9/30 打開 App 時', '9/30 打開 App 時'], JSON.stringify([accounts, storeNames]));
+  }
+  assert.deepEqual(rows(localIso(2026, 10, 1, 7, 0)).map(row => row.note), Array(6).fill(undefined), '同一天打開的');
+  assert.equal(rows(localIso(2025, 10, 1, 7, 0))[3].note, '2025/10/1 打開 App 時', '不同年要寫年份');
+});
+
 test('狀態區塊：出錯的那一行標 ⚠（warn），只說「沒有檢查成功」不說「沒做成」；逾時寫出等了多久', () => {
   const v = view({
     quotes: bad(timeoutError()),
@@ -267,7 +286,7 @@ test('bootStatusHtml：開頭那句照 #653 留言 5905965930、結尾那句照�
 test('bootStatusHtml：平常收成一行；收起來的那一行自己講得出有幾項沒檢查成功、還在等、或都正常', () => {
   const closed = (/** @type {any} */ results, /** @type {any} */ insights) => {
     const html = bootStatusHtml({ at: AT, results, stamps: NO_STAMPS }, insights, escHtml, (name) => `[${name}]`);
-    assert.match(html, /^<details><summary /, '預設不展開');
+    assert.match(html, /^<details data-boot><summary /, '預設不展開');
     return String(/<summary[^>]*>(.*?)<\/summary>/s.exec(html)?.[1]).replace(/<[^>]+>/g, '');
   };
   const done = { state: 'ok', at: AT };

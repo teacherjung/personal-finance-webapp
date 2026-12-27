@@ -12,13 +12,13 @@ import { renderSecurities } from './modules/securities.js';
 import { renderSubscriptions } from './modules/subscriptions.js';
 import { renderCards } from './modules/cards.js';
 import { renderInsurance } from './modules/insurance.js';
-import { renderSettings } from './modules/settings.js';
+import { redrawFxRate, renderSettings } from './modules/settings.js';
 import { renderManual } from './modules/manual.js';
 import { createStockResearchPage } from './modules/stock-research-page.js';
 import { hydrateIcons, icon } from './modules/icons.js';
 import { watchSelects } from './modules/select-arrow.js';   // 單選下拉都包上圖示箭頭（之後新加的也包）
 import { paintBackupAlert } from './modules/backup-alert.js';
-import { findMarked, holdPlace, markOf } from './modules/hold-place.js';   // 背景重畫前記住焦點與打到一半的字，畫完放回去
+import { findMarked, holdPlace, markOf, watchTyping } from './modules/hold-place.js';   // 背景重畫前記住焦點與打到一半的字，畫完放回去
 import { toastMs } from './modules/toast-timing.js';   // 提示停留時間＝照長度給（零依賴純模組，考題撐得住）
 import { esc } from './modules/html-escape.js';
 import { makeModalOwnership } from './modules/modal-ownership.js';   // #modal-root 世代擁有權（純邏輯，r6）
@@ -534,7 +534,7 @@ export function openForm({ title, fields, values = {}, onSubmit, onMount, size =
 }
 
 // 純說明彈窗（無表單）。bodyHtml 為受信任的作者內容（不 esc）。
-/** @param {string} title @param {string} bodyHtml @param {{size?:string, actionsHtml?:string}=} opts */
+/** @param {string} title @param {string} bodyHtml @param {{size?:string, actionsHtml?:string}=} opts @returns {HTMLElement} 放內容的那一塊：後面那一頁換成新的數字時，裡面的要跟著換 */
 /** 資訊窗。`opts.actionsHtml`（2026-08-12）＝底部動作列要多放的按鈕 HTML，插在「了解」**右邊**
  * （主要動作在最右＝一般慣例；William 指定）。受信任的作者內容、不 esc。
  * ⚠️ 給了 actionsHtml 才會套 `.sticky-actions`＝動作列**貼在窗底不隨內容捲走**（r1#5：只把按鈕搬到
@@ -553,6 +553,7 @@ export function openInfo(title, bodyHtml, opts = {}) {
   root.querySelector('[data-close]').onclick = close;
   bindBackdropClose(root, close);
   bindModalAccessibility(root, close, returnFocusTo);
+  return root.querySelector('.info-body');
 }
 
 // ---------- 列印報表共用外殼（訂閱/投組報表） ----------
@@ -700,7 +701,7 @@ window.addEventListener('hashchange', router);
 /**
  * 背景更新完，把他正在看的這一頁換成新的數字，焦點與打到一半的字留著。
  * 不走 router()：重繪世代一前進，之前開著的表單存好之後就不會重畫它那一頁。
- * 只換會跟著股價或日期變的頁；別頁重畫只會打斷他，例如設定頁填到一半。
+ * 只換會跟著股價、匯率或日期變的頁，別頁重畫只會打斷他。設定頁只換匯率那一行：別的格子他可能正填到一半。
  * @param {import('./modules/day-refresh.js').Change} change
  */
 async function redrawPage({ newDay, rolled }) {
@@ -711,16 +712,24 @@ async function redrawPage({ newDay, rolled }) {
     if (route === 'dashboard') await redrawOverview(beforeDraw, true);
     else if (route === 'assets') await redrawAssets(beforeDraw);
     else if (route === 'ib') await renderPortfolio(beforeDraw);
+    else if (route === 'stock') await renderStockResearch(beforeDraw);
+    else if (route === 'settings') await redrawFxRate();
     else if (newDay || (rolled && route === 'subscriptions')) {   // 這三頁不看股價，只有「還有幾天」跟續費日會變；沒有要打字的格子，早一點記也一樣
       beforeDraw();
       if (route === 'subscriptions') await renderSubscriptions({ showLoading: false });
-      else if (route === 'cards') await renderCards();
-      else if (route === 'insurance') await renderInsurance();
+      else if (route === 'cards') await scrollKept(renderCards);
+      else if (route === 'insurance') await scrollKept(renderInsurance);
     }
-  } catch (e) {   // 舊的那一頁還在就留著；碰上整頁正在換的時候，那一次已經被這一次取代，不寫出來會停在「載入中」
+  } catch (e) {   // 舊的那一頁還在就留著（訂閱、卡片、保險不會走到這裡：它們自己換成帶「重新載入」的說明）；碰上整頁正在換的時候，那一次已經被這一次取代，不寫出來會停在「載入中」
     if ($('.loading', view())) view().innerHTML = `<div class="hint">載入失敗：${esc(/** @type {any} */ (e).message)}</div>`;
   }
   back();
+}
+/** 讀的時候會先換成一小塊「讀取中」的頁：整頁變短，瀏覽器會捲回最上面，畫好再捲回去。 @param {() => Promise<unknown>} draw */
+async function scrollKept(draw) {
+  const page = document.documentElement, at = page.scrollTop, seq = currentRouteSeq();
+  await draw();
+  if (seq === currentRouteSeq()) page.scrollTop = at;
 }
 /** 分頁一直開著時，什麼時候要再更新一次。頁面第一次畫就會問它，要宣告在下面第一次 router() 之前。 */
 export const dayRefresh = createDayRefresh({
@@ -735,14 +744,17 @@ $('#snapshotBtn').addEventListener('click', async () => {
   try {
     if (prices) { toast('先抓最新的股價，抓好就記錄。'); await prices; }
     await api('/snapshot', { method: 'POST' });
-    const late = dayRefresh.note();   // 抓不到新的股價照樣記，但要說是哪一天的
-    toast(`已記錄本月淨資產快照 📸${late && `（${late}）`}`); router();
+    const late = dayRefresh.note(true);   // 抓不到新的股價照樣記，但要說是什麼時候的
+    toast(`已記錄本月淨資產快照 📸${late && `（${late}）`}`);
+    if (prices) redrawPage({ newDay: false, rolled: false });   // 等的那幾秒他可能開了表單、打了字：換數字就好，不要整頁重來
+    else router();
   } catch (e) { toast(e.message, true); }
   finally { button.disabled = false; }
 });
 
 hydrateIcons(document);
 watchSelects(document.body);
+watchTyping(document);
 router();
 dayRefresh.watch(window, document);   // 要在上面 router 掛好 hashchange 之後：換頁先畫，才輪到它看該不該更新
 

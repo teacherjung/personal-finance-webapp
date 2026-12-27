@@ -111,7 +111,7 @@ function assertStateWiring(source) {
   source = stripComments(source);
   assert.match(source, /const seq = currentRouteSeq\(\);\s*const notice = insuranceNotice;\s*insuranceNotice = '';\s*view\(\)\.innerHTML = insuranceLoadingHtml\(\);/);
   assert.match(source, /try \{\s*list = \(await api\('\/insurance'\)\)\.slice\(\)\.sort/);
-  assert.match(source, /\} catch \(error\) \{\s*if \(seq !== currentRouteSeq\(\)\) return;\s*view\(\)\.innerHTML = insuranceLoadErrorHtml/);
+  assert.match(source, /\} catch \(error\) \{\s*if \(seq !== currentRouteSeq\(\) \|\| draw !== insuranceDraws\) return;\s*view\(\)\.innerHTML = insuranceLoadErrorHtml/);
   assert.match(source, /byId\('retryInsurance'\)\.onclick = \(\) => renderInsurance\(\);/);
   assert.match(source, /if \(emptyAdd\) emptyAdd\.onclick = \(\) => openInsForm\(\);/);
   assert.match(source, /insuranceNoticeHtml\(notice\)/);
@@ -159,7 +159,7 @@ test('保險追蹤狀態：破壞消毒、重試、路由守衛或手機排列�
   const inertEmptyCta = `if (emptyAdd) emptyAdd.onclick = () => {}; // ${emptyCta}`;
   assert.throws(() => assertStateWiring(source.replace(emptyCta, inertEmptyCta)));
 
-  const catchGuard = 'if (seq !== currentRouteSeq()) return;\n    view().innerHTML = insuranceLoadErrorHtml';
+  const catchGuard = 'if (seq !== currentRouteSeq() || draw !== insuranceDraws) return;\n    view().innerHTML = insuranceLoadErrorHtml';
   assert.ok(source.includes(catchGuard), '突變目標必須存在：失敗狀態路由守衛');
   const commentedCatchGuard = `/* ${catchGuard} */\n    view().innerHTML = insuranceLoadErrorHtml`;
   assert.throws(() => assertStateWiring(source.replace(catchGuard, commentedCatchGuard)));

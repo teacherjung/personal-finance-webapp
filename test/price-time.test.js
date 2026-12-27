@@ -184,7 +184,7 @@ test('「更新報價」｜抓到的比報表舊、後端沒寫進去的那一�
   const said = /** @type {string[]} */ ([]);
   const { refreshQuotes } = createPortfolioRemoteActions({
     api: async (path, options) => (options ? send(options.method, path, options.body) : getQuotes(decodeURIComponent(path.split('symbols=')[1]).split(','), { fetchImpl: yahoo(quotes), ttlMs: 0 })),
-    toast: message => { said.push(message); }, priced: () => {}, rerender: () => {}, getRouteSeq: () => 7, today: () => '2026-12-23', formatOriginalMoney: String, confirmMissing: () => false,
+    getElement: () => null, toast: message => { said.push(message); }, priced: () => {}, rerender: () => {}, getRouteSeq: () => 7, today: () => '2026-12-23', formatOriginalMoney: String, confirmMissing: () => false,
   });
   await refreshQuotes({}, db.holdings, []);
   assert.deepEqual([await priced('fresh'), await priced('stale')], [[70, quotes['PT-FRESH'][2]], [14, undefined]], '前提：一檔寫進去、一檔被擋下');

@@ -142,7 +142,7 @@ function assertInsuranceStructure(source) {
   ]) assert.match(render, new RegExp(marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.match(render, /insuranceEmptyHtml\(\)/);
   assert.match(source, /function insuranceEmptyHtml\(\) \{[\s\S]*class="insurance-empty"/);
-  assert.match(render, /if \(seq !== currentRouteSeq\(\)\) return;\s*const annual = annualPremiumOf\(list\);/);
+  assert.match(render, /if \(seq !== currentRouteSeq\(\) \|\| draw !== insuranceDraws\) return;\s*const annual = annualPremiumOf\(list\);/);
   assert.match(render, /const annual = annualPremiumOf\(list\);/);
   assert.match(render, /return d >= 0 && d <= 30;/);
   assert.match(render, /wan\(annual\)/);
@@ -194,9 +194,9 @@ test('保險追蹤 UI：獨立暖色樣式支援雙欄桌機、單欄窄畫面�
 
 test('保險追蹤 UI：破壞安全輸出、路由守衛、圓角或窄畫面配置時考題會紅', () => {
   const source = read('public/modules/insurance.js');
-  const routeGuard = "if (seq !== currentRouteSeq()) return;   // fetch 期間切走了頁";
+  const routeGuard = 'if (seq !== currentRouteSeq() || draw !== insuranceDraws) return;   // fetch 期間切走了頁';
   assert.ok(source.includes(routeGuard), '突變目標必須存在：讀取後路由守衛');
-  assert.throws(() => assertInsuranceStructure(source.replace(routeGuard, '// route guard removed')));
+  for (const broken of ['// route guard removed', 'if (seq !== currentRouteSeq()) return;', 'if (draw !== insuranceDraws) return;']) assert.throws(() => assertInsuranceStructure(source.replace(routeGuard, broken)));
 
   const saveGuard = 'if (seq !== currentRouteSeq()) return;\n  insuranceNotice = message;';
   assert.ok(source.includes(saveGuard), '突變目標必須存在：儲存後路由守衛');

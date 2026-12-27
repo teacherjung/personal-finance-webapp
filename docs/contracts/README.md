@@ -143,7 +143,7 @@
 - `test/cashflow-reload.test.js`（銀行收支重讀失敗、唯讀重試與跨頁競態）
 - `test/daily-numbers-ui.test.js`（總覽的提醒區、設定頁匯率格、訂閱頁舊記帳清單）
 - `test/daily-values.test.js`
-- `test/day-refresh-ui.test.js`（分頁開過夜：每一頁、每一個開著的視窗換成新的數字，正在做的事不被打斷）
+- `test/day-refresh-ui.test.js`（分頁開過夜：跟著股價、匯率或日期變的頁與開著的視窗換成新的數字，正在做的事不被打斷）
 - `test/day-refresh.test.js`（分頁一直開著：什麼時候更新、照什麼順序、沒做成的什麼時候再試）
 - `test/form-number-step.test.js`（`openForm` 數字欄的 step：原值帶小數改成整數要送得出去）
 - `test/goal-tracking-ui.test.js`（頁面模組＝**與各自領域多重命中**）〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕

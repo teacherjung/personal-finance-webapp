@@ -36,6 +36,7 @@ import { createPortfolioValuationActions } from './portfolio-valuation-actions.j
 import { createPortfolioInfoActions } from './portfolio-info-actions.js';
 import { createPortfolioResearchActions } from './portfolio-research-actions.js';
 import { formatPercent, formatPortfolioMoney } from './portfolio-format.js';
+import { followPage, handNumbers, holdPlace, swap, typedOut } from './hold-place.js';
 
 // 雙計價顯示：TWD（台幣計價，單位「萬」）或 USD（美元計價，單位「K」），記在 localStorage
 let viewCur = localStorage.getItem('pf_viewCur') || 'TWD';
@@ -57,7 +58,14 @@ let portfolioRenderGeneration = 0;
 let hSortKey = localStorage.getItem('pf_hSortKey') || 'value';
 let hSortDir = localStorage.getItem('pf_hSortDir') || 'desc';
 
-/** @param {() => void} [beforeDraw] 資料到了、還沒換掉舊畫面時呼叫一次 */
+/** 同步、更新報價跑完了：等的那幾十秒他可能寫了筆記、往下捲，換成新的數字就好，他停在哪裡照舊。 */
+async function redrawInPlace() {
+  let back = () => {};
+  await renderPortfolio(() => { back = holdPlace(view()); });
+  back();
+}
+
+/** @param {() => void} [beforeDraw] 不是他換頁、只是數字換新的時候才給：資料到了、還沒換掉舊畫面時呼叫一次 */
 export async function renderPortfolio(beforeDraw) {
   const seq = currentRouteSeq();
   const generation = ++portfolioRenderGeneration;
@@ -75,7 +83,11 @@ export async function renderPortfolio(beforeDraw) {
   }
   const [holdings, watchlist, research, settings, psnaps, accounts, ibTrades, summary] = read;
   if (!isCurrentRender()) return;   // 切頁或同頁已有更新一代 render：舊請求都不可再動 DOM／圖表。
-  beforeDraw?.();
+  if (beforeDraw) {
+    await typedOut(view());   // 檢查點那一格可能正在打注音
+    if (!isCurrentRender()) return;
+    beforeDraw();
+  }
   if (lineChart) { lineChart.destroy(); lineChart = null; }
   useUpdatedWeights(summary.etfWeights?.updated);   // 要在算曝險之前
   const {
@@ -108,9 +120,11 @@ export async function renderPortfolio(beforeDraw) {
   });
   const remoteActions = createPortfolioRemoteActions({
     api,
+    getElement: byId,
     toast,
     priced: dayRefresh.priced,
-    rerender: renderPortfolio,
+    rerender: redrawInPlace,
+    elsewhere: dayRefresh.redraw,
     getRouteSeq: currentRouteSeq,
     today: todayStr,
     formatOriginalMoney: moneyCur,
@@ -124,6 +138,7 @@ export async function renderPortfolio(beforeDraw) {
     toast,
     rerender: rerenderIfCurrentRoute,
     isCurrentRender,
+    swap,
     escapeHtml: esc,
     formatPercent
   });
@@ -131,6 +146,7 @@ export async function renderPortfolio(beforeDraw) {
     getElement: byId,
     getAll: selector => view().querySelectorAll(selector),
     openInfo,
+    follow: (box, html) => followPage(box, next => swap(box, html(next))),
     escapeHtml: esc,
     formatMoney: MONEY
   });
@@ -144,6 +160,8 @@ export async function renderPortfolio(beforeDraw) {
     today: todayStr
   });
 
+  // 估值那兩塊要再問一次才有數字：先放原來的，不然每次都會閃一下「讀取中」
+  const valued = ['signalsBody', 'capeBody'].map(byId);
   view().innerHTML = `
     ${portfolioHeaderHtml(viewCur)}
     ${portfolioSummaryHtml({ total, totalCost, totalPnl, eqV, bondV, cashV, goldAll, allBase, leverage, netEquity, loanTwd, syncDay, levCap: CAPS.lev, missingFx, defaultFx }, { escapeHtml: esc, formatMoney: MONEY })}
@@ -167,6 +185,8 @@ export async function renderPortfolio(beforeDraw) {
     ${researchSectionHtml(rows, research, { escapeHtml: esc, formatPercent })}
   `;
 
+  for (const body of valued) if (body) byId(body.id).replaceWith(body);
+  remoteActions.paint();
   paintPhilosophy();
   bindDividendActions({ income: settings.ib?.income, getElement: byId, isCurrentRender });
 
@@ -193,12 +213,13 @@ export async function renderPortfolio(beforeDraw) {
   //   等匯率儀表決定放回頁面時，控制器內的 openFxBands() 會一起恢復作用。
   //   註：fxHigh/fxLow 的「調整入口」現已改由設定頁「提醒門檻」管理（換匯提醒即時生效），
   //   控制器內停放的 openFxBands 若日後恢復，屬儀表上的便捷入口、非唯一調整途徑。
-  infoActions.bind({
+  const numbers = {
     ibTrades, total, equityValue: eqV, bondValue: bondV, goldValue: goldV,
     rows, totalCost, stockRows, allBase, bondRows,
     cashAccounts, cashValue: cashV, goldRows, goldAccounts, goldAll, caps: CAPS,
     etfWeightsCheckedAt: summary.etfWeights?.checkedAt || null
-  });
+  };
+  infoActions.bind(numbers);
   view().querySelectorAll('[data-edit-h]').forEach(b => b.onclick = () => editors.openHolding(holdings.find(h => h.id === b.dataset.editH)));
   view().querySelectorAll('[data-del-h]').forEach(b => b.onclick = () => {
     const h = holdings.find(x => x.id === b.dataset.delH);
@@ -213,21 +234,21 @@ export async function renderPortfolio(beforeDraw) {
   });
   researchActions.bind(research);
 
-  drawInvestChart(psnaps, totalCost, total);
+  drawInvestChart(psnaps, totalCost, total, !beforeDraw);
   valuationActions.bind(settings, qqqmShare, qqqmMax);
+  handNumbers(numbers);
 }
 
 // 美元／台幣匯率儀表目前刻意停放；純 HTML 組裝已移到 portfolio-valuation.js 的 fxGaugeHtml。
 // 要恢復時再 import 並插入 render；區間調整表單保留在下方，設定頁也有正式入口。
 
 // ---- ⑥ 投入 vs 市值 ----
-function drawInvestChart(psnaps, curCost, curValue) {
+/** @param {any[]} psnaps @param {number} curCost @param {number} curValue @param {boolean} grow 線要不要從底下長出來：只是數字換新的時候不要 */
+function drawInvestChart(psnaps, curCost, curValue, grow) {
   const ctx = byId('investChart');
   if (!ctx) return;
-  lineChart = new Chart(ctx, investmentChartConfig(psnaps, curCost, curValue, {
-    viewCurrency: viewCur,
-    usdRate
-  }));
+  const config = investmentChartConfig(psnaps, curCost, curValue, { viewCurrency: viewCur, usdRate });
+  lineChart = new Chart(ctx, grow ? config : { ...config, options: { ...config.options, animation: false } });
 }
 
 // ---- 列印報表：投資組合（跟隨目前計價：台幣→元/萬、美元→USD/K，A4）----

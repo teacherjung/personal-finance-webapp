@@ -37,6 +37,8 @@ export function createPortfolioResearchActions(deps) {
         });
       }
       deps.toast('已記錄檢查點');
+      const box = deps.getElement('cp_' + normalizedSymbol);   // 存的途中頁面可能重畫過，格子換了一個
+      if (box) box.value = '';   // 重畫會留著打到一半的字：不先清掉，存好的那一句可能又回到格子裡，再按一次就記成兩筆
       deps.rerender();
     } catch (error) {
       deps.toast(error.message, true);

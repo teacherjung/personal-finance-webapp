@@ -211,3 +211,13 @@ test('全部解除那天：卡上只剩「已解除」可以點，視窗標題�
   assert.equal(text('#modal-root .rb-done'), '已解除：合成的舊提醒');
   el('#modal-root .x-close').click();
 });
+
+test('早上寫解除了、後來又冒出來的 ETF 核對：卡上和「持續追蹤」的視窗都不寫已解除', async () => {
+  await open([{ ...check('VWO'), key: 'old' }, { key: 'alloc-y', level: 'info', module: '資產配置', title: '現金偏離目標', detail: '' }]);
+  insightsArrive();
+  await settle();
+  assert.match(text('#insightBlock'), /投資提醒 1 項持續追蹤 1 項$/);
+  el('[data-rb-open="track"]').click();
+  assert.deepEqual([text('#modal-root h2'), text('#modal-root .rb-done')], ['持續追蹤 1 項', '']);
+  el('#modal-root .x-close').click();
+});

@@ -200,6 +200,9 @@ function fillCardFees(slot, fees) {
   if (info) info.onclick = () => openInfo(CARD_FEES_INFO.title, CARD_FEES_INFO.html, { size: 'sm' });
 }
 
+/** 這一頁畫到第幾次。背景更新也會重畫：他開著表單時先問的那一份比較晚回來，不可以把剛存好的蓋回去。 */
+let cardDraws = 0;
+
 function rerenderCardsAfterSave(seq, message) {
   if (seq !== currentRouteSeq()) return;
   cardNotice = message;
@@ -211,6 +214,7 @@ export async function renderCards() {
   const notice = cardNotice;
   cardNotice = '';
   view().innerHTML = cardsLoadingHtml();
+  const draw = ++cardDraws;
   let list;
   // 費用點名另抓、不擋卡片：卡片清單先畫，那一塊先寫「正在讀取」，回來才補上；讀不到也只在那一塊說一聲。
   // 不可等它回來才畫整頁——費用查詢一直沒回應時，卡片管理會整個用不了（Codex #777 r1#3）。
@@ -218,12 +222,12 @@ export async function renderCards() {
   try {
     list = await api('/cards');
   } catch (error) {
-    if (seq !== currentRouteSeq()) return;
+    if (seq !== currentRouteSeq() || draw !== cardDraws) return;
     view().innerHTML = cardsLoadErrorHtml(error instanceof Error ? error.message : '無法連線');
     byId('retryCards').onclick = () => renderCards();
     return;
   }
-  if (seq !== currentRouteSeq()) return;   // fetch 期間切走了頁（Codex r10#6 idiom；r11#2 補上漏掉的兩頁）——寫 DOM 前必守，router 的事後檢查救不了 renderer 內部的寫入
+  if (seq !== currentRouteSeq() || draw !== cardDraws) return;   // fetch 期間切走了頁（Codex r10#6 idiom；r11#2 補上漏掉的兩頁）——寫 DOM 前必守，router 的事後檢查救不了 renderer 內部的寫入
   const summary = cardSummary(list);
 
   view().innerHTML = `

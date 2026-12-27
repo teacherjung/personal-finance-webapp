@@ -5,6 +5,7 @@ import { capeBodyHtml, signalsBodyHtml, SIGNALS_INFO_HTML } from './portfolio-va
 import { capeFormModel, fxBandsFormModel, signalsFormModel } from './portfolio-forms.js';
 
 /**
+ * swap＝換掉一塊的內容、焦點留著：估值比頁面晚到，背景更新完先擺舊的那一塊，他可能正停在裡面的「手動設定」。
  * @param {{
  *   api: (path:string, options?:any) => Promise<any>,
  *   getElement: (id:string) => any,
@@ -13,6 +14,7 @@ import { capeFormModel, fxBandsFormModel, signalsFormModel } from './portfolio-f
  *   toast: (message:string, error?:boolean) => void,
  *   rerender: () => any,
  *   isCurrentRender: () => boolean,
+ *   swap: (body:any, html:string) => void,
  *   escapeHtml: (value:any) => string,
  *   formatPercent: (value:number, digits?:number) => string
  * }} deps
@@ -41,7 +43,7 @@ export function createPortfolioValuationActions(deps) {
       [cape, realYield] = await Promise.all([deps.api('/cape'), deps.api('/realyield')]);
     } catch {}
     if (!deps.isCurrentRender() || body !== deps.getElement('signalsBody')) return;
-    body.innerHTML = signalsBodyHtml(settings, cape, realYield, { escapeHtml: deps.escapeHtml });
+    deps.swap(body, signalsBodyHtml(settings, cape, realYield, { escapeHtml: deps.escapeHtml }));
   }
 
   /** @param {any} settings */
@@ -64,10 +66,10 @@ export function createPortfolioValuationActions(deps) {
     let cape = null;
     try { cape = await deps.api('/cape'); } catch {}
     if (!deps.isCurrentRender() || body !== deps.getElement('capeBody')) return;
-    body.innerHTML = capeBodyHtml(cape, qqqmShare, qqqmMax, {
+    deps.swap(body, capeBodyHtml(cape, qqqmShare, qqqmMax, {
       escapeHtml: deps.escapeHtml,
       formatPercent: deps.formatPercent
-    });
+    }));
     const button = deps.getElement('capeManualBtn');
     if (button) button.onclick = () => openCapeManual(settings);
   }

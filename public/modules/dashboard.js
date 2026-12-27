@@ -6,15 +6,15 @@ import { monthlyReviewCardHtml, mountReview, reviewTurns } from './monthly-revie
 import { GOAL_TRACKING_INFO, goalTrackingHtml } from './goal-tracking.js';
 import { upcomingPaymentsHtml } from './upcoming-payments.js';
 import { allocationHtml, big, overviewTopHtml } from './overview-cards.js';
-import { followPage, handNumbers, openOverviewDialog, openOverviewInfo, pairRing } from './overview-windows.js';
+import { openOverviewDialog, openOverviewInfo, pairRing } from './overview-windows.js';
 import { flowRows, mountTrends, trendsHtml, worthRanges } from './overview-trends.js';
 import { openSubForm } from './subscriptions.js';   // 時間軸點一列＝開原本那三頁的編輯窗，不另做一份
 import { openCardForm } from './cards.js';
 import { openInsForm } from './insurance.js';
 import { etfCheckBodyHtml } from './etf-weight-check.js';
-import { MARKET_NAMES, investReminderHtml, reminderCardHtml, reminderDetailHtml } from './reminder-board.js';
+import { MARKET_NAMES, NOTHING_TRACKED, investReminderHtml, reminderCardHtml, reminderDetailHtml } from './reminder-board.js';
 import { openModalShell } from './modal-shell.js';
-import { holdPlace } from './hold-place.js';
+import { followPage, handNumbers, swap } from './hold-place.js';
 import { FX_INFO_TITLE, FX_INFO_HTML, disciplineInfoHtml } from './portfolio-info.js';   // 匯率說明（丙）、紀律規則與投資頁共用同一份
 import { portfolioCaps } from './portfolio-risk.js';
 import { dashboardNetWorthChange, tierZoneHtml, withThisMonth } from './dashboard-forest.js';
@@ -22,6 +22,7 @@ import { bootStatusHtml, createBootStatusWatcher, BOOT_REQUEST_TIMEOUT_MS } from
 
 let renderGeneration = 0;      // 存好一筆就地重畫時頁面沒換，路由序號不會動：連改兩筆會有兩代總覽同時在路上，靠它只認最後一代
 let upcomingEditRequest = 0;   // 連點兩列時只認最後點的那一列
+let unseen = false;            // 剛存好的東西還沒畫到畫面上
 /** 目前畫面上的那一份：開視窗時才讀，重畫過的就是新的。 @type {import('./overview-cards.js').Summary|null} */
 let shown = null;
 
@@ -32,15 +33,17 @@ let shown = null;
 //   ②反映最新資料——在報價更新＋今天日線寫入之後才算差異，才不會「舊洞察＋新總覽」混用。抓失敗＝照樣列提醒，只是不標哪些是新的。
 //   ③不跟開機後面幾步搶寫入——讀洞察會寫書籤，雲端模式下跟帳戶名對齊、店名整理同時寫會撞（#651 複審後掃）。
 // 重新整理頁面（真正的「再次開啟」）＝模組重載→快取重置→重抓，語意正確。
-/** @type {{ turn: number, job: Promise<any> }|null} */
+/** turn＝送出去的時候是第幾天，還在等、沒送出是 null；ins＝抓到的那一份，還沒到是 null。 @type {{ turn: number|null, job: Promise<any>, ins: any }|null} */
 let insights = null;
 function fetchInsightsOnce() {
-  const { turn } = dayRefresh;
-  if (insights?.turn === turn) return insights.job;
-  const job = bootSettled.then(() => dayRefresh.done).then(() => api('/insights')).catch(() => ({ error: true }));
-  if (insights) bootWatcher?.follow(job);
-  insights = { turn, job };
-  return job;
+  // 還在等更新跑完、沒送出的那一次也算今天的：再排一次的話，兩次會一起送出去，先回來的那一份標著「新」，卻不是畫面上用的那一份
+  if (insights && (insights.turn === null || insights.turn === dayRefresh.turn)) return insights.job;
+  /** @type {NonNullable<typeof insights>} */
+  const mine = { turn: null, ins: null, job: bootSettled.then(() => dayRefresh.done).then(() => { mine.turn = dayRefresh.turn; return api('/insights'); }).catch(() => ({ error: true })) };
+  if (insights) bootWatcher?.follow(mine.job);
+  insights = mine;
+  mine.job.then(ins => { mine.ins = ins; });
+  return mine.job;
 }
 
 // 開 App 自動更新檢查（裁示者 2026-09-30，#651 留言 5903711899；格式出處＝#653 留言 5905965930）：開機那幾步不跳提示，
@@ -87,34 +90,38 @@ function tierExplainHtml(market, from, to) {
     <p class="muted small">檔位是「指標換檔」不是憑感覺——門檻與五市場詳情見投資組合頁的估值訊號儀表。</p>`;
 }
 
-/** 小森森那張卡的數字各開一個視窗；「已解除」列在持續追蹤那一個的最下面。當前提醒以 summary.reminders 為準；洞察只用來標哪些是新的、哪些解除了。 @param {any} ins */
-function wireReminderCard(ins) {
+/** 小森森那張卡的數字各開一個視窗；「已解除」列在持續追蹤那一個的最下面。當前提醒以 summary.reminders 為準；洞察只用來標哪些是新的、哪些解除了。 */
+function wireReminderCard() {
   for (const node of view().querySelectorAll('[data-rb-open]')) {
     const el = /** @type {HTMLElement} */ (node);
-    el.onclick = () => el.dataset.rbOpen === 'invest' ? openInvestReminders(ins) : openReminderDetail(ins);
+    el.onclick = () => el.dataset.rbOpen === 'invest' ? openInvestReminders() : openReminderDetail();
   }
 }
 
+/** 開著的那個提醒視窗：洞察比較晚到，到了再寫一次；沒開就不做事。 */
+let refillReminders = () => {};
 /**
  * 列提醒的視窗。後面的總覽換成新的數字時，視窗裡的也一起換：開過夜的話，「今天」跟「明天要繳」會停在昨天。
- * @param {(now: { reminders: any[], today: string }) => { title: string, html: string }} look @param {(box: any, close: () => void, reminders: any[]) => void} wire
+ * ins＝寫的當下最新的洞察；照開窗那時候的一直寫下去，隔天會把昨天的標成「新」。
+ * @param {(now: { reminders: any[], today: string }, ins: any) => { title: string, html: string }} look @param {(box: any, close: () => void, reminders: any[], ins: any) => void} wire
  */
 function openReminders(look, wire) {
   const { root, close } = openModalShell({ title: '', size: 'lg', bodyHtml: '' }), box = root.querySelector('.modal-body');
   const fill = (/** @type {any} */ now) => {
-    const { title, html } = look(now), back = holdPlace(box);
+    const ins = insights?.ins ?? null, { title, html } = look(now, ins), dialog = root.querySelector('.modal');
+    if (!html) return;   // 投資提醒只剩洞察講的那幾項、今天的洞察還沒到：先留著他正在看的，換掉會變成一片空白
     root.querySelector('.modal-head h2').textContent = title;
-    box.innerHTML = html;
-    wire(box, close, now.reminders);
-    back();
+    swap(box, html);
+    wire(box, close, now.reminders, ins);
+    if (!dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });   // 停著的那一列不見了：焦點留在視窗上
   };
   fill(shown);
   followPage(box, fill);
+  refillReminders = () => { if (box.isConnected) fill(shown); };
 }
 
-/** @param {any} ins */
-function openInvestReminders(ins) {
-  openReminders(({ reminders }) => ({ title: '投資提醒', html: investReminderHtml(reminders, ins, deps()) }), (box, close, reminders) => {
+function openInvestReminders() {
+  openReminders(({ reminders }, ins) => ({ title: '投資提醒', html: investReminderHtml(reminders, ins, deps()) }), (box, close, reminders, ins) => {
     for (const el of box.querySelectorAll('[data-etf-check]')) el.onclick = () => { const check = reminders.find(r => r.etfCheck?.symbol === el.dataset.etfCheck)?.etfCheck; if (check) openEtfCheck(check); };
     for (const el of box.querySelectorAll('[data-tier]')) el.onclick = () => {
       const c = ins?.tierChanges?.[Number(el.dataset.tier)];
@@ -123,11 +130,12 @@ function openInvestReminders(ins) {
   });
 }
 
-/** 明細視窗。上面寫的「今天」要跟那幾列是同一天算的。按了去別頁的連結要先關窗：換頁不會自己關。 @param {any} ins */
-function openReminderDetail(ins) {
-  openReminders(({ reminders, today }) => {
-    const list = reminders.filter(r => !r.etfCheck);
-    return { title: list.length ? `持續追蹤 ${list.length} 項` : '已解除的提醒', html: reminderDetailHtml(list, ins, today, deps()) };
+/** 明細視窗。上面寫的「今天」要跟那幾列是同一天算的。按了去別頁的連結要先關窗：換頁不會自己關。 */
+function openReminderDetail() {
+  openReminders(({ reminders, today }, ins) => {
+    const { length } = reminders.filter(r => !r.etfCheck);
+    const html = reminderDetailHtml(reminders, ins, today, deps());
+    return { title: length ? `持續追蹤 ${length} 項` : html ? '已解除的提醒' : '持續追蹤', html: html || `<p class="rb-quiet">${NOTHING_TRACKED}</p>` };
   }, (box, close) => {
     for (const link of box.querySelectorAll('[data-rb-go]')) link.onclick = () => close();
     const rules = box.querySelector('[data-rb-rules]');
@@ -169,8 +177,9 @@ function patchInsights(ins, s, isCurrent) {
   if (!block) return;
   const at = /** @type {HTMLElement} */ (document.activeElement), same = !block.contains(at) ? '' : at.dataset.rbOpen ? `[data-rb-open="${at.dataset.rbOpen}"]` : '[data-rb-go]';
   block.innerHTML = reminderCardHtml(s.reminders, ins, s.today, deps());
-  wireReminderCard(ins);
+  wireReminderCard();
   if (same) /** @type {HTMLElement|null} */ (block.querySelector(same))?.focus({ preventScroll: true });
+  refillReminders();
 }
 
 /** 消費回顧：畫面上是哪一份、他是不是正在等別的月份。 */
@@ -219,7 +228,7 @@ const trendsKept = {};
 export async function renderDashboard(beforeDraw) {
   const seq = currentRouteSeq(), generation = ++renderGeneration;
   const isCurrent = () => seq === currentRouteSeq() && generation === renderGeneration;
-  const update = dayRefresh.wait(isCurrent);
+  const update = dayRefresh.wait(isCurrent, Boolean(view().querySelector('.forest-overview')));
   if (update) {
     await update;
     if (!isCurrent()) return false;   // 等的時候離開了、或又重畫了一次：不用再讀
@@ -235,6 +244,7 @@ export async function renderDashboard(beforeDraw) {
   if (!isCurrent()) return false;   // 期間切走了頁、或又重畫了一次，就別動 DOM/圖表（Codex r10#6：router 事後檢查太晚，寫入在 render 內部）
   if (!s.overview) throw new Error('程式剛更新過，請把理財中心關掉、再打開一次。');   // 網頁是新的、後端還是更新前開著的那一個
   turns.redrawn(turn, got);
+  unseen = false;
   beforeDraw?.();
 
   const cf = s.cashflow;
@@ -245,7 +255,6 @@ export async function renderDashboard(beforeDraw) {
   const pnl = s.ib.totalPnl, fxFacts = fxFactHtml(s.defaultFx, s.missingFx);
   const top = shown = { ...s, change: dashboardNetWorthChange(s.snapshots, month), today: todayStr(), quoted: dayRefresh.note() }, cards = { esc, wan, money, icon };
 
-  const opened = byId('bootStatusBlock')?.querySelector('details')?.open;   // 他展開著看的，就地重畫後照樣展開
   view().innerHTML = `
     <section class="forest-overview ov" aria-label="理財中心總覽">
       <h1 class="forest-overview-heading">總覽</h1>
@@ -274,12 +283,11 @@ export async function renderDashboard(beforeDraw) {
     <section class="dash-block boot-status" id="bootStatusBlock" aria-live="polite">${bootStatusBlockHtml()}</section>
   `;
 
-  if (opened) byId('bootStatusBlock').querySelector('details').open = true;
   mountTrends(view(), trends, cards, trendsKept, async () => worthRanges(s, await readDaily(), month, todayStr()));
   wireGoalTrackingInfo();
   wireFxInfo();
   wireOverviewInfo();
-  wireReminderCard(null);
+  wireReminderCard();
   wireUpcomingRows();
   wireMonthlyReview();
   // 洞察在開機序列落定後才抓、抓到就地補上動態三段（不阻塞首屏、反映最新資料）。
@@ -345,13 +353,15 @@ async function openUpcomingEdit(kind, id) {
  * 在總覽的視窗裡存好之後整頁重畫（日期、金額、比重會牽動合計與提醒）。
  * 換頁不會關窗，所以看的是「存好的這一刻人在不在總覽」，不是開窗或按確認時在哪：在別頁就不畫，離開過又回來的要畫。
  * 回傳有沒有畫上去；畫到一半離開、或又存了一筆都算沒有，又存一筆的話，失敗提示與焦點都交給那一次。
- * @param {() => void} [beforeDraw] @param {boolean} [quiet] 背景更新完的那一次：他沒有按任何東西，失敗就不跳提示 @returns {Promise<boolean>}
+ * @param {() => void} [beforeDraw] @param {boolean} [quiet] 背景更新完的那一次：他沒有按任何東西，失敗就不跳提示；它取代掉的是存好之後的那一次，才要說 @returns {Promise<boolean>}
  */
 export async function redrawOverview(beforeDraw, quiet = false) {
   if (!['', '#dashboard'].includes(location.hash)) return false;
+  if (!quiet) unseen = true;
   try { return await renderDashboard(beforeDraw); }
   catch (e) {   // 會丟到這裡的一定還是最後一次：被後面取代的，renderDashboard 自己就停了
-    if (!quiet) toast('總覽沒有更新成功，請重新整理頁面。', true);
+    if (unseen) toast('總覽沒有更新成功，請重新整理頁面。', true);
+    unseen = false;
     // 碰上整頁正在重載時，畫面停在「載入中」，而那一次已經被這一次取代、不會再畫
     if (!view().querySelector('.forest-overview')) view().innerHTML = `<div class="hint">載入失敗：${esc(/** @type {any} */ (e).message)}</div>`;
     return false;

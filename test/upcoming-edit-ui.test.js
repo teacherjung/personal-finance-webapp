@@ -392,7 +392,8 @@ test('總覽重畫到一半離開、沒有再回來：讀到了、讀不到、�
   assert.equal(await leave('GET /api/summary', new Error('合成的讀取失敗')), false);
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
-  assert.equal(await leave('POST /api/snapshot/auto', {}, () => t.mock.timers.enable({ apis: ['Date'], now: tomorrow.getTime() })), false, '換日之後第一次畫總覽，會先等伺服器記下今天');
+  const freshly = () => { el('#view').innerHTML = '<div class="loading">載入中…</div>'; t.mock.timers.enable({ apis: ['Date'], now: tomorrow.getTime() }); };   // 換頁進來時的樣子：舊的總覽還在畫面上就不等
+  assert.equal(await leave('POST /api/snapshot/auto', {}, freshly), false, '換日之後走進總覽，會先等伺服器記下今天');
   t.mock.timers.reset();
   await go('#dashboard');   // 日期換回來再畫一次，記過的那一天才不會停在明天、影響別題
 });

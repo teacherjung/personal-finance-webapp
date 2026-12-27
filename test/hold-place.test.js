@@ -1,11 +1,11 @@
 // @ts-check
-// 背景重畫前後，焦點、游標與打到一半的字放回去（public/modules/hold-place.js）。
-// 接在哪幾頁、哪幾個視窗，由 test/day-refresh-ui.test.js 守。守不到：真瀏覽器裡數字格的游標（jsdom 沒有真的打字）。
+// 背景重畫前後，焦點、游標、打到一半的字、展開的那幾塊與捲到哪裡放回去（public/modules/hold-place.js）。
+// 接在哪幾頁、哪幾個視窗，由 test/day-refresh-ui.test.js 守。守不到：真瀏覽器裡數字格的游標、真的輸入法（jsdom 沒有真的打字）、真的捲動。
 /* global document */
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { findMarked, holdPlace, markOf } from '../public/modules/hold-place.js';
+import { findMarked, holdPlace, markOf, typedOut, watchTyping } from '../public/modules/hold-place.js';
 
 const { window: win } = new JSDOM('<main id="view" tabindex="-1"></main><aside></aside>');
 for (const name of ['document', 'Event']) Object.defineProperty(globalThis, name, { value: /** @type {any} */ (win)[name], configurable: true });
@@ -16,8 +16,15 @@ const type = (/** @type {string} */ sel, /** @type {string} */ value) => { el(se
 const swap = (hold, next = page.innerHTML) => { page.innerHTML = next; assert.ok(document.activeElement === document.body, '前提：換掉之後焦點就不見了'); hold(); };
 beforeEach(() => { /** @type {any} */ (document.activeElement).blur(); aside.innerHTML = '<button id="outside">外面</button>'; });
 
-test('焦點放回同一顆：靠 id、說明或 data- 認；一樣的有好幾顆就照第幾顆，少了就到最後一顆', () => {
+test('焦點放回同一顆：靠 id、說明、data- 或連到哪裡認；說明裡的數字變了也認得；一樣的有好幾顆就照第幾顆，少了就到最後一顆', () => {
   const links = (/** @type {number} */ n) => Array.from({ length: n }, (_, i) => `<a href="#a" data-go>第 ${i} 個</a>`).join('');
+  const row = (/** @type {number} */ pct) => `<button data-row="股票" aria-label="股票：實際 ${pct}%">股票</button><a href="#cards">查看帳單</a>`;
+  for (const sel of ['[data-row]', '[href="#cards"]']) {
+    page.innerHTML = row(56);
+    el(sel).focus();
+    swap(holdPlace(page), row(57));
+    assert.ok(document.activeElement === el(sel), sel);
+  }
   for (const [sel, next, lands] of [['#one', undefined, '#one'], ['[aria-label="關閉"]', undefined, '[aria-label="關閉"]'], ['[data-ov="net"]', undefined, '[data-ov="net"]'],
     ['a:nth-of-type(2)', undefined, 'a:nth-of-type(2)'], ['a:nth-of-type(3)', links(2), 'a:nth-of-type(2)']]) {
     page.innerHTML = `<button id="one">一</button><button aria-label="關閉">×</button><button data-ov="assets">總資產</button><button data-ov="net">淨資產</button>${links(3)}`;
@@ -25,6 +32,48 @@ test('焦點放回同一顆：靠 id、說明或 data- 認；一樣的有好幾�
     swap(holdPlace(page), next);
     assert.ok(document.activeElement === el(String(lands)), String(sel));
   }
+});
+
+test('展開、收起的和捲到哪裡都照舊；焦點停在可以展開的那一行，靠它外面那一塊認；放回焦點時不捲動', () => {
+  const html = '<details data-ph="a" open><summary>甲</summary></details><details data-ph="b"><summary>乙</summary></details><details><summary>沒有記號</summary></details><div class="tbl"></div><div class="tbl wide"></div><div class="tbl wide"></div>';
+  page.innerHTML = html;
+  const folds = () => [...page.querySelectorAll('details')].map(each => each.open), boxes = () => [...page.querySelectorAll('.tbl')].map(each => [each.scrollLeft, each.scrollTop]);
+  for (const [i, open] of [false, true, true].entries()) page.querySelectorAll('details')[i].open = open;
+  Object.assign(page.querySelectorAll('.tbl')[2], { scrollLeft: 70, scrollTop: 7 });
+  el('[data-ph="b"] summary').focus();
+  assert.ok(document.activeElement === el('[data-ph="b"] summary'), '前提：停得上去');
+  const hold = holdPlace(page), { focus } = win.HTMLElement.prototype, /** @type {any[]} */ how = [];
+  /** @type {any} */ (win).HTMLElement.prototype.focus = function (/** @type {any} */ opts) { how.push(opts); focus.call(this, opts); };
+  try { swap(hold, html); } finally { win.HTMLElement.prototype.focus = focus; }
+  assert.deepEqual([folds(), boxes()], [[false, true, false], [[0, 0], [0, 0], [70, 7]]], '沒有記號的那一塊認不出來，照新的');
+  assert.ok(document.activeElement === el('[data-ph="b"] summary'));
+  assert.deepEqual(how, [{ preventScroll: true }]);
+});
+
+test('注音打到一半，等他選好字、字也放進格子裡了才放行；沒有在打、打的在別的地方、或他已經離開那一格，都不用等', async () => {
+  watchTyping(document);
+  page.innerHTML = '<input id="note"><input id="other">'; aside.innerHTML = '<input id="far">';
+  const compose = (/** @type {string} */ type) => el('#note').dispatchEvent(new Event(type, { bubbles: true }));
+  /** 放行的時候格子裡是什麼；還沒放行就是 null。 @param {HTMLElement} root */
+  const wait = root => { const seen = { /** @type {string|null} */ value: null }; typedOut(root).then(() => { seen.value = el('#note').value; }); return seen; };
+  const soon = () => new Promise(r => setTimeout(r, 5));
+  const free = wait(page);
+  await soon();
+  el('#note').focus(); compose('compositionstart'); el('#note').value = 'ㄔㄨˊ';
+  const typing = wait(page), away = wait(aside);
+  await soon();
+  assert.deepEqual([free.value, typing.value, away.value], ['', null, 'ㄔㄨˊ']);
+  compose('compositionend');
+  await null; await null;
+  el('#note').value = '除息';   // 有的瀏覽器先說選好了，字晚一點才放進去
+  await soon();
+  assert.equal(typing.value, '除息');
+  compose('compositionstart');
+  el('#other').focus();
+  const left = wait(page);
+  await soon();
+  assert.equal(left.value, '除息');
+  compose('compositionend');
 });
 
 test('認不出來、不見了、或他自己點了別的地方，就不動焦點', () => {

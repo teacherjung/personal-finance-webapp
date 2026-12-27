@@ -282,6 +282,7 @@ async function syncIbFromSecurities() {
       : '';
     securitiesNotice = hasSyncWarning ? '' : 'IBKR 同步完成，成交紀錄與投資組合已重新讀取';
     if (seqAtStart === currentRouteSeq()) renderSecurities();
+    else dayRefresh.redraw();   // 他已經去了別頁：那一頁的總資產也要換成新的
   } catch (err) {
     toast('IBKR 同步失敗：' + /** @type {any} */ (err).message, true);
     if (seqAtStart === currentRouteSeq()) setSecuritiesSyncButtonsBusy(false);

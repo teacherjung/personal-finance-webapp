@@ -475,7 +475,7 @@ const SCREENS = {
     return { title: '持股明細',
       html: `<div class="fd-figures fd-pf-figures" style="grid-template-columns:repeat(${figures.length},minmax(0,1fr))">${figures.join('')}</div>`
         + (count ? `<table class="fd-pf-data" aria-label="持股明細與累計占比"><colgroup><col><col class="fd-pf-money"><col class="fd-pf-single"><col class="fd-pf-sum"></colgroup><thead><tr><th scope="col">投資標的</th><th scope="col">市值</th><th scope="col">占比</th><th scope="col">累計占比</th></tr></thead><tbody>${rows}</tbody></table>` : empty('目前沒有持股。'))
-        + `<div class="fd-pf-help"><details><summary>市值和占比怎麼算？${icon('chevron-down', 16)}</summary>${defs([['市值', '股價乘以股數。外幣部位按設定匯率換算成台幣。'], ['占比', '單檔市值除以投資組合總市值。'], ['累計占比', '從第一檔加到這一檔，合計占整個組合的比例。市值與占比分別四捨五入，數字可能略有差異。']])}</details></div>` };
+        + `<div class="fd-pf-help"><details data-help><summary>市值和占比怎麼算？${icon('chevron-down', 16)}</summary>${defs([['市值', '股價乘以股數。外幣部位按設定匯率換算成台幣。'], ['占比', '單檔市值除以投資組合總市值。'], ['累計占比', '從第一檔加到這一檔，合計占整個組合的比例。市值與占比分別四捨五入，數字可能略有差異。']])}</details></div>` };
   },
 };
 

@@ -7,17 +7,10 @@ import { icon } from './icons.js';
 import { big } from './overview-cards.js';
 import { applyPatch, changeSetOf, DIALOGS, dialogScreen, samePayment, segmentAt } from './overview-dialogs.js';
 import { overviewInfo, overviewInfoHtml } from './overview-info.js';
-import { holdPlace } from './hold-place.js';
+import { followPage, holdPlace } from './hold-place.js';
 
 /** @typedef {import('./overview-cards.js').Summary} Summary */
 const deps = () => ({ esc, wan, money, icon });   // 用到才取：本檔頂層碰 app.js 的東西會整站白屏（循環 import，鐵則 2）
-
-/** 現在開著、會跟著後面那一頁換數字的視窗；在哪一頁開的一起記：別頁的分法不一樣，不可以拿來換。 @type {{ hash: string, box: HTMLElement, take: (next: any) => void }|null} */
-let following = null;
-/** 後面那一頁換成新的數字時，視窗裡的也一起換：同一個名字不可以在卡片上是一個數字、點開又是另一個。 @param {HTMLElement} box 視窗裡的一塊，不在畫面上就不再給 @param {(next: any) => void} take */
-export const followPage = (box, take) => { following = { hash: location.hash, box, take }; };
-/** 那一頁每次畫好都叫。 @param {any} next 跟開窗時給的同一種 */
-export const handNumbers = (next) => { if (following?.box.isConnected && following.hash === location.hash) following.take(next); };
 
 let yearly = false;   // 付款時程底下的每月／年化：總覽重畫後照上次選的
 
@@ -187,8 +180,10 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
   const savedText = (/** @type {number} */ n) => `已更新 ${n} 筆的分類。`;
   /** 他沒有按任何東西的那一種重畫：焦點留在原來那一顆，沒有了就留在視窗上。 */
   const redraw = () => {
-    const back = holdPlace(dialog), inside = dialog.contains(document.activeElement);
+    const at = /** @type {HTMLElement|null} */ (document.activeElement), inside = dialog.contains(at), back = holdPlace(dialog);
+    const name = inside && at?.dataset.act === 'pick' ? screen?.names?.[Number(at.dataset.pick)] : undefined;   // 停在哪一類、不是第幾列：金額一變，順序也會變
     draw();
+    if (name !== undefined) /** @type {HTMLElement} */ (dialog.querySelector(`[data-pick="${screen?.names?.indexOf(name)}"]`) ?? dialog).focus({ preventScroll: true });
     back();
     if (inside && !dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
   };
@@ -254,6 +249,7 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
       problem = `有 ${changes.length - saved} 筆沒有存成（${/** @type {any} */ (e).message}）。已保留草稿，可以再按一次儲存。`;
     }
     if (saved) {
+      next = null;   // 等著換進來的那一份是存之前讀的
       onLedgerChange();
       // 有存好的就重讀：存好的那幾筆變成帳本的樣子，草稿裡只剩還沒存的。一筆都沒存成就不必讀，畫面照舊
       try { s = keep(await api('/summary')); } catch {

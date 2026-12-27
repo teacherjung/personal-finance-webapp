@@ -121,7 +121,7 @@ function pageHarness(data = baseData(), nodes = {}) {
     today: () => '2026-07-26'
   });
   return {
-    render, root, calls, forms, infos, toasts,
+    render, root, calls, forms, infos, toasts, answer: responseOf,
     setHash: value => { hash = value; },
     setRouteSeq: value => { routeSeq = value; }
   };
@@ -499,6 +499,54 @@ test('個股研究頁互動｜說明、編輯與檢查點都接正確入口，�
     }
   });
   assert.equal(harness.toasts.at(-1).message, '已記錄檢查點');
+});
+
+test('個股研究頁背景更新｜股價換新的才畫；換之前先叫一聲，不把頁籤捲進來；財報那一頁沒有股價，不畫、也不再問一次', async () => {
+  /** @type {string[]} */ const said = [];
+  const data = baseData(), page = pageHarness(data, { '.workspace-tab[aria-current="page"]': { scrollIntoView: () => said.push('捲') } });
+  await page.render();
+  assert.deepEqual(said, ['捲'], '前提：他自己換頁的時候要捲');
+  const before = page.root.innerHTML;
+  data.holdings[0].price = 270;
+  await page.render(() => { said.push(page.root.innerHTML === before ? '舊的還在' : '已經換掉'); });
+  assert.deepEqual(said, ['捲', '舊的還在']);
+  assert.notEqual(page.root.innerHTML, before);
+
+  page.setHash('#stock?symbol=AAPL&tab=fundamentals');
+  await page.render();
+  const facts = page.root.innerHTML, asked = page.calls.length;
+  data.holdings[0].price = 370;
+  await page.render(() => assert.fail('不應該畫'));
+  assert.deepEqual([page.root.innerHTML === facts, page.calls.length], [true, asked]);
+  await page.render();
+  assert.equal(page.root.innerHTML, facts, '換過股價重畫一次，也是一樣的字');
+});
+
+test('個股研究頁背景更新｜表單開著的時候更新過：存好之後照樣重畫；比較早問的晚回來失敗，不可以換掉畫好的那一頁', async () => {
+  const data = baseData(), edit = button(), page = pageHarness(data, { '[data-stock-edit], [data-stock-create]': [edit] });
+  await page.render();
+  edit.onclick();
+  await page.render(() => {});
+  const asked = page.calls.length;
+  await page.forms[0].onSubmit({ thesis: '寫到一半', metrics: '', risks: '' });
+  await new Promise(r => setImmediate(r));
+  assert.ok(page.calls.slice(asked).some(({ path, options }) => path === '/holdings' && !options), '存好之後要再讀一次');
+
+  /** @type {((error: Error) => void)[]} */ const waiting = [];
+  let held = true;
+  const root = fakeView();
+  const render = createStockResearchPage({ api: async path => held ? new Promise((_, no) => { waiting.push(no); }) : page.answer(path), getView: () => root, getHash: () => '#stock?symbol=AAPL', getRouteSeq: () => 1, getViewCurrency: () => 'TWD', esc, openForm: () => {}, openInfo: () => {}, toast: () => {}, today: () => '2026-07-26' });
+  const early = render();
+  held = false;
+  await render(() => {});
+  const drawn = root.innerHTML;
+  for (const no of waiting) no(new Error('斷線'));
+  await early;
+  assert.equal(root.innerHTML, drawn);
+  held = true;
+  const only = render();
+  for (const no of waiting) no(new Error('斷線'));
+  await assert.rejects(only, /斷線/, '沒有被取代的照樣說讀不到');
 });
 
 test('個股研究頁接線｜app router 先拆 query，index 載入研究頁專用 CSS', async () => {

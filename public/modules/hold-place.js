@@ -1,25 +1,54 @@
 // @ts-check
-// 背景更新完，整頁換成新的數字：先記住他停在哪一顆、哪幾格打到一半，換完再放回去。零依賴。
+// 背景更新完，整頁換成新的數字：先記住他停在哪一顆、哪幾格打到一半、展開了哪幾塊、表格捲到哪裡，換完再放回去；開著的視窗也一起換。零依賴。
 // 他沒有按任何東西，字卻不見了、鍵盤掉回頁首，會以為是網頁壞掉。
 
-/** 重畫前後是兩個不同的元素：標籤、id、說明、data- 都一樣，就當成同一顆；什麼記號都沒有的認不出來，回空的。 @param {Element|null} el */
+/** @param {Element} el @param {(name: string) => boolean} wanted */
+const attrs = (el, wanted) => [...el.attributes].filter(({ name }) => wanted(name)).map(({ name, value }) => `${name}=${value}`);
+/**
+ * 重畫前後是兩個不同的元素：標籤和記號（id、data-）都一樣，就當成同一顆。沒有記號的看說明（aria-label）或連到哪裡，都沒有的認不出來，回空的。
+ * 有記號就不看說明：說明裡寫著百分比的，數字一變就認不回來。可以展開的那一行自己沒有記號，看它外面那一塊的。
+ * @param {Element|null} el
+ */
 export function markOf(el) {
-  const marks = [...el?.attributes ?? []].filter(({ name }) => name === 'id' || name === 'aria-label' || name.startsWith('data-')).map(({ name, value }) => `${name}=${value}`);
-  return el && marks.length ? [el.tagName, ...marks].join('\n') : '';
+  const from = el?.tagName === 'SUMMARY' ? el.parentElement : el;
+  if (!el || !from) return '';
+  const own = attrs(from, name => name === 'id' || name.startsWith('data-')), marks = own.length ? own : attrs(from, name => name === 'aria-label' || name === 'href');
+  return marks.length ? [el.tagName, ...marks].join('\n') : '';
 }
 
 /** @param {ParentNode} root @param {string} mark @returns {any[]} */
 const allMarked = (root, mark) => mark ? [...root.querySelectorAll(mark.split('\n', 1)[0])].filter(el => markOf(el) === mark) : [];
 /** @param {ParentNode} root @param {string} mark @returns {any} */
 export const findMarked = (root, mark) => allMarked(root, mark)[0];
+/** 記號一樣的有好幾顆時（一列一列後面的連結），還要記得是第幾顆。 @param {ParentNode} root @param {Element|null} el */
+const spotOf = (root, el) => { const mark = markOf(el); return { mark, nth: allMarked(root, mark).findIndex(each => each === el) }; };
+/** @param {ParentNode} root @param {{ mark: string, nth: number }} spot @returns {any} 那一列不見了就是最後一顆 */
+const atSpot = (root, { mark, nth }) => { const twins = allMarked(root, mark); return twins[nth] ?? twins.at(-1); };
+
+/** 正在用注音之類的輸入法打字、還沒選好字的那一格。 @type {EventTarget|null} */
+let composing = null;
+/** 頁面載入時叫一次。 @param {Document} doc */
+export function watchTyping(doc) {
+  doc.addEventListener('compositionstart', (e) => { composing = e.target; });
+  doc.addEventListener('compositionend', () => { composing = null; });
+}
+/** 裡面有一格的字還沒選好就等他選好：這時候換掉那一格，打到一半的注音會不見。 @param {HTMLElement} root */
+export async function typedOut(root) {
+  while (composing && composing === document.activeElement && root.contains(document.activeElement)) {
+    const at = composing;
+    await new Promise(done => at.addEventListener('compositionend', () => setTimeout(done), { once: true }));   // 晚一輪：有的瀏覽器先說選好了，字才放進去
+  }
+}
 
 /** 換掉內容的前一刻叫；換完之後，叫它回傳的那一個。 @param {HTMLElement} root @returns {() => void} */
 export function holdPlace(root) {
-  const at = /** @type {any} */ (document.activeElement), mark = root.contains(at) ? markOf(at) : '';
-  const nth = allMarked(root, mark).indexOf(at);   // 記號一樣的有好幾顆時（一列一列後面的連結），記得是第幾顆
-  const caret = mark && typeof at.selectionStart === 'number' ? [at.selectionStart, at.selectionEnd] : null;
+  const at = /** @type {any} */ (document.activeElement), spot = spotOf(root, root.contains(at) ? at : null);
+  const caret = spot.mark && typeof at.selectionStart === 'number' ? [at.selectionStart, at.selectionEnd] : null;
   // 拉桿不算打的字：金額的範圍換了，同一個金額會落在另一格，由它自己那個畫面算
   const typed = /** @type {HTMLInputElement[]} */ ([...root.querySelectorAll('input:not([type="range"])')]).filter(el => el.value !== el.defaultValue).map(({ id, value }) => ({ id, value }));
+  const folds = [...root.querySelectorAll('details')].map(el => ({ at: spotOf(root, el), open: el.open }));
+  const scrolled = [...root.querySelectorAll('[class]')].filter(el => el.scrollLeft || el.scrollTop)   // 裡面自己會捲的那幾塊：照樣式名稱、第幾塊認
+    .map(el => ({ name: el.className, nth: [...root.getElementsByClassName(el.className)].indexOf(el), left: el.scrollLeft, top: el.scrollTop }));
   return () => {
     for (const { id, value } of typed) {
       const el = /** @type {HTMLInputElement|null} */ (document.getElementById(id));
@@ -27,11 +56,23 @@ export function holdPlace(root) {
       el.value = value;
       el.dispatchEvent(new Event('input', { bubbles: true }));   // 旁邊有跟著算的（股息換算），要一起算回來
     }
+    for (const { at, open } of folds) { const el = atSpot(root, at); if (el) el.open = open; }
+    for (const { name, nth, left, top } of scrolled) { const el = root.getElementsByClassName(name)[nth]; if (el) Object.assign(el, { scrollLeft: left, scrollTop: top }); }
     if (document.activeElement && document.activeElement !== document.body) return;   // 等的時候他自己點了別的地方
-    const twins = allMarked(root, mark), same = twins[nth] ?? twins.at(-1);
+    const same = atSpot(root, spot);
     same?.focus({ preventScroll: true });
     if (same && caret) same.setSelectionRange(...caret);
     // 數字格讀不到、也設不了游標，停在最前面的話，打到「12」接著按「3」會變成「312」：換成文字格把游標放到最後面，再換回來
     else if (same?.type === 'number') { same.type = 'text'; same.setSelectionRange(same.value.length, same.value.length); same.type = 'number'; }
   };
 }
+
+/** 只換一塊的內容，焦點停在裡面的留在原來那一顆。 @param {HTMLElement} root @param {string} html */
+export function swap(root, html) { const back = holdPlace(root); root.innerHTML = html; back(); }
+
+/** 現在開著、會跟著後面那一頁換數字的視窗；在哪一頁開的一起記：別頁的分法不一樣，不可以拿來換。 @type {{ hash: string, box: HTMLElement, take: (next: any) => void }|null} */
+let following = null;
+/** 後面那一頁換成新的數字時，視窗裡的也一起換：同一個名字不可以在卡片上是一個數字、點開又是另一個。 @param {HTMLElement} box 視窗裡的一塊，不在畫面上就不再給 @param {(next: any) => void} take */
+export const followPage = (box, take) => { following = { hash: location.hash, box, take }; };
+/** 那一頁每次畫好都叫。 @param {any} next 跟開窗時給的同一種 */
+export const handNumbers = (next) => { if (following?.box.isConnected && following.hash === location.hash) following.take(next); };
