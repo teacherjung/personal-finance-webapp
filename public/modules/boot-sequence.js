@@ -118,7 +118,7 @@ export function bootStatusView(report, insights = { state: 'pending' }) {
 
   // 報價時間＝settings.quotesLastAt＝上次自動更新抓到股價的時間（market-data.js；沒有一檔要抓的話，看匯率），
   // 不代表每一檔持股都是那個時間的價格；讀不到就不寫時間（不拿這次開機的時間頂替，#651 r4 #2）。
-  // 他自己按更新拿到的比較晚，就是那一次的時間（day-refresh.js 的 told）。
+  // 分頁開著時自己抓到的，讀不到就寫這個分頁收到的時間；他自己按更新拿到的比較晚，就是那一次的時間（day-refresh.js 的 told）。
   const lastQuote = whenText(stamps.quotesLastAt, ref);
   const q = res.quotes;
   if (!q?.ok) push('更新報價', false, problemText(q));

@@ -14,15 +14,14 @@ import { openInsForm } from './insurance.js';
 import { etfCheckBodyHtml } from './etf-weight-check.js';
 import { MARKET_NAMES, NOTHING_TRACKED, investReminderHtml, reminderCardHtml, reminderDetailHtml } from './reminder-board.js';
 import { openModalShell } from './modal-shell.js';
-import { followPage, handNumbers, swap } from './hold-place.js';
+import { followPage, handNumbers, pageDraws, swap } from './hold-place.js';
 import { FX_INFO_TITLE, FX_INFO_HTML, disciplineInfoHtml } from './portfolio-info.js';   // 匯率說明（丙）、紀律規則與投資頁共用同一份
 import { portfolioCaps } from './portfolio-risk.js';
 import { dashboardNetWorthChange, tierZoneHtml, withThisMonth } from './dashboard-forest.js';
 import { bootStatusHtml, createBootStatusWatcher, BOOT_REQUEST_TIMEOUT_MS } from './boot-sequence.js';   // 「開 App 自動更新檢查」那一塊（格式出處＝#653 留言 5905965930）
 
-let renderGeneration = 0;      // 存好一筆就地重畫時頁面沒換，路由序號不會動：連改兩筆會有兩代總覽同時在路上，靠它只認最後一代
+const draws = pageDraws();     // 存好一筆就地重畫時頁面沒換，路由序號不會動：連改兩筆、或背景剛好更新完，會有兩代總覽同時在路上
 let upcomingEditRequest = 0;   // 連點兩列時只認最後點的那一列
-let unseen = false;            // 剛存好的東西還沒畫到畫面上
 /** 目前畫面上的那一份：開視窗時才讀，重畫過的就是新的。 @type {import('./overview-cards.js').Summary|null} */
 let shown = null;
 
@@ -171,8 +170,8 @@ function openEtfCheck(check) {
 }
 
 // 洞察抓到後**就地補上**哪些是新的（不阻塞首屏）。已切頁、或總覽又重畫過，就不動 DOM。
-function patchInsights(ins, s, isCurrent) {
-  if (!isCurrent()) return;
+function patchInsights(ins, s, isShown) {
+  if (!isShown()) return;
   const block = byId('insightBlock');
   if (!block) return;
   const at = /** @type {HTMLElement} */ (document.activeElement), same = !block.contains(at) ? '' : at.dataset.rbOpen ? `[data-rb-open="${at.dataset.rbOpen}"]` : '[data-rb-go]';
@@ -224,10 +223,10 @@ const readDaily = () => api('/dailyValues').catch(() => null);
 /** 走勢圖停在哪一段期間、哪個月：開機更新會整頁重畫，記在畫面上會不見。 @type {Parameters<typeof mountTrends>[3]} */
 const trendsKept = {};
 
-/** @param {() => void} [beforeDraw] 資料到了、還沒換掉舊畫面時呼叫一次 @returns {Promise<boolean>} 有沒有畫上去：等的時候離開了、或又重畫了一次，就沒有 */
-export async function renderDashboard(beforeDraw) {
-  const seq = currentRouteSeq(), generation = ++renderGeneration;
-  const isCurrent = () => seq === currentRouteSeq() && generation === renderGeneration;
+/** @param {() => void} [beforeDraw] 資料到了、還沒換掉舊畫面時呼叫一次 @param {boolean} [fresh] 只是數字換新的那一次 @returns {Promise<boolean>} 有沒有畫上去：等的時候離開了、或又重畫了一次，就沒有 */
+export async function renderDashboard(beforeDraw, fresh = false) {
+  const seq = currentRouteSeq(), draw = draws(fresh);
+  const isCurrent = () => seq === currentRouteSeq() && draw.counts();
   const update = dayRefresh.wait(isCurrent, Boolean(view().querySelector('.forest-overview')));
   if (update) {
     await update;
@@ -244,7 +243,7 @@ export async function renderDashboard(beforeDraw) {
   if (!isCurrent()) return false;   // 期間切走了頁、或又重畫了一次，就別動 DOM/圖表（Codex r10#6：router 事後檢查太晚，寫入在 render 內部）
   if (!s.overview) throw new Error('程式剛更新過，請把理財中心關掉、再打開一次。');   // 網頁是新的、後端還是更新前開著的那一個
   turns.redrawn(turn, got);
-  unseen = false;
+  draw.show();
   beforeDraw?.();
 
   const cf = s.cashflow;
@@ -291,7 +290,7 @@ export async function renderDashboard(beforeDraw) {
   wireUpcomingRows();
   wireMonthlyReview();
   // 洞察在開機序列落定後才抓、抓到就地補上動態三段（不阻塞首屏、反映最新資料）。
-  fetchInsightsOnce().then(ins => patchInsights(ins, top, isCurrent));
+  fetchInsightsOnce().then(ins => patchInsights(ins, top, () => seq === currentRouteSeq() && draw.shown()));
   watchBoot();
   handNumbers(top);
   return true;
@@ -353,15 +352,13 @@ async function openUpcomingEdit(kind, id) {
  * 在總覽的視窗裡存好之後整頁重畫（日期、金額、比重會牽動合計與提醒）。
  * 換頁不會關窗，所以看的是「存好的這一刻人在不在總覽」，不是開窗或按確認時在哪：在別頁就不畫，離開過又回來的要畫。
  * 回傳有沒有畫上去；畫到一半離開、或又存了一筆都算沒有，又存一筆的話，失敗提示與焦點都交給那一次。
- * @param {() => void} [beforeDraw] @param {boolean} [quiet] 背景更新完的那一次：他沒有按任何東西，失敗就不跳提示；它取代掉的是存好之後的那一次，才要說 @returns {Promise<boolean>}
+ * @param {() => void} [beforeDraw] @returns {Promise<boolean>}
  */
-export async function redrawOverview(beforeDraw, quiet = false) {
+async function redrawOverview(beforeDraw) {
   if (!['', '#dashboard'].includes(location.hash)) return false;
-  if (!quiet) unseen = true;
   try { return await renderDashboard(beforeDraw); }
-  catch (e) {   // 會丟到這裡的一定還是最後一次：被後面取代的，renderDashboard 自己就停了
-    if (unseen) toast('總覽沒有更新成功，請重新整理頁面。', true);
-    unseen = false;
+  catch (e) {   // 會丟到這裡的都還算數：已經被取代的，renderDashboard 自己就停了
+    toast('總覽沒有更新成功，請重新整理頁面。', true);
     // 碰上整頁正在重載時，畫面停在「載入中」，而那一次已經被這一次取代、不會再畫
     if (!view().querySelector('.forest-overview')) view().innerHTML = `<div class="hint">載入失敗：${esc(/** @type {any} */ (e).message)}</div>`;
     return false;

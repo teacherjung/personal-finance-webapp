@@ -5,7 +5,7 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { findMarked, holdLate, holdPage, holdPlace, markOf, swap as put, typedOut, watchTyping } from '../public/modules/hold-place.js';
+import { findMarked, holdLate, holdPage, holdPlace, markOf, pageDraws, swap as put, typedOut, watchTyping } from '../public/modules/hold-place.js';
 
 const { window: win } = new JSDOM('<main id="view" tabindex="-1"></main><aside></aside>');
 for (const name of ['document', 'Event']) Object.defineProperty(globalThis, name, { value: /** @type {any} */ (win)[name], configurable: true });
@@ -170,4 +170,15 @@ test('記號：標籤也算，順序照原來的；空的、找不到都回空�
   assert.notEqual(markOf(el('a')), markOf(el('button')));
   assert.ok(findMarked(page, markOf(el('button'))) === el('button'));
   assert.deepEqual([markOf(null), findMarked(page, ''), findMarked(page, 'A\ndata-k=2')], ['', undefined, undefined]);
+});
+
+test('好幾次畫同時在路上：他的那一次一開始，比它早的就不算；只是數字換新的，畫上去了才讓比它早的不算，沒畫成就像沒有這一次', () => {
+  const draws = pageDraws(), first = draws(false), says = (/** @type {any[]} */ ...list) => list.map(each => [each.counts(), each.shown()]);
+  assert.deepEqual([says(first), first.show(), says(first)], [[[true, false]], false, [[false, true]]]);
+  const early = draws(true), his = draws(false), newer = draws(true);
+  assert.deepEqual(says(first, early, his, newer), [[false, true], [false, false], [true, false], [true, false]], '畫面上的還是第一次畫的');
+  assert.equal(newer.show(), true, '他的還沒畫上去，是代替它的');
+  assert.deepEqual(says(first, early, his, newer), [[false, false], [false, false], [false, false], [false, true]]);
+  const last = draws(true), again = draws(false);
+  assert.deepEqual([says(last, again, pageDraws()(true)), again.show(), draws(true).show()], [[[false, false], [true, false], [true, false]], false, false], '別頁的另外算；他的已經畫上去了，後面的就不是代替它');
 });

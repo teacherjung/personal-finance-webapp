@@ -4,7 +4,7 @@ import { actualText, assetsInfo, assetsModel, composing, goal, heading, mainCard
 import { fxFactHtml, wireFxInfo } from './dashboard.js';
 import { openModalShell } from './modal-shell.js';
 import { worthHtml } from './overview-cards.js';
-import { followPage, handNumbers } from './hold-place.js';
+import { followPage, handNumbers, pageDraws } from './hold-place.js';
 import { fillPlainInfo, openOverviewDialog, openOverviewInfo, openPlainInfo } from './overview-windows.js';
 import { ASSET_CLASSES, TRACK } from './theme.js';
 import { icon } from './icons.js';
@@ -15,13 +15,12 @@ import { icon } from './icons.js';
 import { accountTypeOptions, isLiabilityAccount, ACCOUNT_CURRENCIES, balanceAsOfNote } from './accounts-model.js';
 /** 使用者在主卡上選了什麼；同一頁重畫時留著，換頁再回來就從頭。 @type {import('./assets-cards.js').Kept & { nav?: number }} */
 let kept = {};
-let renderGeneration = 0;   // 背景更新完也會就地重畫：先問的比較晚回來時，不可以把舊的蓋回去
-let unseen = false;         // 剛存好的東西還沒畫到畫面上
+const draws = pageDraws();
 
-/** @param {() => boolean} [canCommit] 儲存接續另須核對彈窗生命週期；一般路由只用重繪世代。 @param {() => void} [beforeDraw] 資料到了、還沒換掉舊畫面時呼叫一次 */
+/** @param {() => boolean} [canCommit] 儲存接續另須核對彈窗生命週期；一般路由只用重繪世代。 @param {() => void} [beforeDraw] 只是數字換新的那一次才給：資料到了、還沒換掉舊畫面時呼叫一次 */
 export async function renderAssets(canCommit = () => true, beforeDraw) {
-  const seq = currentRouteSeq(), generation = ++renderGeneration;
-  const isCurrent = () => seq === currentRouteSeq() && generation === renderGeneration;
+  const seq = currentRouteSeq(), draw = draws(Boolean(beforeDraw));
+  const isCurrent = () => seq === currentRouteSeq() && draw.counts();
   const update = dayRefresh.wait(isCurrent, Boolean(view().querySelector('.assets-page')));   // 換日後的第一次畫：先等新的股價，總資產才不會是昨天的錢配今天的日期
   if (update) {
     await update;
@@ -35,7 +34,7 @@ export async function renderAssets(canCommit = () => true, beforeDraw) {
   }
   if (!isCurrent()) return;   // 期間切走了頁就別動 DOM/圖表（Codex r10#6）
   if (!canCommit()) return;
-  unseen = false;
+  draw.show();
   beforeDraw?.();
   if (kept.nav !== currentNavSeq()) kept = { nav: currentNavSeq() };
   const accounts = db.accounts || [], listed = accounts.filter(x => (x.type || 'cash') !== 'cash');   // 銀行/現金帳戶獨立到「銀行帳戶」頁（使用者定 2026-07-21）
@@ -87,19 +86,11 @@ export async function renderAssets(canCommit = () => true, beforeDraw) {
   });
 }
 
-const redrawFailed = (/** @type {any} */ err) => { unseen = false; toast('畫面更新失敗：' + (err.message || ''), true); };
-/** 背景更新完，就地換成新的數字。讀不到就留著原來的、不用說；它取代掉的是存好之後的那一次，才要說。 @param {() => void} beforeDraw */
-export async function redrawAssets(beforeDraw) {
-  try { await renderAssets(undefined, beforeDraw); }
-  catch (err) { if (unseen) redrawFailed(err); throw err; }
-}
-
 /** 存好之後重畫。重讀錯誤不能冒充保存失敗，也不能在換頁或新操作之後冒出提示。 @param {() => boolean} [canCommit] */
 async function redraw(canCommit = () => true) {
   const seq = currentRouteSeq();
-  unseen = true;
   try { await renderAssets(canCommit); }
-  catch (err) { if (seq === currentRouteSeq() && canCommit()) redrawFailed(err); }
+  catch (err) { if (seq === currentRouteSeq() && canCommit()) toast('畫面更新失敗：' + (/** @type {any} */ (err).message || ''), true); }
 }
 
 /** 負債一律寫成減的：有人登記欠款時填正數，後端照樣算成負債（lib/derive.js computeAssets）。 @param {any} x @param {Map<string, string>} colors */

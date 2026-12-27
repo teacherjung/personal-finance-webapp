@@ -456,6 +456,22 @@ test('個股研究頁基本面｜AAPL 背景更新慢回來，不得改寫已切
   assert.equal(mount.innerHTML, aaplMountBeforeNavigation, '離頁後舊背景回應連舊 mount 都不可再寫');
 });
 
+test('個股研究頁基本面｜更新還在路上他改了觀察重點、這一頁重畫過：晚到的那一次不可以把改之前的畫回去', async () => {
+  const data = baseData(), page = pageHarness(data), root = fakeView(), mount = { innerHTML: '', querySelectorAll: () => [] };
+  root.querySelector = selector => selector === '[data-stock-fundamentals-root]' ? mount : null;
+  /** @type {((fundamentals: any) => void)[]} */ const late = [];
+  const api = async path => path.endsWith('/refresh') ? new Promise(yes => { late.push(yes); })
+    : path.startsWith('/stock-fundamentals/') ? { symbol: 'AAPL', freshness: 'missing', fresh: false, stale: false, data: null } : page.answer(path);
+  const render = createStockResearchPage({ api, getView: () => root, getHash: () => '#stock?symbol=AAPL&tab=fundamentals', getRouteSeq: () => 1, getViewCurrency: () => 'TWD', esc, openForm: () => {}, openInfo: () => {}, toast: () => {}, today: () => '2026-07-26' });
+  const arrive = async (/** @type {number} */ i) => { late[i](data.fundamentals); await new Promise(r => setImmediate(r)); return mount.innerHTML; };
+  await render();
+  data.research = [{ ...data.research[0], metrics: '會員續約率' }];
+  await render();
+  assert.match(mount.innerHTML, /會員續約率/);
+  assert.match(await arrive(0), /會員續約率/);
+  assert.match(await arrive(1), /會員續約率[^]*AAPL Official|AAPL Official[^]*會員續約率/, '這一次自己問的照樣填進去');
+});
+
 test('個股研究頁互動｜說明、編輯與檢查點都接正確入口，儲存後仍在原頁才重畫', async () => {
   const infoButton = button({ stockInfo: 'cap' });
   const editButton = button();

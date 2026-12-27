@@ -220,7 +220,7 @@ export async function renderCards(beforeDraw) {
   if (!beforeDraw) view().innerHTML = cardsLoadingHtml();
   const draw = ++cardDraws;
   let list;
-  // 費用點名另抓、不擋卡片：卡片清單先畫，那一塊先寫「正在讀取」，回來才補上；讀不到也只在那一塊說一聲。
+  // 費用點名另抓、不擋卡片：卡片清單先畫，那一塊先寫「正在讀取」（背景重畫時先擺舊的），回來才補上；讀不到也只在那一塊說一聲。
   // 不可等它回來才畫整頁——費用查詢一直沒回應時，卡片管理會整個用不了（Codex #777 r1#3）。
   const feesP = api('/card-fees').catch(() => null);
   try {

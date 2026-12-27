@@ -36,7 +36,7 @@ import { createPortfolioValuationActions } from './portfolio-valuation-actions.j
 import { createPortfolioInfoActions } from './portfolio-info-actions.js';
 import { createPortfolioResearchActions } from './portfolio-research-actions.js';
 import { formatPercent, formatPortfolioMoney } from './portfolio-format.js';
-import { followPage, handNumbers, holdLate, holdPage, swap, typedOut } from './hold-place.js';
+import { followPage, handNumbers, holdLate, pageDraws, swap, typedOut } from './hold-place.js';
 
 // 雙計價顯示：TWD（台幣計價，單位「萬」）或 USD（美元計價，單位「K」），記在 localStorage
 let viewCur = localStorage.getItem('pf_viewCur') || 'TWD';
@@ -52,25 +52,18 @@ const visualFormatters = () => ({ escapeHtml: esc, formatMoney: MONEY, formatPer
 const tableFormatters = () => ({ escapeHtml: esc, formatMoney: MONEY, formatPercent });
 
 let lineChart = null;
-let portfolioRenderGeneration = 0;
+const draws = pageDraws();
 
 // 持股表排序（分組內排序，市值/損益/報酬率/佔比）
 let hSortKey = localStorage.getItem('pf_hSortKey') || 'value';
 let hSortDir = localStorage.getItem('pf_hSortDir') || 'desc';
 
-/** 同步、更新報價跑完了：等的那幾十秒他可能寫了筆記、往下捲，換成新的數字就好，他停在哪裡照舊。 */
-async function redrawInPlace() {
-  let back = () => {};
-  await renderPortfolio(() => { back = holdPage(view()); });
-  back();
-}
-
 /** @param {() => void} [beforeDraw] 不是他換頁、只是數字換新的時候才給：資料到了、還沒換掉舊畫面時呼叫一次 */
 export async function renderPortfolio(beforeDraw) {
-  const seq = currentRouteSeq();
-  const generation = ++portfolioRenderGeneration;
+  const seq = currentRouteSeq(), draw = draws(Boolean(beforeDraw));
   const isCurrentRoute = () => seq === currentRouteSeq();
-  const isCurrentRender = () => isCurrentRoute() && generation === portfolioRenderGeneration;
+  const isCurrentRender = () => isCurrentRoute() && draw.counts();
+  const isShown = () => isCurrentRoute() && draw.shown();
   const rerenderIfCurrentRoute = () => { if (isCurrentRoute()) renderPortfolio(); };
   let read;
   try {
@@ -123,9 +116,7 @@ export async function renderPortfolio(beforeDraw) {
     getElement: byId,
     toast,
     priced: dayRefresh.priced,
-    rerender: redrawInPlace,
-    elsewhere: dayRefresh.redraw,
-    getRouteSeq: currentRouteSeq,
+    redraw: dayRefresh.redraw,
     today: todayStr,
     formatOriginalMoney: moneyCur,
     confirmMissing: message => window.confirm(message)
@@ -137,7 +128,7 @@ export async function renderPortfolio(beforeDraw) {
     openInfo,
     toast,
     rerender: rerenderIfCurrentRoute,
-    isCurrentRender,
+    isCurrentRender: isShown,
     swap,
     escapeHtml: esc,
     formatPercent
@@ -160,8 +151,8 @@ export async function renderPortfolio(beforeDraw) {
     today: todayStr
   });
 
-  // 估值那兩塊要再問一次才有數字。他剛改好設定的那一次不先擺舊的：上面還是改之前的數字，按「手動設定」打開的也是
-  const late = beforeDraw ? holdLate(view(), '#signalsBody', '#capeBody') : () => {};
+  // 估值那兩塊要再問一次才有數字。他剛改好設定的那一次、和代替它畫的那一次，不先擺舊的：上面還是改之前的數字，按「手動設定」打開的也是
+  const instead = draw.show(), late = beforeDraw && !instead ? holdLate(view(), '#signalsBody', '#capeBody') : () => {};
   view().innerHTML = `
     ${portfolioHeaderHtml(viewCur)}
     ${portfolioSummaryHtml({ total, totalCost, totalPnl, eqV, bondV, cashV, goldAll, allBase, leverage, netEquity, loanTwd, syncDay, levCap: CAPS.lev, missingFx, defaultFx }, { escapeHtml: esc, formatMoney: MONEY })}
@@ -187,7 +178,7 @@ export async function renderPortfolio(beforeDraw) {
 
   remoteActions.paint();
   paintPhilosophy();
-  bindDividendActions({ income: settings.ib?.income, getElement: byId, isCurrentRender });
+  bindDividendActions({ income: settings.ib?.income, getElement: byId, isCurrentRender: isShown });
 
   // ---- handlers ----
   byId('addHolding').onclick = () => editors.openHolding(null);

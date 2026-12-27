@@ -15,15 +15,13 @@ const running = new Set();
 
 /**
  * priced＝拿到新的股價了，有幾檔沒更新到：總覽日期旁邊的「報價 ○/○」不用再寫。getElement＝現在畫面上的那一顆。
- * rerender＝重畫這一頁；elsewhere＝跑完時他在別頁，換他正在看的那一頁：不換的話，提示說更新好了，總覽上還是舊的總資產。
+ * redraw＝把他正在看的那一頁換成新的數字，跑到一半去了別頁也要：不換的話，提示說更新好了，總覽上還是舊的總資產。
  * @param {{
  *   api: (path:string, options?:any) => Promise<any>,
  *   getElement: (id:string) => any,
  *   toast: (message:string, error?:boolean) => void,
  *   priced: (skipped: number) => void,
- *   rerender: () => any,
- *   elsewhere: () => any,
- *   getRouteSeq: () => number,
+ *   redraw: () => any,
  *   today: () => string,
  *   formatOriginalMoney: (amount:number, currency:string) => string,
  *   confirmMissing: (message:string) => boolean
@@ -40,18 +38,16 @@ export function createPortfolioRemoteActions(deps) {
   }
   /** 每次畫好這一頁都叫。 */
   function paint() { for (const id of /** @type {(keyof typeof BUTTONS)[]} */ (Object.keys(BUTTONS))) if (running.has(id)) show(id); }
-  /** 跑完了。這一頁還在畫面上（跑到一半離開又回來的也是）就重畫；沒跑成就把按鈕放回來。 @param {keyof typeof BUTTONS} id @param {any} btn @param {number} seqAtStart @param {boolean} ok */
-  function finish(id, btn, seqAtStart, ok) {
+  /** 跑完了：按鈕放回來，跑成了才換成新的數字。不等重畫才放：重畫讀不到的話，那一顆會一直停用。 @param {keyof typeof BUTTONS} id @param {any} btn @param {boolean} ok */
+  function finish(id, btn, ok) {
     running.delete(id);
-    if (!ok) show(id, btn);
-    else if (seqAtStart === deps.getRouteSeq() || deps.getElement(id)) deps.rerender();
-    else deps.elsewhere();
+    show(id, btn);
+    if (ok) deps.redraw();
   }
 
   /** @param {any} btn */
   async function syncIb(btn) {
     if (running.has('ibSync')) return;
-    const seqAtStart = deps.getRouteSeq();
     let ok = false;
     running.add('ibSync');
     show('ibSync', btn);
@@ -74,7 +70,7 @@ export function createPortfolioRemoteActions(deps) {
       ok = true;
     } catch (error) {
       deps.toast('IBKR 同步失敗：' + error.message, true);
-    } finally { finish('ibSync', btn, seqAtStart, ok); }
+    } finally { finish('ibSync', btn, ok); }
   }
 
   /**
@@ -84,7 +80,6 @@ export function createPortfolioRemoteActions(deps) {
    */
   async function refreshQuotes(btn, holdings, watchlist) {
     if (running.has('refreshQuotes')) return;
-    const seqAtStart = deps.getRouteSeq();
     const symbols = portfolioQuoteSymbols(holdings, watchlist);
     if (!symbols.length) return deps.toast('沒有可更新的報價代號', true);
     let ok = false;
@@ -105,13 +100,14 @@ export function createPortfolioRemoteActions(deps) {
       }
       const fxText = !plan.fxFailed.length ? '與匯率'
         : plan.fxFailed.length === 3 ? '，匯率沒有抓到' : `，部分匯率沒有抓到（${plan.fxFailed.join('、')}）`;
-      const skipped = plan.skippedHoldings + refused;
-      if (plan.updatedHoldings > refused) deps.priced(plan.skippedHoldings);   // 比報表舊而沒寫進去的不算漏抓，跟自動抓的那一次一樣：那一國休市就是這樣
+      const skipped = plan.skippedHoldings + refused, noneHeld = !plan.updatedHoldings && !plan.skippedHoldings;
+      // 後端沒寫進去的不算漏抓：那一國休市的日子，抓到的會比報表舊。沒有一檔要抓的，抓到匯率就算拿到，跟自動抓的那一次一樣
+      if (plan.updatedHoldings > refused || (noneHeld && plan.saveFx)) deps.priced(plan.skippedHoldings);
       deps.toast(`已更新 ${plan.updatedHoldings - refused} 檔報價${fxText}${skipped ? `，${skipped} 檔略過（無資料、幣別不符，或抓到的比報表舊）` : ''}`);
       ok = true;
     } catch (error) {
       deps.toast('更新失敗：' + error.message, true);
-    } finally { finish('refreshQuotes', btn, seqAtStart, ok); }
+    } finally { finish('refreshQuotes', btn, ok); }
   }
 
   return { refreshQuotes, syncIb, paint };

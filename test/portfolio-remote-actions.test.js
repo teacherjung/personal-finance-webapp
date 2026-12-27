@@ -5,22 +5,20 @@ import { createPortfolioRemoteActions } from '../public/modules/portfolio-remote
 function setup(overrides = {}) {
   const calls = [];
   const notices = [];
-  let renders = 0, elsewhere = 0;
+  let renders = 0;
   const priced = [];   // 每說一次「拿到了」，連同幾檔沒更新到
   const actions = createPortfolioRemoteActions({
     api: async (path, options) => { calls.push({ path, options }); return {}; },
     getElement: () => null,
     toast: (message, error = false) => { notices.push({ message, error }); },
-    rerender: () => { renders += 1; },
-    elsewhere: () => { elsewhere += 1; },
+    redraw: () => { renders += 1; },
     priced: skipped => { priced.push(skipped); },
-    getRouteSeq: () => 1,
     today: () => '2026-07-22',
     formatOriginalMoney: (amount, currency) => `${amount} ${currency}`,
     confirmMissing: () => false,
     ...overrides
   });
-  return { actions, calls, notices, getRenders: () => renders, getPriced: () => priced, getElsewhere: () => elsewhere };
+  return { actions, calls, notices, getRenders: () => renders, getPriced: () => priced };
 }
 
 test('投資遠端操作｜更新報價依序寫匯率、持股、願望清單，成功後才提示與重畫', async () => {
@@ -46,8 +44,7 @@ test('投資遠端操作｜更新報價依序寫匯率、持股、願望清單�
     [{ id: 'w1', quoteSymbol: 'QQQM' }]
   );
 
-  assert.equal(button.disabled, true);
-  assert.equal(button.textContent, '更新中…');
+  assert.deepEqual([button.disabled, button.textContent, button.innerHTML.replace(/<svg.*<\/svg>/, '')], [false, '更新中…', '更新報價'], '跑完就放回來：接著重畫要是讀不到，畫面上的還是這一顆');
   assert.deepEqual(calls.map(call => [call.path, call.options?.method]), [
     ['/quotes?symbols=AAPL%2CQQQM%2CTWD%3DX%2CGBPTWD%3DX%2CJPYTWD%3DX', undefined],
     ['/settings', 'PUT'],
@@ -61,22 +58,20 @@ test('投資遠端操作｜更新報價依序寫匯率、持股、願望清單�
   assert.equal(state.getRenders(), 1);
 });
 
-test('投資遠端操作｜更新報價期間切頁仍完成寫入，但不把舊投資頁重畫回來', async () => {
-  let routeSeq = 1;
+// 畫哪一頁由 app.js 看他現在在哪裡：舊的投資頁不會被畫回來，由 test/day-refresh-ui.test.js 守
+test('投資遠端操作｜更新報價期間切頁仍完成寫入，跑完只請正在看的那一頁換一次', async () => {
+  const pressed = { disabled: false, textContent: '', innerHTML: '' };
+  /** @type {string[]} */ const paths = [];
   const state = setup({
-    getRouteSeq: () => routeSeq,
     api: async (path) => {
-      if (path.startsWith('/quotes?')) {
-        routeSeq = 2;
-        return { 'TWD=X': { price: 32 }, 'GBPTWD=X': { price: 41 }, 'JPYTWD=X': { price: 0.21 } };
-      }
-      return {};
+      paths.push(path.split('?')[0]);
+      return path.startsWith('/quotes?') ? { 'TWD=X': { price: 32 }, 'GBPTWD=X': { price: 41 }, 'JPYTWD=X': { price: 0.21 } } : {};
     }
   });
 
-  await state.actions.refreshQuotes({ disabled: false, textContent: '', innerHTML: '' }, [], []);
+  await state.actions.refreshQuotes(pressed, [], []);
 
-  assert.deepEqual([state.getRenders(), state.getElsewhere()], [0, 1], '他正在看的那一頁才換成新的數字');
+  assert.deepEqual([paths, state.getRenders()], [['/quotes', '/settings'], 1]);
   assert.deepEqual(state.notices, [{ message: '已更新 0 檔報價與匯率', error: false }]);
 });
 
@@ -182,14 +177,16 @@ test('投資遠端操作｜分批問、代號叫 __proto__、toString 這類物�
   assert.deepEqual(state.notices, [{ message: '已更新 2 檔報價，匯率沒有抓到，40 檔略過（無資料、幣別不符，或抓到的比報表舊）', error: false }]);
 });
 
-test('投資遠端操作｜拿到新的股價才說「拿到了」（總覽日期旁邊的「報價 ○/○」靠它拿掉）：只有匯率、全部被擋下、或這次沒抓到都不算；有幾檔沒更新到也要一起說，比報表舊而沒寫進去的不算', async () => {
+test('投資遠端操作｜拿到新的股價才說「拿到了」（總覽日期旁邊的「報價 ○/○」靠它拿掉）：全部被擋下、這次沒抓到都不算，只有匯率的話，沒有一檔要抓的才算；有幾檔沒更新到也要一起說，比報表舊而沒寫進去的不算', async () => {
   const button = () => ({ disabled: false, textContent: '', innerHTML: '' }), held = [{ id: 'h1', quoteSymbol: 'AAPL', currency: 'USD' }, { id: 'h2', quoteSymbol: 'MSFT', currency: 'USD' }];
   const both = { AAPL: { price: 207, currency: 'USD' }, MSFT: { price: 377, currency: 'USD' }, 'TWD=X': { price: 32.7 } };
-  for (const [why, quotes, refused, said] of /** @type {[string, any, string[], number[]][]} */ ([
-    ['兩檔都寫進去', both, [], [0]], ['一檔寫進去、一檔比報表舊', both, ['h1'], [0]], ['一檔寫進去、一檔沒有回來', { ...both, MSFT: undefined }, [], [1]], ['兩檔都比報表舊', both, ['h1', 'h2'], []], ['只抓到匯率', { 'TWD=X': { price: 32.7 } }, [], []],
+  const rate = { 'TWD=X': { price: 32.7 } }, unlisted = [{ id: 'h1', currency: 'TWD' }];
+  for (const [why, quotes, refused, said, holdings = held] of /** @type {[string, any, string[], number[], any[]?][]} */ ([
+    ['兩檔都寫進去', both, [], [0]], ['一檔寫進去、一檔比報表舊', both, ['h1'], [0]], ['一檔寫進去、一檔沒有回來', { ...both, MSFT: undefined }, [], [1]], ['兩檔都比報表舊', both, ['h1', 'h2'], []], ['只抓到匯率', rate, [], []],
+    ['沒有持股，抓到匯率', rate, [], [0], []], ['持股都沒填報價代號，抓到匯率', rate, [], [0], unlisted], ['持股都沒填報價代號，匯率也沒抓到', {}, [], [], unlisted],
   ])) {
     const state = setup({ api: async path => path.startsWith('/quotes?') ? quotes : refused.includes(path.split('/')[2]) ? { quoteRefused: true } : {} });
-    await state.actions.refreshQuotes(button(), held, []);
+    await state.actions.refreshQuotes(button(), holdings, [{ id: 'w1', quoteSymbol: 'QQQM' }]);
     assert.deepEqual(state.getPriced(), said, why);
   }
   for (const [why, quotes, said] of /** @type {[string, any, number[]][]} */ ([
@@ -205,11 +202,11 @@ test('投資遠端操作｜拿到新的股價才說「拿到了」（總覽日�
 test('投資遠端操作｜跑到一半頁面換了一組新按鈕：新的那一顆也停用、寫著正在跑，再按不會再送一次；跑完了、沒跑成，都可以再按', async () => {
   const fresh = () => ({ disabled: false, textContent: '', innerHTML: '' }), look = (/** @type {any} */ button) => [button.disabled, button.textContent, button.innerHTML.replace(/<svg.*<\/svg>/, '')];
   for (const [id, busy, idle] of /** @type {['ibSync'|'refreshQuotes', string, string][]} */ ([['ibSync', 'IBKR 同步中…（有時要等一分鐘左右）', 'IBKR 同步'], ['refreshQuotes', '更新中…', '更新報價']])) for (const fails of [false, true]) {
-    let shown = fresh(), routeSeq = 1, go = () => {};
+    let shown = fresh(), go = () => {};
     /** 每畫一次這一頁，就換一組按鈕、一組處理函式。 */
     const draw = () => {
       shown = fresh();
-      const page = setup({ getElement: (/** @type {string} */ name) => name === id ? shown : null, getRouteSeq: () => routeSeq, api: async (/** @type {string} */ path) => {
+      const page = setup({ getElement: (/** @type {string} */ name) => name === id ? shown : null, api: async (/** @type {string} */ path) => {
         page.calls.push(path);
         if (path === '/ib/sync' || path.startsWith('/quotes?')) await new Promise(r => { go = () => r(undefined); });
         if (fails) throw new Error('網路中斷');
@@ -224,10 +221,8 @@ test('投資遠端操作｜跑到一半頁面換了一組新按鈕：新的那�
     assert.deepEqual(look(shown), [true, busy, ''], id);
     await second.press();
     assert.deepEqual([second.calls, first.calls.length], [[], 1], `${id}：不再送一次`);
-    routeSeq = 2;   // 他離開過、又回到這一頁
     go(); await running;
-    assert.equal(first.getRenders(), fails ? 0 : 1, '跑完了，畫面上還是這一頁就換成新的數字');
-    if (fails) assert.deepEqual(look(shown), [false, busy, idle], `${id}：新的那一顆放回來`);
+    assert.deepEqual([first.getRenders(), look(shown)], [fails ? 0 : 1, [false, busy, idle]], `${id}：跑成了才換成新的數字；放回來的是新的那一顆，不等畫面換好`);
     const third = draw();
     assert.deepEqual(look(shown), [false, '', ''], id);
     void third.press();

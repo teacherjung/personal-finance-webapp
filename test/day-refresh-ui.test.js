@@ -766,6 +766,7 @@ test('背景重畫之後，焦點還在同一顆；訂閱、卡片、保險重�
 });
 
 test('卡片的費用、訂閱的歷史紀錄和以前記的比頁面晚到：到之前先擺舊的，不然頁面會先變矮、他正在看的地方就跑掉；換成新的之後，焦點和捲到哪裡照舊', async () => {
+  await open('#manual');
   const month = `${parts(today + 1)[0]}-01`, fees = (/** @type {number} */ amount) => ({ count: 1, total: amount, avoidableTotal: 0, kinds: [{ label: '年費', avoidable: false, count: 1, amount }], items: [{ date: ymd(today), card: '甲卡', name: '年費', kindLabel: '年費', avoidable: false, amount }] });
   const page = /** @type {any} */ (document.documentElement);
   for (const [hash, get, box, sel, empty] of [['#cards', 'GET /card-fees', '.card-fees', '#cardFeesInfo'], ['#subscriptions', 'GET /history', '#historySection', '#historySection [data-edit]'], ['#subscriptions', 'GET /history', '#historySection', '#historySection [data-edit]', '一筆訂閱都沒有'],
@@ -830,8 +831,8 @@ const REDRAWN = [['#dashboard', 'GET /summary', '#view [data-ov="cash"]', '#view
   ['#stock?symbol=VT', 'GET /summary', '[data-stock-create]', '#view a[href^="#stock"]'], ['#subscriptions', 'GET /subscriptions', '#addSub', '[data-edit="s1"]'], ['#cards', 'GET /cards', '#addCard', '[data-edit="c1"]'], ['#insurance', 'GET /insurance', '#addIns', '[data-edit="p1"]']];
 
 test('背景正在讀的時候他照樣在用：畫好之後，焦點、捲到哪裡照他最後停的，不拉回開始讀的時候；讀到一半換了頁，後來那一頁不跟著動；他自己按「更新報價」也一樣', async () => {
-  const page = document.documentElement, shrinks = new MutationObserver(() => { page.scrollTop = 0; });   // 換掉整頁的那一刻變矮，瀏覽器會先往上捲：這裡沒有排版，由考題做
   await open('#manual');
+  const page = document.documentElement, shrinks = new MutationObserver(() => { page.scrollTop = 0; });   // 換掉整頁的那一刻變矮，瀏覽器會先往上捲：這裡沒有排版，由考題做
   shrinks.observe(el('#view'), { childList: true });
   try {
     for (const [hash, get, before, after] of REDRAWN) {
@@ -865,11 +866,12 @@ test('背景正在讀的時候他照樣在用：畫好之後，焦點、捲到�
     await again();
     assert.deepEqual([asked('PUT /subscriptions/s2'), page.scrollTop, document.activeElement === el('[data-edit="s1"]')], [1, 770, true], '有一筆快到期：頁面先改好它、再讀一次才換');
     await open('#ib');
-    const go = hold('GET /quotes');
+    const go = hold('GET /summary');
     el('#refreshQuotes').click(); await settle();
+    assert.equal(toasts().length, 1, '前提：說更新好了，畫面還在重讀');
     page.scrollTop = 770;
     await go();
-    assert.deepEqual([page.scrollTop, toasts().length], [770, 1], '他按的那一次跑完');
+    assert.equal(page.scrollTop, 770, '他按的那一次跑完');
   } finally { shrinks.disconnect(); page.scrollTop = 0; }
 });
 
@@ -998,7 +1000,7 @@ test('投資組合：攤開在看的投資哲學、往右捲的持股明細照�
   for (const each of go) await each();
 });
 
-test('投資組合：他剛改好估值的設定，新的還沒到，不先擺改之前的：數字是舊的，按「手動設定」打開的也是舊的', async () => {
+test('投資組合：他剛改好估值的設定，新的還沒到，不先擺改之前的：數字是舊的，按「手動設定」打開的也是舊的；改之前就問的那一份晚到，不可以填回去', async () => {
   await open('#ib', () => { Object.assign(DB.settings, { signals: { china: 12.7 }, capeManual: 27 }); });
   assert.match(text('#signalsBody'), /12\.7/, '前提');
   const edit = async (/** @type {string} */ button, /** @type {string} */ field, /** @type {number} */ value) => {
@@ -1013,7 +1015,25 @@ test('投資組合：他剛改好估值的設定，新的還沒到，不先擺�
   assert.equal((await edit('#capeManualBtn', '#f_capeManual', 37))[1], null);
   el('#capeManualBtn').click();
   assert.equal(el('#f_capeManual').value, '37');
-  shut();
+  // 存好的那一次還在讀，背景那一次先畫上去：是代替它畫的，一樣不可以先擺改之前的
+  const go = hold('POST /quotes/refresh-auto');
+  night(700); await back();
+  const read = hold('GET /summary'), late = [hold('GET /cape'), hold('GET /cape')];
+  input('#f_capeManual', 57); send('#modalForm'); await settle();
+  await go();
+  assert.deepEqual([/總市值 ?70 萬/.test(text('#view')), el('#capeManualBtn')], [true, null]);
+  for (const each of [...late, read]) await each();
+  /** 按「手動設定」，格子裡帶的是哪一次的。 */
+  const manual = () => { el('#capeManualBtn').click(); const { value } = el('#f_capeManual'); shut(); return value; };
+  assert.equal(manual(), '57');
+  await visit('#manual');
+  const early = [hold('GET /cape'), hold('GET /cape')];
+  await visit('#ib');
+  DB.settings.capeManual = 77;   // 別的分頁改的
+  await later(800);
+  assert.equal(manual(), '77', '前提：背景換過一次，擺著的還是原來那兩格');
+  for (const each of early) await each();
+  assert.equal(manual(), '77');
 });
 
 test('投資組合：他按的更新報價、IBKR 同步還在跑，頁面先被背景更新換掉——新的那一顆也不能按；跑完換成新的數字，寫到一半的筆記和焦點都留著', async () => {
@@ -1148,73 +1168,104 @@ test('卡片、保險開著編輯窗過了一夜：背景那一次讀的是存�
   }
 });
 
-test('總覽、資產配置：存好之後的那一次重讀被背景那一次取代，背景那一次卻讀不到：畫面上是舊的，要說沒有更新', async () => {
-  for (const [hash, edit, field, said] of /** @type {[string, string, string, string][]} */ ([['#assets', '[data-edit="loan"]', '#f_balance', '畫面更新失敗：合成的失敗'], ['#dashboard', '.upcoming-panel [data-upc-kind="insurance"]', '#f_premium', '總覽沒有更新成功，請重新整理頁面。']])) {
-    await open(hash);
+test('總覽、資產配置、投資組合、個股研究：他剛存好、畫面還在重讀，背景那一次先跑完、卻讀不到：他存的照樣畫出來，不用說什麼；他自己那一次也讀不到，才說一次', async () => {
+  for (const [hash, edit, field, value, want, said] of /** @type {[string, string, string, string, RegExp, string?][]} */ ([
+    ['#dashboard', '.upcoming-panel [data-upc-kind="insurance"]', '#f_premium', '770000', /770,000 元/, '總覽沒有更新成功，請重新整理頁面。'], ['#assets', '[data-edit="loan"]', '#f_balance', '770000', /房貸.*770,000/, '畫面更新失敗：合成的失敗'],
+    ['#ib', '[data-edit-h="h1"]', '#f_quantity', '500', /總市值 ?50 萬/], ['#stock?symbol=VT', '[data-stock-edit]', '#f_thesis', '合成的新論點', /合成的新論點/],
+  ])) for (const fails of said ? [false, true] : [false]) {
+    night(1000); await open(hash, () => { DB.research = [{ id: 'r1', symbol: 'VT', thesis: '合成', metrics: '', risks: '', checkpoints: [] }]; });
     const go = hold('POST /quotes/refresh-auto');
     night(700); await back();
     el(edit).click(); await settle();
-    el(field).value = '770000';
+    el(field).value = value;
     const read = hold('GET /summary');
+    if (fails) broken.add('GET /summary');
     send('#modalForm'); await settle();
+    el('#toast-root').replaceChildren();   // 存好了的那一句
     broken.add('GET /summary');
     await go();
+    assert.deepEqual([asked('GET /summary'), toasts(), want.test(text('#view'))], [2, [], false], `前提：${hash}，背景的讀完了，他的還沒`);
     broken.clear();
     await read();
-    assert.equal(toasts().at(-1), said, hash);
-    el('#toast-root').replaceChildren(); broken.add('GET /summary');
-    await later(1000);
-    assert.deepEqual([asked('GET /summary') > 1, toasts()], [true, []], `${hash}：說過了，後來背景自己的失敗不用再說`);
-    broken.clear();
-    el(edit).click(); await settle();
-    el(field).value = '7700';
-    send('#modalForm'); await settle();
-    el('#toast-root').replaceChildren(); broken.add('GET /summary');
-    await later(700);
-    assert.deepEqual(toasts(), [], `${hash}：存好的已經畫上去了，也不用說`);
+    assert.deepEqual([want.test(text('#view')), toasts()], fails ? [false, [said]] : [true, []], `${hash}${fails ? '，他的也讀不到' : ''}`);
   }
+  delete DB.research;
 });
 
-test('他按了才有的那一次重畫，讀不到要說：隔天按「記錄本月快照」記好了；按了「更新報價」就走到別頁，那一頁也走了就不說', async () => {
-  const failed = '總覽沒有更新成功，請重新整理頁面。', other = '畫面更新失敗：合成的失敗';
-  for (const [hash, said, get = 'GET /summary'] of [['#dashboard', failed], ['#assets', other], ['#ib', other], ['#stock?symbol=VT', other], ['#settings', other, 'GET /settings']]) {
+test('他按了才有的那一次重畫，讀不到要說，原來的畫面留著：隔天按「記錄本月快照」記好了；在投資組合按「更新報價」，按鈕也可以再按。按了就走到別頁的，說在那一頁；那一頁也走了就不說，走了又回來也一樣', async () => {
+  const failed = '畫面更新失敗：合成的失敗', press = async () => { el('#refreshQuotes').click(); await settle(); };
+  for (const [hash, get = 'GET /summary'] of [['#dashboard'], ['#assets'], ['#ib'], ['#stock?symbol=VT'], ['#settings', 'GET /settings']]) {
     await open(hash);
     const page = el('#view').firstElementChild;
     night(700); broken.add(get);
     el('#snapshotBtn').click(); await settle();
-    assert.deepEqual([el('#view').firstElementChild === page, toasts()], [true, ['先抓最新的股價，抓好就記錄。', '已記錄本月淨資產快照 📸', said]], hash);
+    assert.deepEqual([el('#view').firstElementChild === page, toasts()], [true, ['先抓最新的股價，抓好就記錄。', '已記錄本月淨資產快照 📸', failed]], hash);
   }
   await open('#ib');
+  const page = el('#view').firstElementChild, idle = text('#refreshQuotes');
+  broken.add('GET /summary'); await press();
+  assert.deepEqual([el('#view').firstElementChild === page, el('#refreshQuotes').disabled, text('#refreshQuotes'), toasts().length, toasts().at(-1)], [true, false, idle, 2, failed]);
+  await open('#ib');
   const go = hold('GET /quotes');
-  el('#refreshQuotes').click(); await settle();
-  await visit('#dashboard');
+  await press(); await visit('#dashboard');
   broken.add('GET /summary'); await go();
   assert.equal(toasts().at(-1), failed);
+  for (const [hash, get] of [['#dashboard', 'GET /summary'], ['#settings', 'GET /settings']]) for (const next of [['#manual'], ['#manual', hash]]) {
+    await open('#ib');
+    const prices = hold('GET /quotes');
+    await press(); await visit(hash);
+    const read = hold(get);
+    broken.add(get); await prices(); broken.clear();
+    for (const each of next) await visit(each);
+    await read();
+    assert.deepEqual([toasts().length, toasts().includes(failed)], [1, false], `${hash} 之後 ${next}：只說更新好了`);
+  }
   await open('#ib');
   const prices = hold('GET /quotes');
-  el('#refreshQuotes').click(); await settle();
+  await press();
+  const own = hold('GET /transactions');
   await visit('#settings');
-  const read = hold('GET /settings');
-  broken.add('GET /settings'); await prices();
-  await visit('#manual'); await read();
-  assert.deepEqual([toasts().length, toasts().includes(other)], [1, false], '只說更新好了');
+  assert.equal(text('#view'), '載入中…', '前提：設定那一頁自己還在載入');
+  broken.add('GET /settings'); await prices(); broken.clear();
+  await own();
+  assert.deepEqual([text('#usdTwdNow'), toasts().length, toasts().includes(failed)], ['現在用 30', 1, false], '那一頁自己讀到了，沒有失敗可以說');
 });
 
-test('總覽、資產配置、投資組合、個股研究，背景更新完重畫失敗：舊的那一頁留著、不跳提示；還停在載入中的就說載入失敗', async () => {
-  night(1000);
-  for (const hash of ['#dashboard', '#assets', '#ib', '#stock?symbol=VT']) {
-    await open(hash);
+test('總覽、資產配置、投資組合、個股研究，背景更新完重畫失敗：舊的那一頁留著、不跳提示；那一頁自己還在載入的，照樣由它自己畫出來', async () => {
+  for (const [hash, drawn] of [['#dashboard', '.forest-overview'], ['#assets', '.assets-page'], ['#ib', '#refreshQuotes'], ['#stock?symbol=VT', '#view a[href^="#stock"]']]) {
+    night(1000); await open(hash);
     const page = el('#view').firstElementChild;
     broken.add('GET /summary');
     await later(770);
     assert.deepEqual([asked('GET /summary'), el('#view').firstElementChild === page, toasts()], [1, true, []], hash);
-    const never = hold('GET /summary');
+    broken.clear();
+    const own = hold('GET /summary');
     await visit('#settings'); await visit(hash);
-    assert.equal(text('#view'), '載入中…');
+    broken.add('GET /summary');
     await later(1000);
-    assert.match(text('#view'), /^載入失敗：合成的失敗/, hash);
-    await never();
+    assert.deepEqual([asked('GET /summary'), text('#view'), toasts()], [3, '載入中…', []], hash);
+    broken.clear();
+    await own();
+    assert.ok(el(drawn), hash);
   }
+});
+
+test('比頁面晚到的那幾塊還沒到，背景又更新了一次、卻讀不到：畫面上的還是原來那一頁，到了照樣填進去', async () => {
+  night(1000); await open('#settings');
+  const late = [hold('GET /cape'), hold('GET /cape')], blocks = () => text('#signalsBody') + text('#capeBody');   // 估值那兩塊各問一次
+  await visit('#ib');
+  assert.match(blocks(), /讀取中/, '前提：還沒到');
+  broken.add('GET /summary'); await later(770);
+  for (const each of late) await each();
+  assert.doesNotMatch(blocks(), /讀取中/);
+  await open('#dashboard');
+  const seen = hold('GET /insights');
+  fresh = ['ib-leverage'];
+  night(1000); await back();
+  assert.doesNotMatch(text('#insightBlock'), /新 1/, '前提：洞察還沒到');
+  broken.add('GET /summary'); await later(770);
+  await seen();
+  assert.match(text('#insightBlock'), /持續追蹤 \d+ 項 新 1/);
 });
 
 test('續費日往後推之前就開著的編輯窗：只改金額，存好之後日期還是推過的那一天；自己改了日期就照他的', async () => {

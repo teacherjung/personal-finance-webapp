@@ -1,5 +1,5 @@
 // @ts-check
-// 背景更新完，整頁換成新的數字：先記住他停在哪一顆、哪幾格打到一半、展開了哪幾塊、表格捲到哪裡，換完再放回去；開著的視窗也一起換。零依賴。
+// 背景更新完，整頁換成新的數字：先記住他停在哪一顆、哪幾格打到一半、展開了哪幾塊、表格捲到哪裡，換完再放回去；開著的視窗也一起換；好幾次畫同時在路上時，用 pageDraws 問誰算數。零依賴。
 // 他沒有按任何東西，字卻不見了、鍵盤掉回頁首，會以為是網頁壞掉。
 
 /** @param {Element} el @param {(name: string) => boolean} wanted */
@@ -78,7 +78,7 @@ export function holdPage(root) {
 
 /**
  * 有幾塊的資料比頁面晚到：換完先擺舊的那一塊，新的到了再換。空著等的話頁面會先變矮，他正在看的地方就跑掉了。
- * 用法跟上面一樣：換之前叫，換完叫它回傳的。要在一次接一整排的按鈕（編輯、刪除）接好之後、去問那幾塊的新資料之前：早了，裡面記號一樣的會被接成別的；晚了，新的會填進已經拿掉的那一格。
+ * 用法跟上面一樣：換之前叫，換完叫它回傳的。要在一次接一整排的按鈕（編輯、刪除）接好之後、把新資料填進去之前：早了，裡面記號一樣的會被接成別的；晚了，新的會填進已經拿掉的那一格。
  * @param {HTMLElement} root @param {string[]} late 認得出那幾塊的選擇器
  */
 export function holdLate(root, ...late) {
@@ -88,6 +88,26 @@ export function holdLate(root, ...late) {
 
 /** 只換一塊的內容，焦點停在裡面的留在原來那一顆。 @param {HTMLElement} root @param {string} html */
 export function swap(root, html) { const back = holdPlace(root); root.innerHTML = html; back(); }
+
+/**
+ * 同一頁可能有好幾次畫同時在路上，回來的先後不一定：每次都編號，問得出自己還算不算數。
+ * 他換頁、存好、換排序的那一次一開始，比它早的就都不算數。只是數字換新的（fresh）要等畫上去了才算：一開始就取代的話，它自己又讀不到，他剛存好的東西就不會出現，也沒有人說。
+ */
+export function pageDraws() {
+  let begun = 0, his = 0, shown = 0;
+  return (/** @type {boolean} */ fresh) => {
+    const mine = ++begun;
+    if (!fresh) his = mine;
+    return {
+      /** 畫上去之前問：還算不算數。 */
+      counts: () => mine >= his && mine > shown,
+      /** 換掉舊畫面的那一刻叫。回傳：他存好的那一次還沒畫上去，由這一次代替。 */
+      show() { const instead = his > shown && his < mine; shown = mine; return instead; },
+      /** 畫上去之後問：畫面上的還是不是這一次畫的。比頁面晚到的那幾塊照這個填：後面那一次才開始讀、或讀不到，畫面上的還是這一次。 */
+      shown: () => mine === shown,
+    };
+  };
+}
 
 /** 現在開著、會跟著後面那一頁換數字的視窗；在哪一頁開的一起記：別頁的分法不一樣，不可以拿來換。 @type {{ hash: string, box: HTMLElement, take: (next: any) => void }|null} */
 let following = null;

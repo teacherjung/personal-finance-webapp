@@ -3,10 +3,10 @@
 import { makeNdjsonParser, reduceFrames, TRUNCATED } from './modules/ndjson-stream.js';   // 串流協議解讀（純模組＝可直測）
 import { runBootSteps, withTimeout, pickStamps, BOOT_REQUEST_TIMEOUT_MS } from './modules/boot-sequence.js';   // 開機自動更新依序跑＋等待上限（純模組＝可直測）
 import { createDayRefresh } from './modules/day-refresh.js';   // 分頁一直開著：隔天或隔一小時以上再回來，再更新一次股價與今天的數字
-import { redrawOverview, renderDashboard } from './modules/dashboard.js';
+import { renderDashboard } from './modules/dashboard.js';
 import { renderCashflow } from './modules/cashflow.js';
 import { renderTransactions } from './modules/transactions.js';
-import { redrawAssets, renderAssets, renderBankAccounts } from './modules/assets.js';
+import { renderAssets, renderBankAccounts } from './modules/assets.js';
 import { renderPortfolio } from './modules/portfolio.js';
 import { renderSecurities } from './modules/securities.js';
 import { renderSubscriptions } from './modules/subscriptions.js';
@@ -705,24 +705,22 @@ window.addEventListener('hashchange', router);
  * @param {import('./modules/day-refresh.js').Change} change
  */
 async function redrawPage({ newDay, rolled, asked = false }) {
-  const route = location.hash.replace(/^#/, '').split('?')[0] || 'dashboard';
+  const route = location.hash.replace(/^#/, '').split('?')[0] || 'dashboard', seq = routeSeq;
   let back = () => {};
   const beforeDraw = () => { back = holdPage(view()); };   // 每一頁都到換掉的前一刻才叫：讀的那段時間他還在捲、還在按，也可能已經換頁了
-  const say = (/** @type {any} */ e) => { if (asked) toast('畫面更新失敗：' + e.message, true); };
   try {
-    if (route === 'dashboard') await redrawOverview(beforeDraw, !asked);
-    else if (route === 'assets') await redrawAssets(beforeDraw);
+    if (route === 'dashboard') await renderDashboard(beforeDraw, true);
+    else if (route === 'assets') await renderAssets(undefined, beforeDraw);
     else if (route === 'ib') await renderPortfolio(beforeDraw);
     else if (route === 'stock') await renderStockResearch(beforeDraw);
-    else if (route === 'settings') await redrawFxRate().catch((e) => { if (byId('usdTwdNow')) say(e); });   // 只換一行：讀不到就留著原來的。整頁還在載入、或他已經走了，就沒有那一行，輪不到這裡說
+    else if (route === 'settings') await redrawFxRate().catch((e) => { if (byId('usdTwdNow')) throw e; });   // 只換一行。整頁還在載入就沒有那一行，輪不到這裡說
     else if (newDay || (rolled && route === 'subscriptions')) {   // 這三頁不看股價，只有「還有幾天」跟續費日會變
       if (route === 'subscriptions') await renderSubscriptions({ showLoading: false, beforeDraw });
       else if (route === 'cards') await renderCards(beforeDraw);
       else if (route === 'insurance') await renderInsurance(beforeDraw);
     }
-  } catch (e) {   // 會丟到這裡的都還在這一頁：離開了的，各頁自己就停了；訂閱、卡片、保險自己換成帶「重新載入」的說明。舊的那一頁還在就留著，他按了什麼才有的那一次要說；碰上整頁正在換的時候，那一次已經被這一次取代，不寫出來會停在「載入中」
-    if ($('.loading', view())) view().innerHTML = `<div class="hint">載入失敗：${esc(/** @type {any} */ (e).message)}</div>`;
-    else say(e);
+  } catch (e) {   // 讀不到就當作沒有這一次：舊的那一頁、正在載入的、他剛存好還在讀的都照舊（訂閱、卡片、保險自己換成帶「重新載入」的說明）。他按了什麼才有的那一次要說，已經走了就不用
+    if (asked && seq === routeSeq) toast('畫面更新失敗：' + /** @type {any} */ (e).message, true);
   }
   back();
 }
