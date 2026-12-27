@@ -50,6 +50,7 @@ export function holdPlace(root) {
   const scrolled = [...root.querySelectorAll('[class]')].filter(el => el.scrollLeft || el.scrollTop)   // 裡面自己會捲的那幾塊：照樣式名稱、第幾塊認
     .map(el => ({ name: el.className, nth: [...root.getElementsByClassName(el.className)].indexOf(el), left: el.scrollLeft, top: el.scrollTop }));
   return () => {
+    const page = document.documentElement, y = page.scrollTop;   // 下面把展開、收起改回來時，上面變高或變矮，瀏覽器會自己跟著捲一段
     for (const { id, value } of typed) {
       const el = /** @type {HTMLInputElement|null} */ (document.getElementById(id));
       if (!el) continue;
@@ -58,6 +59,7 @@ export function holdPlace(root) {
     }
     for (const { at, open } of folds) { const el = atSpot(root, at); if (el) el.open = open; }
     for (const { name, nth, left, top } of scrolled) { const el = root.getElementsByClassName(name)[nth]; if (el) Object.assign(el, { scrollLeft: left, scrollTop: top }); }
+    page.scrollTop = y;
     if (document.activeElement && document.activeElement !== document.body) return;   // 等的時候他自己點了別的地方
     const same = atSpot(root, spot);
     same?.focus({ preventScroll: true });

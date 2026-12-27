@@ -50,6 +50,18 @@ test('展開、收起的和捲到哪裡都照舊；焦點停在可以展開的�
   assert.deepEqual(how, [{ preventScroll: true }]);
 });
 
+test('展開、收起改回來的時候，上面變高或變矮，瀏覽器會自己跟著捲一段：捲回他原來看的地方', () => {
+  const html = '<details data-ph="a" open></details>', { documentElement: whole } = document;
+  page.innerHTML = html;
+  el('details').open = false;
+  const hold = holdPlace(page), { get, set } = /** @type {any} */ (Object.getOwnPropertyDescriptor(win.HTMLDetailsElement.prototype, 'open'));
+  page.innerHTML = html;
+  whole.scrollTop = 700;
+  Object.defineProperty(el('details'), 'open', { get, set(/** @type {boolean} */ open) { set.call(this, open); whole.scrollTop = 519; } });
+  hold();
+  assert.deepEqual([el('details').open, whole.scrollTop], [false, 700]);
+});
+
 test('注音打到一半，等他選好字、字也放進格子裡了才放行；沒有在打、打的在別的地方、或他已經離開那一格，都不用等', async () => {
   watchTyping(document);
   page.innerHTML = '<input id="note"><input id="other">'; aside.innerHTML = '<input id="far">';
