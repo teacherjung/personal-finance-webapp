@@ -98,7 +98,7 @@ function problemText(r) {
  *   上一次漏抓了哪幾檔不會留下來。
  * - 「更新洞察」看的是 /insights 有沒有存好書籤回來；CAPE／實質殖利率抓不到而洞察照常回來時仍是 ✓——那兩個數字
  *   12 小時內用快取，過期又抓不到就退回手動填的值，沒填就缺值（market-data.js getCape／getRealYield）。
- * - 「紀錄快照」的時間是這次開機檢查的時間（跟記過的一樣就不重寫），不是伺服器寫檔的那一刻；日線記成哪一天
+ * - 「紀錄快照」的時間是這次檢查的時間（跟記過的一樣就不重寫），不是伺服器寫檔的那一刻；日線記成哪一天
  *   跟本地日期不同時（雲端伺服器時區）會在後面寫出來。
  * @param {BootReport} report
  * @param {InsightsStatus} [insights] 沒給＝還沒抓到
@@ -118,6 +118,7 @@ export function bootStatusView(report, insights = { state: 'pending' }) {
 
   // 報價時間＝settings.quotesLastAt＝上次自動更新抓到股價的時間（market-data.js；沒有一檔要抓的話，看匯率），
   // 不代表每一檔持股都是那個時間的價格；讀不到就不寫時間（不拿這次開機的時間頂替，#651 r4 #2）。
+  // 他自己按更新拿到的比較晚，就是那一次的時間（day-refresh.js 的 told）。
   const lastQuote = whenText(stamps.quotesLastAt, ref);
   const q = res.quotes;
   if (!q?.ok) push('更新報價', false, problemText(q));
