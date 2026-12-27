@@ -774,6 +774,8 @@ test('對帳（反向）：對外連線能力只准出現在已登記的模組�
     ['/api/bank-statement/batch/delete', '銀行整批刪除；純資料操作'],
     ['/api/bank-learned', '銀行學習表清單（唯讀）；純資料操作'],
     ['/api/bank-learned/delete', '刪除銀行學習規則；純資料操作'],
+    ['/api/own-transfers', '可能是跟登記的另一個帳戶之間轉的那幾筆（唯讀）；純資料操作'],
+    ['/api/own-transfers/answer', '照使用者的回答改成內轉或改回來、記住回答；純資料操作'],
     ['/api/cashflow-text-rules/delete', '刪除銀行收支摘要或備註套用規則；純資料操作'],
     ['/api/parse-recipes', '規則卡清單（唯讀、只有身分與統計投影）；純資料操作'],
     ['/api/parse-recipes/delete', '刪除規則卡；純資料操作'],

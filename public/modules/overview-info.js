@@ -42,7 +42,7 @@ export function overviewInfo(key, s, { wan }) {
             <p class="oi-cap"><span><i class="goal"></i>目標 <b>${goal} 個月</b></span><span><i class="${short ? 'lack' : ''}"></i>${months === Infinity ? '收入比支出多，現金不會變少' : short ? `還差 <b>${Math.ceil(goal - months)} 個月</b>` : `比目標多 <b>${Math.floor(months) - goal} 個月</b>`}</span></p>${outs}` };
         },
         notes: [['支出基準', '過去 6 個月有紀錄的月份，銀行支出的平均。'], ...(living.unsure ? [/** @type {[string, string]} */ (['可能偏高', '信用卡花的比銀行支出還多，多半是銀行對帳單還沒匯入；補匯之後會比較準。'])] : []),
-          ['排除轉帳', '在自己的帳戶之間轉帳，不算支出。'], ['一次性', '標成「一次性」的收支，這裡也不算。']], go: ['#cashflow', '查看銀行收支'] };
+          ['排除轉帳', '在自己的帳戶之間轉帳，不算支出。沒登記帳號的帳戶多半認不出來，會算成支出。'], ['一次性', '標成「一次性」的收支，這裡也不算。']], go: ['#cashflow', '查看銀行收支'] };
     },
   };
   return Object.hasOwn(INFO, key) ? INFO[key]() : null;

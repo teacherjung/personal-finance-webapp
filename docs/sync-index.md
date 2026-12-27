@@ -27,6 +27,7 @@
 | PDF 逐列抽取器（pdfjs → 帶座標的列） | ——完整契約 → [契約：收支記帳與匯入・PDF 逐列抽取器](contracts/income-expense.md#pdf-逐列抽取器) |
 | **銀行對帳單解析器＝`lib/bank-statement.js`**（與信用卡解析完全分開） | ——完整契約 → [契約：收支記帳與匯入・銀行對帳單解析與分箱](contracts/income-expense.md#銀行對帳單解析與分箱) |
 | **帳戶 `accountNo`（完整帳號，PII）與餘額匯入** | ——完整契約 → [契約：收支記帳與匯入・帳戶完整帳號與餘額匯入](contracts/income-expense.md#帳戶完整帳號與餘額匯入) |
+| **銀行收支裡，匯入時沒認出來的自己帳戶之間的轉帳**（`lib/own-transfers.js`） | ——完整契約 → [契約：收支記帳與匯入・跟自己登記的帳戶之間轉的錢](contracts/income-expense.md#跟自己登記的帳戶之間轉的錢) |
 | **帳單原文取法**（後端 `origFromStmtRef`／前端 `stmtOrig`） | ——完整契約 → [契約：收支記帳與匯入・帳單原文取法 origFromStmtRef](contracts/income-expense.md#帳單原文取法-origfromstmtref) |
 | **匯入對帳閘（強／中／弱三級）＝`lib/statement-reconcile.js`**（P0，2026-08-11；施工計畫＝docs/parser-generalization-plan.md §四、#437 定案） | ——完整契約 → [契約：收支記帳與匯入・匯入對帳閘](contracts/income-expense.md#匯入對帳閘) |
 | **匯入密碼池（P0.5，使用者 2026-08-11 拍板：銀行與信用卡匯入密碼一致化）** | ——完整契約 → [契約：收支記帳與匯入・匯入密碼池](contracts/income-expense.md#匯入密碼池) |
