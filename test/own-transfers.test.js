@@ -178,6 +178,19 @@ test('帳戶上沒有記下帳號、匯入時選了「已經算在裡面」的�
   assert.equal(ownTransfers(back)[0].rows[0].out, true, '以前匯入的沒有記下方向，從去重的那一串看');
 });
 
+test('靠名字認的帳戶，名稱存成數字、清單的（改過的備份），跟寫成字的是同一個；兩邊都沒有名稱、存成物件的，不拿來認', () => {
+  const asked = (/** @type {any} */ name, /** @type {any} */ booked) => {
+    const db = byName();   // 先是一般的名字，再換成要試的那一種
+    db.learnedBank = {};
+    assert.deepEqual(ownTransfers(db).map(q => q.names), [['合庫一筆']]);
+    db.accounts[1].name = name;
+    db.transactions[1].account = booked;
+    return ownTransfers(db).map(q => q.names);
+  };
+  for (const [name, booked] of [[7, '7'], ['7', 7], [['7'], '7']]) assert.deepEqual(asked(name, booked), [['7']], JSON.stringify([name, booked]));
+  for (const [name, booked] of [[undefined, undefined], [null, null], [undefined, null], [{}, '[object Object]']]) assert.deepEqual(asked(name, booked), [], JSON.stringify([name, booked]));
+});
+
 test('照帳單上的字分好的也列出來，寫著現在算成什麼；他教過這一種的不列，只說另外有幾筆', () => {
   const db = ledger(line(THERE, { amount: 1 }), line(`${THERE} 房貸`, { amount: 2 }), line(THERE, { amount: 3, summary: '網銀轉帳' }), line(THERE, { amount: 4, summary: '利息', direction: 'in' }));
   db.accounts.push(account('合庫 活存', '90020001237702'));
