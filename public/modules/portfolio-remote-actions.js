@@ -14,13 +14,13 @@ const BUTTONS = {
 const running = new Set();
 
 /**
- * priced＝拿到新的股價了：總覽日期旁邊的「報價 ○/○」不用再寫。getElement＝現在畫面上的那一顆。
+ * priced＝拿到新的股價了，有幾檔沒更新到：總覽日期旁邊的「報價 ○/○」不用再寫。getElement＝現在畫面上的那一顆。
  * rerender＝重畫這一頁；elsewhere＝跑完時他在別頁，換他正在看的那一頁：不換的話，提示說更新好了，總覽上還是舊的總資產。
  * @param {{
  *   api: (path:string, options?:any) => Promise<any>,
  *   getElement: (id:string) => any,
  *   toast: (message:string, error?:boolean) => void,
- *   priced: () => void,
+ *   priced: (skipped: number) => void,
  *   rerender: () => any,
  *   elsewhere: () => any,
  *   getRouteSeq: () => number,
@@ -57,7 +57,7 @@ export function createPortfolioRemoteActions(deps) {
     show('ibSync', btn);
     try {
       const result = await syncIbThenQuotes(deps.api);
-      if (!result.quotes.reason) deps.priced();
+      if (!result.quotes.reason) deps.priced(result.quotes.skipped);
       for (const feedback of ibSyncFeedback(result, deps.formatOriginalMoney)) {
         deps.toast(feedback.message, feedback.error);
       }
@@ -106,7 +106,7 @@ export function createPortfolioRemoteActions(deps) {
       const fxText = !plan.fxFailed.length ? '與匯率'
         : plan.fxFailed.length === 3 ? '，匯率沒有抓到' : `，部分匯率沒有抓到（${plan.fxFailed.join('、')}）`;
       const skipped = plan.skippedHoldings + refused;
-      if (plan.updatedHoldings > refused) deps.priced();
+      if (plan.updatedHoldings > refused) deps.priced(plan.skippedHoldings);   // 比報表舊而沒寫進去的不算漏抓，跟自動抓的那一次一樣：那一國休市就是這樣
       deps.toast(`已更新 ${plan.updatedHoldings - refused} 檔報價${fxText}${skipped ? `，${skipped} 檔略過（無資料、幣別不符，或抓到的比報表舊）` : ''}`);
       ok = true;
     } catch (error) {

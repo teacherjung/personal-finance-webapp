@@ -90,11 +90,12 @@ function rerenderInsuranceAfterSave(seq, message) {
   return renderInsurance();
 }
 
-export async function renderInsurance() {
+/** @param {() => void} [beforeDraw] 背景更新完的那一次才給：舊的那一頁留著，資料到了、要換掉的前一刻呼叫一次 */
+export async function renderInsurance(beforeDraw) {
   const seq = currentRouteSeq();
   const notice = insuranceNotice;
   insuranceNotice = '';
-  view().innerHTML = insuranceLoadingHtml();
+  if (!beforeDraw) view().innerHTML = insuranceLoadingHtml();
   const draw = ++insuranceDraws;
   let list;
   try {
@@ -127,6 +128,7 @@ export async function renderInsurance() {
       ? `${dueSoon} 張保單將在 30 天內繳費，時程已排在最前面。`
       : '目前沒有 30 天內要繳費的保單。';
 
+  beforeDraw?.();
   view().innerHTML = `
     <section class="insurance-page">
     <div class="page-head insurance-page-head">

@@ -271,7 +271,7 @@ async function syncIbFromSecurities() {
   setSecuritiesSyncButtonsBusy(true);
   try {
     const result = await syncIbThenQuotes(api);
-    if (!result.quotes.reason) dayRefresh.priced();
+    if (!result.quotes.reason) dayRefresh.priced(result.quotes.skipped);
     const feedback = ibSyncFeedback(result, moneyCur);
     for (const f of feedback) toast(f.message, f.error);
     const notice = missingHoldingsNotice(result.missing);

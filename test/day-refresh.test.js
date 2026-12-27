@@ -384,18 +384,20 @@ test('日期旁邊寫的字：股價不是今天的才寫是哪一天的；讀�
   });
 });
 
-test('他自己按更新拿到了股價，之後自動的又抓不到：日期旁邊照比較晚的那一次寫，不會寫回更早的那一天', async (t) => {
+test('他自己按更新拿到了股價：最下面那一塊照他按的那一次寫，自動的本來就有抓到也一樣，按了兩次照後面那一次；之後自動的又抓不到，日期旁邊照比較晚的那一次寫，不會寫回更早的那一天', async (t) => {
   const tab = await open(t), works = tab.server[QUOTES];
   const nextDay = async (/** @type {number} */ day) => { tab.jump(at(day)); tab.back(); await flush(); return tab.day.note(); };
-  const stamp = () => tab.day.report?.stamps.quotesLastAt, first = stamp();
-  tab.jump(at(23, 9, 30));
-  tab.day.priced();
-  assert.equal(stamp(), first, '自動的那一次有抓到，寫的還是它的時間');
+  const stamp = () => tab.day.report?.stamps.quotesLastAt;
+  for (const [minute, skipped] of [[20, 2], [30, 0]]) {
+    tab.jump(at(23, 9, minute));
+    tab.day.priced(skipped);
+    assert.deepEqual([stamp(), tab.day.report?.results.quotes], [new Date(at(23, 9, minute)).toISOString(), { ok: true, value: { refreshed: true, skipped } }]);
+  }
   tab.server[QUOTES] = NO_DATA;
   assert.equal(await nextDay(24), '報價 12/23');
   tab.jump(at(24) + 7_000);
   tab.day.priced();
-  assert.deepEqual([stamp(), tab.day.report?.results.quotes], [new Date(at(24) + 7_000).toISOString(), { ok: true, value: { refreshed: true } }], '最下面那一塊也說更新好了，寫的是剛才那一次');
+  assert.deepEqual([stamp(), tab.day.report?.results.quotes], [new Date(at(24) + 7_000).toISOString(), { ok: true, value: { refreshed: true, skipped: 0 } }], '最下面那一塊也說更新好了，寫的是剛才那一次');
   await tab.sent();
   await tab.pass(10);
   assert.deepEqual([await tab.sent(), tab.day.note()], [AGAIN, ''], '十分鐘後自動再試，還是沒有；他今天按過了');
@@ -410,31 +412,32 @@ test('他自己按更新拿到了股價，之後自動的又抓不到：日期�
 test('他按了更新就去別頁：跑完時請他正在看的那一頁重畫，只說數字換新；說成換了一天的話，寫著「還有幾天」的那幾頁也會重來', async (t) => {
   const tab = await open(t);
   tab.day.redraw();
-  assert.deepEqual(tab.redrawn, [{ newDay: false, rolled: false }]);
+  assert.deepEqual(tab.redrawn, [{ newDay: false, rolled: false, asked: true }]);
 });
 
-test('自動的那一次還在跑、或打開 App 那一串還沒跑完，他自己先按更新拿到了，自動的卻沒抓到：就算拿到了，不用再試，寫的是他按的時間', async (t) => {
-  /** @param {any} tab */
-  const right = async (tab, by = new Date().toISOString()) => {
-    assert.deepEqual([tab.day.note(), tab.day.report?.stamps.quotesLastAt, tab.day.report?.results.quotes.ok, tab.day.report?.results.quotes.value], ['', by, true, { refreshed: true }]);
+test('自動的那一次還在跑、或打開 App 那一串還沒跑完，他自己先按更新拿到了：自動的沒抓到，就算拿到了、不用再試，寫的是他按的時間；自動的也抓到了，有幾檔沒更新到照比較晚的那一次說', async (t) => {
+  const GOT = { refreshed: true, updated: 7, skipped: 0 }, HIS = { refreshed: true, skipped: 2 };
+  /** @param {any} tab @param {any} quotes @param {number} by */
+  const right = async (tab, quotes, by) => {
+    assert.deepEqual([tab.day.note(), tab.day.report?.stamps.quotesLastAt, tab.day.report?.results.quotes], ['', new Date(by).toISOString(), { ok: true, value: quotes }]);
     await tab.sent();
     await tab.pass(11);
     assert.deepEqual(await tab.sent(), []);
   };
-  await t.test('隔天的', async (t) => {
+  for (const [why, reply, quotes] of /** @type {[string, any, any][]} */ ([['沒抓到', NO_DATA(), HIS], ['比他晚抓到', GOT, GOT]])) await t.test(`隔天的，${why}`, async (t) => {
     const tab = await open(t), prices = held();
     tab.server[QUOTES] = prices.reply;
     tab.jump(at(24)); tab.back(); await flush();
-    tab.jump(at(24) + 7_000); tab.day.priced();
-    prices.go(NO_DATA()); await flush();
-    await right(tab);
+    tab.jump(at(24) + 7_000); tab.day.priced(2);
+    tab.jump(at(24) + 8_000); prices.go(reply); await flush();
+    await right(tab, quotes, at(24) + 7_000);   // 伺服器的時間在這一題是假的，還停在打開 App 那一次
   });
-  await t.test('打開 App 那一次', async (t) => {
-    const tab = await open(t, { settle: false, boot: NO_DATA(), pricedAt: at(21) });
-    tab.jump(at(23) + 7_000); tab.day.priced();
-    await tab.settle();
+  for (const [why, boot, pricedAt, quotes] of /** @type {[string, any, number, any][]} */ ([['沒抓到', NO_DATA(), at(21), HIS], ['比他早抓到', GOT, at(23) + 5_000, HIS], ['比他晚抓到', GOT, at(23) + 8_000, GOT]])) await t.test(`打開 App 那一次，${why}`, async (t) => {
+    const tab = await open(t, { settle: false, boot, pricedAt });
+    tab.jump(at(23) + 7_000); tab.day.priced(2);
+    tab.jump(at(23) + 9_000); await tab.settle();
     assert.deepEqual(tab.redrawn, [], '日期旁邊沒有字要寫，不用再畫一次');
-    await right(tab);
+    await right(tab, quotes, Math.max(pricedAt, at(23) + 7_000));
   });
 });
 

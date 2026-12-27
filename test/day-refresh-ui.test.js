@@ -3,7 +3,7 @@
 // 做法：jsdom 給全域，日期與「每分鐘看一次」的計時器是假的；假櫃檯拿一份記憶體帳本，/summary 用真的 buildSummary＋buildOverview 算。不可與別的考題合檔。
 // 什麼時候要更新、照什麼順序，在 test/day-refresh.test.js；焦點與打到一半的字怎麼放回去，在 test/hold-place.test.js。
 // 守不到：真瀏覽器的排版、拖拉桿的手感、電腦睡醒時送哪些事件。
-/* global document, window, location */
+/* global document, window, location, MutationObserver */
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
@@ -206,6 +206,7 @@ test('總覽或資產配置還在等新的股價，他又換到投資組合：�
     assert.match(text('#view'), /總市值 ?100 萬/, '前提：股價還沒到');
     await go();
     assert.match(text('#view'), /總市值 ?70 萬/, hash);
+    assert.deepEqual([asked('GET /db'), asked('GET /monthly-review')], [0, 0], `${hash}：人已經走了，不用再讀`);
   }
 });
 
@@ -246,8 +247,16 @@ test('抓不到新的股價：總覽和資產配置的日期旁邊寫是哪一�
   assert.match(top(), said);
   el('#snapshotBtn').click(); await settle();
   assert.deepEqual(toasts(), ['先抓最新的股價，抓好就記錄。', `已記錄本月淨資產快照 📸（${then} 09:00）`], '再抓一次還是沒有，就說記的是哪一天的');
+  DB.settings.quotesLastAt = new Date(Date.now() - 2 * 60 * 60_000).toISOString();
+  el('#snapshotBtn').click(); await settle();
+  assert.equal(toasts().at(-1), `已記錄本月淨資產快照 📸（報價 ${short(today)} 07:00）`, '別的分頁今天早上抓到過：說的是記進去的那一次，不是這一頁上次看到的');
   price = 700; mock.timers.setTime(Date.now() + 11 * 60_000); await back();
   assert.match(top(), new RegExp(`^總資產143萬${slashed(today)}（.） `));
+  night(1000);
+  const go = hold('POST /backup/daily');
+  el('#snapshotBtn').click(); await settle();
+  assert.equal(toasts().at(-1), '已記錄本月淨資產快照 📸', '拿到股價就不用等：備份還在寫');
+  await go();
 });
 
 test('自動的沒抓到，他到投資組合按「更新報價」拿到了：總覽日期旁邊就不寫是哪一天的，最下面那一塊也說更新好了；沒等它跑完就先走回總覽，一樣會換', async () => {
@@ -267,6 +276,28 @@ test('自動的沒抓到，他到投資組合按「更新報價」拿到了：�
     assert.match(top(), new RegExp(`^總資產143萬${slashed(today)}（.） `), early ? '先走回來' : '等它跑完');
     assert.match(text('#bootStatusBlock'), new RegExp(`都正常.*✓更新報價${short(today)} 09:03 已更新`));
   }
+  await open('#ib', () => { DB.holdings.push({ ...DB.holdings[0], id: 'h2', symbol: 'QQQM', quoteSymbol: 'QQQM' }); });
+  night(null); await back();
+  price = 700; mock.timers.setTime(Date.now() + 3 * 60_000);
+  el('#refreshQuotes').click(); await settle();
+  await visit('#dashboard');
+  const missed = new RegExp(`有 1 項沒有檢查成功.*⚠更新報價${short(today)} 09:03 已更新，但有 1 檔持股沒有更新價格`);
+  assert.match(text('#bootStatusBlock'), missed, '有一檔沒更新到，不可以說都正常');
+  DB.holdings[1].quoteSymbol = 'VT';   // 報價代號打錯，改好再按一次
+  mock.timers.setTime(Date.now() + 4 * 60_000); await visit('#ib');
+  el('#refreshQuotes').click(); await settle();
+  await visit('#dashboard');
+  assert.match(text('#bootStatusBlock'), new RegExp(`都正常.*✓更新報價${short(today)} 09:07 已更新`), '照後面那一次寫');
+});
+
+test('自動的有抓到，他又到投資組合按「更新報價」：總覽最下面那一塊照他按的那一次寫，有一檔沒更新到也說', async () => {
+  await open('#dashboard', () => { DB.holdings.push({ ...DB.holdings[0], id: 'h2', symbol: 'QQQM', quoteSymbol: 'QQQM' }); });
+  night(700); await back();
+  assert.match(text('#bootStatusBlock'), new RegExp(`都正常.*✓更新報價${short(today)} 09:00 已更新`), '前提');
+  mock.timers.setTime(Date.now() + 3 * 60_000); await visit('#ib');
+  el('#refreshQuotes').click(); await settle();
+  await visit('#dashboard');
+  assert.match(text('#bootStatusBlock'), new RegExp(`有 1 項沒有檢查成功.*⚠更新報價${short(today)} 09:03 已更新，但有 1 檔持股沒有更新價格`));
 });
 
 test('股價抓不到、匯率換了新的：總覽和資產配置照新的匯率算；設定頁只換匯率那一行，填到一半的、停著的按鈕都不動', async () => {
@@ -493,6 +524,15 @@ test('滑鼠還按著的不換，放開才換：拉桿不會斷在那裡，按�
   pointer(window, 'pointerup'); button.click();   // 瀏覽器在放開之後緊接著送 click
   await settle();
   assert.equal(heading(), '調整收支分類');
+  shut();
+  el('#view [data-ov="net"]').click();
+  const gone = dialog(), x = el('#modal-root .x-close');
+  pointer(x, 'pointerdown');
+  await later(1000);
+  pointer(window, 'pointerup'); x.click();
+  const was = gone.innerHTML;
+  await settle();
+  assert.deepEqual([gone.isConnected, gone.innerHTML === was], [false, true], '按的是 ×：關掉了就不用再換');
 });
 
 test('停在要存的清單上不換，送出去的才會是他看著的那一張；返回之後是新的。游標停著的那一列沒有了，鍵盤還留在視窗裡', async () => {
@@ -712,12 +752,12 @@ test('視窗開著的時候後面那一頁重畫過：關掉之後，焦點回�
   }
 });
 
-test('背景重畫之後，焦點還在同一顆；訂閱追蹤重讀的時候，舊的那一頁照樣看得到', async () => {
+test('背景重畫之後，焦點還在同一顆；訂閱、卡片、保險重讀的時候，舊的那一頁照樣看得到', async () => {
   for (const [hash, sel] of [['#dashboard', '#view [data-ov="cash"]'], ['#dashboard', '.ov-cycle'], ['#dashboard', '.ov-payments a[href="#transactions"]'], ['#dashboard', '#bootStatusBlock summary'], ['#assets', 'button.as-row[aria-label^="股票"]'],
     ['#ib', '[data-dividend-go]'], ['#ib', '#capeManualBtn'], ['#ib', '.cap-row'], ['#ib', '.fx-row'], ['#ib', '.tip-row[data-bar="美國"]'], ['#ib', '.tip-row[data-bar="輝達"]'],
     ['#stock?symbol=VT', '[data-stock-create]'], ['#subscriptions', '[data-edit="s1"]'], ['#cards', '[data-edit="c1"]'], ['#insurance', '[data-edit="p1"]']]) {
     await open(hash);
-    const button = el(sel), go = hash === '#subscriptions' ? hold('GET /subscriptions') : null;
+    const button = el(sel), go = ['#subscriptions', '#cards', '#insurance'].includes(hash) ? hold(`GET /${hash.slice(1)}`) : null;
     button.focus();
     night(770); await back();
     if (go) { assert.ok(button.isConnected, '不換成「讀取中」'); await go(); }
@@ -725,20 +765,140 @@ test('背景重畫之後，焦點還在同一顆；訂閱追蹤重讀的時候�
   }
 });
 
-test('卡片、保險讀的時候先換成一小塊「讀取中」，瀏覽器會捲回最上面：畫好再捲回他原來看的地方；讀到一半換頁，就不動後來那一頁', async () => {
-  const page = document.documentElement;
-  for (const hash of ['#cards', '#insurance']) for (const leaves of [false, true]) {
-    await open(hash);
-    const read = hold(`GET /${hash.slice(1)}`);
-    page.scrollTop = 770;
-    night(1000); await back();
-    assert.match(text('#view'), /讀取/, `前提：${hash} 換成一小塊了`);
-    page.scrollTop = 0;   // 這裡沒有排版，瀏覽器會做的由考題做
-    if (leaves) await visit('#manual');
-    await read();
-    assert.equal(page.scrollTop, leaves ? 0 : 770, hash);
+test('卡片的費用、訂閱的歷史紀錄和以前記的比頁面晚到：到之前先擺舊的，不然頁面會先變矮、他正在看的地方就跑掉；換成新的之後，焦點和捲到哪裡照舊', async () => {
+  const month = `${parts(today + 1)[0]}-01`, fees = (/** @type {number} */ amount) => ({ count: 1, total: amount, avoidableTotal: 0, kinds: [{ label: '年費', avoidable: false, count: 1, amount }], items: [{ date: ymd(today), card: '甲卡', name: '年費', kindLabel: '年費', avoidable: false, amount }] });
+  const page = /** @type {any} */ (document.documentElement);
+  for (const [hash, get, box, sel, empty] of [['#cards', 'GET /card-fees', '.card-fees', '#cardFeesInfo'], ['#subscriptions', 'GET /history', '#historySection', '#historySection [data-edit]'], ['#subscriptions', 'GET /history', '#historySection', '#historySection [data-edit]', '一筆訂閱都沒有'],
+    ['#subscriptions', 'GET /transactions', '#legacyRecordSection', ''], ['#subscriptions', 'GET /transactions', '#legacyRecordSection', '', '一筆訂閱都沒有']]) {
+    /** 費用、歷史紀錄、以前記的都是這個數字。 @param {number} amount */
+    const set = amount => { Object.assign(DB, { history: [{ id: 'y1', month, amount }], 'card-fees': fees(amount) }); DB.transactions[0] = { id: 'old', date: ymd(today), type: 'expense', amount, note: '合成影音（訂閱月費）' }; };
+    await open(hash, () => { set(377); if (empty) DB.subscriptions = []; });
+    const go = [hold(get), hold(get)], button = sel ? el(sel) : null;   // 歷史紀錄問兩次：補上個月的那一次也問
+    button?.focus();
+    el(`${box} .tbl-wrap`).scrollLeft = 70;
+    night(1000); set(577); await back();
+    assert.match(text(box), /377/, `${box}${empty ?? ''}：還沒到，先擺舊的`);
+    if (button) assert.ok(document.activeElement === button, `${box}：焦點還在原來那一顆`);
+    let moved = 0;
+    Object.defineProperty(page, 'scrollTop', { configurable: true, get: () => 77, set: () => { moved++; } });
+    try { for (const each of go) await each(); } finally { delete page.scrollTop; }
+    assert.equal(moved, 0, `${box}：只換一塊，不動整頁捲到哪裡`);
+    assert.match(text(box), /577/);
+    assert.equal(el(`${box} .tbl-wrap`).scrollLeft, 70, box);
+    if (button) assert.ok(!button.isConnected && document.activeElement === el(sel), `${box}：換成新的也還在同一顆`);
   }
-  page.scrollTop = 0;
+  delete DB.history; delete DB['card-fees'];
+});
+
+test('比頁面晚到的那幾塊，背景重畫的那一次沒有東西了、或讀不到：以前記的都刪掉了就收起來，讀不到就留著原來的；卡片的費用讀不到要說，不擺著昨天的', async () => {
+  await open('#subscriptions', () => { DB.transactions[0] = { id: 'old', date: ymd(today), type: 'expense', amount: 377, note: '合成影音（訂閱月費）' }; });
+  broken.add('GET /transactions'); night(1000); await back();
+  assert.match(text('#legacyRecordSection'), /377/, '讀不到');
+  broken.clear(); DB.transactions.shift(); night(1000); await back();
+  assert.equal(text('#legacyRecordSection'), '', '別的分頁刪掉了');
+  await open('#cards', () => { DB['card-fees'] = { count: 0, total: 0, avoidableTotal: 0, kinds: [], items: [] }; });
+  assert.match(text('.card-fees'), /帳單費用點名/);
+  assert.doesNotMatch(text('.card-fees'), /讀不到/, '前提');
+  broken.add('GET /card-fees'); night(1000); await back();
+  assert.match(text('.card-fees'), /暫時讀不到/);
+  delete DB['card-fees'];
+});
+
+test('訂閱的歷史紀錄和以前記的，先問的比較晚回來：不蓋掉後來的。背景正在讀，他剛好修正了一個月，畫面上要是他改好的', async () => {
+  const month = `${parts(today + 1)[0]}-01`, set = (/** @type {number} */ amount) => { DB.transactions[0] = { id: 'old', date: ymd(today), type: 'expense', amount, note: '合成影音（訂閱月費）' }; };
+  await open('#subscriptions', () => { DB.history = [{ id: 'y1', month, amount: 377 }]; set(377); });
+  const early = [hold('GET /history'), hold('GET /history'), hold('GET /transactions')];   // 歷史紀錄問兩次：補上個月的那一次也問
+  night(1000); await back();
+  el('#historySection [data-edit]').click();
+  assert.equal(heading(), `修正 ${month} 訂閱費`, '還擺著舊的那一塊，裡面的按鈕照樣是它自己的，不可以變成新增訂閱');
+  input('#f_amount', 777); send('#modalForm'); await settle();
+  assert.equal(DB.history[0].amount, 777, '前提：存好了');
+  assert.match(text('#historySection'), /777/);
+  set(577); night(1000); await back();
+  assert.match(text('#legacyRecordSection'), /577/, '前提：後來的那一次先回來了');
+  const chart = /** @type {any} */ (globalThis).Chart.prototype, { destroy } = chart; let gone = 0;
+  chart.destroy = () => { gone++; };
+  try { for (const each of early) await each(); } finally { chart.destroy = destroy; }
+  assert.equal(gone, 0, '後來畫好的長條圖也不可以拆掉');
+  assert.match(text('#historySection'), /777/, '歷史紀錄');
+  assert.match(text('#legacyRecordSection'), /577/, '以前記的');
+  delete DB.history;
+});
+
+/** 背景會重畫的每一頁：讀的是哪一支，畫面上認得出來的兩顆。 @type {[string, string, string, string][]} */
+const REDRAWN = [['#dashboard', 'GET /summary', '#view [data-ov="cash"]', '#view [data-ov="net"]'], ['#assets', 'GET /summary', '#editTargets', '#view [data-ov="source"]'], ['#ib', 'GET /summary', '#addHolding', '#printPortfolio'],
+  ['#stock?symbol=VT', 'GET /summary', '[data-stock-create]', '#view a[href^="#stock"]'], ['#subscriptions', 'GET /subscriptions', '#addSub', '[data-edit="s1"]'], ['#cards', 'GET /cards', '#addCard', '[data-edit="c1"]'], ['#insurance', 'GET /insurance', '#addIns', '[data-edit="p1"]']];
+
+test('背景正在讀的時候他照樣在用：畫好之後，焦點、捲到哪裡照他最後停的，不拉回開始讀的時候；讀到一半換了頁，後來那一頁不跟著動；他自己按「更新報價」也一樣', async () => {
+  const page = document.documentElement, shrinks = new MutationObserver(() => { page.scrollTop = 0; });   // 換掉整頁的那一刻變矮，瀏覽器會先往上捲：這裡沒有排版，由考題做
+  await open('#manual');
+  shrinks.observe(el('#view'), { childList: true });
+  try {
+    for (const [hash, get, before, after] of REDRAWN) {
+      await open(hash);
+      const go = hold(get), table = el('#view .tbl-wrap');
+      el(before).focus(); page.scrollTop = 100;
+      if (table) table.scrollLeft = 100;
+      night(1000); await back();
+      el(after).focus(); page.scrollTop = 770;
+      if (table) table.scrollLeft = 240;
+      await go();
+      assert.ok(!table?.isConnected && document.activeElement === el(after), hash);
+      assert.deepEqual([page.scrollTop, table && el('#view .tbl-wrap').scrollLeft], [770, table && 240], hash);
+    }
+    for (const [hash, get] of REDRAWN) {
+      await open(hash);
+      const go = hold(get), table = el('#view .tbl-wrap'), next = hash === '#assets' ? '#subscriptions' : '#assets';
+      if (table) table.scrollLeft = 180;
+      page.scrollTop = 770;
+      night(1000); await back();
+      await visit(next);
+      page.scrollTop = 7;
+      await go();
+      assert.deepEqual([page.scrollTop, el('#view .tbl-wrap').scrollLeft], [7, 0], `${hash} 捲的，不可以搬到 ${next}`);
+    }
+    await open('#subscriptions', () => { DB.subscriptions.push({ ...DB.subscriptions[0], id: 's2', name: '合成雜誌', expiryDate: ymd(today + 31) }); });
+    const first = hold('GET /subscriptions'), again = hold('GET /subscriptions');
+    night(1000); await back();
+    await first();
+    el('[data-edit="s1"]').focus(); page.scrollTop = 770;
+    await again();
+    assert.deepEqual([asked('PUT /subscriptions/s2'), page.scrollTop, document.activeElement === el('[data-edit="s1"]')], [1, 770, true], '有一筆快到期：頁面先改好它、再讀一次才換');
+    await open('#ib');
+    const go = hold('GET /quotes');
+    el('#refreshQuotes').click(); await settle();
+    page.scrollTop = 770;
+    await go();
+    assert.deepEqual([page.scrollTop, toasts().length], [770, 1], '他按的那一次跑完');
+  } finally { shrinks.disconnect(); page.scrollTop = 0; }
+});
+
+test('背景讀到一半他換了頁、後來那一頁還在載入：背景的讀不到，不可以把它換成「載入失敗」；設定頁自己還在載入的時候也一樣', async () => {
+  for (const [hash, get] of [...REDRAWN, ['#settings', 'GET /settings']]) {
+    await open(hash);
+    const go = hold(get);
+    broken.add(get);
+    night(1000); await back();
+    broken.clear();
+    const never = hold('GET /transactions');
+    await visit('#cashflow');
+    assert.equal(text('#view'), '載入中…', `前提：${hash} 換到銀行收支了`);
+    await go();
+    assert.equal(text('#view'), '載入中…', hash);
+    await never();
+  }
+  await open('#manual');
+  night(1000);
+  const go = hold('POST /quotes/refresh-auto');
+  await back();
+  const read = hold('GET /transactions');
+  await visit('#settings');
+  broken.add('GET /settings');
+  await go();
+  broken.clear();
+  assert.equal(text('#view'), '載入中…');
+  await read();
+  assert.equal(text('#usdTwdNow'), '現在用 30', '它自己讀到了，照樣畫完');
 });
 
 test('設定、銀行收支、信用卡費、銀行帳戶、證券交易、說明書：背景照樣更新，但不整頁重畫，填到一半的不會被打斷', async () => {
@@ -828,14 +988,32 @@ test('投資組合：攤開在看的投資哲學、往右捲的持股明細照�
   const kept = table(), was = valued();
   kept.scrollLeft = 70;
   assert.doesNotMatch(was.join(), /讀取中/, '前提：估值讀到了');
-  const go = hold('GET /cape');
+  const go = [hold('GET /cape'), hold('GET /cape')];   // 那兩塊各問一次
   await later(770);
   assert.ok(!kept.isConnected, '前提：這一頁重畫過');
   assert.deepEqual([folds(), table().scrollLeft, valued(), grows()], [[false, true], 70, was, false]);
   el('#capeManualBtn').click();
   assert.equal(heading(), '手動設定 Shiller PE', '先擺舊的那一塊，裡面的按鈕照樣能按');
   shut();
-  await go();
+  for (const each of go) await each();
+});
+
+test('投資組合：他剛改好估值的設定，新的還沒到，不先擺改之前的：數字是舊的，按「手動設定」打開的也是舊的', async () => {
+  await open('#ib', () => { Object.assign(DB.settings, { signals: { china: 12.7 }, capeManual: 27 }); });
+  assert.match(text('#signalsBody'), /12\.7/, '前提');
+  const edit = async (/** @type {string} */ button, /** @type {string} */ field, /** @type {number} */ value) => {
+    const go = [hold('GET /cape'), hold('GET /cape')];   // 那兩塊各問一次
+    el(button).click(); input(field, value); send('#modalForm'); await settle();
+    const waiting = [text('#signalsBody'), el('#capeManualBtn')];
+    for (const each of go) await each();
+    return waiting;
+  };
+  assert.doesNotMatch((await edit('#signalsEdit', '#f_china', 37.7))[0], /12\.7/);
+  assert.match(text('#signalsBody'), /37\.7/);
+  assert.equal((await edit('#capeManualBtn', '#f_capeManual', 37))[1], null);
+  el('#capeManualBtn').click();
+  assert.equal(el('#f_capeManual').value, '37');
+  shut();
 });
 
 test('投資組合：他按的更新報價、IBKR 同步還在跑，頁面先被背景更新換掉——新的那一顆也不能按；跑完換成新的數字，寫到一半的筆記和焦點都留著', async () => {
@@ -995,6 +1173,31 @@ test('總覽、資產配置：存好之後的那一次重讀被背景那一次�
     await later(700);
     assert.deepEqual(toasts(), [], `${hash}：存好的已經畫上去了，也不用說`);
   }
+});
+
+test('他按了才有的那一次重畫，讀不到要說：隔天按「記錄本月快照」記好了；按了「更新報價」就走到別頁，那一頁也走了就不說', async () => {
+  const failed = '總覽沒有更新成功，請重新整理頁面。', other = '畫面更新失敗：合成的失敗';
+  for (const [hash, said, get = 'GET /summary'] of [['#dashboard', failed], ['#assets', other], ['#ib', other], ['#stock?symbol=VT', other], ['#settings', other, 'GET /settings']]) {
+    await open(hash);
+    const page = el('#view').firstElementChild;
+    night(700); broken.add(get);
+    el('#snapshotBtn').click(); await settle();
+    assert.deepEqual([el('#view').firstElementChild === page, toasts()], [true, ['先抓最新的股價，抓好就記錄。', '已記錄本月淨資產快照 📸', said]], hash);
+  }
+  await open('#ib');
+  const go = hold('GET /quotes');
+  el('#refreshQuotes').click(); await settle();
+  await visit('#dashboard');
+  broken.add('GET /summary'); await go();
+  assert.equal(toasts().at(-1), failed);
+  await open('#ib');
+  const prices = hold('GET /quotes');
+  el('#refreshQuotes').click(); await settle();
+  await visit('#settings');
+  const read = hold('GET /settings');
+  broken.add('GET /settings'); await prices();
+  await visit('#manual'); await read();
+  assert.deepEqual([toasts().length, toasts().includes(other)], [1, false], '只說更新好了');
 });
 
 test('總覽、資產配置、投資組合、個股研究，背景更新完重畫失敗：舊的那一頁留著、不跳提示；還停在載入中的就說載入失敗', async () => {

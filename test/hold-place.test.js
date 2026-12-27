@@ -5,7 +5,7 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { findMarked, holdPlace, markOf, typedOut, watchTyping } from '../public/modules/hold-place.js';
+import { findMarked, holdLate, holdPage, holdPlace, markOf, swap as put, typedOut, watchTyping } from '../public/modules/hold-place.js';
 
 const { window: win } = new JSDOM('<main id="view" tabindex="-1"></main><aside></aside>');
 for (const name of ['document', 'Event']) Object.defineProperty(globalThis, name, { value: /** @type {any} */ (win)[name], configurable: true });
@@ -54,12 +54,40 @@ test('展開、收起改回來的時候，上面變高或變矮，瀏覽器會�
   const html = '<details data-ph="a" open></details>', { documentElement: whole } = document;
   page.innerHTML = html;
   el('details').open = false;
-  const hold = holdPlace(page), { get, set } = /** @type {any} */ (Object.getOwnPropertyDescriptor(win.HTMLDetailsElement.prototype, 'open'));
-  page.innerHTML = html;
   whole.scrollTop = 700;
+  const hold = holdPage(page), { get, set } = /** @type {any} */ (Object.getOwnPropertyDescriptor(win.HTMLDetailsElement.prototype, 'open'));
+  page.innerHTML = html;
   Object.defineProperty(el('details'), 'open', { get, set(/** @type {boolean} */ open) { set.call(this, open); whole.scrollTop = 519; } });
   hold();
   assert.deepEqual([el('details').open, whole.scrollTop], [false, 700]);
+});
+
+test('換掉整頁的那一刻變矮，瀏覽器會先往上捲：捲回的是換掉之前的地方，焦點也照樣放回去', () => {
+  const { documentElement: whole } = document;
+  page.innerHTML = '<button id="one">一</button>';
+  el('#one').focus();
+  whole.scrollTop = 2300;
+  const hold = holdPage(page);
+  page.innerHTML = '<button id="one">一</button>';
+  whole.scrollTop = 849;
+  hold();
+  assert.deepEqual([whole.scrollTop, document.activeElement === el('#one')], [2300, true]);
+});
+
+test('只換一塊的不碰整頁捲到哪裡：那一塊在他看的地方上面、又變高了，瀏覽器會自己跟著捲', () => {
+  const { documentElement: whole } = document, { get, set } = /** @type {any} */ (Object.getOwnPropertyDescriptor(win.Element.prototype, 'scrollTop'));
+  /** @type {number[]} */ const wrote = [];
+  Object.defineProperty(whole, 'scrollTop', { configurable: true, get, set(/** @type {number} */ y) { wrote.push(y); set.call(this, y); } });
+  try { put(page, '<p>變高了</p>'); holdPlace(page)(); } finally { delete (/** @type {any} */ (whole)).scrollTop; }
+  assert.deepEqual([page.textContent, wrote], ['變高了', []]);
+});
+
+test('比頁面晚到的那幾塊先擺舊的：還是原來那一塊，接好的東西都在；舊的那一頁沒有、或新的這一頁沒有的，就不動', () => {
+  page.innerHTML = '<div id="fees">舊的</div><div id="gone">不見的</div>';
+  const [fees] = page.children, put = holdLate(page, '#fees', '#gone', '#new');
+  page.innerHTML = '<p>別的</p><div id="fees">讀取中</div><div id="new">新的</div>';
+  put();
+  assert.deepEqual([page.children[1] === fees, page.textContent], [true, '別的舊的新的']);
 });
 
 test('注音打到一半，等他選好字、字也放進格子裡了才放行；沒有在打、打的在別的地方、或他已經離開那一格，都不用等', async () => {

@@ -28,7 +28,7 @@ function cssBlock(source, marker) {
 }
 
 function assertCardsStructure(source) {
-  const render = functionBlock(source, 'export async function renderCards()', '\nfunction cardSection(');
+  const render = functionBlock(source, 'export async function renderCards(', '\nfunction cardSection(');
   const panel = functionBlock(source, 'function cardPanel(', '\n\nfunction openCardForm(');
   const form = source.slice(source.indexOf('function openCardForm('));
   for (const marker of [

@@ -61,7 +61,7 @@ function assertStateBehavior(source) {
 }
 
 function assertStateWiring(source) {
-  assert.match(source, /const seq = currentRouteSeq\(\);\s*const notice = cardNotice;\s*cardNotice = '';\s*view\(\)\.innerHTML = cardsLoadingHtml\(\);/);
+  assert.match(source, /const seq = currentRouteSeq\(\);\s*const notice = cardNotice;\s*cardNotice = '';\s*if \(!beforeDraw\) view\(\)\.innerHTML = cardsLoadingHtml\(\);/);
   assert.match(source, /try \{\s*list = await api\('\/cards'\);\s*\} catch \(error\) \{/);
   assert.match(source, /if \(seq !== currentRouteSeq\(\) \|\| draw !== cardDraws\) return;\s*view\(\)\.innerHTML = cardsLoadErrorHtml/);
   assert.match(source, /byId\('retryCards'\)\.onclick = \(\) => renderCards\(\);/);

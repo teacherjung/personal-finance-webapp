@@ -50,7 +50,6 @@ export function holdPlace(root) {
   const scrolled = [...root.querySelectorAll('[class]')].filter(el => el.scrollLeft || el.scrollTop)   // 裡面自己會捲的那幾塊：照樣式名稱、第幾塊認
     .map(el => ({ name: el.className, nth: [...root.getElementsByClassName(el.className)].indexOf(el), left: el.scrollLeft, top: el.scrollTop }));
   return () => {
-    const page = document.documentElement, y = page.scrollTop;   // 下面把展開、收起改回來時，上面變高或變矮，瀏覽器會自己跟著捲一段
     for (const { id, value } of typed) {
       const el = /** @type {HTMLInputElement|null} */ (document.getElementById(id));
       if (!el) continue;
@@ -59,7 +58,6 @@ export function holdPlace(root) {
     }
     for (const { at, open } of folds) { const el = atSpot(root, at); if (el) el.open = open; }
     for (const { name, nth, left, top } of scrolled) { const el = root.getElementsByClassName(name)[nth]; if (el) Object.assign(el, { scrollLeft: left, scrollTop: top }); }
-    page.scrollTop = y;
     if (document.activeElement && document.activeElement !== document.body) return;   // 等的時候他自己點了別的地方
     const same = atSpot(root, spot);
     same?.focus({ preventScroll: true });
@@ -67,6 +65,25 @@ export function holdPlace(root) {
     // 數字格讀不到、也設不了游標，停在最前面的話，打到「12」接著按「3」會變成「312」：換成文字格把游標放到最後面，再換回來
     else if (same?.type === 'number') { same.type = 'text'; same.setSelectionRange(same.value.length, same.value.length); same.type = 'number'; }
   };
+}
+
+/**
+ * 換整頁用：整頁捲到哪裡也放回去。換掉的那一刻可能變矮，展開、收起改回來時上面也會變高變矮，瀏覽器都會自己捲一段。
+ * 只換一塊的不可以用：那一塊在他看的地方上面、又變高了，瀏覽器會自己跟著捲，寫回原來的反而會跳。 @param {HTMLElement} root @returns {() => void}
+ */
+export function holdPage(root) {
+  const page = document.documentElement, y = page.scrollTop, back = holdPlace(root);
+  return () => { back(); page.scrollTop = y; };
+}
+
+/**
+ * 有幾塊的資料比頁面晚到：換完先擺舊的那一塊，新的到了再換。空著等的話頁面會先變矮，他正在看的地方就跑掉了。
+ * 用法跟上面一樣：換之前叫，換完叫它回傳的。要在一次接一整排的按鈕（編輯、刪除）接好之後、去問那幾塊的新資料之前：早了，裡面記號一樣的會被接成別的；晚了，新的會填進已經拿掉的那一格。
+ * @param {HTMLElement} root @param {string[]} late 認得出那幾塊的選擇器
+ */
+export function holdLate(root, ...late) {
+  const kept = late.map(sel => root.querySelector(sel));
+  return () => { for (const [i, el] of kept.entries()) if (el) root.querySelector(late[i])?.replaceWith(el); };
 }
 
 /** 只換一塊的內容，焦點停在裡面的留在原來那一顆。 @param {HTMLElement} root @param {string} html */

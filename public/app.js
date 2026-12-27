@@ -18,7 +18,7 @@ import { createStockResearchPage } from './modules/stock-research-page.js';
 import { hydrateIcons, icon } from './modules/icons.js';
 import { watchSelects } from './modules/select-arrow.js';   // 單選下拉都包上圖示箭頭（之後新加的也包）
 import { paintBackupAlert } from './modules/backup-alert.js';
-import { findMarked, holdPlace, markOf, watchTyping } from './modules/hold-place.js';   // 背景重畫前記住焦點與打到一半的字，畫完放回去
+import { findMarked, holdPage, markOf, watchTyping } from './modules/hold-place.js';   // 背景重畫前記住焦點與打到一半的字，畫完放回去
 import { toastMs } from './modules/toast-timing.js';   // 提示停留時間＝照長度給（零依賴純模組，考題撐得住）
 import { esc } from './modules/html-escape.js';
 import { makeModalOwnership } from './modules/modal-ownership.js';   // #modal-root 世代擁有權（純邏輯，r6）
@@ -704,32 +704,27 @@ window.addEventListener('hashchange', router);
  * 只換會跟著股價、匯率或日期變的頁，別頁重畫只會打斷他。設定頁只換匯率那一行：別的格子他可能正填到一半。
  * @param {import('./modules/day-refresh.js').Change} change
  */
-async function redrawPage({ newDay, rolled }) {
+async function redrawPage({ newDay, rolled, asked = false }) {
   const route = location.hash.replace(/^#/, '').split('?')[0] || 'dashboard';
   let back = () => {};
-  const beforeDraw = () => { back = holdPlace(view()); };
+  const beforeDraw = () => { back = holdPage(view()); };   // 每一頁都到換掉的前一刻才叫：讀的那段時間他還在捲、還在按，也可能已經換頁了
+  const say = (/** @type {any} */ e) => { if (asked) toast('畫面更新失敗：' + e.message, true); };
   try {
-    if (route === 'dashboard') await redrawOverview(beforeDraw, true);
+    if (route === 'dashboard') await redrawOverview(beforeDraw, !asked);
     else if (route === 'assets') await redrawAssets(beforeDraw);
     else if (route === 'ib') await renderPortfolio(beforeDraw);
     else if (route === 'stock') await renderStockResearch(beforeDraw);
-    else if (route === 'settings') await redrawFxRate();
-    else if (newDay || (rolled && route === 'subscriptions')) {   // 這三頁不看股價，只有「還有幾天」跟續費日會變；沒有要打字的格子，早一點記也一樣
-      beforeDraw();
-      if (route === 'subscriptions') await renderSubscriptions({ showLoading: false });
-      else if (route === 'cards') await scrollKept(renderCards);
-      else if (route === 'insurance') await scrollKept(renderInsurance);
+    else if (route === 'settings') await redrawFxRate().catch((e) => { if (byId('usdTwdNow')) say(e); });   // 只換一行：讀不到就留著原來的。整頁還在載入、或他已經走了，就沒有那一行，輪不到這裡說
+    else if (newDay || (rolled && route === 'subscriptions')) {   // 這三頁不看股價，只有「還有幾天」跟續費日會變
+      if (route === 'subscriptions') await renderSubscriptions({ showLoading: false, beforeDraw });
+      else if (route === 'cards') await renderCards(beforeDraw);
+      else if (route === 'insurance') await renderInsurance(beforeDraw);
     }
-  } catch (e) {   // 舊的那一頁還在就留著（訂閱、卡片、保險不會走到這裡：它們自己換成帶「重新載入」的說明）；碰上整頁正在換的時候，那一次已經被這一次取代，不寫出來會停在「載入中」
+  } catch (e) {   // 會丟到這裡的都還在這一頁：離開了的，各頁自己就停了；訂閱、卡片、保險自己換成帶「重新載入」的說明。舊的那一頁還在就留著，他按了什麼才有的那一次要說；碰上整頁正在換的時候，那一次已經被這一次取代，不寫出來會停在「載入中」
     if ($('.loading', view())) view().innerHTML = `<div class="hint">載入失敗：${esc(/** @type {any} */ (e).message)}</div>`;
+    else say(e);
   }
   back();
-}
-/** 讀的時候會先換成一小塊「讀取中」的頁：整頁變短，瀏覽器會捲回最上面，畫好再捲回去。 @param {() => Promise<unknown>} draw */
-async function scrollKept(draw) {
-  const page = document.documentElement, at = page.scrollTop, seq = currentRouteSeq();
-  await draw();
-  if (seq === currentRouteSeq()) page.scrollTop = at;
 }
 /** 分頁一直開著時，什麼時候要再更新一次。頁面第一次畫就會問它，要宣告在下面第一次 router() 之前。 */
 export const dayRefresh = createDayRefresh({
@@ -744,9 +739,10 @@ $('#snapshotBtn').addEventListener('click', async () => {
   try {
     if (prices) { toast('先抓最新的股價，抓好就記錄。'); await prices; }
     await api('/snapshot', { method: 'POST' });
+    if (dayRefresh.note(true)) await dayRefresh.done;   // 沒抓到新的：別的分頁可能抓過，更新的最後一步才會讀到伺服器記的是幾點
     const late = dayRefresh.note(true);   // 抓不到新的股價照樣記，但要說是什麼時候的
     toast(`已記錄本月淨資產快照 📸${late && `（${late}）`}`);
-    if (prices) redrawPage({ newDay: false, rolled: false });   // 等的那幾秒他可能開了表單、打了字：換數字就好，不要整頁重來
+    if (prices) redrawPage({ newDay: false, rolled: false, asked: true });   // 等的那幾秒他可能開了表單、打了字：換數字就好，不要整頁重來
     else router();
   } catch (e) { toast(e.message, true); }
   finally { button.disabled = false; }

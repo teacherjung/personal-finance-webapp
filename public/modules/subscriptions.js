@@ -6,6 +6,7 @@ import { api, view, byId, esc, money, daysUntil, monthKey, openForm, openInfo, t
 import { CHART, AXIS, GRID } from './theme.js';
 import { icon } from './icons.js';
 import { renderHistorySection } from './history.js';
+import { holdLate, swap } from './hold-place.js';
 import { isCardTx } from './categories.js';   // 舊記帳清單只列銀行收支看得到的那幾筆
 import {
   RECORD_START, CYCLE_LABELS, isLifetimeSub, feeMonthVal, feeYearVal,
@@ -690,18 +691,19 @@ function staleSubscriptionsHtml(subs, validSet) {
     </div>` : '';
 }
 
-export async function renderSubscriptions({ showLoading = true } = {}) {
-  return renderSubscriptionsPage({ showLoading });
+/** @param {{ showLoading?: boolean, beforeDraw?: () => void }} [options] beforeDraw＝背景更新完的那一次才給：資料到了、還沒換掉舊畫面時呼叫一次 */
+export async function renderSubscriptions({ showLoading = true, beforeDraw } = {}) {
+  return renderSubscriptionsPage({ showLoading, beforeDraw });
 }
 
 /**
- * @param {{showLoading?:boolean,formReload?:HTMLButtonElement|null}} options
+ * @param {{showLoading?:boolean,formReload?:HTMLButtonElement|null,beforeDraw?:()=>void}} options
  * @param {FlagFocusJob|null} [focusJob]
  * @param {{generation:number,owner:number,host:any,seq:number,nav:number,hash:string,deleted?:Set<string>,formOwns?:()=>boolean,formFocus?:ReturnType<typeof startFormReloadFocus>}|null} [chain]
  * @param {any} [operation]
  * @param {any} [deleteJob]
  */
-async function renderSubscriptionsPage({ showLoading = true, formReload = null } = {}, focusJob = null, chain = null, operation = null, deleteJob = null) {
+async function renderSubscriptionsPage({ showLoading = true, formReload = null, beforeDraw } = {}, focusJob = null, chain = null, operation = null, deleteJob = null) {
   if (!chain) {
     if (operation && !flagPresentationCurrent(operation)) return;
     if (flagFocusJob !== focusJob) finishFlagFocus(flagFocusJob);
@@ -715,7 +717,7 @@ async function renderSubscriptionsPage({ showLoading = true, formReload = null }
     if (chain.formFocus) chain.formFocus.replacing = true;
     refreshFormConfirmation();
     if (chain.formFocus) chain.formFocus.replacing = false;
-    try { return await renderSubscriptionsPage({ showLoading }, focusJob, chain, null, deleteJob); }
+    try { return await renderSubscriptionsPage({ showLoading, beforeDraw }, focusJob, chain, null, deleteJob); }
     finally {
       finishFormReloadFocus(chain.formFocus);
       if (subscriptionsReading === chain) { subscriptionsReading = null; flagConfirmations.clear(); refreshFormConfirmation(); }
@@ -749,7 +751,7 @@ async function renderSubscriptionsPage({ showLoading = true, formReload = null }
     raw = excludeConfirmedDeletes(raw, excluded);
     if (expired) {
       subscriptionNotice = notice;
-      return renderSubscriptionsPage({ showLoading: false }, focusJob, chain, null, deleteJob);   // 沿用目前畫面／首次載入卡，不讓內部校正造成頁面高度跳動
+      return renderSubscriptionsPage({ showLoading: false, beforeDraw }, focusJob, chain, null, deleteJob);   // 沿用目前畫面／首次載入卡，不讓內部校正造成頁面高度跳動
     }
   } catch (e) {
     if (seq !== currentRouteSeq()) return;
@@ -765,6 +767,8 @@ async function renderSubscriptionsPage({ showLoading = true, formReload = null }
   }
 
   if (staleFormRead()) { rejectOutdatedFormRead(activeChain); return; }
+  beforeDraw?.();
+  const late = holdLate(view(), '#historySection', '#legacyRecordSection');
   beginFormReloadCommit(activeChain.formFocus);
   destroyCharts();
   mergeConfirmedFlags(raw, confirmedAtStart);
@@ -777,6 +781,7 @@ async function renderSubscriptionsPage({ showLoading = true, formReload = null }
     view().innerHTML = subscriptionsEmptyHtml(notice);
     byId('addSub').onclick = () => openSubForm(null, creditCards);
     byId('emptyAddSub').onclick = () => openSubForm(null, creditCards);
+    late();
     renderHistorySection(byId('historySection'));
     renderLegacyRecordSection(byId('legacyRecordSection'));
     registerSubscriptionsPresentation(activeChain, [], creditCards);
@@ -867,6 +872,7 @@ async function renderSubscriptionsPage({ showLoading = true, formReload = null }
   syncSubscriptionColumnWidths();
 
   drawBreakdown(activeThis, curMk);
+  late();
   renderHistorySection(byId('historySection'));
   renderLegacyRecordSection(byId('legacyRecordSection'));
   registerSubscriptionsPresentation(activeChain, subs, creditCards);
@@ -1196,23 +1202,24 @@ function legacyRecordRows(txs) {
     .sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')));
 }
 
+let legacyAsked = 0;   // 問到第幾次：背景重畫和他存好的那一次會同時在路上，先問的比較晚回來就不算數
 /** @param {HTMLElement|null} root */
 async function renderLegacyRecordSection(root) {
   if (!root) return;
-  const seq = currentRouteSeq();
+  const seq = currentRouteSeq(), ask = ++legacyAsked;
   let txs;
-  try { txs = await api('/transactions'); } catch { return; }   // 讀不到就不顯示這一塊：它只是提醒，不擋訂閱頁
-  if (seq !== currentRouteSeq() || !root.isConnected) return;
+  try { txs = await api('/transactions'); } catch { return; }   // 讀不到就不寫這一塊：它只是提醒，不擋訂閱頁
+  if (seq !== currentRouteSeq() || ask !== legacyAsked || !root.isConnected) return;
   const rows = legacyRecordRows(txs);
   if (!rows.length) { root.innerHTML = ''; return; }
-  root.innerHTML = `<section class="subscriptions-section legacy-record-section">
+  swap(root, `<section class="subscriptions-section legacy-record-section">
     <div class="subscriptions-section-head"><div><span>以前記的</span><h2>用「記一筆」記進銀行收支的 ${rows.length} 筆</h2></div>
       <p>這顆按鈕已拿掉，因為匯入帳單時同一筆會再記一次。哪一筆跟帳單重複，請到「銀行收支」刪掉；這裡不會自動刪。</p></div>
     <div class="tbl-wrap"><table class="subs-table legacy-record-table">
       <thead><tr><th>日期</th><th>備註</th><th class="num">金額</th><th>帳戶</th></tr></thead>
       <tbody>${rows.map(t => `<tr><td class="nowrap">${esc(t.date || '')}</td><td>${esc(t.note || '')}</td><td class="num">${money(t.amount)}</td><td class="muted nowrap">${esc(t.account || '—')}</td></tr>`).join('')}</tbody>
     </table></div>
-  </section>`;
+  </section>`);
 }
 
 async function toggleCancel(s, button) {

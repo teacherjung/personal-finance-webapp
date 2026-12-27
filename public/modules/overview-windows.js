@@ -189,7 +189,7 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
   };
   followPage(dialog, (fresh) => { next = fresh; if (settle()) redraw(); });
   // 放開的地方不一定在視窗裡。等一下才換：緊接著的 click 還要落在原來那一顆上
-  const release = () => setTimeout(() => { pressing = false; if (settle()) redraw(); });
+  const release = () => setTimeout(() => { pressing = false; if (dialog.isConnected && settle()) redraw(); });   // 按的是 × 的話，這時候已經關了
   dialog.addEventListener('pointerdown', () => { pressing = true; for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release, { once: true }); });
   /** 往下一層：返回時焦點回到按的那一顆。 @param {string} id @param {string} from */
   const go = (id, from) => {

@@ -109,7 +109,7 @@ function assertStateBehavior(source) {
 
 function assertStateWiring(source) {
   source = stripComments(source);
-  assert.match(source, /const seq = currentRouteSeq\(\);\s*const notice = insuranceNotice;\s*insuranceNotice = '';\s*view\(\)\.innerHTML = insuranceLoadingHtml\(\);/);
+  assert.match(source, /const seq = currentRouteSeq\(\);\s*const notice = insuranceNotice;\s*insuranceNotice = '';\s*if \(!beforeDraw\) view\(\)\.innerHTML = insuranceLoadingHtml\(\);/);
   assert.match(source, /try \{\s*list = \(await api\('\/insurance'\)\)\.slice\(\)\.sort/);
   assert.match(source, /\} catch \(error\) \{\s*if \(seq !== currentRouteSeq\(\) \|\| draw !== insuranceDraws\) return;\s*view\(\)\.innerHTML = insuranceLoadErrorHtml/);
   assert.match(source, /byId\('retryInsurance'\)\.onclick = \(\) => renderInsurance\(\);/);

@@ -23,7 +23,10 @@ export async function renderAssets(canCommit = () => true, beforeDraw) {
   const seq = currentRouteSeq(), generation = ++renderGeneration;
   const isCurrent = () => seq === currentRouteSeq() && generation === renderGeneration;
   const update = dayRefresh.wait(isCurrent, Boolean(view().querySelector('.assets-page')));   // 換日後的第一次畫：先等新的股價，總資產才不會是昨天的錢配今天的日期
-  if (update) await update;
+  if (update) {
+    await update;
+    if (!isCurrent()) return;   // 等的時候離開了、或又重畫了一次：不用再讀
+  }
   let db, s;
   try { [db, s] = await Promise.all([api('/db'), api('/summary')]); }
   catch (e) {

@@ -36,7 +36,7 @@ import { createPortfolioValuationActions } from './portfolio-valuation-actions.j
 import { createPortfolioInfoActions } from './portfolio-info-actions.js';
 import { createPortfolioResearchActions } from './portfolio-research-actions.js';
 import { formatPercent, formatPortfolioMoney } from './portfolio-format.js';
-import { followPage, handNumbers, holdPlace, swap, typedOut } from './hold-place.js';
+import { followPage, handNumbers, holdLate, holdPage, swap, typedOut } from './hold-place.js';
 
 // 雙計價顯示：TWD（台幣計價，單位「萬」）或 USD（美元計價，單位「K」），記在 localStorage
 let viewCur = localStorage.getItem('pf_viewCur') || 'TWD';
@@ -61,7 +61,7 @@ let hSortDir = localStorage.getItem('pf_hSortDir') || 'desc';
 /** 同步、更新報價跑完了：等的那幾十秒他可能寫了筆記、往下捲，換成新的數字就好，他停在哪裡照舊。 */
 async function redrawInPlace() {
   let back = () => {};
-  await renderPortfolio(() => { back = holdPlace(view()); });
+  await renderPortfolio(() => { back = holdPage(view()); });
   back();
 }
 
@@ -160,8 +160,8 @@ export async function renderPortfolio(beforeDraw) {
     today: todayStr
   });
 
-  // 估值那兩塊要再問一次才有數字：先放原來的，不然每次都會閃一下「讀取中」
-  const valued = ['signalsBody', 'capeBody'].map(byId);
+  // 估值那兩塊要再問一次才有數字。他剛改好設定的那一次不先擺舊的：上面還是改之前的數字，按「手動設定」打開的也是
+  const late = beforeDraw ? holdLate(view(), '#signalsBody', '#capeBody') : () => {};
   view().innerHTML = `
     ${portfolioHeaderHtml(viewCur)}
     ${portfolioSummaryHtml({ total, totalCost, totalPnl, eqV, bondV, cashV, goldAll, allBase, leverage, netEquity, loanTwd, syncDay, levCap: CAPS.lev, missingFx, defaultFx }, { escapeHtml: esc, formatMoney: MONEY })}
@@ -185,7 +185,6 @@ export async function renderPortfolio(beforeDraw) {
     ${researchSectionHtml(rows, research, { escapeHtml: esc, formatPercent })}
   `;
 
-  for (const body of valued) if (body) byId(body.id).replaceWith(body);
   remoteActions.paint();
   paintPhilosophy();
   bindDividendActions({ income: settings.ib?.income, getElement: byId, isCurrentRender });
@@ -235,6 +234,7 @@ export async function renderPortfolio(beforeDraw) {
   researchActions.bind(research);
 
   drawInvestChart(psnaps, totalCost, total, !beforeDraw);
+  late();
   valuationActions.bind(settings, qqqmShare, qqqmMax);
   handNumbers(numbers);
 }

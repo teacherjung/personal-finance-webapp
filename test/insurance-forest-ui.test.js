@@ -82,7 +82,7 @@ function annualPremiumOf(source) {
 function policyCardOf(source) {
   const cycles = functionBlock(source, 'const CYCLES =', '\nconst PREMIUM_MULTIPLIER');
   const payment = functionBlock(source, 'function paymentMeta(', '\n\nfunction coverageMeta(');
-  const coverage = functionBlock(source, 'function coverageMeta(', '\n\nexport async function renderInsurance()');
+  const coverage = functionBlock(source, 'function coverageMeta(', '\nexport async function renderInsurance(');
   const card = functionBlock(source, 'function policyCard(', '\n\nfunction openInsForm(');
   const esc = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   const daysUntil = value => String(value).startsWith('next') ? -3 : String(value).startsWith('end') ? 40 : Infinity;
@@ -129,7 +129,7 @@ function assertPolicyCardBehavior(source) {
 
 function assertInsuranceStructure(source) {
   source = stripComments(source);
-  const render = functionBlock(source, 'export async function renderInsurance()', '\nfunction policyCard(');
+  const render = functionBlock(source, 'export async function renderInsurance(', '\nfunction policyCard(');
   const card = functionBlock(source, 'function policyCard(', '\n\nfunction openInsForm(');
   const form = source.slice(source.indexOf('function openInsForm('));
   for (const marker of [

@@ -176,13 +176,14 @@ async function assertSyncBehavior(source) {
     const buttons = [{ disabled: false, textContent: '', innerHTML: '' }, { disabled: false, textContent: '', innerHTML: '' }];
     let resolveApi;
     let rejectApi;
-    let renders = 0, priced = 0, elsewhere = 0;
+    let renders = 0, elsewhere = 0;
+    /** @type {number[]} */ const priced = [];
     /** @type {string[]} */ const asked = [];
     const api = (/** @type {string} */ path) => {
       asked.push(path);
       return path === '/ib/sync' ? new Promise((resolve, rejectPromise) => { resolveApi = resolve; rejectApi = rejectPromise; }) : Promise.resolve(quotes);
     };
-    const dayRefresh = { priced: () => { priced++; }, redraw: () => { elsewhere++; } };
+    const dayRefresh = { priced: (/** @type {number} */ skipped) => { priced.push(skipped); }, redraw: () => { elsewhere++; } };
     const currentRouteSeq = () => routeSeq();
     const document = { querySelectorAll: selector => selector.includes('emptySecIbSync') ? buttons : [buttons[0]] };
     const ibSyncFeedback = () => feedback;
@@ -228,7 +229,7 @@ async function assertSyncBehavior(source) {
   assert.equal(switched.renders(), 0, '切頁後不可重畫舊頁，但仍要保存同步結果');
   assert.equal(switched.elsewhere(), 1, '他正在看的那一頁要換成新的數字');
 
-  const complete = createHarness({ routeSeq: () => 20, feedback: [], initialWarning: '舊警告' });
+  const complete = createHarness({ routeSeq: () => 20, feedback: [], initialWarning: '舊警告', quotes: { refreshed: true, updated: 5, skipped: 2 } });
   const completeRun = complete.instance.run();
   complete.complete();
   await completeRun;
@@ -248,7 +249,7 @@ async function assertSyncBehavior(source) {
   const missedRun = missed.instance.run();
   missed.complete();
   await missedRun;
-  assert.deepEqual([complete.priced(), failed.priced(), missed.priced()], [1, 0, 0], '拿到新的股價才說「拿到了」：總覽日期旁邊的「報價 ○/○」靠它拿掉');
+  assert.deepEqual([complete.priced(), failed.priced(), missed.priced()], [[2], [], []], '拿到新的股價才說「拿到了」，有兩檔沒抓到也一起說：總覽日期旁邊的「報價 ○/○」靠它拿掉');
 }
 
 function assertStateCss(css) {

@@ -1,6 +1,7 @@
 // @ts-check
 import { api, view, byId, wan, money, esc, daysUntil, openForm, openInfo, confirmDelete, toast, currentRouteSeq } from '../app.js';
 import { icon } from './icons.js';
+import { holdLate, holdPlace } from './hold-place.js';
 import { CARD_FEES_INFO, cardFeesPanelHtml, cardFeesLoadingHtml } from './card-fees-view.js';   // 帳單費用點名（功能候選 6-6）
 import { issuerOptions, issuerFormFields, resolveIssuerFields, cardCode, cardIssuerText, issuersNamed, ISSUER_OTHER } from './card-issuers.js';
 
@@ -190,12 +191,14 @@ function cardsLoadErrorHtml(message) {
 
 let cardNotice = '';
 
-// 晚到的費用只寫進「這一次畫出來的那一格」：呼叫端先抓好元素，回來時不用 id 重找——切走了頁、或這一頁已經
-// 重畫過（存檔後 rerenderCardsAfterSave 不經 router、世代不前進），用 id 重找會把舊結果填進新的那一格。
-// 舊格子已不在畫面上就整個跳過，也不去接新畫面上的說明鈕。
-function fillCardFees(slot, fees) {
-  if (!slot?.isConnected) return;
+// 晚到的費用只寫進「這一次畫出來的那一格」：呼叫端先看這一頁是不是又重畫過（存檔後 rerenderCardsAfterSave 不經 router、
+// 世代不前進，要看 cardDraws），不看的話舊結果會填進新的那一格。切走了頁就沒有那一格，整個跳過，也不去接說明鈕。
+function fillCardFees(fees) {
+  const slot = view().querySelector('.card-fees');
+  if (!slot) return;
+  const back = holdPlace(view());   // 背景重畫時先擺著舊的那一塊，他可能正停在裡面的說明
   slot.outerHTML = cardFeesPanelHtml(fees, { esc, money });
+  back();
   const info = byId('cardFeesInfo');
   if (info) info.onclick = () => openInfo(CARD_FEES_INFO.title, CARD_FEES_INFO.html, { size: 'sm' });
 }
@@ -209,11 +212,12 @@ function rerenderCardsAfterSave(seq, message) {
   return renderCards();
 }
 
-export async function renderCards() {
+/** @param {() => void} [beforeDraw] 背景更新完的那一次才給：舊的那一頁留著，資料到了、要換掉的前一刻呼叫一次 */
+export async function renderCards(beforeDraw) {
   const seq = currentRouteSeq();
   const notice = cardNotice;
   cardNotice = '';
-  view().innerHTML = cardsLoadingHtml();
+  if (!beforeDraw) view().innerHTML = cardsLoadingHtml();
   const draw = ++cardDraws;
   let list;
   // 費用點名另抓、不擋卡片：卡片清單先畫，那一塊先寫「正在讀取」，回來才補上；讀不到也只在那一塊說一聲。
@@ -230,6 +234,8 @@ export async function renderCards() {
   if (seq !== currentRouteSeq() || draw !== cardDraws) return;   // fetch 期間切走了頁（Codex r10#6 idiom；r11#2 補上漏掉的兩頁）——寫 DOM 前必守，router 的事後檢查救不了 renderer 內部的寫入
   const summary = cardSummary(list);
 
+  beforeDraw?.();
+  const late = holdLate(view(), '.card-fees');
   view().innerHTML = `
     <div class="cards-page">
       <div class="page-head cards-page-head">
@@ -265,8 +271,6 @@ export async function renderCards() {
   `;
 
   byId('issuerInfo').onclick = () => openInfo('為什麼發卡銀行要從清單挑？', ISSUER_INFO_HTML);
-  const feesSlot = byId('cardFeesSlot');
-  feesP.then(fees => fillCardFees(feesSlot, fees));
   byId('addCard').onclick = () => openCardForm();
   view().querySelectorAll('[data-add-type]').forEach(b => b.onclick = () => openCardForm(null, { defaultType: b.dataset.addType }));
   view().querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openCardForm(list.find(c => c.id === b.dataset.edit)));
@@ -277,6 +281,8 @@ export async function renderCards() {
       cardNotice = '卡片已刪除';
     });
   });
+  late();
+  feesP.then(fees => { if (draw === cardDraws) fillCardFees(fees); });
 }
 
 function cardSection(title, eyebrow, list, type) {
