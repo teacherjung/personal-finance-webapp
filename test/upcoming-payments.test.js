@@ -252,16 +252,16 @@ test('卡費金額｜不提供金額的帳單交易不算數：讀不到應繳�
   assert.equal(amountWith({ stmtDueDate: JSON.parse('{"toString":null}') }), null, '截止日是物件');
 });
 
-test('卡費｜帳單印著應繳 0 元的那一期沒有事要做：付款時程照帳單寫「帳單應繳 0 元」，提醒不列；有要繳的、讀不到金額的照樣提醒', () => {
+test('卡費｜帳單讀到應繳 0 元：付款時程照讀到的寫「帳單應繳 0 元」，繳款日照樣提醒，那個 0 可能是從說明的小字讀來的；有要繳的、讀不到金額的也一樣', () => {
   const day = isoFromToday(3);
-  for (const [why, stmtDue, reminded, said] of /** @type {[string, any, boolean, RegExp][]} */ ([
-    ['應繳 0 元', 0, false, /class="ov-amt none">帳單應繳 0 元</], ['有要繳的', 777, true, /class="ov-amt">777 元</], ['讀不到金額', undefined, true, /查看帳單/],
+  for (const [why, stmtDue, said] of /** @type {[string, any, RegExp][]} */ ([
+    ['應繳 0 元', 0, /class="ov-amt none">帳單應繳 0 元</], ['有要繳的', 777, /class="ov-amt">777 元</], ['讀不到金額', undefined, /查看帳單/],
   ])) {
     const s = buildSummary(summaryDb({ cards: [{ id: 'c1', name: '測試卡', type: 'credit', dueDay: Number(day.slice(8)) }], transactions: [billTx('c1', { stmtDue, stmtDueDate: day })] }));
-    assert.equal(s.reminders.some(r => r.key === 'card-due-c1'), reminded, why);
+    assert.ok(s.reminders.some(r => r.key === 'card-due-c1'), why);
     const html = upcomingPaymentsHtml(s.upcomingPayments, { esc, money });
     assert.match(html, said, why);
-    assert.equal(/帳單應繳/.test(html), !reminded, why);
+    assert.equal(/帳單應繳/.test(html), stmtDue === 0, why);
   }
   const free = upcomingPaymentsHtml({ horizonDays: 30, total: 0, unknownAmountCount: 0, items: [{ kind: 'subscription', id: 's', name: '免費的', date: day, days: 3, amount: 0 }] }, { esc, money });
   assert.doesNotMatch(free, /帳單應繳/, '只有卡費這樣寫：訂閱沒填金額也是 0');

@@ -123,6 +123,22 @@ test('快續費那一則列著的時候就填了「訂閱停用日」的，不�
   assert.deepEqual(await open({ ...soon, status: 'ended', active: false }), [[], ['sub-charge-s']]);
 });
 
+test('「訂閱停用日」比停用日早：過了那一天，訂閱追蹤頁會自己改成已停用，不寫「已解除」；那一天以前他停掉的照樣寫', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 0 });
+  const open = async (/** @type {number} */ day, /** @type {any[]} */ subscriptions) => {
+    t.mock.timers.setTime(new Date(2026, 11, day, 9).getTime());
+    const db = store.load(); db.subscriptions = subscriptions; store.save(db);
+    const { all, cleared } = (await getInsights({ fetchImpl: failFetch })).reminders; return [all, cleared].map((list) => list.map((/** @type {any} */ r) => r.key));
+  };
+  const sub = { id: 's', name: '測試訂閱', amount: 270, cycle: 'monthly', status: 'ending', active: true, nextCharge: '2026-12-31', endsOn: '2026-12-31', expiryDate: '2026-12-28' };
+  for (const [why, day, now, cleared] of /** @type {[string, number, any[], string[]][]} */ ([
+    ['頁面自己改的', 29, [{ ...sub, status: 'ended', active: false, endsOn: '2026-12-28' }], []], ['當天他自己停掉的', 28, [], ['sub-ending-s']],
+  ])) {
+    await reset(); assert.deepEqual(await open(28, [sub]), [['sub-ending-s'], []]);
+    assert.deepEqual(await open(day, now), [[], cleared], why);
+  }
+});
+
 /** 在台灣或別的時區跑一段，跑完把電腦原本的時區放回去。 @param {(zone: (name: string) => void) => Promise<void>} run */
 async function zoned(run) {
   const before = process.env.TZ;
@@ -153,22 +169,43 @@ test('今天比上次看的那天還早（時間往回調過、飛到西邊的�
   });
 });
 
-test('電腦日期跑到前面、那時只開了別的頁：續費日是那時候被推走的，調回來不寫「已解除」；下一次照常', async (t) => {
+test('時間往回調了一小時，還是同一天：滿 14 天才出現的那一則因此不見，不寫「已解除」；真的查到了才寫', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 0 });
+  await reset();
+  const open = async (/** @type {number} */ hour, /** @type {string|null} */ failingSince) => {
+    t.mock.timers.setTime(new Date(2026, 11, 28, hour).getTime());
+    const db = store.load(); db.holdings = [{ id: 'h', symbol: 'VT', name: 'VT', layer: 'core', currency: 'TWD', quantity: 1, price: 70 }];
+    db.etfWeights = { weights: {}, blocked: {}, files: {}, accessions: {}, failingSince, error: '逾時' }; store.save(db);
+    const { all, cleared } = (await getInsights({ fetchImpl: failFetch })).reminders; return [all, cleared].map((list) => list.map((/** @type {any} */ r) => r.key).filter((/** @type {string} */ key) => key.startsWith('etf-')));
+  };
+  const since = new Date(2026, 11, 14, 9, 30).toISOString(), failing = ['etf-weights-failing'];
+  assert.deepEqual(await open(10, since), [failing, []]);
+  assert.deepEqual(await open(9, since), [[], []], '往回一小時');
+  assert.deepEqual(await open(10, since), [failing, []]);
+  assert.deepEqual(await open(11, null), [[], failing], '查到了');
+});
+
+test('帳本記著比今天還晚的日子（電腦日期跑到前面過）：續費日可能是那時候被推走的，訂閱的不寫「已解除」，別的處理好了照樣寫；過了那一天，訂閱的也照常', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: 0 });
   await reset();
   const at = (/** @type {string} */ when) => t.mock.timers.setTime(new Date(`${when}T09:00:00`).getTime());
-  const open = async (/** @type {string} */ when, /** @type {any} */ change = {}) => {
+  const open = async (/** @type {string} */ when, /** @type {any} */ change) => {
     at(when);
     const db = store.load(); Object.assign(db, change); store.save(db);
-    const { all, cleared } = (await getInsights({ fetchImpl: failFetch })).reminders; return [all, cleared].map((list) => list.map((/** @type {any} */ r) => r.key).filter((/** @type {string} */ key) => key.startsWith('sub-')));
+    const { all, cleared } = (await getInsights({ fetchImpl: failFetch })).reminders; return [all, cleared].map((list) => list.map((/** @type {any} */ r) => r.key).filter((/** @type {string} */ key) => /^(ins|sub)-/.test(key)).sort());
   };
-  const sub = (/** @type {string} */ id) => ({ id, name: '測試訂閱', amount: 270, cycle: 'monthly', status: 'active', active: true, nextCharge: '2026-12-30' });
-  assert.deepEqual(await open('2026-12-28', { subscriptions: [sub('s')] }), [['sub-charge-s'], []]);
-  at('2027-06-01'); await takeSnapshotIfDue();   // 打開 App 就會做的那一步
-  assert.equal(store.load().subscriptions[0].nextCharge, '2027-06-30', '前提：那時候真的推走了');
-  assert.deepEqual(await open('2026-12-28'), [[], []], '調回來');
-  assert.deepEqual(await open('2026-12-28', { subscriptions: [sub('u')] }), [['sub-charge-u'], []]);
-  assert.deepEqual(await open('2026-12-29', { subscriptions: [] }), [[], ['sub-charge-u']], '帳本裡還記著 2027/6/1，他停掉的照樣寫');
+  const sub = (/** @type {string} */ nextCharge) => ({ id: 's', name: '測試訂閱', amount: 270, cycle: 'monthly', status: 'active', active: true, nextCharge });
+  const policy = { id: 'i', policyName: '測試保單', premium: 7000, premiumCycle: 'yearly', nextPayment: '2026-12-27' };
+  for (const round of ['第一次', '又跑到同一天']) {
+    assert.deepEqual(await open('2026-12-28', { subscriptions: [sub('2026-12-30')], insurance: [policy] }), [['ins-pay-i', 'sub-charge-s'], []], round);
+    at('2027-01-17'); await takeSnapshotIfDue();   // 打開 App 就會做的那一步；那時只開了別的頁
+    assert.equal(store.load().subscriptions[0].nextCharge, '2027-01-30', '前提：那時候真的推走了');
+    assert.deepEqual(await open('2026-12-28', { insurance: [] }), [[], ['ins-pay-i']], `${round}　調回來`);
+  }
+  assert.deepEqual(await open('2026-12-28', { subscriptions: [sub('2026-12-30')] }), [['sub-charge-s'], []]);
+  assert.deepEqual(await open('2026-12-29', { subscriptions: [] }), [[], []], '這段時間他自己停掉的也分不出來');
+  assert.deepEqual(await open('2027-01-17', { subscriptions: [sub('2027-01-20')] }), [['sub-charge-s'], []]);
+  assert.deepEqual(await open('2027-01-17', { subscriptions: [] }), [[], ['sub-charge-s']], '過了那一天');
 });
 
 test('最後還在的那一天：當天早上處理好的要寫「已解除」；什麼都沒做、隔天早上才打開的不寫', async (t) => {
@@ -230,6 +267,30 @@ test('淨資產變成負的：佔比算不出來才不見的，不寫「已解�
   assert.deepEqual(await owe(-2170000, 1000), [[], []], '剛好 0 元也算不出佔比');
   assert.deepEqual(await owe(-7000, 1000), [conc, []]);
   assert.deepEqual(await owe(-7000, 0), [[], conc], '真的賣掉了才寫');
+});
+
+test('多空相抵，持股總值變成負的、淨資產還是正的：超過上限的照樣列著，不可以寫「已解除」', async () => {
+  await reset({ accounts: [{ id: 'a', name: '測試銀行', type: 'cash', class: '現金', currency: 'TWD', balance: 1000 }] });
+  const shortAt = async (/** @type {number} */ price) => {
+    const db = store.load(), stock = { name: '測試', layer: 'stock', country: '美國', currency: 'TWD' };
+    db.holdings = [{ ...stock, id: 'h', symbol: 'ZZLONG', quantity: 1, price: 100 }, { ...stock, id: 's', symbol: 'ZZSHORT', quantity: -1, price }]; store.save(db);
+    const { reminders: { all, cleared }, netWorth, pfValue } = await run(); return [netWorth, pfValue, ...[all, cleared].map((list) => list.map((/** @type {any} */ r) => r.key).filter((/** @type {string} */ key) => key.startsWith('conc-')))];
+  };
+  assert.deepEqual(await shortAt(70), [1030, 30, ['conc-stock-ZZLONG'], []]);
+  assert.deepEqual(await shortAt(170), [930, -70, ['conc-stock-ZZLONG'], []]);
+});
+
+test('沒有抓到的匯率：到了換匯區間沒有，算不出來，不寫「已解除」；抓到了、真的回到範圍內才寫', async () => {
+  const rateIs = async (/** @type {number|null} */ usdTwd) => {
+    const db = store.load(); db.settings = { ...db.settings, usdTwd }; store.save(db);
+    const { all, cleared } = (await run()).reminders; return [all, cleared].map((list) => list.map((/** @type {any} */ r) => r.key));
+  };
+  for (const [key, out] of /** @type {[string, number][]} */ ([['fx-usd-high', 33], ['fx-usd-low', 27]])) {
+    await reset(); assert.deepEqual(await rateIs(out), [[key], []]);
+    assert.deepEqual(await rateIs(null), [[], []], key);
+    assert.deepEqual(await rateIs(out), [[key], []]);
+    assert.deepEqual(await rateIs(30), [[], [key]]);
+  }
 });
 
 // ---------- 情境 4：跳檔（估值檔位變動；null↔值 不算跳）----------
@@ -382,7 +443,7 @@ test('sanitizeInsightState：非物件→{}；壞欄位丟棄、保留合法形�
   assert.deepEqual(sanitizeInsightState(null), {});
   assert.deepEqual(sanitizeInsightState('x'), {});
   const clean = sanitizeInsightState({
-    lastSeenAt: '2026-07-22T00:00:00Z', prevSeenAt: 123, day: '2026-07-22', ahead: '2026-02-30', netWorth: 1000, pfValue: 'bad', usdTwd: 32,
+    lastSeenAt: '2026-07-22T00:00:00Z', prevSeenAt: 123, day: '2026-07-22', netWorth: 1000, pfValue: 'bad', usdTwd: 32,
     reminders: [{ key: 'k1', title: 't', module: 'm', level: 'warn' }, { key: '', title: 'x' }, 'nope', { title: 'no-key' },
       ...[null, '2026-07-29', '2026-02-30', 7].map((until, i) => ({ key: `u${i}`, title: 't', module: 'm', level: 'info', until }))],
     tiers: { us: 1, china: 'bad', japan: null, korea: 0, taiwan: 2, extra: 9 },
@@ -390,8 +451,7 @@ test('sanitizeInsightState：非物件→{}；壞欄位丟棄、保留合法形�
   assert.equal(clean.lastSeenAt, '2026-07-22T00:00:00Z');
   assert.ok(!('prevSeenAt' in clean), '非字串 prevSeenAt 丟棄');
   assert.equal(clean.day, '2026-07-22');
-  assert.ok(!('ahead' in clean), '沒有那一天的 ahead 丟棄');
-  assert.equal(sanitizeInsightState({ ahead: '2026-07-29' }).ahead, '2026-07-29');
+  assert.ok(!('day' in sanitizeInsightState({ day: '2026-02-30' })), '沒有那一天的 day 丟棄');
   assert.equal(clean.netWorth, 1000);
   assert.ok(!('pfValue' in clean), '非數字 pfValue 丟棄');
   const u = (/** @type {string} */ key, /** @type {object} */ more = {}) => ({ key, title: 't', module: 'm', level: 'info', ...more });

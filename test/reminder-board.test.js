@@ -114,6 +114,16 @@ test('洞察一天看一次：早上寫解除了、後來又出現的那一項�
   }
 });
 
+test('早上寫解除了，同一天借款又超過持股市值：槓桿和佔比算不出來了，投資的不寫「已解除」，別的照樣寫', () => {
+  const under = make('ib-underwater', 'danger', '投資');
+  const ins = { ...seen, reminders: { ...seen.reminders, cleared: [{ key: 'ib-leverage', title: '融資槓桿', module: '投資' }, { key: 'x', title: '繳好的保費', module: '保險' }] } };
+  assert.match(cardSays([card], ins), /已解除 2 項/);
+  assert.match(cardSays([under, card], ins), /已解除 1 項/);
+  const said = words(detailOf([under, card], ins));
+  assert.match(said, /已解除：繳好的保費 你處理好了/);
+  assert.doesNotMatch(said, /融資槓桿/);
+});
+
 test('明細分三張卡，最急的那一類排最前面；占比與上限用看得到的數字相減', () => {
   const html = detailOf([drift, ...caps, card, insurance]);
   assert.deepEqual([...html.matchAll(/<h3>(.*?)<\/h3>/g)].map(m => m[1]), ['繳費與到期', '投資上限', '其他提醒']);

@@ -81,12 +81,13 @@ function leadOf(reminders, today) {
 /**
  * 上次看過之後才出現的。洞察還沒到、抓不到、或第一次開，就不講哪些是新的。
  * 洞察一天看一次，提醒每次重畫都是新的：股價跌回去、又超過上限的那一項，要列在追蹤的清單裡，不可以同時寫「已解除」。
+ * 早上寫融資槓桿解除了，同一天借款又超過持股市值：是更糟，不是好了，投資的都不寫（跟 lib/services/insights.js 同一個道理）。
  * @param {any} ins /insights 的回應 @param {Reminder[]} reminders 現在的提醒，全部都給
  */
 function changesOf(ins, reminders) {
-  const known = Boolean(ins) && !ins.error && !ins.firstRun, now = new Set(reminders.map(r => r.key));
+  const known = Boolean(ins) && !ins.error && !ins.firstRun, now = new Set(reminders.map(r => r.key)), worse = now.has('ib-underwater');
   return { known, fresh: new Set(known ? (ins.reminders?.new || []).map((/** @type {any} */ r) => r.key) : []), tiers: known ? ins.tierChanges || [] : [],
-    cleared: known ? (ins.reminders?.cleared || []).filter((/** @type {any} */ r) => !now.has(r.key)) : [] };
+    cleared: known ? (ins.reminders?.cleared || []).filter((/** @type {any} */ r) => !now.has(r.key) && !(worse && r.module === '投資')) : [] };
 }
 const newTag = (/** @type {number} */ n) => n ? ` <i class="rb-new">新 ${n}</i>` : '';
 
