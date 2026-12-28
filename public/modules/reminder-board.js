@@ -43,13 +43,13 @@ function rowOf(r) {
   if (!r.due) return { ...base, pill: { danger: '優先處理', warn: '要注意', info: '參考' }[r.level], date: '', title: r.title, note: r.detail };
   const { kind, what, name, days, statementDay } = r.due, date = upcomingDateLabel(r.due.date), late = days < 0;
   const pill = late ? `已過 ${-days} 天` : upcomingDaysLabel(days);
-  if (what === 'end') return { ...base, pill, date, title: named(name, kind === 'insurance' ? '保障停用' : '停用'), note: '' };
+  if (what === 'end') return { ...base, pill, date, title: named(name, kind === 'insurance' ? `保障${late ? '已' : ''}停用` : '停用'), note: late ? '續保了請更新保障迄日；不續保，請刪掉這張保單。' : '' };
   if (late) {
-    const note = kind === 'insurance' ? '已繳請更新下次繳費日，未繳請盡快處理。' : '多半已自動扣款，請把下次續費日更新到下一期。';
+    const note = kind === 'insurance' ? '已繳請更新下次繳費日，不用再繳的就清空；未繳請盡快處理。' : '多半已自動扣款，請把下次續費日更新到下一期。';
     return { ...base, pill, date, title: named(name, kind === 'insurance' ? '保費繳款日已過' : '續費日已過'), note };
   }
   const note = kind === 'card' ? (statementDay ? `每月 ${statementDay} 日結帳。` : '') : kind === 'insurance' ? `${r.detail}。` : '';
-  return { ...base, pill, date, title: named(name, kind === 'card' ? (name.includes('卡') ? '繳款' : '信用卡繳款') : kind === 'insurance' ? '繳保費' : '續費'), note };
+  return { ...base, pill, date, title: named(name, kind === 'card' ? (name.includes('卡') ? '繳款日' : '信用卡繳款日') : kind === 'insurance' ? '繳保費' : '續費'), note };
 }
 
 const limitsOf = (/** @type {Reminder[]} */ reminders) => reminders.flatMap(r => r.limit ? [{ ...r.limit, key: r.key }] : [])
@@ -60,6 +60,8 @@ const pillHtml = (/** @type {string} */ tone, /** @type {string} */ text, /** @t
 const goHtml = (/** @type {readonly string[]|null} */ to, /** @type {Deps} */ { esc, icon }, key = '') => to ? `<a class="btn-ghost rb-go" data-rb-go="${esc(key)}" href="${to[0]}">${esc(to[1])}${icon('arrow-right', 16)}</a>` : '';
 
 const DUE_SOON = 3;   // 幾天內要付的錢才搶最上面那一句
+/** 帳本裡沒有「這期卡費繳了沒」：講到繳款日的地方都要說，不然繳掉的人會以為沒繳成，忘了繳的人會以為這裡會一直提醒。 */
+const NOT_KNOWN = '這裡不知道你繳了沒，已經繳了就不用理它。';
 /** 沒有「高」的事情時，換成最近幾天要付的那一筆；也沒有就講整體狀況。 @param {Reminder[]} reminders */
 function leadOf(reminders) {
   const top = topReminder(reminders), guide = dashboardGuideState(reminders);
@@ -69,7 +71,7 @@ function leadOf(reminders) {
     return { top, guide, title: top.title, line: top.detail };
   }
   const soon = reminders.filter(r => r.due && r.due.what !== 'end' && r.due.days >= 0 && r.due.days <= DUE_SOON).sort((a, b) => (a.due?.days ?? 0) - (b.due?.days ?? 0));
-  return soon.length ? { top: soon[0], guide, title: upcomingHeadline(soon.map(r => r.due)), line: '' } : { top: undefined, guide, title: guide.title, line: '' };
+  return soon.length ? { top: soon[0], guide, title: upcomingHeadline(soon.map(r => r.due)), line: soon[0].due?.kind === 'card' ? NOT_KNOWN : '' } : { top: undefined, guide, title: guide.title, line: '' };
 }
 
 /**
@@ -107,6 +109,7 @@ export function investReminderHtml(reminders, ins, deps) {
     `<article class="rb-card rb-tier"><h4>${esc(marketName(c.market))}估值：${esc(tierName(c.from))} → ${esc(tierName(c.to))}</h4><button type="button" class="btn-ghost rb-go" data-tier="${i}">看說明${icon('arrow-right', 16)}</button></article>`).join('')}</div>`;
 }
 
+const foot = (/** @type {string} */ text, /** @type {Deps} */ { icon }) => `<p class="rb-foot">${icon('info', 18)}<span>${text}</span></p>`;
 const heading = (/** @type {string} */ ic, /** @type {string} */ title, /** @type {string} */ side, /** @type {Deps} */ { icon }) => `<div class="rb-h">${icon(ic, 20)}<h3>${title}</h3>${side}</div>`;
 
 const marketName = (/** @type {string} */ market) => Object.hasOwn(MARKET_NAMES, market) ? MARKET_NAMES[/** @type {keyof typeof MARKET_NAMES} */ (market)] : market;
@@ -138,9 +141,10 @@ export function reminderDetailHtml(reminders, ins, today, deps) {
   }).join('')}</ul>`;
   const worst = (/** @type {Reminder[]} */ items) => Math.min(...items.map(r => RANK[r.level]));
   const cards = [
-    { items: dated, html: () => heading('calendar', '繳費與到期', `<span class="rb-side">今天 ${esc(today.replaceAll('-', '/'))}</span>`, deps) + rows(dated) },
+    { items: dated, html: () => heading('calendar', '繳費與到期', `<span class="rb-side">今天 ${esc(today.replaceAll('-', '/'))}</span>`, deps) + rows(dated)
+      + (dated.some(r => r.due?.kind === 'card') ? foot(`信用卡只看繳款日：${NOT_KNOWN}過了那天，就換成下一期。`, deps) : '') },
     { items: list.filter(r => r.limit), html: () => heading('bars', '投資上限', `${pillHtml('warn', `${limits.length} 項凍結加碼`, esc)}<button type="button" class="rb-side rb-all" data-rb-rules>查看規則${deps.icon('arrow-right', 16)}</button>`, deps) + limitTableHtml(limits, mark, deps) },
     { items: others, html: () => heading('notice', '其他提醒', '', deps) + rows(others) },
   ];
-  return !list.length && !cleared.length ? '' : `<div class="rb-detail">${cards.filter(c => c.items.length).sort((a, b) => worst(a.items) - worst(b.items)).map(c => `<section class="rb-panel">${c.html()}</section>`).join('')}${cleared.map((/** @type {any} */ r) => `<p class="rb-done">${icon('check', 16)}已解除：${esc(r.title)}</p>`).join('')}</div>`;
+  return !list.length && !cleared.length ? '' : `<div class="rb-detail">${cards.filter(c => c.items.length).sort((a, b) => worst(a.items) - worst(b.items)).map(c => `<section class="rb-panel">${c.html()}</section>`).join('')}${cleared.map((/** @type {any} */ r) => `<p class="rb-done">${icon('check', 16)}已解除：${esc(r.title)}</p>`).join('')}${cleared.length ? foot('真的處理好的才寫「已解除」；只是日期過了的，不會寫。', deps) : ''}</div>`;
 }
