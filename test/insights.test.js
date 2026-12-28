@@ -108,7 +108,7 @@ test('什麼都沒動，每天打開一次：日子過了會自己不見的每�
   assert.ok(before.has('ins-pay-i1') && before.has('ins-ending-i2'), '保單沒有人處理，不可以自己安靜下來');
 });
 
-test('填了「訂閱停用日」的訂閱，被訂閱追蹤頁改成即將停用，快續費的那一則才不見的：不是他處理的，不寫「已解除」；他自己停掉的照樣寫', async () => {
+test('快續費那一則列著的時候就填了「訂閱停用日」的，不見了不寫「已解除」：可能是訂閱追蹤頁自己改的，分不出來；沒填的，他停掉就寫', async () => {
   await reset();
   const open = async (/** @type {any} */ more) => {
     const db = store.load(); db.subscriptions = [{ id: 's', name: '測試訂閱', amount: 270, cycle: 'monthly', status: 'active', ...more }]; store.save(db);
@@ -116,7 +116,9 @@ test('填了「訂閱停用日」的訂閱，被訂閱追蹤頁改成即將停�
   };
   const soon = { nextCharge: dayFromNow(3) }, stops = dayFromNow(20);
   assert.deepEqual(await open({ ...soon, expiryDate: stops }), [['sub-charge-s'], []]);
-  assert.deepEqual(await open({ ...soon, expiryDate: stops, status: 'ending', endsOn: stops }), [[], []], '那一筆還沒扣');
+  assert.deepEqual(await open({ ...soon, expiryDate: stops, status: 'ending', endsOn: stops }), [[], []], '訂閱追蹤頁改成即將停用，那一筆還沒扣');
+  assert.deepEqual(await open({ ...soon, expiryDate: stops }), [['sub-charge-s'], []]);
+  assert.deepEqual(await open({ ...soon, expiryDate: stops, status: 'ended', active: false }), [[], []], '他自己停掉的，也分不出來');
   assert.deepEqual(await open(soon), [['sub-charge-s'], []]);
   assert.deepEqual(await open({ ...soon, status: 'ended', active: false }), [[], ['sub-charge-s']]);
 });
