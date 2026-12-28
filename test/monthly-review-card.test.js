@@ -2,6 +2,7 @@
 // 守不到：真瀏覽器的排版與顏色。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   MONTHLY_REVIEW_INFO, categoryInfoHtml, compareHtml, compareTo, monthlyReviewCardHtml, monthlyReviewMonthLabel, reviewModel, reviewTurns, rewardInfoHtml, shareText, unmatchedRefundInfoHtml,
 } from '../public/modules/monthly-review-card.js';
@@ -105,6 +106,13 @@ test('沒有可以比的月份時，長條只是看的：按不下去，也不�
   assert.match(monthlyReviewCardHtml(reviewOf([9000, 5000]), fmt), /aria-label="每個月的消費，點一個月就跟它比"/);
 });
 
+test('沒到齊的月份畫成斜線，正在看的那個月也是；缺好幾張卡時那一行會換行；說明講得出斜線是什麼、不用了的卡怎麼辦', () => {
+  const css = readFileSync(new URL('../public/overview.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), about = textOf(MONTHLY_REVIEW_INFO.settled.html);
+  for (const rule of ['.ov-rv-bar.part i { background: repeating-linear-gradient(', '.ov-rv .ov-rv-bar.part.on i { background: repeating-linear-gradient(', '.ov-rv-diff .ov-sub { white-space: normal; }']) assert.ok(css.includes(`\n${rule}`), rule);
+  assert.match(about, /還沒等到的月份畫成斜線/);
+  assert.match(about, /不用了的卡，從「卡片追蹤」刪掉，就不會再等它的帳單。/);
+});
+
 test('一開始跟最近一個有花費的舊月份比；前面都沒有才往後找；一個都沒有就不比', () => {
   const base = (...args) => { const model = reviewModel(reviewOf(...args)); return model.months[model.base]?.month; };
   assert.equal(base(FULL), '2026-10');
@@ -190,7 +198,7 @@ test('未計入消費：列得出各是什麼、哪個期間；沒有的不列�
   assert.match(textOf(all), /未配對退款 2 筆 所有月份共 700 元.*一次性收支 2 筆 11 月收入 680,000 元、支出 145,000 元.*點數回饋 1 筆 所有月份共 365 元.*有 1 筆同時在兩類裡/);
   assert.match(all, /data-info="refund"/); assert.match(all, /data-info="cashback"/);
   const lost = textOf(monthlyReviewCardHtml(reviewOf(FULL, { refunds, stray: { count: 2, total: 44000 } }), fmt));
-  assert.match(lost, /未計入消費 4 筆 44,000 元卡費找不到明細 .*缺明細的卡費 2 筆 11 月共 44,000 元.*未配對退款 2 筆/);
+  assert.match(lost, /未計入消費 4 筆 44,000 元卡費找不到明細 .*缺明細的卡費 2 筆 11 月銀行共扣了 44,000 元，可能是有卡片的帳單還沒匯入。刷卡的那幾個月，總消費會偏低。 未配對退款 2 筆/);
   const some = monthlyReviewCardHtml(reviewOf(FULL, { rewards }), fmt);
   assert.match(textOf(some), /未計入消費 1 筆/);
   assert.doesNotMatch(some, /待核對|找不到明細|缺明細|未配對退款|一次性收支|同時在兩類/);

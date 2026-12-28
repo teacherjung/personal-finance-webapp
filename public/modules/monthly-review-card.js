@@ -14,7 +14,7 @@ import { SPEND_COLORS, SPEND_REST } from './theme.js';
 export const MONTHLY_REVIEW_INFO = Object.freeze({
   settled: {
     title: '為什麼沒有「本月」？',
-    html: '<p>刷卡消費要等帳單來了才看得到，所以不放本月。</p><p>信用卡帳單常在月中截止，<b>後半個月刷的要等下一期帳單</b>。還沒等到的月份畫成斜線：金額可能再變多，先不拿來比，也不算進月均。</p>',
+    html: '<p>刷卡消費要等帳單來了才看得到，所以不放本月。</p><p>信用卡帳單常在月中截止，<b>後半個月刷的要等下一期帳單</b>。還沒等到的月份畫成斜線：金額可能再變多，先不拿來比，也不算進月均。</p><p>不用了的卡，從「卡片追蹤」刪掉，就不會再等它的帳單。</p>',
   },
   lens: {
     title: '「消費」和「現金流支出」差在哪？',
@@ -196,7 +196,7 @@ function omittedHtml(review, { money, icon }) {
   return {
     button: `<button type="button" data-rv="omit" aria-expanded="false" aria-controls="rvOmit">${icon('files', 18)}<span>未計入消費 <b>${excluded.count} 筆</b></span>${stray.count ? `<em>${money(stray.total)}卡費找不到明細</em>` : refund.count ? `<em>${refund.count} 筆退款待核對</em>` : ''}${icon('chevron-down', 18)}</button>`,
     panel: `<div class="ov-rv-help ov-rv-omit" id="rvOmit" hidden>
-        ${row('缺明細的卡費', stray.count, `${monthlyReviewMonthLabel(review.selectedMonth)}共 ${money(stray.total)}，可能是那張卡的帳單還沒匯入。那些刷卡沒有算進來，總消費會偏低。`)}
+        ${row('缺明細的卡費', stray.count, `${monthlyReviewMonthLabel(review.selectedMonth)}銀行共扣了 ${money(stray.total)}，可能是有卡片的帳單還沒匯入。刷卡的那幾個月，總消費會偏低。`)}
         ${row('未配對退款', refund.count, `所有月份共 ${money(refund.total)}，找不到對應的消費，先不扣。`, 'refund')}
         ${row('一次性收支', once.count, `${monthlyReviewMonthLabel(review.selectedMonth)}收入 ${money(once.income)}、支出 ${money(once.expense)}，不算進消費與日常現金流。`)}
         ${row('點數回饋', rewards.count, `所有月份共 ${money(rewards.total)}，是點數折抵帳單，不列入消費。`, 'cashback')}

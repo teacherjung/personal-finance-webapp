@@ -126,8 +126,10 @@ test('buildMonthlyReview：銀行那本這個月有幾筆、其中幾筆是日�
   const rows = [tx('card', '2026-05-10', 700), bank('rent', '2026-06-07'), bank('sofa', '2026-05-07', { oneOff: true }), bank('usd', '2026-04-07', { currency: 'USD' }), bank('move', '2026-05-08', { type: 'transfer', category: '內轉' })];
   const count = (month) => { const { rows: all, daily } = buildMonthlyReview({ transactions: [tx('first', '2026-03-10', 700), ...rows] }, month, new Date(2026, 6, 22)).selected.cashflow; return [all, daily]; };
   assert.deepEqual(['2026-03', '2026-05', '2026-06', '2026-04'].map(count), [[0, 0], [2, 0], [1, 1], [1, 1]], '刷卡不算；內轉與一次性算紀錄、不算日常；外幣照算，現金流照樣加它');
-  const lost = buildMonthlyReview({ transactions: [...rows, bank('paid', '2026-06-23', { category: '', note: '台新卡費', amount: 44000 })] }, '2026-06', new Date(2026, 6, 22));
-  assert.deepEqual([lost.selected.stray, lost.excluded.count], [{ count: 1, total: 44000 }, 1]);
+  const fees = [['2026-06-23', 44000], ['2026-05-23', 27000]].map(([date, amount]) => bank(`fee${date}`, date, { category: '', note: '台新卡費', amount }));
+  const lost = (month) => { const { selected, excluded } = buildMonthlyReview({ transactions: [...rows, ...fees] }, month, new Date(2026, 6, 22)); return [selected.stray, excluded.count]; };
+  assert.deepEqual(lost('2026-06'), [{ count: 1, total: 44000 }, 1]);
+  assert.deepEqual(lost('2026-05'), [{ count: 1, total: 27000 }, 2], '看哪個月就列哪個月扣的；另一筆是那個月的一次性');
 });
 
 test('buildMonthlyReview：未指定月份時跳過尚未匯入的空月，明點空月仍照選', () => {
