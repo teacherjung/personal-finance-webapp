@@ -745,7 +745,7 @@ test('開著的提醒視窗換了一天，不會變成一片空白：今天的�
   cleared = ['昨天那一項'];
   night(1000); await back();
   el('[data-rb-open="cleared"]').click(); await settle();
-  assert.deepEqual(said(), ['已解除的提醒', '已解除：昨天那一項 的標題']);
+  assert.deepEqual(said(), ['已解除的提醒', '已解除：昨天那一項 的標題真的處理好的才寫「已解除」；只是日期過了的，不會寫。']);
   cleared = [];
   night(1000); await back();
   assert.deepEqual(said(), none);

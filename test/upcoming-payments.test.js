@@ -246,6 +246,21 @@ test('卡費金額｜不提供金額的帳單交易不算數：讀不到應繳�
   assert.equal(amountWith({ stmtDueDate: JSON.parse('{"toString":null}') }), null, '截止日是物件');
 });
 
+test('卡費｜帳單印著應繳 0 元的那一期沒有事要做：付款時程寫「這期不用繳」，提醒不列；有要繳的、讀不到金額的照樣提醒', () => {
+  const day = isoFromToday(3);
+  for (const [why, stmtDue, reminded, said] of /** @type {[string, any, boolean, RegExp][]} */ ([
+    ['應繳 0 元', 0, false, /class="ov-amt none">這期不用繳</], ['有要繳的', 777, true, /class="ov-amt">777 元</], ['讀不到金額', undefined, true, /查看帳單/],
+  ])) {
+    const s = buildSummary(summaryDb({ cards: [{ id: 'c1', name: '測試卡', type: 'credit', dueDay: Number(day.slice(8)) }], transactions: [billTx('c1', { stmtDue, stmtDueDate: day })] }));
+    assert.equal(s.reminders.some(r => r.key === 'card-due-c1'), reminded, why);
+    const html = upcomingPaymentsHtml(s.upcomingPayments, { esc, money });
+    assert.match(html, said, why);
+    assert.equal(/這期不用繳/.test(html), !reminded, why);
+  }
+  const free = upcomingPaymentsHtml({ horizonDays: 30, total: 0, unknownAmountCount: 0, items: [{ kind: 'subscription', id: 's', name: '免費的', date: day, days: 3, amount: 0 }] }, { esc, money });
+  assert.doesNotMatch(free, /不用繳/, '只有卡費這樣寫：訂閱沒填金額也是 0');
+});
+
 test('卡費金額｜說明窗講清楚：要上傳帳單、截止日跟繳款日同一天才有金額，其他的不在合計裡', () => {
   assert.match(NOTES, /卡費沒金額 需有當期帳單，且帳單截止日與卡片繳款日相同，才會計入已知金額/);
 });
@@ -310,10 +325,11 @@ test('呈現層｜沒有項目時說沒有登記、不印合計', () => {
   assert.ok(upcomingPaymentsHtml(undefined, { esc, money }).includes('ov-empty'), '舊版 summary 沒帶欄位時不可炸');
 });
 
-test('呈現層｜標題說最近要付的是什麼：英文名字前後留空格、名字以「卡」結尾不重複、同一天有幾筆要講', () => {
+test('呈現層｜標題說最近要付的是什麼：卡費只講繳款日，不說他要繳；英文名字前後留空格；同一天有幾筆要講', () => {
   const it = (kind, name, days = 2, date = '2026-12-21') => ({ kind, name, days, date });
-  assert.equal(upcomingHeadline([it('card', '台新'), it('card', '富邦', 7, '2026-12-26')]), '2 天後要繳台新卡費');
-  assert.equal(upcomingHeadline([it('card', '富邦卡', 0)]), '今天要繳富邦卡費');
+  assert.equal(upcomingHeadline([it('card', '台新'), it('card', '富邦', 7, '2026-12-26')]), '2 天後是台新的繳款日');
+  assert.equal(upcomingHeadline([it('card', '富邦卡', 0)]), '今天是富邦卡的繳款日');
+  assert.equal(upcomingHeadline([it('card', 'CUBE', 3), it('card', '台新', 3)]), '3 天後是 CUBE 等 2 筆的繳款日');
   assert.equal(upcomingHeadline([it('subscription', 'iCloud 2TB', 1)]), '明天要繳 iCloud 2TB 訂閱費');
   assert.equal(upcomingHeadline([it('insurance', '意外險'), it('card', '台新')]), '2 天後要繳意外險保費等 2 筆');
   assert.equal(upcomingHeadline([it('toString', '某項')]), '2 天後要繳某項', '認不得的種類不寫費用名');

@@ -76,7 +76,7 @@ test('提醒｜信用卡繳款：第 7 天要出現、第 8 天不可出現；�
   //    視窗收到 3 之後 info 級整個變成打不到的死碼＝這張提醒再也不會有「提早幾天的溫和提示」階段。
   //    這裡把視窗尾端（7／8）與升級門檻（4／3）四格全部釘住，刻度往任一方向挪一格都會紅。
   // ⚠️ 近端（第 0 天）是後補的（#413 自審）：升級判斷只有上界，`d <= 3` 加個下界 `d >= 1` 之後，
-  //    標題寫著「今天繳款」的那一格會悄悄從 warn 降成 info——最急的一格反而變成溫和提示，
+  //    標題寫著「今天是繳款日」的那一格會悄悄從 warn 降成 info——最急的一格反而變成溫和提示，
   //    而既有的「兩張卡的繳款提醒 key」那題只看 key、不看 level，擋不住。
   const cardWithDueIn = (days) => {
     const d = new Date(Date.now() + days * 86400000);
@@ -98,7 +98,7 @@ test('提醒｜信用卡繳款：第 7 天要出現、第 8 天不可出現；�
 
   const dueToday = findR(cardWithDueIn(0), 'card-due-c1');
   assert.ok(dueToday, '繳款當天必須出現（視窗近端＝最急的那一格）');
-  assert.match(dueToday.title, /今天繳款/, '當天的標題寫「今天繳款」，不是「0 天後」');
+  assert.match(dueToday.title, /今天是繳款日/, '當天的標題寫「今天是繳款日」，不是「0 天後」');
   assert.equal(dueToday.level, 'warn',
     '繳款當天仍是 warn（升級判斷補上下界、例如 `d <= 3` 改 `d <= 3 && d >= 1`，今天就會被悄悄降成 info）');
 });
