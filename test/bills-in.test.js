@@ -22,8 +22,10 @@ const rent = (months) => months.flatMap(month => [['07', 'expense', '居住', 27
 /** 銀行扣的一筆卡費；bank 是哪家銀行的帳。 */
 const paid = (date, amount, note, { bank = '合成銀行', summary = '轉帳', ...more } = {}) => ({ id: `${date}${note}`, date, type: 'expense', category: '', amount, ledger: 'cashflow', source: 'bank', bankRef: `bank2|${bank}|9001****3301|${date}|out|${amount}|7000|${summary}|${note}`, bankSummary: summary, bankNote: note, ...more });
 /** 每個月一句：台新→11-05＝刷卡明細只算到那天；台新缺09＝缺那一期；銀行＝沒有銀行收支。 */
-const lacking = (transactions, cards = [TAISHIN, FUBON, FAR], months = MONTHS) => [...missingBills({ cards, transactions }, months)]
+const lacking = (transactions, cards = [TAISHIN, FUBON, FAR], months = MONTHS) => [...missingBills({ cards, transactions }, months, next(months[months.length - 1]))]
   .map(([month, { cards: late, bank }]) => `${month.slice(5)}：${[...late.map(c => c.lost ? `${c.name}缺${c.lost.slice(5)}` : `${c.name}→${c.until.slice(5)}`), ...(bank ? ['銀行'] : [])].join('、')}`);
+/** 那個月找不到明細的卡費：[幾筆, 共多少]。 */
+const stray = (transactions, cards = [TAISHIN, FUBON, FAR], month = '2026-11') => { const { count, total } = strayCardPayments({ cards, transactions }, month, '2026-12'); return [count, total]; };
 
 const all = range('2026-05', '2026-12'), upTo = (last) => range('2026-05', last), but9 = all.filter(period => period !== '2026-09');
 
@@ -67,7 +69,7 @@ test('刷卡日後來改過的，照帳單上印的那天', () => {
 
 test('刷卡日、期別讀成還沒到的：不採用，那張卡照別的明細算，別張卡也照樣追', () => {
   const mine = bills(TAISHIN, upTo('2026-11')), others = [...bills(FUBON, upTo('2026-11')), ...rent(MONTHS)], both = ['11：台新→11-05、富邦→11-08'];
-  for (const date of ['2027-12-20', '2027-01-03']) assert.deepEqual(lacking([...mine, ...others, { ...mine[0], id: 'x', date, stmtRef: `c1|${date}|7000|合成店家` }]), both, date);
+  for (const date of ['2027-12-20', '2027-01-03', '2026-12-20']) assert.deepEqual(lacking([...mine, ...others, { ...mine[0], id: 'x', date, stmtRef: `c1|${date}|7000|合成店家` }]), both, date);
   assert.deepEqual(lacking([...mine.map(t => t.stmtMonth === '2026-11' ? { ...t, stmtMonth: '2027-11' } : t), ...others]), both, '11 月那期讀成隔年的');
 });
 
@@ -136,6 +138,7 @@ test('漏匯的那一期靠銀行扣的卡費抓出來；一期跨兩個月，�
   assert.deepEqual(lacking(db(paid('2026-09-23', 21700, '台新卡費'))), ['08：台新缺09', '09：台新缺09']);
   assert.deepEqual(lacking(db(paid('2026-10-01', 21700, '遠銀信用卡費'))), ['08：遠銀缺09', '09：遠銀缺09'], '10/1 繳的是 9/12 結帳的那一期');
   assert.deepEqual(lacking([...bills(TAISHIN, all.filter(period => period !== '2026-10')), paid('2026-10-06', due(TAISHIN, '2026-09'), '台新卡費')]), [], '晚繳的 9 月那期，不是 10 月那期');
+  assert.deepEqual(lacking(db(paid('2026-09-23', 21700, '台新卡費', { oneOff: true }))), [], '標了一次性的不拿來對');
   assert.deepEqual(lacking([...bills(TAISHIN, all.filter(period => period !== '2026-10')), paid('2026-10-05', 700, '台新卡費')]), [], '結帳那天付的是上一期：10 月那期的帳單還沒印出來');
   assert.deepEqual(lacking([...bills(TAISHIN, but9), ...bills(FAR, upTo('2026-11').filter(period => period !== '2026-09')), ...rent(MONTHS), paid('2026-09-23', 21700, '台新卡費')]), ['08：台新缺09', '09：台新缺09'], '台新漏的那一期，不會讓空過一期的遠銀看起來每期都刷');
   assert.deepEqual(lacking([...bills(TAISHIN, but9.filter(period => period < '2026-12')), paid('2026-09-23', 21700, '台新卡費')]), ['08：台新缺09', '09：台新缺09', '11：台新→11-05'], '漏了一期，不是不刷了');
@@ -147,10 +150,41 @@ test('漏匯的那一期靠銀行扣的卡費抓出來；一期跨兩個月，�
   assert.deepEqual(ends(30, '2026-09', '2026-10-15'), ['08：台新缺09', '09：台新缺09'], '8/31 刷的在 9 月那期');
 });
 
+test('結帳前就先繳清的：新辦的、偶爾才刷的卡，不會被說缺了上一期；每期都刷的，漏匯照樣看得出來', () => {
+  const early = (periods, date, amount) => { const rows = [...bills(TAISHIN, all), ...bills(FAR, periods), ...rent(MONTHS), paid(date, amount, '遠銀信用卡費')]; return [lacking(rows), stray(rows, undefined, date.slice(0, 7))]; };
+  const seldom = ['2026-05', '2026-06', '2026-08', '2026-11'];   // 12 號結帳；11 月那期刷了 10/20、11/3、11/10 三筆
+  assert.deepEqual(early(seldom, '2026-11-05', 14000), [[], [0, 0]], '到 11/5 為止刷了兩筆');
+  for (const two of [['2026-07', '2026-08'], ['2026-07', '2026-09'], ['2026-08', '2026-09']]) assert.deepEqual(early([...two, '2026-11'], '2026-11-05', 14000), [[], [0, 0]], `前三期裡只有 ${two}，也是偶爾才刷`);
+  assert.deepEqual(early(['2026-07', '2026-08', '2026-09', '2026-11', '2026-12'], '2026-11-05', 14000), [['09：遠銀缺10', '10：遠銀缺10'], [1, 14000]], '前三期都有，才當成漏匯');
+  assert.deepEqual(stray([...bills(FAR, seldom), paid('2026-11-03', 14000, '遠銀信用卡費')]), [0, 0], '刷的當天就繳');
+  assert.deepEqual(early(range('2026-10', '2026-12'), '2026-10-08', 14000), [[], [0, 0]], '新卡的第一期');
+  const byHand = { id: 'h', date: '2026-11-05', type: 'expense', category: '', amount: 14000, note: '繳卡費' };
+  for (const pay of [byHand, paid('2026-11-05', 14000, '合成信用卡費')]) for (const periods of [seldom, all]) assert.deepEqual(stray([...bills(FAR, periods), pay]), [0, 0], `看不出哪一家：${pay.note ?? pay.bankNote}、${periods.length} 期`);
+  assert.deepEqual(early(seldom.slice(0, 3), '2026-11-02', 14000), [['09：遠銀缺10', '10：遠銀缺10'], [1, 14000]], '寫明是遠銀的，不看台新刷了多少');
+  assert.deepEqual(early(seldom, '2026-11-05', 7000), [['09：遠銀缺10', '10：遠銀缺10'], [1, 7000]], '只先繳一部分的，跟漏匯分不出來');
+  assert.deepEqual(lacking([...bills(TAISHIN, but9), ...rent(MONTHS), paid('2026-10-04', 21000, '台新卡費')]), ['08：台新缺09', '09：台新缺09'], '每期都刷、每期都先繳清：10/4 繳的是 10 月那期，9 月那期沒匯');
+});
+
 test('漏匯好幾期的那張卡，下一期的提醒照樣先講明細算到哪一天，同一張卡不講兩次', () => {
   assert.deepEqual(lacking([...bills(TAISHIN, all), ...bills(FAR, upTo('2026-11')), ...rent(MONTHS), paid('2026-12-01', 21000, '遠銀卡費'), paid('2027-01-01', 21700, '遠銀卡費')]), ['11：遠銀→11-12']);
   assert.deepEqual(lacking([...bills(TAISHIN, all), ...bills(FAR, upTo('2026-09')), ...rent(MONTHS), paid('2026-11-01', 21700, '遠銀卡費'), paid('2026-12-01', 21700, '遠銀卡費')]), ['09：遠銀→09-12', '10：遠銀→09-12', '11：遠銀→09-12'], '兩期沒匯，但銀行還在扣：不是沒在用了');
   assert.deepEqual(lacking([...bills(TAISHIN, all), ...bills(FAR, upTo('2026-08')), ...rent(MONTHS), paid('2026-10-01', 21700, '遠銀卡費')]), ['08：遠銀缺09', '09：遠銀缺09'], '最後只多扣了 9 月那期');
+});
+
+test('同一家有新卡舊卡：缺的那一期算在最近還在匯的那張，不會以為舊卡還在用；舊卡刪掉了也一樣，它的卡費不會說成新卡缺', () => {
+  const old = { ...TAISHIN, name: '台新舊' }, fresh = { ...TAISHIN, id: 'c4', name: '台新新', statementDay: 20 }, used = bills(old, upTo('2026-06')), miss = [...bills(fresh, but9), paid('2026-09-24', 21700, '台新信用卡費')];
+  assert.deepEqual(lacking([...used, ...bills(fresh, upTo('2026-11')), paid('2026-12-24', 21700, '台新信用卡費')], [old, fresh]), ['11：台新新→11-20'], '新卡 12 月那期還沒匯');
+  for (const rows of [[...used, ...miss], [...miss, ...used]]) assert.deepEqual(lacking(rows, [old, fresh]), ['08：台新新缺09', '09：台新新缺09']);
+  for (const name of ['台新舊卡', '台新 GoGo', '台新信用卡']) for (const note of ['台新卡費', '台新信用卡款']) {
+    assert.deepEqual(lacking([...bills({ ...old, name }, upTo('2026-06')), ...bills(fresh, but9), paid('2026-09-24', 21700, note)], [fresh]), ['08：台新新缺09', '09：台新新缺09'], `刪掉的叫${name}：${note}`);
+  }
+  const parts = ['2026-07', '2026-08', '2026-09'].map(month => paid(`${month}-27`, 5000, '遠銀信用卡費')), renewed = [...bills(FAR, range('2026-10', '2026-12')), ...parts];
+  const since7 = ['06：遠銀缺07', '07：遠銀缺07', '08：遠銀缺08', '09：遠銀缺09'];
+  const nameless = { ...FAR, id: 'c6', name: '樂家卡', issuer: '' };
+  for (const cards of [[FAR], [FAR, nameless]]) assert.deepEqual(lacking([...bills(nameless, upTo('2026-09')), ...renewed], cards), [], `10 月才換的新卡，7、8、9 月繳的是舊的樂家卡；登記著 ${cards.length} 張`);
+  assert.deepEqual(lacking([...bills(nameless, all), ...bills(FAR, but9), ...rent(MONTHS), paid('2026-09-27', 5000, '遠銀信用卡費')], [FAR]), ['08：遠銀缺09', '09：遠銀缺09'], '早就在匯的卡中間漏一期，跟那張看不出哪家的沒關係');
+  assert.deepEqual(lacking([...bills({ ...FAR, id: 'c6', name: '台新卡' }, upTo('2026-09')), ...renewed], [FAR]), since7, '刪掉的看得出是別家的，跟它沒關係');
+  assert.deepEqual(lacking(renewed, [FAR]), since7, '10 月才開始匯的卡，銀行早就在扣它的卡費');
 });
 
 /** 銀行扣的這一筆，認不認得出是這張卡的：認得出，就會說它缺 9 月那期。 */
@@ -159,17 +193,19 @@ const CATHAY = { id: 'c5', name: 'CUBE', issuer: '國泰世華銀行' };
 
 test('銀行那一行寫的是哪一家：簡稱、全名、前後多寫幾個字、寫在另一欄都認得', () => {
   for (const note of ['台新卡費', '台新銀行信用卡費', '台新國際商業銀行信用卡款', '台新國際商業銀行股份有限公司信用卡費', '代繳台新卡費', '臺新卡費', '台新卡費自動扣繳', '台新 信用卡費', '信用卡費 台新銀行', '9月台新卡費', '委託扣繳台新信用卡卡費']) assert.equal(reads(TAISHIN, note), true, note);
-  for (const [issuer, note] of [['台北富邦銀行', '富邦信用卡費'], ['台北富邦銀行', '北富銀信用卡費'], ['遠東商銀', '遠銀信用卡費'], ['遠東商銀', '遠東國際商業銀行信用卡費'], ['中國信託銀行', '中信卡費'], ['第一銀行', '一銀信用卡費'], ['合作金庫銀行', '合庫卡費'], ['匯豐銀行（台灣）', '滙豐信用卡費'], ['上海商業儲蓄銀行', '上海商銀信用卡費'], ['自己打的合成銀行', '合成銀行信用卡費']]) assert.equal(reads({ id: 'c6', name: '卡', issuer }, note), true, `${issuer}：${note}`);
+  for (const [issuer, note] of [['台北富邦銀行', '富邦信用卡費'], ['台北富邦銀行', '北富銀信用卡費'], ['台北富邦', '北富銀信用卡費'], ['富邦', '北富銀信用卡費'], ['遠東商銀', '遠銀信用卡費'], ['遠東商銀', '遠東國際商業銀行信用卡費'], ['中國信託銀行', '中信卡費'], ['第一銀行', '一銀信用卡費'], ['合作金庫銀行', '合庫卡費'], ['匯豐銀行（台灣）', '滙豐信用卡費'], ['上海商業儲蓄銀行', '上海商銀信用卡費'], ['自己打的合成銀行', '合成銀行信用卡費']]) assert.equal(reads({ id: 'c6', name: '卡', issuer }, note), true, `${issuer}：${note}`);
   assert.equal(reads(CATHAY, '信用卡款', { summary: '國泰世華卡費' }), true, '寫在摘要');
   assert.equal(reads(CATHAY, '900100', { summary: '國泰世華信用卡款' }), true, '備註只有號碼');
   assert.equal(reads(TAISHIN, '', { summary: '台新卡費' }), true, '沒有備註');
-  assert.equal(reads({ id: 'c6', name: '台新 玫瑰', issuer: '' }, '台新卡費'), true, '沒填發卡行就看卡名');
+  for (const [name, note] of [['台新 玫瑰', '台新卡費'], ['富邦 J 卡', '北富銀信用卡費'], ['合成玫瑰卡', '合成玫瑰卡費']]) assert.equal(reads({ id: 'c6', name, issuer: '' }, note), true, `沒填發卡行就看卡名：${name}`);
   for (const field of ['summary', 'remark', 'note']) assert.deepEqual(lacking([...bills(TAISHIN, but9), { id: 'h', date: '2026-09-26', type: 'expense', category: '', amount: 700, [field]: '繳台新卡費' }]), ['08：台新缺09', '09：台新缺09'], `手動記的也看：${field}`);
 });
 
 test('銀行那一行寫的是別家，就不當成這張卡的：順序不一樣的、只差幾個字的、一個字分不出是哪一家的', () => {
   for (const [issuer, note] of [['台新銀行', '新台幣帳戶信用卡費'], ['台中銀行', '中銀信用卡費'], ['國泰世華銀行', '華泰信用卡費'], ['中國信託銀行', '台中信用卡費'], ['星展銀行（台灣）', '台灣中小企業銀行信用卡費'], ['上海商業儲蓄銀行', '台灣中小企業銀行信用卡費'], ['遠東商銀', '聯邦商銀信用卡費'], ['新光銀行', '台新卡費'], ['台灣銀行', '台灣企銀信用卡費'], ['台灣企銀', '台灣銀行信用卡費'], ['星展銀行（台灣）', '台灣銀行信用卡費'], ['台新銀行', '台銀信用卡費'], ['國泰世華銀行', '華銀信用卡費'], ['樂天國際商業銀行', '國際信用卡費'], ['中國信託銀行', '中華電信信用卡費']]) assert.equal(reads({ id: 'c6', name: '台灣卡', issuer }, note), false, `${issuer}：${note}`);
   assert.equal(reads(TAISHIN, '國泰世華卡費', { bank: '台新銀行' }), false, '從台新的帳戶扣國泰的卡費');
+  assert.equal(reads({ id: 'c6', name: '新卡', issuer: '' }, '台新卡費'), false, '卡名剛好有「新」「卡」兩個字');
+  assert.deepEqual(stray([...bills({ ...FAR, name: '台新卡' }, all), paid('2026-11-23', 700, '遠銀信用卡費')], [{ ...FAR, name: '遠銀卡', issuer: '' }]), [0, 0], '沒填發卡行的，看改過以後的卡名');
 });
 
 test('銀行沒寫是哪一家，當作銀行自己的卡', () => {
@@ -177,12 +213,12 @@ test('銀行沒寫是哪一家，當作銀行自己的卡', () => {
   for (const bank of ['合成銀行', '台新銀行']) assert.equal(reads(CATHAY, '信用卡款', { bank }), false, bank);
 });
 
-const stray = (transactions, cards = [TAISHIN, FUBON, FAR], month = '2026-11') => { const { count, total } = strayCardPayments({ cards, transactions }, month); return [count, total]; };
 test('卡費找不找得到明細：從沒匯過帳單的卡找不到；那一期匯過、或跟印的應繳金額一樣就找得到，只繳一部分也算', () => {
   const mine = bills(TAISHIN, all), two = [paid('2026-11-26', 27000, '北富銀信用卡費'), paid('2026-11-02', 17000, '遠銀信用卡款')], owed = due(TAISHIN, '2026-11');
   assert.deepEqual(stray([...mine, paid('2026-11-23', owed, '台新卡費'), ...two]), [2, 44000]);
   assert.deepEqual(stray([...mine, ...two], undefined, '2026-10'), [0, 0], '只算那個月扣的');
   assert.deepEqual(stray([...mine, paid('2026-11-23', 5000, '台新卡費')]), [0, 0], '只繳一部分');
+  assert.deepEqual(stray([...mine.map(t => t.stmtMonth === '2026-11' ? { ...t, stmtMonth: '2027-11' } : t), paid('2026-11-23', owed, '台新卡費')]), [0, 0], '那一期的年份讀錯了');
   assert.deepEqual(stray([...mine, paid('2026-11-23', owed, '信用卡款')]), [0, 0], '看不出哪一家，但金額一樣');
   assert.deepEqual(stray([...mine, paid('2026-11-23', owed - 70, '合成信用卡款')]), [1, owed - 70]);
   assert.deepEqual(stray([...bills(FUBON, ['2026-10']), paid('2026-11-12', due(FUBON, '2026-10'), '合成信用卡款')]), [0, 0], '繳的是上個月結帳的那一期');
@@ -204,7 +240,7 @@ test('每期都繳一樣的錢：一份帳單的應繳金額只抵一筆，漏�
   for (const card of [late, plain]) assert.deepEqual(months([...bills(late, upTo('2026-11'), same), ...pay('合成信用卡款', ['2026-07-10', '2026-08-10', '2026-09-10', '2026-10-10', '2026-11-10', '2026-12-10'])], [card]), [], '每一筆都有自己的那一期');
 });
 
-test('找不到明細的卡費只看銀行扣的、沒有分類的那種：刷卡明細、別的支出、退回來的、標了一次性的、已經給了分類的都不算', () => {
+test('找不到明細的卡費只看沒有分類的支出：刷卡明細、別的支出、退回來的、標了一次性的、已經給了分類的都不算', () => {
   const pay = paid('2026-11-23', 21700, '合成信用卡費');
   for (const category of ['', ' ']) assert.deepEqual(stray([{ ...pay, category }], []), [1, 21700]);
   for (const change of [{ amount: 0 }, { ledger: 'card' }, { type: 'income' }, { amount: -21700 }, { oneOff: true }, { category: '生活' }, { date: '2026-11-31' }, { bankNote: '合成手續費' }]) assert.deepEqual(stray([{ ...pay, ...change }], []), [0, 0], JSON.stringify(change));
@@ -225,6 +261,6 @@ test('帳上的怪資料不會讓總覽開不起來', () => {
   const rows = [{ ...swipe, id: 'x', date: '2026-1x-07', stmtRef: 'c1|2026-1x-07|7000|合成店家' }, { ...swipe, stmtMonth: '2026-11x' }, ...change(['stmtRef', 'account', 'category', 'summary', 'note', 'stmtMonth', 'date'], words, swipe, pay, byHand), ...change(['amount', 'stmtDue', 'bankNote', 'bankRef'], odd, swipe, pay)];
   const cards = [...change(['name', 'issuer'], words, TAISHIN), ...change(['statementDay'], odd, TAISHIN)];
   const db = { cards, transactions: [...rows, ...cards.flatMap(card => bills({ ...TAISHIN, id: card.id }, ['2026-11']))] };
-  assert.doesNotThrow(() => { missingBills(db, MONTHS); strayCardPayments(db, '2026-11'); });
-  assert.deepEqual([[...missingBills({}, MONTHS)], [...missingBills({}, [])], strayCardPayments({}, '')], [[], [], { count: 0, total: 0 }]);
+  assert.doesNotThrow(() => { missingBills(db, MONTHS, '2026-12'); strayCardPayments(db, '2026-11', '2026-12'); });
+  assert.deepEqual([[...missingBills({}, MONTHS, '2026-12')], [...missingBills({}, [], '2026-12')], strayCardPayments({}, '', '2026-12')], [[], [], { count: 0, total: 0 }]);
 });

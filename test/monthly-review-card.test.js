@@ -80,6 +80,7 @@ test('選到還沒到齊的月份：不寫平均每天、不比，講每張卡�
   assert.match(textOf(late), /帳單到齊後，再比支出和消費 沒有未計入消費的項目/);
   assert.doesNotMatch(late, /data-bar|data-rv="compare"|平均每天|data-rv="gap"|支出比消費/);
   assert.match(textOf(html({ lacking: { '2026-11': { cards: [], bank: true } } })), /跟別的月份比 — 還沒有銀行的日常收支/);
+  assert.match(textOf(html({ lacking: { '2026-11': { cards: [{ name: '富邦', until: '2025-11-08' }], bank: false } } })), /富邦算到 2025\/11\/8 /, '一年沒匯的，不能看起來只差半個月');
   assert.match(textOf(html({ lacking: { '2026-11': { cards: LATE.cards.slice(1), bank: true } } })), /富邦缺 11 月那期、還沒有銀行的日常收支/);
   const months = (...list) => Object.fromEntries(list.map(month => [month, LATE]));
   assert.match(textOf(html({ lacking: months('2026-09', '2026-10', '2026-11') })), /月均約 27\.0 萬.*9 月、10 月、11 月的帳單還沒到齊/);
@@ -110,7 +111,7 @@ test('沒到齊的月份畫成斜線，正在看的那個月也是；缺好幾�
   const css = readFileSync(new URL('../public/overview.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), about = textOf(MONTHLY_REVIEW_INFO.settled.html);
   for (const rule of ['.ov-rv-bar.part i { background: repeating-linear-gradient(', '.ov-rv .ov-rv-bar.part.on i { background: repeating-linear-gradient(', '.ov-rv-diff .ov-sub { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }']) assert.ok(css.includes(`\n${rule}`), rule);
   assert.match(about, /還沒等到的月份畫成斜線/);
-  assert.match(about, /不用了的卡，從「卡片追蹤」刪掉，就不會再等它的帳單。/);
+  assert.match(about, /不用了的卡，從「卡片追蹤」刪掉，就不會再等它的帳單；同一份帳單還有別張在用的，先別刪。/);
 });
 
 test('一開始跟最近一個有花費的舊月份比；前面都沒有才往後找；一個都沒有就不比', () => {
@@ -198,7 +199,7 @@ test('未計入消費：列得出各是什麼、哪個期間；沒有的不列�
   assert.match(textOf(all), /未配對退款 2 筆 所有月份共 700 元.*一次性收支 2 筆 11 月收入 680,000 元、支出 145,000 元.*點數回饋 1 筆 所有月份共 365 元.*有 1 筆同時在兩類裡/);
   assert.match(all, /data-info="refund"/); assert.match(all, /data-info="cashback"/);
   const lost = textOf(monthlyReviewCardHtml(reviewOf(FULL, { refunds, stray: { count: 2, total: 44000 } }), fmt));
-  assert.match(lost, /未計入消費 4 筆 44,000 元卡費找不到明細 .*缺明細的卡費 2 筆 11 月銀行共扣了 44,000 元，可能是有卡片的帳單還沒匯入。刷卡的那幾個月，總消費會偏低。 未配對退款 2 筆/);
+  assert.match(lost, /未計入消費 4 筆 44,000 元卡費找不到明細 .*缺明細的卡費 2 筆 11 月共繳了 44,000 元，對不到帳單：可能是有卡片還沒匯帳單，總消費會少算；也可能只是提早繳、分次繳。 未配對退款 2 筆/);
   const some = monthlyReviewCardHtml(reviewOf(FULL, { rewards }), fmt);
   assert.match(textOf(some), /未計入消費 1 筆/);
   assert.doesNotMatch(some, /待核對|找不到明細|缺明細|未配對退款|一次性收支|同時在兩類/);

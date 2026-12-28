@@ -5,6 +5,7 @@
 
 import { big, ring, signed } from './overview-cards.js';
 import { axisTicks } from './overview-trends.js';
+import { literalDay, toDate } from './calendar-date.js';
 import { SPEND_COLORS, SPEND_REST } from './theme.js';
 
 /** @typedef {import('./overview-cards.js').Deps} Deps */
@@ -14,7 +15,7 @@ import { SPEND_COLORS, SPEND_REST } from './theme.js';
 export const MONTHLY_REVIEW_INFO = Object.freeze({
   settled: {
     title: '為什麼沒有「本月」？',
-    html: '<p>刷卡消費要等帳單來了才看得到，所以不放本月。</p><p>信用卡帳單常在月中截止，<b>後半個月刷的要等下一期帳單</b>。還沒等到的月份畫成斜線：金額可能再變多，先不拿來比，也不算進月均。</p><p>不用了的卡，從「卡片追蹤」刪掉，就不會再等它的帳單。</p>',
+    html: '<p>刷卡消費要等帳單來了才看得到，所以不放本月。</p><p>信用卡帳單常在月中截止，<b>後半個月刷的要等下一期帳單</b>。還沒等到的月份畫成斜線：金額可能再變多，先不拿來比，也不算進月均。</p><p>不用了的卡，從「卡片追蹤」刪掉，就不會再等它的帳單；同一份帳單還有別張在用的，先別刪。</p>',
   },
   lens: {
     title: '「消費」和「現金流支出」差在哪？',
@@ -126,16 +127,17 @@ export function compareTo({ months, total }, i) {
   return { name, base, delta, title: delta ? `比 ${name}${delta > 0 ? '多' : '少'}花` : `跟 ${name}一樣`, pct: base > 0 ? Math.abs(delta) / base * 100 : null };
 }
 
-/** 還缺哪些帳單：每張卡的刷卡明細算到哪一天，或缺哪一期。 @param {NonNullable<Model['lacking']>} lacking @param {Deps['esc']} esc */
-export function lackingText({ cards, bank }, esc) {
-  const day = (/** @type {string} */ iso) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8))}`;
-  const each = cards.map((/** @type {any} */ c) => `${esc(c.name)}${c.lost ? `缺 ${monthlyReviewMonthLabel(c.lost)}那期` : `算到 ${day(c.until)}`}`);
+/** 還缺哪些帳單：每張卡的刷卡明細算到哪一天，或缺哪一期。 @param {NonNullable<Model['lacking']>} lacking @param {string} month 看的是哪個月 @param {Deps['esc']} esc */
+export function lackingText({ cards, bank }, month, esc) {
+  // 跟看的那個月不同年就寫年份：一年沒匯的「算到 11/5」，看起來會像只差半個月
+  const each = cards.map((/** @type {any} */ c) => `${esc(c.name)}${c.lost ? `缺 ${monthlyReviewMonthLabel(c.lost)}那期` : `算到 ${literalDay(c.until, toDate(`${month}-15`))}`}`);
   return [...each, ...(bank ? ['還沒有銀行的日常收支'] : [])].join('、');
 }
 
 /** 比較那一欄選單以下的部分。 @param {Model} model @param {number} i @param {Deps} deps */
 export function compareHtml(model, i, { esc, money, icon }) {
-  if (i < 0) return `<p class="ov-v mid">—</p><p class="ov-sub">${model.total === null ? `這個月${model.blank(model.months[model.at].month)}` : model.lacking ? lackingText(model.lacking, esc) : '沒有別的月份可以比'}</p>`;
+  const { month } = model.months[model.at];
+  if (i < 0) return `<p class="ov-v mid">—</p><p class="ov-sub">${model.total === null ? `這個月${model.blank(month)}` : model.lacking ? lackingText(model.lacking, month, esc) : '沒有別的月份可以比'}</p>`;
   const { name, base, delta, pct } = compareTo(model, i), more = delta > 0;
   return `<p class="ov-v mid${delta ? more ? ' neg' : ' pos' : ''}">${big(money(Math.abs(delta)))}${delta ? `<em${more ? '' : ' class="down"'}>${pct === null ? '—' : `${icon('trending', 18)}${esc(shareText(pct))}`}</em>` : ''}</p>
     <p class="ov-sub">${name}消費 ${money(base)}</p>`;
@@ -196,7 +198,7 @@ function omittedHtml(review, { money, icon }) {
   return {
     button: `<button type="button" data-rv="omit" aria-expanded="false" aria-controls="rvOmit">${icon('files', 18)}<span>未計入消費 <b>${excluded.count} 筆</b></span>${stray.count ? `<em>${money(stray.total)}卡費找不到明細</em>` : refund.count ? `<em>${refund.count} 筆退款待核對</em>` : ''}${icon('chevron-down', 18)}</button>`,
     panel: `<div class="ov-rv-help ov-rv-omit" id="rvOmit" hidden>
-        ${row('缺明細的卡費', stray.count, `${monthlyReviewMonthLabel(review.selectedMonth)}銀行共扣了 ${money(stray.total)}，可能是有卡片的帳單還沒匯入。刷卡的那幾個月，總消費會偏低。`)}
+        ${row('缺明細的卡費', stray.count, `${monthlyReviewMonthLabel(review.selectedMonth)}共繳了 ${money(stray.total)}，對不到帳單：可能是有卡片還沒匯帳單，總消費會少算；也可能只是提早繳、分次繳。`)}
         ${row('未配對退款', refund.count, `所有月份共 ${money(refund.total)}，找不到對應的消費，先不扣。`, 'refund')}
         ${row('一次性收支', once.count, `${monthlyReviewMonthLabel(review.selectedMonth)}收入 ${money(once.income)}、支出 ${money(once.expense)}，不算進消費與日常現金流。`)}
         ${row('點數回饋', rewards.count, `所有月份共 ${money(rewards.total)}，是點數折抵帳單，不列入消費。`, 'cashback')}

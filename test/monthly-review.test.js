@@ -119,6 +119,8 @@ test('buildMonthlyReview：打開時停在最近一個帳單到齊的月份；�
   assert.deepEqual([of(three, '2026-06').selectedMonth, of(three, '2026-06').selected.total], ['2026-06', 700]);
   assert.equal(of([...three, buy('2026-07-02', '2026-07')]).selectedMonth, '2026-06', '下一期進來就到齊了');
   assert.equal(of([buy('2026-05-03', '2026-05')]).selectedMonth, '2026-05', '有花費的那個月還沒到齊，也不可以停在空白的 6 月');
+  const misread = of([buy('2026-04-20', '2026-05'), buy('2026-06-03', '2027-06'), tx('fee', '2026-06-23', 7000, { ledger: 'cashflow', source: 'bank', stmtRef: undefined, category: '', note: '合成銀行卡費' })], '2026-06');
+  assert.deepEqual([misread.months.map(row => Boolean(row.lacking)), misread.selected.stray.count], [[false, false, true], 0], '帳單年月讀成隔年的照刷卡日算：6 月還沒到齊，卡費也找得到明細');
 });
 
 test('buildMonthlyReview：銀行那本這個月有幾筆、其中幾筆是日常收支；找不到明細的卡費算進未計入消費的筆數', () => {
