@@ -108,7 +108,7 @@ test('沒有可以比的月份時，長條只是看的：按不下去，也不�
 
 test('沒到齊的月份畫成斜線，正在看的那個月也是；缺好幾張卡時那一行會換行；說明講得出斜線是什麼、不用了的卡怎麼辦', () => {
   const css = readFileSync(new URL('../public/overview.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), about = textOf(MONTHLY_REVIEW_INFO.settled.html);
-  for (const rule of ['.ov-rv-bar.part i { background: repeating-linear-gradient(', '.ov-rv .ov-rv-bar.part.on i { background: repeating-linear-gradient(', '.ov-rv-diff .ov-sub { white-space: normal; }']) assert.ok(css.includes(`\n${rule}`), rule);
+  for (const rule of ['.ov-rv-bar.part i { background: repeating-linear-gradient(', '.ov-rv .ov-rv-bar.part.on i { background: repeating-linear-gradient(', '.ov-rv-diff .ov-sub { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }']) assert.ok(css.includes(`\n${rule}`), rule);
   assert.match(about, /還沒等到的月份畫成斜線/);
   assert.match(about, /不用了的卡，從「卡片追蹤」刪掉，就不會再等它的帳單。/);
 });
