@@ -22,7 +22,8 @@ export function upcomingDateLabel(iso, today) {
   if (!m) return String(iso || '');
   const d = new Date(+m[1], +m[2] - 1, +m[3]);
   if (d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[3]) return String(iso);
-  return `${today && !today.startsWith(m[1]) ? `${m[1]}/` : ''}${m[2]}/${m[3]}（${WEEKDAYS[d.getDay()]}）`;
+  const year = today && !today.startsWith(m[1]) ? m[1] + '/' : '';
+  return `${year}${m[2]}/${m[3]}（${WEEKDAYS[d.getDay()]}）`;
 }
 
 /** @param {number} days */

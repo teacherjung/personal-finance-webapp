@@ -107,6 +107,21 @@ test('什麼都沒動，每天打開一次：會自己不見的每一種都遇�
   assert.ok(before.has('ins-pay-i1') && before.has('ins-ending-i2'), '保單沒有人處理，不可以自己安靜下來');
 });
 
+test('電腦的日期往回調過的那一次：還沒到日子才不見的，不寫「已解除」；之後處理好的照樣寫', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 0 });
+  await reset();
+  const open = async (/** @type {string} */ day, /** @type {string} */ payOn) => {
+    t.mock.timers.setTime(new Date(`${day}T09:00:00`).getTime());
+    const db = store.load(); db.cards = [{ id: 'c', name: '測試卡', type: 'credit', dueDay: 29 }];
+    db.insurance = [{ id: 'i', policyName: '測試保單', premium: 7000, premiumCycle: 'yearly', nextPayment: payOn }]; store.save(db);
+    const { all, cleared } = (await getInsights({ fetchImpl: failFetch })).reminders; return [all, cleared].map((list) => list.map((/** @type {any} */ r) => r.key).sort());
+  };
+  assert.deepEqual(await open('2026-12-28', '2026-12-27'), [['card-due-c', 'ins-pay-i'], []]);
+  assert.deepEqual(await open('2026-11-07', '2026-12-27'), [[], []], '繳費日還沒到才不見的');
+  assert.deepEqual(await open('2026-12-28', '2026-12-27'), [['card-due-c', 'ins-pay-i'], []]);
+  assert.deepEqual(await open('2026-12-28', '2027-12-27'), [['card-due-c'], ['ins-pay-i']]);
+});
+
 test('借款超過持股市值：槓桿、佔比都算不出來才不見的，不寫「已解除」，別的處理好了照樣寫；漲回來，淨值不再是負的才寫', async () => {
   const priceIs = async (/** @type {number} */ price, /** @type {number} */ paidTo) => {
     const db = store.load(); db.insurance = [{ id: 'i', policyName: '測試保單', premium: 7000, premiumCycle: 'yearly', nextPayment: dayFromNow(paidTo) }];
