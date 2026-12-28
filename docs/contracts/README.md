@@ -161,7 +161,7 @@
 - `test/overview-trends.test.js`（走勢圖的缺月、刻度、月份標示與滑過點選）
 - `test/overview-ui.test.js`（總覽說明視窗接在頁面上：開關窗、試算、標一次性）
 - `test/overview.test.js`（總覽明細對得起總數、卡片與說明視窗在各種情況的文字）
-- `test/portfolio-remote-actions.test.js`（自己按「更新報價」或同步拿到新的股價，要說「拿到了」）
+- `test/portfolio-remote-actions.test.js`（自己按「更新報價」或同步，股價拿到了、沒拿到都要說）
 - `test/reminder-board.test.js`（提醒卡寫哪一件、數字怎麼算、明細怎麼排、後端給的日期與占比）
 - `test/securities-states-ui.test.js`（證券交易頁的同步，同一句）
 - `test/select-arrow.test.js`（下拉包上箭頭：哪些包、包兩次不重複、焦點留著、之後加的也包）

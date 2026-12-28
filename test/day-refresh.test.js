@@ -540,11 +540,15 @@ test('自動的那一次還在跑，他自己按了更新卻沒拿到：自動�
     await tab.pass(10);
     assert.deepEqual(await tab.sent(), reason ? AGAIN : [], '沒拿到的，隔十分鐘再試');
   });
-  for (const [why, heard, reason] of /** @type {[string, number, string|undefined][]} */ ([['比他晚抓到', 8, undefined], ['比他早抓到', 5, 'failed']])) await t.test(`打開 App 那一次，${why}`, async (t) => {
-    const tab = await open(t, { settle: false, heard: at(23) + heard * 1000 });
+  for (const [why, heard, reason, boot, pricedAt, drawn] of /** @type {[string, number, string|undefined, any, number, string][]} */ ([
+    ['比他晚抓到', 8, undefined, undefined, at(23), ''], ['比他早抓到', 5, 'failed', undefined, at(23), ''], ['也沒抓到', 8, 'failed', NO_DATA(), at(21), '報價 12/21'],
+  ])) await t.test(`打開 App 那一次，${why}`, async (t) => {
+    /** @type {string[]} */ const notes = [];
+    const tab = await open(t, { settle: false, heard: at(23) + heard * 1000, boot, pricedAt, onRedraw: each => { notes.push(each.day.note()); } });
     tab.jump(at(23) + 7_000); tab.day.priced({ reason: 'failed' });
     tab.jump(at(23) + 9_000); await tab.settle();
-    assert.deepEqual([tab.day.report?.results.quotes.value.reason, tab.day.note(true)], [reason, reason ? '報價 12/23 09:00' : '']);
+    assert.deepEqual(notes, ['報價沒更新', drawn], '他按的那時候還不知道是哪一天的；跑完就知道了，頁面要再畫一次');
+    assert.deepEqual([tab.day.report?.results.quotes.value.reason, tab.day.note(true)], [reason, !reason ? '' : drawn ? `${drawn} 09:00` : '報價 12/23 09:00']);
     await tab.sent();
     await tab.pass(10);
     assert.deepEqual(await tab.sent(), reason ? AGAIN : []);

@@ -40,7 +40,7 @@ export function createPortfolioResearchActions(deps) {
       await saveCheckpoint(normalizedSymbol, { date: deps.today(), note });
       deps.toast('已記錄檢查點');
       const box = deps.getElement('cp_' + normalizedSymbol);   // 存的途中頁面可能重畫過，格子換了一個
-      // 重畫會留著打到一半的字：不先清掉，存好的那一句可能又回到格子裡，再按一次就記成兩筆。他離開又回來、另外打的那一句還沒存，不可以清
+      // 重畫會留著打到一半的字：不先清掉，存好的那一句可能又回到格子裡，看起來像還沒存。他離開又回來、另外打的那一句還沒存，不可以清
       if (box?.value.trim() === note) box.value = '';
       deps.rerender();
     } catch (error) {

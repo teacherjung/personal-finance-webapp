@@ -210,13 +210,13 @@ export function createDayRefresh({ api, settled, timeoutMs, redraw, showBackup }
       }, TICK_MS);
       /** @type {any} */ (timer).unref?.();   // 只有考題跑的 Node 有：不要讓它撐著行程不結束
       Promise.resolve().then(settled).then((first) => {
-        const at = toDate(first.at) ?? new Date(), { quotes } = first.results, stamp = first.stamps.quotesLastAt ?? '';
+        const said = note(), at = toDate(first.at) ?? new Date(), { quotes } = first.results, stamp = first.stamps.quotesLastAt ?? '';
         // 比誰晚，照收到回應的時間：伺服器記的是它開始抓的時間，他在它抓的時候按了、沒拿到，會變成比它晚，明明抓到了還寫著抓不到
         answered(quotes, first.at, isFresh(quotes) ? stamp : first.quotesAt ?? '', later(stamp));
         report = told(first);
         if (fetched !== quotes) tell(report);   // 他中間自己按了：那一塊已經照打開 App 的結果畫好，要換成他按的
         last = { day: dayKey(at), at: at.getTime(), ok: !old && first.results.snapshot?.ok === true };
-        if (old) redraw({ newDay: false, rolled: false });   // 打開 App 那一次就沒拿到：日期旁邊要寫是哪一天的股價
+        if (note() !== said) redraw({ newDay: false, rolled: false });   // 打開 App 那一次就沒拿到：日期旁邊要寫是哪一天的股價。他中間按過、沒拿到，寫了「沒更新」，這一次有拿到就要拿掉
         retry();
       });
     },

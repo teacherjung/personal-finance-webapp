@@ -61,7 +61,7 @@ const kept = (date) => listFiles(date).map((name) => {
 const listFiles = (/** @type {string} */ date) => readdirSync(BDIR).filter((name) => name.startsWith(`store-${date}`)).sort((x, y) => x.length - y.length || x.localeCompare(y));
 const write = async (/** @type {string} */ note) => { const db = await getDb(); db.transactions[0].note = note; await saveDb(db); };
 
-test('裁決①補：電腦日期調過（往回，或跑到前面又調回來），那一天的檔案已經在了：另外存一份，原來的不動；真的到了那一天，當天的帳本也有一份', async () => {
+test('裁決①補：電腦日期調過（往回，或跑到前面、調回來又備份過），那一天的檔案已經在了：另外存一份，原來的不動；真的到了那一天，當天的帳本也有一份', async () => {
   await reset();
   for (const [date, note] of [
     ['2026-07-27', '27 號早上'], ['2026-07-28', '28 號早上'], ['2026-07-27', '28 號中午，日期調回昨天'], ['2026-07-28', '28 號下午，調回來'],
@@ -91,16 +91,16 @@ test('裁決②：超過 30 天正確清理；30 天內與不認得的檔一律�
   await reset();
   mkdirSync(BDIR, { recursive: true });
   writeFileSync(join(BDIR, 'store-2026-06-01.db'), 'old');        // 過期（>30 天前）
-  writeFileSync(join(BDIR, 'store-2026-06-01-2.db'), 'old');      // 那一天另外存的也一樣
+  for (const nth of [2, 3, 10]) writeFileSync(join(BDIR, `store-2026-06-01-${nth}.db`), 'old');   // 那一天另外存的也一樣
   writeFileSync(join(BDIR, 'store-2026-07-26.db'), 'recent');     // 30 天內
   writeFileSync(join(BDIR, 'store.db'), 'not-a-daily-backup');    // 不合樣式＝不碰（⑤的另一半）
-  writeFileSync(join(BDIR, 'store-2026-06-01.db.bak'), 'weird');  // 不合樣式＝不碰
+  for (const name of ['store-2026-06-01.db.bak', 'store-2026-06-01-自己留的.db']) writeFileSync(join(BDIR, name), 'weird');   // 不合樣式＝不碰
   const r = await dailyBackupIfDue('2026-07-27');
   assert.equal(r.created, true);
-  assert.deepEqual(r.pruned.sort(), ['store-2026-06-01-2.db', 'store-2026-06-01.db'], '只清超過保留期且符合樣式的');
+  assert.deepEqual(r.pruned.sort(), ['store-2026-06-01-10.db', 'store-2026-06-01-2.db', 'store-2026-06-01-3.db', 'store-2026-06-01.db'], '只清超過保留期且符合樣式的');
   assert.ok(existsSync(join(BDIR, 'store-2026-07-26.db')));
   assert.ok(existsSync(join(BDIR, 'store.db')), '不認得的檔名絕不刪');
-  assert.ok(existsSync(join(BDIR, 'store-2026-06-01.db.bak')));
+  assert.deepEqual(readdirSync(BDIR).filter((name) => name.startsWith('store-2026-06')).sort(), ['store-2026-06-01-自己留的.db', 'store-2026-06-01.db.bak']);
   // 邊界：剛好第 30 天（含今天往前推 29 天）要留
   const keepEdge = pruneOldBackups('2026-07-27');
   assert.deepEqual(keepEdge.pruned, [], '再跑一次沒有可清的');

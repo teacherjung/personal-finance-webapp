@@ -503,7 +503,8 @@ test('個股研究頁互動｜說明、編輯與檢查點都接正確入口，�
   assert.equal(harness.forms[1].title, 'AAPL 新增檢查點');
   const [card] = data.research;
   data.research = [{ ...card, checkpoints: [...card.checkpoints, { date: '2026-07-25', note: '填表單的時候，別的分頁記的' }] }];
-  await harness.forms[1].onSubmit({ date: '2026-07-26', note: '財報後重看' });
+  const reads = () => harness.calls.filter(call => call.path === '/holdings').length, before = reads();
+  await harness.forms[1].onSubmit({ date: '2026-07-07', note: '補記那一天的' });   // 記他選的那一天，不是今天
   assert.deepEqual(harness.calls.findLast(call => call.options?.method === 'PUT'), {
     path: '/research/r1',
     options: {
@@ -512,12 +513,17 @@ test('個股研究頁互動｜說明、編輯與檢查點都接正確入口，�
         checkpoints: [
           { date: '2026-07-01', note: '既有檢查' },
           { date: '2026-07-25', note: '填表單的時候，別的分頁記的' },
-          { date: '2026-07-26', note: '財報後重看' }
+          { date: '2026-07-07', note: '補記那一天的' }
         ]
       }
     }
   });
   assert.equal(harness.toasts.at(-1).message, '已記錄檢查點');
+  assert.equal(reads(), before + 1, '存好了要重讀一次，下面才看得到');
+
+  harness.setRouteSeq(2);
+  await harness.forms[1].onSubmit({ date: '2026-07-07', note: '送出之後就去了別頁' });
+  assert.equal(reads(), before + 1, '已經走了，不可以把別頁換掉');
 });
 
 test('個股研究頁背景更新｜股價換新的才畫；換之前先叫一聲，不把頁籤捲進來；財報那一頁沒有股價，不畫、也不再問一次', async () => {
