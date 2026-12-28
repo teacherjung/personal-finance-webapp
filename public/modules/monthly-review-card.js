@@ -112,7 +112,7 @@ export function reviewModel(review) {
   const { income = 0, expense = 0, net = 0, hasData: banked = true } = review.selected?.cashflow ?? {}, full = months.filter(each => !each.lacking);
   return {
     months, at, total, base, categories, groups, onlyOneOff, blank, lacking, banked,
-    daily: total === null || lacking ? null : total / daysIn(months[at].month),
+    daily: total === null ? null : total / daysIn(months[at].month),
     mean: months.every(each => each.amount !== null) && full.length >= 3 ? full.reduce((n, each) => n + Number(each.amount), 0) / full.length : null,
     top: categories.length > 3 ? { name: '前三類', pct: add(categories.slice(0, 3), 'pct') } : { name: '全部', pct: 100 },
     flow: total === null || !banked ? null : { income, expense, net, gap: expense - total },
@@ -213,7 +213,7 @@ export function monthlyReviewCardHtml(review, deps) {
   const why = `<button type="button" class="ov-rv-why" data-rv="about" aria-expanded="false" aria-controls="rvAbout" aria-label="${MONTHLY_REVIEW_INFO.settled.title}">${icon('info', 18)}</button>`;
   const about = (/** @type {string} */ first) => `<div class="ov-rv-help" id="rvAbout" hidden>${first}${MONTHLY_REVIEW_INFO.settled.html}</div>`;
   if (!review) return shell(icon, '消費回顧', '', '<p class="ov-empty">消費回顧暫時無法載入，其他總覽資料仍可正常使用。</p>');
-  if (!review.months?.length || !review.selectedMonth) return shell(icon, '消費回顧', why, `${about('')}<p class="ov-empty">尚無已結清月份的收支資料，匯入帳單或開始記帳後，這裡會顯示近六個月回顧。</p>`);
+  if (!review.months?.length || !review.selectedMonth) return shell(icon, '消費回顧', why, `${about('')}<p class="ov-empty">還沒有可以回顧的月份。匯入帳單或開始記帳後，這裡會顯示近六個月。</p>`);
 
   const model = reviewModel(review), { months, at, total, daily, flow, base, lacking, banked } = model, name = monthlyReviewMonthLabel(months[at].month), last = months[SHOWN - 1].month, blank = `這個月${model.blank(months[at].month)}`;
   const gap = gapHtml(model, deps), omitted = omittedHtml(review, deps);

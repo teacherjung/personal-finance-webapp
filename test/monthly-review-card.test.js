@@ -196,8 +196,8 @@ test('未計入消費：列得出各是什麼、哪個期間；沒有的不列�
   const none = monthlyReviewCardHtml(reviewOf(FULL), fmt);
   assert.match(none, /沒有未計入消費的項目/);
   assert.doesNotMatch(none, /data-rv="omit"/);
-  const old = reviewOf(FULL, { refunds, oneOff }); delete old.excluded;
-  assert.match(textOf(monthlyReviewCardHtml(old, fmt)), /未計入消費 4 筆/, '後端還沒重開、少這一格時照樣算得出來');
+  const old = reviewOf(FULL, { refunds, oneOff }); delete old.excluded; delete old.selected.stray; delete old.selected.cashflow.hasData; for (const row of old.months) delete row.lacking;
+  assert.match(textOf(monthlyReviewCardHtml(old, fmt)), /日常淨現金流 −77,777 元.*未計入消費 4 筆/, '後端還沒重開、少這幾格時照樣算得出來');
 });
 
 test('點開的明細：未對應退款、點數回饋與分類細項，說明都在，店名與分類都有跳脫', () => {
@@ -209,7 +209,7 @@ test('點開的明細：未對應退款、點數回饋與分類細項，說明�
 
 test('沒有任何月份、或讀不到：有話可說，其他總覽資料不受影響', () => {
   assert.match(monthlyReviewCardHtml(null, fmt), /消費回顧暫時無法載入/);
-  assert.match(monthlyReviewCardHtml({ months: [], selectedMonth: null }, fmt), /尚無已結清月份/);
+  assert.match(monthlyReviewCardHtml({ months: [], selectedMonth: null }, fmt), /還沒有可以回顧的月份/);
 });
 
 test('換月份與總覽重畫誰算數：四次以內的每一種組合、每一種回來的順序都排一遍', () => {

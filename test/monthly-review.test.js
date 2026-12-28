@@ -87,7 +87,7 @@ test('consumptionByMonth：排除繳卡費、外幣、壞日期與非支出；�
   assert.deepEqual(Object.keys(out.byMonth), ['2026-05']);
 });
 
-test('buildMonthlyReview：只列已結清月、不補記帳前假月，分類百分比與現金流透支分開', () => {
+test('buildMonthlyReview：只列過完的月份、不補記帳前假月，分類百分比與現金流透支分開', () => {
   const db = { transactions: [
     tx('a', '2026-03-03', 300, { category: '飲食', subcategory: '' }),
     tx('b', '2026-03-04', 100, { category: '生活', subcategory: '日用品' }),
@@ -118,7 +118,7 @@ test('buildMonthlyReview：打開時停在最近一個帳單到齊的月份；�
   assert.deepEqual(late.months[2].lacking, { cards: [{ name: '合成測試卡', until: '2026-06-05' }], bank: false });
   assert.deepEqual([of(three, '2026-06').selectedMonth, of(three, '2026-06').selected.total], ['2026-06', 700]);
   assert.equal(of([...three, buy('2026-07-02', '2026-07')]).selectedMonth, '2026-06', '下一期進來就到齊了');
-  assert.equal(of([buy('2026-06-03', '2026-06')]).selectedMonth, '2026-06', '只有一個月、還沒到齊，也有東西看');
+  assert.equal(of([buy('2026-05-03', '2026-05')]).selectedMonth, '2026-05', '有花費的那個月還沒到齊，也不可以停在空白的 6 月');
 });
 
 test('buildMonthlyReview：只有刷卡明細、或只有一次性的月份，現金流要說沒有，不是 0 元；找不到明細的卡費算進未計入消費的筆數', () => {
@@ -138,7 +138,7 @@ test('buildMonthlyReview：未指定月份時跳過尚未匯入的空月，明�
 
   const defaultReview = buildMonthlyReview(db, '', now);
   assert.deepEqual(defaultReview.months.map(m => [m.month, m.total]), [['2026-05', 500], ['2026-06', 0]]);
-  assert.equal(defaultReview.selectedMonth, '2026-05', '最新已結清月空白時，預設應回到最近有消費的月份');
+  assert.equal(defaultReview.selectedMonth, '2026-05', '最新的月份空白時，預設應回到最近有消費的月份');
 
   const requestedEmpty = buildMonthlyReview(db, '2026-06', now);
   assert.equal(requestedEmpty.selectedMonth, '2026-06', '使用者明點空月時仍須尊重選擇');
@@ -223,7 +223,7 @@ test('回饋｜繳款優先：同時像繳款又像回饋的說明仍走繳款�
 });
 
 test('回饋｜月度回顧的回饋格與未對應退款同為全庫口徑（窗口外的回饋不可從畫面消失）', () => {
-  // 回饋日期刻意放在「近六個已結清月」之外——那正是使用者真實資料的處境（2025-09 的折抵）。
+  // 回饋日期刻意放在「近六個月」之外——那正是使用者真實資料的處境（2025-09 的折抵）。
   const now = new Date(2026, 7, 24);   // 2026-08-24：窗口＝2026-02〜2026-07
   const review = buildMonthlyReview({ transactions: [
     reward('rw', '2025-09-14', -365),
