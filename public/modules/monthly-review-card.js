@@ -109,13 +109,13 @@ export function reviewModel(review) {
   const add = (/** @type {Category[]} */ list, /** @type {'amount'|'pct'} */ key) => list.reduce((n, each) => n + each[key], 0);
   if (rest.length) groups.push({ key: 'rest', name: `其餘 ${rest.length} 類`, amount: add(rest, 'amount'), pct: add(rest, 'pct'), color: SPEND_REST });
   const onlyOneOff = months.filter(({ month }) => rowOf.get(month)?.onlyOneOff).map(({ month }) => monthlyReviewMonthLabel(month));
-  const { income = 0, expense = 0, net = 0, hasData: banked = true } = review.selected?.cashflow ?? {}, full = months.filter(each => !each.lacking);
+  const { income = 0, expense = 0, net = 0, rows = 1, daily: usual = 1 } = review.selected?.cashflow ?? {}, full = months.filter(each => !each.lacking);
   return {
-    months, at, total, base, categories, groups, onlyOneOff, blank, lacking, banked,
+    months, at, total, base, categories, groups, onlyOneOff, blank, lacking, rows,
     daily: total === null ? null : total / daysIn(months[at].month),
     mean: months.every(each => each.amount !== null) && full.length >= 3 ? full.reduce((n, each) => n + Number(each.amount), 0) / full.length : null,
     top: categories.length > 3 ? { name: '前三類', pct: add(categories.slice(0, 3), 'pct') } : { name: '全部', pct: 100 },
-    flow: total === null || !banked ? null : { income, expense, net, gap: expense - total },
+    flow: total === null || !usual ? null : { income, expense, net, gap: expense - total },
   };
 }
 /** @typedef {ReturnType<typeof reviewModel>} Model */
@@ -130,7 +130,7 @@ export function compareTo({ months, total }, i) {
 export function lackingText({ cards, bank }, esc) {
   const day = (/** @type {string} */ iso) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8))}`;
   const each = cards.map((/** @type {any} */ c) => `${esc(c.name)}${c.lost ? `缺 ${monthlyReviewMonthLabel(c.lost)}那期` : `算到 ${day(c.until)}`}`);
-  return [...each, ...(bank ? ['還沒有銀行收支'] : [])].join('、');
+  return [...each, ...(bank ? ['還沒有銀行的日常收支'] : [])].join('、');
 }
 
 /** 比較那一欄選單以下的部分。 @param {Model} model @param {number} i @param {Deps} deps */
@@ -174,9 +174,10 @@ function categoriesHtml({ categories, groups, top }, { esc, money, icon }) {
       <div class="ov-rv-all" id="rvAll" hidden><div>${table(0)}${categories.length > half ? table(half) : ''}</div><p>點類別看細項。占比各自四捨五入，加起來可能不是剛好 100%。</p></div>`;
 }
 
-/** 底下左邊那一格：銀行支出跟消費差多少。 @param {Model} model @param {Deps} deps */
-function gapHtml({ flow, total }, { money, icon }) {
+/** 底下左邊那一格：銀行支出跟消費差多少。消費還會再變多的月份，差額也是假的。 @param {Model} model @param {Deps} deps */
+function gapHtml({ flow, total, lacking }, { money, icon }) {
   if (!flow) return { button: '', panel: '' };
+  if (lacking) return { button: `<p>${icon('scale', 18)}<span>帳單到齊後，再比支出和消費</span></p>`, panel: '' };
   const { expense, gap, net } = flow;
   return {
     button: `<button type="button" data-rv="gap" aria-expanded="false" aria-controls="rvGap">${icon('scale', 18)}<span>${gap ? `支出比消費${gap > 0 ? '多' : '少'} <b>${money(Math.abs(gap))}</b>` : '支出和消費一樣多'}</span>${icon('chevron-down', 18)}</button>`,
@@ -215,7 +216,7 @@ export function monthlyReviewCardHtml(review, deps) {
   if (!review) return shell(icon, '消費回顧', '', '<p class="ov-empty">消費回顧暫時無法載入，其他總覽資料仍可正常使用。</p>');
   if (!review.months?.length || !review.selectedMonth) return shell(icon, '消費回顧', why, `${about('')}<p class="ov-empty">還沒有可以回顧的月份。匯入帳單或開始記帳後，這裡會顯示近六個月。</p>`);
 
-  const model = reviewModel(review), { months, at, total, daily, flow, base, lacking, banked } = model, name = monthlyReviewMonthLabel(months[at].month), last = months[SHOWN - 1].month, blank = `這個月${model.blank(months[at].month)}`;
+  const model = reviewModel(review), { months, at, total, daily, flow, base, lacking, rows } = model, name = monthlyReviewMonthLabel(months[at].month), last = months[SHOWN - 1].month, blank = `這個月${model.blank(months[at].month)}`;
   const gap = gapHtml(model, deps), omitted = omittedHtml(review, deps);
   const pickMonth = `<select data-rv="month" aria-label="選擇要回顧的月份">${review.months.map((/** @type {any} */ row) => `<option value="${row.month}"${row.month === review.selectedMonth ? ' selected' : ''}>${monthlyReviewMonthLabel(row.month, true)}${!row.hasData ? '（還沒有資料）' : row.lacking ? '（還沒到齊）' : ''}</option>`).join('')}</select>`;
   return shell(icon, `${monthlyReviewMonthLabel(months[at].month, true)}消費回顧`, `<div class="ov-rv-when">${pickMonth}${why}</div>`, `
@@ -223,7 +224,7 @@ export function monthlyReviewCardHtml(review, deps) {
     <div class="ov-rv-top">
       <div><p class="ov-lab">${name}總消費</p><p class="ov-v mid">${total === null ? '—' : big(money(total))}</p><p class="ov-sub">${lacking ? '帳單還沒到齊，金額可能再變多' : daily === null ? blank : `平均每天 ${money(daily)}`}</p></div>
       <div>${base < 0 ? '<p class="ov-lab">跟別的月份比</p>' : `<select class="ov-lab" data-rv="compare" aria-label="選擇要跟 ${name}比的月份">${[...months.keys()].reverse().map(i => i === at || months[i].amount === null || months[i].lacking ? '' : `<option value="${i}">${compareTo(model, i).title}</option>`).join('')}</select>`}<div class="ov-rv-diff">${compareHtml(model, base, deps)}</div></div>
-      <div><p class="ov-lab">日常淨現金流</p>${flow ? `<p class="ov-v mid${flow.net ? flow.net < 0 ? ' neg' : ' pos' : ''}">${big(signed(flow.net, money))}</p><p class="ov-sub"><span>收入 ${money(flow.income)}</span><span>支出 ${money(flow.expense)}</span></p>` : `<p class="ov-v mid">—</p><p class="ov-sub">${banked ? blank : review.selected.oneOff?.count ? '銀行沒有平常收支' : '還沒有銀行收支'}</p>`}</div>
+      <div><p class="ov-lab">日常淨現金流</p>${flow ? `<p class="ov-v mid${flow.net ? flow.net < 0 ? ' neg' : ' pos' : ''}">${big(signed(flow.net, money))}</p><p class="ov-sub"><span>收入 ${money(flow.income)}</span><span>支出 ${money(flow.expense)}</span></p>` : `<p class="ov-v mid">—</p><p class="ov-sub">${total === null ? blank : rows ? '這個月無日常收支' : '這個月還沒有銀行收支紀錄'}</p>`}</div>
     </div>
     <div class="ov-rv-mid"><div>${chartHtml(model, deps)}</div><div>${categoriesHtml(model, deps)}</div></div>
     <div class="ov-rv-foot">${gap.button || '<p></p>'}${omitted.button}${gap.panel}${omitted.panel}</div>

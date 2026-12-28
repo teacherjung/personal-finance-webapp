@@ -106,7 +106,7 @@ test('buildMonthlyReview：只列過完的月份、不補記帳前假月，分�
     ['居住', 400, 50], ['飲食', 300, 37.5], ['生活', 100, 12.5],
   ]);
   assert.equal(out.selected.categories.find(c => c.name === '飲食').subcategories[0].name, '（未分子類）');
-  assert.deepEqual(out.selected.cashflow, { month: '2026-03', income: 250, expense: 400, net: -150, hasData: true, overdraft: true, overdraftAmount: 150 });
+  assert.deepEqual(out.selected.cashflow, { month: '2026-03', income: 250, expense: 400, net: -150, rows: 2, daily: 2, overdraft: true, overdraftAmount: 150 });
 });
 
 test('buildMonthlyReview：打開時停在最近一個帳單到齊的月份；都沒到齊就停在最近有消費的；他點了沒到齊的月份照樣給', () => {
@@ -121,11 +121,11 @@ test('buildMonthlyReview：打開時停在最近一個帳單到齊的月份；�
   assert.equal(of([buy('2026-05-03', '2026-05')]).selectedMonth, '2026-05', '有花費的那個月還沒到齊，也不可以停在空白的 6 月');
 });
 
-test('buildMonthlyReview：只有刷卡明細、或只有一次性的月份，現金流要說沒有，不是 0 元；找不到明細的卡費算進未計入消費的筆數', () => {
+test('buildMonthlyReview：銀行那本這個月有幾筆、其中幾筆是日常收支；找不到明細的卡費算進未計入消費的筆數', () => {
   const bank = (id, date, extra = {}) => tx(id, date, 7000, { ledger: 'cashflow', source: 'bank', stmtRef: undefined, category: '居住', ...extra });
   const rows = [tx('card', '2026-05-10', 700), bank('rent', '2026-06-07'), bank('sofa', '2026-05-07', { oneOff: true }), bank('usd', '2026-04-07', { currency: 'USD' }), bank('move', '2026-05-08', { type: 'transfer', category: '內轉' })];
-  const has = (month, list = rows) => buildMonthlyReview({ transactions: [tx('first', '2026-03-10', 700), ...list] }, month, new Date(2026, 6, 22)).selected.cashflow.hasData;
-  assert.deepEqual([has('2026-05'), has('2026-06'), has('2026-04')], [false, true, true], '外幣的銀行收支也算有，現金流照樣加它');
+  const count = (month) => { const { rows: all, daily } = buildMonthlyReview({ transactions: [tx('first', '2026-03-10', 700), ...rows] }, month, new Date(2026, 6, 22)).selected.cashflow; return [all, daily]; };
+  assert.deepEqual(['2026-03', '2026-05', '2026-06', '2026-04'].map(count), [[0, 0], [2, 0], [1, 1], [1, 1]], '刷卡不算；內轉與一次性算紀錄、不算日常；外幣照算，現金流照樣加它');
   const lost = buildMonthlyReview({ transactions: [...rows, bank('paid', '2026-06-23', { category: '', note: '台新卡費', amount: 44000 })] }, '2026-06', new Date(2026, 6, 22));
   assert.deepEqual([lost.selected.stray, lost.excluded.count], [{ count: 1, total: 44000 }, 1]);
 });
