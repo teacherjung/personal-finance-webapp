@@ -25,7 +25,7 @@ after(() => { for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal'
 async function reset({ usdTwd = 30, signals = {}, insightState = {}, dailyValues = [], accounts = [], netWorthTarget = null } = {}) {
   const db = store.load();
   db.settings = { ...db.settings, usdTwd, fxHigh: 32, fxLow: 28, signals, netWorthTarget };
-  db.accounts = accounts; db.holdings = []; db.transactions = []; db.subscriptions = []; db.cards = []; db.insurance = [];
+  db.accounts = accounts; db.holdings = []; db.transactions = []; db.subscriptions = []; db.cards = []; db.insurance = []; db.snapshots = []; db.portfolioSnapshots = [];
   db.assetTargets = [];   // 清掉種子的配置目標，免 alloc-drift 提醒混進來（要乾淨控制當前提醒集合）
   db.dailyValues = dailyValues;
   db.insightState = insightState;
@@ -120,19 +120,55 @@ test('填了「訂閱停用日」的訂閱，被訂閱追蹤頁改成即將停�
   assert.deepEqual(await open({ ...soon, status: 'ended', active: false }), [[], ['sub-charge-s']]);
 });
 
-test('電腦的日期往回調過的那一次：還沒到日子才不見的，不寫「已解除」；之後處理好的照樣寫', async (t) => {
+/** 在台灣或別的時區跑一段，跑完把電腦原本的時區放回去。 @param {(zone: (name: string) => void) => Promise<void>} run */
+async function zoned(run) {
+  const before = process.env.TZ;
+  try { process.env.TZ = 'Asia/Taipei'; await run((name) => { process.env.TZ = name; }); } finally { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; }
+}
+
+test('今天比記過的日子還早的那一次：還沒到日子才不見的，不寫「已解除」；之後處理好的照樣寫', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: 0 });
   await reset();
-  const open = async (/** @type {string} */ day, /** @type {string} */ payOn) => {
-    t.mock.timers.setTime(new Date(`${day}T09:00:00`).getTime());
-    const db = store.load(); db.cards = [{ id: 'c', name: '測試卡', type: 'credit', dueDay: 29 }];
+  const open = async (/** @type {string} */ at, /** @type {string} */ payOn) => {
+    t.mock.timers.setTime(new Date(at).getTime());
+    const db = store.load(); db.cards = [{ id: 'c', name: '測試卡', type: 'credit', dueDay: 4 }];
     db.insurance = [{ id: 'i', policyName: '測試保單', premium: 7000, premiumCycle: 'yearly', nextPayment: payOn }]; store.save(db);
     const { all, cleared } = (await getInsights({ fetchImpl: failFetch })).reminders; return [all, cleared].map((list) => list.map((/** @type {any} */ r) => r.key).sort());
   };
-  assert.deepEqual(await open('2026-12-28', '2026-12-27'), [['card-due-c', 'ins-pay-i'], []]);
-  assert.deepEqual(await open('2026-11-07', '2026-12-27'), [[], []], '繳費日還沒到才不見的');
-  assert.deepEqual(await open('2026-12-28', '2026-12-27'), [['card-due-c', 'ins-pay-i'], []]);
-  assert.deepEqual(await open('2026-12-28', '2027-12-27'), [['card-due-c'], ['ins-pay-i']]);
+  await zoned(async (zone) => {
+    assert.deepEqual(await open('2026-12-28T09:00:00', '2026-12-27'), [['card-due-c', 'ins-pay-i'], []]);
+    assert.deepEqual(await open('2026-11-07T09:00:00', '2026-12-27'), [[], []], '時間往回調：繳費日還沒到才不見的');
+    assert.deepEqual(await open('2026-12-28T09:00:00', '2026-12-27'), [['card-due-c', 'ins-pay-i'], []]);
+    zone('America/Los_Angeles');
+    assert.deepEqual(await open('2026-12-28T01:10:00Z', '2026-12-27'), [['ins-pay-i'], []], '飛到西邊：過了十分鐘，那裡還是前一天');
+    zone('Asia/Taipei');
+    assert.deepEqual(await open('2026-12-28T10:00:00', '2027-12-27'), [['card-due-c'], ['ins-pay-i']]);
+  });
+});
+
+test('最後還在的那一天：當天早上處理好的要寫「已解除」；什麼都沒做、隔天早上才打開的不寫', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 0 });
+  const sub = { id: 's', name: '測試訂閱', amount: 270, cycle: 'monthly', status: 'active', active: true }, spent = { id: 't', date: '2026-12-17', amount: 700, type: 'expense', category: '其他', account: '測試銀行', ledger: 'cashflow' };
+  const open = async (/** @type {string} */ day, /** @type {any} */ change) => {
+    t.mock.timers.setTime(new Date(`${day}T07:00:00`).getTime());   // 台灣早上八點以前，世界標準時間還是前一天
+    await rollDueSubscriptions(day);
+    const db = store.load(); Object.assign(db, change); store.save(db);
+    return (await getInsights({ fetchImpl: failFetch })).reminders;
+  };
+  await zoned(async () => {
+    for (const [key, day, next, has, done] of /** @type {[string, string, string, any, any][]} */ ([
+      ['card-due-c', '2026-12-28', '2026-12-29', { cards: [{ id: 'c', name: '測試卡', type: 'credit', dueDay: 28 }] }, { cards: [] }],
+      ['sub-charge-s', '2026-12-28', '2026-12-29', { subscriptions: [{ ...sub, nextCharge: '2026-12-28' }] }, { subscriptions: [] }],
+      ['sub-ending-s', '2026-12-28', '2026-12-29', { subscriptions: [{ ...sub, status: 'ending', nextCharge: '2026-12-29', endsOn: '2026-12-29' }] }, { subscriptions: [] }],
+      ['cashflow-negative', '2026-12-31', '2027-01-01', { transactions: [spent] }, { transactions: [spent, { ...spent, id: 'u', type: 'income', amount: 7000 }] }],
+    ])) {
+      const of = (/** @type {any} */ { all, cleared }) => [all, cleared].map((list) => list.some((/** @type {any} */ r) => r.key === key));
+      await reset(); assert.deepEqual(of(await open(day, has)), [true, false], key);
+      assert.deepEqual(of(await open(day, done)), [false, true], `${key}　當天處理好的`);
+      await reset(); await open(day, has);
+      assert.deepEqual(of(await open(next, {})), [false, false], `${key}　隔天`);
+    }
+  });
 });
 
 test('借款超過持股市值：槓桿、佔比都算不出來才不見的，不寫「已解除」，別的處理好了照樣寫；漲回來，淨值不再是負的才寫', async () => {
