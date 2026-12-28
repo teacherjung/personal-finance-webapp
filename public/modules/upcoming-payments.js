@@ -35,7 +35,7 @@ export function upcomingDaysLabel(days) {
 
 /**
  * 標題：最近要付的是什麼；英文名字前後留空格。卡費只講哪一天是繳款日：帳本裡沒有「這期繳了沒」，寫「要繳」的話，已經繳掉的人會以為沒繳成。
- * @param {any[]} items 已照日期排好
+ * @param {any[]} items 已照日期排好；卡費和別的要分開給，兩種的說法不一樣
  */
 export function upcomingHeadline(items) {
   const next = items[0], day = upcomingDaysLabel(Number(next.days)), sameDay = items.filter(it => it.date === next.date).length;
@@ -65,8 +65,8 @@ export function upcomingPaymentsHtml(data, { esc, money }, subs) {
     // 同一天的第二筆起不再寫天數與日期、也不畫點：時間軸上一天只有一個點（後端已照日期排好，同一天必定相鄰）
     const same = i > 0 && it.date === items[i - 1].date;
     const date = same ? '' : esc(upcomingDateLabel(it.date)).replace(/（.）$/, '<i>$&</i>');
-    const none = it.kind === 'card' && it.amount != null && Number(it.amount) === 0;   // 帳單印著應繳 0 元：寫「0 元」看不出要不要繳
-    const cells = `<span class="ov-days">${same ? '' : esc(upcomingDaysLabel(Number(it.days)))}</span><span class="ov-date">${date}</span><em${known ? ` class="upc-k-${it.kind}"` : ''}>${known ? KIND[it.kind].label : '其他'}</em><b>${esc(it.name || '（未命名）')}</b><span class="ov-amt${none ? ' none' : ''}">${it.amount == null ? '' : none ? '這期不用繳' : money(Number(it.amount))}</span>`;
+    const none = it.kind === 'card' && it.amount != null && Number(it.amount) === 0;   // 照帳單講，不寫「不用繳」：只讀得到一個應繳金額，外幣分開列的卡，那一格可能還有要繳的
+    const cells = `<span class="ov-days">${same ? '' : esc(upcomingDaysLabel(Number(it.days)))}</span><span class="ov-date">${date}</span><em${known ? ` class="upc-k-${it.kind}"` : ''}>${known ? KIND[it.kind].label : '其他'}</em><b>${esc(it.name || '（未命名）')}</b><span class="ov-amt${none ? ' none' : ''}">${it.amount == null ? '' : none ? '帳單應繳 0 元' : money(Number(it.amount))}</span>`;
     // 認不得的種類沒有對應的編輯窗，照樣列出來、但不做成按鈕；卡費沒有金額時那一格放連結，連結不能包在按鈕裡，所以疊在按鈕外面
     const cls = [it.date === items[0].date ? 'next' : '', same ? 'same' : ''].filter(Boolean).join(' ');
     return `<li${cls ? ` class="${cls}"` : ''}>${known

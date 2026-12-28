@@ -71,7 +71,11 @@ function leadOf(reminders, today) {
     return { top, guide, title: top.title, line: top.detail };
   }
   const soon = reminders.filter(r => r.due && r.due.what !== 'end' && r.due.days >= 0 && r.due.days <= DUE_SOON).sort((a, b) => (a.due?.days ?? 0) - (b.due?.days ?? 0));
-  return soon.length ? { top: soon[0], guide, title: upcomingHeadline(soon.map(r => r.due)), line: soon[0].due?.kind === 'card' ? NOT_KNOWN : '' } : { top: undefined, guide, title: guide.title, line: '' };
+  // 卡費跟別的同一天時分開講：「已經繳了就不用理它」只有卡費是這樣，保費繳了還要去更新下次繳費日
+  const near = soon.filter(r => r.due?.days === soon[0].due?.days), say = (/** @type {Reminder[]} */ list) => upcomingHeadline(list.map(r => r.due));
+  const cards = near.filter(r => r.due?.kind === 'card'), others = near.filter(r => r.due?.kind !== 'card');
+  if (others.length) return { top: others[0], guide, title: say(others), line: cards.length ? `${say(cards)}，這裡不知道你繳了沒。` : '' };
+  return cards.length ? { top: cards[0], guide, title: say(cards), line: NOT_KNOWN } : { top: undefined, guide, title: guide.title, line: '' };
 }
 
 /**
@@ -146,5 +150,5 @@ export function reminderDetailHtml(reminders, ins, today, deps) {
     { items: list.filter(r => r.limit), html: () => heading('bars', '投資上限', `${pillHtml('warn', `${limits.length} 項凍結加碼`, esc)}<button type="button" class="rb-side rb-all" data-rb-rules>查看規則${deps.icon('arrow-right', 16)}</button>`, deps) + limitTableHtml(limits, mark, deps) },
     { items: others, html: () => heading('notice', '其他提醒', '', deps) + rows(others) },
   ];
-  return !list.length && !cleared.length ? '' : `<div class="rb-detail">${cards.filter(c => c.items.length).sort((a, b) => worst(a.items) - worst(b.items)).map(c => `<section class="rb-panel">${c.html()}</section>`).join('')}${cleared.map((/** @type {any} */ r) => `<p class="rb-done">${icon('check', 16)}已解除：${esc(r.title)}</p>`).join('')}${cleared.length ? foot('真的處理好的才寫「已解除」；只是日期過了的，不會寫。', deps) : ''}</div>`;
+  return !list.length && !cleared.length ? '' : `<div class="rb-detail">${cards.filter(c => c.items.length).sort((a, b) => worst(a.items) - worst(b.items)).map(c => `<section class="rb-panel">${c.html()}</section>`).join('')}${cleared.map((/** @type {any} */ r) => `<p class="rb-done">${icon('check', 16)}已解除：${esc(r.title)}</p>`).join('')}${cleared.length ? foot('你處理好了，或數字自己回到範圍內，才寫「已解除」；只是日期過了的，不會寫。', deps) : ''}</div>`;
 }

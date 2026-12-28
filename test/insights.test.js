@@ -107,6 +107,19 @@ test('什麼都沒動，每天打開一次：會自己不見的每一種都遇�
   assert.ok(before.has('ins-pay-i1') && before.has('ins-ending-i2'), '保單沒有人處理，不可以自己安靜下來');
 });
 
+test('填了「訂閱停用日」的訂閱，被訂閱追蹤頁改成即將停用，快續費的那一則才不見的：不是他處理的，不寫「已解除」；他自己停掉的照樣寫', async () => {
+  await reset();
+  const open = async (/** @type {any} */ more) => {
+    const db = store.load(); db.subscriptions = [{ id: 's', name: '測試訂閱', amount: 270, cycle: 'monthly', status: 'active', ...more }]; store.save(db);
+    const { all, cleared } = (await run()).reminders; return [all, cleared].map((list) => list.map((/** @type {any} */ r) => r.key).filter((/** @type {string} */ key) => key.startsWith('sub-')));
+  };
+  const soon = { nextCharge: dayFromNow(3) }, stops = dayFromNow(20);
+  assert.deepEqual(await open({ ...soon, expiryDate: stops }), [['sub-charge-s'], []]);
+  assert.deepEqual(await open({ ...soon, expiryDate: stops, status: 'ending', endsOn: stops }), [[], []], '那一筆還沒扣');
+  assert.deepEqual(await open(soon), [['sub-charge-s'], []]);
+  assert.deepEqual(await open({ ...soon, status: 'ended', active: false }), [[], ['sub-charge-s']]);
+});
+
 test('電腦的日期往回調過的那一次：還沒到日子才不見的，不寫「已解除」；之後處理好的照樣寫', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: 0 });
   await reset();

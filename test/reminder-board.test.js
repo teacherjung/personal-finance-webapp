@@ -53,6 +53,14 @@ test('沒有「高」的時候：三天內要付的錢寫在最上面、有按�
   assert.equal(cardSays([]), '小森森提醒 2026/12/19 今天可以從容檢查 目前沒有要追蹤的');
 });
 
+test('卡費跟保費、訂閱同一天：「已經繳了就不用理它」只對卡費成立，不可以接在保費後面；兩邊分開講、各數各的', () => {
+  const also = (/** @type {string} */ key, /** @type {string} */ module, /** @type {any} */ over) => make(key, 'warn', module, { due: due(over) });
+  const policy = also('ins-pay-p', '保險', { kind: 'insurance', name: '壽險' }), sub = also('sub-charge-s', '訂閱', { kind: 'subscription', name: '合成影音' }), other = also('card-due-k2', '卡片', { name: '乙銀行' });
+  assert.equal(cardSays([card, policy]), '小森森提醒 2026/12/19 2 天後要繳壽險保費 2 天後是甲銀行的繳款日，這裡不知道你繳了沒。 持續追蹤 2 項 保險追蹤');
+  assert.match(cardSays([card, other, policy, sub]), / 2 天後要繳壽險保費等 2 筆 2 天後是甲銀行等 2 筆的繳款日，這裡不知道你繳了沒。 /);
+  assert.match(cardSays([card, also('ins-pay-p', '保險', { kind: 'insurance', name: '壽險', days: 3, date: '2026-12-22' })]), / 2 天後是甲銀行的繳款日 這裡不知道你繳了沒，已經繳了就不用理它。 .*查看帳單$/, '不同天就只講先到的');
+});
+
 test('明細的「超出」跟同一列看到的兩個數字對得起來：先進位再相減', () => {
   const row = (/** @type {number} */ pct, /** @type {number} */ cap) => words(/<tbody>(.*?)<\/tbody>/s.exec(detailOf([make('conc-stock-X', 'warn', '投資', { limit: limit('stock', 'X', pct, cap) })]))?.[1] ?? '');
   assert.match(row(5.14, 5.05), /X 5\.1% 5\.1% 不到 0\.1$/);
@@ -81,7 +89,7 @@ test('洞察還沒到、抓不到、第一次打開時：不標新，也不說�
 
 test('上次之後解除的寫在持續追蹤最下面', () => {
   const ins = { ...seen, reminders: { ...seen.reminders, cleared: [{ key: 'x', title: '舊的<b>那件' }] } };
-  assert.match(words(detailOf([card], ins)), /已解除：舊的&lt;b>那件 真的處理好的才寫「已解除」；只是日期過了的，不會寫。$/, '要說清楚什麼才算');
+  assert.match(words(detailOf([card], ins)), /已解除：舊的&lt;b>那件 你處理好了，或數字自己回到範圍內，才寫「已解除」；只是日期過了的，不會寫。$/, '要說清楚什麼才算');
   assert.doesNotMatch(detailOf([card]), /已解除/);
   // 卡上也要看得到：全部解除那天沒有「持續追蹤」可以按
   assert.match(cardSays([], ins), /目前沒有要追蹤的 已解除 1 項$/);
@@ -102,7 +110,7 @@ test('洞察一天看一次：早上寫解除了、後來又出現的那一項�
   for (const back of [caps[0], etf]) {
     for (const said of [cardSays([card, back], cleared(back.key)), words(detailOf([card, back], cleared(back.key)))]) assert.doesNotMatch(said, /已解除/, back.key);
     assert.match(cardSays([card, back], cleared(back.key, 'x')), /已解除 1 項 查看帳單$/);
-    assert.match(words(detailOf([card, back], cleared(back.key, 'x'))), /[^：]已解除：x 的標題 真的處理好的才寫「已解除」；只是日期過了的，不會寫。$/);
+    assert.match(words(detailOf([card, back], cleared(back.key, 'x'))), /[^：]已解除：x 的標題 你處理好了，或數字自己回到範圍內，才寫「已解除」；只是日期過了的，不會寫。$/);
   }
 });
 
