@@ -155,7 +155,7 @@ test('達標：進度封頂、不出負差距；🎉 報喜進提醒牆一次（
   assert.equal(again.key, cheer.key);
 });
 
-test('未達標／未設目標：提醒牆沒有 goal-reached（跌回目標下＝提醒消失→新聞牆誠實顯示「已解除」）', () => {
+test('未達標／未設目標：提醒牆沒有 goal-reached（跌回去那一次不寫「已解除」，由 test/insights.test.js 守）', () => {
   const below = buildSummary(makeDb({ target: 1_000_000, current: 1_500 }));
   assert.ok(!below.reminders.some(r => r.key === 'goal-reached'), '未達標不報喜');
   const noGoal = buildSummary(makeDb({ target: null }));

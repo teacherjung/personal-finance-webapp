@@ -15,13 +15,14 @@ const KIND = Object.freeze({
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
-/** YYYY-MM-DD → 「12/18（五）」；用本地時區拆，避免 new Date('YYYY-MM-DD') 被當 UTC 差一天。不是真的日子就照原文。 @param {string} iso */
-export function upcomingDateLabel(iso) {
+/** YYYY-MM-DD → 「12/18（五）」；用本地時區拆，避免 new Date('YYYY-MM-DD') 被當 UTC 差一天。不是真的日子就照原文。 @param {string} iso
+ *  @param {string} [today] 講已經過了的日子時給：不同年的寫成「2025/12/18（四）」，不然過了一年多的看不出是哪一年 */
+export function upcomingDateLabel(iso, today) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
   if (!m) return String(iso || '');
   const d = new Date(+m[1], +m[2] - 1, +m[3]);
   if (d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[3]) return String(iso);
-  return `${m[2]}/${m[3]}（${WEEKDAYS[d.getDay()]}）`;
+  return `${today && !today.startsWith(m[1]) ? `${m[1]}/` : ''}${m[2]}/${m[3]}（${WEEKDAYS[d.getDay()]}）`;
 }
 
 /** @param {number} days */

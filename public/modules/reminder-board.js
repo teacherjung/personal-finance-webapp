@@ -37,11 +37,11 @@ const topReminder = (reminders) => reminders.filter(r => r.level === 'danger').s
 /** 名字後面接中文：英文結尾的空一格。 @param {string} name @param {string} tail */
 const named = (name, tail) => `${name || '（未命名）'}${/[!-~]$/.test(name) ? ' ' : ''}${tail}`;
 
-/** @param {Reminder} r @returns {Row} */
-function rowOf(r) {
+/** @param {Reminder} r @param {string} today @returns {Row} */
+function rowOf(r, today) {
   const base = { tone: r.level, to: pageOf(r) };
   if (!r.due) return { ...base, pill: { danger: '優先處理', warn: '要注意', info: '參考' }[r.level], date: '', title: r.title, note: r.detail };
-  const { kind, what, name, days, statementDay } = r.due, date = upcomingDateLabel(r.due.date), late = days < 0;
+  const { kind, what, name, days, statementDay } = r.due, late = days < 0, date = upcomingDateLabel(r.due.date, late ? today : '');
   const pill = late ? `已過 ${-days} 天` : upcomingDaysLabel(days);
   if (what === 'end') return { ...base, pill, date, title: named(name, kind === 'insurance' ? `保障${late ? '已' : ''}停用` : '停用'), note: late ? '續保了請更新保障迄日；不續保，請刪掉這張保單。' : '' };
   if (late) {
@@ -62,12 +62,12 @@ const goHtml = (/** @type {readonly string[]|null} */ to, /** @type {Deps} */ { 
 const DUE_SOON = 3;   // 幾天內要付的錢才搶最上面那一句
 /** 帳本裡沒有「這期卡費繳了沒」：講到繳款日的地方都要說，不然繳掉的人會以為沒繳成，忘了繳的人會以為這裡會一直提醒。 */
 const NOT_KNOWN = '這裡不知道你繳了沒，已經繳了就不用理它。';
-/** 沒有「高」的事情時，換成最近幾天要付的那一筆；也沒有就講整體狀況。 @param {Reminder[]} reminders */
-function leadOf(reminders) {
+/** 沒有「高」的事情時，換成最近幾天要付的那一筆；也沒有就講整體狀況。 @param {Reminder[]} reminders @param {string} today */
+function leadOf(reminders, today) {
   const top = topReminder(reminders), guide = dashboardGuideState(reminders);
   if (top) {
     const { due } = top;
-    if (due && due.kind === 'insurance' && due.days < 0) return { top, guide, title: `先確認${/^[!-~]/.test(due.name) ? ' ' : ''}${named(due.name, '是否已繳費')}`, line: `原繳費日為 ${upcomingDateLabel(due.date)}，已過 ${-due.days} 天。` };
+    if (due && due.kind === 'insurance' && due.days < 0) return { top, guide, title: `先確認${/^[!-~]/.test(due.name) ? ' ' : ''}${named(due.name, '是否已繳費')}`, line: `原繳費日為 ${upcomingDateLabel(due.date, today)}，已過 ${-due.days} 天。` };
     return { top, guide, title: top.title, line: top.detail };
   }
   const soon = reminders.filter(r => r.due && r.due.what !== 'end' && r.due.days >= 0 && r.due.days <= DUE_SOON).sort((a, b) => (a.due?.days ?? 0) - (b.due?.days ?? 0));
@@ -92,7 +92,7 @@ const newTag = (/** @type {number} */ n) => n ? ` <i class="rb-new">新 ${n}</i>
  * @param {Reminder[]} reminders 以 /summary 的為準 @param {any} ins /insights 的回應，還沒到就是 null @param {string} today YYYY-MM-DD @param {Deps} deps
  */
 export function reminderCardHtml(reminders, ins, today, deps) {
-  const { esc } = deps, { top, guide, title, line } = leadOf(reminders), { fresh, tiers, cleared } = changesOf(ins, reminders);
+  const { esc } = deps, { top, guide, title, line } = leadOf(reminders, today), { fresh, tiers, cleared } = changesOf(ins, reminders);
   const checks = reminders.filter(r => r.etfCheck), tracked = reminders.filter(r => !r.etfCheck), isNew = (/** @type {Reminder[]} */ list) => list.filter(r => fresh.has(r.key)).length;
   const count = (/** @type {string} */ key, /** @type {string} */ name, /** @type {number} */ n, /** @type {number} */ added) => n ? `<span><button type="button" class="ov-term" data-rb-open="${key}">${name} ${n} 項</button>${newTag(added)}</span>` : '';
   const counts = count('invest', '投資提醒', checks.length + tiers.length, isNew(checks) + tiers.length) + count('track', '持續追蹤', tracked.length, isNew(tracked));
@@ -136,7 +136,7 @@ export function reminderDetailHtml(reminders, ins, today, deps) {
   const list = reminders.filter(r => !r.etfCheck), limits = limitsOf(list);
   const dated = list.filter(r => r.due).sort((a, b) => (a.due?.days ?? 0) - (b.due?.days ?? 0)), others = list.filter(r => !r.due && !r.limit).sort(bySeverity);
   const rows = (/** @type {Reminder[]} */ items) => `<ul class="rb-rows">${items.map(r => {
-    const row = rowOf(r);
+    const row = rowOf(r, today);
     return `<li class="rb-row lined">${pillHtml(row.tone, row.pill, esc)}<div><b>${row.date ? `<time>${esc(row.date)}</time>` : ''}${esc(row.title)}${mark(r.key)}</b>${row.note ? `<p>${esc(row.note)}</p>` : ''}</div>${goHtml(row.to, deps, r.key)}</li>`;
   }).join('')}</ul>`;
   const worst = (/** @type {Reminder[]} */ items) => Math.min(...items.map(r => RANK[r.level]));

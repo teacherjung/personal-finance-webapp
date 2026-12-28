@@ -103,15 +103,14 @@ test('提醒｜信用卡繳款：第 7 天要出現、第 8 天不可出現；�
     '繳款當天仍是 warn（升級判斷補上下界、例如 `d <= 3` 改 `d <= 3 && d >= 1`，今天就會被悄悄降成 info）');
 });
 
-test('提醒｜保險繳費日：正視窗第 30／31 天、升級門檻第 8／7 天、逾期第 60／61 天，加上繳費當天與逾期第 1 天的接縫', () => {
-  // ⚠️ 這個 60 是 2026-07-22 使用者定的自主體檢決議：nextPayment 是手動欄位、不會自動推進，
-  //    繳費日一過提醒就無聲消失＝**最需要提醒的漏繳反而零訊號**。
-  //    視窗縮小＝那一段逾期的漏繳全部靜音，而且那是 danger 級。
-  // ⚠️ 接縫是後補的（#413 自審）：正視窗（`d >= 0 && d <= 30`，warn）與負視窗（`d < 0 && d >= -60`，danger）
+test('提醒｜保險繳費日：正視窗第 30／31 天、升級門檻第 8／7 天、過了多久都還在，加上繳費當天與逾期第 1 天的接縫；改了日期、清空日期才停', () => {
+  // ⚠️ nextPayment 是手動欄位、不會自動推進：繳費日一過提醒就無聲消失＝**最需要提醒的漏繳反而零訊號**（使用者定的自主體檢，2026-07-22）。
+  //    過了以後不設天數上限：設了，就是愈久沒處理愈安靜，而且那是 danger 級。
+  // ⚠️ 接縫是後補的（#413 自審）：還沒到（`d >= 0 && d <= 30`，warn）與過了（`d < 0`，danger）
   //    是相鄰兩格，中間沒有第三條路——任一邊的近端往內縮一格（`d >= 1`／`d < -1`），那一格就掉進兩個
-  //    分支的縫裡、整張提醒憑空消失。上一版只釘尾端（60／61），這兩顆突變全部考題零失敗。
+  //    分支的縫裡、整張提醒憑空消失。只釘離得遠的那幾天時，這兩顆突變全部考題零失敗。
   // ⚠️ **正視窗的尾端（30／31）與 warn→info 的升級門檻（7／8）是第三版才補的**（#413 複驗阻擋）：
-  //    這一族原本只釘了負視窗的兩端與兩邊的近端，正視窗那半邊只有 d=0 一格。複驗者的兩顆突變
+  //    這一族原本只釘了過期那半邊與兩邊的近端，正視窗那半邊只有 d=0 一格。複驗者的兩顆突變
   //    （`d <= 30` → `d <= 2`＝提前提醒從 30 天縮成 2 天；`d <= 7 ? 'warn'` → `d <= 0 ? 'warn'`＝
   //    第 1〜30 天全部從 warn 降成 info）當時都只改正式碼、全部考題零失敗。第二顆特別陰險：
   //    d=0 在突變前後都還是 warn，所以剛補的「繳費當天是 warn」擋不住它。
@@ -137,23 +136,42 @@ test('提醒｜保險繳費日：正視窗第 30／31 天、升級門檻第 8／
   assert.equal(urgent.level, 'warn',
     '第 7 天＝升級成 warn 的第一格（`d <= 7 ? \'warn\'` 往任一方向挪一格都會紅；門檻收到 0 之後整段 1〜30 天靜靜降級）');
 
-  const lastDay = findR(policy(daysFromNow(-60)), 'ins-pay-p1');
-  assert.ok(lastDay, '逾期第 60 天＝視窗最後一格，必須提醒（視窗縮小＝漏繳靜音）');
-  assert.equal(lastDay.level, 'danger', '已過期是 danger 級（不可降級成溫和提示）');
-  assert.match(lastDay.title, /已過 60 天/, '要說清楚過了幾天');
-  assert.ok(!keysOf(policy(daysFromNow(-61))).includes('ins-pay-p1'),
-    '逾期第 61 天＝視窗外第一格，不再提醒（視窗放大＝提醒牆會被陳年舊帳塞滿）');
+  for (const days of [60, 61, 366, 3700]) {
+    const late = findR(policy(daysFromNow(-days)), 'ins-pay-p1');
+    assert.ok(late, `過了 ${days} 天還沒處理，照樣提醒`);
+    assert.equal(late.level, 'danger', '已過期是 danger 級（不可降級成溫和提示）');
+    assert.match(late.title, new RegExp(`已過 ${days} 天`), '要說清楚過了幾天');
+    assert.match(late.detail, /更新到下一期，不用再繳的就清空/, '要說怎麼讓它停');
+  }
+  for (const next of [daysFromNow(300), '', undefined]) assert.ok(!keysOf(policy(next)).includes('ins-pay-p1'), `照著做了就停：${next}`);
 
-  // 接縫的相鄰兩格：繳費當天（正視窗近端）與逾期第 1 天（負視窗近端）
+  // 接縫的相鄰兩格：繳費當天（還沒到的近端）與過了第 1 天（過了的近端）
   const dueToday = findR(policy(daysFromNow(0)), 'ins-pay-p1');
   assert.ok(dueToday, '繳費當天必須提醒（正視窗近端收成 `d >= 1`，今天要繳的保費會整張消失）');
   assert.match(dueToday.title, /今天繳費/, '當天的標題寫「今天繳費」，不是「0 天後」');
   assert.equal(dueToday.level, 'warn', '繳費當天是 warn（還沒過期，不是 danger）');
 
   const firstOverdue = findR(policy(daysFromNow(-1)), 'ins-pay-p1');
-  assert.ok(firstOverdue, '逾期第 1 天必須提醒（負視窗近端收成 `d < -1`，剛漏繳的那一刻反而零訊號）');
+  assert.ok(firstOverdue, '逾期第 1 天必須提醒（近端收成 `d < -1`，剛漏繳的那一刻反而零訊號）');
   assert.match(firstOverdue.title, /已過 1 天/, '要說清楚過了幾天');
   assert.equal(firstOverdue.level, 'danger', '逾期第一天就是 danger（不可等幾天才變紅）');
+});
+
+test('提醒｜保單保障停用：第 90 天要出現、第 91 天不可出現；停用當天還是「即將」，隔天改寫「已停用」、過了多久都還在；改了迄日、清空迄日才停', () => {
+  const policy = (endDate) => ({ insurance: [{ id: 'p1', policyName: '測試保單', endDate }] });
+  for (const days of [90, 0]) {
+    const soon = findR(policy(daysFromNow(days)), 'ins-ending-p1');
+    assert.equal(soon?.title, '測試保單 保障即將停用', `第 ${days} 天`);
+    assert.equal(soon.level, 'warn');
+    assert.match(soon.detail, new RegExp(`停用（約 ${days} 天後）`));
+  }
+  for (const days of [1, 91, 3700]) {   // 保障沒了比快沒了更該講：隔天就安靜下來，等於告訴他沒事了
+    const over = findR(policy(daysFromNow(-days)), 'ins-ending-p1');
+    assert.equal(over?.title, '測試保單 保障已停用', `停用後第 ${days} 天`);
+    assert.equal(over.level, 'warn');
+    assert.match(over.detail, new RegExp(`停用（已過 ${days} 天）。若已續保，請到「保險追蹤」頁更新保障迄日；不續保，請刪掉這張保單。`), '要說怎麼讓它停');
+  }
+  for (const endDate of [daysFromNow(91), daysFromNow(365), '', undefined]) assert.ok(!keysOf(policy(endDate)).includes('ins-ending-p1'), `還早，或沒有迄日（終身保障）：${endDate}`);
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

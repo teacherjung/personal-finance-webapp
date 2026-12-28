@@ -155,10 +155,11 @@ test('自主體檢 Q2｜保險/訂閱繳費日已過未更新 → 出「已過�
   const sub = r.find(x => x.title.includes('Netflix') && x.title.includes('已過'));
   assert.ok(sub, '訂閱過期要出提醒');
   assert.equal(sub.level, 'warn');
-  // 逾越視窗（保險 60 天、訂閱 30 天）不再洗
+  // 過期很久也不可以安靜下來：愈久沒處理，愈該看得到
   const old = /** @type {any} */ ({ settings: {},
-    insurance: [{ id: 'p2', policyName: '壽險B', nextPayment: iso(-100), premium: 1, premiumCycle: 'yearly' }], subscriptions: [] });
-  assert.ok(!buildSummary(old).reminders.some(x => x.title.includes('壽險B')), '過期太久（舊資料）不再狂洗');
+    insurance: [{ id: 'p2', policyName: '壽險B', nextPayment: iso(-100), premium: 1, premiumCycle: 'yearly' }],
+    subscriptions: [{ id: 's2', name: '舊訂閱', cycle: 'monthly', amount: 270, nextCharge: iso(-100), status: 'active' }] });
+  for (const name of ['壽險B', '舊訂閱']) assert.ok(buildSummary(old).reminders.some(x => x.title.includes(name) && x.title.includes('已過')), name);
 });
 
 test('自主體檢 Q4｜停用當月攤提用該月實際天數：2/28 滿月停用＝算滿月（不再打 93 折）', async () => {

@@ -122,13 +122,18 @@ test('時間軸｜總覽 summary 帶出的是這份資料算出來的時間軸�
   assert.equal(u.unknownAmountCount, 1);
 });
 
-test('時間軸｜保費逾期 60 天內提醒牆會提醒、超過就不提醒，說明窗照這個講', () => {
-  for (const [days, reminded] of [[60, true], [61, false]]) {
-    const s = buildSummary(summaryDb({ insurance: [{ id: 'late', policyName: '逾期保單', premium: 5000, premiumCycle: 'yearly', nextPayment: isoFromToday(-days) }] }));
-    assert.equal(s.reminders.some(r => r.key === 'ins-pay-late'), reminded, `逾期 ${days} 天`);
+test('時間軸｜過了日期的不畫：保費、推不動的訂閱，提醒牆一直提醒；卡費換成下一期，兩邊都不再提這一期。說明窗照這個講', () => {
+  for (const days of [1, 61, 400]) {
+    const s = buildSummary(summaryDb({
+      insurance: [{ id: 'late', policyName: '逾期保單', premium: 5000, premiumCycle: 'yearly', nextPayment: isoFromToday(-days) }],
+      subscriptions: [{ id: 'stuck', name: '推不動的訂閱', amount: 270, cycle: '沒有這種週期', status: 'active', nextCharge: isoFromToday(-days) }] }));
+    assert.deepEqual(s.reminders.map(r => r.key).filter(key => /late|stuck/.test(key)).sort(), ['ins-pay-late', 'sub-charge-stuck'], `過了 ${days} 天`);
     assert.equal(s.upcomingPayments.items.length, 0, '過期的不畫在時間軸');
   }
-  assert.match(NOTES, /已經逾期 請看「小森森提醒」。保費逾期超過 60 天就不再提醒，請到保險追蹤頁核對/);
+  const yesterday = isoFromToday(-1), s = buildSummary(summaryDb({ cards: [{ id: 'c1', name: '測試卡', type: 'credit', dueDay: Number(yesterday.slice(8)) }] }));
+  assert.deepEqual(s.reminders.filter(r => r.key === 'card-due-c1'), []);
+  assert.ok(s.upcomingPayments.items.every(it => it.days > 7), '畫的是下一期');
+  assert.match(NOTES, /卡費繳了沒 這裡不知道。繳款日以前都會列著，也算進已知金額；過了那天，就換成下一期。 保費過期 「小森森提醒」會一直提醒，直到你更新下次繳費日。 訂閱過期 自動換成下一次；換不動的，「小森森提醒」會一直提醒。/);
 });
 
 test('時間軸｜訂閱、保單沒填金額算 0 元，「查看帳單」與「金額待確認」只留給卡費', () => {
@@ -339,6 +344,8 @@ test('呈現層｜日期與天數標籤', () => {
   assert.equal(upcomingDateLabel('2026-12-18'), '12/18（五）');
   assert.equal(upcomingDateLabel('2027-01-01'), '01/01（五）');
   assert.equal(upcomingDateLabel('2026-02-30'), '2026-02-30', '不存在的日子不寫成像真的一樣');
+  assert.equal(upcomingDateLabel('2025-02-30', '2026-12-19'), '2025-02-30');
+  assert.deepEqual(['2026-12-18', '2025-12-18'].map(iso => upcomingDateLabel(iso, '2026-12-19')), ['12/18（五）', '2025/12/18（四）'], '講過去的日子：不同年的要寫年份');
   assert.equal(upcomingDaysLabel(0), '今天');
   assert.equal(upcomingDaysLabel(1), '明天');
   assert.equal(upcomingDaysLabel(9), '9 天後');

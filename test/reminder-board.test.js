@@ -38,6 +38,8 @@ test('卡上寫最急的那一件：強制平倉的風險先於保險漏繳，�
   const older = make('ins-pay-p2', 'danger', '保險', { due: due({ kind: 'insurance', name: 'XYZ', date: '2026-12-10', days: -9 }) });
   assert.match(cardSays([insurance, older]), /先確認 XYZ 是否已繳費/, '英文名字前後空一格');
   assert.match(cardSays([make('ins-pay-p3', 'danger', '保險', { due: due({ kind: 'insurance', name: '壽險', days: 0 }) })]), /ins-pay-p3 的標題/, '還沒過期就不寫已過幾天');
+  const lastYear = make('ins-pay-p4', 'danger', '保險', { due: due({ kind: 'insurance', name: '壽險', date: '2025-12-16', days: -368 }) });
+  assert.match(cardSays([lastYear]), /原繳費日為 2025\/12\/16（二），已過 368 天。/, '過了一年多，要看得出是哪一年');
 });
 
 test('沒有「高」的時候：三天內要付的錢寫在最上面、有按鈕；更遠的、停用日、已過期的都不上去，只講整體狀況', () => {
@@ -122,6 +124,8 @@ test('各種到期的說法：續費、停用、今天、逾期；名字空白�
   assert.equal(said({ kind: 'subscription', name: 'Netflix' }), '2 天後 12/21（一） Netflix 續費 訂閱追蹤');
   assert.equal(said({ kind: 'subscription', what: 'end', name: '合成影音', days: 0, date: '2026-12-19' }), '今天 12/19（六） 合成影音停用 訂閱追蹤');
   assert.equal(said({ kind: 'subscription', name: '合成影音', days: -1, date: '2026-12-18' }), '已過 1 天 12/18（五） 合成影音續費日已過 多半已自動扣款，請把下次續費日更新到下一期。 訂閱追蹤');
+  assert.equal(said({ kind: 'subscription', name: '合成影音', days: -368, date: '2025-12-16' }), '已過 368 天 2025/12/16（二） 合成影音續費日已過 多半已自動扣款，請把下次續費日更新到下一期。 訂閱追蹤', '過了一年多，要看得出是哪一年');
+  assert.equal(said({ kind: 'subscription', name: '合成影音', days: 17, date: '2027-01-05' }), '17 天後 01/05（二） 合成影音續費 訂閱追蹤', '還沒到的跨了年也不用寫年份');
   assert.equal(said({ kind: 'insurance', what: 'end', name: '' }, { module: '保險' }), '2 天後 12/21（一） （未命名）保障停用 保險追蹤');
   assert.equal(said({ kind: 'insurance', what: 'end', name: '壽險', days: -3, date: '2026-12-16' }, { module: '保險' }), '已過 3 天 12/16（三） 壽險保障已停用 續保了請更新保障迄日；不續保，請刪掉這張保單。 保險追蹤');
   assert.equal(said({ kind: 'insurance', name: '壽險' }, { module: '保險', detail: '保費 1,000 / 年繳' }), '2 天後 12/21（一） 壽險繳保費 保費 1,000 / 年繳。 保險追蹤');

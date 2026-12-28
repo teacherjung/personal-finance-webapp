@@ -108,18 +108,34 @@ test('什麼都沒動，每天打開一次：會自己不見的每一種都遇�
 });
 
 test('借款超過持股市值：槓桿、佔比都算不出來才不見的，不寫「已解除」，別的處理好了照樣寫；漲回來，淨值不再是負的才寫', async () => {
-  await reset({ accounts: [{ id: 'loan', name: '測試借款', type: 'cash', class: '現金', currency: 'USD', balance: -7000, ibCashCur: 'USD' }] });
   const priceIs = async (/** @type {number} */ price, /** @type {number} */ paidTo) => {
     const db = store.load(); db.insurance = [{ id: 'i', policyName: '測試保單', premium: 7000, premiumCycle: 'yearly', nextPayment: dayFromNow(paidTo) }];
     db.holdings = [{ id: 'h', symbol: 'VT', name: 'VT', layer: 'core', source: 'ib', region: '全球', currency: 'USD', quantity: 100, avgCost: 100, price }]; store.save(db);
     const { all, cleared } = (await run()).reminders; return [all, cleared].map((list) => list.map((/** @type {any} */ r) => r.key));
   };
-  const [first] = await priceIs(100, -3);
-  for (const key of ['ib-leverage', 'conc-equity-total', 'ins-pay-i']) assert.ok(first.includes(key), `${key}：${first.join('、')}`);
-  const [now, cleared] = await priceIs(60, 300);
-  assert.ok(now.includes('ib-underwater') && !now.includes('ib-leverage') && !now.includes('conc-equity-total'), now.join('、'));
-  assert.deepEqual(cleared, ['ins-pay-i']);
-  assert.deepEqual((await priceIs(100, 300))[1], ['ib-underwater']);
+  for (const [why, spare, gone] of /** @type {[string, number, string[]][]} */ ([['全部就這些', 0, ['ib-leverage', 'conc-equity-total']], ['別處還有錢，淨資產是正的', 700000, ['ib-leverage']]])) {
+    await reset({ accounts: [{ id: 'loan', name: '測試借款', type: 'cash', class: '現金', currency: 'USD', balance: -7000, ibCashCur: 'USD' }, { id: 'a', name: '測試銀行', type: 'cash', class: '現金', currency: 'TWD', balance: spare }] });
+    const [first] = await priceIs(100, -3);
+    for (const key of [...gone, 'ins-pay-i']) assert.ok(first.includes(key), `${why}　${key}：${first.join('、')}`);
+    const [now, cleared] = await priceIs(60, 300);
+    assert.ok(now.includes('ib-underwater') && !gone.some((key) => now.includes(key)), `${why}　${now.join('、')}`);
+    assert.deepEqual(cleared, ['ins-pay-i'], why);
+    assert.deepEqual((await priceIs(100, 300))[1], ['ib-underwater'], why);
+  }
+});
+
+test('淨資產變成負的：佔比算不出來才不見的，不寫「已解除」；借款還沒超過持股，不會有淨值為負的那一則來擋', async () => {
+  await reset();
+  const conc = ['conc-country-台灣', 'conc-equity-total', 'conc-stock-TSM'];
+  const owe = async (/** @type {number} */ balance, /** @type {number} */ quantity) => {
+    const db = store.load(); db.accounts = [{ id: 'm', name: '測試房貸', type: 'mortgage', class: '負債', currency: 'TWD', balance }, { id: 'a', name: '測試銀行', type: 'cash', class: '現金', currency: 'TWD', balance: 70000 }];
+    db.holdings = [{ id: 'h', symbol: 'TSM', name: '台積電', layer: 'stock', region: '台灣', currency: 'USD', quantity, avgCost: 70, price: 70 }]; store.save(db);
+    const { all, cleared } = (await run()).reminders; return [all, cleared].map((list) => list.map((/** @type {any} */ r) => r.key).filter((/** @type {string} */ key) => key.startsWith('conc-') || key === 'ib-underwater').sort());
+  };
+  assert.deepEqual(await owe(-7000, 1000), [conc, []]);
+  assert.deepEqual(await owe(-7000000, 1000), [[], []], '不見了，可是不是好了');
+  assert.deepEqual(await owe(-7000, 1000), [conc, []]);
+  assert.deepEqual(await owe(-7000, 0), [[], conc], '真的賣掉了才寫');
 });
 
 // ---------- 情境 4：跳檔（估值檔位變動；null↔值 不算跳）----------
@@ -207,6 +223,13 @@ test('P3 達標報喜：未達標→達標只進 new 一次，第二次讀取改
   const again = await run();
   assert.ok(!again.reminders.new.some(x => x.key === 'goal-reached'), '同一目標不可重播報喜');
   assert.ok(again.reminders.ongoing.some(x => x.key === 'goal-reached'), '已看過後收進持續中');
+
+  const dropped = await getDb();
+  dropped.accounts[0].balance = 100;
+  await saveDb(dropped);
+  const fell = await run();
+  assert.ok(!fell.reminders.all.some(x => x.key === 'goal-reached'), '真的跌回目標下了，下一句才有意義');
+  assert.deepEqual(fell.reminders.cleared, [], '又跌回去不是處理好了，不寫「已解除」');
 });
 
 // ---------- D3 自審修正 ----------
