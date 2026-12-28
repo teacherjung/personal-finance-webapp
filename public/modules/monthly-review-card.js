@@ -154,7 +154,7 @@ function chartHtml({ months, at, base, mean, onlyOneOff, blank }, { esc, money }
     return `<button type="button" class="ov-rv-bar${amount === null ? ' none' : lacking ? ' part' : ''}${on ? ' on' : ''}" ${can ? `data-bar="${i}"` : 'disabled'}${on ? ' aria-current="date"' : can ? ' aria-pressed="false"' : ''} style="--h:${((amount ?? 0) / top).toFixed(4)}" aria-label="${said}"><i><b>${amount === null ? '—' : inWan ? tenths(amount) : plain(amount)}</b></i><span>${name.replace(' ', '')}</span></button>`;
   }).join('');
   const part = months.filter(each => each.lacking).map(({ month }) => monthlyReviewMonthLabel(month));
-  const why = (part.length ? `${part.join('、')}的帳單還沒到齊（斜線），先不拿來比，也不算月均。` : '') + (months.filter(each => each.amount === null).length > onlyOneOff.length ? '「—」是那個月還沒有資料，不是沒花錢。補匯帳單後會自動更新。' : '') + (onlyOneOff.length ? `${onlyOneOff.join('、')}只有一次性收支，不拿來比較，也不算月均。` : '');
+  const why = (part.length ? `${part.join('、')}帳單還沒到齊（斜線），先不拿來比、不算月均。` : '') + (months.filter(each => each.amount === null).length > onlyOneOff.length ? '「—」是那個月還沒有資料，不是沒花錢。補匯帳單後會自動更新。' : '') + (onlyOneOff.length ? `${onlyOneOff.join('、')}只有一次性收支，不拿來比較，也不算月均。` : '');
   return `<div class="ov-line"><h3>近 ${SHOWN} 個月消費</h3><span class="ov-note">${mean === null ? `${months.every(each => each.amount !== null) ? '到齊的不到 3 個月' : `未滿 ${SHOWN} 個月`}，先不算月均` : `月均約 ${inWan ? `${tenths(mean)} 萬` : money(mean)}`}</span></div>
       <div class="ov-rv-plot" style="--gut:${Math.max(...ticks.map(n => tick(n).length)) * .6 + .9}em" role="group" aria-label="每個月的消費${base < 0 ? '' : '，點一個月就跟它比'}">
         <div class="ov-rv-grid" aria-hidden="true">${ticks.map(n => `<i style="--y:${n / top}"><span>${tick(n)}</span></i>`).join('')}</div>

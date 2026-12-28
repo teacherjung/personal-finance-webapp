@@ -67,7 +67,7 @@ test('帳單還沒到齊的月份：長條畫斜線、按不下去，選單裡�
   assert.match(html, /<button[^>]*class="ov-rv-bar part" disabled[^>]*aria-label="11 月消費 177,000 元，帳單還沒到齊"/);
   assert.deepEqual([...html.matchAll(/<option value="(\d)"/g)].map(each => each[1]), ['3', '2', '1', '0']);
   assert.match(html, /<option value="2026-11">2026 年 11 月（還沒到齊）</);
-  assert.match(textOf(html), /11 月的帳單還沒到齊（斜線），先不拿來比，也不算月均。/);
+  assert.match(textOf(html), /11 月帳單還沒到齊（斜線），先不拿來比、不算月均。/);
   const before = reviewModel(reviewOf(FULL, { selected: '2026-10', lacking: { '2026-09': LATE } }));
   assert.equal(before.months[before.base].month, '2026-08', '上個月沒到齊就再往前找');
   assert.doesNotMatch(monthlyReviewCardHtml(reviewOf(FULL), fmt), /沒到齊（|ov-rv-bar part/);
@@ -83,7 +83,7 @@ test('選到還沒到齊的月份：不寫平均每天、不比，講每張卡�
   assert.match(textOf(html({ lacking: { '2026-11': { cards: [{ name: '富邦', until: '2025-11-08' }], bank: false } } })), /富邦算到 2025\/11\/8 /, '一年沒匯的，不能看起來只差半個月');
   assert.match(textOf(html({ lacking: { '2026-11': { cards: LATE.cards.slice(1), bank: true } } })), /富邦缺 11 月那期、還沒有銀行的日常收支/);
   const months = (...list) => Object.fromEntries(list.map(month => [month, LATE]));
-  assert.match(textOf(html({ lacking: months('2026-09', '2026-10', '2026-11') })), /月均約 27\.0 萬.*9 月、10 月、11 月的帳單還沒到齊/);
+  assert.match(textOf(html({ lacking: months('2026-09', '2026-10', '2026-11') })), /月均約 27\.0 萬.*9 月、10 月、11 月帳單還沒到齊/);
   assert.match(textOf(html({ lacking: months('2026-08', '2026-09', '2026-10', '2026-11') })), /到齊的不到 3 個月，先不算月均/);
   assert.match(textOf(monthlyReviewCardHtml(reviewOf([9000, null, 5000], { lacking: { '2026-10': LATE } }), fmt)), /未滿 6 個月，先不算月均 (?!.*沒到齊（斜線）)/, '那個月根本沒有資料，就只說沒有資料');
 });
