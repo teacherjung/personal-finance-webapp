@@ -94,7 +94,7 @@ export function dividendActivityHtml(settings, { escapeHtml: esc, formatCurrency
       <label for="dividendReferencePrice">本次參考單價（USD／單位）</label>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
         <input id="dividendReferencePrice" type="text" inputmode="decimal" autocomplete="off" aria-describedby="dividendExplanation" />
-        <button class="btn btn-sm" type="submit">換算</button>
+        <button class="btn btn-sm" type="submit" data-dividend-go>換算</button>
         <button class="btn btn-sm" type="button" data-dividend-clear>清空</button>
       </div>
       <p><output for="dividendReferencePrice" aria-live="polite">${esc(basis.ok ? dividendReason('price-missing') : dividendReason(basis.reason))}</output></p>

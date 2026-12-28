@@ -8,7 +8,7 @@ import { normalizePortfolioSymbol } from './portfolio-symbol.js';
 /** @typedef {{escapeHtml:(value:any)=>string, formatPercent:(value:number, digits?:number)=>string}} ResearchFormatters */
 
 /** @param {string} symbol @param {any[]} research */
-function findResearch(symbol, research) {
+export function findResearch(symbol, research) {
   const key = normalizePortfolioSymbol(symbol);
   return research.find(item => normalizePortfolioSymbol(item.symbol) === key) || null;
 }

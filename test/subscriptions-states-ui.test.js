@@ -146,7 +146,7 @@ function assertStateWiring(source) {
   assert.ok(emptyStart >= 0 && emptyEnd > emptyStart, '找不到空白狀態分支邊界');
   const emptyBranch = render.slice(emptyStart, emptyEnd);
 
-  assert.match(render, /export async function renderSubscriptions\(\{ showLoading = true \} = \{\}\)/);
+  assert.match(render, /export async function renderSubscriptions\(\{ showLoading = true, beforeDraw \} = \{\}\)/);
   assert.match(render, /const seq = currentRouteSeq\(\);\s*const notice = subscriptionNotice;\s*subscriptionNotice = '';\s*if \(showLoading\) \{ destroyCharts\(\); view\(\)\.innerHTML = subscriptionsLoadingHtml\(\); \}/);
   assert.match(source, /try \{\s*\[raw, cards\] = await Promise\.all\(\[api\('\/subscriptions'\), api\('\/cards'\)\]\);/);
   assert.match(source, /\} catch \(e\) \{\s*if \(seq !== currentRouteSeq\(\)\) return;\s*if \(!current\(\)\) return;\s*finishFlagFocus\(focusJob\);\s*finishDeleteFocus\(deleteJob\);\s*if \(formConfirmationPending\(\) && subscriptionsPresentationCurrent\(subscriptionsPresented\)\) return;\s*destroyCharts\(\);\s*view\(\)\.innerHTML = subscriptionsLoadErrorHtml/);
@@ -156,7 +156,7 @@ function assertStateWiring(source) {
   assert.match(emptyBranch, /renderHistorySection\(byId\('historySection'\)\);/);
   assert.match(render, /\$\{subscriptionsPageHeadHtml\(\)\}\s*\$\{subscriptionNoticeHtml\(notice\)\}/,
     '一般成功頁必須呈現一次性通知，不可被空白 helper 裡的同名呼叫假滿足');
-  assert.match(render, /if \(expired\) \{\s*subscriptionNotice = notice;\s*return renderSubscriptionsPage\(\{ showLoading: false \}, focusJob, chain, null, deleteJob\);/,
+  assert.match(render, /if \(expired\) \{\s*subscriptionNotice = notice;\s*return renderSubscriptionsPage\(\{ showLoading: false, beforeDraw \}, focusJob, chain, null, deleteJob\);/,
     '自動校正後重載必須把尚未顯示的通知接回下一輪');
   assert.match(render, /view\(\)\.querySelectorAll\('th\.sortable'\)[\s\S]*?renderSubscriptions\(\{ showLoading: false \}\);\s*\}\);/,
     '表頭排序只能原地更新，不可把整頁清成載入狀態');
@@ -224,7 +224,7 @@ test('訂閱追蹤狀態：破壞消毒、重試、空白接線、路由守衛�
   assert.ok(source.includes(saveGuard), '突變目標必須存在：成功狀態路由守衛');
   assert.throws(() => assertStateWiring(source.replace(saveGuard, saveGuard.replace(saveRouteGuard, ''))));
 
-  const emptyHistory = "byId('emptyAddSub').onclick = () => openSubForm(null, creditCards);\n    renderHistorySection(byId('historySection'));";
+  const emptyHistory = "byId('emptyAddSub').onclick = () => openSubForm(null, creditCards);\n    late();\n    renderHistorySection(byId('historySection'));";
   assert.ok(source.includes(emptyHistory), '突變目標必須存在：空白狀態歷史接線');
   assert.throws(() => assertStateWiring(source.replace(emptyHistory,
     "byId('emptyAddSub').onclick = () => openSubForm(null, creditCards);")));
@@ -233,7 +233,7 @@ test('訂閱追蹤狀態：破壞消毒、重試、空白接線、路由守衛�
   assert.ok(source.includes(successNotice), '突變目標必須存在：一般成功頁通知');
   assert.throws(() => assertStateWiring(source.replace(successNotice, '${subscriptionsPageHeadHtml()}')));
 
-  const expireNotice = 'subscriptionNotice = notice;\n      return renderSubscriptionsPage({ showLoading: false }, focusJob, chain, null, deleteJob);';
+  const expireNotice = 'subscriptionNotice = notice;\n      return renderSubscriptionsPage({ showLoading: false, beforeDraw }, focusJob, chain, null, deleteJob);';
   assert.ok(source.includes(expireNotice), '突變目標必須存在：自動校正通知接力');
   assert.throws(() => assertStateWiring(source.replace(expireNotice,
     'return renderSubscriptions({ showLoading: false });')));

@@ -519,7 +519,7 @@ test('一筆紀錄都沒有：走勢圖照樣畫得出這個月，本月淨資�
   assert.equal(text('.ov-top > section:last-child'), '本月淨資產變動尚無上月基準');
 });
 
-test('分頁開過夜：換日之後第一次畫總覽，先請伺服器記下今天、再讀數字；一天一次，沒記成的下次畫再試', async (t) => {
+test('分頁開過夜：換日之後第一次畫總覽，先等今天記好、再讀數字，最多等五秒；一天一次，沒記成的下次畫再試', async (t) => {
   await start();
   const at = (/** @type {number} */ days) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, 9).getTime();
   /** 畫總覽，回傳這一次請伺服器記了幾次。 */

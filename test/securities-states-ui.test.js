@@ -172,16 +172,18 @@ async function assertPreviewImportBehavior(source) {
 async function assertSyncBehavior(source) {
   const helper = namedFunction(source, 'setSecuritiesSyncButtonsBusy');
   const sync = namedFunction(source, 'syncIbFromSecurities');
-  const createHarness = ({ routeSeq, feedback, missing = [], reject = null, initialWarning = '' }) => {
+  const createHarness = ({ routeSeq, feedback, missing = [], reject = null, initialWarning = '', quotes = /** @type {any} */ ({ refreshed: true, updated: 7, skipped: 0 }) }) => {
     const buttons = [{ disabled: false, textContent: '', innerHTML: '' }, { disabled: false, textContent: '', innerHTML: '' }];
     let resolveApi;
     let rejectApi;
-    let renders = 0;
+    let renders = 0, elsewhere = 0;
+    /** @type {any[]} */ const priced = [];
     /** @type {string[]} */ const asked = [];
     const api = (/** @type {string} */ path) => {
       asked.push(path);
-      return path === '/ib/sync' ? new Promise((resolve, rejectPromise) => { resolveApi = resolve; rejectApi = rejectPromise; }) : Promise.resolve({ refreshed: true, updated: 7, skipped: 0 });
+      return path === '/ib/sync' ? new Promise((resolve, rejectPromise) => { resolveApi = resolve; rejectApi = rejectPromise; }) : Promise.resolve(quotes);
     };
+    const dayRefresh = { priced: (/** @type {any} */ quotes) => { priced.push(quotes); }, redraw: () => { elsewhere++; } };
     const currentRouteSeq = () => routeSeq();
     const document = { querySelectorAll: selector => selector.includes('emptySecIbSync') ? buttons : [buttons[0]] };
     const ibSyncFeedback = () => feedback;
@@ -191,7 +193,7 @@ async function assertSyncBehavior(source) {
     const icon = () => '<svg></svg>';
     const renderSecurities = () => { renders++; };
     const factory = Function('api', 'syncIbThenQuotes', 'currentRouteSeq', 'document', 'ibSyncFeedback', 'missingHoldingsNotice',
-      'moneyCur', 'toast', 'icon', 'renderSecurities', 'initialWarning', `
+      'moneyCur', 'toast', 'icon', 'renderSecurities', 'dayRefresh', 'initialWarning', `
         let securitiesSyncWarning = initialWarning;
         let securitiesNotice = '';
         ${helper}
@@ -202,13 +204,15 @@ async function assertSyncBehavior(source) {
         };
       `);
     const instance = factory(api, syncIbThenQuotes, currentRouteSeq, document, ibSyncFeedback, missingHoldingsNotice,
-      moneyCur, toast, icon, renderSecurities, initialWarning);
+      moneyCur, toast, icon, renderSecurities, dayRefresh, initialWarning);
     return {
       buttons,
       instance,
       asked,
       complete: () => reject ? rejectApi(reject) : resolveApi({ missing }),
       renders: () => renders,
+      priced: () => priced,
+      elsewhere: () => elsewhere,
     };
   };
 
@@ -223,8 +227,9 @@ async function assertSyncBehavior(source) {
   await switchedRun;
   assert.match(switched.instance.state().securitiesSyncWarning, /同步部分完成/);
   assert.equal(switched.renders(), 0, '切頁後不可重畫舊頁，但仍要保存同步結果');
+  assert.equal(switched.elsewhere(), 1, '他正在看的那一頁要換成新的數字');
 
-  const complete = createHarness({ routeSeq: () => 20, feedback: [], initialWarning: '舊警告' });
+  const complete = createHarness({ routeSeq: () => 20, feedback: [], initialWarning: '舊警告', quotes: { refreshed: true, updated: 5, skipped: 2 } });
   const completeRun = complete.instance.run();
   complete.complete();
   await completeRun;
@@ -239,6 +244,12 @@ async function assertSyncBehavior(source) {
   await failedRun;
   assert.deepEqual(failed.buttons.map(btn => btn.disabled), [false, false], '同步失敗要恢復兩個入口');
   assert.deepEqual(failed.asked, ['/ib/sync'], '同步失敗就不用接著抓股價');
+
+  const none = { refreshed: false, updated: 0, reason: 'no-data' }, missed = createHarness({ routeSeq: () => 40, feedback: [], quotes: none });
+  const missedRun = missed.instance.run();
+  missed.complete();
+  await missedRun;
+  assert.deepEqual([complete.priced(), failed.priced(), missed.priced()], [[{ refreshed: true, updated: 5, skipped: 2 }], [], [none]], '股價有結果了都要說，有兩檔沒抓到、一檔都沒抓到也一樣：總覽日期旁邊的「報價 ○/○」和最下面那一塊靠它；同步自己沒成，股價還沒去抓');
 }
 
 function assertStateCss(css) {

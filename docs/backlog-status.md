@@ -324,7 +324,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-164｜IBKR 報表沒有「持倉」那一段時，同步會把每一檔 IBKR 持股都列成「可能已出清」，還問要不要移除**。位置：lib/services/ib-sync.js 的 `missing`（只看報表列出的代號，沒分「報表說沒有」跟「報表沒附這一段」）。用假資料跑過：報表的持倉是空的、其他段正常，兩檔持股都列進去，同步照樣回報成功；這時按了確定就會把持股全刪掉。完成條件：報表沒附持倉那一段時不列可能已出清，改提示去 Flex 設定補勾，並補考題。值得做：下次動同步時。來源：融資槓桿那一支的自審，沒有真報表可以對。
 
-- **FIN-165｜自動抓價時股價一檔都沒抓到、只抓到匯率，也會記成「抓過了」，一小時內不再試**。位置：lib/services/market-data.js 的 `refreshQuotesIfStale` 寫 `quotesLastAt` 那一行。用假資料跑過：Yahoo 沒回、匯率備援有回，五分鐘後股價來源恢復，重開網頁仍不會再抓，要等滿一小時或手動按「更新報價」。完成條件：該抓的股價一檔都沒抓到時不記時間（個別幾檔壞代號照舊要記，不然每次開都全抓一遍），同一支的說明註解與 public/modules/boot-sequence.js 講「一小時內抓過」那句一起改，並補考題。值得做：下次動自動抓價時。來源：同上。
+- **FIN-165｜自動抓價時股價一檔都沒抓到、只抓到匯率，也會記成「抓過了」，一小時內不再試**。位置：lib/services/market-data.js 的 `refreshQuotesIfStale` 寫 `quotesLastAt` 那一行。用假資料跑過：Yahoo 沒回、匯率備援有回，五分鐘後股價來源恢復，重開網頁仍不會再抓，要等滿一小時或手動按「更新報價」。完成條件：該抓的股價一檔都沒抓到時不記時間（個別幾檔壞代號照舊要記，不然每次開都全抓一遍），同一支的說明註解與 public/modules/boot-sequence.js 講「一小時內抓過」那句一起改，並補考題。值得做：下次動自動抓價時。來源：同上。 **12/27 前半做完**：股價一檔都沒回來就不記時間，總覽最下面那一塊寫「這次抓不到新報價」；個別幾檔壞代號照舊要記。補了考題，改回舊寫法就紅。還沒做：股價有回來、卻因為幣別不符或比報表舊而沒有採用的，照[裁示](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8005531005)也不可以說成股價已更新，現在照舊會記時間。
 
 - **FIN-166｜IBKR 報表把同一檔拆成好幾列時，持股數只剩最後一列的**。位置：lib/ib.js 讀 `OpenPosition` 那個迴圈（沒有看 `levelOfDetail`，彙總列與逐批列混在一起）、lib/services/ib-sync.js 逐列寫回 `quantity`。用假資料跑過：同一檔一列 99 股、一列 1 股，同步後持股表變成 1 股，融資槓桿也只跟著那 1 股的漲跌走。完成條件：同代號同幣別有彙總列（SUMMARY）就不收逐批列（LOT），沒有才把各列股數加總、均價照股數加權，並補考題。值得做：在持股表看到股數不對時；Flex 只勾 Summary 就不會遇到。來源：同上。
 
@@ -353,7 +353,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 ## 12/24 報價分批那一支新增（2）
 
 - **FIN-172｜分批抓價合併幾批答案的那張表，換成普通物件時沒有考題會紅**。位置：public/modules/portfolio-remote-actions.js 的 `refreshQuotes`（合併用 `Object.create(null)`）、test/portfolio-remote-actions.test.js。報價代號是使用者填的字，叫 `__proto__` 這類名字時，普通物件會丟掉或讀到不該讀的東西；正式碼寫對了，只是沒有考題守。完成條件：補一題用這類代號走完兩批，換成 `{}` 會紅。值得做：下次動到這支考題檔時。 來源：[#828 Antigravity r1](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8001531720) 發現 1。 **12/24 結案**：補一題，分兩批問、代號叫 `__proto__`、`toString` 這類名字；合併用的表換成 `{}` 就紅。那一題先在物件的原型上放一個假的價格：伺服器現在給的答案，兩種寫法量不出差別，不放就算換掉也照樣綠。
-- **FIN-173｜持股很多、Yahoo 又很慢時，開網頁的自動抓價超過 30 秒的等待上限，價格存好了，這一頁要換頁才看得到**。位置：public/app.js 開機序列的報價那一步、public/modules/boot-sequence.js 的 `BOOT_REQUEST_TIMEOUT_MS`、lib/services/market-data.js 的 `refreshQuotesIfStale`。存進去的價是新的，沒有寫錯或漏寫；總覽最下面的檢查區會寫「這次等超過 30 秒沒有回應」。要 198 檔以上、每一筆又都拖到快 6 秒才會發生；三種想過的修法都會帶出別的問題，寫在對帳那一則。完成條件：先決定要晚到再重畫、後端先收，還是放寬上限，再補考題。值得做：有報價代號的持股接近 200 檔，或檢查區出現那一句時。 來源：[#828 掃描對帳](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8001880497)。
+- **FIN-173｜持股很多、Yahoo 又很慢時，開網頁的自動抓價超過 30 秒的等待上限，價格存好了，這一頁要等十分鐘後自己再試的那一次、或換頁才看得到**。位置：public/app.js 開機序列的報價那一步、public/modules/boot-sequence.js 的 `BOOT_REQUEST_TIMEOUT_MS`、lib/services/market-data.js 的 `refreshQuotesIfStale`。存進去的價是新的，沒有寫錯或漏寫；總覽最下面的檢查區會寫「這次等超過 30 秒沒有回應」。要 198 檔以上、每一筆又都拖到快 6 秒才會發生；三種想過的修法都會帶出別的問題，寫在對帳那一則。完成條件：先決定要晚到再重畫、後端先收，還是放寬上限，再補考題。值得做：有報價代號的持股接近 200 檔，或檢查區出現那一句時。 來源：[#828 掃描對帳](https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8001880497)。
 
 ## 12/24 投資活動與證券頁小修新增（1）
 
@@ -433,6 +433,18 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 - **FIN-180｜架構題向 git 要檔案清單的兩個旗標，拿掉也不會紅**。位置：test/statement-pipeline.test.js 的 `libFiles()`（`--exclude-standard`、`core.quotePath=false`）。兩個都有用：放一個被忽略的檔、一個中文檔名量過。但平常的樹上沒有這種檔，拿掉其中一個考題照樣全綠。不能往 `lib/` 放誘餌，會撞到同時在跑的考題。完成條件：在另外開的沙盒倉庫放那兩種檔，拿掉旗標要紅。值得做的時機：下次改到列檔案那一支。 來源：[#830 複審](https://github.com/teacherjung/personal-finance-webapp/pull/830#issuecomment-8007662854) 第 3 條。 **12/24 結案**：補一題，在暫存區另外開一個倉庫，放一個被忽略的檔、一個中文檔名；兩個旗標拿掉任一個都會紅。
 
 - **FIN-181｜考題檔載入途中就失敗時，暫存資料夾不會收**。位置：用 `after()` 收暫存資料夾的考題（例如 test/philosophy.test.js）。12/24 量過：檔案最外層就拋錯時，Node 不跑 `after()`，登記得再早也一樣；改用 `process.on('exit')` 收得到。每失敗一次多留一個資料夾，平常考題全綠時不會發生。值得做的時機：系統暫存區又堆起來，而且多半是這種時。 來源：[#830 複審](https://github.com/teacherjung/personal-finance-webapp/pull/830#issuecomment-8007662854) 第 3 條。
+
+## 12/27 分頁開過夜那一支新增（5）
+
+- **FIN-239｜分頁開著跨到下個月，銀行收支、信用卡費停在上個月，訂閱歷史圖停在去年**。位置：public/modules/cashflow.js 與 public/modules/transactions.js 的 `monthFilter`、public/modules/history.js 的 `selectedYear`，都是打開網頁那一刻決定、或第一次畫的時候記住的。數字沒有錯，頁面上寫著是哪個月、哪一年；只是新的月份要自己選。完成條件：他沒有自己選過月份時，換了月份就跟著換；自己選過的留著。值得做的時機：下次動這幾頁的月份選單時。 來源：查錯清單第 2 件的研究。
+
+- **FIN-241｜在證券交易按了同步，走開又回到這一頁，跑完了清單沒有換**。位置：public/modules/securities.js 的 `syncIbFromSecurities`：離開過就不重畫這一頁，回來看到的按鈕也沒有寫「同步中」。資料寫進去了，再換一次頁就看得到。完成條件：跑完時他在證券交易，就重讀清單；按鈕跟投資組合那兩顆一樣，跑完才能再按。值得做的時機：下次動證券交易的同步按鈕時。 來源：查錯清單第 2 件的自查。
+
+- **FIN-244｜總覽的明細視窗按過之後，留著一個沒收掉的監聽**。位置：public/modules/overview-windows.js 的 `release`：`pointerup` 和 `pointercancel` 各掛一次，來了一個只拿掉那一個。關窗之後，另一個還抓著那一個視窗的資料，要等下一次 `pointercancel` 或重新整理才放掉；每個按過的視窗留一個，不影響畫面與數字。完成條件：來了一個，兩個都拿掉。值得做的時機：下次改那個視窗的按下、放開時。 來源：[#849 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/849#issuecomment-8136430210) 第 9 條。
+
+- **FIN-245｜電腦的日期跳到未來、開過一次 App 再調回來：真的備份被清掉了，之後也不再自動記**。位置：lib/services/backup.js 的 `pruneOldBackups` 照當時的日期留三十天，日期跳得遠，原來的那幾份都會被清掉；那一天也記進了 `dailyValues`，lib/today-record.js 的 `clockWentBackwards` 之後每天都說時鐘往回調過，總覽最下面會寫「電腦日期比已紀錄的資料還早」。完成條件：日期一次跳很遠時先不清；記到未來的那一天有辦法拿掉。值得做的時機：下次改每日備份的清理，或電腦的日期真的跑掉過。 來源：查錯清單第 2 件的自查。
+
+- **FIN-246｜在個股研究頁記好檢查點，新的畫面卻讀不到：只說「已記錄檢查點」，下面沒有那一筆，也沒有說畫面沒更新**。位置：public/modules/stock-research-page.js 的 `rerenderIfCurrent`：存好之後的重讀失敗沒有人接，主幹就這樣，改研究卡也走它。投資組合的檢查點會說（`dayRefresh.redraw`）；個股研究頁不能直接換成那一支，官方財報那一頁它不重畫。完成條件：讀不到要說。值得做的時機：下次改個股研究頁的存檔。 來源：查錯清單第 2 件的自查。
 
 ## 停線、封存或其他擁有線（19）
 

@@ -834,6 +834,18 @@ test('關窗回焦｜原入口仍可用時優先，標題不新增 tabindex', as
   assert.equal(heading.hasAttribute('tabindex'), false);
 });
 
+test('關窗回焦｜原入口已經不在，又從頁面上另一顆開了新的視窗：關掉後回到後來那一顆', async () => {
+  const { app, root, opener } = await prepareReturnFocusCase();
+  opener.remove();
+  const later = document.getElementById('chosenFocus');
+  later.focus();
+  app.openInfo('後來的視窗', '<p>合成說明</p>');
+  await Promise.resolve();
+  root.querySelector('.x-close').click();
+  await settleModalFocus();
+  assert.equal(document.activeElement, later);
+});
+
 test('關窗回焦｜同頁替換入口後回目前標題，離焦收回臨時 tabindex', async () => {
   const { root, view, opener } = await prepareReturnFocusCase();
   view.innerHTML = '<h1 id="replacementHeading">重畫後的頁面</h1><button id="afterReturn">下一個操作</button>';

@@ -19,6 +19,7 @@ function setup(overrides = {}) {
     toast: message => { notices.push(message); },
     rerender: () => { renders += 1; },
     isCurrentRender: () => true,
+    swap: (body, html) => { body.innerHTML = html; },
     escapeHtml,
     formatPercent: value => `${Number(value).toFixed(1)}%`,
     ...overrides

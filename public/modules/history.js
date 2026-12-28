@@ -2,19 +2,21 @@
 import { api, byId, esc, money, monthKey, openForm, confirmDelete, toast, currentRouteSeq } from '../app.js';
 import { CHART, AXIS, GRID } from './theme.js';
 import { icon } from './icons.js';
+import { swap } from './hold-place.js';
 const MONTH_LABELS = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
 let histChart = null;
 let selectedYear = null;
 let sectionRoot = null;
+let asked = 0;   // 問到第幾次：背景重畫和他存好的那一次會同時在路上，先問的比較晚回來就不算數
 
 // 把「歷史紀錄」渲染到指定容器（嵌在訂閱追蹤頁裡）
 export async function renderHistorySection(root) {
   sectionRoot = root;
-  const seq = currentRouteSeq();
+  const seq = currentRouteSeq(), ask = ++asked;
   const hist = await api('/history');
   // fetch 期間切走了頁（Codex r11 對抗審查）：root 是 detach 節點、寫了無害，但 histChart 是**模組級共用變數**——
   // 舊的 pending 呼叫晚到會 destroy 掉「切回來的新頁」剛畫好的圖，畫面上歷史圖表變空白。與 r10#6 同 idiom。
-  if (seq !== currentRouteSeq()) return;
+  if (seq !== currentRouteSeq() || ask !== asked) return;
   if (histChart) { histChart.destroy(); histChart = null; }
 
   const years = [...new Set(hist.map(h => h.month.slice(0, 4)))].sort();
@@ -29,7 +31,7 @@ export async function renderHistorySection(root) {
   const yearTotal = monthsData.reduce((t, h) => t + (h ? Number(h.amount || 0) : 0), 0);
   const recordedCount = monthsData.filter(Boolean).length;
 
-  root.innerHTML = `
+  swap(root, `
     <div style="display:flex;justify-content:space-between;align-items:center;margin:32px 0 14px">
       <div class="section-title" style="margin:0">歷史紀錄</div>
       <select id="histYearSel" style="width:auto">${years.map(y => `<option value="${esc(y)}" ${y === selectedYear ? 'selected' : ''}>${esc(y)} 年</option>`).join('')}</select>
@@ -50,7 +52,7 @@ export async function renderHistorySection(root) {
       <table><thead><tr><th>月份</th><th class="num">訂閱費</th><th>狀態</th><th></th></tr></thead>
       <tbody>${MONTH_LABELS.map((lbl, i) => rowHtml(selectedYear, i + 1, lbl, byMonth[i + 1])).join('')}</tbody></table>
     </div>
-  `;
+  `);
 
   root.querySelector('#histYearSel').onchange = (e) => { selectedYear = e.target.value; renderHistorySection(root); };
   root.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openHistForm(b.dataset.edit, byMonth[Number(b.dataset.m)]));

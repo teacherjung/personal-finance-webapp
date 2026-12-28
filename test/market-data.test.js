@@ -110,6 +110,20 @@ test('refreshQuotesIfStale：持股都沒 quoteSymbol → 只更新匯率，upda
   const r = await refreshQuotesIfStale({ fetchImpl, now: Date.parse('2026-07-21T10:00:00Z'), quoteTtlMs: 0 });
   assert.equal(r.refreshed, true); assert.equal(r.updated, 0);
   assert.equal((await getDb()).settings.usdTwd, 31);
+  assert.deepEqual([r.reason, (await getDb()).settings.quotesLastAt], [undefined, '2026-07-21T10:00:00.000Z'], '沒有一檔要抓的，抓到匯率就算抓過');
+});
+
+test('refreshQuotesIfStale：匯率抓到了、股價一檔都沒回來 → 匯率照存、不記時間，下次再試；只要有一檔回來就照記，不因為別檔是壞代號一直重抓', async () => {
+  const now = Date.parse('2026-07-21T10:00:00Z'), done = new Date(now).toISOString();
+  const run = async (/** @type {Record<string, any>} */ quotes) => {
+    await seedDb(['VOO', 'ZZZ'].map((code, i) => ({ id: `h${i}`, symbol: code, quoteSymbol: code, currency: 'USD', price: 400, quantity: 7 })), { usdTwd: 30 });
+    const { refreshed, updated, skipped, reason } = await refreshQuotesIfStale({ fetchImpl: makeFetch({ 'TWD=X': { price: 31, currency: '' }, ...quotes }), now, quoteTtlMs: 0 });
+    const { settings, holdings } = await getDb();
+    return [refreshed, updated, skipped, reason, settings.usdTwd, settings.quotesLastAt, holdings[0].price];
+  };
+  assert.deepEqual(await run({}), [true, 0, 2, 'no-prices', 31, undefined, 400]);
+  assert.deepEqual(await run({ VOO: { price: 500, currency: 'USD' } }), [true, 1, 1, undefined, 31, done, 500]);
+  assert.deepEqual(await run({ VOO: { price: 500, currency: 'GBP' } }), [true, 0, 2, undefined, 31, done, 400], '幣別不符也是有回來');
 });
 
 /** 每個代號都有價的假 fetch：匯率照給的，其餘一律 2 美元。`count.asked`＝問了幾次、`count.peak`＝同時在路上的最多幾個。 */

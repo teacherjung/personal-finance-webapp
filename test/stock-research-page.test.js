@@ -121,7 +121,7 @@ function pageHarness(data = baseData(), nodes = {}) {
     today: () => '2026-07-26'
   });
   return {
-    render, root, calls, forms, infos, toasts,
+    render, root, calls, forms, infos, toasts, answer: responseOf,
     setHash: value => { hash = value; },
     setRouteSeq: value => { routeSeq = value; }
   };
@@ -456,11 +456,27 @@ test('個股研究頁基本面｜AAPL 背景更新慢回來，不得改寫已切
   assert.equal(mount.innerHTML, aaplMountBeforeNavigation, '離頁後舊背景回應連舊 mount 都不可再寫');
 });
 
+test('個股研究頁基本面｜更新還在路上他改了觀察重點、這一頁重畫過：晚到的那一次不可以把改之前的畫回去', async () => {
+  const data = baseData(), page = pageHarness(data), root = fakeView(), mount = { innerHTML: '', querySelectorAll: () => [] };
+  root.querySelector = selector => selector === '[data-stock-fundamentals-root]' ? mount : null;
+  /** @type {((fundamentals: any) => void)[]} */ const late = [];
+  const api = async path => path.endsWith('/refresh') ? new Promise(yes => { late.push(yes); })
+    : path.startsWith('/stock-fundamentals/') ? { symbol: 'AAPL', freshness: 'missing', fresh: false, stale: false, data: null } : page.answer(path);
+  const render = createStockResearchPage({ api, getView: () => root, getHash: () => '#stock?symbol=AAPL&tab=fundamentals', getRouteSeq: () => 1, getViewCurrency: () => 'TWD', esc, openForm: () => {}, openInfo: () => {}, toast: () => {}, today: () => '2026-07-26' });
+  const arrive = async (/** @type {number} */ i) => { late[i](data.fundamentals); await new Promise(r => setImmediate(r)); return mount.innerHTML; };
+  await render();
+  data.research = [{ ...data.research[0], metrics: '會員續約率' }];
+  await render();
+  assert.match(mount.innerHTML, /會員續約率/);
+  assert.match(await arrive(0), /會員續約率/);
+  assert.match(await arrive(1), /會員續約率[^]*AAPL Official|AAPL Official[^]*會員續約率/, '這一次自己問的照樣填進去');
+});
+
 test('個股研究頁互動｜說明、編輯與檢查點都接正確入口，儲存後仍在原頁才重畫', async () => {
   const infoButton = button({ stockInfo: 'cap' });
   const editButton = button();
   const checkpointButton = button();
-  const harness = pageHarness(baseData(), {
+  const data = baseData(), harness = pageHarness(data, {
     '[data-stock-info]': [infoButton],
     '[data-stock-edit], [data-stock-create]': [editButton],
     '[data-stock-add-checkpoint]': [checkpointButton]
@@ -485,7 +501,10 @@ test('個股研究頁互動｜說明、編輯與檢查點都接正確入口，�
 
   checkpointButton.onclick();
   assert.equal(harness.forms[1].title, 'AAPL 新增檢查點');
-  await harness.forms[1].onSubmit({ date: '2026-07-26', note: '財報後重看' });
+  const [card] = data.research;
+  data.research = [{ ...card, checkpoints: [...card.checkpoints, { date: '2026-07-25', note: '填表單的時候，別的分頁記的' }] }];
+  const reads = () => harness.calls.filter(call => call.path === '/holdings').length, before = reads();
+  await harness.forms[1].onSubmit({ date: '2026-07-07', note: '補記那一天的' });   // 記他選的那一天，不是今天
   assert.deepEqual(harness.calls.findLast(call => call.options?.method === 'PUT'), {
     path: '/research/r1',
     options: {
@@ -493,12 +512,66 @@ test('個股研究頁互動｜說明、編輯與檢查點都接正確入口，�
       body: {
         checkpoints: [
           { date: '2026-07-01', note: '既有檢查' },
-          { date: '2026-07-26', note: '財報後重看' }
+          { date: '2026-07-25', note: '填表單的時候，別的分頁記的' },
+          { date: '2026-07-07', note: '補記那一天的' }
         ]
       }
     }
   });
   assert.equal(harness.toasts.at(-1).message, '已記錄檢查點');
+  assert.equal(reads(), before + 1, '存好了要重讀一次，下面才看得到');
+
+  harness.setRouteSeq(2);
+  await harness.forms[1].onSubmit({ date: '2026-07-07', note: '送出之後就去了別頁' });
+  assert.equal(reads(), before + 1, '已經走了，不可以把別頁換掉');
+});
+
+test('個股研究頁背景更新｜股價換新的才畫；換之前先叫一聲，不把頁籤捲進來；財報那一頁沒有股價，不畫、也不再問一次', async () => {
+  /** @type {string[]} */ const said = [];
+  const data = baseData(), page = pageHarness(data, { '.workspace-tab[aria-current="page"]': { scrollIntoView: () => said.push('捲') } });
+  await page.render();
+  assert.deepEqual(said, ['捲'], '前提：他自己換頁的時候要捲');
+  const before = page.root.innerHTML;
+  data.holdings[0].price = 270;
+  await page.render(() => { said.push(page.root.innerHTML === before ? '舊的還在' : '已經換掉'); });
+  assert.deepEqual(said, ['捲', '舊的還在']);
+  assert.notEqual(page.root.innerHTML, before);
+
+  page.setHash('#stock?symbol=AAPL&tab=fundamentals');
+  await page.render();
+  const facts = page.root.innerHTML, asked = page.calls.length;
+  data.holdings[0].price = 370;
+  await page.render(() => assert.fail('不應該畫'));
+  assert.deepEqual([page.root.innerHTML === facts, page.calls.length], [true, asked]);
+  await page.render();
+  assert.equal(page.root.innerHTML, facts, '換過股價重畫一次，也是一樣的字');
+});
+
+test('個股研究頁背景更新｜表單開著的時候更新過：存好之後照樣重畫；比較早問的晚回來失敗，不可以換掉畫好的那一頁', async () => {
+  const data = baseData(), edit = button(), page = pageHarness(data, { '[data-stock-edit], [data-stock-create]': [edit] });
+  await page.render();
+  edit.onclick();
+  await page.render(() => {});
+  const asked = page.calls.length;
+  await page.forms[0].onSubmit({ thesis: '寫到一半', metrics: '', risks: '' });
+  await new Promise(r => setImmediate(r));
+  assert.ok(page.calls.slice(asked).some(({ path, options }) => path === '/holdings' && !options), '存好之後要再讀一次');
+
+  /** @type {((error: Error) => void)[]} */ const waiting = [];
+  let held = true;
+  const root = fakeView();
+  const render = createStockResearchPage({ api: async path => held ? new Promise((_, no) => { waiting.push(no); }) : page.answer(path), getView: () => root, getHash: () => '#stock?symbol=AAPL', getRouteSeq: () => 1, getViewCurrency: () => 'TWD', esc, openForm: () => {}, openInfo: () => {}, toast: () => {}, today: () => '2026-07-26' });
+  const early = render();
+  held = false;
+  await render(() => {});
+  const drawn = root.innerHTML;
+  for (const no of waiting) no(new Error('斷線'));
+  await early;
+  assert.equal(root.innerHTML, drawn);
+  held = true;
+  const only = render();
+  for (const no of waiting) no(new Error('斷線'));
+  await assert.rejects(only, /斷線/, '沒有被取代的照樣說讀不到');
 });
 
 test('個股研究頁接線｜app router 先拆 query，index 載入研究頁專用 CSS', async () => {

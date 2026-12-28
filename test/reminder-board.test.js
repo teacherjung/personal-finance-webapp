@@ -88,6 +88,22 @@ test('上次之後解除的寫在持續追蹤最下面', () => {
   assert.doesNotMatch(cardSays([card]), /已解除/);
 });
 
+test('一項都沒有時，兩個視窗都回空的：開著的那一個才知道不可以拿它去換', () => {
+  assert.equal(detailOf([]), '');
+  assert.equal(detailOf([etf]), '', '要核對的 ETF 在投資提醒，不在這裡');
+  for (const ins of [null, { error: 'x' }]) assert.equal(investReminderHtml([card], ins, deps), '');
+  assert.notEqual(investReminderHtml([card], seen, deps), '', '洞察到了，就說沒有新提醒');
+});
+
+test('洞察一天看一次：早上寫解除了、後來又出現的那一項，現在還在清單裡就不寫已解除；ETF 要核對的那一種也一樣', () => {
+  const cleared = (/** @type {string[]} */ ...keys) => ({ ...seen, reminders: { ...seen.reminders, cleared: keys.map(key => ({ key, title: `${key} 的標題` })) } });
+  for (const back of [caps[0], etf]) {
+    for (const said of [cardSays([card, back], cleared(back.key)), words(detailOf([card, back], cleared(back.key)))]) assert.doesNotMatch(said, /已解除/, back.key);
+    assert.match(cardSays([card, back], cleared(back.key, 'x')), /已解除 1 項 查看帳單$/);
+    assert.match(words(detailOf([card, back], cleared(back.key, 'x'))), /已解除：x 的標題$/);
+  }
+});
+
 test('明細分三張卡，最急的那一類排最前面；占比與上限用看得到的數字相減', () => {
   const html = detailOf([drift, ...caps, card, insurance]);
   assert.deepEqual([...html.matchAll(/<h3>(.*?)<\/h3>/g)].map(m => m[1]), ['繳費與到期', '投資上限', '其他提醒']);
