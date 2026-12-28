@@ -5,8 +5,9 @@ import { dashboardNetWorthChange, withThisMonth } from './dashboard-forest.js';
 import { openModalShell } from './modal-shell.js';
 import { icon } from './icons.js';
 import { big } from './overview-cards.js';
-import { applyPatch, changeSetOf, DIALOGS, dialogScreen, segmentAt } from './overview-dialogs.js';
+import { applyPatch, changeSetOf, DIALOGS, dialogScreen, samePayment, segmentAt } from './overview-dialogs.js';
 import { overviewInfo, overviewInfoHtml } from './overview-info.js';
+import { followPage, holdPlace } from './hold-place.js';
 
 /** @typedef {import('./overview-cards.js').Summary} Summary */
 const deps = () => ({ esc, wan, money, icon });   // 用到才取：本檔頂層碰 app.js 的東西會整站白屏（循環 import，鐵則 2）
@@ -45,7 +46,13 @@ function openShell(info) {
 
 /** 只有說明、沒有東西可以拉或點的視窗。 @param {import('./overview-info.js').Info} info */
 export function openPlainInfo(info) {
-  const box = openShell(info), { value, lead, live } = info.show({}), put = (/** @type {string} */ sel, /** @type {string} */ html) => { /** @type {HTMLElement} */ (box.querySelector(sel)).innerHTML = html; };
+  const box = openShell(info);
+  fillPlainInfo(box, info);
+  return box;
+}
+/** @param {HTMLElement} box @param {import('./overview-info.js').Info} info */
+export function fillPlainInfo(box, info) {
+  const { value, lead, live } = info.show({}), put = (/** @type {string} */ sel, /** @type {string} */ html) => { /** @type {HTMLElement} */ (box.querySelector(sel)).innerHTML = html; };
   put('.oi-value', big(value));
   /** @type {HTMLElement} */ (box.querySelector('.oi-say')).textContent = lead;
   put('.oi-live', live);
@@ -57,14 +64,14 @@ export function openPlainInfo(info) {
  * @param {Partial<import('./overview-info.js').Info>} [own] 別頁的卡片用另一個名字、或不要圖示時
  */
 export function openOverviewInfo(key, summary, own) {
-  const info = overviewInfo(key, summary, deps());
+  let info = overviewInfo(key, summary, deps());
   if (!info) return;
   /** @type {Record<string, any>} */
   const v = { ...info.start };
   const box = openShell({ ...info, ...own }), find = (/** @type {string} */ sel) => /** @type {any} */ (box.querySelector(sel));
 
   const draw = () => {
-    const { value, lead, live } = info.show(v), at = document.activeElement?.closest?.('.oi-live') ? /** @type {HTMLElement} */ (document.activeElement).dataset : null;
+    const { value, lead, live } = /** @type {import('./overview-info.js').Info} */ (info).show(v), at = document.activeElement?.closest?.('.oi-live') ? /** @type {HTMLElement} */ (document.activeElement).dataset : null;
     find('.oi-value').innerHTML = big(value).replace(/ (年|個月)(?= |$)/g, '<small>$1</small>');
     find('.oi-say').textContent = lead;
     find('.oi-live').innerHTML = live;
@@ -78,6 +85,7 @@ export function openOverviewInfo(key, summary, own) {
     if (flip) { const name = String(flip.dataset.toggle); v[name] = !v[name]; flip.setAttribute('aria-checked', String(v[name])); draw(); }
   };
   draw();
+  followPage(box, (next) => { info = overviewInfo(key, next, deps()); draw(); });   // 只換算出來的：拉桿、開關是他選的，留著
 }
 
 /**
@@ -111,7 +119,9 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
   // 不放圖示時，一列一列的格子少了最左邊那一格：樣式表照這個記號少排一條軌道，金額才留在最右邊（不然整排往左擠到名稱旁邊）
   if (own.plain) dialog.classList.add('fd-noglyph');
 
-  let s = summary, busy = false;
+  let s = summary, busy = false, pressing = false;
+  /** 後面那一頁換好的那一份，等著換進來；沒有就是 null。 @type {Summary|null} */
+  let next = null;
   /** @type {{ id: string, state: Record<string, any>, from: string }[]} */
   const stack = [{ id: key, state: {}, from: '' }];
   /** @type {import('./overview-dialogs.js').Screen|null} */
@@ -158,6 +168,29 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
     else if (focus && !dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
     if (fresh) say(screen.title);
   };
+  /** 等著的那一份換得進來就換，回傳有沒有換。現在不能換的先等著：滑鼠還按著（換掉的話拉桿會斷在那裡）；上限打到一半；停在要存的那幾種清單上，送出去的要跟他看著的一樣。 */
+  const settle = () => {
+    const at = top();
+    if (!next || pressing || at.state.setting || ['edit', 'fixes', 'own'].includes(at.id)) return false;
+    for (const { state } of stack) if (state.pay) state.pay = samePayment(state.pay, s, next);
+    s = next; next = null;
+    if (at.state.stale) { at.state.saved = savedText(at.state.stale); at.state.stale = 0; }   // 這一份就是新的數字，不用再請他重新整理
+    return true;
+  };
+  const savedText = (/** @type {number} */ n) => `已更新 ${n} 筆的分類。`;
+  /** 他沒有按任何東西的那一種重畫：焦點留在原來那一顆，沒有了就留在視窗上。 */
+  const redraw = () => {
+    const at = /** @type {HTMLElement|null} */ (document.activeElement), inside = dialog.contains(at), back = holdPlace(dialog);
+    const name = inside && at?.dataset.act === 'pick' ? screen?.names?.[Number(at.dataset.pick)] : undefined;   // 停在哪一類、不是第幾列：金額一變，順序也會變
+    draw();
+    if (name !== undefined) /** @type {HTMLElement} */ (dialog.querySelector(`[data-pick="${screen?.names?.indexOf(name)}"]`) ?? dialog).focus({ preventScroll: true });
+    back();
+    if (inside && !dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
+  };
+  followPage(dialog, (fresh) => { next = fresh; if (settle()) redraw(); });
+  // 放開的地方不一定在視窗裡。等一下才換：緊接著的 click 還要落在原來那一顆上
+  const release = () => setTimeout(() => { pressing = false; if (dialog.isConnected && settle()) redraw(); });   // 按的是 × 的話，這時候已經關了
+  dialog.addEventListener('pointerdown', () => { pressing = true; for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release, { once: true }); });
   /** 往下一層：返回時焦點回到按的那一顆。 @param {string} id @param {string} from */
   const go = (id, from) => {
     if (busy) return;
@@ -167,8 +200,8 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
   const back = () => {
     if (busy) return;
     const at = top();
-    if (at.state.setting) { at.state.setting = false; draw('limit'); return; }
-    if (stack.length > 1) { const gone = /** @type {typeof at} */ (stack.pop()); draw(gone.from, true); return; }
+    if (at.state.setting) { at.state.setting = false; settle(); draw('limit'); return; }
+    if (stack.length > 1) { const gone = /** @type {typeof at} */ (stack.pop()); settle(); draw(gone.from, true); return; }
     close();
   };
   x.onclick = () => { if (top().id === 'edit' || top().state.setting) back(); else if (!busy) close(); };
@@ -186,6 +219,7 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
   /** 重讀的 /summary 沒有今天與本月變動，那兩樣是前端算的。今天也重看一次：視窗可能從月底開到下個月，照開窗那天算的話，下個月的數字會拿去跟上上個月比。 @param {any} fresh @returns {Summary} */
   const keep = (fresh) => {
     const today = todayStr(), month = today.slice(0, 7);
+    next = null;   // 剛讀到的才是最新的
     return { ...fresh, today, change: s.change && dashboardNetWorthChange(withThisMonth(fresh.snapshots, { month, date: today, netWorth: fresh.netWorth }), month) };
   };
 
@@ -215,6 +249,7 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
       problem = `有 ${changes.length - saved} 筆沒有存成（${/** @type {any} */ (e).message}）。已保留草稿，可以再按一次儲存。`;
     }
     if (saved) {
+      next = null;   // 等著換進來的那一份是存之前讀的
       onLedgerChange();
       // 有存好的就重讀：存好的那幾筆變成帳本的樣子，草稿裡只剩還沒存的。一筆都沒存成就不必讀，畫面照舊
       try { s = keep(await api('/summary')); } catch {
@@ -227,8 +262,9 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
     if (!dialog.isConnected || top() !== at) return;
     if (problem) { at.state.alert = problem; draw('save'); return; }
     stack.pop();
+    if (settle()) stale = false;   // 視窗自己沒讀到，後面那一頁讀到了
     // 存好了卻讀不到新數字：上一層的數字還是舊的，就不說「已更新」，要他整頁重新整理（只重開視窗拿到的也是舊的那一份）
-    top().state.saved = stale ? `已經存好 ${changes.length} 筆，但數字沒有更新，請重新整理頁面。` : `已更新 ${changes.length} 筆的分類。`;
+    Object.assign(top().state, { stale: stale ? changes.length : 0, saved: stale ? `已經存好 ${changes.length} 筆，但數字沒有更新，請重新整理頁面。` : savedText(changes.length) });
     draw('go-edit', true);
     say('已更新日常收支分類');
   };
@@ -286,14 +322,14 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
     const el = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-act]'));
     if (!el || !dialog.contains(el) || /** @type {HTMLButtonElement} */ (el).disabled || busy) return;
     const at = top(), { act = '', focus = '' } = el.dataset;
-    const pick = (/** @type {number} */ i) => { at.state.pick = at.state.pick === i ? undefined : i; draw(`pick-${i}`); };
+    const pick = (/** @type {number} */ i) => { const name = screen?.names?.[i]; at.state.pick = at.state.pick === name ? undefined : name; draw(`pick-${i}`); };
     if (act === 'back') back();
     else if (act === 'go') go(String(el.dataset.go), focus);
     else if (act === 'pick') pick(Number(el.dataset.pick));
     else if (act === 'wheel') { const i = wheelIndex(el, e); if (i !== null) pick(i); }
     else if (act === 'open') { const which = el.dataset.open === 'foreign' ? 'foreign' : 'local'; at.state[which] = !at.state[which]; draw(focus); }
     else if (act === 'year') { at.state.year = el.dataset.year === 'true'; draw(focus); say(at.state.year ? '全年合計' : '每月平均'); }
-    else if (act === 'limit') { at.state.setting = !at.state.setting; draw(at.state.setting ? 'cap' : 'limit'); }
+    else if (act === 'limit') { at.state.setting = !at.state.setting; settle(); draw(at.state.setting ? 'cap' : 'limit'); }
     else if (act === 'tab') { at.state.income = el.dataset.side === 'true'; at.state.page = 0; draw(focus); }
     else if (act === 'choice') { at.state.draft.set(String(el.dataset.id), el.dataset.once === 'true'); at.state.alert = ''; draw(focus); }
     else if (act === 'page') { at.state.page = Number(at.state.page || 0) + Number(el.dataset.dir); draw(focus); }
@@ -322,6 +358,7 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
     const value = Number(input.value);
     if (!Number.isFinite(value) || value < 1 || value > 10 || Math.abs(value * 100 - Math.round(value * 100)) > 1e-7) { input.reportValidity?.(); return; }
     Object.assign(top().state, { cap: value, setting: false });
+    settle();
     draw('limit');
     say(`試算上限已改為 ${value.toFixed(2)} 倍`);
   });

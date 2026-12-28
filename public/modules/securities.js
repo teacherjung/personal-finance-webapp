@@ -2,7 +2,7 @@
 // 證券交易頁（S3，藍圖 §二/§七/§八）：集中查閱與對帳 IBKR＋台新證券的歷史成交。
 // 分工（藍圖 §九）：這頁忠實呈現與搜尋歷史成交，**不改持股、不做績效分析、不計入收支**——分析在投資組合頁。
 // 呈現邏輯（篩選/排序/合計/HTML 字串）都在 securities-view.js 純函式（node --test 直測）；本檔只做 DOM 接線與 API。
-import { api, view, byId, esc, toast, moneyCur, todayStr, currentRouteSeq, currentNavSeq, watchModalRoot, openForm, openInfo } from '../app.js';
+import { api, view, byId, esc, toast, moneyCur, todayStr, currentRouteSeq, currentNavSeq, dayRefresh, watchModalRoot, openForm, openInfo } from '../app.js';
 import { openModalShell } from './modal-shell.js';
 import { icon } from './icons.js';
 import { thBuilder } from './tx-sort.js';
@@ -271,6 +271,7 @@ async function syncIbFromSecurities() {
   setSecuritiesSyncButtonsBusy(true);
   try {
     const result = await syncIbThenQuotes(api);
+    dayRefresh.priced(result.quotes);
     const feedback = ibSyncFeedback(result, moneyCur);
     for (const f of feedback) toast(f.message, f.error);
     const notice = missingHoldingsNotice(result.missing);
@@ -281,6 +282,7 @@ async function syncIbFromSecurities() {
       : '';
     securitiesNotice = hasSyncWarning ? '' : 'IBKR 同步完成，成交紀錄與投資組合已重新讀取';
     if (seqAtStart === currentRouteSeq()) renderSecurities();
+    else dayRefresh.redraw();   // 他已經去了別頁：那一頁的總資產也要換成新的
   } catch (err) {
     toast('IBKR 同步失敗：' + /** @type {any} */ (err).message, true);
     if (seqAtStart === currentRouteSeq()) setSecuritiesSyncButtonsBusy(false);

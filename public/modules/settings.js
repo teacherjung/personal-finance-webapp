@@ -108,6 +108,13 @@ async function fxCardBusy(run) {
   setFxButtonsDisabled(true);
   try { return await run(); } finally { fxOpInFlight = false; setFxButtonsDisabled(false); }
 }
+/** 背景更新完，把「現在用」那一行換成剛抓到的匯率。讀的途中他存了東西就再讀一次：讀到的可能是存之前的。兩顆按鈕不停用，他可能正停在上面。 */
+export async function redrawFxRate() {
+  let saved, seen;
+  settingsSaves.ended++;   // 這一頁可能還在載入，手上那份是更新前讀的：當成剛存過一次，讓它再讀
+  do { await Promise.all(settingsSaves.onWay); seen = settingsSaves.ended; saved = await api('/settings'); } while (settingsSaves.onWay.size || seen !== settingsSaves.ended);
+  showSavedUsd(saved);
+}
 /** @param {boolean} on */
 function setFxButtonsDisabled(on) {
   for (const id of ['refreshFx', 'saveFxCash']) { const b = byId(id); if (b) b.disabled = on; }

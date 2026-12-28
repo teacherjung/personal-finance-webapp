@@ -17,6 +17,7 @@ test('投資說明互動｜所有入口各開正確標題、尺寸與已算好�
     getElement: id => elements.get(id) || null,
     getAll: selector => selector === '.info-link[data-info]' ? [incomeButton] : [],
     openInfo: (title, html, options) => opened.push({ title, html, options }),
+    follow: () => {},
     escapeHtml,
     formatMoney: value => `${value} 元`
   });
@@ -47,11 +48,37 @@ test('投資說明互動｜所有入口各開正確標題、尺寸與已算好�
   assert.match(opened[10].html, /KWEB<\/b>：中國<span class="muted">（\d{4}\/\d{2}\/\d{2} 的資料）/);
 });
 
+test('投資說明互動｜後面那一頁換了數字：開著的視窗拿同一個做法、用新的數字再寫一次，跟關掉重開看到的一樣', () => {
+  /** @type {Map<string, any>} */ const elements = new Map(['tradesFull', 'totalValueInfo', 'totalCostInfo', 'assetStockInfo', 'assetBondInfo', 'assetCashInfo', 'assetGoldInfo', 'regionInfo', 'disciplineInfo'].map(id => [id, { onclick: null }]));
+  /** @type {any[]} */ const opened = [], followed = [];
+  const { bind } = createPortfolioInfoActions({
+    getElement: id => elements.get(id) || null, getAll: () => [], escapeHtml, formatMoney: value => `${value} 元`,
+    openInfo: (title, html) => { opened.push({ title, html }); return opened.at(-1); },
+    follow: (box, html) => { followed.push({ box, html }); },
+  });
+  const numbers = (/** @type {number} */ n) => ({
+    etfWeightsCheckedAt: new Date(2026, 11, n).toISOString(), ibTrades: [{ date: '20261201', symbol: `T${n}`, buySell: 'BUY' }], total: 100 * n, equityValue: 60 * n, bondValue: 30 * n, goldValue: 10 * n, totalCost: 50 * n, allBase: 120 * n, cashValue: 20 * n, goldAll: 10 * n,
+    rows: [{ symbol: n > 1 ? 'KWEB' : 'EWJ', costTwd: 50 * n, valueTwd: 60 * n }], stockRows: [{ symbol: 'VT', valueTwd: 60 * n }], bondRows: [{ symbol: 'BND', valueTwd: 30 * n }], cashAccounts: [{ name: '現金帳戶', valueTwd: 20 * n }],
+    goldRows: [{ symbol: 'GLD', valueTwd: 5 * n }], goldAccounts: [{ name: '黃金存摺', valueTwd: 5 * n }], caps: { stock: 5 * n, equity: 90, country: 15, china: 15, lev: 1.3, maint: 25 },
+  });
+  const press = () => { opened.length = 0; for (const { onclick } of elements.values()) onclick(); return opened.map(({ html }) => html); };
+  bind(numbers(1));
+  const before = press(), boxes = [...opened], again = followed.splice(0);
+  assert.deepEqual(again.map(({ box }) => box), boxes, '每一個都要跟，跟的是它自己那一塊');
+  bind(numbers(7));
+  const reopened = press();
+  for (const [i, { html }] of again.entries()) {
+    assert.notEqual(reopened[i], before[i], `前提：「${boxes[i].title}」的數字會變`);
+    assert.equal(html(numbers(7)), reopened[i], boxes[i].title);
+  }
+});
+
 test('投資說明互動｜頁面缺少可選按鈕時安全略過', () => {
   const actions = createPortfolioInfoActions({
     getElement: () => null,
     getAll: () => [],
     openInfo: () => assert.fail('不應開窗'),
+    follow: () => {},
     escapeHtml,
     formatMoney: value => `${value} 元`
   });

@@ -99,7 +99,7 @@ export function disciplineSection(rows, regionSources, equityValue, netWorth, le
     const valueText = unit === 'x' ? (finite ? value.toFixed(2) + 'x' : '∞') : fmtPct(value);
     const capText = unit === 'x' ? cap + 'x' : cap + '%';
     const tag = over ? `<b class="neg rv-tag">${overLabel}</b>` : '<span class="pos rv-tag">✓</span>';
-    return `<div class="rrow cap-row tip-row" tabindex="0">
+    return `<div class="rrow cap-row tip-row" tabindex="0" data-bar="${label}">
       <span class="nowrap">${label}</span>
       ${capBar(finite ? value : cap * 2, cap)}
       <span class="rval"><span class="rv-val">${valueText}</span><span class="rv-sep">/</span><span class="rv-cap">${capText}</span>${tag}</span>
@@ -150,7 +150,7 @@ export function fxSection(rows, accounts, fx, formatters) {
       ${currencies.map(([currency, value]) => {
         const parts = fxParts(value, formatMoney);
         const color = currency === '黃金' ? CHART.brown : (CUR_COLOR[currency] || CHART.gray);
-        return `<div class="rrow fx-row tip-row" tabindex="0">
+        return `<div class="rrow fx-row tip-row" tabindex="0" data-bar="${esc(currency)}">
         <span class="rlabel"><span class="cat-dot" style="background:${color}"></span>${esc(currency)}</span>
         <div>
           <div class="rbar">${barFill(value.netTwd, maxTwd, value.netTwd < 0 ? CHART.red : color)}</div>
@@ -174,7 +174,7 @@ export function regionSection(regionSources, equityValue, formatters) {
   return `<div class="chart-card" style="margin-bottom:16px">
     <h3><button type="button" class="info-link" id="regionInfo">持股曝險</button> <span class="stat-sub" style="font-weight:400;margin:0">（已合併 ETF 內含成分，佔股票部位 %）</span></h3>
     <div class="region-rows">
-      ${regions.map(({ region, value, src, small }) => `<div class="rrow tip-row" tabindex="0">
+      ${regions.map(({ region, value, src, small }) => `<div class="rrow tip-row" tabindex="0" data-bar="${esc(region)}">
         <span class="rlabel"><span class="cat-dot" style="background:${regionColor(region)}"></span>${esc(region)}</span>
         <div class="rbar">${barFill(value, maxValue, value < 0 ? CHART.red : regionColor(region))}</div>
         <span class="rval ${value < 0 ? 'neg' : ''}">${fmtPct(equityValue > 0 ? value / equityValue * 100 : 0)} <span class="muted">${formatMoney(value)}</span></span>
@@ -198,7 +198,7 @@ export function companiesSection(rows, equityValue, formatters) {
     <div class="region-rows">
       ${top.map(([company, aggregate], index) => {
         const color = regionColor(companyRegionOf(company) || countries[company]);
-        return `<div class="rrow tip-row" tabindex="0">
+        return `<div class="rrow tip-row" tabindex="0" data-bar="${esc(company)}">
         <span class="rlabel nowrap"><span class="muted" style="font-size:10.5px;display:inline-block;width:16px">${index + 1}</span><span class="cat-dot" style="background:${color}"></span>${esc(company)}</span>
         <div class="rbar">${barFill(aggregate.v, maxValue, color)}</div>
         <span class="rval">${fmtPct(aggregate.v / equityValue * 100)} <span class="muted">${formatMoney(aggregate.v)}</span></span>

@@ -28,23 +28,24 @@ function prepare(t, kind, suffix, oldBackup = true, existingDir = false) {
   const dir = mkdtempSync(join(tmpdir(), 'finance-private-backup-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'store.db');
-  const target = kind === 'daily' ? join(dir, 'backups', 'store-2026-10-12.db')
+  const kept = kind === 'daily' ? join(dir, 'backups', 'store-2026-10-12.db')
     : suffix ? file + suffix : join(dir, 'snapshot.bak');
+  const target = kind === 'daily' && oldBackup ? join(dir, 'backups', 'store-2026-10-12-2.db') : kept;   // 每日的那一天已經有一份：新的另外存，不換掉它
   if (oldBackup || existingDir) mkdirSync(dirname(target), { recursive: true, mode: 0o755 });
   if (existingDir) chmodSync(dirname(target), 0o755);
   let oldBytes;
   if (oldBackup) {
-    const previous = new DatabaseSync(target);
+    const previous = new DatabaseSync(kept);
     previous.exec("CREATE TABLE previous_backup (value TEXT); INSERT INTO previous_backup VALUES ('previous-synthetic-content')");
     previous.close();
-    chmodSync(target, 0o644);
-    oldBytes = readFileSync(target);
+    chmodSync(kept, 0o644);
+    oldBytes = readFileSync(kept);
   }
   const run = (phase = '') => JSON.parse(execFileSync(process.execPath, ['test/helpers/backup-permission-case.js'], {
     cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...gitEnv(), NOTEASY_HOSTED: '', STORE_FILE: file, PERMISSION_CASE: kind, PERMISSION_FAILURE: phase, PERMISSION_DEST: target },
   }));
-  return { dir, file, target, oldBytes, run };
+  return { dir, file, kept, target, oldBytes, run };
 }
 
 for (const [kind, label, suffix] of CASES) {
@@ -90,12 +91,15 @@ test('私有備份｜每日新目錄為 0700，新快照為 0600 且有合成內
   assert.deepEqual(readKv(c.target, 'history'), [{ id: 'private-backup-probe', month: '2026-10', amount: 471 }]);
 });
 
-test('私有備份｜每日服務沿用既有目錄，替換的備份仍為 0600', POSIX_ONLY, (t) => {
+test('私有備份｜每日服務沿用既有目錄；那一天已經有一份的另外存，新的那一份在寫入前及完成後為 0600，原來的不動', POSIX_ONLY, (t) => {
   const c = prepare(t, 'daily', null, true, true);
   const result = c.run();
   assert.equal(result.created, true);
   assert.equal(statSync(dirname(c.target)).mode & 0o777, 0o755);
+  assert.deepEqual(result.beforeModes, [0o600]);
   assert.equal(statSync(c.target).mode & 0o777, 0o600);
+  assert.deepEqual(readKv(c.target, 'history'), [{ id: 'private-backup-probe', month: '2026-10', amount: 471 }]);
+  assert.deepEqual(readFileSync(c.kept), c.oldBytes);
 });
 
 for (const phase of ['create', 'vacuum', 'rename']) {
@@ -106,8 +110,8 @@ for (const phase of ['create', 'vacuum', 'rename']) {
     assert.equal(result.threw, false);
     assert.equal(result.created, false);
     assert.equal(result.failStreak, 1);
-    assert.deepEqual(readFileSync(c.target), c.oldBytes);
-    assert.equal(existsSync(c.target + '.tmp'), false);
+    assert.deepEqual(readFileSync(c.kept), c.oldBytes);
+    assert.deepEqual([existsSync(c.target), existsSync(c.target + '.tmp')], [false, false]);
     const settings = readKv(c.file, 'settings');
     assert.equal(settings.lastBackupDate, undefined);
     assert.equal(settings.backupFailStreak, 1);

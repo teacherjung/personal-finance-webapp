@@ -457,10 +457,10 @@ test('卡片頁：費用查詢還沒回來時，卡片清單照樣畫出來、�
   assert.equal($('.card-tracker-loading'), null, '不可停在「正在讀取卡片資料」');
   assert.ok($('#addCard'), '新增卡片的按鈕要在');
   assert.match($('.cards-page').textContent, /本題信用卡/);
-  assert.equal($('#cardFeesSlot')?.textContent.trim(), '正在讀取帳單費用…');
+  assert.equal($('.card-fees[aria-busy]')?.textContent.trim(), '正在讀取帳單費用…');
   pending.resolve(json(feeSummary(1800)));
   await settle();
-  assert.equal($('#cardFeesSlot'), null, '讀取中那一格要整格換掉');
+  assert.equal($('.card-fees[aria-busy]'), null, '讀取中那一格要整格換掉');
   assert.match($('section.card-fees h2').textContent, /最近 12 個月，銀行從你的卡收走/);
   $('#cardFeesInfo').click();
   assert.match($('#modal-root').textContent, /哪些算「帳單費用」？/, '說明窗要接上（鐵則 12）');
@@ -492,7 +492,7 @@ test('卡片頁：費用晚到時，切走了頁或這一頁已經重畫過，�
   await renderCards(); await settle();   // 同一頁重畫（存檔後就是這樣重畫，世代不前進）
   first.resolve(json(feeSummary(1111)));
   await settle();
-  assert.equal($('#cardFeesSlot')?.textContent.trim(), '正在讀取帳單費用…', '第一次的結果不可填進重畫後的那一格');
+  assert.equal($('.card-fees[aria-busy]')?.textContent.trim(), '正在讀取帳單費用…', '第一次的結果不可填進重畫後的那一格');
   second.resolve(json(feeSummary(2222)));
   await settle();
   assert.match($('section.card-fees h2').textContent, /2,222 元/);

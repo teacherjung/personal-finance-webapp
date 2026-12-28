@@ -13,6 +13,7 @@ import {
 } from './stock-research-fundamentals.js';
 import { rowsOfCompany } from './portfolio-companies.js';
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
+import { pageDraws } from './hold-place.js';
 import {
   STOCK_RESEARCH_INFO,
   normalizeStockResearchTab,
@@ -112,23 +113,27 @@ export function stockQuoteFromHoldings(symbol, holdings, settings, currency = ''
  * @param {StockResearchPageDeps} deps
  */
 export function createStockResearchPage(deps) {
-  let renderGeneration = 0;
+  const draws = pageDraws();
 
-  async function renderStockResearch() {
+  /** @param {() => void} [beforeDraw] 只是數字換新的那一次才給：資料到了、還沒換掉舊畫面時呼叫一次 */
+  async function renderStockResearch(beforeDraw) {
     const routeSeq = deps.getRouteSeq();
-    const generation = ++renderGeneration;
     const symbol = stockSymbolFromHash(deps.getHash());
     const currency = stockCurrencyFromHash(deps.getHash());
     const activeTab = stockTabFromHash(deps.getHash());
-    const isCurrent = () => (
+    if (beforeDraw && activeTab === 'fundamentals') return;   // 官方財報那一頁沒有股價；重畫會再去問一次 SEC
+    const draw = draws(Boolean(beforeDraw));
+    const samePage = () => (
       routeSeq === deps.getRouteSeq()
-      && generation === renderGeneration
       && stockSymbolFromHash(deps.getHash()) === symbol
       && stockCurrencyFromHash(deps.getHash()) === currency
       && stockTabFromHash(deps.getHash()) === activeTab
     );
+    const isCurrent = () => samePage() && draw.counts();
+    const isShown = () => samePage() && draw.shown();
+    // 只看還在不在同一頁：表單開著的時候背景可能更新過，存好的東西還是要畫出來
     const rerenderIfCurrent = () => {
-      if (isCurrent()) void renderStockResearch();
+      if (samePage()) void renderStockResearch();
     };
 
     if (!symbol) {
@@ -140,13 +145,20 @@ export function createStockResearchPage(deps) {
       return;
     }
 
-    const [holdingsRaw, researchRaw, securitiesRaw, summaryRaw, settingsRaw] = await Promise.all([
-      deps.api('/holdings'),
-      deps.api('/research'),
-      deps.api('/securities'),
-      deps.api('/summary'),
-      deps.api('/settings')
-    ]);
+    let read;
+    try {
+      read = await Promise.all([
+        deps.api('/holdings'),
+        deps.api('/research'),
+        deps.api('/securities'),
+        deps.api('/summary'),
+        deps.api('/settings')
+      ]);
+    } catch (error) {
+      if (!isCurrent()) return;   // 已經被後面那次取代：丟出去的話，新畫好的這一頁會被換成「載入失敗」
+      throw error;
+    }
+    const [holdingsRaw, researchRaw, securitiesRaw, summaryRaw, settingsRaw] = read;
     if (!isCurrent()) return;
 
     const holdings = arrayOrEmpty(holdingsRaw);
@@ -175,6 +187,8 @@ export function createStockResearchPage(deps) {
     }
     const quote = stockQuoteFromHoldings(symbol, holdings, settings, currency);
     const root = deps.getView();
+    draw.show();
+    beforeDraw?.();
     root.innerHTML = stockResearchViewHtml({
       model,
       trades: arrayOrEmpty(securities.trades),
@@ -184,8 +198,7 @@ export function createStockResearchPage(deps) {
       activeTab,
       fundamentals
     }, { esc: deps.esc });
-    if (!isCurrent()) return;
-    revealActiveStockTab(root);
+    if (!beforeDraw) revealActiveStockTab(root);   // 背景更新時不捲：他可能正看著下面
 
     const bindStockInfo = (scope) => {
       scope?.querySelectorAll?.('[data-stock-info]').forEach((button) => {
@@ -222,15 +235,7 @@ export function createStockResearchPage(deps) {
         ],
         onSubmit: async (data) => {
           if (!existing?.id) throw new Error('找不到這筆研究資料，請重新整理後再試一次');
-          await deps.api('/research/' + encodeURIComponent(existing.id), {
-            method: 'PUT',
-            body: {
-              checkpoints: [
-                ...arrayOrEmpty(existing.checkpoints),
-                { date: String(data.date || '').trim(), note: String(data.note || '').trim() }
-              ]
-            }
-          });
+          await researchActions.saveCheckpoint(symbol, { date: String(data.date || '').trim(), note: String(data.note || '').trim() });
           deps.toast('已記錄檢查點');
           rerenderIfCurrent();
         }
@@ -254,7 +259,7 @@ export function createStockResearchPage(deps) {
       };
 
       const drawFundamentals = (refreshing) => {
-        if (!isCurrent()) return;
+        if (!isShown()) return;
         const mount = root.querySelector('[data-stock-fundamentals-root]');
         if (!mount) return;
         mount.innerHTML = stockFundamentalsInnerHtml({
@@ -272,7 +277,7 @@ export function createStockResearchPage(deps) {
           drawFundamentals(true);
           try {
             currentFundamentals = await deps.api(`${fundamentalsPath}/refresh`, { method: 'POST' });
-            if (!isCurrent()) return;
+            if (!isShown()) return;
             if (manual) {
               const failed = Boolean(currentFundamentals?.refreshError || currentFundamentals?.refreshed === false);
               deps.toast(
@@ -282,7 +287,7 @@ export function createStockResearchPage(deps) {
             }
           } catch (error) {
             currentFundamentals = stockFundamentalsFailureState(currentFundamentals, error, symbol);
-            if (!isCurrent()) return;
+            if (!isShown()) return;
             if (manual) deps.toast(/** @type {any} */ (error)?.message || '官方基本面更新失敗', true);
           } finally {
             refreshPromise = null;

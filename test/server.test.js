@@ -520,6 +520,17 @@ test('型別牆封角（Codex#10-1/2）：cards.expiry 數字→400、history.mo
   assert.equal(r2.status, 400, 'history.month 是主鍵欄，null 會讓歷史頁崩，必須擋');
 });
 
+test('訂閱費一個月份一筆：兩個視窗同時補記同一個月，後到的回 409、不收，說要重新整理；別的月份照收', async () => {
+  const row = (month) => ({ month, amount: 377 });
+  const both = await Promise.all([POST('/history', row('2031-07')), POST('/history', row('2031-07'))]);
+  assert.deepEqual(both.map(each => each.status).sort(), [200, 409]);
+  assert.match((await both.find(each => each.status === 409).json()).error, /請重新整理後再存一次/);
+  assert.equal((await POST('/history', row('2031-08'))).status, 200);
+  const rows = (await GET('/history')).filter(each => each.month.startsWith('2031-'));
+  assert.deepEqual(rows.map(each => each.month).sort(), ['2031-07', '2031-08']);
+  for (const each of rows) await DELETE_(`/history/${each.id}`);
+});
+
 test('匯入唯讀集合也過牆（Codex#10-3）：ibTrades.date 數字 → 400', async () => {
   const backup = await GET('/db');
   const poisoned = { ...backup, ibTrades: [{ symbol: 'X', date: 20260101 }] };
@@ -768,10 +779,10 @@ test('帳戶對齊的「上次」時間（#653 留言 5905965930「開始記錄�
     assert.ok(!('subsLastRolledAt' in s) && !('storeNamesLastNormalizedAt' in s), 'PUT /settings 不可寫進沒記過的時間');
     // 還原備份不保留（同 storeRulesHash 的先例：記的是伺服器對「這一份」資料做過的事，還原後重新開始記）
     const backup = await GET('/export');
-    backup.settings = { ...backup.settings, subsLastRolledAt: '2026-01-01T00:00:00.000Z', storeNamesLastNormalizedAt: '2026-01-01T00:00:00.000Z' };
+    backup.settings = { ...backup.settings, subsLastRolledAt: '2026-01-01T00:00:00.000Z', storeNamesLastNormalizedAt: '2026-01-01T00:00:00.000Z', lastBackupDate: '2026-01-01' };
     assert.equal((await POST('/import', backup)).status, 200);
     const restored = await GET('/settings');
-    for (const k of STAMPS) assert.ok(!(k in restored), `還原備份後不可留下 ${k}`);
+    for (const k of [...STAMPS, 'lastBackupDate']) assert.ok(!(k in restored), `還原備份後不可留下 ${k}`);
   } finally {
     await POST('/import', orig);
   }

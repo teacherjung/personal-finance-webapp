@@ -85,7 +85,7 @@ export function previewFeeTagHtml(row, { esc }) {
 
 /** 卡片頁先畫卡片、費用那一格先放這個；回來後整格換成 cardFeesPanelHtml。 */
 export function cardFeesLoadingHtml() {
-  return `<section class="card-fees card-fees-muted" id="cardFeesSlot" aria-label="帳單費用點名" aria-busy="true">
+  return `<section class="card-fees card-fees-muted" aria-label="帳單費用點名" aria-busy="true">
       <p>正在讀取帳單費用…</p>
     </section>`;
 }

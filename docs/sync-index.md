@@ -93,6 +93,7 @@
 | **帳戶顯示名 denormalized 到 `transactions.account`**（使用者定 2026-07-21「改一次、處處同步」） | ——完整契約 → [契約：收支記帳與匯入・帳戶顯示名 denormalized 到交易](contracts/income-expense.md#帳戶顯示名-denormalized-到交易) |
 | **時鐘倒退保護**（Codex r3#8，中） | ——完整契約 → [契約：前端功能・時鐘倒退保護](contracts/frontend-features.md#時鐘倒退保護) |
 | **淨值日線 `dailyValues`**（D0，每日洞察引擎的地基；使用者定 2026-07-19） | ——完整契約 → [契約：前端功能・淨值日線 dailyValues](contracts/frontend-features.md#淨值日線-dailyvalues) |
+| **分頁一直開著時自己更新**（`public/modules/day-refresh.js`；總覽查錯清單第 2 件，2026-12-27） | ——完整契約 → [契約：前端功能・分頁一直開著時自己更新](contracts/frontend-features.md#分頁一直開著時自己更新) |
 | 估值訊號門檻／檔位（**程式單一真相＝`public/modules/signal-tiers.js`**，D3 抽出） | ——完整契約 → [契約：投資與 SEC・估值訊號門檻檔位](contracts/investment-sec.md#估值訊號門檻檔位) |
 | **每日洞察引擎書籤 `insightState`＋差異引擎**（D3，2026-07-22） | ——完整契約 → [契約：前端功能・每日洞察引擎書籤 insightState](contracts/frontend-features.md#每日洞察引擎書籤-insightstate) |
 | `lib/routes/market.js` 的 quotes／cape／realyield 查詢 | ——完整契約 → [契約：投資與 SEC・市場資料查詢 HTTP 邊界](contracts/investment-sec.md#市場資料查詢-http-邊界) |

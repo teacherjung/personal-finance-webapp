@@ -81,6 +81,8 @@ function insuranceEmptyHtml() {
 }
 
 let insuranceNotice = '';
+/** 這一頁畫到第幾次。背景更新也會重畫：他開著表單時先問的那一份比較晚回來，不可以把剛存好的蓋回去。 */
+let insuranceDraws = 0;
 
 function rerenderInsuranceAfterSave(seq, message) {
   if (seq !== currentRouteSeq()) return;
@@ -88,21 +90,23 @@ function rerenderInsuranceAfterSave(seq, message) {
   return renderInsurance();
 }
 
-export async function renderInsurance() {
+/** @param {() => void} [beforeDraw] 背景更新完的那一次才給：舊的那一頁留著，資料到了、要換掉的前一刻呼叫一次 */
+export async function renderInsurance(beforeDraw) {
   const seq = currentRouteSeq();
   const notice = insuranceNotice;
   insuranceNotice = '';
-  view().innerHTML = insuranceLoadingHtml();
+  if (!beforeDraw) view().innerHTML = insuranceLoadingHtml();
+  const draw = ++insuranceDraws;
   let list;
   try {
     list = (await api('/insurance')).slice().sort((a, b) => daysUntil(a.nextPayment) - daysUntil(b.nextPayment));
   } catch (error) {
-    if (seq !== currentRouteSeq()) return;
+    if (seq !== currentRouteSeq() || draw !== insuranceDraws) return;
     view().innerHTML = insuranceLoadErrorHtml(error instanceof Error ? error.message : '無法連線');
     byId('retryInsurance').onclick = () => renderInsurance();
     return;
   }
-  if (seq !== currentRouteSeq()) return;   // fetch 期間切走了頁（Codex r10#6 idiom；r11#2 補上漏掉的兩頁）——寫 DOM 前必守，router 的事後檢查救不了 renderer 內部的寫入
+  if (seq !== currentRouteSeq() || draw !== insuranceDraws) return;   // fetch 期間切走了頁（Codex r10#6 idiom；r11#2 補上漏掉的兩頁）——寫 DOM 前必守，router 的事後檢查救不了 renderer 內部的寫入
 
   const annual = annualPremiumOf(list);
   const totalCv = list.reduce((s, p) => s + Number(p.cashValue || 0), 0);
@@ -124,6 +128,7 @@ export async function renderInsurance() {
       ? `${dueSoon} 張保單將在 30 天內繳費，時程已排在最前面。`
       : '目前沒有 30 天內要繳費的保單。';
 
+  beforeDraw?.();
   view().innerHTML = `
     <section class="insurance-page">
     <div class="page-head insurance-page-head">

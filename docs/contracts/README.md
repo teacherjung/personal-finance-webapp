@@ -100,9 +100,11 @@
 - `public/modules/cashflow.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/dashboard-forest.js`（總覽的 12 個月視窗與較上月的口徑）
 - `public/modules/dashboard.js`（重繪／`parseLocalDate`）
+- `public/modules/day-refresh.js`（分頁一直開著：隔天、或隔一小時以上再回來，再更新一次股價與今天的數字，然後請目前這一頁重畫）
 - `public/modules/form-options.js`（`openForm` 的 select 選項唯一實作——現在的值不在選項清單裡時保留它、不被瀏覽器靜靜換成第一項；**與收支多重命中**：收支的分類／子類下拉也走它）〔#409 補宣告（彈窗下拉的通用保留機制）〕
 - `public/modules/goal-tracking.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/history.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
+- `public/modules/hold-place.js`（背景重畫前記住焦點與打到一半的字，畫完放回去）
 - `public/modules/html-escape.js`（`esc` 的實作本體，`app.js` 原樣 re-export；鐵則 3 的承重點。`asText`＝值變成文字、變不成的當成空白，`esc` 也走它；拿名稱去認是不是同一個、抄進帳本時走建在它上面的 `nameText`，編輯窗打字的格子、拿名稱當值的選單、篩選與搜尋走 `nameOrBlank`，前後端才會是同一個字；存成物件的當成沒有名稱，照 `asText` 的例外有兩處：帳戶改名時認手動記帳的那一步，和訂閱上的續費卡，當成空白就看不到它已失效）〔#409 補宣告（彈窗下拉的通用保留機制）〕
 - `public/modules/insurance.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/manual-entries.js`（使用說明書的內容：每一則、每一步、範例圖）
@@ -136,15 +138,19 @@
 - `server.js`
 - `test/ai-consent.test.js`（`openInfo({actionsHtml})` 的固定動作列考題——**與收支、雲端多重命中**）〔籃C 補搬點名檔〕
 - `test/assets-page-ui.test.js`（資產配置頁跑起來：顏色、數字、標出來的類別跟提醒一致、試算、說明視窗、設定目標與帳戶表單）
+- `test/boot-sequence.test.js`（打開 App 那一串、總覽最下面那一塊寫的結果）
 - `test/cashflow-ledger-view.test.js`（銀行收支明細的純計算——**與收支多重命中**）
 - `test/cashflow-reload.test.js`（銀行收支重讀失敗、唯讀重試與跨頁競態）
 - `test/daily-numbers-ui.test.js`（總覽的提醒區、設定頁匯率格、訂閱頁舊記帳清單）
 - `test/daily-values.test.js`
+- `test/day-refresh-ui.test.js`（分頁開過夜：跟著股價、匯率或日期變的頁與開著的視窗換成新的數字，正在做的事不被打斷）
+- `test/day-refresh.test.js`（分頁一直開著：什麼時候更新、照什麼順序、沒做成的什麼時候再試）
 - `test/form-number-step.test.js`（`openForm` 數字欄的 step：原值帶小數改成整數要送得出去）
 - `test/goal-tracking-ui.test.js`（頁面模組＝**與各自領域多重命中**）〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `test/goal-tracking.test.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `test/helpers/local-index-case.js`
 - `test/helpers/subscriptions-form-case.js`
+- `test/hold-place.test.js`（背景重畫前後，焦點、游標與打到一半的字放回去）
 - `test/hosted-auth.test.js`
 - `test/local-index.test.js`
 - `test/manual-ui.test.js`（使用說明書：翻頁、拉桿、記得看到哪、「帶我去…」）
@@ -155,7 +161,9 @@
 - `test/overview-trends.test.js`（走勢圖的缺月、刻度、月份標示與滑過點選）
 - `test/overview-ui.test.js`（總覽說明視窗接在頁面上：開關窗、試算、標一次性）
 - `test/overview.test.js`（總覽明細對得起總數、卡片與說明視窗在各種情況的文字）
+- `test/portfolio-remote-actions.test.js`（自己按「更新報價」或同步，股價拿到了、沒拿到都要說）
 - `test/reminder-board.test.js`（提醒卡寫哪一件、數字怎麼算、明細怎麼排、後端給的日期與占比）
+- `test/securities-states-ui.test.js`（證券交易頁的同步，同一句）
 - `test/select-arrow.test.js`（下拉包上箭頭：哪些包、包兩次不重複、焦點留著、之後加的也包）
 - `test/server.test.js`（契約點名的考題——**弱化考題也要先讀契約**）
 - `test/settings-stale-redraw.test.js`（設定頁整頁重畫讀資料的途中有設定存檔時，畫出來的等於存檔、不改字再按一次儲存也不寫回舊值；含別頁送出的、存檔失敗、回應沒回來。一直沒有結果時只守滿 5 秒就畫。兩次整頁重畫疊在一起時，較晚那次畫好之後，較早那次讀不到也不動畫面）
@@ -393,6 +401,7 @@
 - `test/ib-sync-integrity.test.js`（IB 同步與匯率的失真守衛：匯率空值／1019 白名單／官方淨值壞值／重複持股）
 - `test/ib-trades-history.test.js`（ibTrades 跨次同步：報表範圍內換新、範圍外保留）
 - `test/insights.test.js`
+- `test/market-data.test.js`（自動抓價：匯率備援、一小時內不重抓、股價一檔都沒回來不算抓過）
 - `test/market-routes.test.js`
 - `test/parse-limits.test.js`
 - `test/philosophy.test.js`
