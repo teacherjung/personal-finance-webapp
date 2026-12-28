@@ -6,13 +6,13 @@ function setup(overrides = {}) {
   const calls = [];
   const notices = [];
   let renders = 0;
-  const priced = [];   // 每說一次「拿到了」，連同幾檔沒更新到
+  const priced = [];   // 每說一次股價的結果：拿到了、幾檔沒更新到，或為什麼沒拿到
   const actions = createPortfolioRemoteActions({
     api: async (path, options) => { calls.push({ path, options }); return {}; },
     getElement: () => null,
     toast: (message, error = false) => { notices.push({ message, error }); },
     redraw: () => { renders += 1; },
-    priced: skipped => { priced.push(skipped); },
+    priced: quotes => { priced.push(quotes); },
     today: () => '2026-07-22',
     formatOriginalMoney: (amount, currency) => `${amount} ${currency}`,
     confirmMissing: () => false,
@@ -177,26 +177,36 @@ test('投資遠端操作｜分批問、代號叫 __proto__、toString 這類物�
   assert.deepEqual(state.notices, [{ message: '已更新 2 檔報價，匯率沒有抓到，40 檔略過（無資料、幣別不符，或抓到的比報表舊）', error: false }]);
 });
 
-test('投資遠端操作｜拿到新的股價才說「拿到了」（總覽日期旁邊的「報價 ○/○」靠它拿掉）：全部被擋下、這次沒抓到都不算，只有匯率的話，沒有一檔要抓的才算；有幾檔沒更新到也要一起說，比報表舊而沒寫進去的不算', async () => {
+test('投資遠端操作｜股價有結果了都要說（總覽日期旁邊的「報價 ○/○」和最下面那一塊靠它）。更新報價：拿到的，連同幾檔沒更新到，比報表舊而沒寫進去的不算；一檔都沒換、又有沒抓到的，說沒拿到；只有匯率的話，沒有一檔要抓的才算拿到；每一檔都比報表舊的不說。IBKR 同步：照伺服器回的說，同步自己沒成的不說', async () => {
   const button = () => ({ disabled: false, textContent: '', innerHTML: '' }), held = [{ id: 'h1', quoteSymbol: 'AAPL', currency: 'USD' }, { id: 'h2', quoteSymbol: 'MSFT', currency: 'USD' }];
   const both = { AAPL: { price: 207, currency: 'USD' }, MSFT: { price: 377, currency: 'USD' }, 'TWD=X': { price: 32.7 } };
-  const rate = { 'TWD=X': { price: 32.7 } }, unlisted = [{ id: 'h1', currency: 'TWD' }];
-  for (const [why, quotes, refused, said, holdings = held] of /** @type {[string, any, string[], number[], any[]?][]} */ ([
-    ['兩檔都寫進去', both, [], [0]], ['一檔寫進去、一檔比報表舊', both, ['h1'], [0]], ['一檔寫進去、一檔沒有回來', { ...both, MSFT: undefined }, [], [1]], ['兩檔都比報表舊', both, ['h1', 'h2'], []], ['只抓到匯率', rate, [], []],
-    ['沒有持股，抓到匯率', rate, [], [0], []], ['持股都沒填報價代號，抓到匯率', rate, [], [0], unlisted], ['持股都沒填報價代號，匯率也沒抓到', {}, [], [], unlisted],
+  const rate = { 'TWD=X': { price: 32.7 } }, unlisted = [{ id: 'h1', currency: 'TWD' }], got = (/** @type {number} */ skipped) => [{ skipped }], none = [{ reason: 'no-prices' }];
+  for (const [why, quotes, refused, said, holdings = held] of /** @type {[string, any, string[], any[], any[]?][]} */ ([
+    ['兩檔都寫進去', both, [], got(0)], ['一檔寫進去、一檔比報表舊', both, ['h1'], got(0)], ['一檔寫進去、一檔沒有回來', { ...both, MSFT: undefined }, [], got(1)], ['兩檔都比報表舊', both, ['h1', 'h2'], []],
+    ['一檔比報表舊、一檔沒有回來', { ...both, MSFT: undefined }, ['h1'], none], ['只抓到匯率', rate, [], none], ['全部沒抓到', {}, [], none],
+    ['沒有持股，抓到匯率', rate, [], got(0), []], ['持股都沒填報價代號，抓到匯率', rate, [], got(0), unlisted], ['持股都沒填報價代號，匯率也沒抓到', {}, [], none, unlisted],
   ])) {
     const state = setup({ api: async path => path.startsWith('/quotes?') ? quotes : refused.includes(path.split('/')[2]) ? { quoteRefused: true } : {} });
     await state.actions.refreshQuotes(button(), holdings, [{ id: 'w1', quoteSymbol: 'QQQM' }]);
     assert.deepEqual(state.getPriced(), said, why);
   }
-  for (const [why, quotes, said] of /** @type {[string, any, number[]][]} */ ([
-    ['同步完抓到了', { refreshed: true, updated: 7, skipped: 0 }, [0]], ['同步完有兩檔沒抓到', { refreshed: true, updated: 5, skipped: 2 }, [2]],
-    ['同步完股價一檔都沒回來', { refreshed: true, updated: 0, skipped: 7, reason: 'no-prices' }, []], ['同步完全部沒抓到', { refreshed: false, updated: 0, reason: 'no-data' }, []],
+  const cut = () => { throw new Error('網路中斷'); };
+  for (const [why, api] of /** @type {[string, (path: string) => any][]} */ ([['問的時候斷線', cut], ['抓到了、存的時候斷線', path => path.startsWith('/quotes?') ? both : cut()]])) {
+    const state = setup({ api: async path => api(path) });
+    await state.actions.refreshQuotes(button(), held, []);
+    assert.deepEqual(state.getPriced(), [{ reason: 'failed' }], why);
+  }
+  for (const [why, quotes] of /** @type {[string, any][]} */ ([
+    ['同步完抓到了', { refreshed: true, updated: 7, skipped: 0 }], ['同步完有兩檔沒抓到', { refreshed: true, updated: 5, skipped: 2 }],
+    ['同步完股價一檔都沒回來', { refreshed: true, updated: 0, skipped: 7, reason: 'no-prices' }], ['同步完全部沒抓到', { refreshed: false, updated: 0, reason: 'no-data' }],
   ])) {
     const state = setup({ api: async path => path === '/quotes/refresh-auto' ? quotes : { updated: 2, created: 0 } });
     await state.actions.syncIb(button());
-    assert.deepEqual(state.getPriced(), said, why);
+    assert.deepEqual(state.getPriced(), [quotes], why);
   }
+  const failed = setup({ api: async () => cut() });
+  await failed.actions.syncIb(button());
+  assert.deepEqual(failed.getPriced(), [], '同步自己沒成，股價還沒去抓');
 });
 
 test('投資遠端操作｜跑到一半頁面換了一組新按鈕：新的那一顆也停用、寫著正在跑，再按不會再送一次；跑完了、沒跑成，都可以再按', async () => {

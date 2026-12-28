@@ -53,7 +53,7 @@ export function subStatus(s) {
 // 月份結束後，把「已完成月份」的實際攤提凍結到歷史紀錄（只補尚未紀錄的）
 let freezeInFlight = null;
 async function freezeCompletedMonths(subs) {
-  if (freezeInFlight) return freezeInFlight;   // 防重入（自主體檢）：雙 render 併發會各讀到「還沒寫」的 history、各寫一份重複月份列
+  if (freezeInFlight) return freezeInFlight;   // 防重入（自主體檢）：雙 render 併發會各讀到「還沒寫」的 history、各送一份，後到的撞上「一個月份只收一筆」（lib/routes/crud.js）就停在半路
   freezeInFlight = (async () => {
   const hist = await api('/history');
   const have = new Set(hist.map(h => h.month));
@@ -1434,8 +1434,8 @@ function openSubForm(sub, creditCards = [], { onSaved = /** @type {((message:str
       if (!data.since) data.since = (sub && sub.since) || monthKey();   // 新訂閱從「當月」起算，避免回填先前月份歷史
       if (sub) {
         for (const key of ['category', 'card', 'email']) if (data[key] === optionalValues[key]) delete data[key];
-        // 續費日跟開窗時一樣就不送：開窗之後它可能已經自動往後推，送回去會改回過期的那一天
-        if (data.status === initStatus && data.cycle === sub.cycle && data.nextCharge === sub.nextCharge) delete data.nextCharge;
+        // 續費日跟開窗時一樣就不送：開窗之後它可能已經自動往後推，送回去會改回過期的那一天。舊資料可能沒有週期，表單上就是月繳
+        if (data.status === initStatus && data.cycle === (sub.cycle || 'monthly') && data.nextCharge === sub.nextCharge) delete data.nextCharge;
         await api('/subscriptions/' + sub.id, { method: 'PUT', body: data });
       }
       else await api('/subscriptions', { method: 'POST', body: data });

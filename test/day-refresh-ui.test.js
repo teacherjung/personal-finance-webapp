@@ -66,7 +66,7 @@ function answer(call, body, query) {
     return { recorded: usd === null, subsRolled };   // 真的伺服器存匯率的時候就把今天記好了，輪到這一步已經沒有要記的
   }
   if (call === 'POST /ib/sync') return { updated: 1, created: 0, cash: {} };
-  if (path === '/quotes') return { VT: { price: price ?? 0, currency: 'TWD' }, 'TWD=X': { price: usd ?? 30 } };
+  if (path === '/quotes') return { VT: { price, currency: 'TWD' }, 'TWD=X': { price: usd ?? 30 } };
   if (path === '/summary') { const s = buildSummary(DB); return { ...s, overview: buildOverview(DB, s.reminders) }; }
   if (path === '/monthly-review') return buildMonthlyReview(DB, query.get('month') ?? '');
   if (path === '/insights') return { seenAt: new Date().toISOString(), calm: true, reminders: { new: fresh.map(key => ({ key })), ongoing: [], cleared: cleared.map(key => ({ key, title: `${key} 的標題` })) }, tierChanges: tiers };
@@ -298,6 +298,25 @@ test('自動的有抓到，他又到投資組合按「更新報價」：總覽�
   el('#refreshQuotes').click(); await settle();
   await visit('#dashboard');
   assert.match(text('#bootStatusBlock'), new RegExp(`有 1 項沒有檢查成功.*⚠更新報價${short(today)} 09:03 已更新，但有 1 檔持股沒有更新價格`));
+});
+
+test('自動的有抓到，他又按「更新報價」卻一檔都沒抓到：總覽最下面那一塊寫抓不到、沿用幾點的，不可以還說都正常；斷線的、他已經先走回總覽的也一樣。過十分鐘再試，抓到了就恢復', async () => {
+  for (const cut of [false, true]) {
+    await open('#dashboard');
+    night(700); await back();
+    assert.match(text('#bootStatusBlock'), /都正常/, '前提');
+    mock.timers.setTime(Date.now() + 52 * 60_000); await visit('#ib');
+    if (cut) broken.add('GET /quotes'); else price = null;
+    const go = hold('GET /quotes');
+    el('#refreshQuotes').click(); await settle();
+    if (cut) await visit('#dashboard');
+    await go();
+    if (!cut) await visit('#dashboard');
+    assert.match(text('#bootStatusBlock'), new RegExp(`有 1 項沒有檢查成功.*⚠更新報價這次抓不到新報價（沿用 ${short(today)} 09:00 的價格）`), cut ? '斷線' : '一檔都沒有');
+    assert.match(top(), new RegExp(`^總資產143萬${slashed(today)}（.） `), '今天稍早抓到過，日期旁邊不用寫');
+    price = 770; mock.timers.setTime(Date.now() + 10 * 60_000); await back();
+    assert.match(text('#bootStatusBlock'), new RegExp(`都正常.*✓更新報價${short(today)} 10:02 已更新`));
+  }
 });
 
 test('股價抓不到、匯率換了新的：總覽和資產配置照新的匯率算；設定頁只換匯率那一行，填到一半的、停著的按鈕都不動', async () => {
@@ -960,6 +979,34 @@ test('投資組合：檢查點存好了、這一頁重讀到一半，背景更�
   }
 });
 
+test('投資組合：檢查點還在存，他去了別頁、回來又打了另一句：存好之後，那一句還在，存好的那一筆也看得到；再按「記一筆」，帳本裡兩筆都在', async () => {
+  await open('#ib', () => { DB.research = [{ id: 'r1', symbol: 'VT', thesis: '合成', metrics: '', risks: '', checkpoints: [] }]; });
+  const go = hold('PUT /research/r1');
+  input('#cp_VT', '等除息後再看'); el('[data-add-cp="VT"]').click(); await settle();
+  await visit('#cards'); await visit('#ib');
+  input('#cp_VT', '另外想到的');
+  await go();
+  const notes = () => DB.research[0].checkpoints.map((/** @type {any} */ each) => each.note);
+  assert.deepEqual([notes(), toasts(), el('#cp_VT').value], [['等除息後再看'], ['已記錄檢查點'], '另外想到的']);
+  assert.match(text('#view'), /檢查點 ?[\d-]+ ?等除息後再看/);
+  el('[data-add-cp="VT"]').click(); await settle();
+  assert.deepEqual([notes(), el('#cp_VT').value], [['等除息後再看', '另外想到的'], '']);
+});
+
+test('投資組合：記了一筆檢查點，另一檔打到一半的那一句還在；讀不到新的畫面就說', async () => {
+  await open('#ib', () => {
+    DB.holdings.push({ id: 'h2', symbol: 'AAPL', name: '蘋果', quoteSymbol: 'AAPL', currency: 'TWD', layer: 'stock', price: 100, quantity: 10, avgCost: 70 });
+    DB.research = ['VT', 'AAPL'].map(symbol => ({ id: symbol, symbol, thesis: '合成', metrics: '', risks: '', checkpoints: [] }));
+  });
+  input('#cp_AAPL', '等財報'); input('#cp_VT', '等除息後再看');
+  el('[data-add-cp="VT"]').click(); await settle();
+  assert.match(text('#view'), /檢查點 ?[\d-]+ ?等除息後再看/);
+  assert.deepEqual([el('#cp_VT').value, el('#cp_AAPL').value, toasts()], ['', '等財報', ['已記錄檢查點']]);
+  broken.add('GET /summary');
+  el('[data-add-cp="AAPL"]').click(); await settle();
+  assert.deepEqual([toasts().slice(1), el('#cp_VT') !== null], [['已記錄檢查點', '畫面更新失敗：合成的失敗'], true]);
+});
+
 test('投資組合：注音打到一半先不換，選好字才換，字和焦點都留著；沒選字就換頁，不可以蓋掉後來那一頁', async () => {
   await open('#ib');
   /** @type {any} */ let note;
@@ -1093,6 +1140,23 @@ test('自動的那一次剛剛沒抓到，他按「記錄本月快照」：不�
   el('#snapshotBtn').click(); await settle();
   assert.deepEqual(toasts(), ['先抓最新的股價，抓好就記錄。', '已記錄本月淨資產快照 📸']);
   assert.match(top(), new RegExp(`^總資產143萬${slashed(today)}（.） `));
+});
+
+test('自動的那一次沒抓到、還在備份，他按「記錄本月快照」：等它跑完再抓一次才記，記下的就是抓到的股價；等的時候打的字還在', async () => {
+  await open('#ib');
+  night(null);
+  const go = hold('POST /backup/daily');
+  await back();
+  price = 700;
+  const again = hold('POST /quotes/refresh-auto');
+  el('#snapshotBtn').click(); await settle();
+  assert.deepEqual([toasts(), asked('POST /quotes/refresh-auto')], [['先抓最新的股價，抓好就記錄。'], 1]);
+  input('#cp_VT', '等除息後再看');
+  await go();
+  assert.deepEqual([asked('POST /quotes/refresh-auto'), asked('POST /snapshot')], [2, 0], '再抓的那一次還沒有結果，不可以先記');
+  await again();
+  assert.deepEqual([asked('POST /snapshot'), toasts().at(-1), el('#cp_VT').value], [1, '已記錄本月淨資產快照 📸', '等除息後再看']);
+  assert.match(text('#view'), /總市值 ?70 萬/);
 });
 
 test('按「記錄本月快照」，抓股價那一次卻一直沒有回應：等到上限照樣記，按鈕可以再按', async () => {
@@ -1268,18 +1332,22 @@ test('比頁面晚到的那幾塊還沒到，背景又更新了一次、卻讀�
   assert.match(text('#insightBlock'), /持續追蹤 \d+ 項 新 1/);
 });
 
-test('續費日往後推之前就開著的編輯窗：只改金額，存好之後日期還是推過的那一天；自己改了日期就照他的', async () => {
-  await open('#subscriptions', () => { DB.subscriptions[0].nextCharge = ymd(today); });
-  const sub = DB.subscriptions[0], save = async () => { send('#modalForm'); await settle(); };
-  el('[data-edit="s1"]').click();
-  assert.equal(el('#f_whenDate').value, ymd(today));
-  night(1000); await back();
-  const next = sub.nextCharge;
-  assert.ok(next > ymd(today), '前提：背景已經往後推了');
-  el('#f_amount').value = '777';
-  await save();
-  assert.deepEqual([sub.amount, sub.nextCharge], [777, next]);
-  assert.match(text('#view'), /777 元/, '訂閱追蹤那一頁也跟著重畫');
+test('續費日往後推之前就開著的編輯窗：只改金額，存好之後日期還是推過的那一天，沒記週期的舊資料也一樣；自己改了日期就照他的', async () => {
+  const save = async () => { send('#modalForm'); await settle(); };
+  /** @type {any} */ let sub;
+  for (const cycle of [undefined, 'monthly']) {   // 沒記週期的，表單上就是月繳
+    await open('#subscriptions', () => { Object.assign(DB.subscriptions[0], { cycle, nextCharge: ymd(today) }); });
+    sub = DB.subscriptions[0];
+    el('[data-edit="s1"]').click();
+    assert.equal(el('#f_whenDate').value, ymd(today));
+    night(1000); await back();
+    const next = sub.nextCharge;
+    assert.ok(next > ymd(today), '前提：背景已經往後推了');
+    el('#f_amount').value = '777';
+    await save();
+    assert.deepEqual([sub.amount, sub.nextCharge], [777, next], cycle ?? '沒記週期');
+    assert.match(text('#view'), /777 元/, '訂閱追蹤那一頁也跟著重畫');
+  }
   el('[data-edit="s1"]').click();
   el('#f_whenDate').value = ymd(today + 7);
   await save();
@@ -1354,4 +1422,19 @@ test('整天都沒有走到總覽、隔天才第一次來，股價又等過五�
   await go();
   assert.match(top(), /^總資產143萬/, '前提：股價到了');
   assert.deepEqual([asked('GET /insights'), /持續追蹤 \d+ 項 新 1/.test(text('#insightBlock'))], [1, true]);
+});
+
+test('今天第一次看總覽，今天的數字卻晚一點才記成：洞察看過了就不再看，標上的「新」還在；那一次沒讀到的不算看過，記成了再讀', async () => {
+  const marked = () => /持續追蹤 \d+ 項 新 1/.test(text('#insightBlock'));
+  for (const lost of [false, true]) {
+    await open('#manual');
+    night(1000); await back();
+    night(700); broken.add('POST /snapshot/auto'); if (lost) broken.add('GET /insights');
+    fresh = ['ib-leverage']; calls = [];
+    await visit('#dashboard');
+    assert.deepEqual([asked('POST /backup/daily'), asked('GET /insights'), marked()], [0, 1, !lost], '前提：今天的數字沒記成');
+    broken.clear(); if (!lost) fresh = [];   // 看過了，伺服器不會再說是新的
+    mock.timers.setTime(Date.now() + 10 * 60_000); await back();
+    assert.deepEqual([asked('POST /backup/daily'), asked('GET /insights'), marked()], [1, lost ? 2 : 1, true], lost ? '那一次沒讀到' : '看過了');
+  }
 });

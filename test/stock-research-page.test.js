@@ -476,7 +476,7 @@ test('個股研究頁互動｜說明、編輯與檢查點都接正確入口，�
   const infoButton = button({ stockInfo: 'cap' });
   const editButton = button();
   const checkpointButton = button();
-  const harness = pageHarness(baseData(), {
+  const data = baseData(), harness = pageHarness(data, {
     '[data-stock-info]': [infoButton],
     '[data-stock-edit], [data-stock-create]': [editButton],
     '[data-stock-add-checkpoint]': [checkpointButton]
@@ -501,6 +501,8 @@ test('個股研究頁互動｜說明、編輯與檢查點都接正確入口，�
 
   checkpointButton.onclick();
   assert.equal(harness.forms[1].title, 'AAPL 新增檢查點');
+  const [card] = data.research;
+  data.research = [{ ...card, checkpoints: [...card.checkpoints, { date: '2026-07-25', note: '填表單的時候，別的分頁記的' }] }];
   await harness.forms[1].onSubmit({ date: '2026-07-26', note: '財報後重看' });
   assert.deepEqual(harness.calls.findLast(call => call.options?.method === 'PUT'), {
     path: '/research/r1',
@@ -509,6 +511,7 @@ test('個股研究頁互動｜說明、編輯與檢查點都接正確入口，�
       body: {
         checkpoints: [
           { date: '2026-07-01', note: '既有檢查' },
+          { date: '2026-07-25', note: '填表單的時候，別的分頁記的' },
           { date: '2026-07-26', note: '財報後重看' }
         ]
       }

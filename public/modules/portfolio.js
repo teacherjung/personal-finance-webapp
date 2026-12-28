@@ -147,7 +147,7 @@ export async function renderPortfolio(beforeDraw) {
     getAll: selector => view().querySelectorAll(selector),
     openForm,
     toast,
-    rerender: rerenderIfCurrentRoute,
+    rerender: dayRefresh.redraw,   // 存的途中他可能走開又回來：回來那次讀到的還沒有這一筆，不重讀就看不到；別格打到一半的字也要留著
     today: todayStr
   });
 

@@ -14,13 +14,13 @@ const BUTTONS = {
 const running = new Set();
 
 /**
- * priced＝拿到新的股價了，有幾檔沒更新到：總覽日期旁邊的「報價 ○/○」不用再寫。getElement＝現在畫面上的那一顆。
+ * priced＝股價有結果了，拿到幾檔、或一檔都沒拿到，都要說：總覽日期旁邊的「報價 ○/○」和最下面那一塊照它寫。getElement＝現在畫面上的那一顆。
  * redraw＝把他正在看的那一頁換成新的數字，跑到一半去了別頁也要：不換的話，提示說更新好了，總覽上還是舊的總資產。
  * @param {{
  *   api: (path:string, options?:any) => Promise<any>,
  *   getElement: (id:string) => any,
  *   toast: (message:string, error?:boolean) => void,
- *   priced: (skipped: number) => void,
+ *   priced: (quotes: { reason?: string, skipped?: number }) => void,
  *   redraw: () => any,
  *   today: () => string,
  *   formatOriginalMoney: (amount:number, currency:string) => string,
@@ -53,7 +53,7 @@ export function createPortfolioRemoteActions(deps) {
     show('ibSync', btn);
     try {
       const result = await syncIbThenQuotes(deps.api);
-      if (!result.quotes.reason) deps.priced(result.quotes.skipped);
+      deps.priced(result.quotes);
       for (const feedback of ibSyncFeedback(result, deps.formatOriginalMoney)) {
         deps.toast(feedback.message, feedback.error);
       }
@@ -102,10 +102,12 @@ export function createPortfolioRemoteActions(deps) {
         : plan.fxFailed.length === 3 ? '，匯率沒有抓到' : `，部分匯率沒有抓到（${plan.fxFailed.join('、')}）`;
       const skipped = plan.skippedHoldings + refused, noneHeld = !plan.updatedHoldings && !plan.skippedHoldings;
       // 後端沒寫進去的不算漏抓：那一國休市的日子，抓到的會比報表舊。沒有一檔要抓的，抓到匯率就算拿到，跟自動抓的那一次一樣
-      if (plan.updatedHoldings > refused || (noneHeld && plan.saveFx)) deps.priced(plan.skippedHoldings);
+      if (plan.updatedHoldings > refused || (noneHeld && plan.saveFx)) deps.priced({ skipped: plan.skippedHoldings });
+      else if (plan.skippedHoldings || noneHeld) deps.priced({ reason: 'no-prices' });
       deps.toast(`已更新 ${plan.updatedHoldings - refused} 檔報價${fxText}${skipped ? `，${skipped} 檔略過（無資料、幣別不符，或抓到的比報表舊）` : ''}`);
       ok = true;
     } catch (error) {
+      deps.priced({ reason: 'failed' });
       deps.toast('更新失敗：' + error.message, true);
     } finally { finish('refreshQuotes', btn, ok); }
   }

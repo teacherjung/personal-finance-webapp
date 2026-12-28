@@ -235,15 +235,7 @@ export function createStockResearchPage(deps) {
         ],
         onSubmit: async (data) => {
           if (!existing?.id) throw new Error('找不到這筆研究資料，請重新整理後再試一次');
-          await deps.api('/research/' + encodeURIComponent(existing.id), {
-            method: 'PUT',
-            body: {
-              checkpoints: [
-                ...arrayOrEmpty(existing.checkpoints),
-                { date: String(data.date || '').trim(), note: String(data.note || '').trim() }
-              ]
-            }
-          });
+          await researchActions.saveCheckpoint(symbol, { date: String(data.date || '').trim(), note: String(data.note || '').trim() });
           deps.toast('已記錄檢查點');
           rerenderIfCurrent();
         }

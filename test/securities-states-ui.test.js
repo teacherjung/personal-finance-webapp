@@ -177,13 +177,13 @@ async function assertSyncBehavior(source) {
     let resolveApi;
     let rejectApi;
     let renders = 0, elsewhere = 0;
-    /** @type {number[]} */ const priced = [];
+    /** @type {any[]} */ const priced = [];
     /** @type {string[]} */ const asked = [];
     const api = (/** @type {string} */ path) => {
       asked.push(path);
       return path === '/ib/sync' ? new Promise((resolve, rejectPromise) => { resolveApi = resolve; rejectApi = rejectPromise; }) : Promise.resolve(quotes);
     };
-    const dayRefresh = { priced: (/** @type {number} */ skipped) => { priced.push(skipped); }, redraw: () => { elsewhere++; } };
+    const dayRefresh = { priced: (/** @type {any} */ quotes) => { priced.push(quotes); }, redraw: () => { elsewhere++; } };
     const currentRouteSeq = () => routeSeq();
     const document = { querySelectorAll: selector => selector.includes('emptySecIbSync') ? buttons : [buttons[0]] };
     const ibSyncFeedback = () => feedback;
@@ -245,11 +245,11 @@ async function assertSyncBehavior(source) {
   assert.deepEqual(failed.buttons.map(btn => btn.disabled), [false, false], '同步失敗要恢復兩個入口');
   assert.deepEqual(failed.asked, ['/ib/sync'], '同步失敗就不用接著抓股價');
 
-  const missed = createHarness({ routeSeq: () => 40, feedback: [], quotes: { refreshed: false, updated: 0, reason: 'no-data' } });
+  const none = { refreshed: false, updated: 0, reason: 'no-data' }, missed = createHarness({ routeSeq: () => 40, feedback: [], quotes: none });
   const missedRun = missed.instance.run();
   missed.complete();
   await missedRun;
-  assert.deepEqual([complete.priced(), failed.priced(), missed.priced()], [[2], [], []], '拿到新的股價才說「拿到了」，有兩檔沒抓到也一起說：總覽日期旁邊的「報價 ○/○」靠它拿掉');
+  assert.deepEqual([complete.priced(), failed.priced(), missed.priced()], [[{ refreshed: true, updated: 5, skipped: 2 }], [], [none]], '股價有結果了都要說，有兩檔沒抓到、一檔都沒抓到也一樣：總覽日期旁邊的「報價 ○/○」和最下面那一塊靠它；同步自己沒成，股價還沒去抓');
 }
 
 function assertStateCss(css) {

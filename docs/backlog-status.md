@@ -434,11 +434,15 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-181｜考題檔載入途中就失敗時，暫存資料夾不會收**。位置：用 `after()` 收暫存資料夾的考題（例如 test/philosophy.test.js）。12/24 量過：檔案最外層就拋錯時，Node 不跑 `after()`，登記得再早也一樣；改用 `process.on('exit')` 收得到。每失敗一次多留一個資料夾，平常考題全綠時不會發生。值得做的時機：系統暫存區又堆起來，而且多半是這種時。 來源：[#830 複審](https://github.com/teacherjung/personal-finance-webapp/pull/830#issuecomment-8007662854) 第 3 條。
 
-## 12/27 分頁開過夜那一支新增（2）
+## 12/27 分頁開過夜那一支新增（4）
 
 - **FIN-239｜分頁開著跨到下個月，銀行收支、信用卡費停在上個月，訂閱歷史圖停在去年**。位置：public/modules/cashflow.js 與 public/modules/transactions.js 的 `monthFilter`、public/modules/history.js 的 `selectedYear`，都是打開網頁那一刻決定、或第一次畫的時候記住的。數字沒有錯，頁面上寫著是哪個月、哪一年；只是新的月份要自己選。完成條件：他沒有自己選過月份時，換了月份就跟著換；自己選過的留著。值得做的時機：下次動這幾頁的月份選單時。 來源：查錯清單第 2 件的研究。
 
 - **FIN-241｜在證券交易按了同步，走開又回到這一頁，跑完了清單沒有換**。位置：public/modules/securities.js 的 `syncIbFromSecurities`：離開過就不重畫這一頁，回來看到的按鈕也沒有寫「同步中」。資料寫進去了，再換一次頁就看得到。完成條件：跑完時他在證券交易，就重讀清單；按鈕跟投資組合那兩顆一樣，跑完才能再按。值得做的時機：下次動證券交易的同步按鈕時。 來源：查錯清單第 2 件的自查。
+
+- **FIN-244｜總覽的明細視窗按過之後，留著一個沒收掉的監聽**。位置：public/modules/overview-windows.js 的 `release`：`pointerup` 和 `pointercancel` 各掛一次，來了一個只拿掉那一個。關窗之後，另一個還抓著那一個視窗的資料，要等下一次 `pointercancel` 或重新整理才放掉；每個按過的視窗留一個，不影響畫面與數字。完成條件：來了一個，兩個都拿掉。值得做的時機：下次改那個視窗的按下、放開時。 來源：[#849 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/849#issuecomment-8136430210) 第 9 條。
+
+- **FIN-245｜電腦的日期跳到未來、開過一次 App 再調回來：真的備份被清掉了，之後也不再自動記**。位置：lib/services/backup.js 的 `pruneOldBackups` 照當時的日期留三十天，日期跳得遠，原來的那幾份都會被清掉；那一天也記進了 `dailyValues`，lib/today-record.js 的 `clockWentBackwards` 之後每天都說時鐘往回調過，總覽最下面會寫「電腦日期比已紀錄的資料還早」。完成條件：日期一次跳很遠時先不清；記到未來的那一天有辦法拿掉。值得做的時機：下次改每日備份的清理，或電腦的日期真的跑掉過。 來源：查錯清單第 2 件的自查。
 
 ## 停線、封存或其他擁有線（19）
 

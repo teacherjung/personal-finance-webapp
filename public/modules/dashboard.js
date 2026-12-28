@@ -32,13 +32,14 @@ let shown = null;
 //   ②反映最新資料——在報價更新＋今天日線寫入之後才算差異，才不會「舊洞察＋新總覽」混用。抓失敗＝照樣列提醒，只是不標哪些是新的。
 //   ③不跟開機後面幾步搶寫入——讀洞察會寫書籤，雲端模式下跟帳戶名對齊、店名整理同時寫會撞（#651 複審後掃）。
 // 重新整理頁面（真正的「再次開啟」）＝模組重載→快取重置→重抓，語意正確。
-/** turn＝送出去的時候是第幾天，還在等、沒送出是 null；ins＝抓到的那一份，還沒到是 null。 @type {{ turn: number|null, job: Promise<any>, ins: any }|null} */
+/** turn、day＝送出去的時候換過幾次日、是哪一天，還在等、沒送出 turn 是 null；ins＝抓到的那一份，還沒到是 null。 @type {{ turn: number|null, day: string, job: Promise<any>, ins: any }|null} */
 let insights = null;
 function fetchInsightsOnce() {
   // 還在等更新跑完、沒送出的那一次也算今天的：再排一次的話，兩次會一起送出去，先回來的那一份標著「新」，卻不是畫面上用的那一份
-  if (insights && (insights.turn === null || insights.turn === dayRefresh.turn)) return insights.job;
+  // 今天看過的也不再看：今天的數字晚一點才記成的話，又看一次，剛標上的「新」就不見了。讀不到的不算看過
+  if (insights && (insights.turn === null || insights.turn === dayRefresh.turn || (insights.day === todayStr() && !insights.ins?.error))) return insights.job;
   /** @type {NonNullable<typeof insights>} */
-  const mine = { turn: null, ins: null, job: bootSettled.then(() => dayRefresh.done).then(() => { mine.turn = dayRefresh.turn; return api('/insights'); }).catch(() => ({ error: true })) };
+  const mine = { turn: null, day: '', ins: null, job: bootSettled.then(() => dayRefresh.done).then(() => { mine.turn = dayRefresh.turn; mine.day = todayStr(); return api('/insights'); }).catch(() => ({ error: true })) };
   if (insights) bootWatcher?.follow(mine.job);
   insights = mine;
   mine.job.then(ins => { mine.ins = ins; });

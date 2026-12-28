@@ -438,6 +438,17 @@ test('app.js：每個請求都等前一個結束才送；每一步都用 POST；
   assert.deepEqual(plain(report.stamps), plain(pickStamps(null)), '/settings 沒有那幾個時間＝四個都是 null');
 });
 
+test('app.js：交出收到股價那一步回應的時間：不是開始檢查的時間，也不是整串跑完的時間', async () => {
+  const boot = startBoot({ answer: { ...quiet, '/quotes/refresh-auto': () => {}, '/settings': () => {} } });   // 這兩個等下面放行
+  const wait = () => new Promise((r) => setTimeout(r, 7));
+  await wait(); const from = Date.now();
+  boot.calls[0].d.resolve({ refreshed: true, updated: 2 });
+  await flush(); const to = Date.now();
+  await wait(); boot.calls[6].d.resolve({});
+  const { at, quotesAt } = await boot.settled, heard = Date.parse(quotesAt);
+  assert.ok(Date.parse(at) < from && from <= heard && heard <= to, `${at}、${quotesAt}`);
+});
+
 test('app.js：全部做成而且有變動——**不跳任何提示**，照舊重繪；結果交給 bootSettled', async () => {
   const boot = startBoot({ answer: {
     ...quiet,

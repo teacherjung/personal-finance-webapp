@@ -15,6 +15,7 @@ process.env.STORE_FILE = TEST_STORE;
 
 const store = await import('../lib/store.js');
 const { getDb, saveDb } = await import('../lib/repo.js');
+const { sanitizeSettings } = await import('../lib/schema.js');
 const { dailyBackupIfDue, pruneOldBackups, listBackupDates, backupDirPath, backupFileName, KEEP_DAYS } = await import('../lib/services/backup.js');
 
 const BDIR = backupDirPath();
@@ -52,16 +53,51 @@ test('裁決①補：記過日期但備份檔被手動刪掉 → 補做（不因
   assert.equal(r.created, true, '檔案不在就補一顆');
 });
 
+/** 那一天的每一份備份裡寫著什麼，照先後排。 @param {string} date */
+const kept = (date) => listFiles(date).map((name) => {
+  const d = new DatabaseSync(join(BDIR, name), { readOnly: true });
+  try { return JSON.parse(/** @type {any} */ (d.prepare("SELECT data FROM kv WHERE key='transactions'").get()).data)[0].note; } finally { d.close(); }
+});
+const listFiles = (/** @type {string} */ date) => readdirSync(BDIR).filter((name) => name.startsWith(`store-${date}`)).sort((x, y) => x.length - y.length || x.localeCompare(y));
+const write = async (/** @type {string} */ note) => { const db = await getDb(); db.transactions[0].note = note; await saveDb(db); };
+
+test('裁決①補：電腦日期調過（往回，或跑到前面又調回來），那一天的檔案已經在了：另外存一份，原來的不動；真的到了那一天，當天的帳本也有一份', async () => {
+  await reset();
+  for (const [date, note] of [
+    ['2026-07-27', '27 號早上'], ['2026-07-28', '28 號早上'], ['2026-07-27', '28 號中午，日期調回昨天'], ['2026-07-28', '28 號下午，調回來'],
+    ['2026-07-29', '28 號晚上，日期跑到明天'], ['2026-07-28', '28 號深夜，又調回來'], ['2026-07-29', '真的 29 號早上'],
+  ]) {
+    await write(note);
+    assert.deepEqual([(await dailyBackupIfDue(date)).created, (await dailyBackupIfDue(date)).ran], [true, false], note);
+  }
+  assert.deepEqual(kept('2026-07-27'), ['27 號早上', '28 號中午，日期調回昨天']);
+  assert.deepEqual(kept('2026-07-28'), ['28 號早上', '28 號下午，調回來', '28 號深夜，又調回來']);
+  assert.deepEqual(kept('2026-07-29'), ['28 號晚上，日期跑到明天', '真的 29 號早上']);
+});
+
+test('裁決①補：當天匯入過別的備份：匯入的內容也備份一份，匯入前的那一份還在', async () => {
+  await reset();
+  await write('匯入前');
+  await dailyBackupIfDue('2026-07-28');
+  const book = structuredClone(await getDb());
+  book.transactions[0].note = '匯入的';
+  book.settings = { ...store.emptyDb().settings, ...sanitizeSettings(book.settings, { allowIbSyncFields: true }) };   // 匯入的設定走這一支（lib/routes/core.js 的 /api/import）
+  await saveDb(book);
+  assert.equal((await dailyBackupIfDue('2026-07-28')).created, true);
+  assert.deepEqual(kept('2026-07-28'), ['匯入前', '匯入的']);
+});
+
 test('裁決②：超過 30 天正確清理；30 天內與不認得的檔一律不動', async () => {
   await reset();
   mkdirSync(BDIR, { recursive: true });
   writeFileSync(join(BDIR, 'store-2026-06-01.db'), 'old');        // 過期（>30 天前）
+  writeFileSync(join(BDIR, 'store-2026-06-01-2.db'), 'old');      // 那一天另外存的也一樣
   writeFileSync(join(BDIR, 'store-2026-07-26.db'), 'recent');     // 30 天內
   writeFileSync(join(BDIR, 'store.db'), 'not-a-daily-backup');    // 不合樣式＝不碰（⑤的另一半）
   writeFileSync(join(BDIR, 'store-2026-06-01.db.bak'), 'weird');  // 不合樣式＝不碰
   const r = await dailyBackupIfDue('2026-07-27');
   assert.equal(r.created, true);
-  assert.deepEqual(r.pruned, ['store-2026-06-01.db'], '只清超過保留期且符合樣式的');
+  assert.deepEqual(r.pruned.sort(), ['store-2026-06-01-2.db', 'store-2026-06-01.db'], '只清超過保留期且符合樣式的');
   assert.ok(existsSync(join(BDIR, 'store-2026-07-26.db')));
   assert.ok(existsSync(join(BDIR, 'store.db')), '不認得的檔名絕不刪');
   assert.ok(existsSync(join(BDIR, 'store-2026-06-01.db.bak')));
@@ -136,11 +172,12 @@ test('壞日期不做也不記（不可拿壞字串當檔名）', async () => {
   assert.ok(!existsSync(BDIR) || readdirSync(BDIR).length === 0, '沒有任何檔案被建立');
 });
 
-test('listBackupDates：新到舊、只認每日備份樣式', async () => {
+test('listBackupDates：新到舊、只認每日備份樣式；同一天有兩份，那一天只列一次', async () => {
   await reset();
   mkdirSync(BDIR, { recursive: true });
   writeFileSync(join(BDIR, 'store-2026-07-20.db'), 'a');
   writeFileSync(join(BDIR, 'store-2026-07-25.db'), 'b');
+  writeFileSync(join(BDIR, 'store-2026-07-25-2.db'), 'b');
   writeFileSync(join(BDIR, 'whatever.db'), 'c');
   assert.deepEqual(listBackupDates(), ['2026-07-25', '2026-07-20']);
 });

@@ -22,8 +22,8 @@ export const BOOT_REQUEST_TIMEOUT_MS = 30_000;
  * @typedef {{ ok: true, value: any } | { ok: false, error: unknown }} BootResult
  * @typedef {{ quotesLastAt: string|null, subsLastRolledAt: string|null, accountNamesLastAlignedAt: string|null,
  *   storeNamesLastNormalizedAt: string|null }} BootStamps 伺服器記的四個時間（ISO；沒記過或讀不到＝null）
- * @typedef {{ at: string, openedAt?: string, results: Record<string, BootResult>, stamps: BootStamps }} BootReport
- *   at＝這次檢查的時間（ISO）；stamps＝那幾步做完後從 /settings 讀到的時間；
+ * @typedef {{ at: string, openedAt?: string, quotesAt?: string, results: Record<string, BootResult>, stamps: BootStamps }} BootReport
+ *   at＝這次檢查的時間（ISO）；stamps＝那幾步做完後從 /settings 讀到的時間；quotesAt＝打開 App 那一次，股價那一步幾點收到回應的；
  *   openedAt＝分頁一直開著、又更新過一次時，當初打開 App 的時間（day-refresh.js）；沒有＝這一份就是打開 App 那一次的
  * @typedef {{ state: 'pending' } | { state: 'ok', at: string } | { state: 'fail', error?: unknown }} InsightsStatus
  *   總覽抓 /insights 的結果；ok 的 at＝伺服器存書籤時回的 seenAt

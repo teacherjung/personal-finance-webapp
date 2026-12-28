@@ -770,7 +770,7 @@ export const bootSettled = new Promise(res => { _bootResolve = res; });
   const at = new Date().toISOString();
   /** @param {string} path @param {any} [opts] */
   const bootApi = (path, opts) => withTimeout(api(path, opts), BOOT_REQUEST_TIMEOUT_MS);
-  let refreshed = false;
+  let refreshed = false, quotesAt = '';
   /** @type {Record<string, import('./modules/boot-sequence.js').BootResult>} */
   let results = {};
   let stamps = pickStamps(null);
@@ -780,6 +780,7 @@ export const bootSettled = new Promise(res => { _bootResolve = res; });
       // 不算失敗、照用舊價），記下的才是新價。記的跟原本不同或報價有更新才刷新目前頁面。
       { key: 'quotes', run: async () => {
         const q = await bootApi('/quotes/refresh-auto', { method: 'POST' });
+        quotesAt = new Date().toISOString();
         refreshed = !!(q && q.refreshed);
         // ↑ 用 q.refreshed（不是 q.updated）：只更新匯率、沒動持股價時 updated 為 0，但外幣持股的台幣估值仍變了、要重繪
         return q;
@@ -875,6 +876,6 @@ export const bootSettled = new Promise(res => { _bootResolve = res; });
     // 狀態區塊要的四個時間（報價時間＋上次真的推進／對齊／整理；都是伺服器擁有的欄位，各步驟不回傳）；讀不到就不寫時間。
     try { stamps = pickStamps(await bootApi('/settings')); } catch { /* 讀不到就不寫時間 */ }
   } finally {
-    _bootResolve({ at, results, stamps });
+    _bootResolve({ at, quotesAt, results, stamps });
   }
 })();
