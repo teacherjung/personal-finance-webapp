@@ -399,6 +399,23 @@ test('設定頁：手填 0 或負數不送出，直接說要填大於 0 的數�
   } finally { settingsStore = SETTINGS0(); }
 });
 
+// 要排在會存手填匯率的題前面：這個分頁存過之後，程式就記得他填過數字，量不到「還沒按過」
+test('設定頁匯率｜打了數字、還沒按過「儲存」，按立即更新抓到了：換成抓到的，手填欄收起來；沒有抓到美元就留著', async () => {
+  await boot();
+  const quotes0 = API['/api/quotes'], pounds = { price: 41.2, currency: 'TWD' };
+  settingsStore = { fxTwd: {} };
+  try {
+    await go('#settings');
+    el('#usdTwd').value = '31.4';
+    API['/api/quotes'] = { 'TWD=X': null, 'GBPTWD=X': pounds, 'JPYTWD=X': null };
+    el('#refreshFx').click(); await settle();
+    assert.deepEqual([settingsStore.fxTwd.GBP, text('#usdTwdNow').trim(), el('#usdTwd')?.value], [41.2, '還沒抓到，暫用預設 31', '31.4'], '只抓到英鎊');
+    API['/api/quotes'] = { 'TWD=X': { price: 31.7, currency: 'TWD' }, 'GBPTWD=X': null, 'JPYTWD=X': null };
+    el('#refreshFx').click(); await settle();
+    assert.deepEqual([settingsStore.usdTwd, text('#usdTwdNow').trim(), el('#usdTwd')], [31.7, '現在用 31.7', null], '抓到了美元');
+  } finally { API['/api/quotes'] = quotes0; settingsStore = SETTINGS0(); }
+});
+
 test('設定頁：從沒抓到過匯率才給手填欄；空白儲存不送 null', async () => {
   await boot();
   settingsStore = { fxTwd: {} };
@@ -546,17 +563,30 @@ test('設定頁匯率卡：手填匯率留空照樣能存，門檻打 0 照存 0
   } finally { settingsStore = SETTINGS0(); }
 });
 
-test('設定頁匯率｜手填 30.2 還在存，又打成 31.4：晚到的結果不收走那一格，再按一次照存', async () => {
+test('設定頁匯率｜手填 30.2 還在存，又打成 31.4，或打到一半：晚到的結果不收走那一格，再按一次照存；清空的、寫成 30.20 的就收起來', async () => {
   await boot();
-  const put = deferred();
-  settingsStore = { fxTwd: {} };
-  try {
+  let put = deferred();
+  /** 按了儲存、還沒有結果的時候，那一格改成這樣。 */
+  const saving = async (/** @type {string} */ typed, half = false) => {
+    settingsStore = { fxTwd: {} };
     await go('#settings');
     el('#usdTwd').value = '30.2';
-    holdPutBefore = put.promise;
+    put = deferred(); holdPutBefore = put.promise;
     el('#saveFxCash').click(); await settle();
-    el('#usdTwd').value = '31.4';
+    el('#usdTwd').value = typed;
+    if (half) Object.defineProperty(el('#usdTwd'), 'validity', { configurable: true, value: { badInput: true } });   // 真瀏覽器打「1e」：value 是空的，只有這裡看得出來
     put.release(); await settle();
+  };
+  try {
+    for (const typed of ['', '30.20']) {
+      await saving(typed);
+      assert.deepEqual([text('#usdTwdNow').trim(), el('#usdTwd')], ['現在用 30.2', null], `「${typed}」`);
+      await go('#manual');
+    }
+    await saving('', true);
+    assert.deepEqual([text('#usdTwdNow').trim(), Boolean(el('#usdTwd'))], ['現在用 30.2', true], '打到一半');
+    await go('#manual');
+    await saving('31.4');
     assert.equal(settingsStore.usdTwd, 30.2, '前提：先存好的是第一次打的');
     assert.equal(text('#usdTwdNow').trim(), '現在用 30.2');
     assert.equal(el('#usdTwd')?.value, '31.4');
@@ -567,18 +597,27 @@ test('設定頁匯率｜手填 30.2 還在存，又打成 31.4：晚到的結果
   } finally { holdPutBefore = null; put.release(); await settle(); settingsStore = SETTINGS0(); }
 });
 
-test('設定頁匯率｜手填欄打到一半，按立即更新抓到了：換成抓到的，手填欄收起來', async () => {
+test('設定頁匯率｜手填欄打到一半，按立即更新抓到了：換成抓到的，手填欄收起來；沒有抓到美元，打的字留著', async () => {
   await boot();
   const quotes0 = API['/api/quotes'];
   settingsStore = { fxTwd: {} };
-  API['/api/quotes'] = { 'TWD=X': { price: 31.7, currency: 'TWD' }, 'GBPTWD=X': null, 'JPYTWD=X': null };
+  const put = deferred(), pounds = { price: 41.2, currency: 'TWD' };
   try {
     await go('#settings');
+    el('#usdTwd').value = '31.4';
+    holdPutBefore = put.promise;
+    el('#saveFxCash').click(); await settle();
     el('#usdTwd').value = '30.2';
+    put.release(); await settle();
+    holdPutBefore = null;
+    API['/api/quotes'] = { 'TWD=X': null, 'GBPTWD=X': pounds, 'JPYTWD=X': null };
+    el('#refreshFx').click(); await settle();
+    assert.deepEqual([settingsStore.fxTwd.GBP, text('#usdTwdNow').trim(), el('#usdTwd')?.value], [41.2, '現在用 31.4', '30.2'], '只抓到英鎊');
+    API['/api/quotes'] = { 'TWD=X': { price: 31.7, currency: 'TWD' }, 'GBPTWD=X': null, 'JPYTWD=X': null };
     el('#refreshFx').click(); await settle();
     assert.equal(text('#usdTwdNow').trim(), '現在用 31.7');
     assert.equal(el('#usdTwd'), null);
-  } finally { API['/api/quotes'] = quotes0; settingsStore = SETTINGS0(); }
+  } finally { API['/api/quotes'] = quotes0; holdPutBefore = null; put.release(); settingsStore = SETTINGS0(); }
 });
 
 for (const way of ['direct', 'away-back']) test(`設定頁匯率｜對照：存好之後存檔又被別處改了，之後才發出的${WAY_NAME[way]}要顯示新讀到的`, async () => {

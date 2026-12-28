@@ -66,15 +66,18 @@ function usdTwdNowText(s) {
   const fx = resolveFxTable(s);
   return hasStoredUsd(s) ? `現在用 ${esc(fx.rates.USD)}` : `還沒抓到，暫用預設 ${esc(fx.rates.USD)}`;
 }
-/**
- * 存檔成功後照後端回的設定換掉那一行字；存進匯率後手填欄就收起來。
- * @param {any} saved @param {string} [typed] 這次送出的手填匯率。欄裡是別的數字＝等的時候又打的，還沒存，連欄留著；沒給就照收（抓到匯率之後不用手填）
- */
-function showSavedUsd(saved, typed = byId('usdTwd')?.value) {
+/** 打了不算數字的字（例如 1e），瀏覽器給的是空白：不可以當成留空。 @param {string} id */
+const unreadable = id => Boolean(byId(id)?.validity?.badInput);
+/** 他在這個分頁按「儲存」時填過的美元匯率：存檔裡是其中一個，就當作還是他自己填的。 @type {Set<number>} */
+const typedUsd = new Set();
+/** 照存檔的設定換掉那一行字；存檔裡有匯率了，手填欄就收起來。存的是他自己填的、欄裡打著別的，就留著：收掉就沒有地方再打了。 @param {any} saved */
+function showSavedUsd(saved) {
   if (!saved || typeof saved !== 'object' || !byId('usdTwdNow')) return;
   byId('usdTwdNow').innerHTML = usdTwdNowText(saved);
   const box = byId('usdTwd');
-  if (box && hasStoredUsd(saved) && ['', typed].includes(box.value)) box.remove();
+  if (!box || !hasStoredUsd(saved)) return;
+  const other = unreadable('usdTwd') || (box.value !== '' && Number(box.value) !== saved.usdTwd);
+  if (!other || !typedUsd.has(saved.usdTwd)) box.remove();
 }
 /**
  * 按「儲存」才存的格子要寫什麼：整頁畫的時候與存好之後換字，都從這裡拿。
@@ -513,8 +516,6 @@ export async function renderSettings(canCommit = () => true) {
     const line = byId('netWorthTargetPreview');   // 存好才換字時，人可能在別頁，也可能整頁重畫過：找現在畫面上的
     if (line) line.textContent = netWorthTargetPreview(val('netWorthTargetWan'), money);
   };
-  /** 打了不算數字的字（例如 1e），瀏覽器給的是空白：不可以當成留空。 */
-  const unreadable = (/** @type {string} */ id) => Boolean(byId(id)?.validity?.badInput);
   byId('netWorthTargetWan').oninput = updateGoalPreview;
   byId('saveGoal').onclick = async () => {
     const target = netWorthTargetFromWan(val('netWorthTargetWan'));
@@ -534,7 +535,10 @@ export async function renderSettings(canCommit = () => true) {
     // 0、負數後端會靜靜丟掉卻照樣回成功，所以先擋下來說清楚（#790 掃描第 1 條）。
     const typed = byId('usdTwd') ? val('usdTwd') : '';
     if (unreadable('usdTwd') || (typed !== '' && positiveRate(typed) == null)) return toast('美元匯率請填大於 0 的數字，或留空', true);
-    return fxCardBusy(async () => showSavedUsd(await saveNumbers('saveFxCash', ['ibIdleCashAlert', 'fxHigh', 'fxLow'], '已儲存', typed !== '' ? { usdTwd: Number(typed) } : {}), typed));
+    return fxCardBusy(async () => {
+      if (typed !== '') typedUsd.add(Number(typed));
+      showSavedUsd(await saveNumbers('saveFxCash', ['ibIdleCashAlert', 'fxHigh', 'fxLow'], '已儲存', typed !== '' ? { usdTwd: Number(typed) } : {}));
+    });
   };
   byId('saveIb').onclick = async () => {
     // flexToken 留空＝不變更（後端 ib 是巢狀合併，不送就保留舊 token，自主體檢 Q3）

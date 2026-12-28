@@ -45,7 +45,7 @@ let badPut = '';
 let failGet = false;
 /** 前端讀了幾次設定、抓了幾次報價。 */
 let reads = 0, quotes = 0;
-/** 前端送出的寫入，照先後：puts＝存設定的內容，acts＝act 那幾種的內容。 @type {any[]} */
+/** 前端送出的寫入，照先後：puts＝存設定的內容，acts＝act 那幾種的 [方法, 路徑, 內容]。 @type {any[]} */
 let puts = [], acts = [];
 
 /** @type {any} */ let app;
@@ -80,7 +80,7 @@ async function boot() {
       await hold.getAfter.shift();
     } else if (path === '/api/db') {
       body = { accounts: [], settings: structuredClone(projectSettings(store)) };
-    } else if (path === '/api/statement/password/clear') {
+    } else if (path === '/api/statement/password/clear' && method === 'POST') {
       await hold.clearBefore.shift();
       store = { ...store, rememberedStatementPasswords: '' };
       body = { ok: true, count: 0 };
@@ -89,7 +89,7 @@ async function boot() {
     } else if (path === '/api/statement/health' && method === 'GET') {
       await hold.healthBefore.shift();
     } else if (['/api/statement/rename-store', '/api/statement/health/dismiss', '/api/statement/apply-category'].includes(path)) {
-      acts.push(JSON.parse(String(init.body)));
+      acts.push([method, path, JSON.parse(String(init.body))]);
       await hold.actBefore.shift();
       body = { changed: 1 };
     } else if (path === '/api/transactions') {
@@ -868,16 +868,16 @@ test('三個「清除已存的…」排得跟同一頁的 AI 開關一樣：共�
     assert.deepEqual(['aiAskBeforeSend', 'clearFlexToken', 'clearTaishinSecPw', 'clearAiApiKey'].map(id => el(id).closest('label').className), Array(4).fill('inline-check'));
   } finally { await settle(); reset(); }
 });
-for (const [name, id, clearId, save, kept] of /** @type {[string, 'flexToken'|'taishinSecPw', string, string, () => any][]} */ ([
-  ['IBKR 連線的 Token', 'flexToken', 'clearFlexToken', 'saveIb', () => store.ib.flexToken],
-  ['台新證券密碼', 'taishinSecPw', 'clearTaishinSecPw', 'saveTaishinSecPw', () => store.taishinSecPdfPassword],
+for (const [name, id, clearId, save, kept, says] of /** @type {[string, 'flexToken'|'taishinSecPw', string, string, () => any, string][]} */ ([
+  ['IBKR 連線的 Token', 'flexToken', 'clearFlexToken', 'saveIb', () => store.ib.flexToken, '清除已存的 Token（改回未設定）'],
+  ['台新證券密碼', 'taishinSecPw', 'clearTaishinSecPw', 'saveTaishinSecPw', () => store.taishinSecPdfPassword, '清除已存的密碼（改回每次輸入）'],
 ])) {
   test(`存好就照存檔換提示字與清除勾選框，別格打到一半的字還在｜${name}`, async () => {
     try {
       await openAt({ from: { [id]: NEW_SECRET[id], [clearId]: null } });
       type('allocationDriftPct', 77);
       type(id, 'synthetic-7'); click(save); await settle();
-      assert.deepEqual([look(id), el(id).value, look(clearId)], [PW_SET, '', false], '存好');
+      assert.deepEqual([look(id), el(id).value, look(clearId), el(clearId).closest('label').textContent], [PW_SET, '', false, says], '存好');
       click(clearId); click(save); await settle();
       assert.deepEqual([look(id), el(id).value, look(clearId)], [NEW_SECRET[id], '', null], '清除');
       type(id, 'synthetic-9'); click(save); await settle();
@@ -978,6 +978,34 @@ for (const [name, act] of SAVE_THEN_REDRAW) test(`${name}真的沒成：照舊�
     if (name === '存 AI 解析鑰匙') badPut = 'fail'; else hold.clearBefore.push(Promise.reject(new TypeError('合成失敗')));
     act(); await settle();
     assert.match(toasts(), /^(清除|儲存)失敗：合成失敗$/);
+  } finally { await settle(); reset(); }
+});
+
+for (const [name, act, queue] of SAVE_THEN_REDRAW) test(`${name}還沒有結果就換到別頁，後來沒成：不在別頁上說失敗`, async () => {
+  const bad = lateFail();
+  try {
+    await openAt({ from: {} });
+    hold[queue].push(bad.gate);
+    act(); await settle();
+    assert.equal(hold[queue].length, 0, '前提：送出去了，扣著');
+    await go('#cards');
+    el('toast-root').replaceChildren();
+    bad.release(); await settle();
+    assert.equal(toasts(), '');
+  } finally { bad.release(); await settle(); reset(); }
+});
+
+for (const [name, id, clearId, save, kept, gone] of [
+  ['台新證券密碼', 'taishinSecPw', 'clearTaishinSecPw', 'saveTaishinSecPw', '證券對帳單密碼已儲存', '已清除證券對帳單密碼'],
+  ['AI 解析鑰匙', 'aiApiKey', 'clearAiApiKey', 'saveAiApiKey', 'AI 解析鑰匙已儲存', '已清除 AI 解析鑰匙'],
+]) test(`打了新的說存好了，勾清除說清掉了｜${name}`, async () => {
+  try {
+    await openAt({ from: { [clearId]: null } });
+    for (const [act, says] of /** @type {[() => void, string][]} */ ([[() => type(id, 'synthetic-7'), kept], [() => click(clearId), gone]])) {
+      el('toast-root').replaceChildren();
+      act(); click(save); await settle();
+      assert.equal(toasts(), says);
+    }
   } finally { await settle(); reset(); }
 });
 
@@ -1143,14 +1171,14 @@ storeTest('還原店名沒成：說失敗、窗留著，可以再按一次', asy
 // 帳務體檢窗：按了動作、還沒有結果或清單還在重讀的時候，窗可能已經不是使用者在看的那一個。初次讀取在 test/settings-manager-entry.test.js。
 const HEALTH = { dismissed: 7, items: [
   { id: 'D5|合成店甲', type: 'uncategorized', chip: '未分類', severity: 2, desc: '「合成店甲」有 7 筆', data: { key: '合成店甲', count: 7 } },
-  { id: 'D4|合成店乙', type: 'cat-drift', chip: '分類不同', severity: 1, desc: '「合成店乙」', data: { orig: '合成店乙', note: '合成店乙', count: 7, auto: { category: '飲食', subcategory: '超市' }, current: { category: '其他', subcategory: '' } } }] };
-/** 會寫入的動作：按哪一顆、存好說什麼、沒存成說什麼。 @type {[string, string, RegExp, RegExp][]} */
+  { id: 'D4|合成店乙', type: 'cat-drift', chip: '分類不同', severity: 1, desc: '「合成店乙」', data: { orig: '合成店乙', note: '合成店乙的名字', count: 7, auto: { category: '飲食', subcategory: '超市' }, current: { category: '其他', subcategory: '' } } }] };
+/** 會寫入的動作：按哪一顆、存好說什麼、沒存成說什麼、送出什麼。 @type {[string, string, RegExp, RegExp, string, any][]} */
 const HEALTH_ACTS = [
-  ['略過', '[data-hskip]', /^已略過（同一狀況不再提醒）/, /^略過失敗：/],
-  ['套用', '[data-hfix]', /^已把「合成店甲」1 筆歸到 飲食，以後也自動歸/, /^套用失敗：/],
-  ['改成自動', '[data-hauto]', /^已改成 飲食·超市（7 筆）/, /^處理失敗：/],
-  ['保留現值', '[data-hkeep]', /^已把現在的分類學起來，之後不再提醒/, /^處理失敗：/],
-  ['重新顯示', '[data-hreset]', /^已重新顯示全部項目/, /^處理失敗：/],
+  ['略過', '[data-hskip]', /^已略過（同一狀況不再提醒）/, /^略過失敗：/, 'health/dismiss', { id: 'D5|合成店甲' }],
+  ['套用', '[data-hfix]', /^已把「合成店甲」1 筆歸到 飲食，以後也自動歸/, /^套用失敗：/, 'apply-category', { storeKey: '合成店甲', category: '飲食', subcategory: '' }],
+  ['改成自動', '[data-hauto]', /^已改成 飲食·超市（7 筆）/, /^處理失敗：/, 'rename-store', { orig: '合成店乙', name: '合成店乙的名字', category: '飲食', subcategory: '超市' }],
+  ['保留現值', '[data-hkeep]', /^已把現在的分類學起來，之後不再提醒/, /^處理失敗：/, 'rename-store', { orig: '合成店乙', name: '合成店乙的名字', category: '其他', subcategory: '' }],
+  ['重新顯示', '[data-hreset]', /^已重新顯示全部項目/, /^處理失敗：/, 'health/dismiss', { clearAll: true }],
 ];
 const inModal = (/** @type {string} */ sel) => { const n = document.querySelector('#modal-root ' + sel); assert.ok(n, sel); return /** @type {any} */ (n); };
 const dialog = () => document.querySelector('#modal-root .modal');
@@ -1165,12 +1193,12 @@ const healthTest = (/** @type {string} */ name, /** @type {() => Promise<void>} 
     await run();
   } finally { for (const q of Object.values(hold)) q.length = 0; await settle(); el('modal-root').replaceChildren(); API['/api/statement/health'] = before; reset(); }
 });
-for (const [name, sel, done, failed] of HEALTH_ACTS) {
+for (const [name, sel, done, failed, path, body] of HEALTH_ACTS) {
   healthTest(`體檢窗的「${name}」做好了：說一聲，重讀清單、換上新的一窗`, async () => {
     const old = dialog();
     API['/api/statement/health'] = { items: [], dismissed: 0 };
     inModal(sel).click(); await settle();
-    assert.equal(acts.length, 1);
+    assert.deepEqual(acts, [['POST', '/api/statement/' + path, body]]);
     assert.match(toasts(), done);
     assert.notEqual(dialog(), old);
     assert.match(inModal('.modal-body').textContent, /目前一切乾淨/);
@@ -1499,6 +1527,16 @@ for (const [id, press, says] of [['netWorthTargetWan', 'saveGoal', '淨值目標
   } finally { await settle(); reset(); }
 });
 
+for (const typed of [0, -7]) test(`淨值目標打 ${typed}：不送，說要填大於 0 的數字，原本的目標留著`, async () => {
+  try {
+    await openAt({ seed: { netWorthTarget: 17_000_000 }, from: { netWorthTargetWan: '1700' } });
+    el('toast-root').replaceChildren();
+    type('netWorthTargetWan', typed); click('saveGoal'); await settle();
+    assert.equal(toasts(), '淨值目標請輸入大於 0 的數字，或留空關閉。');
+    assert.deepEqual([puts, store.netWorthTarget], [[], 17_000_000]);
+  } finally { await settle(); reset(); }
+});
+
 for (const id of ['aiCapPerBill', 'aiCapPerDay']) for (const typed of ['', 0]) test(`AI 發數上限「${id === 'aiCapPerBill' ? '單張' : '單日'}」${typed === '' ? '清空' : '打 0'}：不送，說要填什麼`, async () => {
   try {
     await openAt({ from: {} });
@@ -1624,5 +1662,13 @@ test('留空有意義的 Query ID：清空照存', async () => {
     type('flexQueryId', ''); click('saveIb'); await settle();
     assert.deepEqual(puts, [{ ib: { flexQueryId: '' } }]);
     assert.equal(store.ib.flexQueryId, '');
+  } finally { await settle(); reset(); }
+});
+
+test('存檔裡從來沒有 Query ID（舊備份還原的）：只貼 Token 存好之後，那一格還是空的', async () => {
+  try {
+    await openAt({ seed: { ib: {} }, from: { flexQueryId: '' } });
+    type('flexToken', 'synthetic-7'); click('saveIb'); await settle();
+    assert.deepEqual([store.ib, look('flexQueryId')], [{ flexToken: 'synthetic-7' }, '']);
   } finally { await settle(); reset(); }
 });

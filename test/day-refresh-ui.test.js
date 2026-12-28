@@ -341,6 +341,45 @@ test('股價抓不到、匯率換了新的：總覽和資產配置照新的匯�
   assert.deepEqual([el('#view').firstElementChild === page, el('#fxLow').value, document.activeElement === button], [true, '27.7', true]);
 });
 
+test('設定頁手填的匯率：存好之前又打了別的，那一格留著；背景更新沒抓到新的匯率也不收走，存好的回應沒有收到、再按一次沒存成也一樣；存檔換成他沒填過的數字才收', async () => {
+  const says = () => [text('#usdTwdNow'), el('#usdTwd')?.value];
+  for (const [lost, rate] of /** @type {[boolean, number][]} */ ([[false, 30.2], [true, 30.7]])) {
+    await open('#settings', () => { delete DB.settings.usdTwd; });
+    input('#usdTwd', String(rate));
+    const saved = hold('PUT /settings');
+    if (lost) broken.add('PUT /settings');
+    el('#saveFxCash').click(); await settle();
+    input('#usdTwd', '31.4');
+    await saved(); broken.clear();
+    if (lost) DB.settings.usdTwd = rate;   // 存進去了，回應沒有收到
+    assert.deepEqual(says(), [lost ? '還沒抓到，暫用預設 31' : `現在用 ${rate}`, '31.4'], '前提');
+    await later(700);
+    assert.deepEqual([asked('POST /quotes/refresh-auto'), ...says()], [1, `現在用 ${rate}`, '31.4'], `回應沒有收到：${lost}`);
+    usd = 37; await later(770);
+    assert.deepEqual(says(), ['現在用 37', undefined]);
+  }
+  for (const [why, spoil, mend] of /** @type {[string, () => void, () => void][]} */ ([
+    ['別格空著，整張卡沒有送', () => input('#fxLow', ''), () => input('#fxLow', '28')], ['沒有存進去', () => broken.add('PUT /settings'), () => broken.clear()],
+  ])) {
+    await open('#settings', () => { delete DB.settings.usdTwd; });
+    input('#usdTwd', '30.2');
+    const saved = hold('PUT /settings');
+    el('#saveFxCash').click(); await settle();
+    input('#usdTwd', '31.4');
+    await saved();
+    spoil(); el('#saveFxCash').click(); await settle(); mend();
+    assert.equal(DB.settings.usdTwd, 30.2, `${why}：前提`);
+    await later(700);
+    assert.deepEqual(says(), ['現在用 30.2', '31.4'], why);
+    input('#usdTwd', '31.5'); await later(700);
+    assert.deepEqual(says(), ['現在用 30.2', '31.5'], `${why}：又改了，還沒按`);
+  }
+  await open('#settings', () => { delete DB.settings.usdTwd; });
+  input('#usdTwd', '31.4');
+  DB.settings.usdTwd = 32.7; await later(700);
+  assert.deepEqual(says(), ['現在用 32.7', undefined], '還沒按過，別的分頁先存了：留著的話，存這張卡的別格會把它蓋掉');
+});
+
 test('設定頁的匯率：背景讀到一半，他按「立即更新」存了更新的，留下他存的；他的還在路上，就等它有結果再讀，不一直問', async () => {
   await open('#settings');
   const press = async (/** @type {number} */ rate) => { usd = rate; el('#refreshFx').click(); await settle(); };
