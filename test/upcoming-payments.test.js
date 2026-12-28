@@ -122,13 +122,19 @@ test('時間軸｜總覽 summary 帶出的是這份資料算出來的時間軸�
   assert.equal(u.unknownAmountCount, 1);
 });
 
-test('時間軸｜保費逾期 60 天內提醒牆會提醒、超過就不提醒，說明窗照這個講', () => {
-  for (const [days, reminded] of [[60, true], [61, false]]) {
-    const s = buildSummary(summaryDb({ insurance: [{ id: 'late', policyName: '逾期保單', premium: 5000, premiumCycle: 'yearly', nextPayment: isoFromToday(-days) }] }));
-    assert.equal(s.reminders.some(r => r.key === 'ins-pay-late'), reminded, `逾期 ${days} 天`);
+test('時間軸｜過了日期的不畫：保費、推不動的訂閱，提醒牆一直提醒；卡費換成下一期，兩邊都不再提這一期。說明窗照這個講', () => {
+  for (const days of [1, 61, 400]) {
+    const stuck = { id: 'stuck', name: '推不動的訂閱', amount: 270, cycle: 'monthly', status: 'active', nextCharge: isoFromToday(-days).replaceAll('-', '/') };
+    assert.equal(rolledNextCharge(stuck, isoFromToday(0)), null, '要真的推不動，不然提醒停了也看不出來');
+    const s = buildSummary(summaryDb({ subscriptions: [stuck],
+      insurance: [{ id: 'late', policyName: '逾期保單', premium: 5000, premiumCycle: 'yearly', nextPayment: isoFromToday(-days) }] }));
+    assert.deepEqual(s.reminders.map(r => r.key).filter(key => /late|stuck/.test(key)).sort(), ['ins-pay-late', 'sub-charge-stuck'], `過了 ${days} 天`);
     assert.equal(s.upcomingPayments.items.length, 0, '過期的不畫在時間軸');
   }
-  assert.match(NOTES, /已經逾期 請看「小森森提醒」。保費逾期超過 60 天就不再提醒，請到保險追蹤頁核對/);
+  const yesterday = isoFromToday(-1), s = buildSummary(summaryDb({ cards: [{ id: 'c1', name: '測試卡', type: 'credit', dueDay: Number(yesterday.slice(8)) }] }));
+  assert.deepEqual(s.reminders.filter(r => r.key === 'card-due-c1'), []);
+  assert.ok(s.upcomingPayments.items.every(it => it.days > 7), '畫的是下一期');
+  assert.match(NOTES, /卡費繳了沒 這裡不知道。繳款日以前都會列著，也算進已知金額；過了那天，就換成下一期。 保費過期 「小森森提醒」會一直提醒，直到你更新下次繳費日。 訂閱過期 自動換成下一次。/);
 });
 
 test('時間軸｜訂閱、保單沒填金額算 0 元，「查看帳單」與「金額待確認」只留給卡費', () => {
@@ -246,6 +252,21 @@ test('卡費金額｜不提供金額的帳單交易不算數：讀不到應繳�
   assert.equal(amountWith({ stmtDueDate: JSON.parse('{"toString":null}') }), null, '截止日是物件');
 });
 
+test('卡費｜帳單讀到應繳 0 元：付款時程照讀到的寫「帳單應繳 0 元」，繳款日照樣提醒，那個 0 可能是從說明的小字讀來的；有要繳的、讀不到金額的也一樣', () => {
+  const day = isoFromToday(3);
+  for (const [why, stmtDue, said] of /** @type {[string, any, RegExp][]} */ ([
+    ['應繳 0 元', 0, /class="ov-amt none">帳單應繳 0 元</], ['有要繳的', 777, /class="ov-amt">777 元</], ['讀不到金額', undefined, /查看帳單/],
+  ])) {
+    const s = buildSummary(summaryDb({ cards: [{ id: 'c1', name: '測試卡', type: 'credit', dueDay: Number(day.slice(8)) }], transactions: [billTx('c1', { stmtDue, stmtDueDate: day })] }));
+    assert.ok(s.reminders.some(r => r.key === 'card-due-c1'), why);
+    const html = upcomingPaymentsHtml(s.upcomingPayments, { esc, money });
+    assert.match(html, said, why);
+    assert.equal(/帳單應繳/.test(html), stmtDue === 0, why);
+  }
+  const free = upcomingPaymentsHtml({ horizonDays: 30, total: 0, unknownAmountCount: 0, items: [{ kind: 'subscription', id: 's', name: '免費的', date: day, days: 3, amount: 0 }] }, { esc, money });
+  assert.doesNotMatch(free, /帳單應繳/, '只有卡費這樣寫：訂閱沒填金額也是 0');
+});
+
 test('卡費金額｜說明窗講清楚：要上傳帳單、截止日跟繳款日同一天才有金額，其他的不在合計裡', () => {
   assert.match(NOTES, /卡費沒金額 需有當期帳單，且帳單截止日與卡片繳款日相同，才會計入已知金額/);
 });
@@ -310,12 +331,13 @@ test('呈現層｜沒有項目時說沒有登記、不印合計', () => {
   assert.ok(upcomingPaymentsHtml(undefined, { esc, money }).includes('ov-empty'), '舊版 summary 沒帶欄位時不可炸');
 });
 
-test('呈現層｜標題說最近要付的是什麼：英文名字前後留空格、名字以「卡」結尾不重複、同一天有幾筆要講', () => {
+test('呈現層｜標題說最近要付的是什麼：卡費只講繳款日，不說他要繳；英文名字前後留空格；同一天有幾筆要講', () => {
   const it = (kind, name, days = 2, date = '2026-12-21') => ({ kind, name, days, date });
-  assert.equal(upcomingHeadline([it('card', '台新'), it('card', '富邦', 7, '2026-12-26')]), '2 天後要繳台新卡費');
-  assert.equal(upcomingHeadline([it('card', '富邦卡', 0)]), '今天要繳富邦卡費');
+  assert.equal(upcomingHeadline([it('card', '台新'), it('card', '富邦', 7, '2026-12-26')]), '2 天後是台新的繳款日');
+  assert.equal(upcomingHeadline([it('card', '富邦卡', 0)]), '今天是富邦卡的繳款日');
+  assert.equal(upcomingHeadline([it('card', 'CUBE', 3), it('card', '台新', 3)]), '3 天後是 CUBE 等 2 筆的繳款日');
   assert.equal(upcomingHeadline([it('subscription', 'iCloud 2TB', 1)]), '明天要繳 iCloud 2TB 訂閱費');
-  assert.equal(upcomingHeadline([it('insurance', '意外險'), it('card', '台新')]), '2 天後要繳意外險保費等 2 筆');
+  assert.equal(upcomingHeadline([it('insurance', '意外險'), it('subscription', '合成影音')]), '2 天後要繳意外險保費等 2 筆');
   assert.equal(upcomingHeadline([it('toString', '某項')]), '2 天後要繳某項', '認不得的種類不寫費用名');
 });
 
@@ -323,6 +345,8 @@ test('呈現層｜日期與天數標籤', () => {
   assert.equal(upcomingDateLabel('2026-12-18'), '12/18（五）');
   assert.equal(upcomingDateLabel('2027-01-01'), '01/01（五）');
   assert.equal(upcomingDateLabel('2026-02-30'), '2026-02-30', '不存在的日子不寫成像真的一樣');
+  assert.equal(upcomingDateLabel('2025-02-30', '2026-12-19'), '2025-02-30');
+  assert.deepEqual(['2026-12-18', '2025-12-18'].map(iso => upcomingDateLabel(iso, '2026-12-19')), ['12/18（五）', '2025/12/18（四）'], '講過去的日子：不同年的要寫年份');
   assert.equal(upcomingDaysLabel(0), '今天');
   assert.equal(upcomingDaysLabel(1), '明天');
   assert.equal(upcomingDaysLabel(9), '9 天後');

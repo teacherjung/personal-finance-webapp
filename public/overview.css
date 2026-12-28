@@ -147,6 +147,7 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-pay em.upc-k-insurance { background: #E6EBEE; color: #4C5F77; }
 .ov-pay > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ov-amt { color: var(--neg); font-size: max(12px, calc(14 * var(--u))); text-align: right; }
+.ov-amt.none { color: var(--text-dim); font-weight: 600; }
 .ov-payments li > a { position: absolute; right: calc(12 * var(--u)); top: 50%; display: inline-flex; align-items: center; gap: calc(6 * var(--u)); transform: translateY(-50%); color: var(--text-dim); font-size: max(12px, calc(13 * var(--u))); text-decoration: none; }
 .ov-payments li > a:hover { color: var(--accent-ink); text-decoration: underline; }
 .ov-payments li > a .ic { margin: 0; }

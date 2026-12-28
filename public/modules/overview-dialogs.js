@@ -402,7 +402,8 @@ const SCREENS = {
       html: `<div class="fd-hero fd-basic"><div><div class="fd-period">未來 <strong>${days}</strong> 天</div><p>每張卡、每筆訂閱和每張保單，只列最近一次付款。</p></div></div>`
         + `<div class="fd-schedule-list"><div>${icon('credit-card', 18)}<b>信用卡</b><span>卡片繳款日</span></div>${subs ? `<button type="button" class="fd-to-sub" data-act="go" data-go="subs" data-focus="go-subs">${sub}</button>` : `<div>${sub}</div>`}<div>${icon('shield-check', 18)}<b>保險</b><span>下次繳費日</span></div></div>`
         + defs([['沒看到項目', '未填日期就不會列出。要改日期，點付款時程裡的那一筆。'], ['卡費沒金額', '需有當期帳單，且帳單截止日與卡片繳款日相同，才會計入已知金額。'],
-          ['已經逾期', '請看「小森森提醒」。保費逾期超過 60 天就不再提醒，請到保險追蹤頁核對。']]) };
+          ['卡費繳了沒', '這裡不知道。繳款日以前都會列著，也算進已知金額；過了那天，就換成下一期。'],
+          ['保費過期', '「小森森提醒」會一直提醒，直到你更新下次繳費日。'], ['訂閱過期', '自動換成下一次。']]) };
   },
 
   subs: ({ s, state, deps }) => {
