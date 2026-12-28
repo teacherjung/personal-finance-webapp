@@ -58,7 +58,7 @@ async function open(t, { now = at(23), boot = { refreshed: true, updated: 7, ski
 }
 /** 先扣著不回；叫它才放行。 */
 const held = () => { /** @type {(answer: any) => void} */ let go = () => {}; const wait = new Promise(r => { go = r; }); return { reply: () => wait, go }; };
-const NO_DATA = () => ({ refreshed: false, updated: 0, reason: 'no-data' });
+const NO_DATA = () => ({ refreshed: false, updated: 0, reason: 'no-data' }), FRESH = { refreshed: false, updated: 0, reason: 'fresh' };
 const fail = () => { throw new TypeError('Failed to fetch'); };
 const FIRST = [QUOTES, SNAPSHOT, BACKUP, SETTINGS], AGAIN = [QUOTES, SNAPSHOT, SETTINGS];
 
@@ -221,9 +221,9 @@ test('同一天再更新一次，畫面要不要重畫：有新的股價、今�
   const got = () => ({ refreshed: true, updated: 7, skipped: 0 }), same = () => ({ recorded: false, subsRolled: [] });
   for (const [why, boot, quotes, snapshot, want] of /** @type {[string, any, () => any, () => any, any[]][]} */ ([
     ['有新的股價', got(), got, same, [{ newDay: false, rolled: false }]],
-    ['伺服器說一小時內抓過：可能是別的分頁抓的，這一頁還是舊的', got(), () => ({ refreshed: false, updated: 0, reason: 'fresh' }), same, [{ newDay: false, rolled: false }]],
+    ['伺服器說一小時內抓過：可能是別的分頁抓的，這一頁還是舊的', got(), () => FRESH, same, [{ newDay: false, rolled: false }]],
     ['上次有、這次沒抓到：要寫是哪一天的', got(), NO_DATA, same, [{ newDay: false, rolled: false }]],
-    ['上次沒抓到，這次伺服器說一小時內抓過：別的分頁抓到了', NO_DATA(), () => ({ refreshed: false, updated: 0, reason: 'fresh' }), same, [{ newDay: false, rolled: false }]],
+    ['上次沒抓到，這次伺服器說一小時內抓過：別的分頁抓到了', NO_DATA(), () => FRESH, same, [{ newDay: false, rolled: false }]],
     ['上次、這次都沒抓到，也沒有別的變', NO_DATA(), NO_DATA, same, []],
     ['都沒抓到，今天的數字變了', NO_DATA(), NO_DATA, () => ({ recorded: true }), [{ newDay: false, rolled: false }]],
     ['股價都沒有、匯率換了新的：伺服器存匯率的時候就記好今天了，後面那一步會說沒有要記的', NO_DATA(), () => ({ refreshed: true, updated: 0, skipped: 7, reason: 'no-prices' }), same, [{ newDay: false, rolled: false }]],
@@ -372,8 +372,9 @@ test('網路恢復的那一刻剛好不能試：更新到一半的，跑完馬�
 });
 
 test('股價有了、今天的數字卻沒記成：同一天的、打開 App 那一次的，都是十分鐘後再試；記成了就不再試', async (t) => {
-  for (const [when, recorded] of /** @type {[string, boolean][]} */ ([['隔一小時多回來的那一次', true], ['打開 App 那一次', false]])) await t.test(when, async (t) => {
+  for (const [when, recorded, stamp] of /** @type {[string, boolean, number?][]} */ ([['隔一小時多回來的那一次', true], ['伺服器說一小時內抓過的那一次', true, at(23, 10, 50)], ['打開 App 那一次', false]])) await t.test(when, async (t) => {
     const tab = await open(t, { recorded });
+    if (stamp) { tab.server[QUOTES] = () => FRESH; tab.server[SETTINGS] = () => ({ quotesLastAt: new Date(stamp).toISOString() }); }
     if (recorded) {
       tab.server[SNAPSHOT] = fail;
       tab.jump(at(23, 11));
@@ -474,7 +475,7 @@ test('自動的那一次還在跑、或打開 App 那一串還沒跑完，他自
   });
   const began = at(23) + 1_000;   // 伺服器記的是它開始抓的時間
   for (const [why, boot, pricedAt, heard, quotes] of /** @type {[string, any, number, number, any][]} */ ([
-    ['沒抓到', NO_DATA(), at(21), 8, HIS], ['說一小時內抓過', { refreshed: false, updated: 0, reason: 'fresh' }, at(23, 8, 30), 8, HIS], ['比他早抓到', GOT, began, 5, HIS], ['比他晚抓到', GOT, began, 8, GOT],
+    ['沒抓到', NO_DATA(), at(21), 8, HIS], ['說一小時內抓過', FRESH, at(23, 8, 30), 8, HIS], ['比他早抓到', GOT, began, 5, HIS], ['比他晚抓到', GOT, began, 8, GOT],
   ])) await t.test(`打開 App 那一次，${why}`, async (t) => {
     const tab = await open(t, { settle: false, boot, pricedAt, heard: at(23) + heard * 1000 });
     tab.jump(at(23) + 7_000); tab.day.priced({ skipped: 2 });
@@ -506,19 +507,57 @@ test('他自己按更新卻沒拿到：最下面那一塊寫他按的這一次�
   });
 });
 
-test('他自己按了沒拿到，再試的時候伺服器說一小時內抓過：是他按之前抓的、或沒讀到幾點，還是寫沒拿到；是別的分頁後來抓的，就照伺服器說的。都不用再試', async (t) => {
+test('他自己按了沒拿到，再試的時候伺服器說一小時內抓過：是他按之前抓的、或沒讀到幾點，還是算沒拿到，隔十分鐘再試到真的抓到；是別的分頁後來抓的，就照伺服器說的，不用再試', async (t) => {
   for (const [why, stamp, want, clock] of /** @type {[string, number|null, string, number?][]} */ ([
     ['他按之前抓的', at(23), 'no-prices'], ['別的分頁在他按之前抓的', at(23, 9, 20), 'no-prices'], ['沒讀到幾點', null, 'no-prices'], ['別的分頁後來抓的', at(23, 9, 45), 'fresh'], ['電腦的時鐘又往回調過', at(23), 'no-prices', at(23, 9, 20)],
   ])) await t.test(why, async (t) => {
     const tab = await open(t);
     tab.jump(at(23, 9, 40)); tab.day.priced({ reason: 'no-prices' });
     if (clock) tab.jump(clock);
-    tab.server[QUOTES] = () => ({ refreshed: false, updated: 0, reason: 'fresh' });
+    const got = tab.server[QUOTES], missed = want !== 'fresh';
+    tab.server[QUOTES] = () => FRESH;
+    tab.server[SNAPSHOT] = () => ({ recorded: false, subsRolled: [] });
     tab.server[SETTINGS] = () => ({ quotesLastAt: stamp && new Date(stamp).toISOString() });
     await tab.pass(10);
-    assert.deepEqual([await tab.sent(), tab.day.report?.results.quotes.value.reason], [AGAIN, want]);
+    assert.deepEqual([await tab.sent(), tab.redrawn, tab.day.report?.results.quotes.value.reason, tab.day.note(true) !== ''], [AGAIN, [{ newDay: false, rolled: false }], want, missed], '別的分頁可能抓過，頁面還是要換');
+    tab.server[QUOTES] = got;
+    await tab.pass(10);
+    assert.deepEqual([await tab.sent(), tab.day.note(true)], [missed ? AGAIN : [], '']);
     await tab.pass(20);
-    assert.deepEqual(await tab.sent(), []);
+    assert.deepEqual(await tab.sent(), [], '拿到了，不再試');
+  });
+});
+
+test('過了半夜才按、沒拿到：再問的時候伺服器說一小時內抓過，抓的是昨天晚上的，日期旁邊照樣寫是哪一天的，到真的抓到才拿掉', async (t) => {
+  /** @type {string[]} */ const notes = [];
+  const late = at(23, 23, 40), tab = await open(t, { now: late, onRedraw: each => { notes.push(each.day.note()); } }), got = tab.server[QUOTES];
+  tab.server[QUOTES] = () => FRESH;
+  tab.jump(at(24, 0, 10)); tab.back(); await tab.sent();
+  assert.deepEqual(notes, [''], '前提：半小時前的還算新的');
+  tab.day.priced({ reason: 'failed' });
+  await tab.pass(10);
+  assert.deepEqual([await tab.sent(), notes], [AGAIN, ['', '報價 12/23', '報價 12/23']]);
+  tab.server[QUOTES] = got;
+  await tab.pass(10);
+  assert.deepEqual([await tab.sent(), notes.slice(3), tab.day.report?.results.quotes.value.reason], [AGAIN, [''], undefined]);
+});
+
+test('滿一小時從真的抓到股價的那一刻算起：伺服器說一小時內抓過的，照它記的時間，不是問它的那一刻；沒讀到幾點，下次就再問', async (t) => {
+  /** @type {[string, (tab: any) => unknown][]} */
+  const ways = [['剛回來', tab => tab.back()], ['按「記錄本月快照」', tab => { tab.day.latest(); }]];
+  for (const [when, now, boot, asked, stamp, due] of /** @type {[string, number, any, number|null, number|null, number][]} */ ([
+    ['打開 App 那一次就這樣說', at(23), FRESH, null, at(23, 8, 10), at(23, 9, 10)], ['過了半夜問的', at(23, 23, 40), undefined, at(24, 0, 10), at(23, 23, 40), at(24, 0, 40)],
+    ['別的分頁抓的', at(23), undefined, at(23, 10, 5), at(23, 9, 50), at(23, 10, 50)], ['沒讀到幾點', at(23), undefined, at(23, 10, 5), null, at(23, 10, 6)],
+  ])) for (const [how, come] of ways) await t.test(`${when}，${how}`, async (t) => {
+    const tab = await open(t, { now, boot, ...(asked === null && { pricedAt: stamp }) });
+    if (asked !== null) {
+      tab.server[QUOTES] = () => FRESH;
+      tab.server[SETTINGS] = () => ({ quotesLastAt: stamp && new Date(stamp).toISOString() });
+      tab.jump(asked); tab.back(); assert.equal((await tab.sent())[0], QUOTES, '前提：問過一次');
+    }
+    if (stamp !== null) { tab.jump(due - MIN); come(tab); assert.deepEqual(await tab.sent(), [], '還差一分鐘'); }
+    tab.jump(due); come(tab);
+    assert.deepEqual(await tab.sent(), AGAIN);
   });
 });
 
@@ -560,7 +599,7 @@ test('過了半夜，股價還算新的、日期旁邊沒有寫；他自己按�
   tab.day.priced({ reason: 'failed' });
   assert.deepEqual([tab.redrawn, tab.day.note()], [[], '']);
   tab.day.priced({ skipped: 0 });
-  tab.server[QUOTES] = () => ({ refreshed: false, updated: 0, reason: 'fresh' });
+  tab.server[QUOTES] = () => FRESH;
   tab.jump(at(24, 0, 20)); tab.back(); await tab.sent();
   assert.deepEqual([tab.redrawn, tab.day.note()], [[{ newDay: true, rolled: false }], ''], '前提');
   for (const press of ['按了一次', '又按一次']) {
@@ -572,7 +611,7 @@ test('過了半夜，股價還算新的、日期旁邊沒有寫；他自己按�
 });
 
 test('最近一次有幾檔沒更新到，一小時內又問了一次、伺服器說剛抓過：最下面那一塊照樣寫有幾檔，不可以變成都正常；是別的分頁後來抓的，就照伺服器說的', async (t) => {
-  const FRESH = { refreshed: false, updated: 0, reason: 'fresh' }, minute = (/** @type {number} */ n) => at(23, 9, n);
+  const minute = (/** @type {number} */ n) => at(23, 9, n);
   /** @param {any} tab @param {number} to @param {number|null} stamp 伺服器記著是幾點抓的 */
   const ask = async (tab, to, stamp) => {
     tab.server[QUOTES] = () => FRESH;
@@ -624,10 +663,11 @@ test('打開 App 那一次就沒抓到股價：馬上請頁面重畫一次，寫
 });
 
 test('股價到了、請頁面重畫的那一刻，日期旁邊就不寫是哪一天的了；伺服器說別的分頁剛抓過，也一樣', async (t) => {
-  for (const other of [false, true]) await t.test(other ? '別的分頁剛抓過' : '這個分頁抓的', async (t) => {
+  for (const [who, other, boot] of /** @type {[string, boolean, any?][]} */ ([['這個分頁抓的', false], ['別的分頁剛抓過', true], ['打開 App 那一次沒抓到，別的分頁剛抓過', true, NO_DATA()]])) await t.test(who, async (t) => {
     /** @type {string[]} */ const notes = [];
-    const tab = await open(t, { onRedraw: each => { notes.push(each.day.note()); } });
-    if (other) { tab.server[QUOTES] = () => ({ refreshed: false, updated: 0, reason: 'fresh' }); tab.server[SETTINGS] = () => ({ quotesLastAt: new Date(at(24, 8, 50)).toISOString() }); }
+    const tab = await open(t, { boot, onRedraw: each => { notes.push(each.day.note()); } });
+    notes.length = 0;
+    if (other) { tab.server[QUOTES] = () => FRESH; tab.server[SETTINGS] = () => ({ quotesLastAt: new Date(at(24, 8, 50)).toISOString() }); }
     tab.jump(at(24));
     tab.back();
     assert.deepEqual([await tab.sent(), notes], [FIRST, ['']]);

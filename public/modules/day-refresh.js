@@ -41,7 +41,7 @@ const dayKey = (/** @type {Date} */ d) => d.toDateString();
 export function createDayRefresh({ api, settled, timeoutMs, redraw, showBackup }) {
   /** 最近一次更新的結果，總覽最下面那一塊照它寫。 @type {BootReport|null} */
   let report = null;
-  /** 上一次是哪一天的、幾點開始的（他自己按了沒拿到，就是那個時候）、是不是拿到股價也記好了；null＝打開 App 那一串還沒跑完，它自己就在更新。 @type {{ day: string, at: number, ok: boolean }|null} */
+  /** 上一次是哪一天的、幾點開始的（他自己按了沒拿到，就是那個時候）、滿一小時從幾點算起（from）、是不是拿到股價也記好了；null＝打開 App 那一串還沒跑完，它自己就在更新。 @type {{ day: string, at: number, from: number, ok: boolean }|null} */
   let last = null;
   /** @type {Run|null} */
   let run = null;
@@ -75,6 +75,8 @@ export function createDayRefresh({ api, settled, timeoutMs, redraw, showBackup }
     if (when <= (at || started)) take(quotes, at, got);
     else if (at && got > gotAt) gotAt = got;   // 他後來按的沒拿到：畫面上的還是這一次的股價
   };
+  /** 滿一小時從幾點算起：真的去抓的就是那一次；說一小時內抓過的，是伺服器記的那個時間。從問它的那一刻算，快兩小時前的股價還會當成新的。沒讀到就下次再問。 @param {BootResult|undefined} quotes @param {Date} at @param {string|null} stamp */
+  const since = (quotes, at, stamp) => isFresh(quotes) ? toDate(stamp)?.getTime() ?? at.getTime() - STALE_MS : at.getTime();
   /** @param {BootReport} r @returns {BootReport} */
   const told = (r) => ({ ...r, results: { ...r.results, quotes: /** @type {BootResult} */ (fetched) }, stamps: { ...r.stamps, quotesLastAt: later(r.stamps.quotesLastAt) || null } });
 
@@ -102,15 +104,16 @@ export function createDayRefresh({ api, settled, timeoutMs, redraw, showBackup }
     const mine = run = { newDay, arrived: false, late: false, numbers: Promise.resolve(), done: Promise.resolve() };
     mine.numbers = steps.then(({ quotes, snapshot }) => {
       const today = snapshot.ok ? snapshot.value : null, rolled = today?.subsRolled?.length > 0, began = newDay && snapshot.ok;
-      if (isFresh(quotes)) old = false;   // 是哪一次抓的，要等讀到伺服器記的時間才知道
+      const fresh = isFresh(quotes);
+      if (fresh) old &&= when !== '';   // 是哪一次抓的，要等讀到伺服器記的時間才知道：他自己按過、沒拿到的先留著，那一次可能在他按之前
       else answered(quotes, now, got);
-      last = { day: snapshot.ok ? dayKey(at) : before.day, at: at.getTime(), ok: !old && snapshot.ok };   // 沒記成就不算過了這一天：下次畫、下次回來再試
+      last = { day: snapshot.ok ? dayKey(at) : before.day, at: at.getTime(), from: since(quotes, at, null), ok: !old && snapshot.ok };   // 沒記成就不算過了這一天：下次畫、下次回來再試
       mine.arrived = true;
       if (began) turn++;
       if ([...waiting].some(still => still())) return;   // 有一次畫正在等：放它去畫，不用再畫一遍
       // 拿到股價就重畫，伺服器說一小時內抓過也一樣：可能是另一個分頁抓的，這一頁還是舊的。
       // 只抓到匯率（refreshed）也要：伺服器存匯率的時候就把今天記好了，下一步會回「沒有要記的」，光看 recorded 會漏掉
-      if (newDay || !old || !wasOld || rolled || today?.recorded || (quotes.ok && quotes.value?.refreshed)) redraw({ newDay: began, rolled });
+      if (newDay || fresh || !wasOld || rolled || today?.recorded || (quotes.ok && quotes.value?.refreshed)) redraw({ newDay: began, rolled });
     });
     mine.done = mine.numbers.then(async () => {
       const { quotes, snapshot } = await steps;
@@ -119,7 +122,10 @@ export function createDayRefresh({ api, settled, timeoutMs, redraw, showBackup }
       try { stamps = pickStamps(await call('/settings')); } catch { /* 讀不到：股價的時間照這個分頁收到的，別的不寫 */ }
       const said = note(), stamp = stamps.quotesLastAt ?? '', hourAgo = new Date(at.getTime() - STALE_MS).toISOString();
       // 「一小時內抓過」的可能就是手上這一次、或比他剛才按的還早，也可能是別的分頁後來抓的：比手上的晚才換掉。都換的話，剛寫了有幾檔沒更新到、或他剛按過沒拿到，再問一次就變成都正常
-      if (isFresh(quotes) && (stamp || hourAgo) > when) take(quotes, stamp);
+      if (isFresh(quotes)) {
+        if ((stamp || hourAgo) > when) take(quotes, stamp);
+        Object.assign(/** @type {NonNullable<typeof last>} */ (last), { from: since(quotes, at, stamp), ok: !old && snapshot.ok });
+      }
       // 沒有重做的那幾項，留著打開 App 那一次的結果，也記住那是哪一天的
       report = told({ at: now, openedAt: report?.openedAt ?? report?.at, results: { ...report?.results, quotes, snapshot }, stamps });
       tell(report);
@@ -130,9 +136,9 @@ export function createDayRefresh({ api, settled, timeoutMs, redraw, showBackup }
   /** 該更新就更新一次。 @param {boolean} moved 他剛換頁、或剛回到這個分頁 @param {boolean} [asked] 他按了要最新股價的那一顆：剛試過沒拿到也再試 */
   function check(moved, asked = false) {
     if (!last || run) return;
-    const newDay = last.day !== dayKey(new Date()), age = Math.abs(Date.now() - last.at);   // 電腦的時鐘往回調過的話是負的
-    const again = asked || online || age >= RETRY_MS;   // 網路剛通：不用等到該再試的時候
-    if (newDay ? moved || again : last.ok && !old ? moved && age >= STALE_MS : again) start(newDay);
+    const newDay = last.day !== dayKey(new Date()), ago = (/** @type {number} */ then) => Math.abs(Date.now() - then);   // 電腦的時鐘往回調過的話是負的
+    const again = asked || online || ago(last.at) >= RETRY_MS;   // 網路剛通：不用等到該再試的時候
+    if (newDay ? moved || again : last.ok && !old ? moved && ago(last.from) >= STALE_MS : again) start(newDay);
     else online = false;   // 現在不缺什麼，網路剛通這件事就算用掉了：留著的話，之後他按了沒拿到，會不等十分鐘就再試
   }
 
@@ -215,7 +221,7 @@ export function createDayRefresh({ api, settled, timeoutMs, redraw, showBackup }
         answered(quotes, first.at, isFresh(quotes) ? stamp : first.quotesAt ?? '', later(stamp));
         report = told(first);
         if (fetched !== quotes) tell(report);   // 他中間自己按了：那一塊已經照打開 App 的結果畫好，要換成他按的
-        last = { day: dayKey(at), at: at.getTime(), ok: !old && first.results.snapshot?.ok === true };
+        last = { day: dayKey(at), at: at.getTime(), from: since(quotes, at, stamp), ok: !old && first.results.snapshot?.ok === true };
         if (note() !== said) redraw({ newDay: false, rolled: false });   // 打開 App 那一次就沒拿到：日期旁邊要寫是哪一天的股價。他中間按過、沒拿到，寫了「沒更新」，這一次有拿到就要拿掉
         retry();
       });
