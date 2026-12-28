@@ -106,7 +106,28 @@ test('buildMonthlyReview：只列已結清月、不補記帳前假月，分類�
     ['居住', 400, 50], ['飲食', 300, 37.5], ['生活', 100, 12.5],
   ]);
   assert.equal(out.selected.categories.find(c => c.name === '飲食').subcategories[0].name, '（未分子類）');
-  assert.deepEqual(out.selected.cashflow, { month: '2026-03', income: 250, expense: 400, net: -150, overdraft: true, overdraftAmount: 150 });
+  assert.deepEqual(out.selected.cashflow, { month: '2026-03', income: 250, expense: 400, net: -150, hasData: true, overdraft: true, overdraftAmount: 150 });
+});
+
+test('buildMonthlyReview：打開時停在最近一個帳單到齊的月份；都沒到齊就停在最近有消費的；他點了沒到齊的月份照樣給', () => {
+  const cards = [{ id: 'card-1', name: '合成測試卡', issuer: '合成銀行', type: 'credit', statementDay: 5 }], now = new Date(2026, 6, 22);
+  const buy = (date, stmtMonth) => tx(date, date, 700, { stmtMonth }), three = [buy('2026-04-20', '2026-05'), buy('2026-05-20', '2026-06'), buy('2026-06-03', '2026-06')];
+  const of = (transactions, month = '') => buildMonthlyReview({ cards, transactions }, month, now);
+  const late = of(three);
+  assert.deepEqual([late.selectedMonth, late.months.map(row => Boolean(row.lacking))], ['2026-05', [false, false, true]]);
+  assert.deepEqual(late.months[2].lacking, { cards: [{ name: '合成測試卡', until: '2026-06-05' }], bank: false });
+  assert.deepEqual([of(three, '2026-06').selectedMonth, of(three, '2026-06').selected.total], ['2026-06', 700]);
+  assert.equal(of([...three, buy('2026-07-02', '2026-07')]).selectedMonth, '2026-06', '下一期進來就到齊了');
+  assert.equal(of([buy('2026-06-03', '2026-06')]).selectedMonth, '2026-06', '只有一個月、還沒到齊，也有東西看');
+});
+
+test('buildMonthlyReview：只有刷卡明細、或只有一次性的月份，現金流要說沒有，不是 0 元；找不到明細的卡費算進未計入消費的筆數', () => {
+  const bank = (id, date, extra = {}) => tx(id, date, 7000, { ledger: 'cashflow', source: 'bank', stmtRef: undefined, category: '居住', ...extra });
+  const rows = [tx('card', '2026-05-10', 700), bank('rent', '2026-06-07'), bank('sofa', '2026-05-07', { oneOff: true }), bank('usd', '2026-04-07', { currency: 'USD' }), bank('move', '2026-05-08', { type: 'transfer', category: '內轉' })];
+  const has = (month, list = rows) => buildMonthlyReview({ transactions: [tx('first', '2026-03-10', 700), ...list] }, month, new Date(2026, 6, 22)).selected.cashflow.hasData;
+  assert.deepEqual([has('2026-05'), has('2026-06'), has('2026-04')], [false, true, true], '外幣的銀行收支也算有，現金流照樣加它');
+  const lost = buildMonthlyReview({ transactions: [...rows, bank('paid', '2026-06-23', { category: '', note: '台新卡費', amount: 44000 })] }, '2026-06', new Date(2026, 6, 22));
+  assert.deepEqual([lost.selected.stray, lost.excluded.count], [{ count: 1, total: 44000 }, 1]);
 });
 
 test('buildMonthlyReview：未指定月份時跳過尚未匯入的空月，明點空月仍照選', () => {

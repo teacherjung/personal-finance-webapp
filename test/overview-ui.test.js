@@ -795,7 +795,7 @@ const monthText = (/** @type {number} */ n) => `${Number(monthsAgo(n).slice(5, 7
 async function startReview() {
   const card = (/** @type {number} */ n, /** @type {string} */ category, /** @type {number} */ amount, more = {}) => ({ id: `${n}${category}${amount}`, date: monthsAgo(n), type: 'expense', ledger: 'card', source: 'stmt', account: '合成卡', category, subcategory: `${category}細項`, amount, note: category, storeKey: category, stmtRef: `c|${monthsAgo(n)}|${amount}|${category}`, ...more });
   review.db = { transactions: [...[60000, 50000, 40000, 30000, 50000].map((amount, i) => card(6 - i, '生活', amount)), ...[['生活', 15000], ['養育', 10000], ['娛樂', 6000], ['居住', 4000], ['交通', 3000], ['健康', 1500], ['學習', 500]].map(([name, amount]) => card(1, String(name), Number(amount))),
-    card(3, '其他', -77, { storeKey: '合成店', note: '合成店退款', stmtRef: 'c|x|-77|合成店退款' }), { id: 'bank', date: monthsAgo(1), type: 'expense', category: '', amount: 41000, note: '繳卡費' }] };
+    card(3, '其他', -77, { storeKey: '合成店', note: '合成店退款', stmtRef: 'c|x|-77|合成店退款' }), ...[41000, 7000].map((amount, i) => ({ id: `bank${i}`, date: monthsAgo(i + 1), type: 'expense', category: '', amount, note: '繳卡費' }))] };
   Object.assign(review, { fails: false, hold: [], asked: [] });
   review.db.transactions.push(card(2, '其他', -365, { storeKey: '合成回饋', note: '合成回饋折抵', stmtRef: 'c|x|-365|回饋點數折抵' }));
   await start();

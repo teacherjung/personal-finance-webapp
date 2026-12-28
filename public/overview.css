@@ -282,6 +282,8 @@ li.next .ov-days { color: var(--accent-ink); }
 .ov-rv-bar.on > span { background: #E5EFF8; }
 .ov-rv .ov-rv-bar:disabled { cursor: default; }
 .ov-rv-bar.none { opacity: .6; }
+.ov-rv-bar.part i { background: repeating-linear-gradient(135deg, var(--rv-soft) 0 4px, #E9F0F7 4px 9px); }   /* 帳單還沒到齊 */
+.ov-rv .ov-rv-bar.part.on i { background: repeating-linear-gradient(135deg, var(--rv-on) 0 4px, var(--rv-base) 4px 9px); }
 .ov-rv .ov-rv-gap { margin-top: calc(8 * var(--u)); color: var(--text-dim); font-size: var(--t); line-height: 1.5; }
 .ov-rv-split { display: grid; grid-template-columns: 41fr 59fr; align-items: center; gap: calc(15 * var(--u)); flex: 1; }
 .ov-rv [hidden] { display: none; }
