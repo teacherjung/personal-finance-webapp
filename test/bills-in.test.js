@@ -41,11 +41,13 @@ test('帳單在月中截止：下半個月要等下一期；下一期進來就�
   assert.deepEqual(lacking(bills(TAISHIN, upTo('2026-11')), [{ ...TAISHIN, name: '改過的名字' }]), ['11：改過的名字→11-05']);
 });
 
-test('沒登記結帳日：算到看得到的最後一筆', () => {
+test('沒登記結帳日，或登記的不是 1 到 31 號：算到看得到的最後一筆', () => {
   const plain = { ...TAISHIN, statementDay: undefined }, last = bills(TAISHIN, upTo('2026-11'));
   assert.deepEqual(lacking(last, [plain]), ['11：台新→11-03']);
   assert.deepEqual(lacking(last.filter(t => t.date < '2026-11'), [plain]), ['11：台新→10-31'], '這一期在 11 月結帳，10 月一定蓋滿了');
   assert.deepEqual(lacking(last.map(t => ({ ...t, stmtMonth: undefined })), [plain]), ['11：台新→11-03'], '期別也讀不出來：用刷卡那天的月份');
+  for (const statementDay of [0, -5, 1.5, 32]) assert.deepEqual([last, last.filter(t => t.date < '2026-11')].map(rows => lacking(rows, [{ ...TAISHIN, statementDay }])), [['11：台新→11-03'], ['11：台新→10-31']], `${statementDay} 號`);
+  for (const [statementDay, end, until] of [[31, '2026-10', '10-31'], [1, '2026-11', '11-01']]) assert.deepEqual(lacking(bills({ ...TAISHIN, statementDay }, upTo(end)), [{ ...TAISHIN, statementDay: String(statementDay) }]), [`11：台新→${until}`], `${statementDay} 號結帳`);
   assert.deepEqual(lacking(bills(TAISHIN, all).filter(t => t.date < '2026-12'), [plain]), [], '這一期在 12 月結帳，11 月一定蓋滿了');
   const leap = range('2027-10', '2028-02');
   assert.deepEqual(lacking([...bills(TAISHIN, leap), { ...last[0], id: 'x', date: '2028-02-28', stmtRef: 'c1|2028-02-28|7000|合成店家', stmtMonth: '2028-02' }], [plain], leap), ['02：台新→02-28'], '閏年的 2 月有 29 天');
@@ -106,6 +108,7 @@ test('同一家、同一天結帳的幾張合寫一份帳單，整份只記在�
   assert.deepEqual(lacking([...bills(TAISHIN, all), ...bills(FUBON, rest), ...bills(mate, ['2026-09'])], [TAISHIN, FUBON, mate]), ['11：富邦→11-08'], '9 月那份記到另一張');
   const parts = [bills(mate, ['2026-11']), bills(FUBON, upTo('2026-10'))];
   for (const order of [parts, [...parts].reverse()]) assert.deepEqual(lacking([...bills(TAISHIN, all), ...order.flat()], [TAISHIN, FUBON, mate]), ['11：富邦乙→11-08'], '寫最近一期的那張');
+  assert.deepEqual(lacking([...bills(TAISHIN, all), ...bills(FUBON, rest), ...bills(mate, ['2026-09'])], [TAISHIN, FUBON, { ...mate, issuer: '北富銀' }]), ['11：富邦→11-08'], '發卡行一張寫全名、一張寫簡稱');
   const plains = [{ ...FUBON, statementDay: undefined }, { ...mate, statementDay: null }];
   assert.deepEqual(lacking([...bills(TAISHIN, all), ...bills(FUBON, rest), ...bills(mate, ['2026-09'])], [TAISHIN, ...plains]), ['11：富邦→11-03'], '都沒登記結帳日的也是');
   for (const change of [{ statementDay: 12 }, { issuer: '遠東商銀' }]) {
@@ -198,7 +201,9 @@ const CATHAY = { id: 'c5', name: 'CUBE', issuer: '國泰世華銀行' };
 
 test('銀行那一行寫的是哪一家：簡稱、全名、前後多寫幾個字、寫在另一欄都認得', () => {
   for (const note of ['台新卡費', '台新銀行信用卡費', '台新國際商業銀行信用卡款', '台新國際商業銀行股份有限公司信用卡費', '代繳台新卡費', '臺新卡費', '台新卡費自動扣繳', '台新 信用卡費', '信用卡費 台新銀行', '9月台新卡費', '委託扣繳台新信用卡卡費']) assert.equal(reads(TAISHIN, note), true, note);
-  for (const [issuer, note] of [['台北富邦銀行', '富邦信用卡費'], ['台北富邦銀行', '北富銀信用卡費'], ['台北富邦', '北富銀信用卡費'], ['富邦', '北富銀信用卡費'], ['遠東商銀', '遠銀信用卡費'], ['遠東商銀', '遠東國際商業銀行信用卡費'], ['中國信託銀行', '中信卡費'], ['第一銀行', '一銀信用卡費'], ['合作金庫銀行', '合庫卡費'], ['匯豐銀行（台灣）', '滙豐信用卡費'], ['上海商業儲蓄銀行', '上海商銀信用卡費'], ['自己打的合成銀行', '合成銀行信用卡費']]) assert.equal(reads({ id: 'c6', name: '卡', issuer }, note), true, `${issuer}：${note}`);
+  for (const [issuer, note] of [['台北富邦銀行', '富邦信用卡費'], ['台北富邦銀行', '北富銀信用卡費'], ['台北富邦', '北富銀信用卡費'], ['富邦', '北富銀信用卡費'], ['遠東商銀', '遠銀信用卡費'], ['遠東商銀', '遠東國際商業銀行信用卡費'], ['中國信託銀行', '中信卡費'], ['台灣銀行', '台灣銀行信用卡費'], ['第一銀行', '一銀信用卡費'], ['合作金庫銀行', '合庫卡費'], ['匯豐銀行（台灣）', '滙豐信用卡費'], ['上海商業儲蓄銀行', '上海商銀信用卡費'], ['自己打的合成銀行', '合成銀行信用卡費'],
+    // 發卡行自己打、只寫簡稱的
+    ['國泰世華', '國泰世華銀行信用卡費'], ['國泰世華 CUBE', '國泰世華銀行信用卡費'], ['玉山', '玉山銀行信用卡費'], ['中信', '中國信託商業銀行信用卡費'], ['合庫', '合作金庫銀行信用卡費'], ['遠東', '遠東國際商業銀行信用卡費'], ['國泰世華商銀', '國泰世華銀行信用卡費']]) assert.equal(reads({ id: 'c6', name: '卡', issuer }, note), true, `${issuer}：${note}`);
   assert.equal(reads(CATHAY, '信用卡款', { summary: '國泰世華卡費' }), true, '寫在摘要');
   assert.equal(reads(CATHAY, '900100', { summary: '國泰世華信用卡款' }), true, '備註只有號碼');
   assert.equal(reads(TAISHIN, '', { summary: '台新卡費' }), true, '沒有備註');
@@ -207,14 +212,18 @@ test('銀行那一行寫的是哪一家：簡稱、全名、前後多寫幾個�
 });
 
 test('銀行那一行寫的是別家，就不當成這張卡的：順序不一樣的、只差幾個字的、一個字分不出是哪一家的', () => {
-  for (const [issuer, note] of [['台新銀行', '新台幣帳戶信用卡費'], ['台中銀行', '中銀信用卡費'], ['國泰世華銀行', '華泰信用卡費'], ['中國信託銀行', '台中信用卡費'], ['星展銀行（台灣）', '台灣中小企業銀行信用卡費'], ['上海商業儲蓄銀行', '台灣中小企業銀行信用卡費'], ['遠東商銀', '聯邦商銀信用卡費'], ['新光銀行', '台新卡費'], ['台灣銀行', '台灣企銀信用卡費'], ['台灣企銀', '台灣銀行信用卡費'], ['星展銀行（台灣）', '台灣銀行信用卡費'], ['台新銀行', '台銀信用卡費'], ['國泰世華銀行', '華銀信用卡費'], ['樂天國際商業銀行', '國際信用卡費'], ['中國信託銀行', '中華電信信用卡費'], ['台新銀行', '新新百貨信用卡費']]) assert.equal(reads({ id: 'c6', name: '台灣卡', issuer }, note), false, `${issuer}：${note}`);
+  for (const [issuer, note] of [['台新銀行', '新台幣帳戶信用卡費'], ['台中銀行', '中銀信用卡費'], ['國泰世華銀行', '華泰信用卡費'], ['中國信託銀行', '台中信用卡費'], ['星展銀行（台灣）', '台灣中小企業銀行信用卡費'], ['上海商業儲蓄銀行', '台灣中小企業銀行信用卡費'], ['遠東商銀', '聯邦商銀信用卡費'], ['新光銀行', '台新卡費'], ['台灣銀行', '台灣企銀信用卡費'], ['台灣企銀', '台灣銀行信用卡費'], ['星展銀行（台灣）', '台灣銀行信用卡費'], ['台新銀行', '台銀信用卡費'], ['國泰世華銀行', '華銀信用卡費'], ['樂天國際商業銀行', '國際信用卡費'], ['中國信託銀行', '中華電信信用卡費'], ['台新銀行', '新新百貨信用卡費'],
+    // 發卡行自己打的：寫到「銀行」的是全名、多了別的字的是另一家、好幾家都像的不猜
+    ['中國銀行', '中國信託信用卡費'], ['彰化第一信用合作社', '彰化銀行信用卡費'], ['華銀', '華南銀行信用卡費'], ['玉', '玉山銀行信用卡費'],
+    // 不是銀行的「台灣」
+    ['台灣銀行', '台灣Pay信用卡費'], ['台灣銀行', '台灣 Ｐａｙ 信用卡費'], ['台灣銀行', '台灣行動支付信用卡費'], ['台灣銀行', '臺灣票據交換所信用卡費']]) assert.equal(reads({ id: 'c6', name: '台灣卡', issuer }, note), false, `${issuer}：${note}`);
   assert.equal(reads(TAISHIN, '國泰世華卡費', { bank: '台新銀行' }), false, '從台新的帳戶扣國泰的卡費');
   assert.equal(reads({ id: 'c6', name: '新卡', issuer: '' }, '台新卡費'), false, '卡名剛好有「新」「卡」兩個字');
   assert.deepEqual(stray([...bills({ ...FAR, name: '台新卡' }, all), paid('2026-11-23', 700, '遠銀信用卡費')], [{ ...FAR, name: '遠銀卡', issuer: '' }]), [0, 0], '沒填發卡行的，看改過以後的卡名');
 });
 
 test('銀行沒寫是哪一家，當作銀行自己的卡', () => {
-  for (const bank of ['國泰世華銀行', '國泰世華商業銀行', '國泰世華商業銀行股份有限公司']) for (const note of ['信用卡款', '自動轉帳扣繳信用卡款', '本行信用卡款', '網銀繳信用卡費', '9月信用卡費']) assert.equal(reads(CATHAY, note, { bank }), true, `${bank}：${note}`);
+  for (const bank of ['國泰世華銀行', '國泰世華商業銀行', '國泰世華商業銀行股份有限公司']) for (const note of ['信用卡款', '自動轉帳扣繳信用卡款', '本行信用卡款', '網銀繳信用卡費', '9月信用卡費', '台灣Pay信用卡費']) for (const issuer of [CATHAY.issuer, '國泰世華']) assert.equal(reads({ ...CATHAY, issuer }, note, { bank }), true, `${issuer}：${bank}：${note}`);
   for (const bank of ['合成銀行', '台新銀行']) assert.equal(reads(CATHAY, '信用卡款', { bank }), false, bank);
 });
 
@@ -231,6 +240,7 @@ test('卡費找不找得到明細：從沒匯過帳單的卡找不到；那一�
   for (const period of ['2026-10', '2026-11']) assert.deepEqual(stray([...bills(FAR, [period]), paid('2026-11-23', 700, '遠銀卡費')], [{ ...FAR, statementDay: undefined }]), [0, 0], `沒登記結帳日的卡，兩期都算：${period}`);
   assert.deepEqual(stray([...bills(TAISHIN, all, { stmtDueAlt: 777 }), paid('2026-11-23', 777, '合成信用卡款')]), [0, 0], '帳單印的另一個應繳金額');
   assert.deepEqual(stray([...mine, paid('2026-11-23', 5000, '台新卡費')], []), [0, 0], '卡片刪掉了，明細還在帳上');
+  assert.deepEqual(stray([...bills(TAISHIN, upTo('2026-10')), ...bills(FUBON, all), paid('2026-11-02', 700, '台新卡費'), paid('2026-11-23', 700, '北富銀信用卡費')], []), [0, 0], '刪掉兩張：各是各的；不知道哪天結帳，前一期的也算');
 });
 
 test('每期都繳一樣的錢：一份帳單的應繳金額只抵一筆，漏匯的那一期才看得出來', () => {

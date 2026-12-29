@@ -68,6 +68,8 @@ test('帳單還沒到齊的月份：長條畫斜線、按不下去，選單裡�
   assert.deepEqual([...html.matchAll(/<option value="(\d)"/g)].map(each => each[1]), ['3', '2', '1', '0']);
   assert.match(html, /<option value="2026-11">2026 年 11 月（還沒到齊）</);
   assert.match(textOf(html), /11 月帳單還沒到齊（斜線），先不拿來比、不算月均。/);
+  const odd = reviewOf(FULL, { selected: '2026-10', lacking: { '2026-11': LATE } }); odd.months[5].onlyOneOff = true;
+  assert.match(monthlyReviewCardHtml(odd, fmt), /<option value="2026-11">2026 年 11 月</, '只有一次性收支的月份寫「—」，不再說它沒到齊');
   const before = reviewModel(reviewOf(FULL, { selected: '2026-10', lacking: { '2026-09': LATE } }));
   assert.equal(before.months[before.base].month, '2026-08', '上個月沒到齊就再往前找');
   assert.doesNotMatch(monthlyReviewCardHtml(reviewOf(FULL), fmt), /沒到齊（|ov-rv-bar part/);

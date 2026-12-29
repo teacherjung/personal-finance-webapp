@@ -220,7 +220,7 @@ export function monthlyReviewCardHtml(review, deps) {
 
   const model = reviewModel(review), { months, at, total, daily, flow, base, lacking, rows } = model, name = monthlyReviewMonthLabel(months[at].month), last = months[SHOWN - 1].month, blank = `這個月${model.blank(months[at].month)}`;
   const gap = gapHtml(model, deps), omitted = omittedHtml(review, deps);
-  const pickMonth = `<select data-rv="month" aria-label="選擇要回顧的月份">${review.months.map((/** @type {any} */ row) => `<option value="${row.month}"${row.month === review.selectedMonth ? ' selected' : ''}>${monthlyReviewMonthLabel(row.month, true)}${!row.hasData ? '（還沒有資料）' : row.lacking ? '（還沒到齊）' : ''}</option>`).join('')}</select>`;
+  const pickMonth = `<select data-rv="month" aria-label="選擇要回顧的月份">${review.months.map((/** @type {any} */ row) => `<option value="${row.month}"${row.month === review.selectedMonth ? ' selected' : ''}>${monthlyReviewMonthLabel(row.month, true)}${!row.hasData ? '（還沒有資料）' : row.lacking && !row.onlyOneOff ? '（還沒到齊）' : ''}</option>`).join('')}</select>`;
   return shell(icon, `${monthlyReviewMonthLabel(months[at].month, true)}消費回顧`, `<div class="ov-rv-when">${pickMonth}${why}</div>`, `
     ${about(`<p>${monthlyReviewMonthLabel(shift(last, 1))}還沒過完，所以最新只到 ${monthlyReviewMonthLabel(last)}。</p>`)}
     <div class="ov-rv-top">
