@@ -134,6 +134,14 @@ test('buildMonthlyReview：銀行那本這個月有幾筆、其中幾筆是日�
   assert.deepEqual(lost('2026-05'), [{ count: 1, total: 27000 }, 2], '看哪個月就列哪個月扣的；另一筆是那個月的一次性');
 });
 
+test('buildMonthlyReview：一筆卡費有沒有分類，消費和「找不到明細」讀法一樣：不會兩邊都算，也不會兩邊都漏', () => {
+  const blank = ['', ' ', undefined, null, 0, false, []], filed = ['居住', 45, true, ['居住'], {}];
+  for (const category of [...blank, ...filed]) {
+    const fee = tx('fee', '2026-06-20', 900, { ledger: 'cashflow', source: 'bank', stmtRef: undefined, note: '台新信用卡費', category }), { total, stray } = buildMonthlyReview({ transactions: [fee] }, '2026-06', new Date(2026, 6, 22)).selected;
+    assert.deepEqual([total, stray], filed.includes(category) ? [900, { count: 0, total: 0 }] : [0, { count: 1, total: 900 }], JSON.stringify(category));
+  }
+});
+
 test('buildMonthlyReview：未指定月份時跳過尚未匯入的空月，明點空月仍照選', () => {
   const db = { transactions: [
     tx('may', '2026-05-08', 500, { category: '飲食' }),
