@@ -6,6 +6,7 @@
 // 假櫃檯的檢查與投影用後端真的 sanitizeSettings、projectSettings；合併照 lib/repo.js 的 updateSettings 仿寫。
 // 別的瀏覽器分頁或裝置改過設定，這一頁不會知道：按儲存只送這一頁動過的格子，存好照存檔換（FIN-144）。
 // 一定要有數字的格子空著時，整張卡不送、說是哪一格。
+// 匯率卡超過 5 秒才有結果，等的時候「現在用」那一行又換過了：最後跟存檔一樣，不換回舊的，存過的手填匯率也不再送一次。
 // 守不到：真瀏覽器的排版與它自己的排隊；別的分頁改了、這一頁還沒按儲存也沒重開時，畫面仍是舊的。
 /* global document, location */   // boot() 把 jsdom 的 document 定到 globalThis（node --test 每檔一個行程）
 import { test } from 'node:test';
@@ -676,6 +677,252 @@ test('匯率儲存超過 5 秒才有結果：先換上的新畫面，按鈕也�
     assert.deepEqual([el('refreshFx').disabled, el('saveFxCash').disabled], [false, false]);
     assert.equal(look('refreshFx'), '立即更新', '鎖著時被叫到，不可以留下「更新中…」');
   } finally { t.mock.timers.reset(); put.release(); await settle(); reset(); }
+});
+
+/** 匯率卡的三種寫入：從哪裡開始、按什麼、它自己寫進去的匯率（沒有就是這次沒寫匯率）。 @type {{ name: string, seed: any, press: () => void, writes?: number }[]} */
+const RATE_WRITES = [
+  { name: '手填的匯率', seed: { usdTwd: null }, press: () => { type('usdTwd', 30.2); click('saveFxCash'); }, writes: 30.2 },
+  { name: '立即更新', seed: {}, press: () => click('refreshFx'), writes: 30.2 },
+  { name: '只改提醒金額', seed: {}, press: () => { type('ibIdleCashAlert', 1700); click('saveFxCash'); } },
+];
+const redrawFxRate = async () => (await import('../public/modules/settings.js')).redrawFxRate();
+/** 照讀到的設定換「現在用」那一行的兩種。 @type {Record<string, () => Promise<any>>} */
+const REDRAWS = { 整頁重畫: () => startRerender('direct', null), 背景更新: async () => { redrawFxRate(); await settle(); } };
+/**
+ * 匯率卡送出一次寫入，超過 5 秒沒有結果；等的時候別處寫了 33.5，那一行也照它換了。回傳的那一個放行，才有結果。
+ * @param {import('node:test').TestContext} t @param {typeof RATE_WRITES[number]} write @param {() => Promise<any>} redraw @param {'putBefore'|'putAfter'} where 卡在寫進去之前，還是寫進去之後、回應之前
+ */
+async function lateRate(t, write, redraw, where) {
+  const put = deferred();
+  await openAt({ from: {}, seed: write.seed });
+  API['/api/quotes'] = { 'TWD=X': { price: 30.2 } };
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  hold[where].push(put.promise);
+  write.press(); await settle();
+  store.usdTwd = 33.5;
+  await redraw();
+  t.mock.timers.tick(5_000); await settle();
+  assert.deepEqual([look('usdTwdNow'), puts.length], ['現在用 33.5', 1], '前提：還沒有結果，那一行換成別處寫的');
+  return put;
+}
+const tidyRate = async (/** @type {import('node:test').TestContext} */ t, /** @type {{ release: () => void }[]} */ ...held) => { t.mock.timers.reset(); for (const each of held) each?.release(); await settle(); delete API['/api/quotes']; reset(); };
+
+for (const write of RATE_WRITES) for (const [way, redraw] of Object.entries(REDRAWS)) for (const [where, when] of /** @type {const} */ ([['putAfter', '寫進去了、回應晚到'], ['putBefore', '更晚才寫進去']])) {
+  test(`匯率卡超過 5 秒才有結果，等的時候別處寫了新的匯率、那一行也換過了：最後跟存檔一樣，不換回舊的｜${write.name}×${way}×${when}`, async (t) => {
+    /** @type {any} */ let put;
+    try {
+      put = await lateRate(t, write, redraw, where);
+      put.release(); await settle();
+      assert.equal(store.usdTwd, where === 'putBefore' && write.writes || 33.5, '前提');
+      assert.deepEqual([look('usdTwdNow'), look('usdTwd'), el('refreshFx').disabled, el('saveFxCash').disabled], [`現在用 ${store.usdTwd}`, null, false, false]);
+    } finally { await tidyRate(t, put); }
+  });
+}
+
+test('匯率卡存好後要重讀、卻讀不到：那一行留著，說畫面沒有更新，不說成沒存好；有結果之前或之後換頁了、等的時候那一行換成更新的了，就不出聲；又按了一次、可是沒有換成，照樣說', async (t) => {
+  const stay = async () => {}, leave = () => go('#dashboard'), failed = '畫面更新失敗：合成斷線';
+  const again = () => { type('ibIdleCashAlert', 1700); click('saveFxCash'); };
+  for (const [before, after, line, says] of /** @type {[() => Promise<any>, () => Promise<any>, string|null, string[]][]} */ ([
+    [stay, stay, '現在用 33.5', ['已儲存', failed]],
+    [leave, stay, null, ['已儲存']],
+    [stay, leave, null, ['已儲存']],
+    [stay, async () => { store.usdTwd = 33.7; await redrawFxRate(); }, '現在用 33.7', ['已儲存']],
+    [stay, async () => { API['/api/quotes'] = { 'TWD=X': { price: 33.7 }, 'GBPTWD=X': { price: 40.7 }, 'JPYTWD=X': { price: 0.27 } }; click('refreshFx'); }, '現在用 33.7', ['已儲存', '匯率已更新']],
+    [stay, async () => { store.usdTwd = 33.7; again(); }, '現在用 33.7', ['已儲存', '已儲存']],
+    [stay, async () => { store.usdTwd = 33.7; badPut = 'fail'; again(); }, '現在用 33.5', ['已儲存', '儲存失敗：合成失敗', failed]],
+  ])) {
+    /** @type {any} */ let put;
+    const read = deferred(), cut = read.promise.then(() => { throw new TypeError('合成斷線'); });
+    cut.catch(() => {});   // 先接住：沒有人來讀的話，會被當成沒人接的失敗，連後面的題一起紅
+    try {
+      put = await lateRate(t, RATE_WRITES[0], REDRAWS.背景更新, 'putAfter');
+      el('toast-root').replaceChildren();
+      await before(); await settle();
+      hold.getBefore.push(cut);
+      put.release(); await settle();
+      if (before === stay) assert.deepEqual([el('refreshFx').disabled, el('saveFxCash').disabled], [false, false], '還在重讀，那兩顆就可以按了');
+      else assert.equal(hold.getBefore.length, 1, '人在別頁就不必重讀：回來那一次自己會讀');
+      await after(); await settle();
+      read.release(); await settle();
+      assert.equal(look('usdTwdNow'), line);
+      assert.deepEqual([...el('toast-root').children].map(each => each.textContent), says);
+    } finally { await tidyRate(t, put, read); }
+  }
+});
+
+test('別處寫了新的匯率、要換那一行卻讀不到：他之後才按的那一次已經換成更新的，就不算失敗；先按的那一次這時才有結果，可能比較舊，照樣算', async (t) => {
+  for (const pressed of ['之後', '之前']) {
+    const put = deferred(), read = deferred(), cut = read.promise.then(() => { throw new TypeError('合成斷線'); });
+    cut.catch(() => {});
+    try {
+      await openAt({ from: { usdTwdNow: '現在用 32.5' } });
+      API['/api/quotes'] = { 'TWD=X': { price: 30.2 } };
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      if (pressed === '之前') { hold.putAfter.push(put.promise); click('refreshFx'); await settle(); }
+      store.usdTwd = 33.5;
+      hold.getBefore.push(cut);
+      const redrawn = redrawFxRate().then(() => '換好了', () => '讀不到');
+      await settle(); t.mock.timers.tick(5_000); await settle();
+      assert.equal(hold.getBefore.length, 0, '前提：讀的那一次送出去了');
+      if (pressed === '之後') click('refreshFx');
+      put.release(); await settle();
+      assert.equal(look('usdTwdNow'), '現在用 30.2', '前提：照存檔的回應換了');
+      read.release(); await settle();
+      assert.equal(await redrawn, pressed === '之後' ? '換好了' : '讀不到', `他按在${pressed}`);
+    } finally { await tidyRate(t, put, read); }
+  }
+});
+
+test('匯率卡存好後的重讀一直沒有結果：從頭算 30 秒就說畫面沒有更新；晚來的不換那一行、不收走手填的那一格，也不再說一次；等的時候換成更新的了、或人在別頁，就不說', async (t) => {
+  const failed = '畫面更新失敗：等超過 30 秒沒有回應', said = () => [...el('toast-root').children].map(each => each.textContent);
+  await openAt({ from: {}, seed: { usdTwd: null } });
+  type('usdTwd', 33.5); click('saveFxCash'); await settle();   // 他以前填過 33.5：背景更新換成這個數字，手填的那一格才會留著
+  for (const [why, during, line, says] of /** @type {[string, () => Promise<any>, string|null, string[]][]} */ ([
+    ['晚來的讀到了', async () => {}, '現在用 33.5', [failed]],
+    ['晚來的讀不到', async () => {}, '現在用 33.5', [failed]],
+    ['途中存了別張卡，又讀了一次', async () => { hold.getBefore.push(deferred().promise); type('emergencyFundMonths', 9); click('saveEfund'); await settle(); }, '現在用 33.5', [failed]],
+    ['途中又按立即更新', async () => { API['/api/quotes'] = { 'TWD=X': { price: 33.7 } }; click('refreshFx'); }, '現在用 33.7', []],
+    ['途中到別頁', () => go('#dashboard'), null, []],
+    ['途中離頁再回來', async () => { await go('#dashboard'); await go('#settings'); }, '現在用 33.9', []],
+  ])) {
+    /** @type {any} */ let put;
+    const read = deferred(), slow = why === '晚來的讀不到' ? read.promise.then(() => { throw new TypeError('合成斷線'); }) : read.promise;
+    slow.catch(() => {});
+    try {
+      put = await lateRate(t, RATE_WRITES[0], REDRAWS.背景更新, 'putAfter');
+      el('toast-root').replaceChildren();
+      hold.getAfter.push(slow);
+      store.usdTwd = 33.9;   // 重讀拿到的是這個，不是他填過的：照它換，手填的那一格就收走了
+      put.release(); await settle();
+      assert.deepEqual([hold.getAfter.length, el('refreshFx').disabled], [0, false], `${why}：前提：重讀送出去了，按鈕可以按`);
+      type('usdTwd', 29.7);
+      t.mock.timers.tick(20_000); await settle();
+      await during(); await settle();
+      if (why.startsWith('途中存了別張卡')) { read.release(); await settle(); assert.equal(hold.getBefore.length, 0, '前提：又讀了一次'); }
+      t.mock.timers.tick(9_999); await settle();
+      assert.equal(said().includes(failed), false, `${why}：還沒有 30 秒`);
+      const box = el('usdTwd');
+      t.mock.timers.tick(1); await settle();
+      assert.deepEqual([look('usdTwdNow'), said().filter(each => each.startsWith('畫面更新失敗'))], [line, says], why);
+      read.release(); await settle();
+      assert.deepEqual([look('usdTwdNow'), said().filter(each => each.startsWith('畫面更新失敗')), el('usdTwd') === box], [line, says, true], `${why}：晚來的`);
+    } finally { await tidyRate(t, put, read); }
+  }
+});
+
+/** 重讀的途中那一行又換了。 @type {Record<string, () => Promise<any>>} */
+const NEWER = {
+  離頁再回來: async () => { store.usdTwd = 33.7; await go('#dashboard'); await go('#settings'); },
+  背景更新: async () => { store.usdTwd = 33.7; await redrawFxRate(); await settle(); },
+  又按立即更新: async () => { API['/api/quotes'] = { 'TWD=X': { price: 33.7 } }; click('refreshFx'); await settle(); },
+};
+for (const [way, newer] of Object.entries(NEWER)) test(`匯率卡存好後的重讀拿到 33.5 之後才慢下來，途中那一行換成更新的 33.7：晚到的不可以換回去｜${way}`, async (t) => {
+  /** @type {any} */ let put;
+  const read = deferred();
+  try {
+    put = await lateRate(t, RATE_WRITES[0], REDRAWS.整頁重畫, 'putAfter');
+    t.mock.timers.reset();
+    hold.getAfter.push(read.promise);
+    put.release(); await settle();
+    assert.equal(hold.getAfter.length, 0, '前提：重讀已經送出去了');
+    await newer();
+    assert.deepEqual([look('usdTwdNow'), store.usdTwd], ['現在用 33.7', 33.7], '前提');
+    read.release(); await settle();
+    assert.equal(look('usdTwdNow'), '現在用 33.7');
+  } finally { await tidyRate(t, put, read); }
+});
+
+test('背景更新疊了兩次、一起在等別張卡存好，讀到的一舊一新：不管哪一次先回來，那一行最後都是新的', async (t) => {
+  for (const newFirst of [false, true]) {
+    const save = deferred(), old = deferred(), fresh = deferred();
+    try {
+      await openAt({ from: { usdTwdNow: '現在用 32.5' } });
+      hold.putBefore.push(save.promise);
+      type('emergencyFundMonths', 9); click('saveEfund'); await settle();
+      redrawFxRate(); redrawFxRate(); await settle();
+      hold.getBefore.push(Promise.resolve(), fresh.promise); hold.getAfter.push(old.promise);
+      save.release(); await settle();
+      assert.deepEqual([hold.getBefore.length, hold.getAfter.length], [0, 0], '前提：兩次都送出去了，先送的已經拿到舊的');
+      store.usdTwd = 33.7;
+      for (const each of newFirst ? [fresh, old] : [old, fresh]) { each.release(); await settle(); }
+      assert.equal(look('usdTwdNow'), '現在用 33.7', newFirst ? '新的先回來' : '舊的先回來');
+    } finally { await tidyRate(t, save, old, fresh); }
+  }
+});
+
+test('背景更新讀到舊的，別頁送出的新匯率還在路上：等它有結果再讀，那一行是新的', async (t) => {
+  const read = deferred(), put = deferred();
+  try {
+    await openAt({ from: { usdTwdNow: '現在用 32.5' } });
+    hold.getAfter.push(read.promise);
+    redrawFxRate(); await settle();
+    hold.putBefore.push(put.promise);
+    app.api('/settings', { method: 'PUT', body: { usdTwd: 33.7 } });   // 投資組合的「更新報價」就是這樣存，存好了不會回頭換這一行
+    read.release(); await settle();
+    assert.equal(look('usdTwdNow'), '現在用 32.5', '前提：還沒有結果');
+    put.release(); await settle();
+    assert.equal(look('usdTwdNow'), '現在用 33.7');
+  } finally { await tidyRate(t, read, put); }
+});
+
+test('整頁重畫讀到的比較舊、還沒換上去，那一行已經照背景更新換成新的：換上去的那一頁也是新的', async (t) => {
+  const line = deferred(), whole = deferred();
+  try {
+    await openAt({ from: { usdTwdNow: '現在用 32.5' } });
+    hold.getBefore.push(line.promise);
+    redrawFxRate(); await settle();
+    hold.getAfter.push(whole.promise);
+    const page = mark();
+    await startRerender('direct', null);
+    store.usdTwd = 33.7;
+    line.release(); await settle();
+    assert.deepEqual([look('usdTwdNow'), page.painted()], ['現在用 33.7', false], '前提：舊的那一頁上，那一行換過了');
+    whole.release(); await settle();
+    assert.deepEqual([look('usdTwdNow'), page.painted()], ['現在用 33.7', true]);
+  } finally { await tidyRate(t, line, whole); }
+});
+
+test('手填的匯率存好就不再送：別處後來寫的剛好是他以前填過的數字，那一格也收起來，淨資產照別處寫的算；等的時候寫成 30.20 的是同一個數字，重讀不到也一樣；另外打的新數字留著、照送', async (t) => {
+  const worth = () => buildSummary(/** @type {any} */ ({ settings: store, holdings: [], transactions: [], accounts: [{ id: 'a', name: '合成美元', type: 'cash', class: '現金', currency: 'USD', balance: 7_000 }] })).netWorth;
+  for (const [other, left] of [['', null], ['30.20', null], ['29.7', '29.7']]) for (const fails of [false, true]) {
+    const slow = deferred(), first = deferred(), why = `「${other}」${fails ? '，重讀不到' : ''}`;
+    try {
+      await openAt({ from: {}, seed: { usdTwd: null } });
+      hold.putAfter.push(first.promise);
+      type('usdTwd', 33.5); click('saveFxCash'); await settle();
+      type('usdTwd', 30.2); first.release(); await settle();
+      assert.deepEqual([look('usdTwdNow'), look('usdTwd')], ['現在用 33.5', '30.2'], '前提：等的時候又打的，還沒有送');
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      hold.putAfter.push(slow.promise);
+      click('saveFxCash'); await settle();
+      store.usdTwd = 33.5;
+      redrawFxRate(); await settle();
+      t.mock.timers.tick(5_000); await settle();
+      assert.deepEqual([look('usdTwdNow'), look('usdTwd')], ['現在用 33.5', '30.2'], '前提：背景更新換過了，那一格還在');
+      if (other) type('usdTwd', other);
+      failGet = fails;
+      slow.release(); await settle();
+      assert.equal(failGet, false, '前提：重讀過了');
+      assert.deepEqual([look('usdTwdNow'), look('usdTwd')], ['現在用 33.5', left ?? (fails ? '' : null)], why);
+      puts.length = 0; type('ibIdleCashAlert', 1700); click('saveFxCash'); await settle();
+      assert.deepEqual(puts, [{ ...(left ? { usdTwd: 29.7 } : {}), ibIdleCashAlert: 1700 }], why);
+      assert.deepEqual([store.usdTwd, worth()], left ? [29.7, 207_900] : [33.5, 234_500], why);
+    } finally { await tidyRate(t, slow, first); }
+  }
+});
+
+test('整頁重畫在等手填的匯率存好：設定總共讀兩次，跟存別張卡一樣', async (t) => {
+  const put = deferred();
+  try {
+    await openAt({ from: {}, seed: { usdTwd: null } });
+    hold.putBefore.push(put.promise);
+    type('usdTwd', 30.2); click('saveFxCash'); await settle();
+    const page = mark();
+    reads = 0;
+    await startRerender('direct', null);
+    put.release(); await settle();
+    assert.deepEqual([page.painted(), look('usdTwdNow'), reads], [true, '現在用 30.2', 2]);
+  } finally { await tidyRate(t, put); }
 });
 
 test('設定存檔失敗、送出的人忘了接：照樣冒出「沒人接的錯誤」，不可以被登記吃掉', async () => {

@@ -11,6 +11,7 @@ import { askToggleDisplayAfterSaveFailure } from './ai-consent.js';   // r5#1：
 import { sortStoreRows, storeCatCell, STORE_SORT_DEFAULT } from './settings-store-table.js';
 import { aiKeyPatch, aiCapDisplay, AI_KEY_INFO, AI_KEY_CARD_TITLE, AI_KEY_CARD_NOTE, AI_KEY_COST_LINE, AI_KEY_PLACEHOLDER_SET, AI_KEY_PLACEHOLDER_UNSET, AI_KEY_CLEAR_LABEL, AI_KEY_SAVED_TEXT, AI_KEY_CLEARED_TEXT, AI_KEY_NOCHANGE_TEXT } from './ai-key-settings.js';   // AI 解析鑰匙卡（P1b-2）：判準與文案的家
 import { thBuilder, bindSortClicks } from './tx-sort.js';   // 表頭三角形與點擊綁定＝與收支頁／訂閱頁同一套
+import { withTimeout } from './boot-sequence.js';
 import { runExport, exportNotice, defaultWithTimeout, MODE_TIMEOUT_MS } from './backup-export.js';   // 匯出備份「按下去會說話」（先驗再存，見 exportBtn 的 onclick）
 import { subcategoryOptionsHtml } from './form-options.js';   // 子類下拉「保留清單外的現值」的單一實作（#409）
 import { resolveFxTable, positiveRate } from './fx-rates.js';
@@ -25,6 +26,12 @@ let managerEntryIntent = 0;
 let settingsRead = 0;
 /** 最近畫上去的是第幾次整頁重畫（編號同 settingsRead）：較早那次讀不到時，看它決定要不要把失敗報出來。 */
 let settingsPainted = 0;
+/** 「現在用」那一行照讀到的設定換過幾次，整頁重畫也算。請求送出時記下來，回來時不一樣，就是途中有別的讀取先畫了，分不出誰比較新。 */
+let rateDrawn = 0;
+/** 匯率卡的「儲存」「立即更新」按到第幾次了；最近照存檔的回應換那一行的，是第幾次。 */
+let fxOps = 0, fxShown = 0;
+/** 匯率卡存好後的重讀，最多等這麼久（毫秒）：等別的存檔 5 秒、瀏覽器讓讀設定排在存檔後面 20 秒，再留一點。 */
+const REREAD_WAIT_MS = 30_000;
 /** touched＝這一版畫面上動過、還沒存好的格子（id）。 @type {{dirty:boolean, touched:Set<string>, cleanup:()=>void}|null} */
 let settingsPresentation = null;
 
@@ -130,9 +137,8 @@ async function refreshFxNow(btn) {
   return fxCardBusy(async () => { try {
     btn.textContent = '更新中…';   // 在鎖裡才改：鎖住時直接回來，改了就沒人改回去
     const quotes = await api('/quotes?symbols=' + encodeURIComponent(portfolioQuoteSymbols([], []).join(',')));
-    const plan = portfolioQuoteWritePlan([], [], quotes);
-    const saved = plan.saveFx ? await api('/settings', { method: 'PUT', body: plan.fxBody }) : null;
-    showSavedUsd(saved);
+    const plan = portfolioQuoteWritePlan([], [], quotes), drawn = rateDrawn;
+    showWrittenUsd(plan.saveFx ? await api('/settings', { method: 'PUT', body: plan.fxBody }) : null, drawn);
     if (nav !== currentNavSeq()) return;
     toast(!plan.fxFailed.length ? '匯率已更新' : plan.fxFailed.length === 3 ? '這次抓不到匯率，沿用原本的' : `部分匯率沒有抓到（${plan.fxFailed.join('、')}），沿用原本的`, plan.fxFailed.length === 3);
   } catch (err) {
@@ -142,9 +148,26 @@ async function refreshFxNow(btn) {
     btn.textContent = '立即更新';
   } });
 }
+/** 從現在起，看那一行有沒有換成更新的：照別的讀取換過，或之後才按的那一次換的。現在還在路上的那一次不算，它可能比較舊。 */
+const watchRate = () => { const drawn = rateDrawn, op = fxOps; return () => drawn !== rateDrawn || fxShown > op; };
 /**
- * 匯率卡的「儲存」與「立即更新」都會照自己的回應換「現在用」那行字；同時跑的話，先送出卻晚回來的那個
- * 會把字改回舊值（Codex #790 r2#1）。所以一次只准一個在路上。
+ * 匯率卡自己的寫入有了結果，換「現在用」那一行。等的時候那一行沒有照別的讀取換過，就照存檔的回應換：畫面上的是送出之前讀到的，回應比它新。
+ * 換過就只能重讀：可能別處先寫了新的匯率、這一次的回應才到，也可能這一次更晚才寫進去，看回應分不出來（裁示 https://github.com/teacherjung/personal-finance-webapp/pull/852#issuecomment-8201745633 ）。
+ * 重讀不在匯率卡的鎖裡：它可能很久，那兩顆按鈕不用等它。讀不到或等太久，那一行留著、說一聲；已經存好了，不可以說成沒存好。
+ * @param {any} saved 沒存成是 null @param {number} drawn 送出那一刻的 rateDrawn
+ */
+function showWrittenUsd(saved, drawn) {
+  if (!saved || !byId('usdTwdNow')) return;   // 人在別頁、或整頁還在載入：那一頁自己會再讀
+  if (drawn === rateDrawn) { fxShown = fxOps; return showSavedUsd(saved); }
+  const newer = watchRate(); let over = false;
+  withTimeout(readUsd(() => over), REREAD_WAIT_MS).catch((err) => {
+    over = true;   // 等太久的，之後才回來也不算數
+    if (!newer() && byId('usdTwdNow')) toast('畫面更新失敗：' + (err.message || ''), true);
+  });
+}
+/**
+ * 匯率卡的「儲存」與「立即更新」一次只准一個在路上：兩個一起送，先按的可能更晚才寫進去、更晚才有結果，存檔和那行字就變回舊的（Codex #790 r2#1）。
+ * 別處（背景更新、投資組合的「更新報價」）也會寫匯率，這把鎖管不到，見 showWrittenUsd。
  * 鎖放在模組裡、不放在按鈕上：設定頁別的操作會整頁重畫、換一組新按鈕，只鎖舊按鈕就漏了（r3#1）；
  * 重畫完由 renderSettings 照這個旗標把新按鈕也停用，跑完再解開當下畫面上的那兩顆。
  * 存檔與整頁重畫的先後由 renderSettings 處理。
@@ -153,16 +176,26 @@ async function refreshFxNow(btn) {
 let fxOpInFlight = false;
 async function fxCardBusy(run) {
   if (fxOpInFlight) return undefined;
-  fxOpInFlight = true;
+  fxOpInFlight = true; fxOps++;
   setFxButtonsDisabled(true);
   try { return await run(); } finally { fxOpInFlight = false; setFxButtonsDisabled(false); }
 }
-/** 背景更新完，把「現在用」那一行換成剛抓到的匯率。讀的途中他存了東西就再讀一次：讀到的可能是存之前的。兩顆按鈕不停用，他可能正停在上面。 */
-export async function redrawFxRate() {
-  let saved, seen;
-  settingsSaves.ended++;   // 這一頁可能還在載入，手上那份是更新前讀的：當成剛存過一次，讓它再讀
-  do { await Promise.all(settingsSaves.onWay); seen = settingsSaves.ended; saved = await api('/settings'); } while (settingsSaves.onWay.size || seen !== settingsSaves.ended);
+/** 重讀設定，換「現在用」那一行。讀的途中他存了東西、或別的讀取先換了那一行，就再讀一次：讀到的可能比較舊。 @param {() => boolean} [over] 回 true 就算了，讀到什麼都不換 */
+async function readUsd(over = () => false) {
+  let saved, seen, drawn;
+  do {
+    await Promise.all(settingsSaves.onWay); seen = settingsSaves.ended; drawn = rateDrawn;
+    saved = await api('/settings');
+    if (over()) return;
+  } while (settingsSaves.onWay.size || seen !== settingsSaves.ended || drawn !== rateDrawn);
   showSavedUsd(saved);
+  if (byId('usdTwdNow')) rateDrawn++;
+}
+/** 別處寫了新的匯率，把「現在用」那一行換過來。讀不到就往外丟，途中已經換成更新的就不丟。兩顆按鈕不停用，他可能正停在上面。 */
+export async function redrawFxRate() {
+  const newer = watchRate();
+  settingsSaves.ended++;   // 這一頁可能還在載入，手上那份是更新前讀的：當成剛存過一次，讓它再讀。匯率卡自己的存檔，送出時就登記過了，不走這裡
+  try { await readUsd(); } catch (err) { if (!newer()) throw err; }
 }
 /** @param {boolean} on */
 function setFxButtonsDisabled(on) {
@@ -174,7 +207,7 @@ export async function renderSettings(canCommit = () => true) {
   if (!canCommit()) return;
   const read = ++settingsRead;
   const seq = currentRouteSeq();
-  let seen = settingsSaves.ended;
+  let seen = settingsSaves.ended, drawn = rateDrawn;
   /** @type {any} */ let s, txs, expTree, health, rulesRes, orphans;
   try {
     [s, txs, expTree, health, rulesRes, orphans] = await Promise.all([
@@ -182,9 +215,9 @@ export async function renderSettings(canCommit = () => true) {
       api('/statement/health').catch(() => ({ items: [], dismissed: 0 })),
       api('/statement/rules').catch(() => ({ rules: null })),
       api('/statement/learned/orphans').catch(() => ({ items: [], total: 0 }))]);
-    // 讀的途中有這個分頁送出的設定存檔，讀到的設定就可能是存檔前的：等存檔都有結果，把設定重讀一次才畫。
+    // 讀的途中有這個分頁送出的設定存檔，讀到的設定就可能是存檔前的：等存檔都有結果，把設定重讀一次才畫。舊畫面上「現在用」那一行照別的讀取換過了也一樣。
     // 不讓這次重畫作廢：它還帶著別的新資料（例如剛改的店名規則）。
-    while (settingsSaves.onWay.size || seen !== settingsSaves.ended) { await Promise.all(settingsSaves.onWay); seen = settingsSaves.ended; s = await api('/settings'); }
+    while (settingsSaves.onWay.size || seen !== settingsSaves.ended || drawn !== rateDrawn) { await Promise.all(settingsSaves.onWay); seen = settingsSaves.ended; drawn = rateDrawn; s = await api('/settings'); }
   } catch (e) {
     if (settingsPainted > read) return;   // 較晚那次已經畫好，這次讀不到就安靜結束：報出去的話，路由會把畫好的頁換成「載入失敗」，打到一半的字也不見
     throw e;
@@ -454,6 +487,7 @@ export async function renderSettings(canCommit = () => true) {
     </div>
   `;
   settingsPainted = read;   // 換好了才記：讀完卻被取代、或照規則不畫的那次沒有畫上去，記了會把較早那次的失敗吞掉。組畫面時丟錯的那次也沒有畫上去（這一半沒有考題）
+  rateDrawn++;
 
   // 小工具（自主體檢 #13）：儲存失敗別假報「已儲存」——包 try/catch，錯誤讓使用者看得見
   const saveSettings = async (/** @type {any} */ body, /** @type {string|((saved: any) => string)} */ okMsg) => {
@@ -520,11 +554,13 @@ export async function renderSettings(canCommit = () => true) {
   byId('saveFxCash').onclick = () => {
     // 匯率只有存檔裡還沒有時才有手填欄，而且空白不送：送 null 會把上次抓到的清掉、立刻改用預設 31 算淨資產（全盤評估實跑）。
     // 0、負數後端會靜靜丟掉卻照樣回成功，所以先擋下來說清楚（#790 掃描第 1 條）。
-    const typed = byId('usdTwd') ? val('usdTwd') : '';
-    if (unreadable(byId('usdTwd')) || (typed !== '' && positiveRate(typed) == null)) return toast('美元匯率請填大於 0 的數字，或留空', true);
+    const box = byId('usdTwd'), typed = box ? val('usdTwd') : '';
+    if (unreadable(box) || (typed !== '' && positiveRate(typed) == null)) return toast('美元匯率請填大於 0 的數字，或留空', true);
     return fxCardBusy(async () => {
       if (typed !== '') typedUsd.add(Number(typed));
-      showSavedUsd(await saveNumbers(['ibIdleCashAlert', 'fxHigh', 'fxLow'], '已儲存', typed !== '' ? { usdTwd: Number(typed) } : {}));
+      const drawn = rateDrawn, saved = await saveNumbers(['ibIdleCashAlert', 'fxHigh', 'fxLow'], '已儲存', typed !== '' ? { usdTwd: Number(typed) } : {});
+      if (saved && typed !== '' && Number(box.value) === Number(typed)) box.value = '';   // 送出去的存好了就清掉（寫成 30.20 也是同一個數字）：重讀到的可能是別處剛寫的，跟它不一樣，那一格留著就會把已經存過的再送一次
+      showWrittenUsd(saved, drawn);
     });
   };
   onSave('saveIb', async () => {
