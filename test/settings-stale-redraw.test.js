@@ -45,7 +45,7 @@ let badPut = '';
 let failGet = false;
 /** 前端讀了幾次設定、抓了幾次報價。 */
 let reads = 0, quotes = 0;
-/** 前端送出的寫入，照先後：puts＝存設定的內容，acts＝act 那幾種的 [方法, 路徑, 內容]。 @type {any[]} */
+/** 前端送出的寫入，照先後：puts＝存設定的內容（後端檢查之前的），acts＝act 那幾種的 [方法, 路徑, 內容]。 @type {any[]} */
 let puts = [], acts = [];
 
 /** @type {any} */ let app;
@@ -63,8 +63,8 @@ async function boot() {
     if (path === '/api/quotes') quotes++;
     let body = method === 'GET' && Object.hasOwn(API, path) ? API[path] : {};
     if (path === '/api/settings' && method === 'PUT') {
-      const patch = sanitizeSettings(JSON.parse(String(init.body)));
-      puts.push(patch);
+      const raw = JSON.parse(String(init.body)), patch = sanitizeSettings(raw);
+      puts.push(raw);
       await hold.putBefore.shift();
       const bad = badPut; badPut = '';
       if (bad === 'fail') return new Response(JSON.stringify({ error: '合成失敗' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
@@ -311,24 +311,6 @@ test('兩張卡前後存、回應倒著到：等到兩次都有結果才畫', as
     one.release(); await settle();
     assert.equal(page.painted(), true, '前提：真的整頁重畫過');
     assert.deepEqual(looks({ ...a.to, ...b.to }), { ...a.to, ...b.to });
-  } finally { one.release(); two.release(); await settle(); reset(); }
-});
-
-test('同一張卡連存兩次，後一次還在排隊：重畫等到兩次都有結果才畫', async () => {
-  const one = deferred(), two = deferred();
-  const a = card('緊急預備金');
-  try {
-    await openAt(a);
-    const page = mark();
-    hold.putAfter.push(one.promise, two.promise);
-    a.edit(); a.save(); await settle();
-    type('emergencyFundMonths', 11); a.save(); await settle();
-    await startRerender('direct', null);
-    one.release(); await settle();
-    assert.deepEqual([puts.length, page.painted()], [2, false], '後一次送出去了，還沒有結果');
-    two.release(); await settle();
-    assert.equal(page.painted(), true, '前提：真的整頁重畫過');
-    assert.equal(look('emergencyFundMonths'), '11');
   } finally { one.release(); two.release(); await settle(); reset(); }
 });
 
@@ -886,30 +868,39 @@ for (const [name, id, clearId, save, kept, says] of /** @type {[string, 'flexTok
     } finally { await settle(); reset(); }
   });
 
-  test(`前一次儲存還沒有結果又按一次：後一次等前一次有結果才送，畫面與存檔都留在後一次｜${name}`, async () => {
+  test(`儲存還沒有結果之前不能再按；沒存成，打的、勾的都留著，再按照送｜${name}`, async () => {
     const one = deferred();
     try {
       await openAt({ from: { [id]: PW_SET }, seed: OLD_SECRETS });
-      hold.putAfter.push(one.promise);
+      hold.putBefore.push(one.promise); badPut = 'fail';
       type(id, 'synthetic-7'); click(save); await settle();
-      type(id, ''); click(clearId); click(save); await settle();
-      assert.deepEqual([puts.length, kept()], [1, 'synthetic-7'], '前一次還沒有結果，後一次不可以先送');
+      click(clearId); click(save); await settle();
+      assert.equal(puts.length, 1, '兩次同時在路上，先按的可能晚寫進去');
       one.release(); await settle();
-      assert.equal(puts.length, 2, '前提：後一次也送了');
-      assert.deepEqual([look(id), look(clearId), kept()], [NEW_SECRET[id], null, '']);
+      assert.deepEqual([look(id), el(id).value, look(clearId)], [PW_SET, 'synthetic-7', true]);
+      click(save); await settle();
+      assert.deepEqual([kept(), look(id), look(clearId)], ['', NEW_SECRET[id], null]);
     } finally { one.release(); await settle(); reset(); }
   });
 
-  test(`前一次沒存成，排在後面的那一次照送｜${name}`, async () => {
-    const one = deferred();
+  test(`存檔超過 5 秒才有結果、畫面早就重畫過：新畫面上的字和提示都不動，重開就看得到｜${name}`, async (t) => {
+    const slow = deferred();
     try {
       await openAt({ from: { [id]: NEW_SECRET[id] } });
-      hold.putBefore.push(one.promise); badPut = 'fail';
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      hold.putBefore.push(slow.promise);
       type(id, 'synthetic-7'); click(save); await settle();
-      type(id, 'synthetic-8'); click(save); await settle();
-      one.release(); await settle();
-      assert.deepEqual([kept(), look(id), el(id).value], ['synthetic-8', PW_SET, '']);
-    } finally { one.release(); await settle(); reset(); }
+      const page = mark();
+      await startRerender('direct', null);
+      t.mock.timers.tick(5_000); await settle();
+      assert.equal(page.painted(), true, '前提：等滿 5 秒，已經照讀到的畫');
+      type(id, 'synthetic-7');   // 新畫面上又打了一樣的，還沒按儲存
+      slow.release(); await settle();
+      assert.deepEqual([kept(), el(id).value, look(id), look(clearId)], ['synthetic-7', 'synthetic-7', NEW_SECRET[id], null]);
+      t.mock.timers.reset();
+      await go('#dashboard'); await go('#settings');
+      assert.deepEqual([look(id), look(clearId)], [PW_SET, false]);
+    } finally { t.mock.timers.reset(); slow.release(); await settle(); reset(); }
   });
 
   test(`等的時候又打的字、又勾的清除都留著，游標也還在那一格｜${name}`, async () => {
@@ -947,6 +938,21 @@ for (const [name, id, clearId, save, kept, says] of /** @type {[string, 'flexTok
     } finally { await settle(); reset(); }
   });
 }
+
+test('AI 解析鑰匙還沒有結果之前不能再按；沒存成，後來打的字留著，再按照送', async () => {
+  const slow = deferred();
+  try {
+    await openAt({ from: {} });
+    hold.putBefore.push(slow.promise); badPut = 'fail';
+    type('aiApiKey', 'synthetic-7'); click('saveAiApiKey'); await settle();
+    type('aiApiKey', 'synthetic-8'); click('saveAiApiKey'); await settle();
+    assert.equal(puts.length, 1, '兩次同時在路上，先按的可能晚寫進去');
+    slow.release(); await settle();
+    assert.equal(el('aiApiKey').value, 'synthetic-8');
+    click('saveAiApiKey'); await settle();
+    assert.equal(store.aiApiKey, 'synthetic-8');
+  } finally { slow.release(); await settle(); reset(); }
+});
 
 /** 存好了、接著的重畫讀不到。 @type {[string, () => void, 'clearBefore'|'putBefore', RegExp][]} */
 const SAVE_THEN_REDRAW = [
@@ -1159,6 +1165,18 @@ for (const [how, done, act] of /** @type {[string, RegExp, () => void][]} */ (ST
   });
 }
 
+for (const [i, [how, , act]] of STORE_ACTS.entries()) storeTest(`${how}還沒有結果就按另一個：不送，不然後寫進去的蓋掉先寫的；沒成，另一個就能按`, async () => {
+  const slow = lateFail(), other = STORE_ACTS[1 - i][2];
+  hold.actBefore.push(slow.gate);
+  act(); await settle();
+  other(); await settle();
+  assert.equal(acts.length, 1);
+  slow.release(); await settle();
+  assert.match(toasts(), /合成斷線/, '前提：沒成');
+  other(); await settle();
+  assert.equal(acts.length, 2);
+});
+
 storeTest('還原店名沒成：說失敗、窗留著，可以再按一次', async () => {
   hold.actBefore.push(Promise.reject(new TypeError('合成失敗')));
   modalButton('還原自動判斷').click(); await settle();
@@ -1286,6 +1304,31 @@ for (const [what, happen] of HEALTH_GONE) for (const stayed of what === '關掉�
   assert.equal(toasts(), '');
   assert.equal(dialog(), now);
   if (what.startsWith('改開別的窗')) assert.equal(el('f_x').value, '打到一半');
+});
+
+for (const [name, sel, done] of HEALTH_ACTS) for (const bad of [false, true]) healthTest(`體檢窗的「${name}」還沒有結果就按「上一頁」「下一頁」、窗還在：${bad ? '後來沒做成' : '有結果'}也不出聲，鍵又能按`, async () => {
+  const slow = bad ? lateFail() : deferred(), old = dialog();
+  hold.actBefore.push('gate' in slow ? slow.gate : slow.promise);
+  inModal(sel).click(); await settle();
+  await go('#cards'); await go('#settings');
+  slow.release(); await settle();
+  assert.deepEqual([toasts(), dialog() === old], ['', true]);
+  inModal(sel).click(); await settle();
+  assert.equal(acts.length, 2);
+  assert.match(toasts(), done);
+});
+
+healthTest('體檢窗還沒有結果就關掉、重新打開又按：舊窗的結果到了，不可以解開新窗的鎖', async () => {
+  const one = deferred(), two = deferred();
+  hold.actBefore.push(one.promise, two.promise);
+  inModal('[data-hskip]').click(); await settle();
+  inModal('[data-close]').click();
+  click('healthBtn'); await settle();
+  inModal('[data-hskip]').click(); await settle();
+  one.release(); await settle();
+  inModal('[data-hskip]').click(); await settle();
+  assert.equal(acts.length, 2, '新窗那一次還沒有結果');
+  two.release(); await settle();
 });
 
 healthTest('體檢窗等結果的時候，背景把設定頁重畫過：窗還是使用者在看的那一個，照樣說、照樣換', async () => {
@@ -1441,77 +1484,54 @@ test('存的途中又改了同一格：有結果後打的字留著，再按一�
   } finally { put.release(); await settle(); reset(); }
 });
 
-for (const bad of [false, true]) test(`先存 9、還沒有結果又存 11：後一次等前一次${bad ? '沒存成' : '存好'}才送，留下的是 11；之後不再算動過`, async () => {
-  const one = deferred();
+for (const c of SAVE_CARDS) for (const bad of /** @type {const} */ (['', 'fail', 'lost'])) test(`儲存還沒有結果之前不能再按，${bad ? `沒存成（${bad === 'fail' ? '沒寫進去' : '寫進去了、回應沒回來'}）` : '存好'}之後照常｜${c.name}`, async () => {
+  const slow = deferred();
   try {
-    await openAt(card('緊急預備金'));
-    hold.putAfter.push(one.promise);
-    if (bad) badPut = 'lost';
-    type('emergencyFundMonths', 9); click('saveEfund'); await settle();
-    type('emergencyFundMonths', 11); click('saveEfund'); await settle();
-    assert.equal(puts.length, 1, '前一次還沒有結果，後一次不可以先送');
-    el('toast-root').replaceChildren();
-    one.release(); await settle();
-    assert.match(toasts(), bad ? /儲存失敗.*已儲存/ : /已儲存.*已儲存/, '前提：兩次都有結果了');
-    assert.deepEqual([store.emergencyFundMonths, look('emergencyFundMonths')], [11, '11']);
-    store.emergencyFundMonths = 17;
-    click('saveEfund'); await settle();
-    assert.equal(store.emergencyFundMonths, 17, '存好的格子又被當成動過，會蓋掉別的分頁');
-  } finally { one.release(); await settle(); reset(); }
+    await openAt(c);
+    hold.putBefore.push(slow.promise); badPut = bad;
+    c.edit(); c.save(); await settle();
+    c.save(); c.save(); await settle();
+    assert.equal(puts.length, 1, '兩次同時在路上，先按的可能晚寫進去');
+    slow.release(); await settle();
+    assert.deepEqual(looks(c.to), c.to);
+    c.save(); await settle();
+    assert.equal(puts.length, 2, '有結果了，又能按');
+    assert.deepEqual(stored(c.kept), c.kept);
+  } finally { slow.release(); await settle(); reset(); }
 });
 
-test('前一次儲存一直沒有結果：後一次等滿 5 秒就送；先按的那一次很晚才回來，畫面不可以換回去', async (t) => {
-  const one = deferred();
+test('存檔卡住超過 5 秒：離開再回來又能存。接受的限制：卡住的那一次這時才寫進去，存檔變回先按的，重開才看得到', async (t) => {
+  const stuck = deferred();
   try {
     await openAt(card('緊急預備金'));
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    hold.putAfter.push(one.promise);
+    hold.putBefore.push(stuck.promise);
     type('emergencyFundMonths', 9); click('saveEfund'); await settle();
-    type('emergencyFundMonths', 11); click('saveEfund'); await settle();
-    t.mock.timers.tick(4_999); await settle();
-    assert.equal(puts.length, 1, '還沒滿 5 秒：照順序，不可以先送');
-    t.mock.timers.tick(1); await settle();
-    assert.deepEqual([puts.length, store.emergencyFundMonths, look('emergencyFundMonths')], [2, 11, '11']);
-    one.release(); await settle();
-    assert.equal(look('emergencyFundMonths'), '11');
-    type('emergencyFundMonths', 13); click('saveEfund'); await settle();
-    assert.deepEqual([store.emergencyFundMonths, look('emergencyFundMonths')], [13, '13'], '之後照常');
-  } finally { t.mock.timers.reset(); one.release(); await settle(); reset(); }
-});
-
-test('後一次等滿 5 秒送了、沒存成，先按的那一次這時才說存好了：照存好的那一次，那一格不再算動過', async (t) => {
-  const one = deferred();
-  try {
-    await openAt(card('緊急預備金'));
-    t.mock.timers.enable({ apis: ['setTimeout'] });
-    hold.putAfter.push(one.promise);
-    type('emergencyFundMonths', 9); click('saveEfund'); await settle();
-    el('toast-root').replaceChildren();
-    badPut = 'fail';
-    click('saveEfund'); await settle();
+    await startRerender('router', null);
     t.mock.timers.tick(5_000); await settle();
-    assert.deepEqual([puts.length, toasts()], [2, '儲存失敗：合成失敗'], '前提：後一次送了、沒存成');
-    one.release(); await settle();
-    store.emergencyFundMonths = 17;   // 別的分頁改的
-    click('saveEfund'); await settle();
-    assert.equal(store.emergencyFundMonths, 17, '那一格早就存好了，再按一次不可以又送 9');
-  } finally { t.mock.timers.reset(); one.release(); badPut = ''; await settle(); reset(); }
+    type('emergencyFundMonths', 11); click('saveEfund'); await settle();
+    assert.deepEqual([puts.length, store.emergencyFundMonths, look('emergencyFundMonths')], [2, 11, '11']);
+    stuck.release(); await settle();
+    assert.deepEqual([store.emergencyFundMonths, look('emergencyFundMonths')], [9, '11']);
+  } finally { t.mock.timers.reset(); stuck.release(); await settle(); reset(); }
 });
 
-test('後一次還在等就換到別頁：馬上送，不可以排到那一頁剛存好的後面、把它蓋掉', async () => {
-  const one = deferred();
+test('存檔寫進去了、回應超過 5 秒才到，中間在別頁改了同一格：重開的設定頁留著後來改的，再按一次儲存也不寫回去', async (t) => {
+  const slow = deferred();
   try {
     await openAt(card('配置偏離提醒'));
-    hold.putAfter.push(one.promise);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    hold.putAfter.push(slow.promise);
     type('allocationDriftPct', 9); click('saveAlloc'); await settle();
-    type('allocationDriftPct', 11); click('saveAlloc'); await settle();
-    assert.equal(puts.length, 1, '前提：後一次在等');
-    await go('#cards');
-    assert.deepEqual(puts.map(p => p.allocationDriftPct), [9, 11]);
     await app.api('/settings', { method: 'PUT', body: { allocationDriftPct: 7 } });   // 資產配置頁的「差多少就提醒我」就是這樣存
-    one.release(); await settle();
+    await startRerender('router', null);
+    t.mock.timers.tick(5_000); await settle();
+    assert.equal(look('allocationDriftPct'), '7', '前提：重開的畫面是後來改的');
+    slow.release(); await settle();
+    assert.equal(look('allocationDriftPct'), '7');
+    click('saveAlloc'); await settle();
     assert.equal(store.allocationDriftPct, 7);
-  } finally { one.release(); await settle(); reset(); }
+  } finally { t.mock.timers.reset(); slow.release(); await settle(); reset(); }
 });
 
 for (const [id, press, says] of [['netWorthTargetWan', 'saveGoal', '淨值目標請輸入大於 0 的數字，或留空關閉。'], ['usdTwd', 'saveFxCash', '美元匯率請填大於 0 的數字，或留空']]) test(`「${id}」打了不算數字的字（例如 1e，瀏覽器給的是空白）：不送，不可以當成留空`, async () => {
@@ -1604,22 +1624,23 @@ for (const [was, now, says, box] of /** @type {[number|null, number|null, RegExp
   } finally { await settle(); reset(); }
 });
 
-for (const c of [...SAVE_CARDS, null]) test(`存檔超過 5 秒才有結果、畫面早就重畫過：${c ? '新畫面換成存好的樣子｜' + c.name : '新畫面上正在打的字不動'}`, async (t) => {
-  const put = deferred(), it = c || card('緊急預備金');
+for (const c of SAVE_CARDS) test(`存檔超過 5 秒才有結果、畫面早就重畫過：新畫面不動，重開就看得到｜${c.name}`, async (t) => {
+  const put = deferred();
   try {
-    await openAt(it);
+    await openAt(c);
     t.mock.timers.enable({ apis: ['setTimeout'] });
     hold.putBefore.push(put.promise);
-    it.edit(); it.save(); await settle();
+    c.edit(); c.save(); await settle();
     const page = mark();
     await startRerender('direct', null);
     t.mock.timers.tick(5_000); await settle();
     assert.equal(page.painted(), true, '前提：等滿 5 秒，已經照讀到的畫');
-    assert.deepEqual(looks(it.from), it.from, '前提：新畫面是存檔前的樣子');
-    if (!c) type('emergencyFundMonths', 11);
     put.release(); await settle();
-    assert.deepEqual(stored(it.kept), it.kept, '前提：存檔有結果了');
-    if (c) assert.deepEqual(looks(c.to), c.to); else assert.equal(look('emergencyFundMonths'), '11');
+    assert.deepEqual(stored(c.kept), c.kept, '前提：存檔有結果了');
+    assert.deepEqual(looks(c.from), c.from);
+    t.mock.timers.reset();
+    await go('#dashboard'); await go('#settings');
+    assert.deepEqual(looks(c.to), c.to);
   } finally { t.mock.timers.reset(); put.release(); await settle(); reset(); }
 });
 
@@ -1672,7 +1693,7 @@ for (const [id, name, save] of MUST_FILL) test(`「${name}」明確打 0：照�
     const was = store[id], refused = ['fxHigh', 'fxLow'].includes(id);   // 後端不收 0 的換匯區間：存檔不變，那一格換回存檔的數字
     type(id, 0); el('toast-root').replaceChildren();
     click(save); await settle();
-    assert.equal(puts.length, 1);
+    assert.deepEqual(puts, [{ [id]: 0 }]);
     assert.match(toasts(), /已儲存/);
     assert.deepEqual([store[id], look(id)], refused ? [was, String(was)] : [0, '0']);
   } finally { await settle(); reset(); }

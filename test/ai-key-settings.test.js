@@ -150,7 +150,7 @@ test('G5｜settings.js 接線：鑰匙不回顯、清除入口由投影布林把
   // ★r8#1：把斷言 scope 到**這個 handler 自己**——否則 `await redrawSaved()` 會被同檔既有的
   //   「清除記住的帳單密碼」那條路冒充；而「算出 patch 卻沒送出去」更是整條路白做（Codex 實測：
   //   把 body 改成 {} 仍 1959/1959 全綠＝畫面說儲存成功、鑰匙其實沒送到後端）。
-  const aiStart = src.indexOf("byId('saveAiApiKey')");
+  const aiStart = src.indexOf("onSave('saveAiApiKey'");
   const aiEnd = src.indexOf('data-ai-info', aiStart);
   assert.ok(aiStart > 0 && aiEnd > aiStart, 'AI 鑰匙 handler 要找得到（找不到就別假裝在守它）');
   const aiBlock = src.slice(aiStart, aiEnd);
