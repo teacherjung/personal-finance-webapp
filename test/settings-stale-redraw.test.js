@@ -1663,6 +1663,25 @@ for (const c of SAVE_CARDS) test(`存檔超過 5 秒才有結果、畫面早就�
   } finally { t.mock.timers.reset(); put.release(); await settle(); reset(); }
 });
 
+test('存檔超過 5 秒才有結果、畫面早就重畫過：在新畫面上打的字都留著，再按儲存照送；同一格又改、改同一張卡的另一格都一樣', async (t) => {
+  const slow = deferred();
+  try {
+    await openAt(card('投資原則'));
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    hold.putBefore.push(slow.promise);
+    type('levCapPct', 1.7); click('savePrinciples'); await settle();
+    const page = mark();
+    await startRerender('direct', null);
+    t.mock.timers.tick(5_000); await settle();
+    assert.equal(page.painted(), true, '前提：等滿 5 秒，已經照讀到的畫');
+    type('levCapPct', 1.7); type('chinaCapPct', 17);   // 又打了一次跟剛才送出去的一樣的
+    slow.release(); await settle();
+    assert.deepEqual([look('levCapPct'), look('chinaCapPct')], ['1.7', '17']);
+    puts.length = 0; click('savePrinciples'); await settle();
+    assert.deepEqual(puts, [{ levCapPct: 1.7, chinaCapPct: 17 }]);
+  } finally { t.mock.timers.reset(); slow.release(); await settle(); reset(); }
+});
+
 /** 一定要有數字的格子：id（跟存檔欄位同名）、畫面上的名字、它那張卡的儲存鍵、同一張卡的另一格。 @type {[string, string, string, string|null][]} */
 const MUST_FILL = [
   ['emergencyFundMonths', '緊急預備金目標', 'saveEfund', null],
