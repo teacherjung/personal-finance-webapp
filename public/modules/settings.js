@@ -66,8 +66,8 @@ function usdTwdNowText(s) {
   const fx = resolveFxTable(s);
   return hasStoredUsd(s) ? `現在用 ${esc(fx.rates.USD)}` : `還沒抓到，暫用預設 ${esc(fx.rates.USD)}`;
 }
-/** 打了不算數字的字（例如 1e），瀏覽器給的是空白：不可以當成留空。 @param {string} id */
-const unreadable = id => Boolean(byId(id)?.validity?.badInput);
+/** 打了不算數字的字（例如 1e），瀏覽器給的是空白：不可以當成留空。 @param {HTMLInputElement|null|undefined} box */
+const unreadable = box => Boolean(box?.validity?.badInput);
 /** 他在這個分頁按「儲存」時填過的美元匯率：存檔裡是其中一個，就當作還是他自己填的。 @type {Set<number>} */
 const typedUsd = new Set();
 /** 照存檔的設定換掉那一行字；存檔裡有匯率了，手填欄就收起來。存的是他自己填的、欄裡打著別的，就留著：收掉就沒有地方再打了。 @param {any} saved */
@@ -76,7 +76,7 @@ function showSavedUsd(saved) {
   byId('usdTwdNow').innerHTML = usdTwdNowText(saved);
   const box = byId('usdTwd');
   if (!box || !hasStoredUsd(saved)) return;
-  const other = unreadable('usdTwd') || (box.value !== '' && Number(box.value) !== saved.usdTwd);
+  const other = unreadable(box) || (box.value !== '' && Number(box.value) !== saved.usdTwd);
   if (!other || !typedUsd.has(saved.usdTwd)) box.remove();
 }
 /**
@@ -472,7 +472,7 @@ export async function renderSettings(canCommit = () => true) {
   /**
    * 一張卡的「儲存」：只送動過的格子。沒動過的可能是舊畫面，別的分頁剛改過的話，送了會把它蓋回去。
    * 存好後，那張卡的格子照存檔換；等的時候又改過的留著，還算動過。沒存成就都不動，再按一次照送。
-   * 等的時候整頁重畫過的不去動：新畫面照重畫時讀到的，晚來的結果可能比它舊。
+   * 換的是按下去那時候的那幾格。等的時候整頁重畫過，它們就不在畫面上了；新畫面照重畫時讀到的，晚來的結果可能比它舊，不去動它。
    * @param {string[]} ids 那張卡的格子
    * @param {(sent: Record<string, string>) => any} body 拿按下那一刻動過的格子與裡面的字，組出要送的內容
    * @param {string|((saved: any) => string)} okMsg
@@ -484,7 +484,7 @@ export async function renderSettings(canCommit = () => true) {
     if (!saved) return null;
     const texts = boxTexts(saved);
     for (const box of boxes) {
-      if (!box.isConnected || (touched?.has(box.id) && (unreadable(box.id) || box.value !== sent[box.id]))) continue;   // 打到一半的 1e，瀏覽器給的是空白：剛好送出去的也是空白，只比字會洗掉他正在打的
+      if (touched?.has(box.id) && (unreadable(box) || box.value !== sent[box.id])) continue;   // 打到一半的 1e，瀏覽器給的是空白：剛好送出去的也是空白，只比字會洗掉他正在打的
       touched?.delete(box.id);
       box.value = texts[box.id];
     }
@@ -506,7 +506,7 @@ export async function renderSettings(canCommit = () => true) {
   byId('netWorthTargetWan').oninput = updateGoalPreview;
   onSave('saveGoal', async () => {
     const target = netWorthTargetFromWan(val('netWorthTargetWan'));
-    if (Number.isNaN(target) || unreadable('netWorthTargetWan')) return toast('淨值目標請輸入大於 0 的數字，或留空關閉。', true);
+    if (Number.isNaN(target) || unreadable(byId('netWorthTargetWan'))) return toast('淨值目標請輸入大於 0 的數字，或留空關閉。', true);
     // 說清除還是儲存看存檔的結果，不看這一格：這一格空白、別的分頁已經設了目標時，按儲存並沒有清掉它
     await saveTouched(['netWorthTargetWan'], sent => 'netWorthTargetWan' in sent ? { netWorthTarget: target } : {}, saved => saved.netWorthTarget == null ? '淨值目標已清除' : '淨值目標已儲存');
     updateGoalPreview();
@@ -521,7 +521,7 @@ export async function renderSettings(canCommit = () => true) {
     // 匯率只有存檔裡還沒有時才有手填欄，而且空白不送：送 null 會把上次抓到的清掉、立刻改用預設 31 算淨資產（全盤評估實跑）。
     // 0、負數後端會靜靜丟掉卻照樣回成功，所以先擋下來說清楚（#790 掃描第 1 條）。
     const typed = byId('usdTwd') ? val('usdTwd') : '';
-    if (unreadable('usdTwd') || (typed !== '' && positiveRate(typed) == null)) return toast('美元匯率請填大於 0 的數字，或留空', true);
+    if (unreadable(byId('usdTwd')) || (typed !== '' && positiveRate(typed) == null)) return toast('美元匯率請填大於 0 的數字，或留空', true);
     return fxCardBusy(async () => {
       if (typed !== '') typedUsd.add(Number(typed));
       showSavedUsd(await saveNumbers(['ibIdleCashAlert', 'fxHigh', 'fxLow'], '已儲存', typed !== '' ? { usdTwd: Number(typed) } : {}));

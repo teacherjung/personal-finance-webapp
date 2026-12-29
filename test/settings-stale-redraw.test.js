@@ -903,6 +903,25 @@ for (const [name, id, clearId, save, kept, says] of /** @type {[string, 'flexTok
     } finally { t.mock.timers.reset(); slow.release(); await settle(); reset(); }
   });
 
+  test(`清除超過 5 秒才有結果、畫面早就重畫過：新畫面上的「清除」還在，重開才不見｜${name}`, async (t) => {
+    const slow = deferred();
+    try {
+      await openAt({ from: { [id]: PW_SET }, seed: OLD_SECRETS });
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      hold.putBefore.push(slow.promise);
+      click(clearId); click(save); await settle();
+      const page = mark();
+      await startRerender('direct', null);
+      t.mock.timers.tick(5_000); await settle();
+      assert.equal(page.painted(), true, '前提：等滿 5 秒，已經照讀到的畫');
+      slow.release(); await settle();
+      assert.deepEqual([kept(), look(id), look(clearId)], ['', PW_SET, false]);
+      t.mock.timers.reset();
+      await go('#dashboard'); await go('#settings');
+      assert.deepEqual([look(id), look(clearId)], [NEW_SECRET[id], null]);
+    } finally { t.mock.timers.reset(); slow.release(); await settle(); reset(); }
+  });
+
   test(`等的時候又打的字、又勾的清除都留著，游標也還在那一格｜${name}`, async () => {
     const gate = deferred();
     try {
