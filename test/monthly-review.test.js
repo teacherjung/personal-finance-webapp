@@ -142,6 +142,15 @@ test('buildMonthlyReview：一筆卡費有沒有分類，消費和「找不到�
   }
 });
 
+test('buildMonthlyReview：備份裡幣別壞掉的那一筆不算台幣，消費回顧照樣開得起來；刷卡日清空的也一樣', () => {
+  const card = { id: 'card-1', name: '合成測試卡', issuer: '台新銀行', type: 'credit', statementDay: 25 }, pay = { ledger: 'cashflow', source: 'bank', stmtRef: undefined, note: '台新信用卡費', category: '' };
+  for (const currency of [{ toString: null }, [{ toString: null }], { toString: 1, valueOf: 1 }, {}]) for (const date of ['2026-06-21', '']) {
+    const rows = [tx('good', '2026-06-20', 900), tx('bad', '2026-06-21', 700, { date, currency }), tx('fee', '2026-06-27', 77, { ...pay, date: date && '2026-06-27', currency })];
+    const { total, stray } = buildMonthlyReview({ cards: [card], transactions: rows }, '2026-06', new Date(2026, 6, 22)).selected;
+    assert.deepEqual([total, stray], [900, { count: 0, total: 0 }], `${JSON.stringify(currency)}、${date || '清空'}`);
+  }
+});
+
 test('buildMonthlyReview：未指定月份時跳過尚未匯入的空月，明點空月仍照選', () => {
   const db = { transactions: [
     tx('may', '2026-05-08', 500, { category: '飲食' }),

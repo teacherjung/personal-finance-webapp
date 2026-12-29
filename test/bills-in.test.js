@@ -119,6 +119,12 @@ test('發卡行從清單選的照代號：兩張都寫「富邦」也分得出�
   assert.deepEqual(mark({ issuer: '', issuerId: 'taishin' }), [true, 1], '只有代號，沒有字');
   assert.deepEqual(mark({ issuer: '美國運通', issuerId: 'taishin' }), [false, 0], '看不出是哪一家，只比金額');
   assert.deepEqual(mark({ issuer: '美國運通', issuerId: 'taishin', name: '台新運通卡' }), [true, 1], '當作沒填，看卡名');
+  // 對不起來的那幾個字，銀行那一行寫到了也不算在講另一家；同樣的字、沒有代號的，才是自己打的發卡行
+  for (const [issuerId, two] of [['taishin', false], [undefined, true]]) for (const type of ['credit', 'debit']) {
+    const shop = { ...FUBON, name: '聯名卡', issuer: '好市多', issuerId, type }, cards = [TAISHIN, shop], owed = due(TAISHIN, '2026-09');
+    assert.deepEqual(lacking([...bills(TAISHIN, but9), paid('2026-09-26', 700, '台新好市多聯名卡費')], cards), two ? [] : ['08：台新缺09', '09：台新缺09'], `${issuerId}、${type}`);
+    assert.deepEqual(stray([...bills(TAISHIN, all), paid('2026-09-26', owed, '好市多信用卡費', { bank: '台新銀行' })], cards, '2026-09'), two ? [1, owed] : [0, 0], `${issuerId}、${type}`);
+  }
 });
 
 test('沒在用了：別張卡的明細已經過了它第二次沒匯的結帳日；還沒過的只是晚一點來，照樣等', () => {
@@ -210,6 +216,7 @@ test('結帳前就先繳清的：新辦的、偶爾才刷的卡，不會被說�
   const cents = bills(FAR, seldom).map(t => ({ ...t, amount: { '2026-10-20': 100.1, '2026-11-03': 200.2 }[t.date] ?? t.amount }));
   assert.deepEqual(stray([...cents, paid('2026-11-05', 300.3, '遠銀信用卡費')]), [0, 0], '帶小數的加起來');
   assert.deepEqual(stray([...bills(FAR, seldom), { ...bills(FAR, ['2026-11'])[0], id: 'usd', currency: 'USD', amount: 77 }, paid('2026-11-05', 14000, '遠銀信用卡費')]), [0, 0], '外幣的那筆不加進來');
+  assert.deepEqual(stray([...bills(FAR, seldom), { ...bills(FAR, ['2026-11'])[0], id: 'in', type: 'income', amount: 77 }, paid('2026-11-05', 14000, '遠銀信用卡費')]), [0, 0], '不是支出的不加進來');
   const byHand = { id: 'h', date: '2026-11-05', type: 'expense', category: '', amount: 14000, note: '繳卡費' };
   for (const pay of [byHand, paid('2026-11-05', 14000, '合成信用卡費')]) for (const periods of [seldom, all]) assert.deepEqual(stray([...bills(FAR, periods), pay]), [0, 0], `看不出哪一家：${pay.note ?? pay.bankNote}、${periods.length} 期`);
   assert.deepEqual(early(seldom.slice(0, 3), '2026-11-02', 14000), [['09：遠銀缺10', '10：遠銀缺10'], [1, 14000]], '寫明是遠銀的，不看台新刷了多少');
@@ -481,7 +488,7 @@ test('帳上的怪資料不會讓總覽開不起來', () => {
   const odd = [null, 7, '', [], {}], words = [...odd, { toString: null }];
   const change = (keys, values, ...rows) => rows.flatMap(row => values.flatMap(value => keys.map(key => ({ ...row, id: `${row.id}${key}${JSON.stringify(value)}`, [key]: value }))));
   const swipe = bills(TAISHIN, ['2026-11'])[0], pay = paid('2026-11-23', 700, '卡費'), byHand = { ...pay, bankRef: undefined, bankSummary: undefined, bankNote: undefined };
-  const rows = [{ ...swipe, id: 'x', date: '2026-1x-07', stmtRef: 'c1|2026-1x-07|7000|合成店家' }, { ...swipe, stmtMonth: '2026-11x' }, ...change(['stmtRef', 'account', 'category', 'summary', 'note', 'stmtMonth', 'date'], words, swipe, pay, byHand), ...change(['amount', 'stmtDue', 'bankNote', 'bankRef'], odd, swipe, pay), ...change(['type', 'source', 'ledger', 'bankBatch', 'oneOff', 'id'], words, swipe, pay, byHand), ...change(['currency'], words, ...[swipe, pay].map(t => ({ ...t, type: 'income' })))];
+  const rows = [{ ...swipe, id: 'x', date: '2026-1x-07', stmtRef: 'c1|2026-1x-07|7000|合成店家' }, { ...swipe, stmtMonth: '2026-11x' }, ...change(['stmtRef', 'account', 'category', 'summary', 'note', 'stmtMonth', 'date'], words, swipe, pay, byHand), ...change(['amount', 'stmtDue', 'bankNote', 'bankRef'], odd, swipe, pay), ...change(['type', 'source', 'ledger', 'bankBatch', 'oneOff', 'id'], words, swipe, pay, byHand), ...change(['currency'], words, ...[swipe, pay, byHand].flatMap(t => [t, { ...t, id: `${t.id}空`, date: '' }]))];
   const cards = [...change(['name', 'issuer', 'issuerId', 'type'], words, TAISHIN), ...change(['statementDay'], odd, TAISHIN), ...words.map(id => ({ ...TAISHIN, id })), null];
   const db = { cards, transactions: [...rows, ...cards.filter(card => typeof card?.id === 'string').flatMap(card => bills({ ...TAISHIN, id: card.id }, ['2026-11']))] };
   assert.doesNotThrow(() => { missingBills(db, MONTHS, '2026-12'); strayCardPayments(db, '2026-11', '2026-12'); });
