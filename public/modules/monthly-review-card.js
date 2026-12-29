@@ -5,6 +5,7 @@
 
 import { big, ring, signed } from './overview-cards.js';
 import { axisTicks } from './overview-trends.js';
+import { literalDay, toDate } from './calendar-date.js';
 import { SPEND_COLORS, SPEND_REST } from './theme.js';
 
 /** @typedef {import('./overview-cards.js').Deps} Deps */
@@ -14,11 +15,11 @@ import { SPEND_COLORS, SPEND_REST } from './theme.js';
 export const MONTHLY_REVIEW_INFO = Object.freeze({
   settled: {
     title: '為什麼沒有「本月」？',
-    html: '<p>刷卡消費通常要等帳單來了才看得到。本月資料還不齊，現在算容易失真，所以這張圖只放<b>已經結清</b>的月份，每一根都比較實在。</p>',
+    html: '<p>刷卡消費要等帳單來了才看得到，所以不放本月。</p><p>信用卡帳單常在月中截止，<b>後半個月刷的要等下一期帳單</b>。還沒等到的月份畫成斜線：金額可能再變多，先不拿來比，也不算進月均。</p><p>不用了的卡，從「卡片追蹤」刪掉，就不會再等它的帳單；同一份帳單還有別張在用的，先別刪。</p>',
   },
   lens: {
     title: '「消費」和「現金流支出」差在哪？',
-    html: '<p><b>消費</b>＝你買了多少東西，不管刷卡或現金，但不含繳卡費那一筆。</p><p><b>現金流支出</b>＝銀行帳戶這個月實際流出多少，含繳卡費、不含刷卡明細。</p><p>同一件事從兩個角度看，數字本來就可能不同，兩個都對：想知道「錢花在哪」看消費；想知道「這個月現金夠不夠」看現金流。</p>',
+    html: '<p><b>消費</b>＝你買了多少東西，不管刷卡或現金，但不含繳卡費那一筆。</p><p><b>現金流支出</b>＝銀行帳戶這個月實際流出多少，含繳卡費、不含刷卡明細。</p><p>同一件事從兩個角度看，數字本來就可能不同。每張卡的帳單都匯齊時，兩個都對：想知道「錢花在哪」看消費；想知道「這個月現金夠不夠」看現金流。</p>',
   },
   minus: {
     title: '淨現金流是負的，代表亂花嗎？',
@@ -93,13 +94,14 @@ export function reviewModel(review) {
   const known = review.months, rowOf = new Map(known.map(row => [row.month, row])), last = String(known[known.length - 1].month);
   const months = Array.from({ length: SHOWN }, (_, i) => {
     const month = shift(last, i - SHOWN + 1), row = rowOf.get(month);
-    return { month, amount: /** @type {number|null} */ (row?.hasData && !row.onlyOneOff ? Number(row.total) || 0 : null) };
+    const amount = /** @type {number|null} */ (row?.hasData && !row.onlyOneOff ? Number(row.total) || 0 : null);
+    return { month, amount, lacking: amount === null ? null : row.lacking ?? null };   // lacking＝帳單還沒到齊，金額可能再變多
   });
   const blank = (/** @type {string} */ month) => rowOf.get(month)?.onlyOneOff ? '沒有平常收支' : '還沒有資料';
-  const at = months.findIndex(each => each.month === review.selectedMonth), total = months[at].amount;
+  const at = months.findIndex(each => each.month === review.selectedMonth), { amount: total, lacking } = months[at];
   // 先跟上個月比；上個月沒有花費紀錄就再往前找，前面都沒有才往後找
-  const near = [...months.keys()].filter(i => i !== at && months[i].amount !== null).sort((a, b) => Number(a > at) - Number(b > at) || Math.abs(a - at) - Math.abs(b - at));
-  const base = total === null ? -1 : near.find(i => Number(months[i].amount) > 0) ?? near[0] ?? -1;
+  const near = [...months.keys()].filter(i => i !== at && months[i].amount !== null && !months[i].lacking).sort((a, b) => Number(a > at) - Number(b > at) || Math.abs(a - at) - Math.abs(b - at));
+  const base = total === null || lacking ? -1 : near.find(i => Number(months[i].amount) > 0) ?? near[0] ?? -1;
   /** @type {Category[]} */
   const categories = review.selected?.categories ?? [];
   const head = categories.length > SHOWN ? categories.slice(0, SHOWN - 1) : categories, rest = categories.slice(head.length);   // 剛好六類就全列，不寫「其餘 1 類」
@@ -108,13 +110,13 @@ export function reviewModel(review) {
   const add = (/** @type {Category[]} */ list, /** @type {'amount'|'pct'} */ key) => list.reduce((n, each) => n + each[key], 0);
   if (rest.length) groups.push({ key: 'rest', name: `其餘 ${rest.length} 類`, amount: add(rest, 'amount'), pct: add(rest, 'pct'), color: SPEND_REST });
   const onlyOneOff = months.filter(({ month }) => rowOf.get(month)?.onlyOneOff).map(({ month }) => monthlyReviewMonthLabel(month));
-  const { income = 0, expense = 0, net = 0 } = review.selected?.cashflow ?? {};
+  const { income = 0, expense = 0, net = 0, rows = 1, daily: usual = 1 } = review.selected?.cashflow ?? {}, full = months.filter(each => !each.lacking);
   return {
-    months, at, total, base, categories, groups, onlyOneOff, blank,
+    months, at, total, base, categories, groups, onlyOneOff, blank, lacking, rows,
     daily: total === null ? null : total / daysIn(months[at].month),
-    mean: months.every(each => each.amount !== null) ? months.reduce((n, each) => n + Number(each.amount), 0) / SHOWN : null,
+    mean: months.every(each => each.amount !== null) && full.length >= 3 ? full.reduce((n, each) => n + Number(each.amount), 0) / full.length : null,
     top: categories.length > 3 ? { name: '前三類', pct: add(categories.slice(0, 3), 'pct') } : { name: '全部', pct: 100 },
-    flow: total === null ? null : { income, expense, net, gap: expense - total },
+    flow: total === null || !usual ? null : { income, expense, net, gap: expense - total },
   };
 }
 /** @typedef {ReturnType<typeof reviewModel>} Model */
@@ -125,9 +127,17 @@ export function compareTo({ months, total }, i) {
   return { name, base, delta, title: delta ? `比 ${name}${delta > 0 ? '多' : '少'}花` : `跟 ${name}一樣`, pct: base > 0 ? Math.abs(delta) / base * 100 : null };
 }
 
+/** 還缺哪些帳單：每張卡的刷卡明細算到哪一天，或缺哪一期。 @param {NonNullable<Model['lacking']>} lacking @param {string} month 看的是哪個月 @param {Deps['esc']} esc */
+export function lackingText({ cards, bank }, month, esc) {
+  // 跟看的那個月不同年就寫年份：一年沒匯的「算到 11/5」，看起來會像只差半個月
+  const each = cards.map((/** @type {any} */ c) => `${esc(c.name)}${c.lost ? `缺 ${monthlyReviewMonthLabel(c.lost)}那期` : `算到 ${literalDay(c.until, toDate(`${month}-15`))}`}`);
+  return [...each, ...(bank ? ['還沒有銀行的日常收支'] : [])].join('、');
+}
+
 /** 比較那一欄選單以下的部分。 @param {Model} model @param {number} i @param {Deps} deps */
 export function compareHtml(model, i, { esc, money, icon }) {
-  if (i < 0) return `<p class="ov-v mid">—</p><p class="ov-sub">${model.total === null ? `這個月${model.blank(model.months[model.at].month)}` : '沒有別的月份可以比'}</p>`;
+  const { month } = model.months[model.at];
+  if (i < 0) return `<p class="ov-v mid">—</p><p class="ov-sub">${model.total === null ? `這個月${model.blank(month)}` : model.lacking ? lackingText(model.lacking, month, esc) : '沒有別的月份可以比'}</p>`;
   const { name, base, delta, pct } = compareTo(model, i), more = delta > 0;
   return `<p class="ov-v mid${delta ? more ? ' neg' : ' pos' : ''}">${big(money(Math.abs(delta)))}${delta ? `<em${more ? '' : ' class="down"'}>${pct === null ? '—' : `${icon('trending', 18)}${esc(shareText(pct))}`}</em>` : ''}</p>
     <p class="ov-sub">${name}消費 ${money(base)}</p>`;
@@ -138,13 +148,14 @@ function chartHtml({ months, at, base, mean, onlyOneOff, blank }, { esc, money }
   const values = months.map(each => each.amount ?? 0), inWan = Math.max(...values) >= 10000;
   const ticks = axisTicks(values), top = ticks[ticks.length - 1], report = monthlyReviewMonthLabel(months[at].month);
   const tick = (/** @type {number} */ n) => inWan && n ? `${(n / 10000).toLocaleString('en-US', { maximumFractionDigits: 4 })} 萬` : n.toLocaleString('en-US');
-  const bars = months.map(({ month, amount }, i) => {
-    const name = monthlyReviewMonthLabel(month), on = i === at, can = base >= 0 && amount !== null;   // 沒有可以比的，長條就只是看的
-    const said = amount === null ? `${name}${blank(month)}` : `${name}消費 ${esc(money(amount))}${!can ? '' : on ? '，回到原本的比較' : `，跟 ${report}比較`}`;
-    return `<button type="button" class="ov-rv-bar${amount === null ? ' none' : ''}${on ? ' on' : ''}" ${can ? `data-bar="${i}"` : 'disabled'}${on ? ' aria-current="date"' : can ? ' aria-pressed="false"' : ''} style="--h:${((amount ?? 0) / top).toFixed(4)}" aria-label="${said}"><i><b>${amount === null ? '—' : inWan ? tenths(amount) : plain(amount)}</b></i><span>${name.replace(' ', '')}</span></button>`;
+  const bars = months.map(({ month, amount, lacking }, i) => {
+    const name = monthlyReviewMonthLabel(month), on = i === at, can = base >= 0 && amount !== null && !lacking;   // 沒有可以比的，長條就只是看的
+    const said = amount === null ? `${name}${blank(month)}` : `${name}消費 ${esc(money(amount))}${lacking ? '，帳單還沒到齊' : ''}${!can ? '' : on ? '，回到原本的比較' : `，跟 ${report}比較`}`;
+    return `<button type="button" class="ov-rv-bar${amount === null ? ' none' : lacking ? ' part' : ''}${on ? ' on' : ''}" ${can ? `data-bar="${i}"` : 'disabled'}${on ? ' aria-current="date"' : can ? ' aria-pressed="false"' : ''} style="--h:${((amount ?? 0) / top).toFixed(4)}" aria-label="${said}"><i><b>${amount === null ? '—' : inWan ? tenths(amount) : plain(amount)}</b></i><span>${name.replace(' ', '')}</span></button>`;
   }).join('');
-  const why = (months.filter(each => each.amount === null).length > onlyOneOff.length ? '「—」是那個月還沒有資料，不是沒花錢。補匯帳單後會自動更新。' : '') + (onlyOneOff.length ? `${onlyOneOff.join('、')}只有一次性收支，不拿來比較，也不算月均。` : '');
-  return `<div class="ov-line"><h3>近 ${SHOWN} 個月消費</h3><span class="ov-note">${mean === null ? `未滿 ${SHOWN} 個月，先不算月均` : `月均約 ${inWan ? `${tenths(mean)} 萬` : money(mean)}`}</span></div>
+  const part = months.filter(each => each.lacking).map(({ month }) => monthlyReviewMonthLabel(month));
+  const why = (part.length ? `${part.join('、')}帳單還沒到齊（斜線），先不拿來比、不算月均。` : '') + (months.filter(each => each.amount === null).length > onlyOneOff.length ? '「—」是那個月還沒有資料，不是沒花錢。補匯帳單後會自動更新。' : '') + (onlyOneOff.length ? `${onlyOneOff.join('、')}只有一次性收支，不拿來比較，也不算月均。` : '');
+  return `<div class="ov-line"><h3>近 ${SHOWN} 個月消費</h3><span class="ov-note">${mean === null ? `${months.every(each => each.amount !== null) ? '到齊的不到 3 個月' : `未滿 ${SHOWN} 個月`}，先不算月均` : `月均約 ${inWan ? `${tenths(mean)} 萬` : money(mean)}`}</span></div>
       <div class="ov-rv-plot" style="--gut:${Math.max(...ticks.map(n => tick(n).length)) * .6 + .9}em" role="group" aria-label="每個月的消費${base < 0 ? '' : '，點一個月就跟它比'}">
         <div class="ov-rv-grid" aria-hidden="true">${ticks.map(n => `<i style="--y:${n / top}"><span>${tick(n)}</span></i>`).join('')}</div>
         <div class="ov-rv-bars">${bars}</div>
@@ -165,9 +176,10 @@ function categoriesHtml({ categories, groups, top }, { esc, money, icon }) {
       <div class="ov-rv-all" id="rvAll" hidden><div>${table(0)}${categories.length > half ? table(half) : ''}</div><p>點類別看細項。占比各自四捨五入，加起來可能不是剛好 100%。</p></div>`;
 }
 
-/** 底下左邊那一格：銀行支出跟消費差多少。 @param {Model} model @param {Deps} deps */
-function gapHtml({ flow, total }, { money, icon }) {
+/** 底下左邊那一格：銀行支出跟消費差多少。消費還會再變多的月份，差額也是假的。 @param {Model} model @param {Deps} deps */
+function gapHtml({ flow, total, lacking }, { money, icon }) {
   if (!flow) return { button: '', panel: '' };
+  if (lacking) return { button: `<p>${icon('scale', 18)}<span>帳單到齊後，再比支出和消費</span></p>`, panel: '' };
   const { expense, gap, net } = flow;
   return {
     button: `<button type="button" data-rv="gap" aria-expanded="false" aria-controls="rvGap">${icon('scale', 18)}<span>${gap ? `支出比消費${gap > 0 ? '多' : '少'} <b>${money(Math.abs(gap))}</b>` : '支出和消費一樣多'}</span>${icon('chevron-down', 18)}</button>`,
@@ -179,13 +191,14 @@ function gapHtml({ flow, total }, { money, icon }) {
 
 /** 底下右邊那一格：沒算進消費的。退款與回饋是所有月份的，一次性是報表月份的（lib/derive.js 的 buildMonthlyReview）。 @param {any} review @param {Deps} deps */
 function omittedHtml(review, { money, icon }) {
-  const { unmatchedRefunds: refund = { count: 0, total: 0 }, rewards = { count: 0, total: 0 } } = review, once = review.selected?.oneOff ?? { count: 0, income: 0, expense: 0 };
+  const { unmatchedRefunds: refund = { count: 0, total: 0 }, rewards = { count: 0, total: 0 } } = review, once = review.selected?.oneOff ?? { count: 0, income: 0, expense: 0 }, stray = review.selected?.stray ?? { count: 0, total: 0 };
   const { excluded = { count: refund.count + rewards.count + once.count, both: 0 } } = review;   // 後端還是更新前開著的那一個時沒有這一格
   if (!excluded.count) return { button: `<p>${icon('files', 18)}<span>沒有未計入消費的項目</span></p>`, panel: '' };
   const row = (/** @type {string} */ name, /** @type {number} */ count, /** @type {string} */ text, info = '') => count ? `<div><b>${name}</b><strong>${count} 筆</strong><p>${text}${info ? ` <button type="button" class="info-link" data-info="${info}">逐筆查看</button>` : ''}</p></div>` : '';
   return {
-    button: `<button type="button" data-rv="omit" aria-expanded="false" aria-controls="rvOmit">${icon('files', 18)}<span>未計入消費 <b>${excluded.count} 筆</b></span>${refund.count ? `<em>${refund.count} 筆退款待核對</em>` : ''}${icon('chevron-down', 18)}</button>`,
+    button: `<button type="button" data-rv="omit" aria-expanded="false" aria-controls="rvOmit">${icon('files', 18)}<span>未計入消費 <b>${excluded.count} 筆</b></span>${stray.count ? `<em>${money(stray.total)}卡費找不到明細</em>` : refund.count ? `<em>${refund.count} 筆退款待核對</em>` : ''}${icon('chevron-down', 18)}</button>`,
     panel: `<div class="ov-rv-help ov-rv-omit" id="rvOmit" hidden>
+        ${row('缺明細的卡費', stray.count, `${monthlyReviewMonthLabel(review.selectedMonth)}共繳了 ${money(stray.total)}，對不到帳單：可能是有卡片還沒匯帳單，總消費會少算；也可能只是提早繳、分次繳。`)}
         ${row('未配對退款', refund.count, `所有月份共 ${money(refund.total)}，找不到對應的消費，先不扣。`, 'refund')}
         ${row('一次性收支', once.count, `${monthlyReviewMonthLabel(review.selectedMonth)}收入 ${money(once.income)}、支出 ${money(once.expense)}，不算進消費與日常現金流。`)}
         ${row('點數回饋', rewards.count, `所有月份共 ${money(rewards.total)}，是點數折抵帳單，不列入消費。`, 'cashback')}
@@ -203,17 +216,17 @@ export function monthlyReviewCardHtml(review, deps) {
   const why = `<button type="button" class="ov-rv-why" data-rv="about" aria-expanded="false" aria-controls="rvAbout" aria-label="${MONTHLY_REVIEW_INFO.settled.title}">${icon('info', 18)}</button>`;
   const about = (/** @type {string} */ first) => `<div class="ov-rv-help" id="rvAbout" hidden>${first}${MONTHLY_REVIEW_INFO.settled.html}</div>`;
   if (!review) return shell(icon, '消費回顧', '', '<p class="ov-empty">消費回顧暫時無法載入，其他總覽資料仍可正常使用。</p>');
-  if (!review.months?.length || !review.selectedMonth) return shell(icon, '消費回顧', why, `${about('')}<p class="ov-empty">尚無已結清月份的收支資料，匯入帳單或開始記帳後，這裡會顯示近六個月回顧。</p>`);
+  if (!review.months?.length || !review.selectedMonth) return shell(icon, '消費回顧', why, `${about('')}<p class="ov-empty">還沒有可以回顧的月份。匯入帳單或開始記帳後，這裡會顯示近六個月。</p>`);
 
-  const model = reviewModel(review), { months, at, total, daily, flow, base } = model, name = monthlyReviewMonthLabel(months[at].month), last = months[SHOWN - 1].month, blank = `這個月${model.blank(months[at].month)}`;
+  const model = reviewModel(review), { months, at, total, daily, flow, base, lacking, rows } = model, name = monthlyReviewMonthLabel(months[at].month), last = months[SHOWN - 1].month, blank = `這個月${model.blank(months[at].month)}`;
   const gap = gapHtml(model, deps), omitted = omittedHtml(review, deps);
-  const pickMonth = `<select data-rv="month" aria-label="選擇要回顧的月份">${review.months.map((/** @type {any} */ row) => `<option value="${row.month}"${row.month === review.selectedMonth ? ' selected' : ''}>${monthlyReviewMonthLabel(row.month, true)}${row.hasData ? '' : '（還沒有資料）'}</option>`).join('')}</select>`;
+  const pickMonth = `<select data-rv="month" aria-label="選擇要回顧的月份">${review.months.map((/** @type {any} */ row) => `<option value="${row.month}"${row.month === review.selectedMonth ? ' selected' : ''}>${monthlyReviewMonthLabel(row.month, true)}${!row.hasData ? '（還沒有資料）' : row.lacking && !row.onlyOneOff ? '（還沒到齊）' : ''}</option>`).join('')}</select>`;
   return shell(icon, `${monthlyReviewMonthLabel(months[at].month, true)}消費回顧`, `<div class="ov-rv-when">${pickMonth}${why}</div>`, `
     ${about(`<p>${monthlyReviewMonthLabel(shift(last, 1))}還沒過完，所以最新只到 ${monthlyReviewMonthLabel(last)}。</p>`)}
     <div class="ov-rv-top">
-      <div><p class="ov-lab">${name}總消費</p><p class="ov-v mid">${total === null ? '—' : big(money(total))}</p><p class="ov-sub">${daily === null ? blank : `平均每天 ${money(daily)}`}</p></div>
-      <div>${base < 0 ? '<p class="ov-lab">跟別的月份比</p>' : `<select class="ov-lab" data-rv="compare" aria-label="選擇要跟 ${name}比的月份">${[...months.keys()].reverse().map(i => i === at || months[i].amount === null ? '' : `<option value="${i}">${compareTo(model, i).title}</option>`).join('')}</select>`}<div class="ov-rv-diff">${compareHtml(model, base, deps)}</div></div>
-      <div><p class="ov-lab">日常淨現金流</p>${flow ? `<p class="ov-v mid${flow.net ? flow.net < 0 ? ' neg' : ' pos' : ''}">${big(signed(flow.net, money))}</p><p class="ov-sub"><span>收入 ${money(flow.income)}</span><span>支出 ${money(flow.expense)}</span></p>` : `<p class="ov-v mid">—</p><p class="ov-sub">${blank}</p>`}</div>
+      <div><p class="ov-lab">${name}總消費</p><p class="ov-v mid">${total === null ? '—' : big(money(total))}</p><p class="ov-sub">${lacking ? '帳單還沒到齊，金額可能再變多' : daily === null ? blank : `平均每天 ${money(daily)}`}</p></div>
+      <div>${base < 0 ? '<p class="ov-lab">跟別的月份比</p>' : `<select class="ov-lab" data-rv="compare" aria-label="選擇要跟 ${name}比的月份">${[...months.keys()].reverse().map(i => i === at || months[i].amount === null || months[i].lacking ? '' : `<option value="${i}">${compareTo(model, i).title}</option>`).join('')}</select>`}<div class="ov-rv-diff">${compareHtml(model, base, deps)}</div></div>
+      <div><p class="ov-lab">日常淨現金流</p>${flow ? `<p class="ov-v mid${flow.net ? flow.net < 0 ? ' neg' : ' pos' : ''}">${big(signed(flow.net, money))}</p><p class="ov-sub"><span>收入 ${money(flow.income)}</span><span>支出 ${money(flow.expense)}</span></p>` : `<p class="ov-v mid">—</p><p class="ov-sub">${total === null ? blank : rows ? '這個月無日常收支' : '這個月還沒有銀行收支紀錄'}</p>`}</div>
     </div>
     <div class="ov-rv-mid"><div>${chartHtml(model, deps)}</div><div>${categoriesHtml(model, deps)}</div></div>
     <div class="ov-rv-foot">${gap.button || '<p></p>'}${omitted.button}${gap.panel}${omitted.panel}</div>
@@ -273,7 +286,7 @@ export function mountReview(root, review, deps, kept, { onMonth, openInfo }) {
 
   const menu = find('[data-rv="compare"]'), bars = all('[data-bar]');
   if (menu) {
-    const kepts = months.findIndex((each, i) => i !== at && each.amount !== null && each.month === kept.compare);
+    const kepts = months.findIndex((each, i) => i !== at && each.amount !== null && !each.lacking && each.month === kept.compare);
     let pinned = kepts < 0 ? model.base : kepts, shown = -1;
     const show = (/** @type {number} */ i) => {
       if (i === shown) return;

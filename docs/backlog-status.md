@@ -314,7 +314,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-155｜「清除篩選」在日常收支時仍重新讀一次資料**。位置：public/modules/cashflow.js 的 `bindLedger` 裡 `#cfBack`。範圍已是日常收支、只篩了帳戶或搜尋時，清掉這兩格可以只在本機重畫；現在會重讀五支資料、整頁重畫，讀取失敗時要手動清空搜尋框。完成條件：日常收支下的清除不重新讀，有考題守。值得做的時機：下次改明細的篩選時。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 5 點。 **12/24 結案**：範圍是日常收支時，「清除篩選」只清空帳戶與搜尋、用手上的資料重畫，讀取失敗時也清得掉；其他範圍的「回到日常收支」照舊重新讀。同一支修好「⋯」：剛好按在三個點上時，那一列會展開又立刻收起來，改看事件走過的路。兩件都有考題，改回舊寫法就紅。
 
-- **FIN-156｜日常收入淨額為負時，主卡小字寫「收入可支應 -50% 的支出」**。位置：public/modules/cashflow-model.js 的 `cashflowCoverageText`。參考包同樣寫法；要一個月的日常收入加起來是負的才會出現。完成條件：收入不大於 0 時換一個說法並有考題，文字給擁有者看過。值得做的時機：真的出現這種月份，或下次改主卡文字時。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 6 點第 2 項。
+- **FIN-156｜日常收入淨額為負時，主卡小字寫「收入可支應 -50% 的支出」**。位置：public/modules/cashflow-model.js 的 `cashflowCoverageText`。參考包同樣寫法；要一個月的日常收入加起來是負的才會出現。完成條件：收入不大於 0 時換一個說法並有考題，文字給擁有者看過。值得做的時機：真的出現這種月份，或下次改主卡文字時。 來源：[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 6 點第 2 項。 總覽的「消費回顧」遇到只有內轉的月份，寫「這個月還沒有資料」，其實銀行有紀錄：跟這一則一起改（[#851 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/851#issuecomment-8181383734) 第 10 則）。
 
 - **FIN-157｜收支契約同一段的欄位清單還寫「摘要＋備註」**。位置：docs/contracts/income-expense.md 寫「摘要與備註」的那一段：「預覽表固定五欄」與「不設說明跳窗」兩處。完成條件：描述現行欄名的地方統一成「摘要與備註」，歷史原話照舊。值得做的時機：下次改這段契約時。 來源：[#813 Codex r2](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909515995)、[#813 Antigravity 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/813#issuecomment-7909860703) 第 6 點第 3 項。 **12/24 結案**：那一段的兩處都改成「摘要與備註」；引用擁有者原話的地方不動。
 

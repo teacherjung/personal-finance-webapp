@@ -72,6 +72,9 @@ export const isCardTx = (t) => t?.ledger === 'card' || (t?.ledger == null && t?.
  */
 export const isOneOff = (t) => t?.oneOff === true && !isCardTx(t) && (t?.type === 'income' || t?.type === 'expense');
 
+/** 台幣的一筆；沒標幣別的就是台幣。標了外幣的不進消費，也不拿來對信用卡帳單：數字一樣，不是同一筆錢。幣別轉不成文字的（備份檔裡壞掉的）不算台幣。 @param {any} t @returns {boolean} */
+export const isTwdConsumption = (t) => { try { return !t?.currency || String(t.currency).toUpperCase() === 'TWD'; } catch { return false; } };
+
 /**
  * 帳單上「點數／紅利折抵」的字樣（使用者定 2026-08-06：折抵不是退款，是第三種身分「回饋」）。
  * 住在這個分類資料檔、而不是與同族 isCardPayment 為鄰的 lib/statement.js，理由是**前端 import 不到 lib/**，
