@@ -1270,10 +1270,12 @@ const HEALTH_GONE = [
   ['網址已經變了、換頁還沒處理', () => { /** @type {any} */ (globalThis).window.history.replaceState(null, '', '#cards'); }],
   ['按了別的管理入口、還在讀', async () => { hold.catBefore.push(deferred().promise); click('manageCatsBtn'); await settle(); assert.equal(hold.catBefore.length, 0, '前提：別的入口在讀了'); }],
 ];
-for (const [what, happen] of HEALTH_GONE) for (const [when, queue, bad] of /** @type {[string, 'actBefore'|'healthBefore', boolean][]} */ ([
+// 窗留過「上一頁」「下一頁」的，關掉它走的是另一條路（modal-ownership.js 的 release 不再蓋章），另外考
+for (const [what, happen] of HEALTH_GONE) for (const stayed of what === '關掉窗' ? [false, true] : [false]) for (const [when, queue, bad] of /** @type {[string, 'actBefore'|'healthBefore', boolean][]} */ ([
   ['寫入還沒有結果', 'actBefore', false], ['寫入還沒有結果、後來沒寫成', 'actBefore', true], ['寫好了、清單還在讀', 'healthBefore', false], ['寫好了、清單後來讀不到', 'healthBefore', true],
-])) healthTest(`體檢窗${when}，這時${what}：晚到的結果不出聲、不換窗`, async () => {
+])) healthTest(`體檢窗${stayed ? '留過「上一頁」「下一頁」才按，' : ''}${when}，這時${what}：晚到的結果不出聲、不換窗`, async () => {
   const slow = bad ? lateFail() : deferred();
+  if (stayed) { await go('#cards'); await go('#settings'); }
   hold[queue].push('gate' in slow ? slow.gate : slow.promise);
   inModal('[data-hskip]').click(); await settle();
   assert.deepEqual([acts.length, hold[queue].length], [1, 0], '前提：寫入送出去了，扣在要扣的地方');
@@ -1525,6 +1527,26 @@ for (const [id, press, says] of [['netWorthTargetWan', 'saveGoal', '淨值目標
     click(press); await settle();
     assert.equal(puts.length, 1, '對照：真的留空就照送');
   } finally { await settle(); reset(); }
+});
+
+test('淨值目標清空、按了儲存，還在存就打了不算數字的字（例如 1e，瀏覽器給的是空白）：他打的留著，再按會說要填什麼', async () => {
+  const slow = deferred();
+  try {
+    await openAt({ seed: { netWorthTarget: 17_000_000 }, from: { netWorthTargetWan: '1700' } });
+    type('netWorthTargetWan', ''); hold.putAfter.push(slow.promise);
+    click('saveGoal'); await settle();
+    const box = el('netWorthTargetWan'), written = /** @type {any[]} */ ([]);
+    // jsdom 沒有「看得到字、拿到的是空白」這種格子：改看程式有沒有往那一格寫字，寫了，真的瀏覽器就把 1e 洗掉
+    Object.defineProperty(box, 'value', { configurable: true, get: () => '', set: v => { written.push(v); } });
+    Object.defineProperty(box, 'validity', { configurable: true, value: { badInput: true } });
+    box.dispatchEvent(new /** @type {any} */ (globalThis).Event('input', { bubbles: true }));
+    slow.release(); await settle();
+    assert.equal(store.netWorthTarget, null, '前提：清空的那一次存好了');
+    assert.deepEqual(written, []);
+    el('toast-root').replaceChildren();
+    click('saveGoal'); await settle();
+    assert.deepEqual([toasts(), puts.length], ['淨值目標請輸入大於 0 的數字，或留空關閉。', 1]);
+  } finally { slow.release(); await settle(); reset(); }
 });
 
 for (const typed of [0, -7]) test(`淨值目標打 ${typed}：不送，說要填大於 0 的數字，原本的目標留著`, async () => {

@@ -497,7 +497,7 @@ export async function renderSettings(canCommit = () => true) {
     const texts = boxTexts(saved), touched = settingsPresentation?.touched;   // 等的時候可能整頁重畫過，問現在這一版的
     for (const id of ids) {
       const box = byId(id);   // 換到別頁就沒有這一格
-      if (!box || (touched?.has(id) && box.value !== sent[id])) continue;
+      if (!box || (touched?.has(id) && (unreadable(id) || box.value !== sent[id]))) continue;   // 打到一半的 1e，瀏覽器給的是空白：剛好送出去的也是空白，只比字會洗掉他正在打的
       touched?.delete(id);
       box.value = texts[id];
     }
@@ -905,6 +905,7 @@ function openHealthCheck([health, tree]) {
         ${health.dismissed ? `<button type="button" class="btn-link" data-hreset>重新顯示已略過的 ${health.dismissed} 件</button>` : ''}
         <button type="button" class="btn" data-close>關閉</button></div>`,
   });
+  const dialog = root.querySelector('.modal');
   root.querySelector('[data-close]').onclick = close;
   /**
    * 窗裡會寫入的動作都走這裡：送出、說結果、重讀清單、整窗重開。
@@ -914,8 +915,9 @@ function openHealthCheck([health, tree]) {
    * @param {string} path @param {any} body @param {(r: any) => string} done @param {string} failed @param {boolean} [rereadOnFail]
    */
   const send = async (path, body, done, failed, rereadOnFail = false) => {
-    const hash = location.hash, intent = managerEntryIntent, unchanged = watchModalRoot();   // 彈窗換過、關掉或換了頁都算變了；網址先變、換頁還沒處理的那一刻它看不出來，所以另外比網址
-    const eligible = () => location.hash === hash && managerEntryIntent === intent && unchanged();
+    // 開了別的窗或換了頁，unchanged 看得出來；網址先變、換頁還沒處理的那一刻看不出來，另外比網址。窗留過「上一頁」「下一頁」的，關掉它也看不出來（關窗不再蓋章，見 modal-ownership.js 的 release），另外看窗還在不在
+    const hash = location.hash, intent = managerEntryIntent, unchanged = watchModalRoot();
+    const eligible = () => location.hash === hash && managerEntryIntent === intent && unchanged() && dialog.isConnected;
     const lock = (/** @type {boolean} */ on) => root.querySelectorAll('[data-hreset],[data-hskip],[data-hfix],[data-hauto],[data-hkeep]').forEach(b => { b.disabled = on; });
     lock(true);
     /** @type {string} */ let msg;
