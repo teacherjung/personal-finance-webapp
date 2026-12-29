@@ -341,6 +341,90 @@ test('股價抓不到、匯率換了新的：總覽和資產配置照新的匯�
   assert.deepEqual([el('#view').firstElementChild === page, el('#fxLow').value, document.activeElement === button], [true, '27.7', true]);
 });
 
+test('設定頁手填的匯率：存好之前又打了別的，那一格留著；背景更新沒抓到新的匯率也不收走，存好的回應沒有收到、再按一次沒存成也一樣；存檔換成他沒填過的數字才收', async () => {
+  const says = () => [text('#usdTwdNow'), el('#usdTwd')?.value];
+  for (const [lost, rate] of /** @type {[boolean, number][]} */ ([[false, 30.2], [true, 30.7]])) {
+    await open('#settings', () => { delete DB.settings.usdTwd; });
+    input('#usdTwd', String(rate));
+    const saved = hold('PUT /settings');
+    if (lost) broken.add('PUT /settings');
+    el('#saveFxCash').click(); await settle();
+    input('#usdTwd', '31.4');
+    await saved(); broken.clear();
+    if (lost) DB.settings.usdTwd = rate;   // 存進去了，回應沒有收到
+    assert.deepEqual(says(), [lost ? '還沒抓到，暫用預設 31' : `現在用 ${rate}`, '31.4'], '前提');
+    await later(700);
+    assert.deepEqual([asked('POST /quotes/refresh-auto'), ...says()], [1, `現在用 ${rate}`, '31.4'], `回應沒有收到：${lost}`);
+    usd = 37; await later(770);
+    assert.deepEqual(says(), ['現在用 37', undefined]);
+  }
+  for (const [why, spoil, mend] of /** @type {[string, () => void, () => void][]} */ ([
+    ['別格空著，整張卡沒有送', () => input('#fxLow', ''), () => input('#fxLow', '28')], ['沒有存進去', () => broken.add('PUT /settings'), () => broken.clear()],
+  ])) {
+    await open('#settings', () => { delete DB.settings.usdTwd; });
+    input('#usdTwd', '30.2');
+    const saved = hold('PUT /settings');
+    el('#saveFxCash').click(); await settle();
+    input('#usdTwd', '31.4');
+    await saved();
+    spoil(); el('#saveFxCash').click(); await settle(); mend();
+    assert.equal(DB.settings.usdTwd, 30.2, `${why}：前提`);
+    await later(700);
+    assert.deepEqual(says(), ['現在用 30.2', '31.4'], why);
+    input('#usdTwd', '31.5'); await later(700);
+    assert.deepEqual(says(), ['現在用 30.2', '31.5'], `${why}：又改了，還沒按`);
+  }
+  await open('#settings', () => { delete DB.settings.usdTwd; });
+  input('#usdTwd', '31.4');
+  DB.settings.usdTwd = 32.7; await later(700);
+  assert.deepEqual(says(), ['現在用 32.7', undefined], '還沒按過，別的分頁先存了：留著的話，存這張卡的別格會把它蓋掉');
+});
+
+test('設定頁手填的匯率存好就不再送：之後別處寫的剛好是他以前填過的數字，只改提醒金額再存，匯率與淨資產都照別處寫的；等的時候另外打的新數字照送', async () => {
+  for (const [other, left, rate, worth] of /** @type {[string, string|undefined, number, number][]} */ ([['', undefined, 33.5, 929_000], ['30.20', undefined, 33.5, 929_000], ['29.7', '29.7', 29.7, 951_800]])) {   // 台幣 700,000＋持股 700,000−房貸 270,000，美元合起來是 −6,000
+    await open('#settings', () => { delete DB.settings.usdTwd; });
+    input('#usdTwd', '33.5');
+    for (const next of ['30.2', other]) {   // 等 33.5 的結果時改打 30.2；等 30.2 的結果時不動、或又打了別的
+      const saved = hold('PUT /settings');
+      el('#saveFxCash').click(); await settle();
+      if (next) input('#usdTwd', next);
+      await saved();
+    }
+    assert.deepEqual([DB.settings.usdTwd, el('#usdTwd')?.value], [30.2, left], `前提：「${other}」`);
+    usd = 33.5; await later(700);
+    assert.equal(text('#usdTwdNow'), '現在用 33.5', '前提：別處寫了 33.5');
+    writes = [];
+    input('#ibIdleCashAlert', '1700'); el('#saveFxCash').click(); await settle();
+    assert.deepEqual(writes.map(each => each.body), [{ ...(left ? { usdTwd: rate } : {}), ibIdleCashAlert: 1700 }], `「${other}」`);
+    assert.deepEqual([DB.settings.usdTwd, buildSummary(DB).netWorth], [rate, worth]);
+  }
+});
+
+test('設定頁手填的匯率超過 5 秒才存好，那一行等的時候換過了，要重讀：重讀還沒有結果，他到投資組合按「更新報價」再回來，晚到的不換回舊的；之後只改提醒金額，匯率與淨資產都照更新報價寫的', async () => {
+  for (const typed of ['30.2', '30.20']) {
+    await open('#settings', () => { delete DB.settings.usdTwd; });
+    const saved = hold('PUT /settings');
+    await hurry(5_000, async () => {
+      input('#usdTwd', '30.2'); el('#saveFxCash').click(); await settle();
+      input('#usdTwd', typed);
+      usd = 33.5; await later(700);
+    });
+    assert.equal(text('#usdTwdNow'), '現在用 33.5', '前提：還沒有結果，那一行照背景更新換了');
+    const read = hold('GET /settings');
+    await saved();
+    assert.deepEqual([DB.settings.usdTwd, holding.get('GET /settings')?.length, el('#usdTwd')?.value], [30.2, 0, ''], '前提：這時才寫進去；重讀送出去了，還沒有結果');
+    usd = 33.7;
+    await visit('#ib'); el('#refreshQuotes').click(); await settle();
+    await visit('#settings');
+    assert.deepEqual([DB.settings.usdTwd, text('#usdTwdNow')], [33.7, '現在用 33.7'], '前提');
+    await read();
+    assert.deepEqual([text('#usdTwdNow'), el('#usdTwd')], ['現在用 33.7', null]);
+    writes = [];
+    input('#ibIdleCashAlert', '1700'); el('#saveFxCash').click(); await settle();
+    assert.deepEqual([writes.map(each => each.body), DB.settings.usdTwd, buildSummary(DB).netWorth], [[{ ibIdleCashAlert: 1700 }], 33.7, 927_800], typed);
+  }
+});
+
 test('設定頁的匯率：背景讀到一半，他按「立即更新」存了更新的，留下他存的；他的還在路上，就等它有結果再讀，不一直問', async () => {
   await open('#settings');
   const press = async (/** @type {number} */ rate) => { usd = rate; el('#refreshFx').click(); await settle(); };
@@ -1256,7 +1340,7 @@ test('總覽、資產配置、投資組合、個股研究：他剛存好、畫�
   delete DB.research;
 });
 
-test('他按了才有的那一次重畫，讀不到要說，原來的畫面留著：隔天按「記錄本月快照」記好了；在投資組合按「更新報價」，按鈕也可以再按。按了就走到別頁的，說在那一頁；那一頁也走了就不說，走了又回來也一樣', async () => {
+test('他按了才有的那一次重畫，讀不到要說，原來的畫面留著：隔天按「記錄本月快照」記好了；在投資組合按「更新報價」，按鈕也可以再按。按了就走到別頁的，說在那一頁；那一頁也走了就不說，走了又回來也一樣；設定頁那一行等的時候已經換成更新的，也不說', async () => {
   const failed = '畫面更新失敗：合成的失敗', press = async () => { el('#refreshQuotes').click(); await settle(); };
   for (const [hash, get = 'GET /summary'] of [['#dashboard'], ['#assets'], ['#ib'], ['#stock?symbol=VT'], ['#settings', 'GET /settings']]) {
     await open(hash);
@@ -1284,6 +1368,15 @@ test('他按了才有的那一次重畫，讀不到要說，原來的畫面留�
     await read();
     assert.deepEqual([toasts().length, toasts().includes(failed)], [1, false], `${hash} 之後 ${next}：只說更新好了`);
   }
+  await open('#ib');
+  const rates = hold('GET /quotes');
+  await press(); await visit('#settings');
+  const late = hold('GET /settings');
+  broken.add('GET /settings'); await rates(); broken.clear();
+  usd = 37; el('#refreshFx').click(); await settle();
+  assert.equal(text('#usdTwdNow'), '現在用 37', '前提：等的時候他又按了「立即更新」，換成更新的了');
+  await late();
+  assert.deepEqual([text('#usdTwdNow'), toasts().includes(failed)], ['現在用 37', false], '那一行已經是新的，不說失敗');
   await open('#ib');
   const prices = hold('GET /quotes');
   await press();
