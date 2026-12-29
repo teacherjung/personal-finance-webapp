@@ -140,6 +140,7 @@ test('存成物件、轉不成文字的值當成空白，不拋錯；轉得成�
     assert.equal(asText(value), text);
     assert.equal(esc(value), text.replace('<', '&lt;').replace('>', '&gt;'));
   }
+  assert.equal(esc('甲&lt;乙&丙'), '甲&amp;lt;乙&amp;丙', '名稱裡本來就寫著 &lt; 的，畫面上還是那幾個字，不會變成 <');
 });
 
 test('名稱拿去比對、抄寫用的字：數字、清單、是非值變成字；沒有名稱、讀不出來、存成物件的分得出來是「沒有」，跟留白的不一樣；要填要列的時候都是空白', () => {
