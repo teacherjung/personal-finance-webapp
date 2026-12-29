@@ -87,7 +87,7 @@ test('consumptionByMonth：排除繳卡費、外幣、壞日期與非支出；�
   assert.deepEqual(Object.keys(out.byMonth), ['2026-05']);
 });
 
-test('buildMonthlyReview：只列已結清月、不補記帳前假月，分類百分比與現金流透支分開', () => {
+test('buildMonthlyReview：只列過完的月份、不補記帳前假月，分類百分比與現金流透支分開', () => {
   const db = { transactions: [
     tx('a', '2026-03-03', 300, { category: '飲食', subcategory: '' }),
     tx('b', '2026-03-04', 100, { category: '生活', subcategory: '日用品' }),
@@ -106,7 +106,49 @@ test('buildMonthlyReview：只列已結清月、不補記帳前假月，分類�
     ['居住', 400, 50], ['飲食', 300, 37.5], ['生活', 100, 12.5],
   ]);
   assert.equal(out.selected.categories.find(c => c.name === '飲食').subcategories[0].name, '（未分子類）');
-  assert.deepEqual(out.selected.cashflow, { month: '2026-03', income: 250, expense: 400, net: -150, overdraft: true, overdraftAmount: 150 });
+  assert.deepEqual(out.selected.cashflow, { month: '2026-03', income: 250, expense: 400, net: -150, rows: 2, daily: 2, overdraft: true, overdraftAmount: 150 });
+});
+
+test('buildMonthlyReview：打開時停在最近一個帳單到齊的月份；都沒到齊就停在最近有消費的；他點了沒到齊的月份照樣給', () => {
+  const cards = [{ id: 'card-1', name: '合成測試卡', issuer: '合成銀行', type: 'credit', statementDay: 5 }], now = new Date(2026, 6, 22);
+  const buy = (date, stmtMonth) => tx(date, date, 700, { stmtMonth }), three = [buy('2026-04-20', '2026-05'), buy('2026-05-20', '2026-06'), buy('2026-06-03', '2026-06')];
+  const of = (transactions, month = '') => buildMonthlyReview({ cards, transactions }, month, now);
+  const late = of(three);
+  assert.deepEqual([late.selectedMonth, late.months.map(row => Boolean(row.lacking))], ['2026-05', [false, false, true]]);
+  assert.deepEqual(late.months[2].lacking, { cards: [{ name: '合成測試卡', until: '2026-06-05' }], bank: false });
+  assert.deepEqual([of(three, '2026-06').selectedMonth, of(three, '2026-06').selected.total], ['2026-06', 700]);
+  assert.equal(of([...three, buy('2026-07-02', '2026-07')]).selectedMonth, '2026-06', '下一期進來就到齊了');
+  assert.equal(of([buy('2026-05-03', '2026-05')]).selectedMonth, '2026-05', '有花費的那個月還沒到齊，也不可以停在空白的 6 月');
+  const misread = of([buy('2026-04-20', '2026-05'), buy('2026-06-03', '2027-06'), tx('fee', '2026-06-23', 7000, { ledger: 'cashflow', source: 'bank', stmtRef: undefined, category: '', note: '合成銀行卡費' })], '2026-06');
+  assert.deepEqual([misread.months.map(row => Boolean(row.lacking)), misread.selected.stray.count], [[false, false, true], 0], '帳單年月讀成隔年的照刷卡日算：6 月還沒到齊，卡費也找得到明細');
+});
+
+test('buildMonthlyReview：銀行那本這個月有幾筆、其中幾筆是日常收支；找不到明細的卡費算進未計入消費的筆數', () => {
+  const bank = (id, date, extra = {}) => tx(id, date, 7000, { ledger: 'cashflow', source: 'bank', stmtRef: undefined, category: '居住', ...extra });
+  const rows = [tx('card', '2026-05-10', 700), bank('rent', '2026-06-07'), bank('sofa', '2026-05-07', { oneOff: true }), bank('usd', '2026-04-07', { currency: 'USD' }), bank('move', '2026-05-08', { type: 'transfer', category: '內轉' })];
+  const count = (month) => { const { rows: all, daily } = buildMonthlyReview({ transactions: [tx('first', '2026-03-10', 700), ...rows] }, month, new Date(2026, 6, 22)).selected.cashflow; return [all, daily]; };
+  assert.deepEqual(['2026-03', '2026-05', '2026-06', '2026-04'].map(count), [[0, 0], [2, 0], [1, 1], [1, 1]], '刷卡不算；內轉與一次性算紀錄、不算日常；外幣照算，現金流照樣加它');
+  const fees = [['2026-06-23', 44000], ['2026-05-23', 27000]].map(([date, amount]) => bank(`fee${date}`, date, { category: '', note: '台新卡費', amount }));
+  const lost = (month) => { const { selected, excluded } = buildMonthlyReview({ transactions: [...rows, ...fees] }, month, new Date(2026, 6, 22)); return [selected.stray, excluded.count]; };
+  assert.deepEqual(lost('2026-06'), [{ count: 1, total: 44000 }, 1]);
+  assert.deepEqual(lost('2026-05'), [{ count: 1, total: 27000 }, 2], '看哪個月就列哪個月扣的；另一筆是那個月的一次性');
+});
+
+test('buildMonthlyReview：一筆卡費有沒有分類，消費和「找不到明細」讀法一樣：不會兩邊都算，也不會兩邊都漏', () => {
+  const blank = ['', ' ', undefined, null, 0, false, []], filed = ['居住', 45, true, ['居住'], {}];
+  for (const category of [...blank, ...filed]) {
+    const fee = tx('fee', '2026-06-20', 900, { ledger: 'cashflow', source: 'bank', stmtRef: undefined, note: '台新信用卡費', category }), { total, stray } = buildMonthlyReview({ transactions: [fee] }, '2026-06', new Date(2026, 6, 22)).selected;
+    assert.deepEqual([total, stray], filed.includes(category) ? [900, { count: 0, total: 0 }] : [0, { count: 1, total: 900 }], JSON.stringify(category));
+  }
+});
+
+test('buildMonthlyReview：備份裡幣別壞掉的那一筆不算台幣，消費回顧照樣開得起來；刷卡日清空的也一樣', () => {
+  const card = { id: 'card-1', name: '合成測試卡', issuer: '台新銀行', type: 'credit', statementDay: 25 }, pay = { ledger: 'cashflow', source: 'bank', stmtRef: undefined, note: '台新信用卡費', category: '' };
+  for (const currency of [{ toString: null }, [{ toString: null }], { toString: 1, valueOf: 1 }, {}]) for (const date of ['2026-06-21', '']) {
+    const rows = [tx('good', '2026-06-20', 900), tx('bad', '2026-06-21', 700, { date, currency }), tx('fee', '2026-06-27', 77, { ...pay, date: date && '2026-06-27', currency })];
+    const { total, stray } = buildMonthlyReview({ cards: [card], transactions: rows }, '2026-06', new Date(2026, 6, 22)).selected;
+    assert.deepEqual([total, stray], [900, { count: 0, total: 0 }], `${JSON.stringify(currency)}、${date || '清空'}`);
+  }
 });
 
 test('buildMonthlyReview：未指定月份時跳過尚未匯入的空月，明點空月仍照選', () => {
@@ -117,7 +159,7 @@ test('buildMonthlyReview：未指定月份時跳過尚未匯入的空月，明�
 
   const defaultReview = buildMonthlyReview(db, '', now);
   assert.deepEqual(defaultReview.months.map(m => [m.month, m.total]), [['2026-05', 500], ['2026-06', 0]]);
-  assert.equal(defaultReview.selectedMonth, '2026-05', '最新已結清月空白時，預設應回到最近有消費的月份');
+  assert.equal(defaultReview.selectedMonth, '2026-05', '最新的月份空白時，預設應回到最近有消費的月份');
 
   const requestedEmpty = buildMonthlyReview(db, '2026-06', now);
   assert.equal(requestedEmpty.selectedMonth, '2026-06', '使用者明點空月時仍須尊重選擇');
@@ -202,7 +244,7 @@ test('回饋｜繳款優先：同時像繳款又像回饋的說明仍走繳款�
 });
 
 test('回饋｜月度回顧的回饋格與未對應退款同為全庫口徑（窗口外的回饋不可從畫面消失）', () => {
-  // 回饋日期刻意放在「近六個已結清月」之外——那正是使用者真實資料的處境（2025-09 的折抵）。
+  // 回饋日期刻意放在「近六個月」之外——那正是使用者真實資料的處境（2025-09 的折抵）。
   const now = new Date(2026, 7, 24);   // 2026-08-24：窗口＝2026-02〜2026-07
   const review = buildMonthlyReview({ transactions: [
     reward('rw', '2025-09-14', -365),

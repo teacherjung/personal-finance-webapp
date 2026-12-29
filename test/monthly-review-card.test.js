@@ -2,6 +2,7 @@
 // 守不到：真瀏覽器的排版與顏色。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   MONTHLY_REVIEW_INFO, categoryInfoHtml, compareHtml, compareTo, monthlyReviewCardHtml, monthlyReviewMonthLabel, reviewModel, reviewTurns, rewardInfoHtml, shareText, unmatchedRefundInfoHtml,
 } from '../public/modules/monthly-review-card.js';
@@ -13,21 +14,21 @@ const fmt = { esc, money, wan: (v) => `${(Number(v) / 10000).toFixed(1)} 萬`, i
 const textOf = (html) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
 /** amounts 由舊到新，最後一個是 last；null＝那個月沒有資料。 */
-function reviewOf(amounts, { last = '2026-11', selected = last, cats = [['生活', 6000], ['<飲食>', 4000]], flow = {}, oneOff = { count: 0, income: 0, expense: 0 }, refunds = [], rewards = [], both = 0 } = {}) {
+function reviewOf(amounts, { last = '2026-11', selected = last, cats = [['生活', 6000], ['<飲食>', 4000]], flow = {}, oneOff = { count: 0, income: 0, expense: 0 }, refunds = [], rewards = [], both = 0, lacking = {}, stray = { count: 0, total: 0 } } = {}) {
   const at = (n) => new Date(Date.UTC(Number(last.slice(0, 4)), Number(last.slice(5)) - 1 - n, 1)).toISOString().slice(0, 7);
-  const months = amounts.map((total, i) => ({ month: at(amounts.length - 1 - i), total: total ?? 0, hasData: total !== null, possiblyIncomplete: total === null }));
+  const months = amounts.map((total, i) => ({ month: at(amounts.length - 1 - i), total: total ?? 0, hasData: total !== null, lacking: lacking[at(amounts.length - 1 - i)] ?? null }));
   const sum = cats.reduce((n, each) => n + each[1], 0), listed = (items) => ({ count: items.length, total: items.reduce((n, each) => n + each.amount, 0), items });
   return {
     months, selectedMonth: selected,
-    selected: { total: months.find(row => row.month === selected).total, categories: cats.map(([name, amount]) => ({ name, amount, pct: amount / sum * 100, subcategories: [{ name: `<${name}細項>`, amount, pct: 100 }] })), cashflow: { income: 100000, expense: 177777, net: -77777, ...flow }, oneOff },
-    excluded: { count: oneOff.count + refunds.length + rewards.length - both, both }, unmatchedRefunds: listed(refunds), rewards: listed(rewards),
+    selected: { total: months.find(row => row.month === selected).total, categories: cats.map(([name, amount]) => ({ name, amount, pct: amount / sum * 100, subcategories: [{ name: `<${name}細項>`, amount, pct: 100 }] })), cashflow: { income: 100000, expense: 177777, net: -77777, rows: 7, daily: 7, ...flow }, oneOff, stray },
+    excluded: { count: stray.count + oneOff.count + refunds.length + rewards.length - both, both }, unmatchedRefunds: listed(refunds), rewards: listed(rewards),
   };
 }
 const FULL = [327000, 267000, 217000, 157000, 224000, 177000];
 
 test('圖上固定六個月：前面還沒開始記帳的補成沒有資料；沒有資料跟花了 0 元分開；六個月都有才算月均', () => {
   const model = reviewModel(reviewOf([9000, null, 0, 5000]));
-  assert.deepEqual(model.months, [['2026-06', null], ['2026-07', null], ['2026-08', 9000], ['2026-09', null], ['2026-10', 0], ['2026-11', 5000]].map(([month, amount]) => ({ month, amount })));
+  assert.deepEqual(model.months, [['2026-06', null], ['2026-07', null], ['2026-08', 9000], ['2026-09', null], ['2026-10', 0], ['2026-11', 5000]].map(([month, amount]) => ({ month, amount, lacking: null })));
   assert.equal(model.mean, null);
   assert.equal(reviewModel(reviewOf(FULL)).mean, 1369000 / 6);
   const html = monthlyReviewCardHtml(reviewOf([9000, null, 0, 5000]), fmt);
@@ -37,7 +38,7 @@ test('圖上固定六個月：前面還沒開始記帳的補成沒有資料；�
   assert.doesNotMatch(monthlyReviewCardHtml(reviewOf(FULL), fmt), /不是沒花錢|先不算月均/);
 });
 
-const once = (amounts, ...at) => { const review = reviewOf(amounts); for (const i of at) review.months[i].onlyOneOff = true; return review; };
+const once = (amounts, ...at) => { const review = reviewOf(amounts); for (const i of at) review.months[i].onlyOneOff = true; if (at.some(i => review.months[i].month === review.selectedMonth)) Object.assign(review.selected.cashflow, { income: 0, expense: 0, net: 0, rows: 1, daily: 0 }); return review; };
 test('月均：有月份只有一次性收支就不算，講得出是哪個月，不說成沒有資料；真的花 0 元的月份照算；兩種都有就兩句都講', () => {
   const six = [6000, 6000, 6000, 6000, 6000, 0];
   assert.equal(reviewModel(reviewOf(six)).mean, 5000);
@@ -59,6 +60,43 @@ test('只有一次性收支的月份：不當成花了 0 元拿來比，選單�
   assert.doesNotMatch(monthlyReviewCardHtml(once([0], 0), fmt), /NaN|Infinity|undefined|null/);
 });
 
+const LATE = { cards: [{ name: '<台新>', until: '2026-11-05' }, { name: '富邦', lost: '2026-11' }], bank: false };
+test('帳單還沒到齊的月份：長條畫斜線、按不下去，選單裡沒有、不當作基準，月均不算它，圖下面講是哪個月', () => {
+  const review = reviewOf(FULL, { selected: '2026-10', lacking: { '2026-11': LATE } }), html = monthlyReviewCardHtml(review, fmt);
+  assert.equal(reviewModel(review).mean, (1369000 - 177000) / 5);
+  assert.match(html, /<button[^>]*class="ov-rv-bar part" disabled[^>]*aria-label="11 月消費 177,000 元，帳單還沒到齊"/);
+  assert.deepEqual([...html.matchAll(/<option value="(\d)"/g)].map(each => each[1]), ['3', '2', '1', '0']);
+  assert.match(html, /<option value="2026-11">2026 年 11 月（還沒到齊）</);
+  assert.match(textOf(html), /11 月帳單還沒到齊（斜線），先不拿來比、不算月均。/);
+  const odd = reviewOf(FULL, { selected: '2026-10', lacking: { '2026-11': LATE } }); odd.months[5].onlyOneOff = true;
+  assert.match(monthlyReviewCardHtml(odd, fmt), /<option value="2026-11">2026 年 11 月</, '只有一次性收支的月份寫「—」，不再說它沒到齊');
+  const before = reviewModel(reviewOf(FULL, { selected: '2026-10', lacking: { '2026-09': LATE } }));
+  assert.equal(before.months[before.base].month, '2026-08', '上個月沒到齊就再往前找');
+  assert.doesNotMatch(monthlyReviewCardHtml(reviewOf(FULL), fmt), /沒到齊（|ov-rv-bar part/);
+});
+
+test('選到還沒到齊的月份：不寫平均每天、不比，講每張卡的明細算到哪一天或缺哪一期；到齊的不到三個月就不算月均', () => {
+  const html = (more) => monthlyReviewCardHtml(reviewOf(FULL, more), fmt), late = html({ lacking: { '2026-11': LATE } });
+  assert.match(textOf(late), /11 月總消費 177,000 元 帳單還沒到齊，金額可能再變多 跟別的月份比 — &lt;台新&gt;算到 11\/5、富邦缺 11 月那期 日常淨現金流/);
+  assert.match(late, /class="ov-rv-bar part on" disabled aria-current="date"/);
+  assert.match(textOf(late), /帳單到齊後，再比支出和消費 沒有未計入消費的項目/);
+  assert.doesNotMatch(late, /data-bar|data-rv="compare"|平均每天|data-rv="gap"|支出比消費/);
+  assert.match(textOf(html({ lacking: { '2026-11': { cards: [], bank: true } } })), /跟別的月份比 — 還沒有銀行的日常收支/);
+  assert.match(textOf(html({ lacking: { '2026-11': { cards: [{ name: '富邦', until: '2025-11-08' }], bank: false } } })), /富邦算到 2025\/11\/8 /, '一年沒匯的，不能看起來只差半個月');
+  assert.match(textOf(html({ lacking: { '2026-11': { cards: LATE.cards.slice(1), bank: true } } })), /富邦缺 11 月那期、還沒有銀行的日常收支/);
+  const months = (...list) => Object.fromEntries(list.map(month => [month, LATE]));
+  assert.match(textOf(html({ lacking: months('2026-09', '2026-10', '2026-11') })), /月均約 27\.0 萬.*9 月、10 月、11 月帳單還沒到齊/);
+  assert.match(textOf(html({ lacking: months('2026-08', '2026-09', '2026-10', '2026-11') })), /到齊的不到 3 個月，先不算月均/);
+  assert.match(textOf(monthlyReviewCardHtml(reviewOf([9000, null, 5000], { lacking: { '2026-10': LATE } }), fmt)), /未滿 6 個月，先不算月均 (?!.*沒到齊（斜線）)/, '那個月根本沒有資料，就只說沒有資料');
+});
+
+test('那個月沒有日常的銀行收支：不寫成 0 元，也不拿來跟消費比；一筆紀錄都沒有，跟只有內轉或一次性的，講的不一樣', () => {
+  const card = (rows) => monthlyReviewCardHtml(reviewOf(FULL, { flow: { income: 0, expense: 0, net: 0, rows, daily: 0 } }), fmt);
+  assert.match(textOf(card(0)), /日常淨現金流 — 這個月還沒有銀行收支紀錄/);
+  assert.match(textOf(card(2)), /日常淨現金流 — 這個月無日常收支/);
+  for (const rows of [0, 2]) assert.doesNotMatch(card(rows), /data-rv="gap"|支出和消費/);
+});
+
 test('沒有可以比的月份時，長條只是看的：按不下去，也不說可以比；選到的那個月看得出來，沒有資料也一樣', () => {
   const bars = (review) => [...monthlyReviewCardHtml(review, fmt).matchAll(/<button[^>]*ov-rv-bar[^>]*>/g)].map(each => each[0]);
   for (const review of [reviewOf([9000, null, 5000], { selected: '2026-10', cats: [] }), reviewOf([5000])]) {
@@ -69,6 +107,13 @@ test('沒有可以比的月份時，長條只是看的：按不下去，也不�
   }
   assert.deepEqual(bars(reviewOf([9000, 5000])).map(each => / disabled/.test(each)), [true, true, true, true, false, false]);
   assert.match(monthlyReviewCardHtml(reviewOf([9000, 5000]), fmt), /aria-label="每個月的消費，點一個月就跟它比"/);
+});
+
+test('沒到齊的月份畫成斜線，正在看的那個月也是；缺好幾張卡時那一行會換行；說明講得出斜線是什麼、不用了的卡怎麼辦', () => {
+  const css = readFileSync(new URL('../public/overview.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), about = textOf(MONTHLY_REVIEW_INFO.settled.html);
+  for (const rule of ['.ov-rv-bar.part i { background: repeating-linear-gradient(', '.ov-rv .ov-rv-bar.part.on i { background: repeating-linear-gradient(', '.ov-rv-diff .ov-sub { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }']) assert.ok(css.includes(`\n${rule}`), rule);
+  assert.match(about, /還沒等到的月份畫成斜線/);
+  assert.match(about, /不用了的卡，從「卡片追蹤」刪掉，就不會再等它的帳單；同一份帳單還有別張在用的，先別刪。/);
 });
 
 test('一開始跟最近一個有花費的舊月份比；前面都沒有才往後找；一個都沒有就不比', () => {
@@ -155,14 +200,16 @@ test('未計入消費：列得出各是什麼、哪個期間；沒有的不列�
   assert.match(textOf(all), /未計入消費 4 筆 2 筆退款待核對/);
   assert.match(textOf(all), /未配對退款 2 筆 所有月份共 700 元.*一次性收支 2 筆 11 月收入 680,000 元、支出 145,000 元.*點數回饋 1 筆 所有月份共 365 元.*有 1 筆同時在兩類裡/);
   assert.match(all, /data-info="refund"/); assert.match(all, /data-info="cashback"/);
+  const lost = textOf(monthlyReviewCardHtml(reviewOf(FULL, { refunds, stray: { count: 2, total: 44000 } }), fmt));
+  assert.match(lost, /未計入消費 4 筆 44,000 元卡費找不到明細 .*缺明細的卡費 2 筆 11 月共繳了 44,000 元，對不到帳單：可能是有卡片還沒匯帳單，總消費會少算；也可能只是提早繳、分次繳。 未配對退款 2 筆/);
   const some = monthlyReviewCardHtml(reviewOf(FULL, { rewards }), fmt);
   assert.match(textOf(some), /未計入消費 1 筆/);
-  assert.doesNotMatch(some, /待核對|未配對退款|一次性收支|同時在兩類/);
+  assert.doesNotMatch(some, /待核對|找不到明細|缺明細|未配對退款|一次性收支|同時在兩類/);
   const none = monthlyReviewCardHtml(reviewOf(FULL), fmt);
   assert.match(none, /沒有未計入消費的項目/);
   assert.doesNotMatch(none, /data-rv="omit"/);
-  const old = reviewOf(FULL, { refunds, oneOff }); delete old.excluded;
-  assert.match(textOf(monthlyReviewCardHtml(old, fmt)), /未計入消費 4 筆/, '後端還沒重開、少這一格時照樣算得出來');
+  const old = reviewOf(FULL, { refunds, oneOff }); delete old.excluded; delete old.selected.stray; delete old.selected.cashflow.rows; delete old.selected.cashflow.daily; for (const row of old.months) delete row.lacking;
+  assert.match(textOf(monthlyReviewCardHtml(old, fmt)), /日常淨現金流 −77,777 元.*未計入消費 4 筆/, '後端還沒重開、少這幾格時照樣算得出來');
 });
 
 test('點開的明細：未對應退款、點數回饋與分類細項，說明都在，店名與分類都有跳脫', () => {
@@ -174,7 +221,7 @@ test('點開的明細：未對應退款、點數回饋與分類細項，說明�
 
 test('沒有任何月份、或讀不到：有話可說，其他總覽資料不受影響', () => {
   assert.match(monthlyReviewCardHtml(null, fmt), /消費回顧暫時無法載入/);
-  assert.match(monthlyReviewCardHtml({ months: [], selectedMonth: null }, fmt), /尚無已結清月份/);
+  assert.match(monthlyReviewCardHtml({ months: [], selectedMonth: null }, fmt), /還沒有可以回顧的月份/);
 });
 
 test('換月份與總覽重畫誰算數：四次以內的每一種組合、每一種回來的順序都排一遍', () => {

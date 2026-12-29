@@ -780,6 +780,7 @@ const MANIFEST = {
       'PDF 逐列抽取器',
       '信用卡負數交易的繳款與退款判斷',
       '月度回顧的消費口徑與退款配對',
+      '信用卡帳單到齊了沒',
       '信用卡費頁的兩種口徑',
       '銀行收支真學習的方向與內轉子分類',
       '同類同店一起改是單一原子指令',
@@ -821,6 +822,7 @@ const MANIFEST = {
       'lib/ai-transport.js',   // P1b-1 AI 解析引擎（2026-08-12，★3 拍板＝Anthropic）
       'lib/bank-alias.js',   // Stage 4：機構名正規化（台新與合庫限定別名＋祖父比對形）
       'lib/bank-statement.js',
+      'lib/bills-in.js',   // 那個月的帳單到齊了沒
       'lib/card-fees.js',   // 帳單費用點名（功能候選 6-6）
       'lib/card-identity.js',
       'lib/derive.js',
@@ -896,6 +898,7 @@ const MANIFEST = {
       'test/bank-preview-layout.test.js',   // #455：預覽窗「說明區在最下面」的排版考題（跑真樣板驗順序）
       'test/bank-raw-text.test.js',   // Stage 2：帳單原文兩欄留底（存下來／讀原文欄／舊資料不回填）
       'test/bank-statement.test.js',
+      'test/bills-in.test.js',   // 那個月的帳單到齊了沒
       'test/card-due-date.test.js',   // 帳單印的繳款截止日（總覽付款時間軸的卡費金額）
       'test/card-fees.test.js',   // 帳單費用點名（功能候選 6-6）
       'test/card-identity.test.js',

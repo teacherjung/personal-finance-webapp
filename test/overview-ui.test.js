@@ -795,7 +795,7 @@ const monthText = (/** @type {number} */ n) => `${Number(monthsAgo(n).slice(5, 7
 async function startReview() {
   const card = (/** @type {number} */ n, /** @type {string} */ category, /** @type {number} */ amount, more = {}) => ({ id: `${n}${category}${amount}`, date: monthsAgo(n), type: 'expense', ledger: 'card', source: 'stmt', account: '合成卡', category, subcategory: `${category}細項`, amount, note: category, storeKey: category, stmtRef: `c|${monthsAgo(n)}|${amount}|${category}`, ...more });
   review.db = { transactions: [...[60000, 50000, 40000, 30000, 50000].map((amount, i) => card(6 - i, '生活', amount)), ...[['生活', 15000], ['養育', 10000], ['娛樂', 6000], ['居住', 4000], ['交通', 3000], ['健康', 1500], ['學習', 500]].map(([name, amount]) => card(1, String(name), Number(amount))),
-    card(3, '其他', -77, { storeKey: '合成店', note: '合成店退款', stmtRef: 'c|x|-77|合成店退款' }), { id: 'bank', date: monthsAgo(1), type: 'expense', category: '', amount: 41000, note: '繳卡費' }] };
+    card(3, '其他', -77, { storeKey: '合成店', note: '合成店退款', stmtRef: 'c|x|-77|合成店退款' }), ...[41000, 7000].map((amount, i) => ({ id: `bank${i}`, date: monthsAgo(i + 1), type: 'expense', category: '', amount, note: '繳卡費' }))] };
   Object.assign(review, { fails: false, hold: [], asked: [] });
   review.db.transactions.push(card(2, '其他', -365, { storeKey: '合成回饋', note: '合成回饋折抵', stmtRef: 'c|x|-365|回饋點數折抵' }));
   await start();
@@ -831,6 +831,17 @@ test('消費回顧比較：滑過長條先看、移開還原；點了或用選�
   assert.deepEqual(rest(), before);
   el('[data-bar="5"]').click();
   assert.deepEqual(compared(), usual);
+});
+
+test('選來比的那個月，後來發現帳單沒到齊：重畫之後改跟別的月份比，選單不會空著', async () => {
+  await startReview();
+  el('[data-bar="2"]').click();
+  assert.equal(compared()[1], `${monthText(4)}消費 40,000 元`);
+  review.db.transactions.push(...[1, 2, 3, 5, 6].map(n => ({ id: `rent${n}`, date: monthsAgo(n), type: 'expense', ledger: 'cashflow', source: 'bank', category: '居住', amount: 700 })));   // 別的月份都匯了銀行，只有那個月沒有
+  await app.router(); await settle();
+  assert.deepEqual(compared(), [`比 ${monthText(2)}少花`, `${monthText(2)}消費 50,700 元`, '4', '4']);
+  assert.deepEqual([...el('[data-rv="compare"]').options].map(each => each.value), ['4', '3', '1', '0']);
+  assert.match(el('[data-rv="compare"]').closest('.ov-rv').querySelectorAll('.ov-rv-bar')[2].className, /part/);
 });
 
 test('消費回顧分類：圓環與右邊那一排對得起來；再點一次或點中間回到原樣；全部分類看得到每一類，點進去有細項', async () => {

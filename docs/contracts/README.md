@@ -187,6 +187,7 @@
 - `lib/ai-transport.js`（**唯一**打 AI 供應商的檔：傳輸＋真引擎工廠；入外連登記閘 hosted-auth ALLOWED＋server.js OUTBOUND_ENDPOINTS）〔P1b-1 AI 解析引擎（2026-08-12，★3 拍板＝Anthropic）〕
 - `lib/bank-alias.js`（Stage 4：機構名正規化——台新與合庫限定別名、去重鍵／定存鍵的祖父比對形、疑似重複的寬鬆尺；從存好的銀行交易讀回帳單印的字、方向與學習鑰匙）
 - `lib/bank-statement.js`
+- `lib/bills-in.js`（那個月的帳單到齊了沒：每張卡的明細算到哪一天、漏匯哪一期、銀行扣了卡費卻找不到明細）
 - `lib/card-fees.js`（帳單費用點名的判準與彙總：循環利息／其他利息／違約金／國外手續費／年費／其他手續費，只看帳單原文；簽帳金融卡只認另記的國外交易服務費）
 - `lib/card-identity.js`（信用卡帳單的機構身分判準：證據只取「**第一筆交易列之前**」的表頭列、逐列比對、樣式錨定在列開頭＋否證器＋輸出不變量）
 - `lib/derive.js`（`pairRefunds`／`consumptionByMonth`——**與前端、投資多重命中**）
@@ -262,6 +263,7 @@
 - `test/bank-preview-layout.test.js`
 - `test/bank-raw-text.test.js`（Stage 2：帳單原文摘要／備註兩欄留底）
 - `test/bank-statement.test.js`（合成座標列）
+- `test/bills-in.test.js`（那個月的帳單到齊了沒：追哪幾張卡、算到哪一天、漏匯哪一期、銀行扣了卡費對不對得到明細）
 - `test/card-due-date.test.js`（帳單印的繳款截止日：判準與刻意不收的寫法）
 - `test/card-fees.test.js`（帳單費用點名：判準、12 個月窗口、匯入回應的 fees、呈現層）
 - `test/card-identity.test.js`（機構身分判準專卷：證據來源／否證器／不變量／端到端分流）

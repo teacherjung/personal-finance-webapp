@@ -23,7 +23,7 @@ after(() => {
   }
 });
 
-test('GET /api/monthly-review：最近已結清月預設選最新，交出退款與透支資料', async () => {
+test('GET /api/monthly-review：預設選最新的月份，交出退款與透支資料', async () => {
   const now = new Date();
   const last = new Date(now.getFullYear(), now.getMonth() - 1, 10);
   const month = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}`;
