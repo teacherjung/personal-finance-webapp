@@ -710,6 +710,9 @@ test('匯入｜名稱空白、說過「算在裡面」的帳戶：帳本裡有�
     if (status === 409) { assert.deepEqual([sent.body.error.slice(0, 6), sent.db.transactions], ['有帳戶沒有名', JSON.parse(JSON.stringify(book))], where); continue; }
     if (!more.transactions) assert.deepEqual(owners(sent.db), [name, name, name], `${where}：這一期的交易照樣掛在它底下`);
   }
+  // 舊交易是另一個也說過「算在裡面」的帳戶的，同一家銀行、同一個帳號：證明不了空白的這一個
+  const home = mine({ id: 'home', name: '家用', balance: 7, askBank: '台新' }), its = [past(undefined, { account: '家用' })];
+  assert.deepEqual([(await send([typed({ name: '', balance: 907000, askBank: '台新' }), home], rows, allMine, {}, its)).status, (await send([typed({ balance: 907000, askBank: '台新' }), home], rows, allMine, {}, its)).status], [409, 200]);
   // 沒有這一格、讀不出來、存成物件的：舊交易壞成一樣的，也證明不了
   for (const [why, name] of NAMELESS().filter(([, value]) => typeof value !== 'string')) {
     const lump = typed({ name, balance: 907000, askBank: '台新' }), book = [past(undefined, { account: name })];

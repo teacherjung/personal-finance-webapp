@@ -16,6 +16,7 @@ const { forgetAsked, forgetRule, ownAgain, ownAnswer, ownRows, ownTransfers, pai
 const { answerOwnTransfers, applyBalancesToDb, applyBankStatement, applyLearnedBankToDb, importBankTxToDb, learnFromBankEdit, listLearnedBank, listOwnTransfers, deleteLearnedBank, previewBankStatement, previewBankTxForDb } = await import('../lib/services/bank-import.js');
 const { avgMonthlyExpense, buildSummary } = await import('../lib/derive.js');
 const { buildOverview } = await import('../lib/overview.js');
+const { cashflowMonthSummary } = await import('../public/modules/cashflow-model.js');
 const { sanitizeLearnedBank, validateImportItem } = await import('../lib/schema.js');
 const { getDb, saveDb } = await import('../lib/repo.js');
 const { crudRoutes } = await import('../lib/routes/crud.js');
@@ -167,6 +168,10 @@ test('帳戶上沒有記下帳號、匯入時選了「已經算在裡面」的�
   assert.deepEqual(accts(db), []);
   db.accounts.at(-1).askBank = '合作金庫';
   assert.deepEqual(ownTransfers(db).map(q => q.names), [['合庫一筆']]);
+  // 同一個帳號匯了兩次、各選了一個這種帳戶：兩個都寫
+  db.transactions.push({ ...its, id: 'more', account: '合庫二筆' });
+  db.accounts.push(account('合庫二筆', undefined, { askBank: '合作金庫' }));
+  assert.deepEqual(ownTransfers(db).map(q => q.names), [['合庫一筆', '合庫二筆']]);
   // 反過來也一樣：合庫轉到台新，靠名字認的是台新那一個（兩家去重的那一串，帳號寫在不同的位置）
   const back = ledger(line('水費', { amount: 70 })), its2 = back.transactions[0];
   back.accounts = [];
@@ -190,6 +195,27 @@ test('靠名字認的帳戶，名稱存成數字、清單的（改過的備份�
   for (const [name, booked] of [[7, '7'], ['7', 7], [['7'], '7']]) assert.deepEqual(asked(name, booked), [['7']], JSON.stringify([name, booked]));
   for (const [name, booked] of [[undefined, undefined], [null, null], [undefined, null], [{}, '[object Object]']]) assert.deepEqual(asked(name, booked), [], JSON.stringify([name, booked]));
 });
+
+test('靠名字認的帳戶是哪個帳號，只看從對帳單匯進來的交易；手動記的、信用卡費的帶著銀行編號（改過的備份才會有）不算：不拿來問，也不會讓他說過的「是」一直算下去、少算支出', () => web(async call => {
+  const next = async () => /** @type {any} */ (statement([line(THERE, { date: '2026-12-28' }), line('薪水', { date: '2026-12-28', summary: '薪資', direction: 'in', amount: 77_000 })], { referenceDate: '2026-12-31' }));
+  for (const name of ['合庫一筆', 7]) for (const [why, more, its] of /** @type {[string, any, boolean][]} */ ([
+    ['從對帳單匯進來的', { source: 'bank', ledger: 'cashflow' }, true], ['手動記的', { source: 'manual', ledger: 'cashflow' }, false], ['信用卡費的', { source: 'bank', ledger: 'card' }, false]])) {
+    const db = byName(), where = `${why}，帳戶名 ${JSON.stringify(name)}`, asked = async () => /** @type {any[]} */ ((await call('GET', '/own-transfers')).body);
+    db.learnedBank = {};
+    db.accounts[1].name = name;
+    Object.assign(db.transactions[1], { account: String(name), ...more });
+    await store(db);
+    assert.deepEqual((await asked()).map(q => q.names), its ? [[String(name)]] : [], where);
+    // 登記真的收到那筆錢的帳戶、說「是」，再把它改成不是現金的：還像它的，只剩靠名字認的那一個
+    const { id } = (await call('POST', '/accounts', { ...account('合庫 活存', '90020001237702'), id: undefined })).body;
+    assert.equal((await call('POST', '/own-transfers/answer', { answers: (await asked()).map(q => ({ ...q, own: true })) })).body.moved, 1, where);
+    assert.equal((await call('PUT', `/accounts/${id}`, { type: 'other' })).status, 200, where);
+    assert.equal(ownAnswer(await getDb(), THERE), its || null, where);
+    await applyBankStatement('QUFBQQ==', undefined, next);
+    const { expense, net } = cashflowMonthSummary((await getDb()).transactions, '2026-12');
+    assert.deepEqual([expense, net], its ? [0, 77_000] : [70_000, 7_000], where);
+  }
+}));
 
 test('照帳單上的字分好的也列出來，寫著現在算成什麼；他教過這一種的不列，只說另外有幾筆', () => {
   const db = ledger(line(THERE, { amount: 1 }), line(`${THERE} 房貸`, { amount: 2 }), line(THERE, { amount: 3, summary: '網銀轉帳' }), line(THERE, { amount: 4, summary: '利息', direction: 'in' }));
