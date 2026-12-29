@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { JSDOM } from 'jsdom';
 
@@ -843,6 +844,14 @@ test('存檔｜帳戶的編號是數字、或跟別人重複：存的時候對�
     const [code, accounts, error] = await go([acc(7, now)], { id: 7, ...opened });
     assert.deepEqual([code, accounts], [409, [[7, '甲']]], `打開之後，${what}變了`); assert.match(String(error), same, what);
   }
+  // 頁面看不到完整帳號：末四碼一樣的，也認得出換了一個帳戶，餘額和帳號都不動
+  const hold = async (/** @type {string} */ accountNo) => { const book = await getDb(); Object.assign(book, { accounts: [acc(7, { accountNo })], transactions: [] }); await saveDb(book); };
+  for (const [what, later, status] of /** @type {[string, string, number][]} */ ([['對照：還是同一個帳號', '900100773301', 200], ['換成末四碼一樣的帳號', '900200883301', 409]])) {
+    await hold('900100773301'); const [opened] = await listed(); await hold(later); const [now] = await listed();
+    assert.deepEqual([opened.accountNoLast4, now.accountNoLast4, 'accountNo' in opened], ['3301', '3301', false], `前提：${what}，看末四碼都一樣`);
+    const sent = await save(opened, { name: '乙', balance: 77, accountNo: '' }), [kept] = sent.db.accounts;
+    assert.deepEqual([sent.status, kept.name, kept.balance, kept.accountNo], status === 200 ? [200, '乙', 77, ''] : [409, '甲', 7, later], what);
+  }
   // 網址跟送回來的那一筆，編號對不上：不挑其中一個來寫
   const book = await getDb(); book.accounts = [acc(7), acc('7'), acc(8)]; await saveDb(book);
   const res = await fetch(`${base}/accounts/7`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: '乙', seen: (await listed())[2] }) });
@@ -852,6 +861,15 @@ test('存檔｜帳戶的編號是數字、或跟別人重複：存的時候對�
   const card = await fetch(`${base}/cards/7`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: '改好的', seen: { id: 7 } }) });
   const after = await getDb(), cards = after.cards.map((/** @type {any} */ c) => [c.id, c.name]); after.cards = kept; await saveDb(after);
   assert.deepEqual([card.status, cards], [200, [[7, '數字的'], ['7', '改好的']]]);
+});
+
+test('頁面讀到的帳戶｜編號是數字、填過帳號的，多一個帳號的記號：帳號一樣才一樣，伺服器重開就換；編號是文字的、沒填帳號的沒有', () => {
+  const at = JSON.stringify(new URL('../lib/secret-fields.js', import.meta.url).href), rows = [{ id: 7, accountNo: '900100773301' }, { id: 0, accountNo: '900100773301' }, { id: 7, accountNo: '900200883301' }, { id: '7', accountNo: '900100773301' }, { id: 7 }, { id: 7, accountNo: '' }];
+  /** 另開一個程式讀，等於伺服器重開一次 @returns {any[]} */
+  const read = () => JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `import { projectAccount } from ${at}; console.log(JSON.stringify(${JSON.stringify(rows)}.map(projectAccount)))`], { encoding: 'utf8' })).map((/** @type {any} */ a) => a.accountNoMark);
+  const [first, same, other, ...rest] = read(), [restarted] = read();
+  assert.match(first, /^[0-9a-f]{64}$/); assert.equal(same, first); assert.notEqual(other, first); assert.notEqual(restarted, first);
+  assert.deepEqual(rest, [undefined, undefined, undefined]);
 });
 
 test('匯入｜新帳戶沒有名稱，以前刪掉的帳戶還留著交易：不可以替它取一個一樣的名字，別人的帳號會變成自己的', async () => {
