@@ -377,7 +377,7 @@ test('「算在裡面」的帳戶，它的名稱或交易上的帳戶名存成�
   }
 });
 
-test('「算在裡面」的帳戶沒有名稱、交易也沒寫帳戶名，或兩邊各存成一個物件：不當成同一個，也不跟空白的混在一起；空白對空白的照樣算', () => {
+test('「算在裡面」的帳戶沒有名稱、交易也沒寫帳戶名，或兩邊各存成一個物件：不當成同一個，也不跟空白的混在一起；空白對空白的照樣算。打開 App 對齊，只憑末四碼的一筆都不改掛', () => {
   const odd = () => JSON.parse('{"toString":null}'), GONE = [undefined, null, odd(), [], { label: '薪轉' }, [{ label: '家用' }], ['家用', { label: '家用' }]], ref = (/** @type {string} */ last) => `bank|****${last}|2026-11-07|in|77000|470000|薪資|合成薪水`;
   const paid = { bank: '合作金庫', referenceDate: REF, accounts: [], accountCurrency: { '013355****6602': 'TWD' }, transactions: [{ acctSuffix: '6602', acctMasked: '013355****6602', date: '2026-11-05', summary: '轉帳', direction: 'out', amount: 47000, balance: 53000, note: '812-900100****3301' }] };
   const pairs = /** @type {[any, any, boolean][]} */ ([...GONE.flatMap(name => [...GONE, ''].map(account => [name, account, false])), ...GONE.map(account => ['', account, false]), ['', '', true], ['[object Object]', '[object Object]', true], ['[object Object]', { label: '薪轉' }, false], [0, '0', true], ['0', 0, true], [false, 'false', true]]);
@@ -386,10 +386,10 @@ test('「算在裡面」的帳戶沒有名稱、交易也沒寫帳戶名，或�
     const why = `帳戶 ${JSON.stringify([name])}、交易 ${JSON.stringify([account])}`, lump = mine({ name, balance: 907000, askBank: '台新' });
     const tx = { id: 't', source: 'bank', type: 'income', amount: 77000, account, bankRef: ref('3301') };
     assert.equal(previewBankTxForDb({ accounts: [lump], transactions: [tx], settings: {} }, /** @type {any} */ (paid)).rows[0].type, same ? 'transfer' : 'expense', `${why}：認錯了，付給別人的錢會變成轉給自己`);
-    const db = { accounts: [lump, mine({ id: 'other', name: '家用', bank: '台新', accountNo: '3301' })], transactions: [{ ...tx }] };
-    const stays = same || account === '';   // 帳戶名空白的，只憑末四碼不改掛（題名關鍵字「只憑末幾碼不改掛」）
-    assert.equal(reconcileBankTxAccountNames(db), stays ? 0 : 1, why);
-    assert.equal(db.transactions[0].account === '家用', !stays, `${why}：打開 App 對齊`);
+    for (const [bankRef, moves] of /** @type {[string, number][]} */ ([[tx.bankRef, 0], [tx.bankRef.replace('****3301', '3301'), 0], [tx.bankRef.replace('****3301', '73301'), 0], [tx.bankRef.replace('****3301', MASK), 1]])) {
+      const db = { accounts: [lump, mine({ id: 'other', name: '家用', bank: '台新', accountNo: moves ? '900100773301' : bankRef.split('|')[1].replace(/\*/g, '') })], transactions: [{ ...tx, bankRef }] };
+      assert.deepEqual([reconcileBankTxAccountNames(db), db.transactions[0].account], [moves, moves ? '家用' : account], `${why}：打開 App 對齊，記的是 ${bankRef.split('|')[1]}`);
+    }
   }
 });
 
@@ -1173,9 +1173,10 @@ test('改名｜沒有名稱的帳戶補上名稱：另一個空白名稱、說�
   for (const name of [undefined, null, JSON.parse('{"toString":null}'), { label: '薪轉' }]) {
     const db = await getDb();
     db.accounts = [mine({ name, balance: 7000, bank: '台新', accountNo: '900200****7702' }), mine({ id: 'blank', name: '', balance: 907000, askBank: '台新' })];
-    db.transactions = [{ id: 't', date: '2026-11-07', type: 'income', category: '薪資', amount: 77000, account: '', source: 'bank', bankRef: 'bank|****7702|2026-11-07|in|77000|470000|薪資|合成薪水' }];
+    db.transactions = ['', name].map((account, i) => ({ id: `t${i}`, date: '2026-11-07', type: 'income', category: '薪資', amount: 77000, account, source: 'bank', bankRef: 'bank|****7702|2026-11-07|in|77000|470000|薪資|合成薪水' }));
     await saveDb(db);
-    assert.deepEqual(owners((await put('mine', { name: '薪轉' })).db), [''], `${JSON.stringify([name])}：沒有這一格、讀不出來，跟空白不是同一回事`);
+    const kept = owners(await getDb());
+    assert.deepEqual(owners((await put('mine', { name: '薪轉' })).db), kept, `${JSON.stringify([name])}：沒有這一格、讀不出來，跟空白不是同一回事；兩邊都讀不出來，也不是同一個名字`);
   }
 });
 
@@ -1251,7 +1252,7 @@ const ITS = 'bank|900200****7702', ITS_FULL = '900200557702', LAST4 = 'bank|****
 
 test('改名｜名稱空白的帳戶取了名：交易上的帳號證明得了是別的帳戶的，不跟著改；那個帳戶一有名稱，就掛給它', async () => {
   for (const [why, who, more] of /** @type {[string, string, any][]} */ ([
-    ['登記全號，對帳單印遮罩', ITS, { accountNo: ITS_FULL }], ['登記的跟印的一樣', ITS, { accountNo: '900200****7702' }], ['兩邊都是全號', `bank2|台新|${ITS_FULL}`, { accountNo: ITS_FULL }], ['沒有登記是哪一家銀行', ITS, { accountNo: ITS_FULL, bank: undefined }],
+    ['登記全號，對帳單印遮罩', ITS, { accountNo: ITS_FULL }], ['登記的跟印的一樣', ITS, { accountNo: '900200****7702' }], ['兩邊都是全號', `bank2|台新|${ITS_FULL}`, { accountNo: ITS_FULL }], ['沒有登記是哪一家銀行', ITS, { accountNo: ITS_FULL, bank: undefined }], ['兩邊都是全號，沒有登記是哪一家銀行', `bank2|台新|${ITS_FULL}`, { accountNo: ITS_FULL, bank: undefined }],
     ['舊資料沒寫種類，當成現金', ITS, { accountNo: ITS_FULL, type: undefined }], ['舊資料沒寫幣別，當成台幣', ITS, { accountNo: ITS_FULL, currency: undefined }],
   ])) assert.deepEqual(await whose(who, more), ['', '家用', '家用', '家用'], why);
 });
@@ -1259,6 +1260,7 @@ test('改名｜名稱空白的帳戶取了名：交易上的帳號證明得了�
 test('改名｜名稱空白的帳戶取了名：交易的最後四碼跟別的帳戶一樣，也不改；先取哪一個的名字、別的帳戶本來就有名稱，都一樣', async () => {
   for (const [why, who, more] of /** @type {[string, string, any][]} */ ([
     ['登記全號，對帳單只印末四碼', LAST4, { accountNo: ITS_FULL }], ['兩邊都只有末四碼', LAST4, { accountNo: '7702' }], ['舊格式記了末五碼', 'bank|57702', { accountNo: ITS_FULL }], ['舊格式記了末五碼，只登記末四碼', 'bank|57702', { accountNo: '7702' }],
+    ['舊格式記了末五碼，也只登記那五碼', 'bank|57702', { accountNo: '57702' }], ['舊格式記了末六碼，也只登記那六碼', 'bank|557702', { accountNo: '557702' }], ['舊格式記了一長串，登記的一樣長', `bank|${ITS_FULL}`, { accountNo: ITS_FULL }],
     ['只登記末四碼，對帳單印遮罩', ITS, { accountNo: '7702' }], ['只登記末四碼、前面打了星號', ITS, { accountNo: '****7702' }], ['只登記末五碼，對帳單印遮罩', ITS, { accountNo: '57702' }], ['登記的寫了字', ITS, { accountNo: '台新 7702' }],
     ['只登記末四碼，對帳單印全號', `bank2|台新|${ITS_FULL}`, { accountNo: '7702' }], ['登記的遮罩，看得到的前幾碼不一樣', ITS, { accountNo: '900300****7702' }], ['登記的全號，前幾碼不一樣', ITS, { accountNo: '900300557702' }],
     ['銀行代碼加末四碼，對帳單印遮罩', ITS, { accountNo: '812-****7702' }], ['銀行代碼加末四碼，對帳單印全號', `bank2|台新|${ITS_FULL}`, { accountNo: '812-7702' }], ['寫了兩個帳號，後面那個只有末四碼', ITS, { accountNo: '900300557703／7702' }], ['寫了兩個帳號，後面那個比較長', ITS, { accountNo: '900200****7702／90020055880412' }],
@@ -1294,7 +1296,7 @@ test('改名｜名稱空白的帳戶取了名：別的帳戶的帳號讀不出�
 
 test('打開 App、別的帳戶存檔｜帳戶名空白的銀行交易：只憑末幾碼不改掛，帳號證明得了的才改；寫著舊名字的，只憑末四碼也照舊改', () => {
   for (const [why, who, accountNo, proven] of /** @type {[string, string, string, boolean][]} */ ([
-    ['對帳單只印末四碼', LAST4, ITS_FULL, false], ['兩邊都只有末四碼', LAST4, '7702', false], ['登記全號，對帳單印遮罩', ITS, ITS_FULL, true], ['登記的跟印的一樣', ITS, '900200****7702', true],
+    ['對帳單只印末四碼', LAST4, ITS_FULL, false], ['兩邊都只有末四碼', LAST4, '7702', false], ['舊格式記了末五碼，也只登記那五碼', 'bank|57702', '57702', false], ['登記全號，對帳單印遮罩', ITS, ITS_FULL, true], ['兩邊都是全號', `bank2|台新|${ITS_FULL}`, ITS_FULL, true], ['登記的跟印的一樣', ITS, '900200****7702', true],
   ])) for (const [account, moves] of /** @type {[string, boolean][]} */ ([['', proven], ['　', proven], ['台新 7702', true]])) for (const saved of [false, true]) {
     const acc = mine({ id: 'other', name: '家用', bank: '台新', accountNo }), db = { accounts: [acc], transactions: [past(who, { account })] };
     reconcileBankTxAccountNames(db, saved ? { acc, from: '家用' } : undefined);
@@ -1328,7 +1330,7 @@ test('改名｜名稱空白的帳戶，取名的同一次改成別種幣別、�
   const full = { bank: '台新', accountNo: ITS_FULL }, date = { cdKey: '台新|7702|TWD|2026/07/07~2027/07/07|500000|#1' };
   for (const [why, more, patch, who, first, last] of /** @type {[string, any, any, string, string, string][]} */ ([
     ['改成美元', full, { currency: 'USD' }, ITS, '家用', '家用'], ['改成投資', full, { type: 'investment' }, ITS, '家用', '家用'], ['沒登記是哪一家銀行', { accountNo: ITS_FULL }, { currency: 'USD' }, ITS, '家用', '家用'], ['登記的跟印的一樣', { ...full, accountNo: '900200****7702' }, { currency: 'USD' }, ITS, '家用', '家用'],
-    ['只印末四碼，證明不了', full, { currency: 'USD' }, LAST4, '', '薪轉'], ['帳號也換掉', full, { currency: 'USD', accountNo: '900300557703' }, ITS, '', '薪轉'], ['帳號也清掉', full, { currency: 'USD', accountNo: '' }, ITS, '', '薪轉'],
+    ['兩邊都是全號', full, { type: 'investment' }, `bank2|台新|${ITS_FULL}`, '家用', '家用'], ['只印末四碼，證明不了', full, { currency: 'USD' }, LAST4, '', '薪轉'], ['舊格式記了末五碼，也只登記那五碼，證明不了', { ...full, accountNo: '57702' }, { type: 'investment' }, 'bank|57702', '', '薪轉'], ['帳號也換掉', full, { currency: 'USD', accountNo: '900300557703' }, ITS, '', '薪轉'], ['帳號也清掉', full, { currency: 'USD', accountNo: '' }, ITS, '', '薪轉'],
     ['本來就是美元', { ...full, currency: 'USD' }, { type: 'investment' }, ITS, '薪轉', '薪轉'], ['本來就是投資', { ...full, type: 'investment' }, { currency: 'USD' }, ITS, '薪轉', '薪轉'], ['本來就是定存', { ...full, ...date }, { currency: 'USD' }, ITS, '薪轉', '薪轉'],
   ])) for (const [blank, near] of [['', '　'], ['　', '']]) for (const order of [['mine', 'other'], ['other', 'mine']]) {
     const db = await getDb(), same = { account: blank }, still = [past(ITS, { ...same, id: 'hand', source: undefined }), past(ITS, { ...same, id: 'card', ledger: 'card' }), past(ITS, { id: 'near', account: near })];
@@ -1344,16 +1346,16 @@ test('改名｜名稱空白的帳戶，取名的同一次改成別種幣別、�
   }
 });
 
-/** 別家銀行轉 47,000 給這個帳號（備註打星號的才認得出是帳號）：預覽說的、真的匯進去存下來的收支別，和那個月的結餘。匯完把帳本放回去 @param {string} note */
+/** 別家銀行轉 47,000 給這個帳號（備註打星號的才認得出是帳號）：預覽說的、真的匯進去存下來的收支別，和那個月的支出、結餘。匯完把帳本放回去 @param {string} note */
 async function paying(note) {
   const paid = PAID(), keep = structuredClone(await getDb()); paid.transactions[1].note = note;
   const shown = previewBankTxForDb(await getDb(), /** @type {any} */ (paid)).rows[1].type, db = await pay(paid);
-  const seen = [shown, db.transactions.find((/** @type {any} */ t) => t.amount === 47000)?.type, computeCashflow(db, '2026-11').net];
+  const { expense, net } = computeCashflow(db, '2026-11'), seen = [shown, db.transactions.find((/** @type {any} */ t) => t.amount === 47000)?.type, expense, net];
   await saveDb(Object.assign(await getDb(), keep));
   return seen;
 }
 /** 內＝自己轉自己、支＝支出（薪水 15,000 照算） */
-const FLOW = { 內: ['transfer', 'transfer', 15000], 支: ['expense', 'expense', -32000] };
+const FLOW = { 內: ['transfer', 'transfer', 0, 15000], 支: ['expense', 'expense', 47000, -32000] };
 
 test('改名｜兩個帳戶的名稱都是空白，一個一個取名：先取哪一個，舊交易掛的帳戶、別家銀行轉進來算什麼都一樣；重開 App、再匯一期、把一個移出帳本之後也一樣', async () => {
   const CATHAY = 'bank2|國泰世華銀行|700700****8804', ME = `812-${MASK}`, IT = '812-900200****7702';
@@ -1390,6 +1392,83 @@ test('改名｜兩個帳戶的名稱都是空白，一個一個取名：先取�
     const again = await send(now.accounts, [demand(), time(500000)], allMine, { transactions: TX.map(t => ({ ...t, date: t.date.replace('-11-', '-10-') })) }, now.transactions);   // 十月的，不影響十一月的結餘
     assert.deepEqual([again.status, owners(await reopen())], [200, [...want, '薪轉', '薪轉']], `${when}：再匯一期，新交易掛甲，舊的不動`);
     await look('再匯一期', later);
+  }
+});
+
+/** 兩個名稱空白的帳戶：甲說過「算在裡面」、沒有帳號，乙照 `other` 登記。照 `order` 取名，回那一筆舊交易掛在誰名下：每取一次名，存檔當下、重開 App 各看一次
+ * @param {string} who @param {any} other @param {any} patch 乙取名的同一次還改了什麼 @param {string[]} order @param {any} [lump] */
+async function naming(who, other, patch, order, lump = {}) {
+  const db = await getDb(), seen = [];
+  db.accounts = JSON.parse(JSON.stringify([typed({ name: '', balance: 907000, askBank: '台新', ...lump }), mine({ id: 'other', name: '', balance: 7, bank: '台新', ...other })]));
+  db.transactions = [past(who), past(who, { id: 'hand', source: undefined }), past(who, { id: 'card', ledger: 'card' }), past(who, { id: 'near', account: '　' })];
+  await saveDb(db);
+  for (const id of order) for (const now of [(await put(id, id === 'mine' ? { name: '薪轉' } : { name: '家用', ...patch })).db, await reopen()]) {
+    const [its, ...others] = owners(now); seen.push(its);
+    assert.deepEqual(others, ['', '', '　'], '手動記的、信用卡費的、寫著另一種空白的都不動');
+  }
+  return seen;
+}
+
+test('改名｜舊格式只記末幾碼、沒有星號：登記的剛好是同樣那幾碼，也不是證明。乙取名的同一次改成投資，舊交易留空白，轉過去的 47,000 不變成支出；帳號證明得了的才跟著乙', async () => {
+  // 三個字：兩個都在、甲移出帳本、乙移出帳本的時候，轉給乙那個帳號的算什麼
+  for (const [why, who, accountNo, patch, owner, flows] of /** @type {[string, string, string, any, string, string][]} */ ([
+    ['舊格式記了末五碼', 'bank|57702', '57702', { type: 'investment' }, '', '內支內'], ['打了星號的末五碼', 'bank|****57702', '57702', { type: 'investment' }, '', '內支內'], ['舊格式記了一長串', `bank|${ITS_FULL}`, ITS_FULL, { type: 'investment' }, '', '內支內'],
+    ['兩邊都是全號', `bank2|台新|${ITS_FULL}`, ITS_FULL, { type: 'investment' }, '家用', '支支支'], ['登記全號，對帳單印遮罩', ITS, ITS_FULL, { type: 'investment' }, '家用', '支支支'],
+    ['舊格式記了末五碼，改成美元', 'bank|57702', '57702', { currency: 'USD' }, '', '內內內'], ['兩邊都是全號，改成美元', `bank2|台新|${ITS_FULL}`, ITS_FULL, { currency: 'USD' }, '家用', '內內支'], ['登記全號，對帳單印遮罩，改成美元', ITS, ITS_FULL, { currency: 'USD' }, '家用', '內內支'],
+  ])) {
+    assert.deepEqual(await naming(who, { accountNo }, patch, ['other']), [owner, owner], why);
+    const all = structuredClone(await getDb());
+    for (const [i, gone] of [null, 'mine', 'other'].entries()) {
+      await saveDb(Object.assign(await getDb(), structuredClone(all)));
+      if (gone) { assert.equal((await fetch(`${base}/accounts/${gone}`, { method: 'DELETE' })).status, 200); await reopen(); }
+      assert.deepEqual([await paying('812-900200****7702'), await paying('812-900300****8804')], [FLOW[/** @type {'內'|'支'} */ (flows[i])], FLOW.支], `${why}｜${gone ? `移出 ${gone}` : '兩個都在'}：轉給乙那個帳號的、轉給外人的`);
+    }
+  }
+});
+
+test('改名｜舊格式只記末幾碼、沒有星號：另一個空白帳戶說過「算在裡面」、是同一家銀行，那一筆留空白，跟打了星號的同一個算法；記幾碼、登記幾碼、怎麼寫銀行、先取哪一個的名字都一樣', async () => {
+  const TAILS = [ITS_FULL.slice(-4), ITS_FULL.slice(-5), ITS_FULL.slice(-6), ITS_FULL], ORDERS = [['other'], ['mine', 'other'], ['other', 'mine']];
+  const cases = [...TAILS.flatMap(tail => [...new Set([tail, '57702', ITS_FULL, '900200****7702'])].map(accountNo => /** @type {[string, any, any]} */ ([tail, { accountNo }, {}]))),
+    ...['7702', '57702'].flatMap(tail => /** @type {[string, any, any][]} */ ([[tail, { accountNo: tail, bank: undefined }, {}], [tail, { accountNo: tail, bank: '台新國際商業銀行' }, {}], [tail, { accountNo: tail }, { askBank: '台新國際商業銀行' }], [tail, { accountNo: `812-${tail}` }, {}]]))];
+  for (const [tail, other, lump] of cases) for (const patch of [{}, { type: 'investment' }, { currency: 'USD' }]) for (const order of ORDERS) {
+    // 乙先取名、同一次改成收不到台幣交易的，甲再取名，那一筆會跟著甲：契約「守不到」說的，兩種寫法都一樣
+    const last = order.length > 1 && order[0] === 'other' && Object.keys(patch).length ? '薪轉' : '', want = order.flatMap((_, i) => Array(2).fill(i === order.length - 1 ? last : ''));
+    for (const who of [`bank|${tail}`, `bank|****${tail}`]) assert.deepEqual(await naming(who, other, patch, order, lump), want, `${who}｜乙 ${JSON.stringify(other)}、甲 ${JSON.stringify(lump)}｜${JSON.stringify(patch)}｜照 ${order} 取名`);
+  }
+});
+
+test('打開 App、改名｜舊格式只記末幾碼、沒有星號：登記過同一家銀行、而且只有一個帳戶的末幾碼一樣，才掛給它；分不出來的留著原來的帳戶名', async () => {
+  const its = (/** @type {any} */ more = {}) => mine({ id: 'other', name: '家用', balance: 7, bank: '台新', accountNo: '57702', ...more }), long = (/** @type {any} */ more = {}) => typed({ name: '薪轉', bank: '台新', accountNo: ITS_FULL, ...more });
+  /** 舊格式、打星號的兩種寫法，打開 App 之後各掛在誰名下 @param {any[]} accounts @param {string} tail @param {any} account */
+  const opened = async (accounts, tail, account) => {
+    const seen = [];
+    for (const who of [`bank|${tail}`, `bank|****${tail}`]) { await saveDb(Object.assign(await getDb(), { accounts: JSON.parse(JSON.stringify(accounts)), transactions: [past(who, { account })] })); seen.push(owners(await reopen())[0]); }
+    return seen;
+  };
+  for (const [why, accounts, tail, want] of /** @type {[string, any[], string, string[]][]} */ ([
+    ['只有它', [its()], '57702', ['家用', '家用']], ['另一個登記全號，末五碼也一樣', [long(), its()], '57702', ['薪轉', '薪轉']], ['另一個的末五碼不一樣', [long({ accountNo: '900200887702' }), its()], '57702', ['家用', '家用']],
+    ['另一個是別家銀行的', [long({ bank: '合作金庫' }), its()], '57702', ['家用', '家用']], ['另一個是美元', [long({ currency: 'USD' }), its()], '57702', ['家用', '家用']], ['沒有登記是哪一家銀行', [its({ bank: undefined })], '57702', ['薪轉', '薪轉']],
+    ['另一個沒有登記是哪一家銀行，末五碼也一樣', [long({ bank: undefined }), its()], '57702', ['薪轉', '薪轉']], ['簽帳金融卡建的，只知道末四碼', [its({ accountNo: '****7702', accountNoSuffixOnly: true })], '57702', ['薪轉', '薪轉']],
+    ['只記了末四碼：舊格式從來不拿它認帳戶', [its({ accountNo: '7702' })], '7702', ['薪轉', '家用']], ['只記了末三碼', [its({ accountNo: '702' })], '702', ['薪轉', '家用']],
+  ])) assert.deepEqual(await opened(accounts, tail, '薪轉'), want, `${why}：舊格式、打了星號`);
+  for (const who of ['bank|57702', 'bank|****57702']) {   // 兩個都空白、都沒說過「算在裡面」，末五碼也都一樣：先取哪一個的名字都分不出是誰的
+    for (const order of [['mine', 'other'], ['other', 'mine']]) assert.deepEqual(await naming(who, { accountNo: '57702' }, {}, order, { askBank: undefined, bank: '台新', accountNo: ITS_FULL }), Array(4).fill(''), `${who}｜照 ${order} 取名`);
+    assert.deepEqual(await naming(who, { accountNo: '57702', bank: undefined }, {}, ['other'], { askBank: undefined }), ['', ''], `${who}：只有乙對得上，可是它沒有登記是哪一家銀行`);
+    assert.deepEqual(await naming(who, { accountNo: '57702' }, {}, ['other'], { askBank: undefined }), ['家用', '家用'], `${who}：對照，登記過同一家`);
+  }
+});
+
+test('改名｜舊格式只記末幾碼、沒有星號，交易寫著它的舊名：帳戶沒有登記是哪一家銀行也跟著改；別的帳戶末幾碼也一樣，就分不出是誰的，不改', async () => {
+  const lump = typed({ name: '共用', balance: 907000, askBank: '台新' }), its = mine({ id: 'other', name: '共用', balance: 7, accountNo: '57702' }), third = (/** @type {any} */ more = {}) => mine({ id: 'third', name: '備用', balance: 7, bank: '台新', accountNo: '900300557702', ...more });
+  for (const [why, more, want] of /** @type {[string, any[], string][]} */ ([
+    ['沒有別人', [], '家用'], ['第三個的末五碼也一樣', [third()], '共用'], ['也沒有登記是哪一家銀行', [third({ bank: undefined })], '共用'], ['第三個只有末四碼一樣', [third({ accountNo: '900300887702' })], '家用'], ['第三個是別家銀行的', [third({ bank: '合作金庫' })], '家用'], ['第三個是投資', [third({ type: 'investment' })], '家用'],
+  ])) {
+    await saveDb(Object.assign(await getDb(), { accounts: JSON.parse(JSON.stringify([lump, its, ...more])), transactions: ['bank|57702', undefined].map((ref, i) => past(ref, { id: `t${i}`, account: '共用', ...(ref ? {} : { source: undefined, bankRef: undefined }) })) }));
+    for (const now of [(await put('other', { name: '家用' })).db, await reopen()]) assert.deepEqual(owners(now), [want, '家用'], `${why}；後一筆是手動記的，照名字改`);
+    if (more.length) continue;
+    assert.deepEqual(await paying('812-900200****7702'), FLOW.內, '轉給它的是自己轉自己');
+    assert.equal((await fetch(`${base}/accounts/other`, { method: 'DELETE' })).status, 200);
+    assert.deepEqual(await paying('812-900200****7702'), FLOW.支, '移出帳本之後，轉給它的是支出；那一筆要是還叫「共用」，會被當成轉給自己');
   }
 });
 
