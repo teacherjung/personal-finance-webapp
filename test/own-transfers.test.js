@@ -1133,6 +1133,18 @@ test('編號和名稱都是空的、都讀不出來的帳戶，和編號裡有�
   assert.deepEqual(ownTransfers(db).map(q => q.names), [['合庫 後來的']]);
 });
 
+test('兩個靠名字認的帳戶，後一個的交易沒有寫帳號（改過的備份才會有）：說「不是」之後刪掉前一個，不會把後一個也當成問過的；它的帳號看得到了，照樣問', () => {
+  const db = byName(), its = db.transactions[1];
+  db.accounts.push(account('合庫二筆', undefined, { id: 'a3', askBank: '合作金庫' }));
+  db.transactions.push({ ...its, id: 'none', account: '合庫二筆', bankRef: its.bankRef.replace('90020001****7702', '') });
+  assert.notEqual(db.transactions.at(-1).bankRef, its.bankRef, '前提：真的拿掉了帳號');
+  setOwnAnswer(db, THERE, false);
+  change(db, db.accounts[1], null);
+  assert.deepEqual(ownTransfers(db), [], '前提：還看不到它的帳號，沒有東西可以問');
+  db.transactions.push({ ...its, id: 'more', account: '合庫二筆' });
+  assert.deepEqual(ownTransfers(db).map(q => q.names), [['合庫二筆']]);
+});
+
 test('帳本少了帳戶、交易、學過的那幾格：當作沒有，讀得到也改得動', () => {
   const { accounts, transactions } = byName();
   assert.deepEqual([{}, { transactions }, { accounts }].map(db => [ownTransfers(db), rulesInUse(db), forgetAsked(db, null, accounts[0])]), Array(3).fill([[], [], undefined]));

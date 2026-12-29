@@ -175,11 +175,11 @@ test('保險頁｜名稱存成物件（不是文字）的保單不擋整頁：�
 
 for (const [page, ledger, listed] of /** @type {[string, string, string[]][]} */ ([
   ['#cashflow', 'cashflow', ['（不指定）', '甲戶']], ['#transactions', 'card', ['（不指定）', '甲戶', '甲卡']],
-])) test(`${page} 編輯窗｜帳戶與卡片的名稱存成物件（不是文字）：視窗照開，帳戶選單只列讀得出名稱的`, async () => {
+])) test(`${page} 編輯窗｜帳戶與卡片的名稱存成物件（不是文字）：視窗照開，帳戶選單只列讀得出名稱的，同一個名稱列一次`, async () => {
   await boot();
   const keep = { accounts: API['/api/accounts'], cards: API['/api/cards'], transactions: API['/api/transactions'] };
-  API['/api/accounts'] = ['甲戶', odd(), { label: '丁戶' }].map((name, i) => ({ id: `a${i}`, name, type: 'cash', currency: 'TWD', balance: 7 }));
-  API['/api/cards'] = [...keep.cards, { id: 'odd-c', name: odd(), type: 'credit' }, { id: 'obj-c', name: { label: '丁卡' }, type: 'credit' }];
+  API['/api/accounts'] = ['甲戶', odd(), { label: '丁戶' }, '甲戶', ['甲戶']].map((name, i) => ({ id: `a${i}`, name, type: 'cash', currency: 'TWD', balance: 7 }));
+  API['/api/cards'] = [...keep.cards, { id: 'odd-c', name: odd(), type: 'credit' }, { id: 'obj-c', name: { label: '丁卡' }, type: 'credit' }, { id: 'same-c', name: '甲戶', type: 'credit' }];
   API['/api/transactions'] = [{ id: 'x1', date: '2026-07-07', type: 'expense', category: '其他', amount: 7, account: '甲戶', ledger }];
   el('#modal-root').innerHTML = '';
   try {

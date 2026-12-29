@@ -20,7 +20,7 @@ process.env.STORE_FILE = TEST_STORE;
 
 const { app } = await import('../server.js');
 const { getDb, saveDb } = await import('../lib/repo.js');
-const { parseTaishinDebit } = await import('../lib/bank-statement.js');
+const { MASK_CHARS, parseTaishinDebit } = await import('../lib/bank-statement.js');
 const { issueAiTicket } = await import('../lib/ai-confirm-ticket.js');
 const { accountLinks } = await import('../lib/services/account-questions.js');
 const { applyBalancesToDb, applyBankStatement, blankTxFollows, previewBalancesForDb, previewBankTxForDb, applyOptsFromBody, reconcileBankTxAccountNames } = await import('../lib/services/bank-import.js');
@@ -1279,18 +1279,34 @@ test('改名｜名稱空白的帳戶取了名：兩邊都看得到前面幾碼�
     ['前面寫了字', ITS, '台新 900200****02'], ['前面寫了英文字', ITS, 'TSIB900200****'], ['英文字加銀行代碼', ITS, 'TSIB812-900200****'], ['後面寫了字，遮罩是圓點', ITS, '900200••••（家用）'], ['寫了兩個帳號', ITS, '900200****8804／900200****'], ['寫了兩個帳號，中間空一格', ITS, '900200••••02 900200••••8804'], ['銀行代碼加帶字母的', 'bank|AB9002****7702', '812-AB****02'],
     ['寫了兩個帳號，中間空一格，後面那個有橫線', `bank2|台新|${ITS_FULL}`, '900300668804 900-200****'], ['寫了兩個帳號，中間是橫線，前面那個有空格', ITS, '900 200****-900300668804'], ['寫了兩個帳號，中間空一格，前面那個有空格、後面那個有橫線', ITS, '9002 00** 9003-0066-8804'],
     ['中間是長橫線', ITS, '900–200****'], ['中間是句點', ITS, '900.200.****'], ['只看得到中間幾碼，對帳單印全號', `bank2|台新|${ITS_FULL}`, '****5577****'],
+    ['單獨一顆星號', ITS, '900200*02'], ['遮罩中間夾著斜線', ITS, '900200x/x/x02'], ['一個字一個字隔開的遮罩', ITS, '900 200 X X X X 0 2'], ['兩個帳號，前一個遮住後面、後一個遮住前面，中間只空一格', `bank2|台新|${ITS_FULL}`, '900200**** ****8804'],
+    ['只寫了前面六碼', ITS, '900200'], ['只寫了前面六碼，對帳單印全號', `bank2|台新|${ITS_FULL}`, '9002-00'], ['只寫了前面九碼', ITS, '900-200-557'], ['只寫了前面，前面有銀行代碼', ITS, '812-900200'], ['銀行代碼連著寫', ITS, '812900200'], ['只寫了前面，後面寫了字', ITS, '900200…（家用）'], ['寫了兩個帳號，後面那個只寫了前面', ITS, '900300668804／900200'],
+    ['用程式不當成遮罩的符號遮住', ITS, '900200##02'], ['帳號後面多寫了幾碼，對帳單印全號', `bank2|台新|${ITS_FULL}`, `${ITS_FULL}001`], ['對帳單印的有英文字，登記的沒寫', 'bank|AB9002****7702', '9002****'], ['連起來剛好 34 碼', `bank2|台新|${'9'.repeat(32)}7702`, `${'9'.repeat(32)}7 ****`],
   ]) assert.deepEqual(await whose(who, { accountNo }), ['', '', '', ''], why);
 });
 
 test('改名｜名稱空白的帳戶取了名：看不出可能是別的帳戶的，照樣跟著改；只憑兩三碼、只剩星號、別家銀行、收不到台幣交易的都不算', async () => {
   for (const [why, who, more] of /** @type {[string, string, any][]} */ ([
-    ['沒填', ITS, {}], ['寫的是字', ITS, { accountNo: '家裡的' }], ['最後一碼不一樣', ITS, { accountNo: '900200557703' }], ['只填了末三碼', LAST4, { accountNo: '702' }], ['只填了末三碼，對帳單印遮罩', ITS, { accountNo: '****702' }], ['只填了末三碼，對帳單印全號', `bank2|台新|${ITS_FULL}`, { accountNo: '****702' }], ['兩段連起來有 35 碼', LAST4, { accountNo: `${'9'.repeat(31)}7 702` }], ['銀行代碼加末三碼', LAST4, { accountNo: '812-702' }],
+    ['沒填', ITS, {}], ['寫的是字', ITS, { accountNo: '家裡的' }], ['最後一碼不一樣', ITS, { accountNo: '900200557703' }], ['只填了末三碼', LAST4, { accountNo: '702' }], ['只填了末三碼，對帳單印遮罩', ITS, { accountNo: '****702' }], ['只填了末三碼，對帳單印全號', `bank2|台新|${ITS_FULL}`, { accountNo: '****702' }], ['連起來有 35 碼', `bank2|台新|${'9'.repeat(32)}7702`, { accountNo: `${'9'.repeat(32)}77 ****` }], ['銀行代碼加末三碼', LAST4, { accountNo: '812-702' }],
     ['寫了第幾本，剛好是最後一碼', LAST4, { accountNo: '第2本' }], ['對帳單只印末三碼，只填了兩碼', 'bank|****702', { accountNo: '02' }],
     ['只有星號', ITS, { accountNo: '****' }], ['銀行代碼後面只有星號', ITS, { accountNo: '777****' }], ['圓點當星號、前面寫了字', ITS, { accountNo: '國泰 777••••' }], ['只看得到前幾碼，對帳單只印末四碼：沒有一碼可以對', LAST4, { accountNo: '900200****' }],
     ['寫了兩個帳號，後面那個前幾碼不一樣', `bank2|台新|${ITS_FULL}`, { accountNo: '900300668804 901-200****' }], ['隔著一段才連得起來的不算', `bank2|台新|${ITS_FULL}`, { accountNo: '900 77 200****' }],
+    ['只寫了前面三碼', ITS, { accountNo: '900' }], ['只寫了前面，對不上', ITS, { accountNo: '900300' }], ['寫到十碼：是寫完整的，最後四碼不一樣', ITS, { accountNo: '9002005577' }], ['只寫了前面，對帳單只印末四碼：沒有一碼可以對', LAST4, { accountNo: '900200' }], ['只寫了前面，對帳單前面就遮住', `bank2|台新|****55**02`, { accountNo: '900200' }],
+    ['中間夾著圓點，最後一碼不一樣', ITS, { accountNo: '900·200·557·703' }],
     ['只看得到中間幾碼，對帳單印遮罩：沒有一碼可以對', ITS, { accountNo: '****5577****' }], ['寫了兩個帳號，都看得到前面幾碼，都對不上', ITS, { accountNo: '9003 00** **8804-900400****' }],
     ['別家銀行的', ITS, { accountNo: ITS_FULL, bank: '合作金庫' }], ['美元的', ITS, { accountNo: ITS_FULL, currency: 'USD' }], ['不是現金', ITS, { accountNo: ITS_FULL, type: 'other' }], ['自動建的定存', ITS, { accountNo: ITS_FULL, cdKey: '台新|7702|TWD|2026/07/07~2027/07/07|500000|#1' }],
   ])) assert.deepEqual(await whose(who, more), ['薪轉', '薪轉', '薪轉', '薪轉'], why);
+});
+
+test('改名｜別的帳戶的帳號中間、兩個帳號之間夾著什麼都一樣：最後四碼一樣的不跟著改，不一樣的照樣跟著改', () => {
+  const me = typed({ name: '薪轉' }), follows = (/** @type {string} */ accountNo, /** @type {string} */ who) => blankTxFollows([me, mine({ id: 'other', bank: '台新', accountNo })], me, '台新', true)(past(who));
+  // 鍵盤打得出來的每一個、每一種遮罩字元，再加上中文標點、字、看不見的
+  const between = [...Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).filter(char => !/\d/.test(char)), ...MASK_CHARS, ...'－＿–—‐−・。、，；／｜（）～…　號家', '\t', '\n', '\u00a0', '\u200b', ' - ', '／ ', ' 和 '];
+  assert.ok(between.length > 120, '前提：真的每一個都試');
+  for (const who of [ITS, LAST4, `bank2|台新|${ITS_FULL}`]) for (const char of between) {
+    const wrong = [ITS_FULL, '900200557703'].map(no => [...Array.from({ length: no.length - 1 }, (_, i) => no.slice(0, i + 1) + char + no.slice(i + 1)), `${no}${char}900300668804`, `900300668804${char}${no}`].filter(accountNo => follows(accountNo, who) === (no === ITS_FULL)));
+    assert.deepEqual(wrong, [[], []], `${who}｜夾著 ${JSON.stringify(char)}`);
+  }
 });
 
 test('改名｜名稱空白的帳戶取了名：別的帳戶的帳號讀不出來也不出錯；交易再多，每個帳戶的帳號只拆一次', () => {
@@ -1304,7 +1320,7 @@ test('改名｜名稱空白的帳戶取了名：別的帳戶的帳號讀不出�
 test('改名｜別的帳戶的帳號那一格寫了一千多個字、隔成兩百段：拆開來比，CPU 工作量還是毫秒級', () => {
   const me = typed({ name: '薪轉' }), long = mine({ id: 'long', bank: '台新', accountNo: Array.from({ length: 200 }, (_, i) => `${(16807 + i).toString(7)}**`).join(' ') }), rows = Array(7).fill(past(ITS));
   let moved = 0;
-  // 每一段都是七進位，沒有 9，跟這筆交易的 9002 對不起來。量到十幾毫秒；連起來不設長度上限的壞法，兩千多毫秒。這一段是純計算，沒有等檔案、等網路
+  // 每一段都是七進位，沒有 9，跟這筆交易的 9002 對不起來。量到三十毫秒上下；連起來不設長度上限的壞法，兩千多毫秒。這一段是純計算，沒有等檔案、等網路
   const ms = cpuMs(() => { moved = rows.filter(blankTxFollows([me, long], me, '台新', true)).length; });
   assert.equal(moved, rows.length, '前提：每一段都比過了，沒有一段對得上');
   assert.ok(ms < 500, `用了 ${Math.round(ms)} 毫秒的 CPU`);
@@ -1426,10 +1442,11 @@ async function naming(who, other, patch, order, lump = {}) {
   return seen;
 }
 
-test('改名｜別的帳戶那一格寫了兩個帳號，有的用空格隔開、有的用橫線：舊交易可能是它的就留空白。兩個都取好名、它再改成投資之後，轉給它的 47,000 是支出；先取哪一個的名字都一樣', async () => {
+test('改名｜別的帳戶那一格寫了兩個帳號、中間夾著符號、或只寫了前面幾碼：舊交易可能是它的就留空白。兩個都取好名、它再改成投資之後，轉給它的 47,000 是支出；先取哪一個的名字都一樣', async () => {
   const HIS = `bank2|合作金庫|${ITS_FULL}`;
   for (const [accountNo, owner, flow] of /** @type {[string, string, any][]} */ ([
-    ['900300668804 900-200****', '', FLOW.支], ['900 200****-900300668804', '', FLOW.支], ['900200557-702 900300668804', '', FLOW.支], ['900300668804 901-200****', '薪轉', FLOW.內],   // 最後一個對不上：那一筆是薪轉的，轉到那個帳號是自己轉自己
+    ['900300668804 900-200****', '', FLOW.支], ['900 200****-900300668804', '', FLOW.支], ['900200557-702 900300668804', '', FLOW.支], ['900·200·557·702', '', FLOW.支], ['900300668804·900·200****', '', FLOW.支], ['900200', '', FLOW.支],
+    ['900300668804 901-200****', '薪轉', FLOW.內], ['900·200·557·703', '薪轉', FLOW.內],   // 對不上的：那一筆是薪轉的，轉到那個帳號是自己轉自己
   ])) for (const order of [['mine', 'other'], ['other', 'mine']]) {
     assert.equal((await naming(HIS, { bank: '合作金庫', accountNo }, {}, order, { askBank: '合作金庫' })).at(-1), owner, `${accountNo}｜照 ${order} 取名`);
     await put('other', { type: 'investment' });
@@ -1474,7 +1491,7 @@ test('打開 App、改名｜舊格式只記末幾碼、沒有星號：登記過�
     return seen;
   };
   for (const [why, accounts, tail, want] of /** @type {[string, any[], string, string[]][]} */ ([
-    ['只有它', [its()], '57702', ['家用', '家用']], ['另一個登記全號，末五碼也一樣', [long(), its()], '57702', ['薪轉', '薪轉']], ['另一個的末五碼不一樣', [long({ accountNo: '900200887702' }), its()], '57702', ['家用', '家用']],
+    ['只有它', [its()], '57702', ['家用', '家用']], ['另一個登記全號，末五碼也一樣', [long(), its()], '57702', ['薪轉', '薪轉']], ['另一個也一樣，它打成全形數字', [long({ name: '備用' }), its({ accountNo: '５７７０２' })], '57702', ['薪轉', '備用']], ['另一個的末五碼不一樣', [long({ accountNo: '900200887702' }), its()], '57702', ['家用', '家用']],
     ['另一個是別家銀行的', [long({ bank: '合作金庫' }), its()], '57702', ['家用', '家用']], ['另一個是美元', [long({ currency: 'USD' }), its()], '57702', ['家用', '家用']], ['沒有登記是哪一家銀行', [its({ bank: undefined })], '57702', ['薪轉', '薪轉']],
     ['另一個沒有登記是哪一家銀行，末五碼也一樣', [long({ bank: undefined }), its()], '57702', ['薪轉', '薪轉']], ['簽帳金融卡建的，只知道末四碼', [its({ accountNo: '****7702', accountNoSuffixOnly: true })], '57702', ['薪轉', '薪轉']],
     ['只記了末四碼：舊格式從來不拿它認帳戶', [its({ accountNo: '7702' })], '7702', ['薪轉', '家用']], ['只記了末三碼', [its({ accountNo: '702' })], '702', ['薪轉', '家用']],
