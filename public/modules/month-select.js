@@ -34,6 +34,17 @@ export function fallbackMonth(cur, months) {
   return (!months.includes(cur) && months.length) ? months[0] : cur;
 }
 
+/**
+ * 現在看哪個月。他沒有自己選過就跟著今天走：分頁會一直開著，不可以在打開網頁的那一刻就定下來。
+ * 今天那個月還沒有資料，就是最新的那個月；他選的剛好是這一個，也當成沒選過，之後照樣跟著走。一筆資料都沒有的時候，他選的留著。
+ * @param {string} picked 他自己選的，空字串＝沒有 @param {string[]} months @param {string} now 今天是哪個月
+ * @returns {{month: string, picked: string}}
+ */
+export function followMonth(picked, months, now) {
+  const usual = fallbackMonth(now, months), month = months.includes(picked) || (picked && !months.length) ? picked : usual;
+  return { month, picked: month === usual ? '' : month };
+}
+
 /** <select> 的 options 標記（含目前選中；清單空時顯示目前值當唯一選項）。
  * @param {string[]} months @param {string} cur @param {(s: any) => string} esc */
 export function monthOptionsHtml(months, cur, esc) {

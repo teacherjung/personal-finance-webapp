@@ -5,6 +5,7 @@ import {
   deriveMonths,
   deriveYears,
   fallbackMonth,
+  followMonth,
   monthNumbersForYear,
   monthNumberOptionsHtml,
   monthOptionsHtml,
@@ -27,6 +28,16 @@ test('fallbackMonth：在清單保留原值；不在→回退最新月；清單�
   assert.equal(fallbackMonth('2026-06', ['2026-07', '2026-06']), '2026-06');
   assert.equal(fallbackMonth('2025-01', ['2026-07', '2026-06']), '2026-07');
   assert.equal(fallbackMonth('2026-05', []), '2026-05');
+});
+
+test('followMonth：沒選過就跟著今天走，今天那個月還沒有資料就看最新的；選過的留著，選的剛好是會自己走到的那一個、或已經沒有資料的，不算選過', () => {
+  const months = ['2026-12', '2026-11', '2026-10'];
+  for (const [why, picked, now, want] of /** @type {[string, string, string, any][]} */ ([
+    ['沒選過', '', '2026-11', ['2026-11', '']], ['沒選過，這個月還沒有資料', '', '2027-01', ['2026-12', '']], ['選了別的月份', '2026-10', '2026-12', ['2026-10', '2026-10']], ['選了別的月份，換了月也留著', '2026-10', '2027-01', ['2026-10', '2026-10']],
+    ['選的就是這個月', '2026-12', '2026-12', ['2026-12', '']], ['選的就是最新的', '2026-12', '2027-01', ['2026-12', '']], ['這個月有資料，選的是比較新的', '2026-12', '2026-11', ['2026-12', '2026-12']], ['選的那個月沒有資料了', '2026-09', '2026-12', ['2026-12', '']],
+  ])) assert.deepEqual(Object.values(followMonth(picked, months, now)), want, why);
+  assert.deepEqual(followMonth('2026-10', [], '2027-01'), { month: '2026-10', picked: '2026-10' }, '一筆都沒有：選的留著');
+  assert.deepEqual(followMonth('', [], '2027-01'), { month: '2027-01', picked: '' }, '一筆都沒有、也沒選過：就是這個月');
 });
 
 test('monthOptionsHtml：selected 只掛目前月；清單空顯示目前值唯一選項；值有 esc', () => {

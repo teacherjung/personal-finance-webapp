@@ -682,6 +682,9 @@ test('信用卡年月選單：只列卡帳月份，跨年保留同月或回退�
     await settleRender();
   };
   try {
+    setMonthFilter('2025-12');
+    await renderTransactions();
+    assert.equal(document.getElementById('monthSel').value, '2025-12', '匯入帳單之後，跳到帳單的那個月');
     setMonthFilter('2026-08');
     await renderTransactions();
     assert.equal(text('.credit-head .credit-desktop-only'), '列出信用卡帳單的每一筆消費並做分類統計');

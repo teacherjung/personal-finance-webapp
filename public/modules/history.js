@@ -5,7 +5,8 @@ import { icon } from './icons.js';
 import { swap } from './hold-place.js';
 const MONTH_LABELS = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
 let histChart = null;
-let selectedYear = null;
+let selectedYear = '';
+let yearPicked = '';   // 他自己選的那一年；空字串＝跟著今年走，分頁會一直開著
 let sectionRoot = null;
 let asked = 0;   // 問到第幾次：背景重畫和他存好的那一次會同時在路上，先問的比較晚回來就不算數
 
@@ -23,7 +24,7 @@ export async function renderHistorySection(root) {
   const curYear = monthKey().slice(0, 4);
   if (!years.includes(curYear)) years.push(curYear);
   years.sort();
-  if (!selectedYear || !years.includes(selectedYear)) selectedYear = years.includes(curYear) ? curYear : years[years.length - 1];
+  selectedYear = years.includes(yearPicked) ? yearPicked : curYear;
 
   const byMonth = {};
   hist.filter(h => h.month.startsWith(selectedYear)).forEach(h => { byMonth[Number(h.month.slice(5, 7))] = h; });
@@ -54,7 +55,7 @@ export async function renderHistorySection(root) {
     </div>
   `);
 
-  root.querySelector('#histYearSel').onchange = (e) => { selectedYear = e.target.value; renderHistorySection(root); };
+  root.querySelector('#histYearSel').onchange = (e) => { yearPicked = e.target.value === curYear ? '' : e.target.value; renderHistorySection(root); };
   root.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openHistForm(b.dataset.edit, byMonth[Number(b.dataset.m)]));
   root.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
     const h = byMonth[Number(b.dataset.m)];

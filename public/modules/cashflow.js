@@ -10,7 +10,7 @@ import { icon } from './icons.js';
 import { isCardTx, isOneOff } from './categories.js';
 import { sortRows, thBuilder, bindSortClicks } from './tx-sort.js';
 import { fileToBase64 } from './file-util.js';
-import { deriveMonths, fallbackMonth } from './month-select.js';
+import { deriveMonths, followMonth } from './month-select.js';
 import { big, signed } from './overview-cards.js';
 import { openOverviewDialog } from './overview-windows.js';
 import { TRACK } from './theme.js';
@@ -28,7 +28,8 @@ import { defaultWithTimeout, MODE_TIMEOUT_MS } from './backup-export.js';
 /** @type {Record<string, string[]>} */ let incTree = {};    // 收入樹（獨立）
 /** @type {string[]} */ let transferSubs = ['內轉出', '內轉入', '交割'];   // 內轉子分類（可全編輯，使用者定 2026-07-21）；renderCashflow 從 /transfer-subcategories 載入現行清單
 
-let monthFilter = monthKey();
+let monthFilter = monthKey();   // 畫面上的月份；他自己選的才記在 monthPicked
+let monthPicked = '';
 let flowFilter = 'daily';   // 明細範圍：CASHFLOW_SCOPES 的值；換月回到日常
 let ledgerAccount = '';    // 帳戶篩選：空字串＝全部，其餘是 cashflowAccountKey
 let ledgerQuery = '';
@@ -56,7 +57,7 @@ const cashflowDeletes = new Map();
 let readRevision = 0;
 const listSort = { key: 'date', dir: 'desc' };
 /** @typedef {{hash: string, nav: number, host: HTMLElement}} CashflowVisit */
-/** @typedef {{month: string, flow: string, sort: {key: string, dir: string}, ledger: {account: string, query: string, page: number}, nav: number, revision: number, error: string, node: HTMLElement, visit: CashflowVisit, route: number, success: boolean}} CashflowWorkspace */
+/** @typedef {{month: string, picked: string, flow: string, sort: {key: string, dir: string}, ledger: {account: string, query: string, page: number}, nav: number, revision: number, error: string, node: HTMLElement, visit: CashflowVisit, route: number, success: boolean}} CashflowWorkspace */
 /** @type {CashflowVisit|null} */ let cashflowVisit = null;
 /** @type {CashflowWorkspace|null} */
 let renderedState = null;
@@ -391,7 +392,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
         saved.route = seq;
         saved.error = e.message;
         // 原生選單先改值才發出請求；失敗時，控制項與狀態須回到仍在畫面上的那份資料。
-        monthFilter = saved.month;
+        monthPicked = saved.picked;
         flowFilter = saved.flow;
         Object.assign(listSort, saved.sort);
         ({ account: ledgerAccount, query: ledgerQuery, page: ledgerPage } = saved.ledger);
@@ -409,7 +410,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
         retryFocusMutation(focusJob, host, () => {
           host.innerHTML = '<div class="cashflow-workspace"><div class="page-head cashflow-head"><h1>銀行收支</h1></div></div>';
         });
-        failedState = { month: monthFilter, flow: flowFilter, sort: { ...listSort }, ledger: { account: ledgerAccount, query: ledgerQuery, page: ledgerPage }, nav, revision: readRevision,
+        failedState = { month: monthFilter, picked: monthPicked, flow: flowFilter, sort: { ...listSort }, ledger: { account: ledgerAccount, query: ledgerQuery, page: ledgerPage }, nav, revision: readRevision,
           error: e.message, node: host.querySelector('.cashflow-workspace'), visit, route: seq, success: false };
         const pending = pendingCashflowMessage(failedState);
         showCashflowReadError(`${pending || '暫時無法載入銀行收支'}。載入失敗：${e.message}`, failedState, generation, true, focusJob);
@@ -426,7 +427,10 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   if (Array.isArray(transferRes) && transferRes.length) transferSubs = transferRes.map(s => s.label).filter(Boolean);
   const all = allRaw.filter(t => !isCardTx(t));   // 只吃現金流帳本
   const months = deriveMonths(all);
-  monthFilter = fallbackMonth(monthFilter, months);
+  const next = followMonth(monthPicked, months, monthKey());
+  // 沒有人選、自己換過去的也是換月：上個月找到一半的字、選的帳戶、翻到第幾頁都不留
+  if (next.month !== monthFilter) { flowFilter = 'daily'; ledgerAccount = ''; ledgerQuery = ''; ledgerPage = 0; openRow = null; }
+  ({ month: monthFilter, picked: monthPicked } = next);
   const th = thBuilder(listSort);
   // 所選月份摘要（內轉不進收入/支出加總，只影響帳戶間流動——與後端 derive.computeCashflow 同口徑）
   const subs = Array.isArray(transferRes) ? transferRes : [];
@@ -487,7 +491,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   { const own = byId('cfOwn'); if (own) own.onclick = () => openOwnAsks(asks); }
   const goMonth = (/** @type {string} */ month) => {
     if (!month) return;
-    monthFilter = month;
+    monthPicked = month;
     // 換月回到日常、全部帳戶、第 1 頁（參考包「月份選擇器」那一列）
     flowFilter = 'daily'; ledgerAccount = ''; ledgerQuery = ''; ledgerPage = 0; openRow = null;
     renderCashflow();
@@ -507,7 +511,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
     renderCashflow();
   };
   bindSortClicks(view(), listSort, () => { ledgerPage = 0; openRow = null; renderCashflow(); });
-  renderedState = { month: monthFilter, flow: flowFilter, sort: { ...listSort }, ledger: { ...ledger },
+  renderedState = { month: monthFilter, picked: monthPicked, flow: flowFilter, sort: { ...listSort }, ledger: { ...ledger },
     nav, revision: dataRevision, error: '', node: host.querySelector('.cashflow-workspace'), visit, route: seq, success: true };
   failedState = null;
   readRevision = dataRevision;

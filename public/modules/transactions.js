@@ -9,7 +9,7 @@ import { cashflowDateLabel } from './cashflow-model.js';
 import { icon } from './icons.js';
 import { isCardTx } from './categories.js';
 import { sortRows, thBuilder, bindSortClicks } from './tx-sort.js';
-import { deriveMonths, deriveYears, fallbackMonth, monthOptionsHtml, monthNumbersForYear, monthNumberOptionsHtml, yearOptionsHtml } from './month-select.js';
+import { deriveMonths, deriveYears, followMonth, monthOptionsHtml, monthNumbersForYear, monthNumberOptionsHtml, yearOptionsHtml } from './month-select.js';
 import { refundLookups, consumptionCategoryTotals, topSpendCategories, unmatchedRefundsForMonth, rewardsForMonth } from './refund-attribution.js';
 import { subcategoryOptionsHtml } from './form-options.js';
 import { nameOrBlank } from './html-escape.js';
@@ -30,15 +30,17 @@ const subOptions = (parent, cur = '') =>
   // hasOwn（Codex r8#3）：分類叫 toString 且不在樹裡時會展開到原型函式而 TypeError
   subcategoryOptionsHtml(['', ...((Object.hasOwn(expTree, parent) && expTree[parent]) || [])], cur);
 
-let monthFilter = monthKey();
+let monthFilter = monthKey();   // 畫面上的月份；他自己選的、匯入帳單之後要看的，記在 monthPicked
+let monthPicked = '';
 let renderGeneration = 0;
 let renderedMonth = '';
+let renderedPicked = '';
 let renderedMonths = [];
 let renderedSort = null;
 // 匯入後跳到「筆數最多」的月份要改這個頁面狀態——匯入工作流搬走後由這個接縫代寫
 //（import 綁定唯讀、不能直接賦值；階段二①）
 /** @param {string} m */
-export function setMonthFilter(m) { monthFilter = m; }
+export function setMonthFilter(m) { monthPicked = m; }
 // 排序（使用者定 2026-07-21：所有欄位皆可點表頭排序）——共用 tx-sort.js（絕對值排序 r9#2＋日期次鍵 r8#2 封在那）。
 const listSort = { key: 'date', dir: 'desc' };
 
@@ -59,7 +61,7 @@ export async function renderTransactions(canCommit = () => true) {
     if (canCommit() && seq === currentRouteSeq() && generation === renderGeneration) {
       const message = e instanceof Error ? e.message : String(e);
       if (view().querySelector('.credit-workspace') && renderedMonth) {
-        monthFilter = renderedMonth;
+        monthPicked = renderedPicked;
         if (renderedSort) Object.assign(listSort, renderedSort);
         byId('monthSel').value = renderedMonth;
         const year = renderedMonth.slice(0, 4);
@@ -78,7 +80,7 @@ export async function renderTransactions(canCommit = () => true) {
   // 只吃信用卡帳本（三層重構）：下游月加總、店家檔案、byCat 全部因此天然只算卡消費、不會混入現金流。
   const all = allRaw.filter(isCardTx);
   const months = deriveMonths(all);
-  monthFilter = fallbackMonth(monthFilter, months);
+  ({ month: monthFilter, picked: monthPicked } = followMonth(monthPicked, months, monthKey()));
   const selectedYear = monthFilter.slice(0, 4);
   const selectedMonth = monthFilter.slice(5, 7);
   const years = deriveYears(months);
@@ -168,13 +170,14 @@ export async function renderTransactions(canCommit = () => true) {
     </div>
   `;
   renderedMonth = monthFilter;
+  renderedPicked = monthPicked;
   renderedMonths = months;
   renderedSort = { ...listSort };
 
   byId('uploadStmt').onclick = () => openStatementUpload();
   const batchBtn = byId('stmtBatches');
   if (batchBtn) batchBtn.onclick = () => openBatchManager();
-  byId('monthSel').onchange = (e) => { monthFilter = e.target.value; renderTransactions(); };
+  byId('monthSel').onchange = (e) => { monthPicked = e.target.value; renderTransactions(); };
   byId('creditYearSel').onchange = (e) => {
     const year = e.target.value;
     const availableMonths = monthNumbersForYear(months, year);
@@ -182,11 +185,11 @@ export async function renderTransactions(canCommit = () => true) {
     const month = availableMonths.includes(currentMonth) ? currentMonth : availableMonths[0];
     if (!month) return;
     byId('creditMonthSel').innerHTML = monthNumberOptionsHtml(availableMonths, month, esc);
-    monthFilter = `${year}-${month}`;
+    monthPicked = `${year}-${month}`;
     renderTransactions();
   };
   byId('creditMonthSel').onchange = (e) => {
-    monthFilter = `${byId('creditYearSel').value}-${e.target.value}`;
+    monthPicked = `${byId('creditYearSel').value}-${e.target.value}`;
     renderTransactions();
   };
   if (focusedPeriodId) byId(focusedPeriodId).focus({ preventScroll: true });
