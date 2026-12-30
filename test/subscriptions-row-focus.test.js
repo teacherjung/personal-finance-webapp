@@ -111,6 +111,15 @@ for(const bad of [false,true])test(`較舊${bad?'失敗':'成功'}不覆蓋較�
 });
 test('程式點擊未持焦標記鈕，不憑空取得回焦權',async()=>{const id=rows[0].id;el('#outside').focus();flag().click();await settle();written(id);assert.equal(document.activeElement,el('#outside'));});
 
+test('訂閱明細的月費、年費兩格印的字：千分位、四捨五入到元、後面加「元」；沒填的、讀不成數字的、終身的寫 0 元', async () => {
+  const row = (id, more) => ({ ...rows[0], id: `${serial}-${id}`, name: `合成${id}`, ...more });
+  rows = [row('月繳', { amount: 1234 }), row('有小數', { amount: 77.7 }), row('季繳', { amount: 1000, cycle: 'quarterly' }), row('年繳', { amount: 14407, cycle: 'yearly' }), row('空的', { amount: null }), row('讀不成數字', { amount: '七百' }), row('終身', { amount: 7000, cycle: 'lifetime' })];
+  await renderSubscriptions({ showLoading: false }); await settle();
+  const shown = Object.fromEntries([...document.querySelectorAll('.subs-table tbody tr[data-id]')].map(tr => [tr.dataset.id.split('-')[1], [...tr.querySelectorAll('td.num')].map(td => td.textContent)]));
+  assert.deepEqual(shown, { 月繳: ['1,234 元', '14,808 元'], 有小數: ['78 元', '932 元'], 季繳: ['333 元', '4,000 元'], 年繳: ['1,201 元', '14,407 元'],
+    空的: ['0 元', '0 元'], 讀不成數字: ['0 元', '0 元'], 終身: ['0 元', '0 元'] });
+});
+
 // 在真 renderer 的同步 DOM 提交點製造候選失效；不替換 DOM focus 行為。
 function alterCommit(change, before = () => {}) {
   const host=el('#view'), native=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');

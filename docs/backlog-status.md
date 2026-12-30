@@ -486,9 +486,9 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/30 監聽與考題那一支的複審、掃描新增（2）
 
-- **FIN-261｜「設定頁寫的提醒天數」那一題還可以更嚴**。位置：test/daily-numbers-ui.test.js。設定頁寫的天數沒有錯，是考題有三處看不仔細：用固定 24 小時往後加日子，在有夏令時間的時區、接近午夜跑會多算一天而紅（台北和雲端沒有夏令時間，提醒本身照日曆算）；信用卡只比幾號，提醒差剛好一個月時分不出來；停用的例子用 `active` 加停用日，表單存的是 `ending`，也沒有核對是哪一種提醒。完成條件：日期照日曆往後加，信用卡比整個日期，停用的例子跟表單存的一樣、並核對是停用那一種提醒。值得做的時機：改到這幾種提醒的規則，或考題要在有夏令時間的時區跑。 來源：[#853 複審](https://github.com/teacherjung/personal-finance-webapp/pull/853#issuecomment-8204496449) 第 2 條；[#853 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/853#issuecomment-8204654692) 第 1、4、5 則。
+- **FIN-261｜「設定頁寫的提醒天數」那一題還可以更嚴**。位置：test/daily-numbers-ui.test.js。設定頁寫的天數沒有錯，是考題有三處看不仔細：用固定 24 小時往後加日子，在有夏令時間的時區、接近午夜跑會多算一天而紅（台北和雲端沒有夏令時間，提醒本身照日曆算）；信用卡只比幾號，提醒差剛好一個月時分不出來；停用的例子用 `active` 加停用日，表單存的是 `ending`，也沒有核對是哪一種提醒。完成條件：日期照日曆往後加，信用卡比整個日期，停用的例子跟表單存的一樣、並核對是停用那一種提醒。值得做的時機：改到這幾種提醒的規則，或考題要在有夏令時間的時區跑。 來源：[#853 複審](https://github.com/teacherjung/personal-finance-webapp/pull/853#issuecomment-8204496449) 第 2 條；[#853 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/853#issuecomment-8204654692) 第 1、4、5 則。 **12/31 結案**：日期照日曆往後加，每一種都核對是哪一種提醒、講的是哪一天，停用的例子跟表單存的一樣。
 
-- **FIN-262｜總覽的明細視窗：按著的時候沒有認是哪一個指標；關窗之後，等 Esc 的監聽要到下一次按鍵才收掉**。位置：public/modules/overview-windows.js 的 `release`、`onEscape`。兩根手指同時按、先放開一根，就當成全部放開，等著的背景更新會換掉還按著的拉桿；只用滑鼠開關視窗，等 Esc 的監聽會一直留著，按任何一個鍵才一起收。都不影響數字。考題 test/day-refresh-ui.test.js 放開之後只再送另一種訊號，同一種也該再送一次。完成條件：只認按下的那一個指標；關窗就收掉；考題兩種訊號都再送。值得做的時機：要支援觸控，或下次改這個視窗的按住、關閉。 來源：[#853 複審](https://github.com/teacherjung/personal-finance-webapp/pull/853#issuecomment-8204496449) 第 1 條；[#853 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/853#issuecomment-8204654692) 第 2、3 則。
+- **FIN-262｜總覽的明細視窗：按著的時候沒有認是哪一個指標；關窗之後，等 Esc 的監聽要到下一次按鍵才收掉**。位置：public/modules/overview-windows.js 的 `release`、`onEscape`。兩根手指同時按、先放開一根，就當成全部放開，等著的背景更新會換掉還按著的拉桿；只用滑鼠開關視窗，等 Esc 的監聽會一直留著，按任何一個鍵才一起收。都不影響數字。考題 test/day-refresh-ui.test.js 放開之後只再送另一種訊號，同一種也該再送一次。完成條件：只認按下的那一個指標；關窗就收掉；考題兩種訊號都再送。值得做的時機：要支援觸控，或下次改這個視窗的按住、關閉。 來源：[#853 複審](https://github.com/teacherjung/personal-finance-webapp/pull/853#issuecomment-8204496449) 第 1 條；[#853 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/853#issuecomment-8204654692) 第 2、3 則。 **12/31 結案**：放開只認按下的那幾根手指；關窗就把等 Esc 的監聽收掉；考題兩種訊號都再送一次。
 
 ## 12/30 定存那一組裁示、複審時新增（3）
 
@@ -499,7 +499,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 12/30 名稱壞掉那一支第九輪複審與掃描新增（2）
 
-- **FIN-263｜訂閱明細的月費、年費兩欄，數字的寫法沒有考題守**。位置：public/modules/subscriptions.js 的 `subRow`（那兩格的 `fmtFee`）。把 `fmtFee` 拿掉、直接印原值，複審選跑的 306 題都還是過；主幹就這樣，現在畫面上是對的。完成條件：補一題看那兩格印出來的字，有逗號的、有小數的、算不出來的各一列。值得做的時機：下次動訂閱明細那張表。 來源：[#846 第九輪複審](https://github.com/teacherjung/personal-finance-webapp/pull/846#issuecomment-8210102832) 第 9 項。
+- **FIN-263｜訂閱明細的月費、年費兩欄，數字的寫法沒有考題守**。位置：public/modules/subscriptions.js 的 `subRow`（那兩格的 `fmtFee`）。把 `fmtFee` 拿掉、直接印原值，複審選跑的 306 題都還是過；主幹就這樣，現在畫面上是對的。完成條件：補一題看那兩格印出來的字，有逗號的、有小數的、算不出來的各一列。值得做的時機：下次動訂閱明細那張表。 來源：[#846 第九輪複審](https://github.com/teacherjung/personal-finance-webapp/pull/846#issuecomment-8210102832) 第 9 項。 **12/31 結案**：`test/subscriptions-row-focus.test.js` 補一題，看那兩格印出來的字。
 - **FIN-264｜匯入預覽的餘額表，名稱存成物件的帳戶印「[object Object]」，跟同一個預覽的交易明細不一樣**。位置：lib/services/bank-import.js 的 `previewBalancesForDb`（兩處 `matchedName`）。用假資料量過：帳戶名存成 `{"label":"薪轉"}`，餘額表印「[object Object]・末7702」，交易明細印「台新 7702（活期）」；存成 `{"toString":null}` 只剩「・末7702」；名稱是 0 的印「活期」，明細印「0」。動作、金額、存進去的帳戶名都是對的，手改過或壞掉的備份才會遇到。完成條件：兩處跟交易明細用同一種寫法；補考題。值得做：下次動匯入預覽時。 來源：[#846 掃描第 4 條](https://github.com/teacherjung/personal-finance-webapp/pull/846#issuecomment-8216732859)。
 
 ## 12/30 只看得到末幾碼的帳號那一支新增（1）

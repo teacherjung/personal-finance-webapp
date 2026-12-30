@@ -260,21 +260,21 @@ test('設定頁寫的提醒天數，跟提醒真的開始的那一天一樣：�
   const [subscription] = days(/續費日／停用日前 (\d+) 天內會在總覽提醒/);
   const [card, cardWarn] = days(/繳款日前 (\d+) 天內會在總覽提醒、(\d+) 天內升級為警告/);
   const [premium, premiumWarn, cover] = days(/保費繳費前 (\d+) 天內提醒（(\d+) 天內升級為警告）、保單保障到期前 (\d+) 天提醒/);
-  const on = (/** @type {number} */ ahead) => new Date(Date.now() + ahead * 86400000);
+  const now = new Date(), on = (/** @type {number} */ ahead) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead);   // 照日曆往後加：加固定的 24 小時，換夏令時間的那幾天會差一天
   const ymd = (/** @type {number} */ ahead) => [on(ahead).getFullYear(), on(ahead).getMonth() + 1, on(ahead).getDate()].map(n => String(n).padStart(2, '0')).join('-');
-  const level = (/** @type {any} */ db) => buildSummary({ settings: { usdTwd: 32 }, accounts: [], holdings: [], transactions: [], subscriptions: [], cards: [], insurance: [], ...db }).reminders.find((/** @type {any} */ r) => /^(sub|card|ins)-/.test(r.key))?.level;
+  const seen = (/** @type {any} */ db) => buildSummary({ settings: { usdTwd: 32 }, accounts: [], holdings: [], transactions: [], subscriptions: [], cards: [], insurance: [], ...db }).reminders.filter((/** @type {any} */ r) => /^(sub|card|ins)-/.test(r.key)).map((/** @type {any} */ r) => [r.key, r.level, r.due.date]);
   const sub = { id: 's', name: '合成影音', amount: 70, cycle: 'monthly', status: 'active' }, policy = { id: 'p', policyName: '合成保單', premium: 700, premiumCycle: 'yearly' };
-  for (const [what, first, warn, make] of /** @type {[string, number, number|null, (ahead: number) => any][]} */ ([
-    ['訂閱續費', subscription, null, ahead => ({ subscriptions: [{ ...sub, nextCharge: ymd(ahead) }] })],
-    ['訂閱停用', subscription, null, ahead => ({ subscriptions: [{ ...sub, nextCharge: ymd(ahead), endsOn: ymd(ahead) }] })],
-    ['信用卡繳款', card, cardWarn, ahead => ({ cards: [{ id: 'c', name: '甲卡', type: 'credit', dueDay: on(ahead).getDate() }] })],
-    ['保費', premium, premiumWarn, ahead => ({ insurance: [{ ...policy, nextPayment: ymd(ahead) }] })],
-    ['保障到期', cover, cover, ahead => ({ insurance: [{ ...policy, endDate: ymd(ahead) }] })],
+  for (const [what, key, first, warn, make] of /** @type {[string, string, number, number|null, (ahead: number) => any][]} */ ([
+    ['訂閱續費', 'sub-charge-s', subscription, null, ahead => ({ subscriptions: [{ ...sub, nextCharge: ymd(ahead) }] })],
+    ['訂閱停用', 'sub-ending-s', subscription, null, ahead => ({ subscriptions: [{ ...sub, status: 'ending', nextCharge: ymd(ahead), endsOn: ymd(ahead) }] })],
+    ['信用卡繳款', 'card-due-c', card, cardWarn, ahead => ({ cards: [{ id: 'c', name: '甲卡', type: 'credit', dueDay: on(ahead).getDate() }] })],
+    ['保費', 'ins-pay-p', premium, premiumWarn, ahead => ({ insurance: [{ ...policy, nextPayment: ymd(ahead) }] })],
+    ['保障到期', 'ins-ending-p', cover, cover, ahead => ({ insurance: [{ ...policy, endDate: ymd(ahead) }] })],
   ])) {
-    assert.equal(level(make(first + 1)), undefined, `${what}：剩 ${first + 1} 天還沒有`);
-    assert.equal(level(make(first)), warn === first ? 'warn' : 'info', `${what}：剩 ${first} 天開始有`);
+    assert.deepEqual(seen(make(first + 1)), [], `${what}：剩 ${first + 1} 天還沒有`);
+    assert.deepEqual(seen(make(first)), [[key, warn === first ? 'warn' : 'info', ymd(first)]], `${what}：剩 ${first} 天開始有，講的是那一天`);
     if (warn === null || warn === first) continue;
-    assert.deepEqual([level(make(warn + 1)), level(make(warn))], ['info', 'warn'], `${what}：剩 ${warn} 天才是警告`);
+    assert.deepEqual([...seen(make(warn + 1)), ...seen(make(warn))], [[key, 'info', ymd(warn + 1)], [key, 'warn', ymd(warn)]], `${what}：剩 ${warn} 天才是警告`);
   }
 });
 

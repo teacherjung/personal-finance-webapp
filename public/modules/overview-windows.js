@@ -102,7 +102,7 @@ export function openOverviewInfo(key, summary, own) {
  */
 export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
   if (!DIALOGS.has(key)) return false;
-  const { root, close } = openModalShell({ title: '', bodyHtml: '<div class="fd-body"></div><div class="fd-announce" role="status" aria-live="polite"></div>', backdrop: false });
+  const { root, close: closeShell } = openModalShell({ title: '', bodyHtml: '<div class="fd-body"></div><div class="fd-announce" role="status" aria-live="polite"></div>', backdrop: false });
   const dialog = /** @type {HTMLElement} */ (root.querySelector('.modal')), head = /** @type {HTMLElement} */ (root.querySelector('.modal-head'));
   const title = /** @type {HTMLElement} */ (head.querySelector('h2')), x = /** @type {HTMLButtonElement} */ (head.querySelector('.x-close'));
   const body = /** @type {HTMLElement} */ (root.querySelector('.fd-body')), announce = /** @type {HTMLElement} */ (root.querySelector('.fd-announce'));
@@ -118,6 +118,7 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
   dialog.classList.add('fd');
   // 不放圖示時，一列一列的格子少了最左邊那一格：樣式表照這個記號少排一條軌道，金額才留在最右邊（不然整排往左擠到名稱旁邊）
   if (own.plain) dialog.classList.add('fd-noglyph');
+  const close = () => { closeShell(); document.removeEventListener('keydown', onEscape, true); };   // 等 Esc 的一起收：留著的話，關了窗還抓著這個視窗的資料
 
   let s = summary, busy = false, pressing = false;
   /** 後面那一頁換好的那一份，等著換進來；沒有就是 null。 @type {Summary|null} */
@@ -189,12 +190,14 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
   };
   followPage(dialog, (fresh) => { next = fresh; if (settle()) redraw(); });
   // 放開的地方不一定在視窗裡。等一下才換：緊接著的 click 還要落在原來那一顆上。來了一種，兩種都不用再等
-  const UP = ['pointerup', 'pointercancel'];
-  const release = () => {
+  const UP = ['pointerup', 'pointercancel'], down = new Set();   // 按著的是哪幾根手指：先放開一根，另一根可能還拖著拉桿
+  const release = (/** @type {any} */ e) => {
+    down.delete(e.pointerId);
+    if (down.size) return;
     for (const type of UP) window.removeEventListener(type, release);
-    setTimeout(() => { pressing = false; if (dialog.isConnected && settle()) redraw(); });   // 按的是 × 的話，這時候已經關了
+    setTimeout(() => { pressing = down.size > 0; if (dialog.isConnected && settle()) redraw(); });   // 按的是 × 的話，這時候已經關了
   };
-  dialog.addEventListener('pointerdown', () => { pressing = true; for (const type of UP) window.addEventListener(type, release); });
+  dialog.addEventListener('pointerdown', (e) => { down.add(e.pointerId); pressing = true; for (const type of UP) window.addEventListener(type, release); });
   /** 往下一層：返回時焦點回到按的那一顆。 @param {string} id @param {string} from */
   const go = (id, from) => {
     if (busy) return;
@@ -213,7 +216,7 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
   // Esc 是返回上一層。掛在 document 的捕獲階段：點了窗裡的字、焦點掉回 body 時，事件不經過視窗，
   // 只掛在視窗上的話會由外殼（app.js 掛在 document 的 Esc）去點 ×，子畫面就整窗關掉。存檔中照樣接走、什麼都不做
   const onEscape = (/** @type {KeyboardEvent} */ e) => {
-    if (!dialog.isConnected) { document.removeEventListener('keydown', onEscape, true); return; }   // 關了或被別的視窗接手
+    if (!dialog.isConnected) { document.removeEventListener('keydown', onEscape, true); return; }   // 被別的視窗接手：沒有經過上面的 close
     if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
     e.preventDefault(); e.stopPropagation();
     back();
