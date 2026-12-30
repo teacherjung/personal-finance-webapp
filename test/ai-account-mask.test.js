@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rmSync } from 'node:fs';
+import { bankVerdicts } from './helpers/bank-verdict.js';
 
 const TEST_STORE = join(tmpdir(), `finance-aimask-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
@@ -18,6 +19,8 @@ const { normalizeAiBank, AI_BANK_MODELS, buildBankSystem } = await import('../li
 const { previewBankStatement, applyBankStatement, previewBalancesForDb, applyBalancesToDb, previewBankTxForDb } = await import('../lib/services/bank-import.js');
 const { getDb, saveDb } = await import('../lib/repo.js');
 const { clearAiTicketsForTest } = await import('../lib/ai-confirm-ticket.js');
+const verdicts = bankVerdicts(previewBalancesForDb, applyBalancesToDb), verdict = (/** @type {any} */ db, /** @type {any} */ parsed) => verdicts(db, parsed)[0];
+/** 問到的每一題都答「都不是」。 @param {any} pv */ const noneOf = (pv) => pv.questions.map((/** @type {any} */ q) => ({ q, id: null }));
 
 after(() => { for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } } });
 
@@ -196,30 +199,30 @@ test('★端到端：帳單沒遮罩（完整帳號）→ 收、末碼＝末四�
 test('沒遮罩的帳號與既有遮罩帳戶的關係：登記的是遮罩形（900100****3301）、帳單印完整號＝頭尾對得上也只能「證明不了」停手（r5#1）；對不上＝新建', () => {
   const parsed = (/** @type {string} */ masked) => ({ bank: '合成一銀', referenceDate: '2026-06-30', accounts: [{ suffix: '3301', masked, balance: 1500, currency: 'TWD', label: '活存', note: '', kind: 'demand', period: '' }], accountCurrency: { [masked]: 'TWD' }, transactions: [] });
   const db = { accounts: [{ id: 'a', name: '登記遮罩形', type: 'cash', currency: 'TWD', balance: 1, balanceAsOf: '2026-05-31', accountNo: '900100****3301', bank: '合成一銀' }], transactions: [], settings: {} };
-  assert.equal(previewBalancesForDb(db, /** @type {any} */ (parsed('90010011223301'))).rows[0].action, 'ambiguous', '★登記的遮罩是自動建戶抄來的，證明不了它就是這個完整號（可能是 …1111… 也可能是 …9999…）＝停手');
-  assert.equal(previewBalancesForDb(db, /** @type {any} */ (parsed('90010099993301'))).rows[0].action, 'ambiguous', '★r5#1 的反例：不可 update');
-  assert.equal(previewBalancesForDb(db, /** @type {any} */ (parsed('90020011223301'))).rows[0].action, 'create', '★前綴不同＝另一顆');
-  assert.equal(previewBalancesForDb(db, /** @type {any} */ (parsed('9001001122333301'))).rows[0].action, 'ambiguous', '星號數不是證據（repo 既有考題就用四顆星配 15 碼）：頭尾對上＝相容＝一樣停手');
-  assert.equal(previewBalancesForDb(db, /** @type {any} */ (parsed('900-100-1122-3301'))).rows[0].action, 'ambiguous', '分隔符剝掉再比');
+  assert.equal(verdict(db, parsed('90010011223301')), 'ambiguous', '★登記的遮罩是自動建戶抄來的，證明不了它就是這個完整號（可能是 …1111… 也可能是 …9999…）＝停手');
+  assert.equal(verdict(db, parsed('90010099993301')), 'ambiguous', '★r5#1 的反例：不可 update');
+  assert.equal(verdict(db, parsed('90020011223301')), 'create', '★前綴不同＝另一顆');
+  assert.equal(verdict(db, parsed('9001001122333301')), 'ambiguous', '星號數不是證據（repo 既有考題就用四顆星配 15 碼）：頭尾對上＝相容＝一樣停手');
+  assert.equal(verdict(db, parsed('900-100-1122-3301')), 'ambiguous', '分隔符剝掉再比');
   applyBalancesToDb(db, /** @type {any} */ (parsed('90010099993301')));
   assert.equal(db.accounts.length, 1, '★停手＝不新建');
   assert.equal(db.accounts[0].balance, 1, '★停手＝不蓋');
   // 三碼末碼的印法（900300****162）對完整號 …3162：末碼長度不同也一樣停手、不可拆成兩顆（r2#2：兩顆餘額都進資產＝多算一份）
   const db162 = { accounts: [{ id: 'a', name: '登記遮罩形', type: 'cash', currency: 'TWD', balance: 100, balanceAsOf: '2026-05-31', accountNo: '900300****162', bank: '合成一銀' }], transactions: [], settings: {} };
   const p162 = { bank: '合成一銀', referenceDate: '2026-06-30', accounts: [{ suffix: '3162', masked: '90030011223162', balance: 1500, currency: 'TWD', label: '活存', note: '', kind: 'demand', period: '' }], accountCurrency: { '90030011223162': 'TWD' }, transactions: [] };
-  assert.equal(previewBalancesForDb(db162, /** @type {any} */ (p162)).rows[0].action, 'ambiguous', '★可見頭尾都對上＝相容＝停手');
+  assert.equal(verdict(db162, p162), 'ambiguous', '★可見頭尾都對上＝相容＝停手');
   applyBalancesToDb(db162, /** @type {any} */ (p162));
   assert.equal(db162.accounts.length, 1, '★沒有新建第二顆');
   assert.equal(db162.accounts[0].balance, 100, '★也沒有蓋');
   // 使用者到資產頁把帳號補成完整號之後＝完整對完整全等＝命中
   db.accounts[0].accountNo = '90010099993301';
-  assert.equal(previewBalancesForDb(db, /** @type {any} */ (parsed('90010099993301'))).rows[0].action, 'update', '★補完整後就命中');
+  assert.equal(verdict(db, parsed('90010099993301')), 'update', '★補完整後就命中');
   // ★使用者親手填的完整帳號（沒星號）不走「前綴延伸」那條：完整對完整＝整串都要對
   const db2 = { accounts: [{ id: 'b', name: '親手填完整號', type: 'cash', currency: 'TWD', balance: 1, balanceAsOf: '2026-05-31', accountNo: '90010011223301', bank: '合成一銀' }], transactions: [], settings: {} };
-  assert.equal(previewBalancesForDb(db2, /** @type {any} */ (parsed('90010099993301'))).rows[0].action, 'create', '★中段不同＝另一顆');
+  assert.equal(verdict(db2, parsed('90010099993301')), 'create', '★中段不同＝另一顆');
   const db3 = { accounts: [{ id: 'c', name: '更長的完整號', type: 'cash', currency: 'TWD', balance: 1, balanceAsOf: '2026-05-31', accountNo: '900100112299993301', bank: '合成一銀' }], transactions: [], settings: {} };
-  assert.equal(previewBalancesForDb(db3, /** @type {any} */ (parsed('90010011223301'))).rows[0].action, 'create', '★登記的更長、頭尾都對得上＝仍是另一顆（完整對完整要整串全等）');
-  assert.equal(previewBalancesForDb(db2, /** @type {any} */ (parsed('900100****3301'))).rows[0].action, 'update', '遮罩帳單對完整登記戶＝既有判準照舊');
+  assert.equal(verdict(db3, parsed('90010011223301')), 'create', '★登記的更長、頭尾都對得上＝仍是另一顆（完整對完整要整串全等）');
+  assert.equal(verdict(db2, parsed('900100****3301')), 'update', '遮罩帳單對完整登記戶＝既有判準照舊');
 });
 
 test('★端到端：先用沒遮的完整帳號匯入，再匯同期間的遮罩版面＝去重鍵認不出（取捨 c），但疑似重複那把寬鬆尺照樣提醒', async () => {
@@ -304,7 +307,7 @@ test('已知取捨 (c′)：同一顆戶在兩種版面印成不同末碼長度�
 test('★登記遮罩形對遮罩帳單：可見前綴逐段比，不可把登記的前後段數字串起來再 startsWith（r2#1：9001****3301 串成 90013301、對 900133 拼出不存在的相鄰）', () => {
   const parsed = (/** @type {string} */ masked) => normalizeAiBank({ ...answer(masked), transactions: [] });
   const mk = (/** @type {string} */ accountNo) => ({ accounts: [{ id: 'a', name: '舊戶', type: 'cash', currency: 'TWD', balance: 1, balanceAsOf: '2026-05-31', accountNo, bank: '合成一銀' }], transactions: [], settings: {} });
-  const act = (/** @type {string} */ reg, /** @type {string} */ stmt) => previewBalancesForDb(mk(reg), /** @type {any} */ (parsed(stmt))).rows[0].action;
+  const act = (/** @type {string} */ reg, /** @type {string} */ stmt) => verdict(mk(reg), parsed(stmt));
   assert.equal(act('9001****3301', '900133XXXX3301'), 'ambiguous', '★帳單前綴更長、以登記前綴開頭＝登記的證明不了＝停手');
   assert.equal(act('9001****3301', '900199****3301'), 'ambiguous');
   assert.equal(act('9001****3301', '9002****3301'), 'create', '前綴不同＝另一顆');
@@ -330,7 +333,7 @@ test('★多顆候選＝停手（r3#1）：兩顆相容戶取第一顆、全星�
   ]) {
     const db = two(x, y);
     const parsed = normalizeAiBank(answer(stmt));
-    assert.equal(previewBalancesForDb(db, /** @type {any} */ (parsed)).rows[0].action, 'ambiguous', `★${why}`);
+    assert.equal(verdict(db, parsed), 'ambiguous', `★${why}`);
     applyBalancesToDb(db, /** @type {any} */ (parsed));
     assert.deepEqual(db.accounts.map((/** @type {any} */ a) => a.balance), [10, 20], `★餘額不動：${why}`);
     assert.equal(db.accounts.length, 2, `★帳戶數不變：${why}`);
@@ -340,17 +343,17 @@ test('★多顆候選＝停手（r3#1）：兩顆相容戶取第一顆、全星�
   }
   // 對照：只有一顆＝登記完整號才命中；登記是另一個遮罩形＝有交集也只能停手（r9#1：存在可能相同≠證明相同）
   const full1 = { accounts: [{ id: 'a', name: 'A戶', type: 'cash', currency: 'TWD', balance: 10, balanceAsOf: '2026-05-31', accountNo: '90010011223301', bank: '合成一銀' }], transactions: [], settings: {} };
-  assert.equal(previewBalancesForDb(full1, /** @type {any} */ (normalizeAiBank(answer('XXXXXXXXXX3301')))).rows[0].action, 'update');
+  assert.equal(verdict(full1, normalizeAiBank(answer('XXXXXXXXXX3301'))), 'update');
   const mask1 = { accounts: [{ id: 'a', name: 'A戶', type: 'cash', currency: 'TWD', balance: 10, balanceAsOf: '2026-05-31', accountNo: '900100****3301', bank: '合成一銀' }], transactions: [], settings: {} };
-  assert.equal(previewBalancesForDb(mask1, /** @type {any} */ (normalizeAiBank(answer('XXXXXXXXXX3301')))).rows[0].action, 'ambiguous', '★登記遮罩形對全星號帳單＝停手');
+  assert.equal(verdict(mask1, normalizeAiBank(answer('XXXXXXXXXX3301'))), 'ambiguous', '★登記遮罩形對全星號帳單＝停手');
   const mask301 = { accounts: [{ id: 'a', name: 'A戶', type: 'cash', currency: 'TWD', balance: 100, balanceAsOf: '2026-05-31', accountNo: '9001****301', bank: '合成一銀' }], transactions: [], settings: {} };
   const p3301 = normalizeAiBank(answer('****3301'));
-  assert.equal(previewBalancesForDb(mask301, /** @type {any} */ (p3301)).rows[0].action, 'ambiguous', '★r9#1 的反例：9001****301 對 ****3301 不可 update');
+  assert.equal(verdict(mask301, p3301), 'ambiguous', '★r9#1 的反例：9001****301 對 ****3301 不可 update');
   applyBalancesToDb(mask301, /** @type {any} */ (p3301));
   assert.equal(mask301.accounts[0].balance, 100);
   assert.equal(mask301.accounts.length, 1);
   assert.equal(previewBankTxForDb(mask301, /** @type {any} */ (p3301)).rows[0].account, '合成一銀 3301（活存）', '★交易不掛 A 戶');
-  assert.equal(previewBalancesForDb(mask1, /** @type {any} */ (normalizeAiBank(answer('900100****3301')))).rows[0].action, 'update', '比對形全等＝命中');
+  assert.equal(verdict(mask1, normalizeAiBank(answer('900100****3301'))), 'update', '比對形全等＝命中');
 });
 
 test('★雙讀比對保留可見字母（r3#2）：AB****5678 對 CD****5678＝衝突，不可因剝掉字母而「一致」', async () => {
@@ -366,12 +369,12 @@ test('★雙讀比對保留可見字母（r3#2）：AB****5678 對 CD****5678＝
 test('★分隔符：`900-100XXXX3301` 的可見前綴不可因為連字號而變成空（空＝任何同末碼的戶都配得上）；親手填的 X 遮罩登記戶對完整號帳單也配得到', () => {
   const parsed = (/** @type {string} */ masked) => normalizeAiBank({ ...answer(masked), transactions: [] });
   const db = { accounts: [{ id: 'b', name: 'B戶', type: 'cash', currency: 'TWD', balance: 77, balanceAsOf: '2026-05-31', accountNo: '90020011223301', bank: '合成一銀' }], transactions: [], settings: {} };
-  assert.equal(previewBalancesForDb(db, /** @type {any} */ (parsed('900-100XXXX3301'))).rows[0].action, 'create', '★900-100 不是 900200 那顆');
-  assert.equal(previewBalancesForDb(db, /** @type {any} */ (parsed('900-200****3301'))).rows[0].action, 'update', '連字號剝掉後 900200 配得到');
+  assert.equal(verdict(db, parsed('900-100XXXX3301')), 'create', '★900-100 不是 900200 那顆');
+  assert.equal(verdict(db, parsed('900-200****3301')), 'update', '連字號剝掉後 900200 配得到');
   const db2 = { accounts: [{ id: 'a', name: 'A戶', type: 'cash', currency: 'TWD', balance: 1, balanceAsOf: '2026-05-31', accountNo: '900100XXXX3301', bank: '合成一銀' }], transactions: [], settings: {} };
-  assert.equal(previewBalancesForDb(db2, /** @type {any} */ (parsed('90010011223301'))).rows[0].action, 'ambiguous', '★親手填 X 遮罩＝同一把改寫再比（相容＝停手，與星號遮罩同）');
-  assert.equal(previewBalancesForDb(db2, /** @type {any} */ (parsed('90020011223301'))).rows[0].action, 'create');
-  assert.equal(previewBalancesForDb(db2, /** @type {any} */ (parsed('900100XXXX3301'))).rows[0].action, 'update', '遮罩對遮罩比對形全等＝命中');
+  assert.equal(verdict(db2, parsed('90010011223301')), 'ambiguous', '★親手填 X 遮罩＝同一把改寫再比（相容＝停手，與星號遮罩同）');
+  assert.equal(verdict(db2, parsed('90020011223301')), 'create');
+  assert.equal(verdict(db2, parsed('900100XXXX3301')), 'update', '遮罩對遮罩比對形全等＝命中');
 });
 
 
@@ -397,7 +400,7 @@ test('★Stage 1 標記戶（金融卡先建、只知末四碼）對 AI 完整�
   const parsed = (/** @type {string} */ masked) => normalizeAiBank({ ...answer(masked), transactions: [] });
   for (const stmt of ['90010011223301', '900-100****3301']) {
     const db = mk();
-    assert.equal(previewBalancesForDb(db, /** @type {any} */ (parsed(stmt))).rows[0].action, 'update', `★${stmt}：標記戶唯一＝認親`);
+    assert.equal(verdict(db, parsed(stmt)), 'update', `★${stmt}：標記戶唯一＝認親`);
     applyBalancesToDb(db, /** @type {any} */ (parsed(stmt)));
     assert.equal(db.accounts.length, 1, `★${stmt}：不裂戶`);
     assert.equal(db.accounts[0].accountNo, stmt, `★${stmt}：補登成帳單的帳號`);
@@ -478,8 +481,8 @@ test('★金融卡計畫的「帳戶那邊早就帶分類記過」擋門靠去�
 test('★一遮一全至少要藏一碼（r4#1）：900100****3301 對 10 碼的 9001003301＝不是同一顆（餘額不蓋、不掛名、不當疑似重複）', async () => {
   const parsed = (/** @type {string} */ masked) => normalizeAiBank({ ...answer(masked), transactions: [] });
   const db = { accounts: [{ id: 'a', name: '遮罩戶', type: 'cash', currency: 'TWD', balance: 10, balanceAsOf: '2026-05-31', accountNo: '900100****3301', bank: '合成一銀' }], transactions: [], settings: {} };
-  assert.equal(previewBalancesForDb(db, /** @type {any} */ (parsed('9001003301'))).rows[0].action, 'create', '★零藏碼＝不是');
-  assert.equal(previewBalancesForDb(db, /** @type {any} */ (parsed('90010013301'))).rows[0].action, 'ambiguous', '藏一碼＝相容（停手）');
+  assert.equal(verdict(db, parsed('9001003301')), 'create', '★零藏碼＝不是');
+  assert.equal(verdict(db, parsed('90010013301')), 'ambiguous', '藏一碼＝相容（停手）');
   await seedDb();
   const m = answer('900100****3301');
   const pv = await previewBankStatement('QUFBQQ==', undefined, notRecognized, { useAi: true, aiEngineFactory: engineOf(m), aiExtract: fakeExtract });
@@ -503,7 +506,7 @@ test('★疑似重複的方向性（r5#1）：既有列是遮罩、新列是完�
   for (const t of full.transactions) t.summary = `${t.summary}(另一顆)`;
   const pv2 = await previewBankStatement('QUFBQQ==', undefined, notRecognized, { useAi: true, aiEngineFactory: engineOf(full), aiExtract: fakeExtract });
   assert.equal(pv2.transactions.counts.similar, 0, '★不算');
-  const r = await applyBankStatement('QUFBQQ==', undefined, notRecognized, { useAi: true, aiTicket: pv2.aiTicket, aiEngineFactory: engineOf(full), aiExtract: fakeExtract, skipSimilar: true });
+  const r = await applyBankStatement('QUFBQQ==', undefined, notRecognized, { useAi: true, aiTicket: pv2.aiTicket, aiEngineFactory: engineOf(full), aiExtract: fakeExtract, skipSimilar: true, accountAnswers: noneOf(pv2) });
   assert.equal(/** @type {any} */ (r).transactions.imported, 3, '★預設跳過也不會吃掉');
 });
 
@@ -538,7 +541,7 @@ test('★去重鍵帳號段帶分隔符的完整號（AI 照抄 900-100-1122-330
 test('★多段遮罩的中間可見碼也要比（r6#1）：900100**22**3301 對 9001009911993301 的 22 與 11 衝突＝不是；字母段同理；疑似重複同一支', async () => {
   const parsed = (/** @type {string} */ masked) => normalizeAiBank({ ...answer(masked), transactions: [] });
   const mk = (/** @type {string} */ accountNo) => ({ accounts: [{ id: 'a', name: 'A戶', type: 'cash', currency: 'TWD', balance: 111, balanceAsOf: '2026-05-31', accountNo, bank: '合成一銀' }], transactions: [], settings: {} });
-  const act = (/** @type {string} */ reg, /** @type {string} */ stmt) => previewBalancesForDb(mk(reg), /** @type {any} */ (parsed(stmt))).rows[0].action;
+  const act = (/** @type {string} */ reg, /** @type {string} */ stmt) => verdict(mk(reg), parsed(stmt));
   assert.equal(act('9001009911993301', '900100**22**3301'), 'create', '★中段 22 對 11 衝突');
   assert.equal(act('9001009911993301', '900100**11**3301'), 'update', '中段 11 對上＝命中（登記完整號是身分）');
   assert.equal(act('9001009911993301', '900100**99**3301'), 'create', '★99 要在「藏至少一碼之後、3301 之前再藏至少一碼」——這個完整號排不出來＝不是');
@@ -578,19 +581,24 @@ test('★登記看不到前綴的遮罩（****3301，AI 全星號帳單自動建
   const full = answer('90010099993301');
   for (const t of full.transactions) t.summary = `${t.summary}(完整號)`;
   const pv2 = await previewBankStatement('QUFBQQ==', undefined, notRecognized, { useAi: true, aiEngineFactory: engineOf(full), aiExtract: fakeExtract });
-  assert.equal(pv2.rows[0].action, 'ambiguous', '★不可 create（同戶裂兩顆、資產多算）');
+  const mine = pv2.questions.map((/** @type {any} */ q) => ({ q, id: db1.accounts[0].id }));
+  assert.deepEqual(mine.map((/** @type {any} */ { q }) => q.choices.map((/** @type {any} */ c) => c.id)), [[db1.accounts[0].id]], '★證明不了是同一個：問他，不自己新建（同戶裂兩顆、資產多算）');
   assert.equal(pv2.transactions.counts.similar, 0, '★既有列是遮罩、新列完整號＝不算疑似重複');
-  const r = await applyBankStatement('QUFBQQ==', undefined, notRecognized, { useAi: true, aiTicket: pv2.aiTicket, aiEngineFactory: engineOf(full), aiExtract: fakeExtract, skipSimilar: true });
+  const send = (/** @type {any[]} */ accountAnswers) => applyBankStatement('QUFBQQ==', undefined, notRecognized, { useAi: true, aiTicket: pv2.aiTicket, aiEngineFactory: engineOf(full), aiExtract: fakeExtract, skipSimilar: true, accountAnswers });
+  await assert.rejects(send([]), (/** @type {any} */ e) => e.status === 409, '★沒有回答＝整份停下');
+  assert.deepEqual((await getDb()).accounts, db1.accounts, '★一個字都不寫');
+  const r = await send(mine);
   assert.equal(/** @type {any} */ (r).transactions.imported, 3, '★預設跳過也不吃掉');
   const db2 = await getDb();
-  assert.equal(db2.accounts.length, 1, '★沒有第二顆');
+  assert.equal(db2.accounts.length, 1, '★選了是它＝沒有第二顆');
   assert.equal(db2.accounts[0].balance, 1500, '第一次匯入的餘額沒被第二份蓋掉…');
+  assert.equal(db2.accounts[0].accountNo, '90010099993301', '…帳號補成看得到比較多的那一個');
 });
 
 test('★Stage 1 標記戶的真實形狀（**********1234 ＋ accountNoSuffixOnly）對完整號帳單：不進裁決器、寬鬆徑認親並補登', () => {
   const db = { accounts: [{ id: 'd', name: '金融卡建的', type: 'cash', currency: 'TWD', balance: 5, balanceAsOf: '2026-05-31', accountNo: '**********1234', accountNoSuffixOnly: true, bank: '合成一銀' }], transactions: [], settings: {} };
   const parsed = normalizeAiBank({ ...answer('90010011221234'), transactions: [] });
-  assert.equal(previewBalancesForDb(db, /** @type {any} */ (parsed)).rows[0].action, 'update');
+  assert.equal(verdict(db, parsed), 'update');
   applyBalancesToDb(db, /** @type {any} */ (parsed));
   assert.equal(db.accounts.length, 1);
   assert.equal(db.accounts[0].accountNo, '90010011221234', '★補登成完整號');
@@ -600,7 +608,7 @@ test('★Stage 1 標記戶的真實形狀（**********1234 ＋ accountNoSuffixOn
 test('★看不到前綴的多段遮罩（****22**3301）不可走「只比末碼」（r7#1）：對沒有 22 的完整號＝不是；疑似重複對 ****11**3301＝不算；中段字母也比（r7#4）', async () => {
   const parsed = (/** @type {string} */ masked) => normalizeAiBank({ ...answer(masked), transactions: [] });
   const mk = (/** @type {string} */ accountNo) => ({ accounts: [{ id: 'a', name: 'A戶', type: 'cash', currency: 'TWD', balance: 1, balanceAsOf: '2026-05-31', accountNo, bank: '合成一銀' }], transactions: [], settings: {} });
-  const act = (/** @type {string} */ reg, /** @type {string} */ stmt) => previewBalancesForDb(mk(reg), /** @type {any} */ (parsed(stmt))).rows[0].action;
+  const act = (/** @type {string} */ reg, /** @type {string} */ stmt) => verdict(mk(reg), parsed(stmt));
   assert.equal(act('9001009911993301', '****22**3301'), 'create', '★完整號裡沒有 22＝不是');
   assert.equal(act('9001009911993301', '****11**3301'), 'update', '11 在藏至少一碼之後、3301 之前再藏至少一碼＝蓋得住＝命中（登記完整號是身分）');
   assert.equal(act('9001009911993301', '****3301'), 'update', '單段全星號＝只比末碼（既有語意）');
@@ -618,7 +626,7 @@ test('★看不到前綴的多段遮罩（****22**3301）不可走「只比末�
   for (const t of m22.transactions) t.summary = `${t.summary}(22)`;
   const pv2 = await previewBankStatement('QUFBQQ==', undefined, notRecognized, { useAi: true, aiEngineFactory: engineOf(m22), aiExtract: fakeExtract });
   assert.equal(pv2.transactions.counts.similar, 0, '★同一家銀行不會把同一顆戶印成不同中段＝不算（算了＝預設跳過另一顆戶的真交易）');
-  const r = await applyBankStatement('QUFBQQ==', undefined, notRecognized, { useAi: true, aiTicket: pv2.aiTicket, aiEngineFactory: engineOf(m22), aiExtract: fakeExtract, skipSimilar: true });
+  const r = await applyBankStatement('QUFBQQ==', undefined, notRecognized, { useAi: true, aiTicket: pv2.aiTicket, aiEngineFactory: engineOf(m22), aiExtract: fakeExtract, skipSimilar: true, accountAnswers: noneOf(pv2) });
   assert.equal(/** @type {any} */ (r).transactions.imported, 3);
   await seedDb();
   const full = answer('9001009911993301');
@@ -636,7 +644,7 @@ test('★看不到前綴的多段遮罩（****22**3301）不可走「只比末�
 test('★語言交集判準本身（acctPatternsIntersect 透過身分判定觀察）：星號至少吃一碼、兩星號互吃、字面逐字', () => {
   const parsed = (/** @type {string} */ masked) => normalizeAiBank({ ...answer(masked), transactions: [] });
   const mk = (/** @type {string} */ accountNo) => ({ accounts: [{ id: 'a', name: 'A戶', type: 'cash', currency: 'TWD', balance: 1, balanceAsOf: '2026-05-31', accountNo, bank: '合成一銀' }], transactions: [], settings: {} });
-  const act = (/** @type {string} */ reg, /** @type {string} */ stmt) => previewBalancesForDb(mk(reg), /** @type {any} */ (parsed(stmt))).rows[0].action;
+  const act = (/** @type {string} */ reg, /** @type {string} */ stmt) => verdict(mk(reg), parsed(stmt));
   assert.equal(act('90013301', '9001****3301'), 'create', '9001 與 3301 之間沒有任何一碼可藏＝蓋不住');
   assert.equal(act('900153301', '9001****3301'), 'update', '藏一碼＝蓋得住');
   assert.equal(act('9001**3301', '90013**3301'), 'ambiguous', '9001* 與 90013*：第二邊的 3 落在第一邊的星號裡＝有交集');
@@ -665,7 +673,7 @@ test('語言交集是對稱的（直測）：星號在哪一邊都至少吃一�
 test('★裁決器看所有同機構的戶、不先用末碼篩（r8#1）：登記 9001****301 對帳單 9001****3301 有交集＝停手、不裂戶；兩顆相交的戶＝停手不更新', () => {
   const parsed = (/** @type {string} */ masked) => normalizeAiBank({ ...answer(masked), transactions: [] });
   const one = { accounts: [{ id: 'a', name: 'A戶', type: 'cash', currency: 'TWD', balance: 100, balanceAsOf: '2026-05-31', accountNo: '9001****301', bank: '合成一銀' }], transactions: [], settings: {} };
-  assert.equal(previewBalancesForDb(one, /** @type {any} */ (parsed('9001****3301'))).rows[0].action, 'ambiguous', '★末碼 301 對 3301：語言有交集＝停手（不可 create）');
+  assert.equal(verdict(one, parsed('9001****3301')), 'ambiguous', '★末碼 301 對 3301：語言有交集＝停手（不可 create）');
   applyBalancesToDb(one, /** @type {any} */ (parsed('9001****3301')));
   assert.equal(one.accounts.length, 1, '★不裂戶');
   assert.equal(one.accounts[0].balance, 100);
@@ -673,14 +681,14 @@ test('★裁決器看所有同機構的戶、不先用末碼篩（r8#1）：登�
     { id: 'a', name: 'A戶', type: 'cash', currency: 'TWD', balance: 100, balanceAsOf: '2026-05-31', accountNo: '9001****301', bank: '合成一銀' },
     { id: 'b', name: 'B戶', type: 'cash', currency: 'TWD', balance: 150, balanceAsOf: '2026-05-31', accountNo: '9001****3301', bank: '合成一銀' },
   ], transactions: [], settings: {} };
-  assert.equal(previewBalancesForDb(two, /** @type {any} */ (parsed('9001****3301'))).rows[0].action, 'ambiguous', '★一顆命中（全等）＋一顆相交＝停手');
+  assert.equal(verdict(two, parsed('9001****3301')), 'ambiguous', '★一顆命中（全等）＋一顆相交＝停手');
   applyBalancesToDb(two, /** @type {any} */ (parsed('9001****3301')));
   assert.deepEqual(two.accounts.map((/** @type {any} */ a) => a.balance), [100, 150], '★都不動');
   const rows = previewBankTxForDb(two, /** @type {any} */ (normalizeAiBank(answer('9001****3301')))).rows;
   for (const r of rows) assert.equal(r.account, '合成一銀 3301（活存）', '★交易掛 autoName');
   // 反向：登記 9001****3301、帳單 9001****301（三碼末碼印法）＝相交＝停手
   const rev = { accounts: [{ id: 'b', name: 'B戶', type: 'cash', currency: 'TWD', balance: 150, balanceAsOf: '2026-05-31', accountNo: '9001****3301', bank: '合成一銀' }], transactions: [], settings: {} };
-  assert.equal(previewBalancesForDb(rev, /** @type {any} */ (parsed('9001****301'))).rows[0].action, 'ambiguous');
+  assert.equal(verdict(rev, parsed('9001****301')), 'ambiguous');
 });
 
 test('★台新沒遮的完整號寫成 bank2|台新|…（來源可判）：同一份帳單有無分隔符重抄＝疑似重複（預設跳過）；台新帶星號的照舊 bank|（r8#2）', async () => {
@@ -710,8 +718,8 @@ test('★台新沒遮的完整號寫成 bank2|台新|…（來源可判）：同
 test('★星號數不是資訊（r9#3）：900100*****3301 對登記 900100****3301＝全等命中；重匯同一份只改星號數＝疑似重複（預設跳過）', async () => {
   const parsed = (/** @type {string} */ masked) => normalizeAiBank({ ...answer(masked), transactions: [] });
   const db = { accounts: [{ id: 'a', name: 'A戶', type: 'cash', currency: 'TWD', balance: 10, balanceAsOf: '2026-05-31', accountNo: '900100****3301', bank: '合成一銀' }], transactions: [], settings: {} };
-  assert.equal(previewBalancesForDb(db, /** @type {any} */ (parsed('900100*****3301'))).rows[0].action, 'update');
-  assert.equal(previewBalancesForDb(db, /** @type {any} */ (parsed('900100**3301'))).rows[0].action, 'update');
+  assert.equal(verdict(db, parsed('900100*****3301')), 'update');
+  assert.equal(verdict(db, parsed('900100**3301')), 'update');
   await seedDb();
   const m = answer('900100****3301');
   const pv = await previewBankStatement('QUFBQQ==', undefined, notRecognized, { useAi: true, aiEngineFactory: engineOf(m), aiExtract: fakeExtract });

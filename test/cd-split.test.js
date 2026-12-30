@@ -145,6 +145,10 @@ test('到期歸零｜它自己的對帳單不再印那一張，帳號那一格�
     ['009003****162', ['900300880162', '0900300880162', '9003****162', '812-900300880162']],
   ])) for (const accountNo of cells)
     assert.deepEqual(await afterMaturity({ accountNo }, own, paperOf(own, '2026-12-31', [{ balance: 107 }])), { said: [100], told: true, cd: 0, total: 107 }, `印的是 ${own}，他寫 ${JSON.stringify(accountNo)}`);
+  // 活存的餘額沒有印出來，只在幣別表看得到它的帳號；或反過來，幣別表漏了它：都算印了這個帳戶
+  const own = '900100****3301', elsewhere = paperOf('900100****7702', '2026-12-31', [{ balance: 7 }]), row = paperOf(own, '2026-12-31', [{ balance: 107 }]);
+  assert.equal((await afterMaturity({}, own, { ...elsewhere, accountCurrency: { [own]: 'TWD', '900100****7702': 'TWD' } })).cd, 0);
+  assert.equal((await afterMaturity({}, own, { ...row, accountCurrency: { '900100****7702': 'TWD' } })).cd, 0);
   // 匯入時說過「是同一個」的，記的也是他自己寫的那一格
   assert.deepEqual(await afterMaturity({ accountNo: '900200773301', picked: true }, '900100****3301', paperOf('900100****3301', '2026-12-31', [{ balance: 107 }])), { said: [100], told: true, cd: 0, total: 107 });
 });

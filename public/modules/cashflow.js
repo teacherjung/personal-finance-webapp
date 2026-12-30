@@ -19,7 +19,7 @@ import { cashflowDateLabel, cashflowDescriptionLines, cashflowTextKey, cashflowM
 import { selectOptionsHtml, effectiveSelectValue, subcategoryOptionsHtml } from './form-options.js';
 import { nameOrBlank } from './html-escape.js';
 import { gateSummaryHtml } from './reconcile-summary.js';
-import { accountQuestionsHtml, accountCountText, wireAccountQuestions } from './bank-account-questions.js';
+import { accountQuestionsHtml, accountCountText, leftDepositsHtml, wireAccountQuestions } from './bank-account-questions.js';
 import { snapshotUpload, previewBody, applyBody, runAiFallback, shouldOfferAi, shouldAskBeforeSend, aiErrorText, isAiTicketDeadCode, aiConsentBodyHtml, aiPreviewBadgeHtml, recipePreviewBadgeHtml, AI_CONSENT_TITLE, AI_CONSENT_SUBMIT_LABEL, AI_CONSENT_BUSY_LABEL, AI_PREVIEW_LOST_TEXT } from './ai-consent.js';   // AI 同意路線（P1b-2）：判準與文案的家
 // 問模式的等待上限與計時器住在匯出模組（第一個需要問 /api/mode 的畫面）；第二個消費者直接借用、不另抄一份。
 import { defaultWithTimeout, MODE_TIMEOUT_MS } from './backup-export.js';
@@ -930,6 +930,7 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
       <td data-bk-action="${esc(x.at)}">${esc(ACTION_LABEL[x.action] || x.action)}</td>
     </tr>`).join('') || '<tr><td colspan="5" class="empty">帳單裡沒有可更新的帳戶。</td></tr>'}</tbody></table></div>
     <p class="muted" style="margin:8px 0 18px;font-size:12px" data-bk-count>${esc(accountCountText(rows, r.questions))}</p>
+    ${leftDepositsHtml(r.left, r.questions, { esc, money: moneyCur })}
 
     <div class="section-title">交易明細</div>
     <p class="bank-preview-flow-counts"><span class="pos">收入 <b>${c.income || 0}</b> 筆</span>・<span class="neg">支出 <b>${c.expense || 0}</b> 筆</span>・<span class="bank-preview-transfer-count">內轉 <b>${c.transfer || 0}</b> 筆</span></p>
