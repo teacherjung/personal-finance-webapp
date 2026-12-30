@@ -358,6 +358,17 @@ test('分箱｜ownSuffixSet 只認現金帳戶＋4碼：登記的房貸帳戶繳
   assert.equal(own.rows[1].type, 'income', '第三方末3碼撞到現金帳戶末3碼→不誤判內轉（只比4碼）');
 });
 
+test('分箱｜登記的帳號那一格是自己寫的：整格的半形數字接起來取最後四碼。只看得到三碼的、後面有備註的照樣認得自己，末四碼湊巧一樣的別人分不出來（FIN-234、265）', () => {
+  const kind = (/** @type {string} */ accountNo, /** @type {string} */ note) => previewBankTxForDb({ accounts: [{ id: 'c', type: 'cash', currency: 'TWD', accountNo }] }, { bank: '台新', referenceDate: '2026-06-30', accounts: [], transactions: [
+    btx({ summary: '跨行轉出', direction: 'out', amount: 7_000, note })] }).rows[0].type;
+  const his = '006-90030001****0363', other = '006-90010001****0363';
+  for (const [typed, note] of [['9003000***363', his], ['9003000***363', '****0363'], ['900***363', his], ['9003000***63', '006-90030001****0063'], ['9003000***3', '006-90030001****0003']]) assert.equal(kind(typed, note), 'transfer', `${typed}：轉到 ${note}`);
+  assert.equal(kind('9003000***363', other), 'transfer', '守不到：別人的末四碼剛好是 0363');
+  // 備註裡的全形數字、遮罩、長橫線不影響；末四碼是 3631、2026 的別人要算支出
+  for (const typed of ['9003000****0363 #１', '9003000****0363，２０２６', '（900300****0363）１', '900300010363* #１', '900300010363*，１', '900300010363（*２０２６）', '900300010363（xx２０２６）', '900300010363.２０２６', '900300010363 — ２０２６', '（*1戶）900300010363', '*1戶 900300010363', 'XX1戶 900300010363', '900300010363 ●●主戶', '9003000***363 #１', '9003000***363：１'])
+    assert.deepEqual([kind(typed, his), kind(typed, '006-90010001****3631'), kind(typed, '006-90010001****2026')], ['transfer', 'expense', 'expense'], typed);
+});
+
 test('匯入｜bankRef 含 note：餘額讀不到(null)時，同日同額不同備註的兩筆不被誤去重', () => {
   const db = { accounts: [], transactions: [] };
   const parsed = { bank: '台新', referenceDate: '2026-06-30', accounts: [], transactions: [

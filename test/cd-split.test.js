@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 // 機率性路線（AI／配方）一律不歸零，承重在 test/ai-time-deposit.test.js。
 const DET = { deterministic: true };
 
-const { parseBankSummary } = await import('../lib/bank-statement.js');
+const { parseBankSummary, accountSuffixAny } = await import('../lib/bank-statement.js');
 const { applyBalancesToDb, previewBalancesForDb } = await import('../lib/services/bank-import.js');
 const { reconcileBankStatement } = await import('../lib/statement-reconcile.js');
 
@@ -122,6 +122,37 @@ test('到期歸零｜三個條件缺一不可：別家帳單／這期還印著�
   const still = d5.accounts.find((a) => a.cdKey === '台新|162|USD|2026/01/25~2026/04/25|101.88|#1');
   assert.equal(still?.balance, 101.88, '★這期還印著＝照常更新、不歸零（雖然過了迄日）');
   assert.ok(!/（已到期）/.test(String(still?.name)), '還印著就不加註');
+});
+
+/** 台新的對帳單：這一個帳號底下印了哪幾列（活存、定存） @param {string} masked @param {string} ref @param {any[]} rows */
+const paperOf = (masked, ref, rows) => /** @type {any} */ ({ bank: '台新', referenceDate: ref, accountCurrency: { [masked]: 'TWD' }, accounts: rows.map(row => ({ masked, suffix: accountSuffixAny(masked), currency: 'TWD', kind: 'demand', period: '', ...row })) });
+/** 活存 7、定存 100 匯進來以後，把定存帳戶的帳號那一格改成他自己寫的，再匯到期之後的這一份：預覽怎麼說、最後剩多少。 @param {any} typed @param {string} own 第一份印的帳號 @param {any} later */
+const afterMaturity = async (typed, own, later) => {
+  const { bankApplyDoneText } = await import('../public/modules/cashflow-model.js');
+  const db = dbOf();
+  applyBalancesToDb(db, paperOf(own, '2026-11-30', [{ balance: 7 }, { kind: 'time', period: '2026/06/07~2026/12/07', balance: 100 }]), DET);
+  const cd = /** @type {any} */ (db.accounts.find(a => a.cdKey)); assert.equal(cd.balance, 100, '前提：定存建起來了');
+  Object.assign(cd, typed);
+  const said = previewBalancesForDb(/** @type {any} */ (db), later, DET).rows.filter(r => r.action === 'mature-zero').map(r => r.oldBalance), done = applyBalancesToDb(db, later, DET);
+  return { said, told: bankApplyDoneText(/** @type {any} */ (done), /** @type {any} */ ({ imported: 0 })).includes('1 筆定存已到期歸零'), cd: cd.balance, total: db.accounts.reduce((sum, a) => sum + a.balance, 0) };
+};
+
+test('到期歸零｜它自己的對帳單不再印那一張，帳號那一格不管怎麼寫都歸零：錢回到活存，不會算兩次', async () => {
+  // 那一格是他自己寫的，也可能是存單號碼。拿它的前幾碼跟對帳單印的比，下面有的會被當成別的帳戶，定存留著，合計變 207
+  for (const [own, cells] of /** @type {[string, any[]][]} */ ([
+    ['900100****3301', ['900100****3301', '9001003301', '900100123301', '3301', '0013301', '', undefined, '9001-00**-**33-01', '台新 900100****3301（定存）', '1 900100123301', '900200773301', '7700770077']],
+    ['900300****162', ['900300****162', '末十碼 3008800162', '3008800162', '123900300880162', '812900300880162', '812-900300880162', '00900300880162', '0001-900300880162', '2026-04-25 162', '#1 900300880162', 'AB162', JSON.parse('{"toString":null}')]],
+    ['009003****162', ['900300880162', '0900300880162', '9003****162', '812-900300880162']],
+  ])) for (const accountNo of cells)
+    assert.deepEqual(await afterMaturity({ accountNo }, own, paperOf(own, '2026-12-31', [{ balance: 107 }])), { said: [100], told: true, cd: 0, total: 107 }, `印的是 ${own}，他寫 ${JSON.stringify(accountNo)}`);
+  // 匯入時說過「是同一個」的，記的也是他自己寫的那一格
+  assert.deepEqual(await afterMaturity({ accountNo: '900200773301', picked: true }, '900100****3301', paperOf('900100****3301', '2026-12-31', [{ balance: 107 }])), { said: [100], told: true, cd: 0, total: 107 });
+});
+
+test('到期歸零｜末幾碼一樣的另一個帳戶分不出來（FIN-259）：只匯它的對帳單也會歸零，所以預覽一定先列出來；末幾碼不一樣的留著', async () => {
+  const other = await afterMaturity({}, '900100****3301', paperOf('900200****3301', '2026-12-31', [{ balance: 70 }]));
+  assert.deepEqual(other, { said: [100], told: true, cd: 0, total: 77 });
+  assert.deepEqual(await afterMaturity({}, '900100****3301', paperOf('900100****7702', '2026-12-31', [{ balance: 70 }])), { said: [], told: false, cd: 100, total: 177 });
 });
 
 test('到期歸零｜預覽就看得到（所見即所得）＋完成提示會講；已歸零的不重複動', async () => {
