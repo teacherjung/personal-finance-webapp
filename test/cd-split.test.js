@@ -14,6 +14,7 @@ const DET = { deterministic: true };
 const { parseBankSummary } = await import('../lib/bank-statement.js');
 const { applyBalancesToDb, previewBalancesForDb } = await import('../lib/services/bank-import.js');
 const { reconcileBankStatement } = await import('../lib/statement-reconcile.js');
+const { cpuMs } = await import('./helpers/cpu-ms.js');
 
 const L = (/** @type {any[][]} */ pairs) => ({ y: 0, cells: pairs.map((p) => ({ x: p[0], s: p[1] })) });
 /** 概要（外幣定存三筆：101.88＋兩筆同值 50.94；活存 JPY/USD）＋台幣區含定存列。 */
@@ -124,6 +125,17 @@ test('到期歸零｜三個條件缺一不可：別家帳單／這期還印著�
   assert.ok(!/（已到期）/.test(String(still?.name)), '還印著就不加註');
 });
 
+/** 帳號那一格寫了什麼，五月的對帳單印了哪一個，那張到期的定存剩多少；預覽和寫入要說得一樣 @param {any} accountNo @param {any} parsed */
+const leftAfter = (accountNo, parsed) => {
+  const db = dbOf([{ id: 'x', name: '台新 USD 定存 A', type: 'cash', bank: '台新', currency: 'USD', balance: 100, accountNo, cdKey: '台新|162|USD|2026/01/25~2026/04/25|100|#1', balanceAsOf: '2026-01-31' }]);
+  const said = previewBalancesForDb(/** @type {any} */ (db), parsed, DET).rows.some(r => r.action === 'mature-zero');
+  applyBalancesToDb(db, parsed, DET);
+  assert.equal(said, db.accounts[0].balance === 0, `${String(accountNo).slice(0, 40)}：預覽說的跟寫進去的不一樣`);
+  return db.accounts[0].balance;
+};
+/** 五月的對帳單，概要區只印了這一個 162 的活存 @param {string} masked */
+const mayOf = (masked) => /** @type {any} */ ({ ...parsedOf('2026-05-31'), accountCurrency: { [masked]: 'USD' }, accounts: [masked, '900700****707'].map(no => ({ masked: no, suffix: no.slice(-3), kind: 'demand', period: '', currency: 'USD', balance: 7 })) });
+
 test('到期歸零｜末幾碼一樣、看得到的前幾碼不一樣，是別的帳戶：帳單上只有那一個，定存留著，預覽也不說到期', () => {
   const MINE = '900300****162', OTHER = '900200****162';
   /** 五月的帳單，末碼 162 的帳號：概要區印了哪幾個活存、幣別表有哪幾個（沒有餘額的只在那裡） @param {string[]} rows @param {string[]} table */
@@ -140,10 +152,31 @@ test('到期歸零｜末幾碼一樣、看得到的前幾碼不一樣，是別�
     ['加了銀行代碼，印的是別的帳戶', '812-900300****162', [OTHER], [OTHER], 100], ['後面寫了字，印的是別的帳戶', '900300880162（定存）', [OTHER], [OTHER], 100], ['用 x 遮住、後面寫了字', '9003xxxx162（定存）', [MINE], [MINE], 0], ['用 x 遮住、後面寫了字，印的是別的帳戶', '9003xxxx162（定存）', [OTHER], [OTHER], 100], ['前幾碼看得見的不多，印的是別的帳戶', '9003****162', [OTHER], [OTHER], 100], ['只看得見前三碼，印的是別的帳戶', '903****162', [OTHER], [OTHER], 100],
     ['只填末幾碼，看不出印的是不是別的帳戶', '162', [OTHER], [OTHER], 0],
   ])) {
-    const db = dbOf([{ id: 'x', name: '台新 USD 定存 A', type: 'cash', bank: '台新', currency: 'USD', balance: 100, accountNo, cdKey: '台新|162|USD|2026/01/25~2026/04/25|100|#1', balanceAsOf: '2026-01-31' }]);
-    const said = previewBalancesForDb(/** @type {any} */ (db), may(rows, table), DET).rows.some(r => r.action === 'mature-zero');
-    applyBalancesToDb(db, may(rows, table), DET);
-    assert.deepEqual([said, db.accounts[0].balance], [left === 0, left], why);
+    assert.equal(leftAfter(accountNo, may(rows, table)), left, why);
+  }
+});
+
+test('到期歸零｜帳號那一格是他自己寫的：前後的字、編號、銀行代碼、補的零都不影響，印的是它就歸零；印的是別的帳戶，看得出來就留著', () => {
+  const MINE = '900300****162', OTHERS = ['900200****162', '300200****162'];
+  /** @param {any} accountNo @param {string[]} papers */
+  const left = (accountNo, papers) => papers.map(masked => leftAfter(accountNo, mayOf(masked)));
+  for (const typed of ['USD 900300****162', 'Richart 900300****162', '台新 USD 900300****162', 'TSB-900300****162', 'CD 900300880162', '#1 900300****162', 'No.2 900300880162', '0001-900300****162', 'Tax900300****162',
+    '900300****162 USD', '900300880162 CD', '900300****162（*主戶）', '900300****162（2026/04/25 到期）', '900300****707 900300****162',
+    '812-900300****162', '812 00900300880162', '812-00900300880162', '812900300****162', '81200900300880162', '812-9003-0088-0162', '8120012-900300880162', '00900300****162',
+    '9003008162', '9003xx162（定存）', '900300●●●●162（定存）', '900300••••162（定存）', '900300××××162（定存）', '900300ＸＸＸＸ１６２', '900300 **** 162', '900300-****-162'])
+    assert.deepEqual([left(typed, [MINE]), left(typed, OTHERS)], [[0], [100, 100]], typed);
+  // 前面看得到的不到三碼，或中間不是遮住的：看不出印的是不是別的帳戶，跟只填末幾碼一樣歸零。留著的話，錢回到活存之後會多算一次
+  for (const typed of ['812-90****162', '81290****162', '812-****162', '#1 ****162', '#1 812-****162', '00****162', '300880162', '900300x162', '900300...162', '900300****162 1', '900300****162、900200****162'])
+    assert.deepEqual(left(typed, [MINE, OTHERS[0]]), [0, 0], typed);
+  // 對帳單印的前幾碼都是零的，零是帳號的一部分
+  assert.deepEqual(left('0000****162', ['0000****162', ...OTHERS]), [0, 100, 100]);
+});
+
+test('到期歸零｜帳號那一格寫得很長的，對帳單照樣匯得進來，也不多燒 CPU', () => {
+  // 量到的是 2 到 3 毫秒。壞法：不只看最後幾段，兩萬段的那一種要六千毫秒。這裡是純計算，沒有等檔案或網路；等待的時間這把尺量不到
+  for (const typed of ['*1'.repeat(20_000) + '62', '9'.repeat(30_000) + '162', '1 '.repeat(20_000) + '900300****162']) {
+    const spent = cpuMs(() => assert.equal(leftAfter(typed, mayOf('900300****162')), 0, typed.slice(0, 20)));
+    assert.ok(spent < 700, `${typed.slice(0, 20)}：用了 ${Math.round(spent)} 毫秒的 CPU`);
   }
 });
 

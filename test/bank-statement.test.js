@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rmSync } from 'node:fs';
+import { cpuMs } from './helpers/cpu-ms.js';
 
 const TEST_STORE = join(tmpdir(), `finance-bank-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
@@ -362,9 +363,13 @@ test('分箱｜登記的帳號中間遮住的，只拿星號後面看得到的�
   const kind = (/** @type {string} */ accountNo, /** @type {string} */ note) => previewBankTxForDb({ accounts: [{ id: 'c', type: 'cash', currency: 'TWD', accountNo }] }, { bank: '台新', referenceDate: '2026-06-30', accounts: [], transactions: [
     btx({ summary: '跨行轉出', direction: 'out', amount: 7_000, note })] }).rows[0].type;
   const other = '006-90010001****0363', his = '006-90030001****3301';
-  for (const shown of ['9003000***363', '9003000＊＊＊363', '9003000●●●363', '900-3000-***363', '9003**00***363']) assert.equal(kind(shown, other), 'expense', `${shown}：轉給別人的，要算支出`);
-  for (const shown of ['900300010363', '9003000****0363', '活存 900300010363']) assert.equal(kind(shown, other), 'transfer', `${shown}：看得到四碼、都一樣的，算轉給自己`);
+  for (const shown of ['9003000***363', '9003000＊＊＊363', '9003000●●●363', '900-3000-***363', '9003**00***363', '9003000 *** 363', '台新\n9003000***363', '活存 9003000xxx363', '9003000xxx363（薪轉）', '活存 9003000●●●363', '9003000●●●363（薪轉）', '9003000•••363（薪轉）', '9003000×××363（薪轉）'])
+    assert.equal(kind(shown, other), 'expense', `${shown}：轉給別人的，要算支出`);
+  for (const shown of ['900300010363', '9003000****0363', '活存 900300010363', '900300010363（*主戶）', '900300010363（**主戶）', '900300010363*', '9003000xxxx0363（薪轉）']) assert.equal(kind(shown, other), 'transfer', `${shown}：看得到四碼、都一樣的，算轉給自己`);
   for (const shown of ['900300013301', '900300****3301', '****3301', '3301', '９００３０００１３３０１', '900-300-01-3301']) assert.equal(kind(shown, his), 'transfer', shown);
+  // 量到的是 5 毫秒。壞法：找星號那一步不從頭開始找，要一萬四千毫秒。這裡是純計算，沒有等檔案或網路；等待的時間這把尺量不到
+  const spent = cpuMs(() => assert.equal(kind('9'.repeat(100_000) + '3301', his), 'transfer', '寫得很長的，也認得最後四碼'));
+  assert.ok(spent < 700, `寫得很長的，用了 ${Math.round(spent)} 毫秒的 CPU`);
 });
 
 test('匯入｜bankRef 含 note：餘額讀不到(null)時，同日同額不同備註的兩筆不被誤去重', () => {
