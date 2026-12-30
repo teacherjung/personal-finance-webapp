@@ -428,10 +428,12 @@ test('r9#1｜金額欄嚴格取值：空白/缺欄/非法/只有期初 一律不
   assert.deepEqual(r5.cashByCurrency, { USD: 100 });
   assert.equal(r5.cashDetailIncomplete, true);
   assert.equal(r5.hasCashDetail, true);
-  // ⑥看不出是哪一種錢的列：別種都有寫，只有它沒寫＝明細不完整；一種都沒寫＝沒有明細，照只有彙總列那條路走
+  // ⑥看不出是哪一種錢的列：明細不完整；明細一種都認不得、可是彙總列有金額的，照只有彙總列那條路走
   const flags = (/** @type {any[]} */ rows) => { const r = mk(rows); return [r.hasCashDetail, r.cashDetailIncomplete, r.baseSummaryCash]; };
   assert.deepEqual(flags([{ endingCash: 700 }, { currency: 'GBP', endingCash: 7 }]), [true, true, null]);
+  assert.deepEqual(flags([{ endingCash: 700 }, { currency: 'GBP', endingCash: 7 }, { currency: 'BASE_SUMMARY', endingCash: 70 }]), [true, true, 70]);
   assert.deepEqual(flags([{ endingCash: 700 }, { currency: 'BASE_SUMMARY', endingCash: 70 }]), [false, false, 70]);
+  for (const rows of [[{ endingCash: 700 }], [{ endingCash: 700 }, { currency: 'BASE_SUMMARY' }]]) assert.deepEqual(flags(rows), [false, true, null], JSON.stringify(rows));
 });
 
 test('r9#1｜同步層：明細不完整 → 讀得到的更新、讀不到的沿用舊值、絕不歸零', async () => {

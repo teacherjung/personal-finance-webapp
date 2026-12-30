@@ -53,7 +53,8 @@ test('IBKR 同步回報｜其餘三種舊值警告排在歸零提醒之前', () 
   }, formatCurrency);
   assert.deepEqual(feedback.slice(1).map(item => item.error), [true, true, true, false]);
   assert.match(feedback[1].message, /EUR 尚未支援/);
-  assert.match(feedback[2].message, /部分幣別/);
+  // 沒寫是哪一種錢、金額讀不到，都走這一句：兩個欄位都要叫他看
+  assert.equal(feedback[2].message, '注意：部分幣別的現金讀不到——讀得到的已更新，讀不到的沿用舊值（不歸零）。請到 IBKR 確認 Cash Report 有勾 Currency 和 Ending Cash。');
   assert.match(feedback[3].message, /彙總列沒有可用金額/);
   assert.match(feedback[4].message, /2 個 IB 現金帳戶/);
 });

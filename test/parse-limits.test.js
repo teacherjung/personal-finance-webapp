@@ -112,6 +112,17 @@ test('IB 回應：正常大小照常讀回來，而且**吃掉 BOM**（res.text(
   assert.equal(await readCappedText(res), xml, 'BOM 沒被吃掉——fast-xml-parser 會解不開');
 });
 
+test('IB 回應：不是完整的 UTF-8 → 當成什麼都沒收到；一個字分在兩塊、本來就寫著 � 的照讀', async () => {
+  const read = (/** @type {number[][]} */ ...chunks) => readCappedText({ headers: { get: () => null }, body: (async function* () { for (const each of chunks) yield Uint8Array.from(each); })() });
+  // 不會出現的位元組、只有後半的、寫到一半就沒了、用兩個位元組寫一個 /、代理對的半邊
+  for (const bad of [[0xFF], [0xFE], [0x80], [0xE5, 0x85], [0xC0, 0xAF], [0xED, 0xA0, 0x80]]) {
+    assert.equal(await read([0x37, ...bad, 0x37]), '', bad.join());
+    assert.equal(await read([0x37, ...bad]), '', `${bad.join()}：在最後面`);
+  }
+  assert.equal(await read([0x37, 0xE5, 0x85], [0x83, 0x37]), '7元7');
+  assert.equal(await read([0xEF, 0xBF, 0xBD, 0x37]), '�7');
+});
+
 test('IB 列數：在**原始 XML** 上數，且涵蓋 OpenPosition（以前完全沒數）', () => {
   assert.equal(countXmlRows('<Trade a="1"/><Trade\nb="2"/><Trade/>', 'Trade'), 3,
     '後面接空白／換行／斜線都要數到——只認 `<Trade ` 會在 IB 換排版時默默數不到');

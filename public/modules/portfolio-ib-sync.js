@@ -106,7 +106,7 @@ export function ibSyncFeedback(result, formatCurrency) {
   }
   if (result.cashDetailIncomplete) {
     feedback.push({
-      message: '注意：部分幣別的現金金額讀不到——讀得到的已更新，讀不到的沿用舊值（不歸零）。請到 IBKR 確認 Cash Report 有勾 Ending Cash。',
+      message: '注意：部分幣別的現金讀不到——讀得到的已更新，讀不到的沿用舊值（不歸零）。請到 IBKR 確認 Cash Report 有勾 Currency 和 Ending Cash。',
       error: true
     });
   }
