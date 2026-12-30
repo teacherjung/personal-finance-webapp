@@ -1158,12 +1158,16 @@ test('匯入｜帳號裡的字母也看得出是哪一個：選了是同一個�
     const db = book(mine({ accountNo: 'AB****3301', bank: '台新', ...more })), [seen, next] = take(db, [paper(REF, debit()), paper(later, demand({ masked: other, balance: 60000 }))]);
     assert.deepEqual([doing(seen), asks(next), kept(db)], [['update'], [['活存', ['薪轉戶']]], [['薪轉戶', 407000], [NEW_DEMAND, 60000]]]);
   }
+  // 對照：拿 X 遮住的不是字母，照樣算只有末四碼，綜合對帳單來了補成它印的
+  const crossed = book(mine({ accountNo: 'XXXX3301', bank: '台新' })), [, filled] = take(crossed, [paper(REF, debit()), paper(later, demand({ balance: 370000 }))]);
+  assert.deepEqual([asks(filled), crossed.accounts.map((/** @type {any} */ a) => [a.accountNo, a.balance])], [[], [[MASK, 370000]]]);
 });
 
 test('匯入｜帳號那一格留哪一段：好幾段星號的照順序找，一顆星至少遮一個字；打了很多段星號也不多燒 CPU', () => {
   for (const [typed, masked, want] of [
     ['9001002211773301', '900100**11**3301', '9001002211773301'], ['8129001002211773301', '900100**11**3301', '9001002211773301'], ['900100773301', '900100**11**3301', '900100**11**3301'], ['9001003301', '900100****3301', '900100****3301'],
     ['900100113301', '900100**11**3301', '900100**11**3301'], ['900100773301', '900100****', '900100773301'], ['900100773301', '900100773301', '900100773301'], ['812-900100773301', '900100773301', '900100773301'],
+    ['90010011773301', '900100**11**3301', '900100**11**3301'], ['90010021177113301', '900100**11**3301', '90010021177113301'], ['9001007733019', '900100****3301', '900100773301'], ['812（台新）900100773301', '900100****3301', '900100773301'], ['ab12773301', '****3301', 'ab12773301'],
     ['900100****3301', '900100**11**3301', '900100**11**3301'], ['900100**22**3301', '900100**11**3301', '900100**22**3301'], ['9001007****', '900100****3301', '9001007****'], ['900****', '900100****3301', '900100****3301'], ['****13301', '900100****3301', '****13301'],
   ]) assert.equal(numberToKeep(typed, masked), want, `${typed} 遇到 ${masked}`);
   // 純粹是計算，沒有等待；量到的是一毫秒以內。改成把星號換成 .+ 的正規式，同一個例子要好幾秒
@@ -1231,6 +1235,8 @@ test('預覽｜這份對帳單上沒有核對到、可能到期的定存：請�
   assert.deepEqual([told(cd(), [debit()], ONLY), told(cd(), [demand({ kind: undefined })])], [[], []], '簽帳金融卡明細、規則卡讀的，本來就看不出有沒有定存');
   // 同一列印了兩次：問的是第一次的那一列，第二次的不算「問不了的」，照樣提
   for (const printed of [rows, [...rows, ...rows]]) assert.deepEqual(told(cd({ accountNo: '9001****3301' }), printed), ['cd']);
+  // 過了到期日、這一份還印著的：認得出來，不提
+  assert.deepEqual(told(cd(auto), [...rows, ENDED()], {}, AI), []);
   // 抬頭只抄到「銀行」兩個字，說不出是哪一家：不當成名稱裡寫了它
   for (const bank of ['銀行', '商業銀行', '國際商業銀行']) assert.deepEqual([told(cd({ name: '國泰定存' }), rows, { bank }), told(cd({ name: '國泰定存', bank }), rows, { bank })], [[], ['cd']], bank);
   assert.deepEqual(told(cd({ currency: 'USD', balance: 7000 }), rows, { accountCurrency: { [MASK]: 'TWD', '900100****8803': 'USD' } }), ['cd'], '美元的帳戶在幣別表上：這一份管得到');
@@ -1309,6 +1315,7 @@ test('匯入｜定存續存：金額一樣、起始日就是舊的到期日、�
   const gone = book(); take(gone, [[REF, [demand(), ENDED()]]]); gone.accounts[1].class = '備用金';
   take(gone, [['2026-12-31', [demand(), time(170000, '2026/12/07~2027/01/07')]], ['2027-01-31', [demand(), RENEWED()]]]);
   assert.deepEqual(gone.accounts.slice(1).map((/** @type {any} */ a) => a.class), ['備用金', '備用金', '現金'], '上個月建過的那一張已經到期、這一份沒有印，也一樣');
+  assert.deepEqual(kinds([ENDED(), ENDED({ masked: '900200****3301' })], ['備用金', '旅費'], [RENEWED()]), ['備用金'], '另一張是末四碼一樣的別戶，看得出不是：接得上的還是只有一張');
   // 他這次選的那個帳戶的類別優先
   const pick = book(mine({ id: 'cd', name: '台新定存', balance: 340000, class: '旅費' })), said = { time: '台新定存' };
   take(pick, [[REF, [demand(), ENDED()]]]); pick.accounts.at(-1).class = '備用金'; take(pick, [['2026-12-31', [demand(), RENEWED(), time(170000, '2026/12/01~2027/06/01')]]], said);
