@@ -124,6 +124,41 @@ test('到期歸零｜三個條件缺一不可：別家帳單／這期還印著�
   assert.ok(!/（已到期）/.test(String(still?.name)), '還印著就不加註');
 });
 
+test('到期歸零｜末幾碼一樣、看得到的前幾碼不一樣，是別的帳戶：帳單上只有那一個，定存留著，預覽也不說到期', () => {
+  const MINE = '900300****162', OTHER = '900200****162';
+  /** 五月的帳單，末碼 162 的帳號：概要區印了哪幾個活存、幣別表有哪幾個（沒有餘額的只在那裡） @param {string[]} rows @param {string[]} table */
+  const may = (rows, table) => /** @type {any} */ ({ ...parsedOf('2026-05-31'), accountCurrency: Object.fromEntries(table.map(no => [no, 'USD'])),
+    accounts: [...rows, '900700****707'].map(masked => ({ masked, suffix: masked.slice(-3), kind: 'demand', period: '', currency: 'USD', balance: 7 })) });
+  for (const [why, accountNo, rows, table, left] of /** @type {[string, any, string[], string[], number][]} */ ([
+    ['只印了別的帳戶', MINE, [OTHER], [OTHER], 100], ['別的帳戶沒有餘額', MINE, [], [OTHER], 100], ['他填了完整的帳號', '900300880162', [OTHER], [OTHER], 100], ['一樣，中間有橫線', '9003008801-62', [OTHER], [OTHER], 100],
+    ['印了它', MINE, [MINE], [MINE], 0], ['印了它，沒有餘額', MINE, [], [MINE], 0], ['印了它，幣別表沒有', MINE, [MINE], [], 0], ['兩個都印了', MINE, [OTHER, MINE], [OTHER, MINE], 0], ['兩個都印了，它在前面', MINE, [MINE, OTHER], [MINE, OTHER], 0],
+    ['印了它，他填的是完整的帳號', '900300880162', [MINE], [MINE], 0],
+    ['他填的是存單自己的號碼', '770077', [MINE], [MINE], 0], ['只知道末幾碼', '****162', [MINE], [MINE], 0], ['帳號清掉了', '', [MINE], [MINE], 0],
+    // 他自己改過寫法：印的就是它，照樣歸零；不歸零，回到活存的錢會多算一次
+    ['只填末幾碼', '162', [MINE], [MINE], 0], ['末四碼', '0162', [MINE], [MINE], 0], ['前面加了銀行代碼', '812-900300****162', [MINE], [MINE], 0], ['前面加了銀行代碼，完整的', '(812) 9003-0088-0162', [MINE], [MINE], 0],
+    ['銀行代碼跟帳號連著', '812900300880162', [MINE], [MINE], 0], ['前面補了零', '00900300880162', [MINE], [MINE], 0], ['後面寫了字', '900300880162（定存）', [MINE], [MINE], 0], ['看得見的比較少', '9003****162', [MINE], [MINE], 0],
+    ['加了銀行代碼，印的是別的帳戶', '812-900300****162', [OTHER], [OTHER], 100], ['後面寫了字，印的是別的帳戶', '900300880162（定存）', [OTHER], [OTHER], 100], ['前幾碼看得見的不多，印的是別的帳戶', '9003****162', [OTHER], [OTHER], 100], ['只看得見前三碼，印的是別的帳戶', '903****162', [OTHER], [OTHER], 100],
+    ['只填末幾碼，看不出印的是不是別的帳戶', '162', [OTHER], [OTHER], 0],
+  ])) {
+    const db = dbOf([{ id: 'x', name: '台新 USD 定存 A', type: 'cash', bank: '台新', currency: 'USD', balance: 100, accountNo, cdKey: '台新|162|USD|2026/01/25~2026/04/25|100|#1', balanceAsOf: '2026-01-31' }]);
+    const said = previewBalancesForDb(/** @type {any} */ (db), may(rows, table), DET).rows.some(r => r.action === 'mature-zero');
+    applyBalancesToDb(db, may(rows, table), DET);
+    assert.deepEqual([said, db.accounts[0].balance], [left === 0, left], why);
+  }
+});
+
+test('到期歸零｜末幾碼一樣的另一個帳戶：從匯入走一次，它的對帳單匯進來，原來那張到期的定存還在，合計沒有少', () => {
+  /** @param {string} masked @param {string} ref @param {any[]} rows */
+  const paper = (masked, ref, rows) => /** @type {any} */ ({ bank: '台新', referenceDate: ref, accountCurrency: { [masked]: 'TWD' }, accounts: rows.map(row => ({ masked, suffix: '3301', currency: 'TWD', kind: 'demand', period: '', ...row })) });
+  const db = dbOf(), total = () => db.accounts.reduce((sum, a) => sum + a.balance, 0);
+  applyBalancesToDb(db, paper('900100****3301', '2026-11-30', [{ balance: 200000 }, { kind: 'time', period: '2026/06/07~2026/12/07', balance: 170000 }]), DET);
+  assert.equal(total(), 370000, '前提：活存和定存都建起來了');
+  applyBalancesToDb(db, paper('900200****3301', '2026-12-31', [{ balance: 80000 }]), DET);
+  assert.deepEqual([db.accounts.length, total()], [3, 450000]);
+  applyBalancesToDb(db, paper('900100****3301', '2026-12-31', [{ balance: 370700 }]), DET);   // 它自己的對帳單不再印那一張：到期，錢回到活存
+  assert.deepEqual([db.accounts.length, total()], [3, 450700]);
+});
+
 test('到期歸零｜預覽就看得到（所見即所得）＋完成提示會講；已歸零的不重複動', async () => {
   const { bankApplyDoneText } = await import('../public/modules/cashflow-model.js');
   const db = dbOf([{ id: 'x', name: '台新 USD 定存 A', type: 'cash', bank: '台新', currency: 'USD', balance: 100,
