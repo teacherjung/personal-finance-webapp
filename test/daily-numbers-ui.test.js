@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { readFileSync } from 'node:fs';
+import { buildSummary } from '../lib/derive.js';
 import { fakeOverview } from './helpers/overview-fake.js';
 
 const SUMMARY = {
@@ -250,6 +251,31 @@ test('總覽：付款時程接在畫面上，標題點得開說明', async () =>
     assert.match(text('#modal-root'), /未來 30 天/, '範圍跟後端給的天數一致');
     el('#modal-root .x-close').click();
   } finally { delete (/** @type {any} */ (SUMMARY).upcomingPayments); }
+});
+
+test('設定頁寫的提醒天數，跟提醒真的開始的那一天一樣：寫幾天，剩那幾天就有、多一天還沒有；幾天內升級為警告也一樣', async () => {
+  await boot();
+  await go('#settings');
+  const days = (/** @type {RegExp} */ written) => { const found = text('#view').match(written); assert.ok(found, `設定頁沒有這一句：${written}`); return found.slice(1).map(Number); };
+  const [subscription] = days(/續費日／停用日前 (\d+) 天內會在總覽提醒/);
+  const [card, cardWarn] = days(/繳款日前 (\d+) 天內會在總覽提醒、(\d+) 天內升級為警告/);
+  const [premium, premiumWarn, cover] = days(/保費繳費前 (\d+) 天內提醒（(\d+) 天內升級為警告）、保單保障到期前 (\d+) 天提醒/);
+  const on = (/** @type {number} */ ahead) => new Date(Date.now() + ahead * 86400000);
+  const ymd = (/** @type {number} */ ahead) => [on(ahead).getFullYear(), on(ahead).getMonth() + 1, on(ahead).getDate()].map(n => String(n).padStart(2, '0')).join('-');
+  const level = (/** @type {any} */ db) => buildSummary({ settings: { usdTwd: 32 }, accounts: [], holdings: [], transactions: [], subscriptions: [], cards: [], insurance: [], ...db }).reminders.find((/** @type {any} */ r) => /^(sub|card|ins)-/.test(r.key))?.level;
+  const sub = { id: 's', name: '合成影音', amount: 70, cycle: 'monthly', status: 'active' }, policy = { id: 'p', policyName: '合成保單', premium: 700, premiumCycle: 'yearly' };
+  for (const [what, first, warn, make] of /** @type {[string, number, number|null, (ahead: number) => any][]} */ ([
+    ['訂閱續費', subscription, null, ahead => ({ subscriptions: [{ ...sub, nextCharge: ymd(ahead) }] })],
+    ['訂閱停用', subscription, null, ahead => ({ subscriptions: [{ ...sub, nextCharge: ymd(ahead), endsOn: ymd(ahead) }] })],
+    ['信用卡繳款', card, cardWarn, ahead => ({ cards: [{ id: 'c', name: '甲卡', type: 'credit', dueDay: on(ahead).getDate() }] })],
+    ['保費', premium, premiumWarn, ahead => ({ insurance: [{ ...policy, nextPayment: ymd(ahead) }] })],
+    ['保障到期', cover, cover, ahead => ({ insurance: [{ ...policy, endDate: ymd(ahead) }] })],
+  ])) {
+    assert.equal(level(make(first + 1)), undefined, `${what}：剩 ${first + 1} 天還沒有`);
+    assert.equal(level(make(first)), warn === first ? 'warn' : 'info', `${what}：剩 ${first} 天開始有`);
+    if (warn === null || warn === first) continue;
+    assert.deepEqual([level(make(warn + 1)), level(make(warn))], ['info', 'warn'], `${what}：剩 ${warn} 天才是警告`);
+  }
 });
 
 test('設定頁：抓到過匯率時那一格只給看，儲存那張卡不送匯率（送 null 會改用預設 31）', async () => {

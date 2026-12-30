@@ -401,23 +401,28 @@ test('設定頁手填的匯率存好就不再送：之後別處寫的剛好是�
 });
 
 test('設定頁手填的匯率超過 5 秒才存好，那一行等的時候換過了，要重讀：重讀還沒有結果，他到投資組合按「更新報價」再回來，晚到的不換回舊的；之後只改提醒金額，匯率與淨資產都照更新報價寫的', async () => {
+  await open('#settings', () => { delete DB.settings.usdTwd; });
+  input('#usdTwd', '33.5'); el('#saveFxCash').click(); await settle();   // 他自己填過 33.5：之後背景抓到同一個數字，手填那一格才留著
+  assert.equal(DB.settings.usdTwd, 33.5, '前提：填過 33.5');
   for (const typed of ['30.2', '30.20']) {
     await open('#settings', () => { delete DB.settings.usdTwd; });
     const saved = hold('PUT /settings');
-    await hurry(5_000, async () => {
-      input('#usdTwd', '30.2'); el('#saveFxCash').click(); await settle();
-      input('#usdTwd', typed);
-      usd = 33.5; await later(700);
-    });
-    assert.equal(text('#usdTwdNow'), '現在用 33.5', '前提：還沒有結果，那一行照背景更新換了');
-    const read = hold('GET /settings');
-    await saved();
-    assert.deepEqual([DB.settings.usdTwd, holding.get('GET /settings')?.length, el('#usdTwd')?.value], [30.2, 0, ''], '前提：這時才寫進去；重讀送出去了，還沒有結果');
-    usd = 33.7;
-    await visit('#ib'); el('#refreshQuotes').click(); await settle();
-    await visit('#settings');
-    assert.deepEqual([DB.settings.usdTwd, text('#usdTwdNow')], [33.7, '現在用 33.7'], '前提');
-    await read();
+    let read = saved;
+    try {
+      await hurry(5_000, async () => {
+        input('#usdTwd', '30.2'); el('#saveFxCash').click(); await settle();
+        input('#usdTwd', typed);
+        usd = 33.5; await later(700);
+      });
+      assert.equal(text('#usdTwdNow'), '現在用 33.5', '前提：還沒有結果，那一行照背景更新換了');
+      read = hold('GET /settings');
+      await saved();
+      assert.deepEqual([DB.settings.usdTwd, holding.get('GET /settings')?.length, el('#usdTwd')?.value], [30.2, 0, ''], '前提：這時才寫進去；重讀送出去了，還沒有結果');
+      usd = 33.7;
+      await visit('#ib'); el('#refreshQuotes').click(); await settle();
+      await visit('#settings');
+      assert.deepEqual([DB.settings.usdTwd, text('#usdTwdNow')], [33.7, '現在用 33.7'], '前提');
+    } finally { await saved(); await read(); }   // 上面紅了也放行，不然要等重讀的 30 秒才結束
     assert.deepEqual([text('#usdTwdNow'), el('#usdTwd')], ['現在用 33.7', null]);
     writes = [];
     input('#ibIdleCashAlert', '1700'); el('#saveFxCash').click(); await settle();
@@ -615,6 +620,10 @@ test('滑鼠還按著的不換，放開才換：拉桿不會斷在那裡，按�
     assert.ok(el('#fd-pay') === slide && said() === held, up);
     pointer(window, up); await settle();
     assert.notEqual(said(), held, up);
+    const { setTimeout: wait } = globalThis; let woke = 0;
+    globalThis.setTimeout = /** @type {any} */ ((/** @type {any[]} */ ...args) => { woke++; return /** @type {any} */ (wait)(...args); });
+    try { pointer(window, up === 'pointerup' ? 'pointercancel' : 'pointerup'); } finally { globalThis.setTimeout = wait; }
+    assert.equal(woke, 0, `${up} 之後，等另一種的那個也收掉了：留著的話，關了窗還抓著那個視窗的資料`);
   }
   const slide = el('#fd-pay');
   pointer(slide, 'pointerdown'); pointer(window, 'pointerup'); await settle();
