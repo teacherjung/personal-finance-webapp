@@ -1220,6 +1220,15 @@ test('證券交易按同步：上一次「同步完成」那一行馬上拿掉�
   synced = { ...synced, missing: [{ id: 'h1', symbol: 'VT', name: '全球' }] };
   assert.deepEqual(await press(false, ['', '']), ['', partly, two(false)], '前提：這一次有事要他處理');
   assert.deepEqual([await press(true, ['', partly]), toasts()], [['', partly, two(false)], ['IBKR 同步失敗：合成的失敗']]);
+  // 沒成功的時候畫面沒有重畫，看到的可能只是舊的那一行：換頁、按表頭排序各重畫一次，還要在
+  const none = DB.securities, page = async () => { await visit('#manual'); await visit('#securities'); };
+  DB.securities = { trades: [TRADE] };
+  for (const redraw of [page, async () => { el('#view th.sortable').click(); await settle(); }]) {
+    const line = el('.securities-notice.warning'); calls = [];
+    await redraw();
+    assert.deepEqual([shown().slice(0, 2), line.isConnected, asked('GET /securities')], [['', partly], false, 1]);
+  }
+  DB.securities = none; await page();
   synced = { updated: 1, created: 0, cash: {} };
   assert.deepEqual(await press(false, ['', partly]), [done, '', two(false)]);
 });
