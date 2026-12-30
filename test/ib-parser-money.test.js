@@ -414,45 +414,48 @@ test('整條路｜第一步（送出請求）的回應也在解析前數元素�
   } finally { globalThis.fetch = real; seen.stop(); }
 });
 
-test('位元組上限是「從 512MB 這台機器推導出來」的，不是憑感覺——用子行程真的驗一次', async () => {
+/** 一份真實排版的報表（成交帶 50 個屬性、合法巢狀），剛好塞滿位元組上限：扣掉外殼，塞得下幾列就幾列，剩下的補空白。 */
+async function fullReport() {
+  const { MAX_IB_XML_BYTES } = await import('../lib/parse-limits.js');
+  const one = `<Trade ${Array.from({ length: 50 }, (_, i) => `a${i}="v${i}0000"`).join(' ')}/>`;
+  const wrap = (/** @type {string} */ inside) => `<FlexQueryResponse><FlexStatements count="1"><FlexStatement><Trades>${inside}</Trades></FlexStatement></FlexStatements></FlexQueryResponse>`;
+  const rows = Math.floor((MAX_IB_XML_BYTES - wrap('').length) / one.length), xml = wrap(one.repeat(rows)).padEnd(MAX_IB_XML_BYTES);
+  assert.equal(Buffer.byteLength(xml), MAX_IB_XML_BYTES, '前提：剛好塞滿');
+  return { xml, rows };
+}
+
+test('位元組上限是「從 512MB 這台機器推導出來」的，不是憑感覺——用子行程真的驗一次：剛好塞滿的讀得完，多一個位元組就停', async () => {
   // ⚠️ 這一題是整組裡最重要的：它把「40MB 是怎麼來的」從註解變成**可重跑的事實**。
   //    舊的 40MB 沒有任何量測背書，而實測它就是死亡線。這一題會在有人把上限調回去時直接紅。
   const { spawnSync } = await import('node:child_process');
-  const { MAX_IB_XML_CHARS } = await import('../lib/parse-limits.js');
-  // 餵一份**剛好等於上限**、且用真實 IB 排版（50 個屬性、合法巢狀）的 XML，子行程必須活著跑完。
-  // 列樣板與筆數在父行程算好注入，子行程回報實際解析列數——「活著」與「解析完整」是兩件事。
   const { XMLValidator } = await import('fast-xml-parser');
-  const ATTRS = Array.from({ length: 50 }, (_, i) => `a${i}="v${i}0000"`).join(' ');
-  const one = `<Trade ${ATTRS}/>`;
-  const n = Math.floor(MAX_IB_XML_CHARS / one.length);
-  const HEAD = '<FlexQueryResponse><FlexStatements count="1"><FlexStatement><Trades>';
-  const TAIL = '</Trades></FlexStatement></FlexStatements></FlexQueryResponse>';
-  assert.equal(XMLValidator.validate(HEAD + one.repeat(3) + TAIL), true,
-    '考題的排版必須是合法巢狀——閉合順序寫錯過一次，解析器不驗證照樣過，但那就不是真實 IB 排版了');
+  const { xml, rows } = await fullReport();
+  assert.equal(XMLValidator.validate(xml.trim()), true, '考題的排版必須是合法巢狀——閉合順序寫錯過一次，解析器不驗證照樣過，但那就不是真實 IB 排版了');
+  // 走的是真的 fetchFlex（只換掉網路）：量大小、檢查標籤、讀進來、整理成成交都算在內，不是只跑一次解析器。報表從標準輸入給子行程。
+  // 說了長度（Content-Length）的在收之前就擋，沒說的邊收邊數，兩道各考一次；印出讀到幾筆成交：「活著」與「讀得完整」是兩件事
   const script = `
-    const { XMLParser } = await import('fast-xml-parser');
-    const one = ${JSON.stringify(one)};
-    const xml = ${JSON.stringify(HEAD)} + one.repeat(${n}) + ${JSON.stringify(TAIL)};
-    const doc = new XMLParser({ignoreAttributes:false, attributeNamePrefix:''}).parse(xml);
-    const trades = doc?.FlexQueryResponse?.FlexStatements?.FlexStatement?.Trades?.Trade;
-    console.log('rows=' + (Array.isArray(trades) ? trades.length : (trades ? 1 : 0)));
-  `;
-  const r = spawnSync(process.execPath, ['--max-old-space-size=400', '--input-type=module', '-e', script],
-    { encoding: 'utf8', timeout: 120_000 });
+    const { readFileSync } = await import('node:fs');
+    const { fetchFlex } = await import(${JSON.stringify(new URL('../lib/ib.js', import.meta.url).href)});
+    const xml = readFileSync(0, 'utf8');
+    for (const body of [xml, xml + ' ']) for (const told of [false, true]) {
+      const answers = ['<FlexStatementResponse><Status>Success</Status><ReferenceCode>1</ReferenceCode></FlexStatementResponse>', body];
+      globalThis.fetch = async () => { const text = answers.shift(); return new Response(text, told ? { headers: { 'content-length': String(Buffer.byteLength(text)) } } : {}); };
+      console.log(await fetchFlex('tok', 'qid', () => 1).then(r => r.trades.length, e => e.code + ' ' + answers.length));
+    }`;
+  const r = spawnSync(process.execPath, ['--max-old-space-size=400', '--input-type=module', '-e', script], { encoding: 'utf8', input: xml, timeout: 120_000 });
   assert.equal(r.status, 0,
-    `一份剛好等於上限（${Math.round(MAX_IB_XML_CHARS / 1048576)}MB）的真實排版報表，` +
-    `在模擬 Render 的 400MB heap 下必須解析得完。實際 exit=${r.status} signal=${r.signal}。\n` +
-    '這一題紅了代表 MAX_IB_XML_CHARS 訂得太高——它必須從目標機器的記憶體推導，不是憑感覺。');
-  assert.equal(r.stdout.trim(), `rows=${n}`,
-    '子行程活著 ≠ 解析完整：解析出的 Trade 列數必須等於餵進去的筆數，解析器靜默丟列也要紅');
+    `一份塞滿上限（${Math.round(xml.length / 1048576)}MB）的真實排版報表，` +
+    `在模擬 Render 的 400MB heap 下必須讀得完。實際 exit=${r.status} signal=${r.signal}。\n${r.stderr.slice(-300)}\n` +
+    '這一題紅了代表位元組上限訂得太高——它必須從目標機器的記憶體推導，不是憑感覺。');
+  assert.deepEqual(r.stdout.trim().split('\n'), [`${rows}`, `${rows}`, 'xml_too_large 0', 'xml_too_large 0'],
+    '前兩行：塞滿的兩種都要讀到每一筆，靜默丟列也要紅。後兩行：多一個位元組的兩種都要停');
 });
 
 test('元素上限對真實報表要有二十倍以上的餘裕（別把牆訂到誤殺）', async () => {
-  const { MAX_IB_XML_ELEMENTS, MAX_IB_XML_CHARS, countXmlElements, assertXmlElementLimit } = await import('../lib/parse-limits.js');
-  // 一份「塞滿到位元組上限」的真實排版報表有多少元素？
-  const ATTRS = Array.from({ length: 50 }, (_, i) => `a${i}="v${i}0000"`).join(' ');
-  const one = `<Trade ${ATTRS}/>`;
-  const realistic = Math.floor(MAX_IB_XML_CHARS / one.length);
+  const { MAX_IB_XML_ELEMENTS, countXmlElements, assertXmlElementLimit } = await import('../lib/parse-limits.js');
+  // 一份「塞滿到位元組上限」的真實排版報表有多少元素？整份拿來數，外殼也算
+  const { xml, rows } = await fullReport(), realistic = countXmlElements(xml);
+  assert.equal(realistic, rows + 4);
   assert.ok(MAX_IB_XML_ELEMENTS / realistic >= 20,
     `元素上限對「塞滿的真實報表」（${realistic} 個元素）只有 ${(MAX_IB_XML_ELEMENTS / realistic).toFixed(1)} 倍餘裕，太緊`);
   // 結束標籤不算（算了的話，成對寫的元素會重複數）；其餘每一個 `<` 都算：註解與宣告多數幾個不會誤擋，少數一種就是一個洞（FIN-079）
