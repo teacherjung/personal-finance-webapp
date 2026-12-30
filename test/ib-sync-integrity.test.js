@@ -386,6 +386,7 @@ test('IB 狀態回應｜字寫成編號的，還原一次再看：查詢碼看�
     for (const [text, code] of [['0&#49;019', '01019'], ['1 019', '1 019'], ['1 <![CDATA[019]]>', '1 019'], ['<![CDATA[1]]>\n019', '1\n019']]) assert.deepEqual(await told(text), { said: `IB 取得報表失敗：${code}`, sent: ['1'] }, text);
     for (const text of [' 1019\n', '<![CDATA[ 1019 ]]>', '10<![CDATA[19]]>', '1019&#32;']) assert.deepEqual((await told(text)).sent, ['1', '1'], `${text}：就是 1019`);
     assert.deepEqual(await ask([' <FlexStatementResponse>\n<Status> Success\n</Status><ReferenceCode>7</ReferenceCode></FlexStatementResponse>', refused]), { said: 'IB 取得報表失敗：1017', sent: ['7'] });
+    assert.deepEqual(await ask([SEND_OK, '<FlexStatementResponse><ErrorCode>1012</ErrorCode><ErrorCode>1013</ErrorCode></FlexStatementResponse>']), { said: 'IB 取得報表失敗：1012,1013', sent: ['1'] }, '兩個錯誤碼都印得出來');
     assert.deepEqual(await ask(['<FlexStatementResponse>\n </FlexStatementResponse>']), { said: unread, sent: [] }, '裡面只有空白：沒有人拒絕');
     for (const text of ['1&#0;019', '10&#xD800;19', '1&nbsp;019']) {
       const { said, sent } = await told(text);
@@ -693,7 +694,7 @@ test('IB 同步｜報表裡的字寫成編號、數字有千分位逗號的，�
   /** @typedef {typeof FIELDS & { currency: string, description: string, type: string, cash: string, stock: string, id: string }} Told */
   /** @param {Partial<Told>} change */
   const report = change => {
-    const f = { ...FIELDS, currency: 'USD', description: '合成', type: 'Dividends', cash: '-1234', stock: '45000', id: 'transactionID="T7"', ...change };
+    const f = { ...FIELDS, currency: 'USD', description: '合成', type: 'Dividends', cash: '-1234', stock: '1045000', id: 'transactionID="T7"', ...change };
     return `<FlexQueryResponse><FlexStatements count="1"><FlexStatement accountId="U7" fromDate="20260101" toDate="20261207"><AccountInformation currency="USD"/><OpenPositions><OpenPosition symbol="CSPX" description="${f.description}" currency="${f.currency}" position="${f.position}" costBasisPrice="${f.costBasisPrice}" costBasisMoney="${f.costBasisMoney}" markPrice="${f.markPrice}"/></OpenPositions>`
       + `<CashReport><CashReportCurrency currency="${f.currency}" endingCash="${f.cash}"/></CashReport><EquitySummaryInBase><EquitySummaryByReportDateInBase reportDate="20261207" stock="${f.stock}" cash="${f.cash}"/></EquitySummaryInBase>`
       + `<Trades><Trade ${f.id} symbol="CSPX" tradeDate="20261102" buySell="SELL" quantity="${f.quantity}" tradePrice="${f.tradePrice}" netCash="${f.netCash}" fifoPnlRealized="${f.fifoPnlRealized}" tradeMoney="${f.tradeMoney}" proceeds="${f.proceeds}" ibCommission="${f.ibCommission}" taxes="${f.taxes}" currency="USD"/></Trades>`
@@ -721,11 +722,11 @@ test('IB 同步｜報表裡的字寫成編號、數字有千分位逗號的，�
   const after = async (...each) => { store.save(structuredClone(db0)); let last; for (const change of each) last = await sync(report(change)); return { said: last?.said, db: wrote() }; };
   try {
     const usual = await after({}), { ib } = usual.db.settings, sold = usual.db.securityTrades.at(-1);
-    assert.deepEqual([usual.said.error, usual.said.cashZeroed, usual.db.holdings.map((/** @type {any} */ h) => [h.quantity, h.avgCost, h.price]), usual.db.accounts[0].balance, ib.income.dividends, ib.lastEquity.cash, ib.lastEquity.stock], [undefined, 0, [[1234, 70.5, 77]], -1234, 1245.5, -1234, 45000], '前提：直接寫的，每一格都讀得到');
+    assert.deepEqual([usual.said.error, usual.said.cashZeroed, usual.db.holdings.map((/** @type {any} */ h) => [h.quantity, h.avgCost, h.price]), usual.db.accounts[0].balance, ib.income.dividends, ib.lastEquity.cash, ib.lastEquity.stock], [undefined, 0, [[1234, 70.5, 77]], -1234, 1245.5, -1234, 1045000], '前提：直接寫的，每一格都讀得到');
     assert.deepEqual([usual.db.ibTrades.at(-1).netCash, [sold.quantity, sold.price, sold.grossAmount, sold.commission, sold.tax, sold.netSettlement], usual.db.securityTrades.length], [8398, [7, 1200, 8400, 2, 0, 8398], 2], '前提：查帳那一份也讀得到');
     assert.deepEqual(await after({ position: '12&#51;4', amount: '&#49;234&#x2e;5', quantity: '&#055;', currency: 'U&#83;D', netCash: '&#56;398', fifoPnlRealized: '7&#46;5' }), usual, '寫成編號的');
     for (const space of [' ', '&#32;', '&#x20;', '&#9;', '&#10;']) assert.deepEqual(await after({ currency: `USD${space}`, type: `${space}Dividends${space}`, position: `1234${space}`, tradeMoney: `${space}8400` }), usual, `前後多了空白（${space}）`);
-    const commas = { position: '1,234', amount: '1,234.5', costBasisMoney: '87,000.00', cash: '-1,234', stock: '45,000', tradePrice: '1,200', netCash: '8,398', tradeMoney: '8,400', proceeds: '8,400' };
+    const commas = { position: '1,234', amount: '1,234.5', costBasisMoney: '87,000.00', cash: '-1,234', stock: '1,045,000', tradePrice: '1,200', netCash: '8,398', tradeMoney: '8,400', proceeds: '8,400' };
     assert.deepEqual(await after(commas), usual, '千分位');
     // 同一筆成交再來一次、金額改過：兩邊一起換。沒有官方編號的，靠內容認得是同一筆，不會多一列
     const changed = await after({}, { netCash: '8,397', ibCommission: '-3' });
