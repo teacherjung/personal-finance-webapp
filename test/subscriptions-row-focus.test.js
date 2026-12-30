@@ -838,3 +838,36 @@ for (const fail of [false, true]) test(`表單確認｜舊圖表工作${fail ? '
     assert.ok(newer.every(c => c.canvas.isConnected && c.destroyed === 0), '舊終態不可銷毀較新圖表；查 subscriptions.js 的 finally，重跑 node --test test/subscriptions-row-focus.test.js');
   } finally { read.resolve(); await pending; await settle(); }
 });
+
+for (const at of [0, 1]) test(`名稱存成物件（不是文字）的訂閱，排第 ${at + 1} 筆｜訂閱頁照開、別筆照舊；排序、列印、刪除問句都過得去，開窗改好存得進去`, async t => {
+  const rowOf = id => [...document.querySelectorAll('.subs-table tbody tr')].find(tr => tr.dataset.id === id);
+  const reopen = async () => { window.location.hash = '#cards'; await settle(); window.location.hash = '#subscriptions'; await settle(); };
+  const bad = rows[at], fine = rows[1 - at], soon = new Date(), asked = [], open = window.open; let printed = '';
+  soon.setDate(soon.getDate() + 5);
+  for (const row of rows) Object.assign(row, { category: '工具', email: 'Gmail', amount: 100 });   // 兩筆同類別、同金額：排序比到名稱才分得出先後
+  bad.nextCharge = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, '0')}-${String(soon.getDate()).padStart(2, '0')}`;   // 近期要續費的才會畫上時間線
+  window.open = () => ({ document: { open() {}, write(html) { printed += html; }, close() {} } });
+  window.confirm = text => { asked.push(text); return false; };
+  t.after(async () => { window.open = open; el('th[data-sort="when"]')?.click(); await settle(); });   // 排回原本的，不留給別題
+  await reopen();
+  const usual = rowOf(fine.id).outerHTML;
+
+  bad.name = JSON.parse('{"toString":null}');   // 用 JSON.parse 造：手改過或壞掉的備份檔就是這樣讀進來的
+  await reopen();
+  const looks = when => assert.deepEqual([rowOf(bad.id)?.children[1].textContent.trim(), rowOf(fine.id)?.outerHTML], ['', usual], when);
+  looks('一打開');
+  assert.equal(document.querySelectorAll('.timeline .tl-point').length, 1, '前提：時間線真的畫了那一筆');
+  el('th[data-sort="category"]').click(); await settle();
+  looks('照類別排');
+  assert.ok(el('th[data-sort="category"] .sort-tri.active'), '前提：真的照類別排過');
+  el('#printSubs').click();
+  assert.ok(printed.lastIndexOf(fine.name) > printed.indexOf('依類別檢視'), '報表要印到最後一節');
+  el(`[data-del="${bad.id}"]`).click(); await settle();
+  assert.deepEqual(asked, ['確定要刪除「」嗎？此動作無法復原。']);
+
+  el(`[data-edit="${bad.id}"]`).click(); await settle();
+  assert.equal(el('#f_name')?.value, '');
+  el('#f_name').value = '本題補上的名稱';
+  el('#modalForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle();
+  assert.deepEqual(puts().map(c => [c.path, c.body.name]), [['/api/subscriptions/' + bad.id, '本題補上的名稱']]);
+});
