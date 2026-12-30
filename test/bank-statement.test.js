@@ -359,7 +359,7 @@ test('分箱｜ownSuffixSet 只認現金帳戶＋4碼：登記的房貸帳戶繳
   assert.equal(own.rows[1].type, 'income', '第三方末3碼撞到現金帳戶末3碼→不誤判內轉（只比4碼）');
 });
 
-test('分箱｜登記的帳號中間遮住的，只拿星號後面看得到的那幾碼認：前面的數字不黏上去，全形的照樣認得', () => {
+test('分箱｜登記的帳號中間遮住的，只拿星號後面看得到的那幾碼認：前面的數字、後面備註裡的數字都不黏上去，全形的照樣認得', () => {
   const kind = (/** @type {string} */ accountNo, /** @type {string} */ note) => previewBankTxForDb({ accounts: [{ id: 'c', type: 'cash', currency: 'TWD', accountNo }] }, { bank: '台新', referenceDate: '2026-06-30', accounts: [], transactions: [
     btx({ summary: '跨行轉出', direction: 'out', amount: 7_000, note })] }).rows[0].type;
   const other = '006-90010001****0363', his = '006-90030001****3301';
@@ -367,6 +367,10 @@ test('分箱｜登記的帳號中間遮住的，只拿星號後面看得到的�
     assert.equal(kind(shown, other), 'expense', `${shown}：轉給別人的，要算支出`);
   for (const shown of ['900300010363', '9003000****0363', '活存 900300010363', '900300010363（*主戶）', '900300010363（**主戶）', '900300010363*', '900·300·010·363', '9003000xxxx0363（薪轉）']) assert.equal(kind(shown, other), 'transfer', `${shown}：看得到四碼、都一樣的，算轉給自己`);
   for (const shown of ['900300013301', '900300****3301', '****3301', '3301', '９００３０００１３３０１', '900-300-01-3301']) assert.equal(kind(shown, his), 'transfer', shown);
+  // 橫線有好幾種，都不算字；備註在括號裡、或接著字的，裡面的數字不接在帳號後面。沒有遮住的照主幹：半形的數字全拿，一個都沒有才看全形的第一段
+  for (const shown of ['9003000***–３６３', '9003000—***—363', '9003000−xxx−363（薪轉）', '9003***0100***363']) assert.equal(kind(shown, other), 'expense', `${shown}：轉給別人的，要算支出`);
+  for (const shown of ['9003000***363（第１戶）', '9003000***363（第1戶）', '9003000***363 第1戶', '９００３０００＊＊＊３６３（１）', '９００３０００１０３６３（第１戶）', '900300010363（第１戶）', '３６３（第１戶）']) assert.equal(kind(shown, '006-90010001****3631'), 'expense', `${shown}：末四碼 3631 的是別人`);
+  for (const shown of ['900300010363（第１戶）', '第2戶 900300010363', '９００３０００１０３６３（第１戶）', '900300****0363（第1戶）', '900300****–0363', '900300****03.63', '900300****0363（*主戶1）', '900300****0363*（1）']) assert.equal(kind(shown, other), 'transfer', `${shown}：看得到四碼、都一樣的，算轉給自己`);
   // 量到的是 5 毫秒。壞法：找星號那一步不從頭開始找，要一萬四千毫秒。這裡是純計算，沒有等檔案或網路；等待的時間這把尺量不到
   const spent = cpuMs(() => assert.equal(kind('9'.repeat(100_000) + '3301', his), 'transfer', '寫得很長的，也認得最後四碼'));
   assert.ok(spent < 700, `寫得很長的，用了 ${Math.round(spent)} 毫秒的 CPU`);

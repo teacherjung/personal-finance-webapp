@@ -203,6 +203,44 @@ test('靠名字認的帳戶，很早匯入的交易只記了最後幾碼、沒�
   for (const ref of ['bank|900200****7702', 'bank2|合作金庫|900200007702']) assert.deepEqual(after(ref), { names: [['收款的']], said: null, last: 'expense・其他・未分類' }, ref);
 });
 
+test('靠名字認的帳戶，很早匯入的交易只記了最後幾碼：他說過「不是」，之後同一家銀行又多一個末幾碼一樣的，照樣問新的那一個；對帳單印得一字不差的才算同一個', () => {
+  const then = (/** @type {string} */ ref, /** @type {string} */ made) => {
+    const db = ledger(line(THERE)), old = { id: 'old', source: 'bank', date: '2026-07-01', type: 'expense', amount: 70, category: '居住', subcategory: '水電瓦斯', account: '合庫一筆', bankRef: `${ref}|2026-07-01|out|70||水費|` };
+    db.accounts.push(account('合庫一筆', undefined, { askBank: '合作金庫' })); db.transactions.push(old);
+    assert.deepEqual(ownTransfers(db).map(q => q.names), [['合庫一筆']], '前提');
+    setOwnAnswer(db, THERE, false);
+    db.accounts.push(account('新開的', made, { bank: '合作金庫' }));
+    return ownTransfers(db).map(q => q.names);
+  };
+  for (const made of ['*7702', '**7702', '****7702', '90020001****7702']) assert.deepEqual(then('bank|7702', made), [['新開的']], made);
+  assert.deepEqual([then('bank|****7702', '****7702'), then('bank|7702', '7702')], [[], []], '一字不差');
+});
+
+test('登記的帳號只看得到後三碼、前面四碼也一樣的，匯入時不自己認，一定拿來問：遮住的寫成圓點、橫線寫成別種、後面多一顆星號或備註，都一樣', () => {
+  for (const typed of ['9003000***363', '9003000●●●363（薪轉）', '9003000–***–363', '9003000—xxx—363（第１戶）', '9003000−***−363', '9003000***363*', '9003000***363 *主戶', '台新 ９００３０００＊＊＊３６３']) {
+    const db = /** @type {any} */ ({ accounts: [account('台新 活存', '90010000003301'), account('合成第三戶', typed)], transactions: [], learnedBank: {}, settings: {} });
+    importBankTxToDb(db, statement([line('006-90030001****0363')]));
+    assert.deepEqual([kinds(db), ownTransfers(db).map(q => q.names)], [['expense・其他・未分類'], [['合成第三戶']]], typed);
+  }
+  // 最後幾碼遮住的看不到末碼，前面看得到的那一段不能當末碼比
+  const db = ledger(line('006-90030001****0363'));
+  db.accounts.push(account('合成第三戶', '90030363****'));
+  assert.deepEqual(ownTransfers(db), []);
+});
+
+test('靠名字認的帳戶，很早匯入的交易只記了最後幾碼：看不出同一家銀行的定存跟它是不是同一個帳號，兩個都說出來', () => {
+  const by = (/** @type {string} */ name, more = {}) => account(name, undefined, { askBank: '合作金庫', ...more }), seen = (/** @type {string} */ name, more = {}) => account(name, '90020****7702', { bank: '合作金庫', ...more });
+  const names = (/** @type {any[]} */ accounts, /** @type {string} */ booked, /** @type {string} */ ref) => {
+    const db = ledger(line(THERE));
+    db.accounts.push(...accounts); db.transactions.push({ id: 'old', source: 'bank', date: '2026-07-01', type: 'expense', amount: 70, category: '居住', subcategory: '水電瓦斯', account: booked, bankRef: `${ref}|2026-07-01|out|70||水費|` });
+    return ownTransfers(db).map(q => q.names);
+  };
+  for (const [accounts, booked] of /** @type {[any[], string][]} */ ([[[by('合庫活存'), seen('合庫定存', { cdKey: 'k' })], '合庫活存'], [[seen('合庫活存'), by('合庫定存', { cdKey: 'k' })], '合庫定存']])) {
+    assert.deepEqual(names(accounts, booked, 'bank2|合作金庫|9002000177702').flat(), ['合庫活存'], '前提：記的是整串的，看得出是同一個帳號，只說活存');
+    assert.deepEqual(names(accounts, booked, 'bank|9002007702').flat().sort(), ['合庫定存', '合庫活存'].sort(), booked);
+  }
+});
+
 test('靠名字認的帳戶，名稱存成數字、清單的（改過的備份），跟寫成字的是同一個；兩邊都沒有名稱、存成物件的，不拿來認', () => {
   const asked = (/** @type {any} */ name, /** @type {any} */ booked) => {
     const db = byName();   // 先是一般的名字，再換成要試的那一種
