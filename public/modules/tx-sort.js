@@ -5,8 +5,9 @@
 //     （把整個比較器乘 -1 會把第二鍵一起反轉，降冪時同名資料變舊→新）。
 //  ⚠️ Codex r8#4/r9#2：金額口徑＝**絕對金額大小**（收/支都存正數；這欄用途是找「大筆」，收支混排比正負直覺）。
 import { esc } from '../app.js';
+import { asText } from './html-escape.js';
 
-const zh = (/** @type {any} */ x, /** @type {any} */ y) => String(x || '').localeCompare(String(y || ''), 'zh-Hant');
+const zh = (/** @type {any} */ x, /** @type {any} */ y) => asText(x).localeCompare(asText(y), 'zh-Hant');   // 一格變不成文字就拋錯的話，排序的選擇已經記下，之後整頁都打不開
 const byDateDesc = (/** @type {any} */ a, /** @type {any} */ b) => (b.date || '').localeCompare(a.date || '');
 
 /** @type {Record<string, (a: any, b: any) => number>} 各欄位主鍵比較器（升冪） */

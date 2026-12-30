@@ -89,7 +89,7 @@
 //   ⓓ 帳號末碼的**危害說明是編的**：原本寫「猜錯末碼會讓銀行匯入配錯帳戶、甚至掛到別張卡」。
 //      查證後不成立——`lib/services/bank-import.js` 的 `matchAccount` 與 `ownSuffixSet` 讀的是
 //      **伺服器端的資料**（完整 `accountNo`，後者另外讀匯過的交易），`lib/statement.js` 的 `extractLastFour`（卡片末碼）更是
-//      另一份資料；`accountNoLast4` 全 repo 只有 `public/modules/assets.js` 兩處顯示在用。
+//      另一份資料；`accountNoLast4` 不拿來配對，用到它的記在 `lib/secret-fields.js` 的 `projectAccount` 註解。
 //      連帶地，「分隔符那題」把錯誤現況（`1234**** 56` → `3456`）鎖成紅燈的理由也是假的
 //      （寫著「改判準等於改銀行配對行為」）。⇒ 本輪**直接修掉投影**（`lib/secret-fields.js` 的
 //      `/\*+[\s-]*(\d+)\s*$/`），考題改成釘正確值；危害改寫成事實：**顯示層的末碼與帳單對不起來，
@@ -697,8 +697,8 @@ test('帳號投影（判準）｜遮罩帳號要取星號後的可見末碼、�
   // ⚠️ **危害要照事實寫**（r3 病灶ⓓ）：末碼算錯**不會**造成銀行匯入配錯帳戶、也不會掛到別張卡——
   //    `lib/services/bank-import.js` 的 `matchAccount` 與 `ownSuffixSet` 讀的都是伺服器端的完整
   //    `accountNo`（後者另外讀匯過的交易），卡片末碼是 `lib/statement.js` 的 `extractLastFour` 從帳單文字另抽的一份資料。
-  //    `accountNoLast4` 全 repo 只有 `public/modules/assets.js` 兩處在用（帳戶表末碼欄、編輯窗的
-  //    「已設定（末四碼 ⋯）」提示）。真正的傷害是**顯示層說謊**：末碼與帳單對不起來＝人只能靠猜，
+  //    `accountNoLast4` 不拿來配對，用到它的記在 `lib/secret-fields.js` 的 `projectAccount` 註解。
+  //    真正的傷害是**顯示層說謊**：末碼與帳單對不起來＝人只能靠猜，
   //    而人照著假末碼去「訂正」帳號，才會真的動到伺服器端那個會配對的欄位。
   //    ⚠️ **不可以再寫成「UI 的任何頁面都拿不到完整帳號、末碼是唯一線索」**（r7 實測到的第二個反例，
   //       前一版只補了 LOCAL 備份下載那一個）：①LOCAL 的 `GET /api/export`（備份下載）回未投影的

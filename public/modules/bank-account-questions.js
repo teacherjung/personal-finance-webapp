@@ -10,10 +10,14 @@ import { accountPlan } from './bank-account-plan.js';
 /** @typedef {Question['choices'][number]} Choice */
 /** @typedef {{ esc:(value:any) => string, money:(n:number, currency?:string) => string }} Deps */
 
+/** 選了它就不能匯入，要先取名（accountPlan 的 nameless）。選項底下說怎麼做，確認鈕旁邊說為什麼不能按。 */
+const NAMELESS = '這個帳戶沒有名稱。請先到「銀行帳戶」幫它取名，再上傳一次。';
+
 /** 這一題選這個帳戶會怎樣；別題照現在選的，同一個帳戶可能別題也選了。
  * @param {Question[]} questions @param {Answer[]} said @param {Question} q @param {Choice} choice @param {Deps} deps */
 function yes(questions, said, q, choice, { money }) {
-  const { rows, gone } = accountPlan(questions.flatMap(each => each === q ? [{ q, id: choice.id }] : said.filter(a => a.q === each)));
+  const { rows, gone, nameless } = accountPlan(questions.flatMap(each => each === q ? [{ q, id: choice.id }] : said.filter(a => a.q === each)));
+  if (nameless.includes(choice.id)) return NAMELESS;
   const say = (/** @type {number} */ n) => money(n, q.currency), mine = say(choice.balance), fate = rows.get(q.at[0])?.fate;
   if (fate === 'update') {
     if (say(q.total) === mine) return `餘額一樣是 ${mine}`;   // 比寫出來的字：看起來一樣就說一樣
@@ -68,7 +72,7 @@ export function accountCountText(rows, questions = [], said = []) {
   return `將更新 ${update} 個、新建 ${create} 個帳戶${gone ? `、拿掉原本的 ${gone} 個` : ''}（在「銀行帳戶」頁看得到）。`;
 }
 
-/** 開窗之後接上：選了什麼，選項底下的說明、下面的表格、數量、交易的帳戶名就跟著改口；每一題都選了才能按確認。
+/** 開窗之後接上：選了什麼，選項底下的說明、下面的表格、數量、交易的帳戶名就跟著改口；每一題都選了、選到的帳戶也都不用先取名，才能按確認。
  * @param {Element} dialog @param {{questions?:Question[], rows:any[]}} preview @param {HTMLButtonElement|null} confirm @param {Deps} deps
  * @returns {{ answers:() => Answer[], hold:(on:boolean) => void }} hold＝送出中鎖住選項：這時改答案會把確認鈕解開，同一份帳單就送得出第二次 */
 export function wireAccountQuestions(dialog, preview, confirm, deps) {
@@ -95,7 +99,7 @@ export function wireAccountQuestions(dialog, preview, confirm, deps) {
         const action = !fate ? '等你選' : fate === 'update' ? `更新${name}` : fate === 'known' ? '餘額不動' : fate === 'inside' ? `算在${name}裡` : `換掉${name}`;
         for (const cell of all(`[data-bk-action="${at}"]`)) write(cell, action);
         if (!choice || fate === 'new') continue;
-        for (const cell of all(`[data-bk-account="${at}"]`)) write(cell, choice.name);
+        for (const cell of all(`[data-bk-account="${at}"]`)) write(cell, choice.given ?? choice.name);   // 匯進去以後交易掛的名字：後端也是這樣取
         if (fate !== 'inside') for (const cell of all(`[data-bk-old="${at}"]`)) write(cell, deps.money(choice.balance, q.currency));   // 算在一筆裡的不寫目前餘額：那是一整筆，不是這一列的
       }
     });
@@ -104,8 +108,8 @@ export function wireAccountQuestions(dialog, preview, confirm, deps) {
     // 選完之後一個餘額都不會動，鈕上就不可以還寫著要更新餘額。
     const { update, create } = counts(preview.rows, said), label = confirm?.querySelector('[data-bk-label]');
     if (label) label.textContent = bankApplyLabel(false, !update && !create && !preview.rows.some(row => row.action === 'mature-zero'));
-    if (hint) hint.textContent = left ? `上面還有 ${left} 題沒選` : '';
-    if (confirm) confirm.disabled = left > 0;
+    if (hint) hint.textContent = left ? `上面還有 ${left} 題沒選` : plan.nameless.length ? '選到的帳戶沒有名稱' : '';
+    if (confirm) confirm.disabled = left > 0 || plan.nameless.length > 0;
   };
   for (const input of all('[data-ask] input')) input.addEventListener('change', sync);
   if (questions.length) sync();

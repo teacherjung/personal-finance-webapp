@@ -84,6 +84,14 @@ test('帳戶與搜尋：帳戶名用前綴分開，搜尋比對畫面上看得�
   assert.equal(find({ query: 'TOSTRING' }), '', '不分大小寫，也不會撈到原型上的東西');
 });
 
+test('帳戶與搜尋：帳戶名存成數字、清單的（備份裡才會有），跟寫成字的是同一個；讀不出來、存成物件的跟沒有填帳戶的放在一起，選單不列看不懂的字', () => {
+  const rows = [7, '7', ['乙戶'], '乙戶', JSON.parse('{"toString":null}'), { label: '丙戶' }, null, '', ['己戶']].map((account, i) => ({ id: `r${i}`, date: '2026-11-01', type: 'expense', amount: 1, account }));
+  assert.deepEqual(cashflowAccountChoices(rows).map(c => c.label), ['7', '乙戶', '己戶', '（不指定）']);
+  const find = (/** @type {Partial<{scope:string,account:string,query:string}>} */ f) => ids(cashflowLedgerRows(rows, { scope: 'all', account: '', query: '', ...f }));
+  assert.deepEqual(cashflowAccountChoices(rows).map(c => find({ account: c.value })), ['r0,r1', 'r2,r3', 'r8', 'r4,r5,r6,r7']);
+  assert.deepEqual(['7', '乙戶', 'object', '丙戶'].map(query => find({ query })), ['r0,r1', 'r2,r3', '', '']);
+});
+
 test('篩選後的合計：內轉只計轉出，其餘收入加、支出減；全部交易不含內轉', () => {
   const sub = (/** @type {string} */ scope, rows = ROWS.filter(t => cashflowInScope(t, scope))) => cashflowSubtotal(rows, scope, SUBS);
   assert.deepEqual(sub('transfer'), { label: '內轉合計（只計轉出）', amount: 50000, signed: false });
