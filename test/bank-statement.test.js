@@ -358,6 +358,15 @@ test('分箱｜ownSuffixSet 只認現金帳戶＋4碼：登記的房貸帳戶繳
   assert.equal(own.rows[1].type, 'income', '第三方末3碼撞到現金帳戶末3碼→不誤判內轉（只比4碼）');
 });
 
+test('分箱｜登記的帳號中間遮住的，只拿星號後面看得到的那幾碼認：前面的數字不黏上去，全形的照樣認得', () => {
+  const kind = (/** @type {string} */ accountNo, /** @type {string} */ note) => previewBankTxForDb({ accounts: [{ id: 'c', type: 'cash', currency: 'TWD', accountNo }] }, { bank: '台新', referenceDate: '2026-06-30', accounts: [], transactions: [
+    btx({ summary: '跨行轉出', direction: 'out', amount: 7_000, note })] }).rows[0].type;
+  const other = '006-90010001****0363', his = '006-90030001****3301';
+  for (const shown of ['9003000***363', '9003000＊＊＊363', '9003000●●●363', '900-3000-***363', '9003**00***363']) assert.equal(kind(shown, other), 'expense', `${shown}：轉給別人的，要算支出`);
+  for (const shown of ['900300010363', '9003000****0363', '活存 900300010363']) assert.equal(kind(shown, other), 'transfer', `${shown}：看得到四碼、都一樣的，算轉給自己`);
+  for (const shown of ['900300013301', '900300****3301', '****3301', '3301', '９００３０００１３３０１', '900-300-01-3301']) assert.equal(kind(shown, his), 'transfer', shown);
+});
+
 test('匯入｜bankRef 含 note：餘額讀不到(null)時，同日同額不同備註的兩筆不被誤去重', () => {
   const db = { accounts: [], transactions: [] };
   const parsed = { bank: '台新', referenceDate: '2026-06-30', accounts: [], transactions: [

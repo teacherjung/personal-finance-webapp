@@ -183,6 +183,26 @@ test('帳戶上沒有記下帳號、匯入時選了「已經算在裡面」的�
   assert.equal(ownTransfers(back)[0].rows[0].out, true, '以前匯入的沒有記下方向，從去重的那一串看');
 });
 
+test('靠名字認的帳戶，很早匯入的交易只記了最後幾碼、沒有星號：當成最後幾碼看，不當成整串。他說過的「是」，跟寫了星號的一樣留著', () => {
+  const to = '812-900300****702', sent = (/** @type {string} */ date) => ({ ...statement([line(to, { date, acctSuffix: '7702', acctMasked: '90020001****7702', amount: 47_000 })], { accountCurrency: { '90020001****7702': 'TWD' } }), bank: '合作金庫' });
+  /** 帳本裡那一筆舊交易的 `bankRef` 前半段（寫法、帳號）是這樣的時候。 @param {string} ref */
+  const after = (ref) => {
+    const old = { id: 'old', source: 'bank', date: '2026-07-01', type: 'expense', amount: 70, category: '居住', subcategory: '水電瓦斯', account: '台新一筆', bankRef: `${ref}|2026-07-01|out|70||水費|` };
+    const db = /** @type {any} */ ({ accounts: [account('合庫 活存', '90020001237702'), account('收款的', '900300000702'), account('台新一筆', undefined, { askBank: '台新' })], transactions: [old], learnedBank: {}, settings: {} });
+    importBankTxToDb(db, sent('2026-11-28'));
+    const names = ownTransfers(db).map(q => q.names);
+    setOwnAnswer(db, to, true);
+    change(db, db.accounts[1], { type: 'invest' });
+    importBankTxToDb(db, sent('2026-12-28'));
+    return { names, said: ownAnswer(db, to), last: kinds(db).at(-1) };
+  };
+  const starred = after('bank|****9002007702');
+  assert.deepEqual(starred, { names: [['收款的']], said: true, last: 'transfer・內轉・內轉出' }, '前提：寫了星號的是這樣');
+  assert.deepEqual(after('bank|9002007702'), starred);
+  // 前面看得到、對不起來的，才不是同一個：收款的那一戶改成投資之後，沒有一個帳戶像這個號碼了
+  for (const ref of ['bank|900200****7702', 'bank2|合作金庫|900200007702']) assert.deepEqual(after(ref), { names: [['收款的']], said: null, last: 'expense・其他・未分類' }, ref);
+});
+
 test('靠名字認的帳戶，名稱存成數字、清單的（改過的備份），跟寫成字的是同一個；兩邊都沒有名稱、存成物件的，不拿來認', () => {
   const asked = (/** @type {any} */ name, /** @type {any} */ booked) => {
     const db = byName();   // 先是一般的名字，再換成要試的那一種
