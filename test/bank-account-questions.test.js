@@ -1331,22 +1331,32 @@ test('改名｜別的帳戶的帳號那一格，連著寫超過 34 碼的比不�
   ])) assert.equal(blankTxFollows([me, mine({ id: 'other', bank: '台新', accountNo })], me, '台新', true)(past(who)), want, `${accountNo.length} 個字｜${who}`);
 });
 
+test('改名｜別的帳戶的帳號那一格，用 x 寫的有四段以上就不比：看得到前面幾碼的交易都留空白；只印末幾碼的照樣比，別家銀行、美元、不是現金的照舊不算', () => {
+  const me = typed({ name: '薪轉' }), THREE_X = '901xx300xx66xx8804', FOUR_X = '901xx300xx6xx6xx8804';
+  for (const [accountNo, who, want, more = {}] of /** @type {[string, string, boolean, any?][]} */ ([
+    [THREE_X, ITS, true], [FOUR_X, ITS, false], [FOUR_X, `bank2|台新|${ITS_FULL}`, false], [FOUR_X, LAST4, true], [FOUR_X, 'bank|****8804', false],
+    [FOUR_X, ITS, true, { bank: '合作金庫' }], [FOUR_X, ITS, true, { currency: 'USD' }], [FOUR_X, ITS, true, { type: 'investment' }],
+    ['901xx xx-xx xx300668804', ITS, true], ['901x3x0x0x668804', ITS, true],   // 中間只隔著空格、符號的是同一段；單獨一個 x 不算一段
+  ])) assert.equal(blankTxFollows([me, mine({ id: 'other', bank: '台新', accountNo, ...more })], me, '台新', true)(past(who)), want, `${accountNo}｜${who}｜${JSON.stringify(more)}`);
+});
+
 test('改名｜同一個帳號的交易只比一次：兩家銀行印的帳號一樣，還是各看各的', () => {
   const me = typed({ name: '薪轉' }), follows = blankTxFollows([me, mine({ id: 'other', bank: '台新', accountNo: ITS_FULL })], me, '台新', true);
   assert.deepEqual(['台新', '合作金庫', '台新', '合作金庫'].map(bank => follows(past(`bank2|${bank}|${ITS_FULL}`))), [false, true, false, true]);
 });
 
-test('改名｜別的帳戶的帳號那一格寫得很長（一千多個字隔成兩百段、八千個字裡有四千顆分開的星號、連著四千個英文字、兩萬個分開的數字），交易又有七百筆：CPU 工作量還是毫秒級', () => {
+test('改名｜別的帳戶的帳號那一格寫得很長（一千多個字隔成兩百段、八千個字裡有四千顆分開的星號、連著四千個英文字、兩萬個分開的數字，再加上三段 x），交易又有七百筆：CPU 工作量還是毫秒級', () => {
   const me = typed({ name: '薪轉' });
   for (const [why, who, accountNo] of [
     ['兩百段', ITS, Array.from({ length: 200 }, (_, i) => `${(16807 + i).toString(7)}**`).join(' ')],   // 每一段都是七進位，沒有 9，第一碼就對不上
     ['四千顆', 'bank|9****8', `${'9*'.repeat(4000)}**7`],   // 前面都對得上，最後一碼一個是 8、一個是 7：每一段都要比到底才知道
     ['連著的英文字', `bank|${'A9'.repeat(12)}****8`, 'A'.repeat(4000)], ['一長串一長串的英文字', `bank|${'A'.repeat(20)}****8`, `${'A'.repeat(34)} `.repeat(115)],   // 帳號可以從任何一個英文字開始：每一個都要比
     ['兩萬個數字', `bank2|台新|${ITS_FULL}`, '9 '.repeat(20000)],   // 每一個都可能是開頭，都要往後連
+    ['四千個英文字和三段 x', `bank|${'A'.repeat(20)}****8804`, `${'A'.repeat(4000)}xx1xx2xx3`], ['兩萬個數字和三段 x', ITS, `xx7xx7xx${'9 '.repeat(20000)}`],
   ]) {
     const long = mine({ id: 'long', bank: '台新', accountNo }), rows = Array(700).fill(past(who));
     let moved = 0;
-    // 量到的最多一百毫秒上下。壞法：連起來不設長度上限，星號、英文字的三種要兩千到四千毫秒；往後連不設上限，兩萬個數字的要四千毫秒；每一筆都重比一次，除了兩百段那一種，都要一萬毫秒以上。這一段是純計算，沒有等檔案、等網路
+    // 量到的多半一百毫秒上下，最多兩百。壞法：前面幾碼往後連不設上限，兩萬個數字的兩種要四千多毫秒；每一種讀法的組合、每一個開頭各走一遍，四千個英文字和三段 x 的要六百毫秒上下；每一筆都重比一次，除了兩百段那一種，都要兩千毫秒以上。這一段是純計算，沒有等檔案、等網路
     const ms = cpuMs(() => { moved = rows.filter(blankTxFollows([me, long], me, '台新', true)).length; });
     assert.equal(moved, rows.length, `前提：每一段都比過了，沒有一段對得上（${why}）`);
     assert.ok(ms < 500, `${why}：用了 ${Math.round(ms)} 毫秒的 CPU`);
@@ -1357,17 +1367,29 @@ test('改名｜一碼一碼往後比，跟共用的 acctPatternsIntersect 判得
   let last = [''];
   const all = Array.from({ length: 4 }, () => last = last.flatMap(s => ['0', '1', '*'].filter(char => char !== '*' || !s.endsWith('*')).map(char => s + char))).flat();
   const mine = all.filter(s => s[0] !== '*' && !/^\d{3}/.test(s));   // 前面就遮住的不比；開頭三碼會當成銀行代碼，拿掉再比一次
-  assert.deepEqual(mine.flatMap(a => all.filter(b => mayShowForTest(a, b) !== acctPatternsIntersect(a, b)).map(b => `${a}｜${b}`)), []);
+  assert.deepEqual(mine.flatMap(a => all.filter(b => mayShowForTest(a.replaceAll('*', '**'), b) !== acctPatternsIntersect(a, b)).map(b => `${a}｜${b}`)), []);
   /** @param {string} s @returns {string[]} */
   const each = (s) => s.includes('~') ? ['', '*'].flatMap(way => each(s.replace('~', way))) : [s];
   const doubt = mine.filter(s => s.includes('*')).map(s => s.replaceAll('*', '~'));
   assert.ok(doubt.some(s => s.split('~').length === 3), '前提：有兩顆分開的');
-  assert.deepEqual(doubt.flatMap(a => all.filter(b => each(a).some(way => acctPatternsIntersect(way, b)) && !mayShowForTest(a, b)).map(b => `${a}｜${b}`)), []);
+  assert.deepEqual(doubt.flatMap(a => all.filter(b => each(a).some(way => acctPatternsIntersect(way, b)) && !mayShowForTest(a.replaceAll('~', '*'), b)).map(b => `${a}｜${b}`)), []);
   const words = all.filter(s => s.includes('1')).map(s => s.replaceAll('1', 'A')), noted = words.filter(s => s[0] !== '*' && /.A/.test(s));
   /** @param {string} s @returns {string[]} 開頭那一個一定留著：拿掉的話，是從後面開始的另一個帳號 */
   const either = (s) => /.A/.test(s) ? ['', 'a'].flatMap(way => either(s.replace(/(?<=.)A/, way))) : [s.toUpperCase()];
   assert.ok(noted.some(s => either(s).length === 2), '前提：有英文字夾在中間的');
   assert.deepEqual(noted.flatMap(a => words.filter(b => either(a).some(way => acctPatternsIntersect(way, b)) && !mayShowForTest(a, b)).map(b => `${a}｜${b}`)), []);
+});
+
+test('改名｜用 x 遮住的帳號，一段 x 有三種讀法，每一段自己算：整段都是遮住的、整段都是英文字、第一個是英文字而後面才是遮住的。原本是哪一種都認得出來，最後一碼不一樣的認不出來', () => {
+  const was = ['57', 'XXX', 'X57'];   // 每一段都寫 xxx；遮住的是 5、7，別的地方沒有這兩個數字
+  for (const a of was) for (const b of was) for (const c of was) {
+    const its = `A${a}1${b}2${c}`;
+    assert.deepEqual([`${its}3`, `${its}4`].map(printed => mayShowForTest('Axxx1xxx2xxx3', printed)), [true, false], its);
+  }
+  for (const mark of MASK_CHARS.replace('*', '')) for (const [typed, printed] of [[`xx${mark}xxxx`, 'XXA900200*77'], [`x${mark}x`, 'XA900200*77']]) {   // 混著別的遮罩字元寫（單獨一顆星號自己就可能是遮住的，上一題比過）
+    assert.deepEqual(['02', '03'].map(end => mayShowForTest(typed + end, `${printed}02`)), [true, false], typed);
+  }
+  assert.deepEqual(['xx02', 'x·02'].map(typed => mayShowForTest(typed, 'XA900200*7702')), [false, false], '英文字後面只剩一個遮罩字元的，不算遮住');
 });
 
 test('打開 App、別的帳戶存檔｜帳戶名空白的銀行交易：只憑末幾碼不改掛，帳號證明得了的才改；寫著舊名字的，只憑末四碼也照舊改', () => {
@@ -1492,13 +1514,16 @@ async function naming(who, other, patch, order, lump = {}) {
   return seen;
 }
 
-test('改名｜別的帳戶那一格寫了兩個帳號、中間夾著符號、或只寫了前面幾碼：舊交易可能是它的就留空白。兩個都取好名、它再改成投資之後，轉給它的 47,000 是支出；先取哪一個的名字都一樣', async () => {
-  const X = 'XX900200A****7702', AB = 'AB900200****7702', HID = '****55**7702';
+test('改名｜別的帳戶那一格寫了兩個帳號、中間夾著符號、用 x 遮住、夾著一長串備註、或只寫了前面幾碼：舊交易可能是它的就留空白。兩個都取好名、它再改成投資之後，轉給它的 47,000 是支出；先取哪一個的名字都一樣', async () => {
+  const X = 'XX900200A****7702', AB = 'AB900200****7702', HID = '****55**7702', XXA = 'XXA900200****7702', NOTE = '（Credit Union Home Office Richmond Hill）';
   for (const [accountNo, owner, flow, printed = ITS_FULL] of /** @type {[string, string, any, string?][]} */ ([
     ['900300668804 900-200****', '', FLOW.支], ['900 200****-900300668804', '', FLOW.支], ['900200557-702 900300668804', '', FLOW.支], ['900·200·557·702', '', FLOW.支], ['900300668804·900·200****', '', FLOW.支], ['900200', '', FLOW.支],
     ['900300668804 901-200****', '薪轉', FLOW.內], ['900·200·557·703', '薪轉', FLOW.內],   // 對不上的：那一筆是薪轉的，轉到那個帳號是自己轉自己
     ['9002*00*02', '', FLOW.支], ['9002*00*03', '薪轉', FLOW.內], ['9002**00**02', '薪轉', FLOW.內], ['XX900200A****02', '', FLOW.支, X], ['XX900200A****8804', '薪轉', FLOW.內, X],
     ['AB****02', '', FLOW.支, HID], ['AB****03', '薪轉', FLOW.內, HID], ['AB****02TWD', '', FLOW.支, AB], ['TCB006AB****02', '', FLOW.支, AB], ['AB****03TWD', '薪轉', FLOW.內, AB],
+    // x 是遮罩字元，也可能是帳號開頭的英文字：每一段 x 自己算、遮住的那一段多長都一樣、混著別的遮罩字元寫也一樣；備註寫得再長也一樣
+    ['XXAxxxx00xxxx02', '', FLOW.支, XXA], ['XXAxxxx00xxxx03', '薪轉', FLOW.內, XXA], [`AB${'x'.repeat(32)}02`, '', FLOW.支, AB], [`AB${'x'.repeat(32)}03`, '薪轉', FLOW.內, AB], ['XX·xxxx02', '', FLOW.支, XXA], ['XX·xxxx03', '薪轉', FLOW.內, XXA],
+    ['xxx02', '', FLOW.支, 'X900200****7702'], ['xxx03', '薪轉', FLOW.內, 'X900200****7702'], ['家用·Xxxx02', '', FLOW.支, 'X900200****7702'], ['家用·Xxxx03', '薪轉', FLOW.內, 'X900200****7702'], [`AB${NOTE}****02`, '', FLOW.支, AB], [`AB${NOTE}****03`, '薪轉', FLOW.內, AB],
   ])) for (const order of [['mine', 'other'], ['other', 'mine']]) {
     assert.equal((await naming(`bank2|合作金庫|${printed}`, { bank: '合作金庫', accountNo }, {}, order, { askBank: '合作金庫' })).at(-1), owner, `${accountNo}｜照 ${order} 取名`);
     await put('other', { type: 'investment' });
