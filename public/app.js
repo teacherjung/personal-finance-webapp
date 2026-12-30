@@ -442,11 +442,12 @@ export function watchModalRoot() { return _claimModalRoot.watch(); }
  *   呼叫端若要插使用者資料（檔名之類），自己在來源模組 `esc()`（P1b-2 的 `aiConsentBodyHtml` 就是）。
  * - `submitLabel`＝送出鈕文字（走 `esc`）。用途：確認型彈窗的鈕不該寫「儲存」。
  * - `busyLabel`＝送出處理中的鈕文字（要等好幾秒的表單才給；失敗解鎖時自動換回 `submitLabel`）。
+ * - `onlyChanged`＝送出時只交出他改過的格子（跟開窗時的樣子比），沒動過的 `out` 裡就沒有那個鍵。編輯用：整張都送的話，開著的時候別處更新過的會被蓋回舊的。
  * ⚠️ 刻意**不加 `onCancel`**：取消/×/背景三條路都走 `close()`＝撤銷擁有權（r20），
  *   要在取消後留下訊息就得在**開窗之前**先 toast。（⚠️ 別再拿 `runAiFallback` 當這個做法的例子——
  *   它 2026-08-12 起**刻意連 toast 都不發**了，理由見 ai-consent.js 那支的檔頭。） */
-/** @param {{title:string, fields:FormField[], values?:Record<string,any>, onSubmit:(out:Record<string,any>, ctx?:{owns:any, setProgress?:(t:string)=>void})=>any, onMount?:(root:HTMLElement)=>void, size?:string, bodyHtml?:string, submitLabel?:string, busyLabel?:string}} cfg */
-export function openForm({ title, fields, values = {}, onSubmit, onMount, size = 'md', bodyHtml = '', submitLabel = '儲存', busyLabel = '' }) {
+/** @param {{title:string, fields:FormField[], values?:Record<string,any>, onSubmit:(out:Record<string,any>, ctx?:{owns:any, setProgress?:(t:string)=>void})=>any, onMount?:(root:HTMLElement)=>void, size?:string, bodyHtml?:string, submitLabel?:string, busyLabel?:string, onlyChanged?:boolean}} cfg */
+export function openForm({ title, fields, values = {}, onSubmit, onMount, size = 'md', bodyHtml = '', submitLabel = '儲存', busyLabel = '', onlyChanged = false }) {
   const root = $('#modal-root');
   const returnFocusTo = document.activeElement;
   const owns = claimModalRoot();   // r6：async onSubmit 回來時只在仍擁有 modal-root 才 close/toast（切頁或開新窗都作廢）
@@ -506,6 +507,7 @@ export function openForm({ title, fields, values = {}, onSubmit, onMount, size =
       const raw = root.querySelector('#f_' + f.key).value;
       // required 真的驗（自主體檢：以前只畫星號，金額留空可送出寫進 amount=null）
       if (f.required && String(raw).trim() === '') { toast(`「${f.label}」不能空白`, true); return; }
+      if (raw === shown.get(f.key)) continue;   // 沒改過的不交出去（給了 onlyChanged 的窗，shown 裡才有東西）：窗開著的時候，那一格可能在別處更新了，送回去會蓋成舊的
       let val = raw;
       if (f.type === 'number') val = raw === '' ? null : Number(raw);
       if (f.type === 'checkbox') val = raw === 'true';
@@ -532,6 +534,7 @@ export function openForm({ title, fields, values = {}, onSubmit, onMount, size =
     catch (err) { if (owns()) { if (submitBtn) { submitBtn.disabled = false; if (busyLabel) submitBtn.textContent = submitLabel; } if (progressEl) { progressEl.textContent = ''; progressEl.hidden = true; } toast(err.message, true); } }   // 失敗才解鎖重試（鈕字換回、進度清掉）；成功已 close
   };
   if (onMount) onMount(root);
+  const shown = new Map(!onlyChanged ? [] : fields.map(f => [f.key, root.querySelector('#f_' + f.key).value]));   // 開窗時的樣子（onMount 先幫他填的也算）
 }
 
 // 純說明彈窗（無表單）。bodyHtml 為受信任的作者內容（不 esc）。

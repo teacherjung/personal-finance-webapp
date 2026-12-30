@@ -99,7 +99,7 @@ test('表單｜只改幣別（數字不變）：算改了餘額，蓋手動', as
   assert.equal(acc.balanceSource, 'manual');
 });
 
-test('表單｜舊資料沒有幣別、表單補送台幣、數字不變：不算改，對帳單日期留著', async () => {
+test('表單｜舊資料沒有幣別、送來的寫台幣、數字不變：不算改，對帳單日期留著', async () => {
   const db = await getDb();
   delete db.accounts[0].currency;
   await saveDb(db);

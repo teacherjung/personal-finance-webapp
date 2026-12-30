@@ -112,7 +112,7 @@ const CLASS_OF_TYPE = { cash: '現金', property: '房產', 'insurance-cv': '保
 function openOtherForm(acc) {
   const opened = currentNavSeq();
   openForm({
-    title: acc ? '編輯帳戶' : '新增帳戶',
+    title: acc ? '編輯帳戶' : '新增帳戶', onlyChanged: Boolean(acc),
     fields: [
       { key: 'name', label: '名稱', type: 'text', required: true, placeholder: '例：自住房屋、房屋貸款', full: true },
       { key: 'type', label: '種類', type: 'select', options: acc ? accountTypeOptions() : accountTypeOptions().filter(each => each.value !== 'cash') },
@@ -146,7 +146,7 @@ function openOtherForm(acc) {
 function openAccForm(acc, opts = {}) {
   const done = opts.onDone || renderAssets;
   openForm({
-    title: acc ? '編輯帳戶' : '新增帳戶',
+    title: acc ? '編輯帳戶' : '新增帳戶', onlyChanged: Boolean(acc),
     fields: [
       { key: 'name', label: '帳戶名稱', type: 'text', required: true, placeholder: '例：台新銀行 活存' },
       { key: 'type', label: '帳戶類型', type: 'select', options: accountTypeOptions() },

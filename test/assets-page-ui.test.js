@@ -738,6 +738,33 @@ test('銀行帳戶在銀行帳戶頁改成別的種類之後，這裡改得回�
   assert.equal(all('#f_clearAccountNo').length, 0, '沒有存過帳號，就不問要不要清');
 });
 
+test('編輯帳戶只送改過的格子：窗開著的時候餘額在別處更新了，回來只改名稱，新的餘額留著；沒改就不帶任何一格，新增的照樣整張送', async () => {
+  const save = async () => { one('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle(); return writes.splice(0).map(({ method, path, body }) => [method, path, body]); };
+  await go(ledger({ accounts: [{ ...cash(1_000), currency: 'TWD' }] }));
+  location.hash = '#bank'; await settle();
+  one('[data-edit="a1"]').click();
+  Object.assign(db.accounts[0], { balance: 555_000, balanceAsOf: '2026-11-30', balanceSource: 'statement' });   // 另一個分頁匯了對帳單
+  type(one('#f_name'), '甲銀行活存');
+  assert.deepEqual(await save(), [['PUT', '/api/accounts/a1', { name: '甲銀行活存' }]]);
+  assert.deepEqual([db.accounts[0].name, db.accounts[0].balance], ['甲銀行活存', 555_000]);
+  one('[data-edit="a1"]').click();
+  assert.equal(one('#f_balance').value, '555000');
+  type(one('#f_balance'), 7); type(one('#f_balance'), 555_000);
+  assert.deepEqual(await save(), [['PUT', '/api/accounts/a1', {}]], '改了又改回來，跟沒改一樣');
+  assert.equal(all('#modal-root .modal').length, 0, '照樣說存好了、關窗');
+  one('[data-edit="a1"]').click(); type(one('#f_balance'), 0);
+  assert.deepEqual(await save(), [['PUT', '/api/accounts/a1', { balance: 0 }]], '改成 0 也是改過');
+  one('#addBankAcc').click(); type(one('#f_name'), '乙銀行'); type(one('#f_balance'), 7);
+  assert.deepEqual(await save(), [['POST', '/api/accounts', { name: '乙銀行', type: 'cash', currency: 'TWD', class: '', balance: 7, accountNo: '' }]], '新增的沒有舊的可以留');
+
+  await go(ledger({ accounts: [{ id: 'm', name: '花瓶', type: 'other', class: '', currency: 'TWD', balance: 500 }] }));
+  one('[data-edit="m"]').click();
+  db.accounts[0].balance = 700;
+  one('#f_type').value = 'property'; one('#f_type').dispatchEvent(new Event('change', { bubbles: true }));
+  assert.deepEqual(await save(), [['PUT', '/api/accounts/m', { type: 'property', class: '房產' }]], '換了種類，程式幫他填的類別也要送');
+  assert.equal(db.accounts[0].balance, 700);
+});
+
 test('其他資產與負債：銀行帳戶不在這裡；欠款不管當初填正填負都寫成減的；新增、編輯、刪除都接得到', async () => {
   await go(FULL());
   const table = () => all('.as-table tbody tr').map(each => words(each.querySelector('td')));
