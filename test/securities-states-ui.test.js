@@ -196,7 +196,7 @@ async function assertSyncBehavior(source) {
     const renderSecurities = () => { renders++; };
     const factory = Function('api', 'syncIbThenQuotes', 'currentRouteSeq', 'document', 'ibSyncFeedback', 'missingHoldingsNotice',
       'moneyCur', 'toast', 'icon', 'renderSecurities', 'dayRefresh', 'initialWarning', 'securitiesNotice', 'SYNC_DONE', `
-        let securitiesSyncWarning = initialWarning, syncing = false;
+        let securitiesSyncWarning = initialWarning, syncing = false, synced = 0;
         ${helper}
         ${drop}
         ${sync}

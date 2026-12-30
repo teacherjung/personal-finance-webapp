@@ -91,6 +91,8 @@ let securitiesNotice = '';
 const SYNC_DONE = 'IBKR 同步完成，成交紀錄與投資組合已重新讀取';
 /** 同步還在跑。記在這一頁外面：跑到一半重排、篩選、換頁又回來，按鈕都換成新的一顆，要看這裡才知道還不能按。一次只跑一個，就不會有先按的比較晚回來、把後按的那一次的結果蓋掉。 */
 let syncing = false;
+/** 同步做完過幾次。讀資料之前記下來，要畫的時候不一樣了，手上這份可能是做完之前讀的：再讀一次，不然會拿舊的清單配上「已重新讀取」。 */
+let synced = 0;
 /** 上一次「同步完成」那一句不算數了：畫面上的拿掉，還沒畫出來的也不要畫（他換過頁的話，那一句要等下次重畫才出來）。別的操作的那一句留著。 */
 function dropSyncDone() {
   if (securitiesNotice === SYNC_DONE) securitiesNotice = '';
@@ -120,7 +122,7 @@ function resetSecuritiesFilters() {
 export async function renderSecurities({ showLoading = true, canCommit = () => true } = {}) {
   if (!canCommit()) return;
   const seq = currentRouteSeq();
-  const reading = ++securitiesReadSeq, revision = batchRevision;
+  const reading = ++securitiesReadSeq, revision = batchRevision, before = synced;
   const hash = window.location.hash, nav = currentNavSeq();
   const onPage = () => seq === currentRouteSeq() && hash === window.location.hash && nav === currentNavSeq();
   const isCurrent = () => canCommit() && reading === securitiesReadSeq && onPage();
@@ -140,6 +142,7 @@ export async function renderSecurities({ showLoading = true, canCommit = () => t
     byId('retrySecurities').onclick = () => renderSecurities();
     return;
   }
+  if (before !== synced) return renderSecurities({ showLoading: false, canCommit });
   coverBatchResults('page', revision);
   // 要畫了才看：讀資料的時候他可能又按了同步，開頭就抄下來的話，拿掉的那一句會再畫出來。
   // 一次性的操作成功訊息要等資料真的重載成功才消費；失敗後重試仍看得到。
@@ -292,6 +295,7 @@ async function syncIbFromSecurities() {
       ? 'IBKR 同步部分完成：部分資料沿用舊值或被略過，請先處理同步提醒再確認投資組合'
       : '';
     securitiesNotice = hasSyncWarning ? '' : SYNC_DONE;
+    synced++;
     if (seqAtStart === currentRouteSeq()) renderSecurities();
     else dayRefresh.redraw();   // 他已經去了別頁：那一頁的總資產也要換成新的
   } catch (err) {

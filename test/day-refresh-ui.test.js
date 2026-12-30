@@ -1273,10 +1273,31 @@ test('證券交易正在重排，他按了同步：重排讀完才畫，上一�
   } finally { delete DB.securities; }
 });
 
+test('證券交易的同步還沒回來就換頁又回來：同步、清單、設定不管哪一個先到，畫面寫「同步完成」的時候，清單一定有新的那一筆', async () => {
+  const done = 'IBKR 同步完成，成交紀錄與投資組合已重新讀取', shown = () => [text('.securities-notice'), text('#view').includes(TRADE.name)];
+  try {
+    for (const order of ['同步 清單 設定', '同步 設定 清單', '清單 同步 設定', '設定 同步 清單', '清單 設定 同步', '設定 清單 同步']) {
+      await open('#securities', () => { DB.securities = { trades: [] }; });
+      const sync = hold('POST /ib/sync');
+      el('#secIbSync').click(); await settle();
+      await visit('#manual');
+      calls = [];
+      /** @type {Record<string, () => Promise<void>>} */
+      const come = { 清單: hold('GET /securities'), 設定: hold('GET /settings'), 同步: async () => { DB.securities = { trades: [TRADE] }; await sync(); } };
+      await visit('#securities');
+      assert.deepEqual([asked('GET /securities'), asked('GET /settings')], [1, 1], '前提：兩個都問了，還沒回來');
+      for (const each of order.split(' ')) { await come[each](); assert.notDeepEqual(shown(), [done, false], `${order}：${each}到了`); }
+      // 清單和設定都先到的，那一份在同步做完以前就畫好了：做完的那一句等下次重畫
+      assert.deepEqual([shown(), asked('GET /securities')], order.endsWith('同步') ? [['', false], 1] : [[done, true], 2], order);
+      if (order.endsWith('同步')) { await visit('#manual'); await visit('#securities'); assert.deepEqual(shown(), [done, true], order); }
+    }
+  } finally { delete DB.securities; }
+});
+
 test('證券交易剛刪掉一批台新的紀錄，接著按同步：「已刪除」那一句留著，沒成功也留著；做完才換成同步的那一句', async () => {
-  window.confirm = () => true;
   try {
     await open('#securities', () => { DB.securities = { trades: [TRADE] }; DB.batches = [{ batchId: 'b1', source: 'taishin', account: '合成證券', minDate: '2026-11-03', maxDate: '2026-11-03', count: 7, buyCount: 7, sellCount: 0, importedAt: '2026-11-07T01:00:00.000Z' }]; });
+    window.confirm = () => true;
     el('#secBatches').click(); await settle();
     el('[data-delbatch="b1"]').click(); await settle();
     shut();
