@@ -1222,6 +1222,29 @@ test('證券交易按同步：上一次「同步完成」那一行馬上拿掉�
   assert.deepEqual(await press(false, ['', partly]), [done, '', two(false)]);
 });
 
+test('證券交易按同步，還沒回來就換頁又回來：做完的那一句等下次重畫才出來；中間又按了一次、沒成功的，就不再畫出來，先按的那一次比較晚做完也一樣', async () => {
+  const done = 'IBKR 同步完成，成交紀錄與投資組合已重新讀取', line = () => text('.securities-notice');
+  /** 按一次，回傳的那一個放行才回來。 */
+  const press = async () => { const go = hold('POST /ib/sync'); el('#secIbSync').click(); await settle(); return go; };
+  const away = async () => { await visit('#manual'); await visit('#securities'); };
+  for (const [again, late, said] of /** @type {[boolean, boolean, string][]} */ ([[false, false, done], [true, false, ''], [true, true, '']])) {
+    await open('#securities');
+    const first = await press();
+    await away();
+    if (!late) await first();
+    assert.equal(line(), '', '前提：他換過頁，那一句還沒畫出來');
+    if (again) {
+      broken.add('POST /ib/sync');
+      const second = await press();
+      broken.clear();
+      if (late) await first();
+      await second();
+    }
+    await away();
+    assert.equal(line(), said, JSON.stringify({ again, late }));
+  }
+});
+
 test('個股研究：現價跟著換，跟重新走進來看到的一樣；財報那一頁沒有股價，不換', async () => {
   const page = '#stock?symbol=VT', facts = `${page}&tab=fundamentals`;
   await open(page);

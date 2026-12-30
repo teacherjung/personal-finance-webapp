@@ -106,7 +106,7 @@ function assertStateWiring(source) {
   assert.match(sync, /const feedback = ibSyncFeedback\(result, moneyCur\);/);
   assert.match(sync, /const hasSyncWarning = feedback\.some\(\(f\) => f\.error\) \|\| !!notice;/);
   assert.match(sync, /securitiesSyncWarning = hasSyncWarning[\s\S]*IBKR 同步部分完成[\s\S]*: '';/);
-  assert.match(sync, /securitiesNotice = hasSyncWarning \? '' : 'IBKR 同步完成/);
+  assert.match(sync, /securitiesNotice = hasSyncWarning \? '' : SYNC_DONE;/);
   assert.match(sync, /securitiesNotice = hasSyncWarning[\s\S]*if \(seqAtStart === currentRouteSeq\(\)\) renderSecurities\(\);/);
   assert.match(sync, /catch \(err\)[\s\S]*if \(seqAtStart === currentRouteSeq\(\)\) setSecuritiesSyncButtonsBusy\(false\);/);
   // 接線形狀以外的雙域實際讀取由 securities-batch-lifecycle.test.js 驗證。
@@ -171,8 +171,8 @@ async function assertPreviewImportBehavior(source) {
 
 async function assertSyncBehavior(source) {
   const helper = namedFunction(source, 'setSecuritiesSyncButtonsBusy');
-  const sync = namedFunction(source, 'syncIbFromSecurities');
-  const createHarness = ({ routeSeq, feedback, missing = [], reject = null, initialWarning = '', quotes = /** @type {any} */ ({ refreshed: true, updated: 7, skipped: 0 }) }) => {
+  const sync = namedFunction(source, 'syncIbFromSecurities'), drop = namedFunction(source, 'dropSyncDone'), said = source.match(/^const SYNC_DONE = '(.+)';$/m)?.[1];
+  const createHarness = ({ routeSeq, feedback, missing = [], reject = null, initialWarning = '', initialNotice = '', quotes = /** @type {any} */ ({ refreshed: true, updated: 7, skipped: 0 }) }) => {
     const buttons = [{ disabled: false, textContent: '', innerHTML: '' }, { disabled: false, textContent: '', innerHTML: '' }];
     let resolveApi;
     let rejectApi;
@@ -194,10 +194,10 @@ async function assertSyncBehavior(source) {
     const icon = () => '<svg></svg>';
     const renderSecurities = () => { renders++; };
     const factory = Function('api', 'syncIbThenQuotes', 'currentRouteSeq', 'document', 'ibSyncFeedback', 'missingHoldingsNotice',
-      'moneyCur', 'toast', 'icon', 'renderSecurities', 'dayRefresh', 'initialWarning', `
+      'moneyCur', 'toast', 'icon', 'renderSecurities', 'dayRefresh', 'initialWarning', 'securitiesNotice', 'SYNC_DONE', `
         let securitiesSyncWarning = initialWarning;
-        let securitiesNotice = '';
         ${helper}
+        ${drop}
         ${sync}
         return {
           run: syncIbFromSecurities,
@@ -205,7 +205,7 @@ async function assertSyncBehavior(source) {
         };
       `);
     const instance = factory(api, syncIbThenQuotes, currentRouteSeq, document, ibSyncFeedback, missingHoldingsNotice,
-      moneyCur, toast, icon, renderSecurities, dayRefresh, initialWarning);
+      moneyCur, toast, icon, renderSecurities, dayRefresh, initialWarning, initialNotice, said);
     return {
       buttons,
       instance,
@@ -245,6 +245,15 @@ async function assertSyncBehavior(source) {
   await failedRun;
   assert.deepEqual(failed.buttons.map(btn => btn.disabled), [false, false], '同步失敗要恢復兩個入口');
   assert.deepEqual(failed.asked, ['/ib/sync'], '同步失敗就不用接著抓股價');
+
+  for (const [waiting, left] of [[said, ''], ['已匯入 2 筆證券交易', '已匯入 2 筆證券交易']]) {
+    const other = createHarness({ routeSeq: () => 50, feedback: [], initialNotice: waiting, reject: new Error('同步失敗') });
+    const otherRun = other.instance.run();
+    assert.equal(other.instance.state().securitiesNotice, left, '還沒畫出來的那一句：上一次同步的拿掉，別的操作的留著');
+    other.complete();
+    await otherRun;
+    assert.equal(other.instance.state().securitiesNotice, left);
+  }
 
   const none = { refreshed: false, updated: 0, reason: 'no-data' }, missed = createHarness({ routeSeq: () => 40, feedback: [], quotes: none });
   const missedRun = missed.instance.run();

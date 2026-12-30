@@ -202,9 +202,13 @@ function fakeIbSequence(xmls) {
 
 const SEND_OK = '<FlexStatementResponse><Status>Success</Status><ReferenceCode>1</ReferenceCode>'
   + '<Url>https://x/GetStatement</Url></FlexStatementResponse>';
-/** 同步讀的報表區段，和那一段裡的一列叫什麼（跟 lib/ib.js 那一份對照）。 */
-const ROWS = { OpenPositions: 'OpenPosition', CashReport: 'CashReportCurrency', EquitySummaryInBase: 'EquitySummaryByReportDateInBase', Trades: 'Trade', CashTransactions: 'CashTransaction' };
-const SECTIONS = Object.keys(ROWS);
+/** 同步會讀的報表區段，和那一段裡的一列叫什麼（沒有列的是空字串）。問 parseStatement 自己，不照 lib/ib.js 的清單抄：它多讀一種、清單忘了列，下面用到的題就會紅。
+ *  標籤是大寫開頭的，小寫開頭的是屬性。 @type {Record<string, string>} */
+const ROWS = {};
+const listen = (/** @type {(tag: string) => any} */ on) => new Proxy({}, { get: (_, key) => typeof key === 'string' && /^[A-Z]/.test(key) ? on(key) : undefined });
+parseStatement({ FlexQueryResponse: { FlexStatements: { FlexStatement: listen(section => { ROWS[section] ??= ''; return listen(row => { ROWS[section] = row; }); }) } } });
+assert.ok(ROWS.Trades === 'Trade' && ROWS.AccountInformation === '', '前提：問得出它讀了什麼');
+/** 有列的那幾段。 */ const SECTIONS = Object.keys(ROWS).filter(name => ROWS[name]);
 const REPORT_OK = '<FlexQueryResponse><FlexStatements><FlexStatement accountId="U-OK">'
   + '<AccountInformation currency="USD"/><OpenPositions/></FlexStatement></FlexStatements></FlexQueryResponse>';
 
@@ -253,6 +257,22 @@ test('IB 第一步｜回來的連狀態回應都不是（空白、一般網頁�
       assert.equal(err?.message, said, body || '空白');
       assert.ok(!inspect(err, { depth: 9 }).includes(token), '收到的那一段不可以跟著錯誤帶出去');
       assert.equal(fake.calls, 1, `${body || '空白'}：停在第一步，實際 ${fake.calls} 次`);
+    }
+  } finally { globalThis.fetch = real; }
+});
+
+test('IB 第一步｜說成功時給的查詢碼：裡面有英文字母或數字的，原樣送去取報表；一個都沒有的，停在這一步。給的能不能用，由 IBKR 在下一步說', async () => {
+  const real = globalThis.fetch;
+  try {
+    // 鍵盤打得出來的 ASCII 一個一個試；後面幾個是好幾個字的，和不在 ASCII 裡的
+    for (const code of [...Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)), '___', '７', '碼', '\u00a0', '0123', 'A-7_7', '_7_']) {
+      const fake = fakeIbSequence([`<FlexStatementResponse><Status>Success</Status><ReferenceCode>${code.replace('&', '&amp;').replace('<', '&lt;')}</ReferenceCode></FlexStatementResponse>`,
+        '<FlexStatementResponse><ErrorCode>1017</ErrorCode></FlexStatementResponse>']);
+      globalThis.fetch = /** @type {any} */ (fake);
+      const err = await fetchFlex('tok', 'qid', () => 1).then(() => null, (/** @type {any} */ e) => e);
+      const given = [...code].some(each => (each >= '0' && each <= '9') || (each >= 'A' && each <= 'Z') || (each >= 'a' && each <= 'z'));
+      assert.deepEqual([fake.calls, err?.message], given ? [2, 'IB 取得報表失敗：1017'] : [1, 'IB 這次的回應看不懂，你的資料沒有動。請稍後再試。'], `「${code}」`);
+      if (given) assert.equal(new URL(fake.urls[1]).searchParams.get('q'), code, '原樣送出去');
     }
   } finally { globalThis.fetch = real; }
 });
@@ -573,16 +593,22 @@ test('IB 第二步｜回來的不是報表（CSV 格式、空白、一般網頁�
       // 中間少一個結束標籤，結尾是好的：持股那一段會被當成現金那一段的內容
       report('<CashReport><CashReportCurrency currency="USD" endingCash="77"/><OpenPositions><OpenPosition symbol="CSPX" currency="USD" position="7"/></OpenPositions>'),
       // 區段的名字只寫在屬性上：屬性和子標籤讀進來在同一層，不分開的話會當成「有那一段、裡面沒東西」
-      ...SECTIONS.flatMap(name => ['0', ''].map(value => report('').replace('accountId="U7"', `accountId="U7" ${name}="${value}"`))),
+      ...Object.keys(ROWS).flatMap(name => ['0', ''].map(value => report('').replace('accountId="U7"', `accountId="U7" ${name}="${value}"`))),
       // 同一段出現兩次：讀進來是一份清單，裡面的列一筆都讀不到。每一種只重複那一段：別段也重複的話，看不出擋下來的是哪一段
       ...SECTIONS.map(name => report(`<${name}/>`.repeat(2))),
       // 標籤都成對、那一段也在，可是列放在別的地方：同一段裡面又有一段、別的區段裡、帳戶外面、另一列裡面、自己那一段的外面
-      ...Object.entries(ROWS).flatMap(([name, row]) => {
-        const other = name === 'CashReport' ? 'Trades' : 'CashReport', one = `<${row} currency="USD"/>`, whole = `<${name}>${one}</${name}>`;
+      ...SECTIONS.flatMap(name => {
+        const row = ROWS[name], other = name === 'CashReport' ? 'Trades' : 'CashReport', one = `<${row} currency="USD"/>`, whole = `<${name}>${one}</${name}>`;
         return [report(`<${name}>${one}${whole}</${name}>`), report(`<${name}>${whole}</${name}>`), report(`<${name}>${one}<${name}/></${name}>`),
           report(`<${other}>${whole}</${other}>`), report(`<${name}/><${other}>${one}</${other}>`), report(`<${name}/>${one}`), report(`<${name}><${row}>${one}</${row}></${name}>`),
           report(`<${name}/>`).replace('</FlexStatements>', `${whole}</FlexStatements>`), report(`<${name}/>`).replace('</FlexStatements>', `${one}</FlexStatements>`),
           report(`<${other}><${name}/></${other}>`)];
+      }),
+      // 沒有列的那一段（帳戶資料）也一樣，另外放一段有的，不然擋下來的是「一段都沒有」：寫了兩次、包在自己裡面、別的區段裡、一列裡面、帳戶外面
+      ...Object.keys(ROWS).filter(name => !ROWS[name]).flatMap(name => {
+        const one = `<${name} currency="JPY"/>`, held = '<OpenPositions/>';
+        return [report(held + one.repeat(2)), report(`${held}<${name} currency="JPY">${one}</${name}>`), report(`${held}<CashReport>${one}</CashReport>`),
+          report(`<OpenPositions><OpenPosition currency="JPY">${one}</OpenPosition></OpenPositions>`), report(held).replace('</FlexStatements>', `${one}</FlexStatements>`)];
       })]) {
       const fake = fakeIbSequence([SEND_OK, body]);
       globalThis.fetch = /** @type {any} */ (fake);
@@ -608,6 +634,12 @@ test('IB 第二步｜回來的不是報表（CSV 格式、空白、一般網頁�
     for (const section of SECTIONS) {
       globalThis.fetch = /** @type {any} */ (fakeIbSequence([SEND_OK, report(`<${section}/>`)]));
       assert.equal((await syncIb()).ok, true, `只勾 ${section} 也是報表`);
+    }
+    // 帳戶資料只寫一次、在該在的地方：讀得到金額是哪一種錢。少了它，同一份報表會記成美元
+    for (const [told, kind] of [['<AccountInformation currency="JPY"/>', 'JPY'], ['', 'USD']]) {
+      globalThis.fetch = /** @type {any} */ (fakeIbSequence([SEND_OK, report(`${told}<EquitySummaryInBase><EquitySummaryByReportDateInBase reportDate="20261207" stock="45000" cash="-1234"/></EquitySummaryInBase>`)]));
+      assert.equal((await syncIb()).ok, true);
+      assert.deepEqual(['cash', 'currency'].map(key => /** @type {any} */ (store.load().settings.ib?.lastEquity)?.[key]), [-1234, kind], told || '沒寫');
     }
     // 屬性跟區段同名、那一段也真的在：讀的是區段，不可以被屬性蓋掉
     globalThis.fetch = /** @type {any} */ (fakeIbSequence([SEND_OK, report('<Trades><Trade symbol="CSPX" tradeDate="20261207" buySell="BUY" quantity="7" tradePrice="70" currency="USD"/></Trades>').replace('accountId="U7"', 'accountId="U7" Trades="0"')]));

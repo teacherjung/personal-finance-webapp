@@ -88,6 +88,12 @@ function securitiesFilteredEmptyHtml() {
 }
 
 let securitiesNotice = '';
+const SYNC_DONE = 'IBKR 同步完成，成交紀錄與投資組合已重新讀取';
+/** 上一次「同步完成」那一句不算數了：畫面上的拿掉，還沒畫出來的也不要畫（他換過頁的話，那一句要等下次重畫才出來）。別的操作的那一句留著等。 */
+function dropSyncDone() {
+  if (securitiesNotice === SYNC_DONE) securitiesNotice = '';
+  document.querySelectorAll('.securities-notice:not(.warning)').forEach((/** @type {any} */ line) => line.remove());
+}
 let securitiesReadSeq = 0;
 let batchRevision = 0;
 const batchOperations = new Map();
@@ -269,8 +275,7 @@ function setSecuritiesSyncButtonsBusy(busy) {
 async function syncIbFromSecurities() {
   const seqAtStart = currentRouteSeq();
   setSecuritiesSyncButtonsBusy(true);
-  // 上一次「同步完成」那一行先拿掉：這一次失敗的話，紅字過一會兒就不見，畫面上只剩它，會以為這一次也做完了
-  document.querySelectorAll('.securities-notice:not(.warning)').forEach((/** @type {any} */ line) => line.remove());
+  dropSyncDone();   // 不拿掉的話，這一次失敗，紅字過一會兒就不見，畫面上只剩那一句，會以為這一次也做完了
   try {
     const result = await syncIbThenQuotes(api);
     dayRefresh.priced(result.quotes);
@@ -282,10 +287,11 @@ async function syncIbFromSecurities() {
     securitiesSyncWarning = hasSyncWarning
       ? 'IBKR 同步部分完成：部分資料沿用舊值或被略過，請先處理同步提醒再確認投資組合'
       : '';
-    securitiesNotice = hasSyncWarning ? '' : 'IBKR 同步完成，成交紀錄與投資組合已重新讀取';
+    securitiesNotice = hasSyncWarning ? '' : SYNC_DONE;
     if (seqAtStart === currentRouteSeq()) renderSecurities();
     else dayRefresh.redraw();   // 他已經去了別頁：那一頁的總資產也要換成新的
   } catch (err) {
+    dropSyncDone();   // 換過頁又回來的，按鈕可以再按一次：先按的那一次比較晚做完，它的那一句也不要留在失敗之後
     toast('IBKR 同步失敗：' + /** @type {any} */ (err).message, true);
     if (seqAtStart === currentRouteSeq()) setSecuritiesSyncButtonsBusy(false);
   }
