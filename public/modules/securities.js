@@ -89,10 +89,12 @@ function securitiesFilteredEmptyHtml() {
 
 let securitiesNotice = '';
 const SYNC_DONE = 'IBKR 同步完成，成交紀錄與投資組合已重新讀取';
-/** 上一次「同步完成」那一句不算數了：畫面上的拿掉，還沒畫出來的也不要畫（他換過頁的話，那一句要等下次重畫才出來）。別的操作的那一句留著等。 */
+/** 同步還在跑。記在這一頁外面：跑到一半重排、篩選、換頁又回來，按鈕都換成新的一顆，要看這裡才知道還不能按。一次只跑一個，就不會有先按的比較晚回來、把後按的那一次的結果蓋掉。 */
+let syncing = false;
+/** 上一次「同步完成」那一句不算數了：畫面上的拿掉，還沒畫出來的也不要畫（他換過頁的話，那一句要等下次重畫才出來）。別的操作的那一句留著。 */
 function dropSyncDone() {
   if (securitiesNotice === SYNC_DONE) securitiesNotice = '';
-  document.querySelectorAll('.securities-notice:not(.warning)').forEach((/** @type {any} */ line) => line.remove());
+  document.querySelectorAll('.securities-notice').forEach((/** @type {any} */ line) => { if (line.querySelector('strong').textContent === SYNC_DONE) line.remove(); });
 }
 let securitiesReadSeq = 0;
 let batchRevision = 0;
@@ -122,8 +124,6 @@ export async function renderSecurities({ showLoading = true, canCommit = () => t
   const hash = window.location.hash, nav = currentNavSeq();
   const onPage = () => seq === currentRouteSeq() && hash === window.location.hash && nav === currentNavSeq();
   const isCurrent = () => canCommit() && reading === securitiesReadSeq && onPage();
-  const notice = securitiesNotice;
-  const syncWarning = securitiesSyncWarning;
   if (showLoading) view().innerHTML = securitiesLoadingHtml();
   let secRes, settings;
   try {
@@ -141,7 +141,9 @@ export async function renderSecurities({ showLoading = true, canCommit = () => t
     return;
   }
   coverBatchResults('page', revision);
+  // 要畫了才看：讀資料的時候他可能又按了同步，開頭就抄下來的話，拿掉的那一句會再畫出來。
   // 一次性的操作成功訊息要等資料真的重載成功才消費；失敗後重試仍看得到。
+  const notice = securitiesNotice, syncWarning = securitiesSyncWarning;
   securitiesNotice = '';
   const all = secRes.trades || [];
   const pwSet = !!settings.taishinSecPdfPasswordSet;
@@ -207,6 +209,7 @@ export async function renderSecurities({ showLoading = true, canCommit = () => t
   </div>`;
 
   // ---- 接線 ----
+  if (syncing) setSecuritiesSyncButtonsBusy(true);
   byId('secUpload').onclick = () => openSecUpload(pwSet);
   const batchesButton = byId('secBatches');
   batchesButton.onclick = () => {
@@ -274,6 +277,7 @@ function setSecuritiesSyncButtonsBusy(busy) {
 
 async function syncIbFromSecurities() {
   const seqAtStart = currentRouteSeq();
+  syncing = true;
   setSecuritiesSyncButtonsBusy(true);
   dropSyncDone();   // 不拿掉的話，這一次失敗，紅字過一會兒就不見，畫面上只剩那一句，會以為這一次也做完了
   try {
@@ -291,9 +295,10 @@ async function syncIbFromSecurities() {
     if (seqAtStart === currentRouteSeq()) renderSecurities();
     else dayRefresh.redraw();   // 他已經去了別頁：那一頁的總資產也要換成新的
   } catch (err) {
-    dropSyncDone();   // 換過頁又回來的，按鈕可以再按一次：先按的那一次比較晚做完，它的那一句也不要留在失敗之後
     toast('IBKR 同步失敗：' + /** @type {any} */ (err).message, true);
-    if (seqAtStart === currentRouteSeq()) setSecuritiesSyncButtonsBusy(false);
+  } finally {
+    syncing = false;
+    setSecuritiesSyncButtonsBusy(false);
   }
 }
 

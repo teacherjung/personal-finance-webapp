@@ -202,11 +202,14 @@ function fakeIbSequence(xmls) {
 
 const SEND_OK = '<FlexStatementResponse><Status>Success</Status><ReferenceCode>1</ReferenceCode>'
   + '<Url>https://x/GetStatement</Url></FlexStatementResponse>';
-/** 同步會讀的報表區段，和那一段裡的一列叫什麼（沒有列的是空字串）。問 parseStatement 自己，不照 lib/ib.js 的清單抄：它多讀一種、清單忘了列，下面用到的題就會紅。
+/** 同步會讀的報表區段，和那一段裡的一列叫什麼（沒有列的是空字串）。問 parseStatement 自己，不照 lib/ib.js 的清單抄：這裡走得到的讀法多了一種、清單忘了列，下面用到的題就會紅。要有某個值才會去讀的，問不出來。
  *  標籤是大寫開頭的，小寫開頭的是屬性。 @type {Record<string, string>} */
 const ROWS = {};
 const listen = (/** @type {(tag: string) => any} */ on) => new Proxy({}, { get: (_, key) => typeof key === 'string' && /^[A-Z]/.test(key) ? on(key) : undefined });
-parseStatement({ FlexQueryResponse: { FlexStatements: { FlexStatement: listen(section => { ROWS[section] ??= ''; return listen(row => { ROWS[section] = row; }); }) } } });
+parseStatement({ FlexQueryResponse: { FlexStatements: { FlexStatement: listen(section => { ROWS[section] ??= ''; return listen(row => {
+  assert.ok(!ROWS[section] || ROWS[section] === row, `${section} 裡讀了兩種列（${ROWS[section]}、${row}）：lib/ib.js 的清單一段只記一種，下面的樣本也是`);
+  ROWS[section] = row;
+}); }) } } });
 assert.ok(ROWS.Trades === 'Trade' && ROWS.AccountInformation === '', '前提：問得出它讀了什麼');
 /** 有列的那幾段。 */ const SECTIONS = Object.keys(ROWS).filter(name => ROWS[name]);
 const REPORT_OK = '<FlexQueryResponse><FlexStatements><FlexStatement accountId="U-OK">'
@@ -356,6 +359,34 @@ test('IB 第一步｜查詢碼保留原字串（前導零、0x 開頭、超長�
         `查詢碼 ${code} 要原樣送出（被轉成數字就是另一個碼）`);
     } finally { globalThis.fetch = real; }
   }
+});
+
+test('IB 狀態回應｜字寫成編號的，還原一次再看：查詢碼看的跟送出去的是同一個；錯誤碼還原以後是 1019 才重試；XML 不准的字，不猜，停下來', async () => {
+  const real = globalThis.fetch, wait = globalThis.setTimeout, unread = 'IB 這次的回應看不懂，你的資料沒有動。請稍後再試。';
+  const refused = '<FlexStatementResponse><ErrorCode>1017</ErrorCode></FlexStatementResponse>';
+  /** @param {string[]} bodies */
+  const ask = async bodies => {
+    const fake = fakeIbSequence(bodies);
+    globalThis.fetch = /** @type {any} */ (fake);
+    const err = await fetchFlex('tok', 'qid', () => 1).then(() => null, (/** @type {any} */ e) => e);
+    return { said: err?.message, sent: fake.urls.slice(1).map((/** @type {string} */ url) => new URL(url).searchParams.get('q')) };
+  };
+  try {
+    globalThis.setTimeout = /** @type {any} */ ((/** @type {any} */ fn, /** @type {number} */ ms, /** @type {any[]} */ ...rest) => wait(fn, ms === 3000 ? 1 : ms, ...rest));
+    const coded = (/** @type {string} */ text) => ask([`<FlexStatementResponse><Status>Success</Status><ReferenceCode>${text}</ReferenceCode></FlexStatementResponse>`, refused]);
+    for (const [text, code] of [['&#48;123', '0123'], ['&#x41;7', 'A7'], ['&#x4a;7', 'J7'], ['<![CDATA[&#95;]]>', '&#95;'], ['&amp;#95;', '&#95;'], ['&#38;#95;', '&#95;'], ['7&amp;t=7#7', '7&t=7#7'], ['7&lt;&gt;&quot;&apos;', '7<>"\''],
+      ['&#x1F600;7', '😀7'], ['&#xD7FF;7', '\uD7FF7'], ['&#xE000;7', '\uE0007'], ['&#xFFFD;7', '\uFFFD7'], ['&#x10FFFF;7', '\u{10FFFF}7'], ['7&#9;7&#10;7&#13;7&#32;7', '7\t7\n7\r7 7']])
+      assert.deepEqual(await coded(text), { said: 'IB 取得報表失敗：1017', sent: [code] }, text);
+    for (const text of ['&#95;', '&#x5F;', '&#32;', `&#${'0'.repeat(30)}95;`, '1&#0;2', '1&#8;2', '1&#31;2', '1&#xD800;2', '1&#xDFFF;2', '1&#xFFFE;2', '1&#x110000;2', '1&#;2', '1&#x;2', '1&#X41;2', '1&#1a;2', '1&#+65;2', '1&nbsp;2', '1&constructor;2'])
+      assert.deepEqual(await coded(text), { said: unread, sent: [] }, text);
+    const told = (/** @type {string} */ text) => ask([SEND_OK, `<FlexStatementResponse><ErrorCode>${text}</ErrorCode></FlexStatementResponse>`, refused]);
+    assert.deepEqual(await told('1&#48;19'), { said: 'IB 取得報表失敗：1017', sent: ['1', '1'] }, '還原以後是 1019：再問一次');
+    assert.deepEqual(await told('0&#49;019'), { said: 'IB 取得報表失敗：01019', sent: ['1'] });
+    for (const text of ['1&#0;019', '10&#xD800;19', '1&nbsp;019']) {
+      const { said, sent } = await told(text);
+      assert.deepEqual([/沒有送來完整的報表/.test(said ?? ''), sent], [true, ['1']], `${text}：不可以拿掉那個字，變成 1019 再重試`);
+    }
+  } finally { globalThis.fetch = real; globalThis.setTimeout = wait; }
 });
 
 test('IB 第一步｜子標籤帶著屬性時照樣讀成文字 → 查詢碼原樣送出、拒絕的原因讀得懂', async () => {
@@ -609,7 +640,9 @@ test('IB 第二步｜回來的不是報表（CSV 格式、空白、一般網頁�
         const one = `<${name} currency="JPY"/>`, held = '<OpenPositions/>';
         return [report(held + one.repeat(2)), report(`${held}<${name} currency="JPY">${one}</${name}>`), report(`${held}<CashReport>${one}</CashReport>`),
           report(`<OpenPositions><OpenPosition currency="JPY">${one}</OpenPosition></OpenPositions>`), report(held).replace('</FlexStatements>', `${one}</FlexStatements>`)];
-      })]) {
+      }),
+      // 屬性裡有 XML 不准的字、認不得的名稱、沒寫完的編號：拿掉或原樣留著，金額會變成別的數字
+      ...['1&#0;00', '1&#xD800;00', '1&#xFFFF;00', '1&#X30;0', '1&nbsp;00', '1&#4900', '1&00'].map(text => report(`<CashTransactions><CashTransaction type="Dividends" currency="USD" amount="${text}"/></CashTransactions>`))]) {
       const fake = fakeIbSequence([SEND_OK, body]);
       globalThis.fetch = /** @type {any} */ (fake);
       const err = await syncIb().then(() => null, (/** @type {any} */ e) => e);
@@ -646,6 +679,46 @@ test('IB 第二步｜回來的不是報表（CSV 格式、空白、一般網頁�
     assert.equal((await syncIb()).ok, true);
     assert.ok(store.load().ibTrades?.some((/** @type {any} */ trade) => trade.date === '20261207'), '那一筆成交要讀得到');
   } finally { watcher.close(); globalThis.fetch = real; }
+});
+
+test('IB 同步｜報表裡的字寫成編號、數字有千分位逗號的，跟直接寫的一樣入帳；真的零、沒填的照舊；讀不成數字的，整次停下，帳本不動', async () => {
+  const real = globalThis.fetch;
+  /** 一份什麼都有的報表；[欄位, 直接寫的值]。 */
+  const FIELDS = { position: '1234', costBasisPrice: '70.5', costBasisMoney: '87000', markPrice: '77', amount: '1234.5', quantity: '7', tradePrice: '71', netCash: '-497', fifoPnlRealized: '7.5' };
+  /** @param {Partial<typeof FIELDS & { currency: string, description: string }>} change */
+  const report = change => {
+    const f = { ...FIELDS, currency: 'USD', description: '合成', ...change };
+    return `<FlexQueryResponse><FlexStatements count="1"><FlexStatement accountId="U7" fromDate="20260101" toDate="20261207"><AccountInformation currency="USD"/><OpenPositions><OpenPosition symbol="CSPX" description="${f.description}" currency="${f.currency}" position="${f.position}" costBasisPrice="${f.costBasisPrice}" costBasisMoney="${f.costBasisMoney}" markPrice="${f.markPrice}"/></OpenPositions>`
+      + `<CashReport><CashReportCurrency currency="${f.currency}" endingCash="-24"/></CashReport><Trades><Trade symbol="CSPX" tradeDate="20261102" buySell="SELL" quantity="${f.quantity}" tradePrice="${f.tradePrice}" netCash="${f.netCash}" fifoPnlRealized="${f.fifoPnlRealized}" currency="USD"/></Trades>`
+      + `<CashTransactions><CashTransaction type="Dividends" currency="USD" amount="11"/><CashTransaction type="Dividends" currency="USD" amount="${f.amount}"/><CashTransaction type="Withholding Tax" currency="JPY" amount="${f.amount}"/><CashTransaction type="Withholding Tax" currency="HKD" fxRateToBase="0.125" amount="${f.amount}"/></CashTransactions></FlexStatement></FlexStatements></FlexQueryResponse>`;
+  };
+  const db0 = store.emptyDb();
+  db0.holdings = [{ id: 'kept', symbol: 'CSPX', name: 'CSPX', currency: 'USD', quantity: 7, price: 70, avgCost: 70, layer: 'core', source: 'ib' }];
+  db0.accounts = [{ id: 'cash', name: 'IBKR 現金（USD）', type: 'cash', currency: 'USD', balance: 777, ibCashCur: 'USD' }];
+  db0.settings = { ...db0.settings, ib: { ...(db0.settings.ib || {}), flexToken: 'tok', flexQueryId: 'qid' } };
+  /** 從同一本帳開始同步一次，回來看寫進去的。 @param {string} body */
+  const take = async body => {
+    store.save(structuredClone(db0));
+    globalThis.fetch = /** @type {any} */ (fakeIbSequence([SEND_OK, body]));
+    const said = await syncIb().then((/** @type {any} */ r) => r.missing.length, (/** @type {any} */ e) => e.message), db = store.load();
+    return { said, holding: db.holdings.map(h => [h.quantity, h.avgCost, h.price]), cash: db.accounts.map(a => a.balance), income: db.settings.ib?.income && [db.settings.ib.income.dividends, db.settings.ib.income.withholdingTax], trades: (db.ibTrades ?? []).map((/** @type {any} */ t) => [t.quantity, t.price, t.netCash, t.pnl]) };
+  };
+  try {
+    const usual = await take(report({}));
+    assert.deepEqual([usual.said, usual.holding, usual.cash, usual.income?.[0], usual.trades], [0, [[1234, 70.5, 77]], [-24], 1245.5, [[7, 71, -497, 7.5]]], '前提：直接寫的，每一格都讀得到');
+    assert.deepEqual(await take(report({ position: '12&#51;4', amount: '&#49;234&#x2e;5', quantity: '&#055;', currency: 'U&#83;D', netCash: '&#45;497', fifoPnlRealized: '7&#46;5' })), usual, '寫成編號的');
+    assert.deepEqual(await take(report({ position: '1,234', amount: '1,234.5', costBasisMoney: '87,000.00' })), usual, '千分位');
+    for (const [field, none] of /** @type {[keyof typeof FIELDS, string][]} */ (Object.keys(FIELDS).flatMap(key => ['0', '-', '--', 'N/A', ''].map(none => [key, none])))) {
+      const got = await take(report({ [field]: none }));
+      assert.ok(typeof got.said === 'number', `${field}="${none}"：零與沒填的，照舊收`);
+      if (field === 'amount') assert.deepEqual(got.income, [11, 0]);
+      if (field === 'netCash') assert.equal(got.trades[0][2], 0);
+    }
+    for (const field of /** @type {(keyof typeof FIELDS)[]} */ (Object.keys(FIELDS))) for (const text of ['abc', '1,23', '1 234', '12.3.4', 'Infinity', '7股']) {
+      const got = await take(report({ [field]: text }));
+      assert.deepEqual([got.said, got.holding, got.cash, got.income, got.trades], ['IB 這次的回應看不懂，你的資料沒有動。請稍後再試。', [[7, 70, 70]], [777], undefined, []], `${field}="${text}"`);
+    }
+  } finally { globalThis.fetch = real; }
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

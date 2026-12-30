@@ -67,6 +67,8 @@ function answer(call, body, query) {
     return { recorded: usd === null, subsRolled };   // 真的伺服器存匯率的時候就把今天記好了，輪到這一步已經沒有要記的
   }
   if (call === 'POST /ib/sync') return synced;
+  if (path === '/securities/batches') return { batches: DB.batches ?? [] };
+  if (call === 'POST /securities/batch/delete') return { ok: true, batchId: body.batchId, deleted: DB.batches[0].count };
   if (path === '/quotes') return { VT: { price, currency: 'TWD' }, 'TWD=X': { price: usd ?? 30 } };
   if (path === '/summary') { const s = buildSummary(DB); return { ...s, overview: buildOverview(DB, s.reminders) }; }
   if (path === '/monthly-review') return buildMonthlyReview(DB, query.get('month') ?? '');
@@ -1222,27 +1224,72 @@ test('證券交易按同步：上一次「同步完成」那一行馬上拿掉�
   assert.deepEqual(await press(false, ['', partly]), [done, '', two(false)]);
 });
 
-test('證券交易按同步，還沒回來就換頁又回來：做完的那一句等下次重畫才出來；中間又按了一次、沒成功的，就不再畫出來，先按的那一次比較晚做完也一樣', async () => {
-  const done = 'IBKR 同步完成，成交紀錄與投資組合已重新讀取', line = () => text('.securities-notice');
-  /** 按一次，回傳的那一個放行才回來。 */
-  const press = async () => { const go = hold('POST /ib/sync'); el('#secIbSync').click(); await settle(); return go; };
+test('證券交易按同步，還沒回來就換頁又回來：兩顆還是寫同步中，不能再按；回來了才放開，做完的那一句等下次重畫才出來', async () => {
+  const done = 'IBKR 同步完成，成交紀錄與投資組合已重新讀取', partly = 'IBKR 同步部分完成：部分資料沿用舊值或被略過，請先處理同步提醒再確認投資組合';
   const away = async () => { await visit('#manual'); await visit('#securities'); };
-  for (const [again, late, said] of /** @type {[boolean, boolean, string][]} */ ([[false, false, done], [true, false, ''], [true, true, '']])) {
+  const buttons = () => all('#secIbSync, #emptySecIbSync').map(each => [each.disabled, each.textContent.trim()]);
+  const locked = [1, 2].map(() => [true, 'IBKR 同步中…（有時要等一分鐘左右）']), free = [1, 2].map(() => [false, '同步 IBKR 與投資組合']);
+  for (const [how, said] of [['做完', done], ['沒成功', ''], ['有事要處理', partly]]) {
+    synced = { updated: 1, created: 0, cash: {} };
     await open('#securities');
-    const first = await press();
+    el('#secIbSync').click(); await settle(); await away();   // 前一輪留下的提醒，要整個做完一次才會拿掉
+    calls = [];
+    const go = hold('POST /ib/sync');
+    if (how === '沒成功') broken.add('POST /ib/sync');
+    if (how === '有事要處理') synced = { ...synced, missing: [{ id: 'h1', symbol: 'VT', name: '全球' }] };
+    el('#secIbSync').click(); await settle();
     await away();
-    if (!late) await first();
-    assert.equal(line(), '', '前提：他換過頁，那一句還沒畫出來');
-    if (again) {
-      broken.add('POST /ib/sync');
-      const second = await press();
-      broken.clear();
-      if (late) await first();
-      await second();
-    }
+    assert.deepEqual([text('.securities-notice'), buttons()], ['', locked], `${how}：換頁又回來，還在跑`);
+    for (const each of all('#secIbSync, #emptySecIbSync')) each.click();
+    await settle();
+    assert.equal(asked('POST /ib/sync'), 1, `${how}：按了也不會再送一次`);
+    await go();
+    assert.deepEqual([text('.securities-notice'), buttons()], ['', free], `${how}：回來了`);
     await away();
-    assert.equal(line(), said, JSON.stringify({ again, late }));
+    assert.equal(text('.securities-notice'), said, `${how}：下次重畫`);
   }
+  synced = { updated: 1, created: 0, cash: {} };
+});
+
+const TRADE = { id: 't1', source: 'taishin', sourceRef: 'ts|合成|#1', sourceAccountLabel: '合成證券', tradeDate: '2026-11-03', settlementDate: '2026-11-05', side: 'buy', symbol: '0050', name: '合成五十', quantity: 7, price: 70, grossAmount: 490, currency: 'TWD' };
+
+test('證券交易正在重排，他按了同步：重排讀完才畫，上一次「同步完成」那一句不會再畫出來，那一顆也還鎖著；這一次沒成功，就只有紅字', async () => {
+  try {
+    await open('#securities', () => { DB.securities = { trades: [TRADE] }; });
+    const go = hold('POST /ib/sync');
+    el('#secIbSync').click(); await settle();
+    await visit('#manual'); await visit('#securities');
+    await go();   // 做完的那一句還沒畫出來：等下次重畫
+    const drawn = hold('GET /securities'), again = hold('POST /ib/sync');
+    el('#view th.sortable').click(); await settle();
+    broken.add('POST /ib/sync');
+    el('#toast-root').replaceChildren();
+    el('#secIbSync').click(); await settle();
+    await drawn();
+    const shown = () => [text('.securities-notice'), el('#secIbSync').disabled, toasts()];
+    assert.deepEqual(shown(), ['', true, []]);
+    await again();
+    assert.deepEqual(shown(), ['', false, ['IBKR 同步失敗：合成的失敗']]);
+  } finally { delete DB.securities; }
+});
+
+test('證券交易剛刪掉一批台新的紀錄，接著按同步：「已刪除」那一句留著，沒成功也留著；做完才換成同步的那一句', async () => {
+  window.confirm = () => true;
+  try {
+    await open('#securities', () => { DB.securities = { trades: [TRADE] }; DB.batches = [{ batchId: 'b1', source: 'taishin', account: '合成證券', minDate: '2026-11-03', maxDate: '2026-11-03', count: 7, buyCount: 7, sellCount: 0, importedAt: '2026-11-07T01:00:00.000Z' }]; });
+    el('#secBatches').click(); await settle();
+    el('[data-delbatch="b1"]').click(); await settle();
+    shut();
+    for (const [fails, said] of /** @type {[boolean, string][]} */ ([[true, '已刪除 7 筆證券交易'], [false, 'IBKR 同步完成，成交紀錄與投資組合已重新讀取']])) {
+      assert.equal(text('.securities-notice'), '已刪除 7 筆證券交易', '前提');
+      if (fails) broken.add('POST /ib/sync'); else broken.clear();
+      const go = hold('POST /ib/sync');
+      el('#secIbSync').click(); await settle();
+      assert.equal(text('.securities-notice'), '已刪除 7 筆證券交易', '還沒回來');
+      await go();
+      assert.equal(text('.securities-notice'), said);
+    }
+  } finally { delete DB.securities; delete DB.batches; }
 });
 
 test('個股研究：現價跟著換，跟重新走進來看到的一樣；財報那一頁沒有股價，不換', async () => {

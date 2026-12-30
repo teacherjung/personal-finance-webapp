@@ -77,7 +77,8 @@ function assertStateBehavior(source) {
 function assertStateWiring(source) {
   const render = namedFunction(source, 'renderSecurities');
   assert.match(render, /const seq = currentRouteSeq\(\);/);
-  assert.match(render, /const notice = securitiesNotice;\s*const syncWarning = securitiesSyncWarning;\s*if \(showLoading\) view\(\)\.innerHTML = securitiesLoadingHtml\(\);/);
+  assert.match(render, /if \(showLoading\) view\(\)\.innerHTML = securitiesLoadingHtml\(\);/);
+  assert.match(render, /const notice = securitiesNotice, syncWarning = securitiesSyncWarning;\s*securitiesNotice = '';/);
   assert.match(render, /try \{\s*\[secRes, settings\] = await Promise\.all\(\[api\('\/securities'\), api\('\/settings'\)\]\);\s*\} catch \(error\) \{/);
   assert.match(render, /if \(!isCurrent\(\)\) return;\s*view\(\)\.innerHTML = securitiesLoadErrorHtml/);
   assert.match(render, /byId\('retrySecurities'\)\.onclick = \(\) => renderSecurities\(\);/);
@@ -108,7 +109,7 @@ function assertStateWiring(source) {
   assert.match(sync, /securitiesSyncWarning = hasSyncWarning[\s\S]*IBKR 同步部分完成[\s\S]*: '';/);
   assert.match(sync, /securitiesNotice = hasSyncWarning \? '' : SYNC_DONE;/);
   assert.match(sync, /securitiesNotice = hasSyncWarning[\s\S]*if \(seqAtStart === currentRouteSeq\(\)\) renderSecurities\(\);/);
-  assert.match(sync, /catch \(err\)[\s\S]*if \(seqAtStart === currentRouteSeq\(\)\) setSecuritiesSyncButtonsBusy\(false\);/);
+  assert.match(sync, /finally \{\s*syncing = false;\s*setSecuritiesSyncButtonsBusy\(false\);/);
   // 接線形狀以外的雙域實際讀取由 securities-batch-lifecycle.test.js 驗證。
   assert.match(namedFunction(source, 'openSecBatches'), /securitiesNotice = message;[\s\S]*renderSecurities\(\{ canCommit: samePage \}\)/);
 }
@@ -195,7 +196,7 @@ async function assertSyncBehavior(source) {
     const renderSecurities = () => { renders++; };
     const factory = Function('api', 'syncIbThenQuotes', 'currentRouteSeq', 'document', 'ibSyncFeedback', 'missingHoldingsNotice',
       'moneyCur', 'toast', 'icon', 'renderSecurities', 'dayRefresh', 'initialWarning', 'securitiesNotice', 'SYNC_DONE', `
-        let securitiesSyncWarning = initialWarning;
+        let securitiesSyncWarning = initialWarning, syncing = false;
         ${helper}
         ${drop}
         ${sync}
