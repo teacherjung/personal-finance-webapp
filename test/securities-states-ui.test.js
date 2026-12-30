@@ -185,9 +185,8 @@ async function assertSyncBehavior(source) {
     };
     const dayRefresh = { priced: (/** @type {any} */ quotes) => { priced.push(quotes); }, redraw: () => { elsewhere++; } };
     const currentRouteSeq = () => routeSeq();
-    let done = 1;   // 畫面上還留著的「同步完成」那一行
-    const document = { querySelectorAll: selector => selector === '.securities-notice:not(.warning)' ? Array.from({ length: done }, () => ({ remove: () => { done--; } }))
-      : selector.includes('emptySecIbSync') ? buttons : [buttons[0]] };
+    // 上一次的完成訊息拿不拿掉，在 test/day-refresh-ui.test.js 用真的頁面看：這裡沒有畫面，造一行假的出來只會跟著程式的寫法走
+    const document = { querySelectorAll: selector => !selector.startsWith('#secIbSync') ? [] : selector.includes('emptySecIbSync') ? buttons : [buttons[0]] };
     const ibSyncFeedback = () => feedback;
     const missingHoldingsNotice = () => missing.length ? '可能已出清' : '';
     const moneyCur = () => '';
@@ -215,7 +214,6 @@ async function assertSyncBehavior(source) {
       renders: () => renders,
       priced: () => priced,
       elsewhere: () => elsewhere,
-      doneLines: () => done,
     };
   };
 
@@ -246,7 +244,6 @@ async function assertSyncBehavior(source) {
   failed.complete();
   await failedRun;
   assert.deepEqual(failed.buttons.map(btn => btn.disabled), [false, false], '同步失敗要恢復兩個入口');
-  assert.equal(failed.doneLines(), 0, '上一次「同步完成」那一行不可以留著，會以為這一次也做完了');
   assert.deepEqual(failed.asked, ['/ib/sync'], '同步失敗就不用接著抓股價');
 
   const none = { refreshed: false, updated: 0, reason: 'no-data' }, missed = createHarness({ routeSeq: () => 40, feedback: [], quotes: none });
@@ -318,10 +315,6 @@ test('證券交易狀態：破壞消毒、重試、空白入口、清除條件�
   assert.ok(source.includes(syncButtons), '突變目標必須存在：同步時鎖住兩個入口');
   await assert.rejects(() => assertSyncBehavior(source.replace(syncButtons,
     "document.querySelectorAll('#secIbSync')")));
-
-  const oldLine = "document.querySelectorAll('.securities-notice:not(.warning)')";
-  assert.equal(source.split(oldLine).length - 1, 1, '突變目標必須唯一：開始同步時拿掉上一次的完成訊息');
-  await assert.rejects(() => assertSyncBehavior(source.replace(oldLine, '[]')));
 
   const warningAssignment = 'securitiesSyncWarning = hasSyncWarning';
   assert.equal(source.split(warningAssignment).length - 1, 1, '突變目標必須唯一：切頁後仍保存同步結果');

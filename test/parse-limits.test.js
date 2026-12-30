@@ -96,6 +96,7 @@ test('IB 回應：**邊收邊數**——超過上限立刻停，不是整包收�
   const err = await readCappedText(res).then(() => null, (/** @type {any} */ e) => e);
   assert.ok(err, '無限長的回應必須被擋下（不然就是等 OOM）');
   assert.equal(err.code, 'xml_too_large');
+  assert.equal(err.message, 'IBKR 報表過大（13 MB），超過可解析上限。請把 Flex Query 的期間縮短再同步。', '收到第 13 塊才超過；畫面收到的就是這一句');
   const capMb = MAX_IB_XML_BYTES / 1024 / 1024;
   assert.ok(pulled <= capMb + 2,
     `讀了 ${pulled}MB 才停，上限是 ${capMb}MB——「邊收邊數」沒有生效`);

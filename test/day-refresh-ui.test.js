@@ -50,6 +50,7 @@ const hold = call => { /** @type {() => void} */ let go = () => {}; const wait =
 /** 今天才冒出來的提醒、跟上次比已經解除的。 @type {string[]} */ let fresh = [], cleared = /** @type {string[]} */ ([]);
 /** 跟上次比，換檔的估值。 @type {any[]} */ let tiers = [];
 /** 每日備份的結果。 @type {any} */ let backup = {};
+/** 跟 IBKR 同步的結果。 @type {any} */ let synced = { updated: 1, created: 0, cash: {} };
 /** 畫過的圖，照先後。 @type {any[]} */ const charts = [];
 
 /** @param {string} call @param {any} body @param {URLSearchParams} query @returns {any} */
@@ -65,7 +66,7 @@ function answer(call, body, query) {
     const subsRolled = DB.subscriptions.flatMap((/** @type {any} */ sub) => { const to = rolledNextCharge(sub, ymd(today)); if (to) sub.nextCharge = to; return to ? [{ id: sub.id }] : []; });
     return { recorded: usd === null, subsRolled };   // 真的伺服器存匯率的時候就把今天記好了，輪到這一步已經沒有要記的
   }
-  if (call === 'POST /ib/sync') return { updated: 1, created: 0, cash: {} };
+  if (call === 'POST /ib/sync') return synced;
   if (path === '/quotes') return { VT: { price, currency: 'TWD' }, 'TWD=X': { price: usd ?? 30 } };
   if (path === '/summary') { const s = buildSummary(DB); return { ...s, overview: buildOverview(DB, s.reminders) }; }
   if (path === '/monthly-review') return buildMonthlyReview(DB, query.get('month') ?? '');
@@ -1192,6 +1193,33 @@ test('投資組合：他按的更新報價、IBKR 同步還在跑，頁面先被
     assert.deepEqual([asked(call), el(`#${id}`).disabled, text(`#${id}`)], [1, false, idle]);
     assert.deepEqual([el('#cp_VT').value, document.activeElement === el('#cp_VT')], ['等除息後再看', true], id);
   }
+});
+
+test('證券交易按同步：上一次「同步完成」那一行馬上拿掉，兩顆都不能再按；沒成功就只剩紅字；寫著還有事要處理的那一行，留到下一次做完', async () => {
+  await open('#securities');
+  const waiting = '同步 IBKR 與投資組合', busy = 'IBKR 同步中…（有時要等一分鐘左右）', done = 'IBKR 同步完成，成交紀錄與投資組合已重新讀取';
+  const partly = 'IBKR 同步部分完成：部分資料沿用舊值或被略過，請先處理同步提醒再確認投資組合';
+  /** 完成的那一行、要處理的那一行、兩顆按鈕。 */
+  const shown = () => [text('.securities-notice:not(.warning)'), text('.securities-notice.warning'), all('#secIbSync, #emptySecIbSync').map(each => [each.disabled, each.textContent.trim()])];
+  const two = (/** @type {boolean} */ locked) => [1, 2].map(() => [locked, locked ? busy : waiting]);
+  assert.deepEqual(shown(), ['', '', two(false)]);
+  /** 按一次，回來的是成功、還是失敗；中間那一段先看過。 @param {boolean} fails @param {[string, string]} during */
+  const press = async (fails, during) => {
+    el('#toast-root').replaceChildren();
+    if (fails) broken.add('POST /ib/sync'); else broken.clear();
+    const go = hold('POST /ib/sync');
+    el('#secIbSync').click(); await settle();
+    assert.deepEqual([shown(), toasts()], [[...during, two(true)], []], '還沒回來');
+    await go();
+    return shown();
+  };
+  assert.deepEqual(await press(false, ['', '']), [done, '', two(false)]);
+  assert.deepEqual([await press(true, ['', '']), toasts()], [['', '', two(false)], ['IBKR 同步失敗：合成的失敗']]);
+  synced = { ...synced, missing: [{ id: 'h1', symbol: 'VT', name: '全球' }] };
+  assert.deepEqual(await press(false, ['', '']), ['', partly, two(false)], '前提：這一次有事要他處理');
+  assert.deepEqual([await press(true, ['', partly]), toasts()], [['', partly, two(false)], ['IBKR 同步失敗：合成的失敗']]);
+  synced = { updated: 1, created: 0, cash: {} };
+  assert.deepEqual(await press(false, ['', partly]), [done, '', two(false)]);
 });
 
 test('個股研究：現價跟著換，跟重新走進來看到的一樣；財報那一頁沒有股價，不換', async () => {
