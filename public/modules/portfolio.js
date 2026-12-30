@@ -64,7 +64,7 @@ export async function renderPortfolio(beforeDraw) {
   const isCurrentRoute = () => seq === currentRouteSeq();
   const isCurrentRender = () => isCurrentRoute() && draw.counts();
   const isShown = () => isCurrentRoute() && draw.shown();
-  const rerenderIfCurrentRoute = () => { if (isCurrentRoute()) renderPortfolio(); };
+  const rerenderIfCurrentRoute = () => { if (isCurrentRoute()) renderPortfolio().catch((e) => toast('畫面更新失敗：' + e.message, true)); };   // 人已經走了的，讀不到也不會丟出來
   let read;
   try {
     read = await Promise.all([
@@ -190,14 +190,14 @@ export async function renderPortfolio(beforeDraw) {
   });
   byId('ibSync').onclick = (/** @type {any} */ e) => remoteActions.syncIb(e.currentTarget);
   view().querySelectorAll('.fee-tog[data-cur]').forEach(t => t.onclick = () => {
-    if (viewCur !== t.dataset.cur) { viewCur = t.dataset.cur; try { localStorage.setItem('pf_viewCur', viewCur); } catch {} renderPortfolio(); }
+    if (!t.classList.contains('on')) { viewCur = t.dataset.cur; try { localStorage.setItem('pf_viewCur', viewCur); } catch {} rerenderIfCurrentRoute(); }
   });
   view().querySelectorAll('th[data-hsort]').forEach(th => th.onclick = () => {
     const k = th.dataset.hsort;
     if (hSortKey === k) hSortDir = hSortDir === 'asc' ? 'desc' : 'asc';
     else { hSortKey = k; hSortDir = 'desc'; }
     try { localStorage.setItem('pf_hSortKey', hSortKey); localStorage.setItem('pf_hSortDir', hSortDir); } catch {}
-    renderPortfolio();
+    rerenderIfCurrentRoute();
   });
   // ⏸ 休眠中：#fxBandEdit 只有在 fxGaugeHtml（目前停放、未插入頁面）渲染時才存在；
   //   等匯率儀表決定放回頁面時，控制器內的 openFxBands() 會一起恢復作用。
