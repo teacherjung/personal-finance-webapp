@@ -479,6 +479,12 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-260｜「設定頁手填的匯率超過 5 秒才存好」那一題，單獨跑會紅**。位置：test/day-refresh-ui.test.js。那一題要手填那一格留在畫面上，靠的是前一題先填過 33.5；單獨跑、或前一題改了數字，就紅在前提，紅了還要再等 30 秒才結束。程式沒有錯，同一個保護在 test/settings-stale-redraw.test.js 另有一題單獨跑得過。完成條件：單獨跑也過；紅了不用等。 來源：[#852 複審](https://github.com/teacherjung/personal-finance-webapp/pull/852#issuecomment-8202571846)。 **12/30 結案**：這一題自己先填一次 33.5；等著的請求不管過不過都放行。
 
+## 12/30 監聽與考題那一支的複審、掃描新增（2）
+
+- **FIN-261｜「設定頁寫的提醒天數」那一題還可以更嚴**。位置：test/daily-numbers-ui.test.js。設定頁寫的天數沒有錯，是考題有三處看不仔細：用固定 24 小時往後加日子，在有夏令時間的時區、接近午夜跑會多算一天而紅（台北和雲端沒有夏令時間，提醒本身照日曆算）；信用卡只比幾號，提醒差剛好一個月時分不出來；停用的例子用 `active` 加停用日，表單存的是 `ending`，也沒有核對是哪一種提醒。完成條件：日期照日曆往後加，信用卡比整個日期，停用的例子跟表單存的一樣、並核對是停用那一種提醒。值得做的時機：改到這幾種提醒的規則，或考題要在有夏令時間的時區跑。 來源：[#853 複審](https://github.com/teacherjung/personal-finance-webapp/pull/853#issuecomment-8204496449) 第 2 條；[#853 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/853#issuecomment-8204654692) 第 1、4、5 則。
+
+- **FIN-262｜總覽的明細視窗：按著的時候沒有認是哪一個指標；關窗之後，等 Esc 的監聽要到下一次按鍵才收掉**。位置：public/modules/overview-windows.js 的 `release`、`onEscape`。兩根手指同時按、先放開一根，就當成全部放開，等著的背景更新會換掉還按著的拉桿；只用滑鼠開關視窗，等 Esc 的監聽會一直留著，按任何一個鍵才一起收。都不影響數字。考題 test/day-refresh-ui.test.js 放開之後只再送另一種訊號，同一種也該再送一次。完成條件：只認按下的那一個指標；關窗就收掉；考題兩種訊號都再送。值得做的時機：要支援觸控，或下次改這個視窗的按住、關閉。 來源：[#853 複審](https://github.com/teacherjung/personal-finance-webapp/pull/853#issuecomment-8204496449) 第 1 條；[#853 掃描](https://github.com/teacherjung/personal-finance-webapp/pull/853#issuecomment-8204654692) 第 2、3 則。
+
 ## 停線、封存或其他擁有線（19）
 
 - **FIN-034｜店名規則預覽與保存保護**。位置：原 #747 分支、程式、測試與既有證據；主幹對應入口＝public/modules/settings-store-rules.js 保存回呼（GS-F04 原落點）。繼續封存、不補驗、不重開、不另 PR 繞過正式阻擋。全部成果保留；只有本人新的明確指示才能重議，且仍須原生核收及正式放行。同一個保存入口的另一個重現記在 FIN-144，只是指路。 來源：[#747 結案][close747]。 FIN-163 剩下的那一處也在這個保存入口。
