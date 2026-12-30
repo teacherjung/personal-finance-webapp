@@ -653,7 +653,8 @@ test('IB 第二步｜回來的不是報表（CSV 格式、空白、一般網頁�
       // 屬性裡有 XML 不准的字、認不得的名稱、沒寫完的編號：拿掉或原樣留著，金額會變成別的數字
       ...['1&#0;00', '1&#xD800;00', '1&#xFFFF;00', '1&#X30;0', '1&nbsp;00', '1&x;00', '1&#4900', '1&00'].map(text => report(`<CashTransactions><CashTransaction type="Dividends" currency="USD" amount="${text}"/></CashTransactions>`)),
       // 幣別多了一個字，對不上原來的帳戶，那個帳戶會被歸零
-      ...['&x;', ...FORBIDDEN.map(code => String.fromCharCode(code))].flatMap(text => [`${text}USD`, `USD${text}`].map(kind => report(`<CashReport><CashReportCurrency currency="${kind}" endingCash="-24"/></CashReport>`)))]) {
+      ...['&x;', ...FORBIDDEN.map(code => String.fromCharCode(code))].flatMap(text => [`${text}USD`, `USD${text}`].map(kind => report(`<CashReport><CashReportCurrency currency="${kind}" endingCash="-24"/></CashReport>`))),
+      ...FORBIDDEN.map(code => String.fromCharCode(code)).flatMap(text => [text + report('<OpenPositions/>'), report('<OpenPositions/>') + text])]) {
       const fake = fakeIbSequence([SEND_OK, body]);
       globalThis.fetch = /** @type {any} */ (fake);
       const err = await syncIb().then(() => null, (/** @type {any} */ e) => e);
@@ -703,7 +704,7 @@ test('IB 同步｜報表裡的字寫成編號、數字有千分位逗號的，�
     return `<FlexQueryResponse><FlexStatements count="1"><FlexStatement accountId="U7" fromDate="20260101" toDate="20261207"><AccountInformation currency="USD"/><OpenPositions><OpenPosition symbol="CSPX" description="${f.description}" currency="${f.currency}" position="${f.position}" costBasisPrice="${f.costBasisPrice}" costBasisMoney="${f.costBasisMoney}" markPrice="${f.markPrice}"/></OpenPositions>`
       + `<CashReport><CashReportCurrency currency="${f.currency}" endingCash="${f.cash}"/><CashReportCurrency currency="GBP" endingCash="" endingSettledCash="${f.settled}"/></CashReport><EquitySummaryInBase><EquitySummaryByReportDateInBase reportDate="20261207" stock="${f.stock}" cash="${f.cash}"/></EquitySummaryInBase>`
       + `<Trades><Trade ${f.id} symbol="CSPX" tradeDate="20261102" buySell="SELL" quantity="${f.quantity}" tradePrice="${f.tradePrice}" netCash="${f.netCash}" fifoPnlRealized="${f.fifoPnlRealized}" tradeMoney="${f.tradeMoney}" proceeds="${f.proceeds}" ibCommission="${f.ibCommission}" taxes="${f.taxes}" currency="USD"/></Trades>`
-      + `<CashTransactions><CashTransaction type="Dividends" currency="USD" amount="11"/><CashTransaction type="${f.type}" currency="USD" amount="${f.amount}"/><CashTransaction type="Withholding Tax" currency="JPY" amount="${f.amountJPY}"/>`
+      + `<CashTransactions>${['Dividends', 'Withholding Tax', 'Payment In Lieu Of Dividends'].map(type => `<CashTransaction type="${type}" currency="USD" amount="11"/>`).join('')}<CashTransaction type="${f.type}" currency="USD" amount="${f.amount}"/><CashTransaction type="Withholding Tax" currency="JPY" amount="${f.amountJPY}"/>`
       + `<CashTransaction type="Payment In Lieu Of Dividends" currency="HKD" fxRateToBase="0.125" amount="${f.amountHKD}"/><CashTransaction type="Broker Interest Paid" currency="EUR" amount="${f.amountEUR}"/><CashTransaction type="Broker Interest Paid" amount="${f.amountNone}"/><CashTransaction type="Broker Interest Received" currency="KRW" fxRateToBase="${f.fx}" amount="1"/></CashTransactions></FlexStatement></FlexStatements></FlexQueryResponse>`;
   };
   const db0 = store.emptyDb(), held = { id: 'kept', symbol: 'CSPX', name: 'CSPX', currency: 'USD', quantity: 7, price: 70, avgCost: 70, layer: 'core', source: 'ib' };
@@ -730,11 +731,13 @@ test('IB 同步｜報表裡的字寫成編號、數字有千分位逗號的，�
     const usual = await after({}), { ib } = usual.db.settings, sold = usual.db.securityTrades.at(-1);
     assert.deepEqual([usual.said.error, usual.said.cashZeroed, usual.db.holdings.map((/** @type {any} */ h) => [h.quantity, h.avgCost, h.price]), usual.db.accounts[0].balance, ib.income.dividends, ib.lastEquity.cash, ib.lastEquity.stock], [undefined, 0, [[1234, 70.5, 77]], -1234, 1245.5, -1234, 1045000], '前提：直接寫的，每一格都讀得到');
     assert.deepEqual([usual.db.ibTrades.at(-1).netCash, [sold.quantity, sold.price, sold.grossAmount, sold.commission, sold.tax, sold.netSettlement], usual.db.securityTrades.length], [8398, [7, 1200, 8400, 2, 0, 8398], 2], '前提：查帳那一份也讀得到');
-    assert.deepEqual([usual.db.accounts[1].balance, ib.income.paymentInLieu, ib.income.withholdingTax > 0, ib.income.estimatedCurrencies, ib.income.interestPaid, ib.income.skippedNoFx, ib.income.skippedNoCurrency, ib.income.interestReceived], [2345, 154.31, true, ['JPY'], 0, 1, 1, 1234.5], '前提：報表的匯率、自己的匯率、換不成的、沒寫幣別的，四條路都走到');
+    assert.deepEqual([usual.db.accounts[1].balance, ib.income.paymentInLieu, ib.income.withholdingTax > 11, ib.income.estimatedCurrencies, ib.income.interestPaid, ib.income.skippedNoFx, ib.income.skippedNoCurrency, ib.income.interestReceived], [2345, 165.31, true, ['JPY'], 0, 1, 1, 1234.5], '前提：報表的匯率、自己的匯率、換不成的、沒寫幣別的，四條路都走到');
     assert.deepEqual(await after({ position: '12&#51;4', amount: '&#49;234&#x2e;5', quantity: '&#055;', currency: 'U&#83;D', netCash: '&#56;398', fifoPnlRealized: '7&#46;5' }), usual, '寫成編號的');
     for (const space of [' ', '&#32;', '&#x20;', '&#9;', '&#10;']) assert.deepEqual(await after({ currency: `USD${space}`, type: `${space}Dividends${space}`, position: `1234${space}`, tradeMoney: `${space}8400` }), usual, `前後多了空白（${space}）`);
     const commas = { position: '1,234', amount: '1,234.5', amountHKD: '1,234.5', amountJPY: '1,234.5', settled: '2,345', fx: '1,234.5', costBasisMoney: '87,000.00', cash: '-1,234', stock: '1,045,000', tradePrice: '1,200', netCash: '8,398', tradeMoney: '8,400', proceeds: '8,400' };
     assert.deepEqual(await after(commas), usual, '千分位');
+    const large = { costBasisPrice: '1234.5', markPrice: '7700', quantity: '7000', fifoPnlRealized: '-1234.5', ibCommission: '-1200', taxes: '1300' };
+    assert.deepEqual(await after({ costBasisPrice: '1,234.5', markPrice: '7,700', quantity: '7,000', fifoPnlRealized: '-1,234.5', ibCommission: '-1,200', taxes: '1,300' }), await after(large), '千分位：平常不到一千的那幾格');
     // 同一筆成交再來一次、金額改過：兩邊一起換。沒有官方編號的，靠內容認得是同一筆，不會多一列
     const changed = await after({}, { netCash: '8,397', ibCommission: '-3' });
     assert.deepEqual([changed.db.ibTrades.at(-1).netCash, changed.db.securityTrades.map((/** @type {any} */ t) => [t.netSettlement, t.commission])], [8397, [[491, undefined], [8397, 3]]]);
@@ -756,8 +759,8 @@ test('IB 同步｜報表裡的字寫成編號、數字有千分位逗號的，�
       ['costBasisMoney', every, () => {}],
       ['markPrice', every, db => { db.holdings[0].price = 70; }],
       ['amount', every, db => { db.settings.ib.income.dividends = 11; }],
-      ['amountHKD', every, db => { db.settings.ib.income.paymentInLieu = 0; }],
-      ['amountJPY', every, db => { db.settings.ib.income.withholdingTax = 0; }],
+      ['amountHKD', every, db => { db.settings.ib.income.paymentInLieu = 11; }],
+      ['amountJPY', every, db => { db.settings.ib.income.withholdingTax = 11; }],
       ['amountEUR', every, () => {}],
       ['amountNone', every, () => {}],
       ['quantity', every, db => { db.ibTrades.at(-1).quantity = 0; db.securityTrades.pop(); }],
