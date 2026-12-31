@@ -32,16 +32,16 @@ const subOptions = (parent, cur = '') =>
 
 let monthFilter = monthKey();   // 畫面上的月份；他自己選的、匯入帳單之後要看的，記在 monthPicked
 let monthPicked = '';
+let monthAsked = '';   // 剛選的、匯入完要看的，還沒讀回來的那個月；讀不到就不算，人已經不在這一頁上也一樣
 let renderGeneration = 0;
 let renderedMonth = '';
-let renderedPicked = '';
 let renderedNav = -1;   // 上一次畫好是哪一次走進來的（換頁序號）：同一次就是還在這一頁上
 let renderedMonths = [];
 let renderedSort = null;
 // 匯入後跳到「筆數最多」的月份要改這個頁面狀態——匯入工作流搬走後由這個接縫代寫
 //（import 綁定唯讀、不能直接賦值；階段二①）
 /** @param {string} m */
-export function setMonthFilter(m) { monthPicked = m; }
+export function setMonthFilter(m) { monthAsked = m; }
 // 排序（使用者定 2026-07-21：所有欄位皆可點表頭排序）——共用 tx-sort.js（絕對值排序 r9#2＋日期次鍵 r8#2 封在那）。
 const listSort = { key: 'date', dir: 'desc' };
 
@@ -59,10 +59,10 @@ export async function renderTransactions(canCommit = () => true) {
       api('/refund-pairs').then(r => (r && Array.isArray(r.pairs)) ? r : null).catch(() => null),
     ]);
   } catch (e) {
+    if (generation === renderGeneration) monthAsked = '';
     if (canCommit() && seq === currentRouteSeq() && generation === renderGeneration) {
       const message = e instanceof Error ? e.message : String(e);
       if (view().querySelector('.credit-workspace') && renderedMonth) {
-        monthPicked = renderedPicked;
         if (renderedSort) Object.assign(listSort, renderedSort);
         byId('monthSel').value = renderedMonth;
         const year = renderedMonth.slice(0, 4);
@@ -81,7 +81,8 @@ export async function renderTransactions(canCommit = () => true) {
   // 只吃信用卡帳本（三層重構）：下游月加總、店家檔案、byCat 全部因此天然只算卡消費、不會混入現金流。
   const all = allRaw.filter(isCardTx);
   const months = deriveMonths(all);
-  ({ month: monthFilter, picked: monthPicked } = followMonth(monthPicked, renderedNav === currentNavSeq() ? renderedMonth : '', months, monthKey()));
+  ({ month: monthFilter, picked: monthPicked } = followMonth(monthAsked || monthPicked, renderedNav === currentNavSeq() ? renderedMonth : '', months, monthKey()));
+  monthAsked = '';
   const selectedYear = monthFilter.slice(0, 4);
   const selectedMonth = monthFilter.slice(5, 7);
   const years = deriveYears(months);
@@ -171,7 +172,6 @@ export async function renderTransactions(canCommit = () => true) {
     </div>
   `;
   renderedMonth = monthFilter;
-  renderedPicked = monthPicked;
   renderedNav = currentNavSeq();
   renderedMonths = months;
   renderedSort = { ...listSort };
@@ -179,7 +179,7 @@ export async function renderTransactions(canCommit = () => true) {
   byId('uploadStmt').onclick = () => openStatementUpload();
   const batchBtn = byId('stmtBatches');
   if (batchBtn) batchBtn.onclick = () => openBatchManager();
-  byId('monthSel').onchange = (e) => { monthPicked = e.target.value; renderTransactions(); };
+  byId('monthSel').onchange = (e) => { monthAsked = e.target.value; renderTransactions(); };
   byId('creditYearSel').onchange = (e) => {
     const year = e.target.value;
     const availableMonths = monthNumbersForYear(months, year);
@@ -187,11 +187,11 @@ export async function renderTransactions(canCommit = () => true) {
     const month = availableMonths.includes(currentMonth) ? currentMonth : availableMonths[0];
     if (!month) return;
     byId('creditMonthSel').innerHTML = monthNumberOptionsHtml(availableMonths, month, esc);
-    monthPicked = `${year}-${month}`;
+    monthAsked = `${year}-${month}`;
     renderTransactions();
   };
   byId('creditMonthSel').onchange = (e) => {
-    monthPicked = `${byId('creditYearSel').value}-${e.target.value}`;
+    monthAsked = `${byId('creditYearSel').value}-${e.target.value}`;
     renderTransactions();
   };
   if (focusedPeriodId) byId(focusedPeriodId).focus({ preventScroll: true });

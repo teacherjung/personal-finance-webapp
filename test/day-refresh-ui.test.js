@@ -1548,7 +1548,7 @@ const choose = async (sel, value) => { const at = el(sel); at.value = value; ass
 const turn = (part) => { const was = parts(today)[part]; while (parts(today)[part] === was) today++; mock.timers.setTime(at(today)); };
 const again = async (/** @type {string} */ page) => { await visit('#manual'); await visit(page); };
 
-test('分頁開著過到下個月：銀行收支、信用卡費沒選過月份的，新的月份有資料就換過去，找到一半的字不留；選過的留著，選回最新的當作沒選過，沒讀成的那一次不算', async () => {
+test('分頁開著過到下個月：銀行收支、信用卡費沒選過月份的，新的月份有資料就換過去，找到一半的字不留；選過的留著，選回最新的當作沒選過，沒讀成的那一次不算，還沒讀回來就走開也一樣', async () => {
   for (const [page, menu, card] of /** @type {[string, string, any][]} */ ([['#cashflow', '#monthPick', {}], ['#transactions', '#monthSel', { ledger: 'card' }]])) {
     const month = () => ymd(today).slice(0, 7), shown = () => el(menu).value, search = () => el('#cfSearch')?.value ?? '';
     /** 今天記了一筆，走開再走回來。 */
@@ -1573,7 +1573,35 @@ test('分頁開著過到下個月：銀行收支、信用卡費沒選過月份�
     broken.clear();
     turn(1); await spent();
     assert.equal(shown(), month(), `${page}：沒讀成的那一次不算選過`);
+    // 選了、還沒讀回來就走開，那一次才失敗
+    broken.add('GET /transactions'); let go = hold('GET /transactions');
+    await choose(menu, first); broken.clear(); await visit('#manual'); await go();
+    turn(1); await spent();
+    assert.equal(shown(), month(), `${page}：走開以後才知道沒讀成`);
+    // 選了、還沒讀回來就按排序：前一次讀不到，後一次讀到了，他選的要算數
+    broken.add('GET /transactions'); go = hold('GET /transactions');
+    await choose(menu, first); broken.clear();
+    const later = hold('GET /transactions'); el('#view th.sortable').click(); await go(); await later();
+    assert.equal(shown(), first, `${page}：後面那一次讀到了`);
+    el('#view th.sortable').click(); await settle();   // 順序按回來，不留給下一題
   }
+});
+
+test('分頁開著過到下個月，銀行收支自己換過去：前一個月選的範圍、帳戶、翻到第幾頁、打開看的那一筆、找到一半的字，都不留', async () => {
+  const page = '#cashflow', month = () => ymd(today).slice(0, 7), first = month();
+  const rows = (/** @type {string} */ mark) => Array.from({ length: 12 }, (_, n) => ({ id: `${mark}${n}`, date: `${month()}-01`, type: 'expense', category: '餐飲', amount: 700 + n, summary: '合成的店', account: '甲銀行' }));
+  const now = () => [el('#monthPick').value, el('#cfScope').value, el('#cfAccount').value, el('#cfSearch').value, text('.cf-pager [aria-current="page"]'), all('.cf-more[aria-expanded="true"]').map(each => each.dataset.more)];
+  await open(page, () => { DB.transactions = rows('a'); });
+  await choose('#cfScope', 'expense'); await choose('#cfAccount', el('#cfAccount').options[1].value);
+  input('#cfSearch', '合成的店'); await settle();
+  el('.cf-pager [aria-label="第 2 頁"]').click(); await settle();
+  const seen = all('.cf-more')[0].dataset.more; el('.cf-more').click(); await settle();
+  assert.deepEqual(now(), [first, 'expense', el('#cfAccount').options[1].value, '合成的店', '2', [seen]], '前提');
+  turn(1);
+  DB.transactions.push(...rows('b')); DB.transactions.find((/** @type {any} */ each) => each.id === seen).date = `${month()}-02`;   // 打開看的那一筆，別的分頁把它改到新的月份：排在第一頁
+  await again(page);
+  assert.ok(el(`.cf-more[data-more="${seen}"]`), '前提：那一筆就在畫面上');
+  assert.deepEqual(now(), [month(), 'daily', '', '', '1', []]);
 });
 
 /** 按刪除，問他確不確定的時候說好。 @param {string} sel @param {() => Promise<void>} [first] 先把那一筆讀進畫面 */
@@ -1632,6 +1660,31 @@ test('分頁開著過了年：訂閱歷史圖沒選過年份的，走回來就�
   assert.equal(shown(), last, '剛過完的那一年也選得到');
   DB.history = []; await again(page);
   assert.deepEqual([shown(), all(`${menu} option`).map(each => each.value)], [last, [last, year()]], '紀錄都沒有了，他選的照樣留著');
+});
+
+test('訂閱歷史圖選了年份卻沒讀成：選單回到底下數字的那一年，不算選過，還沒讀回來就走開也一樣；選過的未來那一年到了，之後照樣跟著走', async () => {
+  const page = '#subscriptions', menu = '#histYearSel', year = () => String(parts(today)[0]), shown = () => [el(menu).value, text('#historySection .card h3')], both = (/** @type {string} */ y) => [y, `${y} 年訂閱費合計`];
+  await open(page, () => { DB.history = [-1, 0, 1].map(n => ({ id: `y${n}`, month: `${Number(year()) + n}-01`, amount: 700 })); });
+  await choose(menu, year());   // 前一題選過別的
+  const first = year(), before = String(Number(first) - 1), next = String(Number(first) + 1);
+  broken.add('GET /history');
+  await choose(menu, before);
+  assert.deepEqual(shown(), both(first), '沒讀成');
+  const go = hold('GET /history');
+  await choose(menu, before); broken.clear(); await visit('#manual'); await go();
+  await visit(page);
+  assert.deepEqual(shown(), both(first), '走開以後才知道沒讀成');
+  // 選了、還沒讀回來，背景又重畫一次：前一次讀不到，後一次讀到了，他選的要算數
+  broken.add('GET /history'); const early = hold('GET /history');
+  await choose(menu, before); broken.clear();
+  const late = hold('GET /history'); el('#historySection [data-edit]').click(); send('#modalForm'); await settle(); await early(); await late();
+  assert.deepEqual(shown(), both(before), '後面那一次讀到了');
+  await choose(menu, next);
+  assert.deepEqual(shown(), both(next), '選了還沒到的那一年');
+  turn(0); await again(page);
+  assert.deepEqual([year(), ...shown()], [next, ...both(next)], '那一年到了');
+  turn(0); await again(page);
+  assert.deepEqual(shown(), both(year()), '再過一年，照樣跟著走');
 });
 
 test('過了年還停在訂閱追蹤：在歷史圖上修正、刪除一筆，留在正在看的那一年', async () => {

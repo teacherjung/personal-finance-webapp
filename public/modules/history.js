@@ -5,8 +5,9 @@ import { icon } from './icons.js';
 import { swap } from './hold-place.js';
 const MONTH_LABELS = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
 let histChart = null;
-let selectedYear = '';
+let selectedYear = '';   // 畫面上的那一年
 let yearPicked = '';   // 他自己選的那一年；空字串＝走進來的時候看今年，分頁會一直開著
+let yearAsked = '';   // 他剛選、還沒讀回來的那一年；讀不到就不算，人已經不在這一頁上也一樣
 let renderedNav = -1;   // 上一次畫，是哪一趟走進來的
 let sectionRoot = null;
 let asked = 0;   // 問到第幾次：背景重畫和他存好的那一次會同時在路上，先問的比較晚回來就不算數
@@ -15,15 +16,24 @@ let asked = 0;   // 問到第幾次：背景重畫和他存好的那一次會同
 export async function renderHistorySection(root) {
   sectionRoot = root;
   const seq = currentRouteSeq(), ask = ++asked;
-  const hist = await api('/history');
+  let hist;
+  try { hist = await api('/history'); } catch {
+    if (ask !== asked) return;
+    yearAsked = '';
+    const menu = root.querySelector('#histYearSel');
+    if (menu) menu.value = selectedYear;   // 選單跟底下的數字要是同一年
+    return;
+  }
   // fetch 期間切走了頁（Codex r11 對抗審查）：root 是 detach 節點、寫了無害，但 histChart 是**模組級共用變數**——
   // 舊的 pending 呼叫晚到會 destroy 掉「切回來的新頁」剛畫好的圖，畫面上歷史圖表變空白。與 r10#6 同 idiom。
   if (seq !== currentRouteSeq() || ask !== asked) return;
   if (histChart) { histChart.destroy(); histChart = null; }
 
   const curYear = monthKey().slice(0, 4);
-  if (renderedNav !== currentNavSeq()) selectedYear = yearPicked || curYear;   // 走進來的時候才照今天；還在這一頁上的留在他正在看的那一年。不看這一塊是不是空的：刪掉一筆會整頁重畫，也是空的
-  renderedNav = currentNavSeq();
+  if (yearAsked) selectedYear = yearPicked = yearAsked;
+  else if (renderedNav !== currentNavSeq()) selectedYear = yearPicked || curYear;   // 走進來的時候才照今天；還在這一頁上的留在他正在看的那一年。不看這一塊是不是空的：刪掉一筆會整頁重畫，也是空的
+  if (selectedYear === curYear) yearPicked = '';   // 就是今年：當成沒選過，過了年照樣跟著走
+  yearAsked = ''; renderedNav = currentNavSeq();
   const years = [...new Set([...hist.map(h => h.month.slice(0, 4)), curYear, selectedYear])].sort();
 
   const byMonth = {};
@@ -55,7 +65,7 @@ export async function renderHistorySection(root) {
     </div>
   `);
 
-  root.querySelector('#histYearSel').onchange = (e) => { selectedYear = e.target.value; yearPicked = selectedYear === monthKey().slice(0, 4) ? '' : selectedYear; renderHistorySection(root); };   // 照選的那一刻的今年：畫面可能是去年畫的
+  root.querySelector('#histYearSel').onchange = (e) => { yearAsked = e.target.value; renderHistorySection(root); };
   root.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openHistForm(b.dataset.edit, byMonth[Number(b.dataset.m)]));
   root.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
     const h = byMonth[Number(b.dataset.m)];
