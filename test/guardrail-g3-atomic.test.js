@@ -109,6 +109,18 @@ test('PUT /transactions/:id applyAll（銀行）：分類改成沒有（繳信�
 });
 
 // ---------- ③ 設定頁「同店一起改」原子路徑（settings.js 走的 rename-store applyAll）----------
+test('PUT /transactions/:id applyAll（銀行）：同類的照他選的分，不看哪一筆先存；他把「內轉入」那個子分類刪掉了，進帳那一筆自己沒有子分類，出帳的照樣是「內轉出」', async () => {
+  for (const order of [['a', 'b'], ['b', 'a']]) {
+    const each = { a: bankTx('a', '2026-07-11', 'in', '原文'), b: bankTx('b', '2026-07-12', 'out', '原文') };
+    await reset(order.map(id => each[id]));
+    const db = await getDb(); db.transferSubs = [{ label: '內轉出', role: 'out' }, { label: '交割', role: 'settle' }]; await saveDb(db);
+    const r = await (await PUT('/transactions/a', { type: 'transfer', category: '內轉', subcategory: '內轉出', applyAll: true })).json();
+    const now = Object.fromEntries((await GET('/transactions')).map(t => [t.id, `${t.type}/${t.subcategory}`]));
+    assert.deepEqual([r.applied?.changed, now], [2, { a: 'transfer/', b: 'transfer/內轉出' }], `先存 ${order[0]}`);
+  }
+  const db = await getDb(); delete db.transferSubs; await saveDb(db);
+});
+
 test('POST /statement/rename-store applyAll：改名＋分類傳播一次寫檔，回傳 applied 計數', async () => {
   await reset([stmtTx('a', '2026-07-11', '星巴克信義店'), stmtTx('b', '2026-07-12', '星巴克大安店')]);
   const r = await (await POST('/statement/rename-store', {

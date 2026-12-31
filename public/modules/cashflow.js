@@ -38,7 +38,8 @@ let ledgerQuery = '';
 let ledgerPage = 0;
 /** @type {string|null} */ let openRow = null;   // 展開看完整內容、編輯、刪除的那一筆
 /** 搜尋、選帳戶、翻頁、日常收支的「清除篩選」只重畫明細，不重新讀資料：記住最後一次讀到的那一份。
- * @type {{monthRows:any[], subs:any[], all:any[], accounts:any[], dataRevision:number, periodLabel:string}|null} */
+ * all＝銀行這一本，everything＝連刷卡明細。
+ * @type {{monthRows:any[], subs:any[], all:any[], everything:any[], accounts:any[], dataRevision:number, periodLabel:string}|null} */
 let ledgerData = null;
 let renderGeneration = 0;
 let editRevision = 0;
@@ -443,7 +444,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   const accountChoices = cashflowAccountChoices(summary.monthRows);
   // 換了月份，原本選的帳戶這個月可能沒有紀錄：退回全部，免得明細無故是空的
   if (ledgerAccount && !accountChoices.some(choice => choice.value === ledgerAccount)) ledgerAccount = '';
-  ledgerData = { monthRows: summary.monthRows, subs, all: allRaw, accounts, dataRevision, periodLabel };
+  ledgerData = { monthRows: summary.monthRows, subs, all, everything: allRaw, accounts, dataRevision, periodLabel };
   const ledger = { account: ledgerAccount, query: ledgerQuery, page: ledgerPage };
 
   // 在換掉 DOM 前才取焦點，避免等待資料期間使用者已移到別處卻被拉回。
@@ -597,10 +598,9 @@ function ledgerBodyHtml(th, flow, sort, ledger) {
   const data = ledgerData;
   if (!data) return '';
   const rows = cashflowLedgerRows(data.monthRows, { scope: flow, account: ledger.account, query: ledger.query });
-  // 排序鍵跟著顯示文字，避免另存摘要後仍按帳單原文排序；沒有分類的支出照寫出來的字排。
-  const shown = sort.key === 'note' ? (/** @type {any} */ t) => ({ ...t, note: cashflowDescriptionLines(t).summary })
-    : sort.key === 'category' ? (/** @type {any} */ t) => { const [category, subcategory] = cashflowCategory(t); return { ...t, category, subcategory }; } : null;
-  const sorted = sortRows(shown ? rows.map(shown) : rows, sort);
+  // 排序鍵跟著顯示文字，避免另存摘要後仍按帳單原文排序；沒有分類的支出照寫出來的字排。說明換掉以前先寫好分類：很早匯入的，認得出刷金融卡靠的是說明。
+  const words = (/** @type {any} */ t) => { const [category, subcategory] = cashflowCategory(t); return { ...t, note: cashflowDescriptionLines(t).summary, category, subcategory }; };
+  const sorted = sortRows(rows.map(words), sort);
   const { page, pages, start, end } = cashflowPage(sorted.length, ledger.page);
   ledger.page = page;
   const narrowed = !!ledger.account || !!ledger.query.trim(), scopeName = CASHFLOW_SCOPES.find(([value]) => value === flow)?.[1] || '日常收支';
@@ -705,7 +705,7 @@ function bindLedger(state) {
     toggle(/** @type {HTMLElement} */ (tr).dataset.row || '');
   });
   node.querySelectorAll('.cf-more').forEach(b => /** @type {HTMLElement} */ (b).onclick = () => toggle(/** @type {HTMLElement} */ (b).dataset.more || ''));
-  node.querySelectorAll('[data-edit]').forEach(b => /** @type {HTMLElement} */ (b).onclick = () => openCashflowForm(data.all.find(t => t.id === /** @type {HTMLElement} */ (b).dataset.edit), data.accounts, data.all, data.dataRevision));
+  node.querySelectorAll('[data-edit]').forEach(b => /** @type {HTMLElement} */ (b).onclick = () => openCashflowForm(data.all.find(t => t.id === /** @type {HTMLElement} */ (b).dataset.edit), data.accounts, data.all, data.dataRevision, data.everything));
   node.querySelectorAll('[data-del]').forEach(b => {
     const button = /** @type {HTMLElement} */ (b), row = button.closest('tr');
     const tx = data.all.find(item => item.id === button.dataset.del);
@@ -1284,8 +1284,8 @@ function guardCashflowFormPage(root, nav) {
   window.addEventListener('hashchange', check);
 }
 
-/** @param {any=} tx @param {any[]=} accounts @param {any[]=} all 全部的交易，連刷卡明細（算「同類還有幾筆」、找刷金融卡的明細） @param {number=} dataRevision */
-function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevision) {
+/** @param {any=} tx @param {any[]=} accounts @param {any[]=} all 全部現金流交易（算「同類還有幾筆」用） @param {number=} dataRevision @param {any[]=} everything 連刷卡明細（找刷金融卡的那一筆有沒有明細） */
+function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevision, everything = []) {
   const nav = currentNavSeq();
   // 金流別由既有 type 推導（編輯）或預設收入（新增）
   const initFlow = tx ? (tx.type === 'income' ? 'income' : tx.type === 'transfer' ? 'transfer' : 'expense') : 'income';
@@ -1299,7 +1299,7 @@ function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevisi
   // 內轉＝全部同類可套；收入/支出＝同方向（或方向不明的舊資料，交給後端護欄判）者才算
   const applicable = tx?.type === 'transfer' ? siblings : siblings.filter(x => { const d = dirOf(x); return d == null || d === txDir; });
   const propagable = applicable.length;
-  const detail = hasCardDetail(tx, all);
+  const detail = hasCardDetail(tx, everything);
   const description = tx ? cashflowDescriptionLines(tx) : { summary: '', note: '' };
   const summaryKey = tx ? cashflowTextKey(tx, 'summary') : '';
   const remarkKey = tx ? cashflowTextKey(tx, 'remark') : '';

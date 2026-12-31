@@ -91,7 +91,7 @@ test('銀行收支明細：銀行匯入顯示原始摘要與備註，舊資料�
   }), { summary: '', note: '' }, '兩個原文欄位都是空字串仍是合法原文');
   assert.deepEqual(cashflowDescriptionLines({
     note: '整理後說明', bankRef: 'bank|900100****1234|2026-08-26|out|300|9000|舊摘要|舊備註',
-  }), { summary: '整理後說明', note: '' }, '本支不讓前端依賴 bankRef 的內部格式');
+  }), { summary: '整理後說明', note: '' }, '摘要、備註不從 bankRef 反解');
   assert.deepEqual(cashflowDescriptionLines({
     note: '半份原文退路', bankSummary: '只有摘要', bankNote: null,
   }), { summary: '半份原文退路', note: '' }, '兩欄沒有同時存在時不把半份資料冒充原文');

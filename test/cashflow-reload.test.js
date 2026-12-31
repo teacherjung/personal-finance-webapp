@@ -2556,12 +2556,15 @@ test('繳信用卡費｜手動記一筆：支出一開始選的還是第一個�
   assert.equal(el(`tr[data-row="${serial}-new"] .cf-cat`).textContent, '繳信用卡費');
 });
 
+const SWIPE = '刷金融卡（明細記在信用卡費頁）', ELSEWHERE = '買了什麼記在「信用卡費」頁，再選分類會算兩次。', ONLY_IF = '「信用卡費」頁找得到這一筆才選這一項（刷兩次，要有兩筆），不然這筆消費就沒算到。';
+/** 刷金融卡買的那一筆，記在卡片那一本的明細；帳單印的是 printed，後來改成 770。 */
+const boughtWith = (/** @type {number} */ printed) => ({ ...fixture()[0], id: `${serial}-detail`, ledger: 'card', source: 'stmt', importBatch: 'c1', bankBatch: 'b1', amount: 770, stmtRef: `c7|2025-03-19|${printed}|合成店家` });
+
 test('繳信用卡費｜刷金融卡和收入沒有分類的，打開編輯也不會被換成第一個分類；補錯分類的，找得到刷卡明細才改得回來', async () => {
-  const SWIPE = '刷金融卡（明細記在信用卡費頁）', ELSEWHERE = '買了什麼記在「信用卡費」頁，再選分類會算兩次。', swiped = { bankSummary: '刷卡消費', importBatch: 'b1' };
-  await seedPaid({ ...fixture()[0], id: `${serial}-detail`, ledger: 'card', source: 'stmt', importBatch: 'c1', bankBatch: 'b1', amount: 770, stmtRef: 'c7|2025-03-19|7700|合成店家' },
-    paidCard('s', swiped), paidCard('n', { ...swiped, amount: 77 }), paidCard('k', { bankSummary: '刷卡退貨', type: 'income', dir: 'in' }), paidCard('i', { type: 'income', dir: 'in' }));
+  const swiped = (/** @type {number} */ printed) => ({ bankSummary: '刷卡消費', importBatch: 'b1', bankRef: `bank|900100****3301|2025-03-20|out|${printed}|70000|刷卡消費|合成銀行` });
+  await seedPaid(boughtWith(7700), paidCard('s', { ...swiped(7700), amount: 770 }), paidCard('n', swiped(77)), paidCard('k', { bankSummary: '刷卡退貨', type: 'income', dir: 'in' }), paidCard('i', { type: 'income', dir: 'in' }));
   await select('cfScope', 'all');
-  for (const [id, cell, option, said] of [['s', '刷金融卡', SWIPE, ELSEWHERE], ['n', '刷金融卡', SWIPE, '「信用卡費」頁找得到這一筆才選這一項（刷兩次，要有兩筆），不然這筆消費就沒算到。'], ['k', '刷金融卡', SWIPE, ''], ['i', '—', '（不分類）', '']]) {
+  for (const [id, cell, option, said] of [['s', '刷金融卡', SWIPE, ELSEWHERE], ['n', '刷金融卡', SWIPE, ONLY_IF], ['k', '刷金融卡', SWIPE, ''], ['i', '—', '（不分類）', '']]) {
     assert.equal(el(`tr[data-row="${serial}-${id}"] .cf-cat`).textContent, cell);
     await openEdit(id);
     assert.deepEqual([picked()[0], reminder()], [option, said]);
@@ -2580,9 +2583,38 @@ test('繳信用卡費｜刷金融卡和收入沒有分類的，打開編輯也�
   putMore = { applied: { changed: 0, skipped: 0, kept: 1, back: 1 } }; document.getElementById('toast-root').replaceChildren();
   assert.deepEqual(await save(), { type: 'expense', category: '', subcategory: '', applyAll: true });
   assert.equal(text('#toast-root'), '已儲存；分類同步 0 筆（1 筆沒有刷卡明細，沒有改成這一類，其中 1 筆從內轉改回來）');
-  await openEdit('s'); await select('f_category', '居住'); await select('f_applyAll', 'true');
-  putMore = { applied: { changed: 1, skipped: 0, kept: 1 } }; document.getElementById('toast-root').replaceChildren(); await save();
-  assert.equal(text('#toast-root'), '已儲存；分類同步 1 筆（1 筆已經有刷卡明細，沒有改成這一類）');
+  for (const [applied, said] of [[{ kept: 1 }, '1 筆已經有刷卡明細，沒有改成這一類'], [{ kept: 0, unsure: 7, still: 1 }, '7 筆分不出有沒有刷卡明細，沒有改，其中 1 筆還是內轉，請一筆一筆改']]) {
+    await openEdit('s'); await select('f_category', '居住'); await select('f_applyAll', 'true');
+    putMore = { applied: { changed: 1, skipped: 0, ...applied } }; document.getElementById('toast-root').replaceChildren(); await save();
+    assert.equal(text('#toast-root'), `已儲存；分類同步 1 筆（${said}）`);
+  }
+});
+
+test('繳信用卡費｜一份帳單刷了兩筆一樣的錢、明細只有一筆：有分類、沒分類的，兩種都選得到，下面都提醒', async () => {
+  const swiped = { bankSummary: '刷卡消費', importBatch: 'b1', bankRef: 'bank|900100****3301|2025-03-20|out|7700|70000|刷卡消費|合成銀行' };
+  await seedPaid(boughtWith(7700), paidCard('u', swiped), paidCard('v', { ...swiped, category: '居住', subcategory: '房租' }));
+  for (const [id, option] of [['u', SWIPE], ['v', '居住']]) {
+    await openEdit(id); assert.equal(picked()[0], option);
+    assert.deepEqual([...document.getElementById('f_category').options].map(each => each.textContent), ['居住', SWIPE]);
+    const said = []; for (const category of ['', '居住']) { await select('f_category', category); said.push(reminder()); }
+    assert.deepEqual(said, [ONLY_IF, '「信用卡費」頁找得到這一筆的話，再選分類會算兩次。']);
+    await click('#modal-root [data-cancel]');
+  }
+});
+
+test('繳信用卡費｜備份裡卡片那一本有一筆代號一樣的：銀行收支點編輯，開的是銀行這一筆', async () => {
+  await seedPaid({ ...boughtWith(7700), id: `${serial}-f` }, paidCard('f'));
+  await openEdit('f');
+  assert.deepEqual([document.getElementById('f_amount').value, picked()[0]], ['7700', NOT_COUNTED]);
+});
+
+test('繳信用卡費｜很早匯入的刷金融卡，另外存過摘要：照哪一欄排序，列表寫的都是「刷金融卡」；排的是看得到的字', async () => {
+  await seedPaid(paidCard('o', { bankSummary: undefined, bankNote: undefined, bankKey: undefined, note: '刷卡消費・合成店家', summary: '本題合成 a0' }));
+  for (const key of ['date', 'note', 'category', 'amount']) {
+    await click(`[data-sort="${key}"]`);
+    assert.equal(el(`tr[data-row="${serial}-o"] .cf-cat`).textContent, '刷金融卡', key);
+    if (key === 'note') assert.match(ledgerIds().map(id => id.at(-1)).join(''), /aob|boa/);
+  }
 });
 
 test('繳信用卡費｜照分類排序，看的是寫出來的字；匯入預覽寫的也一樣', async () => {
