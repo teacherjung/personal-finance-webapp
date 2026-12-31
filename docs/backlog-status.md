@@ -516,6 +516,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 - **FIN-278｜自動建的簽帳金融卡刪掉了、或改過末四碼，再匯一次同一份帳單，刷卡明細會多記一次**。位置：lib/services/bank-import.js 的 `planDebitCardLedger`（照末四碼找卡，找不到就另外建一張）；lib/services/statement-import.js 的 `stmtDupFlag`、`importRowsToDb`（認重複的 `stmtRef` 開頭是卡片的代號，換一張卡就認不出來）。用假資料量過，主幹就這樣：五月刷 1,000，刪掉那張卡再匯一次，消費變成 2,000；帳戶那一邊認得出是重複的，不會多。完成條件：同一份銀行帳單的同一筆，卡片不在了、改過末四碼，也認得出記過了；補考題。值得做的時機：下次改金融卡帳單的匯入，跟 FIN-253 一起。 來源：查錯清單第 11 件的自查。
 - **FIN-279｜銀行帳單的摘要裡有「|」、前面那一段剛好是「刷卡消費」那幾種：編輯視窗當成一般的支出，記規則、一起改的時候當成刷金融卡**。位置：public/modules/cashflow-model.js 的 `printedSummary`（看整格摘要）；lib/services/bank-import.js 的 `byDebitCard`（只看學習鑰匙第一個「|」前面那一段）。用假資料量過，摘要是「刷卡消費|補扣」：視窗選「繳信用卡費」只改到那一筆，不會記起來，同類的也不跟著改，存好那一句還說它們「沒有刷卡明細」。目前沒看過銀行這樣印。完成條件：兩邊用同一個判斷；補考題。值得做的時機：看到有銀行的摘要印「|」。 來源：那一支複審後掃第 7 點。
 - **FIN-280｜改過金額或日期的那一筆，再匯另一種版面的對帳單，「疑似重複」不會提醒，同一筆多記一次**。位置：lib/services/bank-import.js 的 `similarTxIndex`（拿現在的日期、金額去比，他改得到）。用假資料量過，主幹就這樣：同一筆 500 元，先匯的那一份他改成 250 元（跟別人分攤），或改了日期，再匯摘要、備註印得不一樣的那一份，預覽沒有標「疑似重複」；沒改過的有標。完成條件：改看 `bankRef` 上帳單印的日期、方向、金額（`debitCardPlan` 就是這樣認）；補考題。值得做的時機：下次動這個提醒，或他同一個月真的匯了兩種版面。 來源：查錯清單第 11 件的自查。
+- **FIN-281｜帳單印的金額是空白、0 或讀不出的字，「有沒有刷卡明細」會寫錯，不會寫「分不出來」；學到的分類只有空白的，還算有分類**。位置：public/modules/cashflow-model.js 的 `hasCardDetail`、`printedAmount`（只把空的當成沒有印；`' '`、`'0'`、`'Infinity'` 換得成數字，就拿去比）；lib/services/bank-import.js 的 `isRule`（用 `Boolean`，別處都用 `filed`，它會先去掉空白）。匯入寫的都是正常的數字和分類，只有手改壞的備份才會這樣。完成條件：這三種都當成讀不出來；`isRule` 改用 `filed`；補考題。值得做的時機：下次改這兩處。 來源：[#860 第二輪複審][r860-r2] 低①②。
 
 ## 01/01 存檔、刪除的結果那一支複審後掃新增（5）
 
@@ -705,3 +706,4 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [r778-r3]: https://github.com/teacherjung/personal-finance-webapp/pull/778#issuecomment-7767457214
 [r778-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/778#issuecomment-7767790026
 [r779-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/779#issuecomment-7776668065
+[r860-r2]: https://github.com/teacherjung/personal-finance-webapp/pull/860#issuecomment-8267149326

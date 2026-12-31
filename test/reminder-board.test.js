@@ -61,6 +61,11 @@ test('卡費跟保費、訂閱同一天：「已經繳了就不用理它」只�
   assert.match(cardSays([card, also('ins-pay-p', '保險', { kind: 'insurance', name: '壽險', days: 3, date: '2026-12-22' })]), / 2 天後是甲銀行的繳款日 這裡不知道你繳了沒，已經繳了就不用理它。 .*查看帳單$/, '不同天就只講先到的');
 });
 
+test('明細每一列的按鈕：講的是某一個月的，直接開那個月；沒有月份的開那一頁；沒有頁可以去的，不放按鈕', () => {
+  const html = detailOf([make('a', 'warn', '收支', { month: '2026-12' }), make('b', 'warn', '收支'), make('c', 'info', '資產配置'), make('d', 'info', '別的', { month: '2026-12' })]);
+  assert.deepEqual([...html.matchAll(/data-rb-go="(.)" href="([^"]*)">([^<]*)</g)].map(m => m.slice(1)), [['a', '#cashflow?month=2026-12', '銀行收支'], ['b', '#cashflow', '銀行收支'], ['c', '#assets', '資產配置']]);
+});
+
 test('明細的「超出」跟同一列看到的兩個數字對得起來：先進位再相減', () => {
   const row = (/** @type {number} */ pct, /** @type {number} */ cap) => words(/<tbody>(.*?)<\/tbody>/s.exec(detailOf([make('conc-stock-X', 'warn', '投資', { limit: limit('stock', 'X', pct, cap) })]))?.[1] ?? '');
   assert.match(row(5.14, 5.05), /X 5\.1% 5\.1% 不到 0\.1$/);

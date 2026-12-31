@@ -6,6 +6,7 @@ import {
   deriveYears,
   fallbackMonth,
   followMonth,
+  monthInHash,
   monthNumbersForYear,
   monthNumberOptionsHtml,
   monthOptionsHtml,
@@ -28,6 +29,11 @@ test('fallbackMonth：在清單保留原值；不在→回退最新月；清單�
   assert.equal(fallbackMonth('2026-06', ['2026-07', '2026-06']), '2026-06');
   assert.equal(fallbackMonth('2025-01', ['2026-07', '2026-06']), '2026-07');
   assert.equal(fallbackMonth('2026-05', []), '2026-05');
+});
+
+test('monthInHash：網址寫了月份才算；沒寫、寫的不是月份、別的字，都當沒寫', () => {
+  for (const [hash, want] of [['#cashflow?month=2026-12', '2026-12'], ['#cashflow?a=1&month=2027-01', '2027-01'], ['#cashflow', ''], ['', ''], ['#cashflow?', ''], ['#cashflow?month=', ''], ['#cashflow?month=2026-13', ''],
+    ['#cashflow?month=2026-1', ''], ['#cashflow?month=<b>', ''], ['#cashflow?tab=2026-12', '']]) assert.equal(monthInHash(hash), want, hash);
 });
 
 test('followMonth：走進來沒選過就照今天走，今天那個月還沒有資料就看已經到了的最新那個；還在這一頁上的留在正在看的；選過的留著，選的剛好是會自己走到的那一個、或已經沒有資料的，不算選過', () => {

@@ -29,6 +29,12 @@ export function monthNumbersForYear(months, year) {
     .map(month => month.slice(5, 7));
 }
 
+/** 網址要看的那個月（`#cashflow?month=2026-12`，提醒的按鈕帶來的）；沒寫、寫的不是月份就是空字串。 @param {string} hash */
+export function monthInHash(hash) {
+  const month = String(new URLSearchParams(hash.split('?')[1]).get('month'));
+  return MONTH_KEY_RE.test(month) ? month : '';
+}
+
 /** 目前選的月份不在清單時回退最新月；清單空＝保留原值（畫面顯示唯一選項）。 @param {string} cur @param {string[]} months */
 export function fallbackMonth(cur, months) {
   return (!months.includes(cur) && months.length) ? months[0] : cur;

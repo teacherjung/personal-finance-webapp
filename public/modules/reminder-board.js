@@ -18,12 +18,12 @@ const SCOPE_RANK = { total: 0, country: 1, stock: 2 };
 const SCOPE_NAME = { total: '整體', country: '國家', stock: '個股' };
 export const MARKET_NAMES = { us: '美股', china: '中股', japan: '日股', korea: '韓股', taiwan: '台股' };
 
-/** 提醒的「按鈕」去哪一頁。 @type {Record<string, readonly string[]>} */
+/** 提醒的「按鈕」去哪一頁；講的是某一個月的，直接開那個月。 @type {Record<string, readonly string[]>} */
 const PAGES = {
   收支: ['#cashflow', '銀行收支'], 投資: ['#ib', '投資組合'], 資產配置: ['#assets', '資產配置'], 訂閱: ['#subscriptions', '訂閱追蹤'],
   卡片: ['#transactions', '查看帳單'], 保險: ['#insurance', '保險追蹤'], 匯率: ['#settings', '設定'], 目標: ['#settings', '設定'],
 };
-const pageOf = (/** @type {Reminder} */ r) => Object.hasOwn(PAGES, r.module) ? PAGES[r.module] : null;
+const pageOf = (/** @type {Reminder} */ r) => { const page = Object.hasOwn(PAGES, r.module) ? PAGES[r.module] : null; return page && r.month ? [`${page[0]}?month=${r.month}`, page[1]] : page; };
 
 /** 同樣是「高」的時候誰排最前面：可能被強制平倉的最急，其次是保障可能中斷。 */
 const MOST_URGENT = ['ib-underwater', 'ib-leverage', 'ins-pay-'];
@@ -57,7 +57,7 @@ const limitsOf = (/** @type {Reminder[]} */ reminders) => reminders.flatMap(r =>
 
 const pillHtml = (/** @type {string} */ tone, /** @type {string} */ text, /** @type {Deps['esc']} */ esc) => `<span class="rb-pill ${tone}">${esc(text)}</span>`;
 /** 記號寫是哪一項提醒：連到同一頁的有好幾列，上面少了一列時，焦點才不會跑到別列。 */
-const goHtml = (/** @type {readonly string[]|null} */ to, /** @type {Deps} */ { esc, icon }, key = '') => to ? `<a class="btn-ghost rb-go" data-rb-go="${esc(key)}" href="${to[0]}">${esc(to[1])}${icon('arrow-right', 16)}</a>` : '';
+const goHtml = (/** @type {readonly string[]|null} */ to, /** @type {Deps} */ { esc, icon }, key = '') => to ? `<a class="btn-ghost rb-go" data-rb-go="${esc(key)}" href="${esc(to[0])}">${esc(to[1])}${icon('arrow-right', 16)}</a>` : '';
 
 const DUE_SOON = 3;   // 幾天內要付的錢才搶最上面那一句
 /** 帳本裡沒有「這期卡費繳了沒」：講到繳款日的地方都要說，不然繳掉的人會以為沒繳成，忘了繳的人會以為這裡會一直提醒。 */

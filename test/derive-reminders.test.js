@@ -1,20 +1,48 @@
 // 「錢的大腦」深度考題：每一條總覽提醒規則、槓桿/斷頭距離邊角、多幣別資產、投組權重。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSummary, computeAssets, computeIb, computeLeverage, monthKey } from '../lib/derive.js';
+import { buildMonthlyReview, buildSummary, computeAssets, computeIb, computeLeverage, monthKey } from '../lib/derive.js';
 
 // 動態日期（2026-08-01 假紅事故）：「本月／近月」語意的 fixture 不可寫死年月——寫死 2026-07 的
-// 「本月」考題在跨月瞬間全 repo 假紅（pre-push 與 CI 全被擋）。本月＝monthKey()；
+// 「本月」考題在跨月瞬間全 repo 假紅（pre-push 與 CI 全被擋）；要指定月份的，連今天一起換成假的。
 // 「近月窗口」（avgMonthlyExpense＝不含本月的前 1–6 個月）用上個月＝永遠在窗內。
-const thisMonthDay = (dd) => `${monthKey()}-${dd}`;
 const prevMonthDay = (dd) => { const n = new Date(); return `${monthKey(new Date(n.getFullYear(), n.getMonth() - 1, 1))}-${dd}`; };
 
 const base = { settings: { usdTwd: 32, emergencyFundMonths: 6, allocationDriftPct: 5 }, accounts: [], holdings: [], transactions: [], subscriptions: [] };
 const remind = (over) => buildSummary({ ...base, ...over, settings: { ...base.settings, ...(over.settings || {}) } }).reminders;
 const hasTitle = (over, re) => remind(over).some(r => re.test(r.title));
 
-test('提醒｜本月現金流為負', () => {
-  assert.ok(hasTitle({ transactions: [{ date: thisMonthDay('05'), type: 'expense', amount: 1000 }, { date: thisMonthDay('06'), type: 'income', amount: 100 }] }, /現金流為負/));
+const row = (/** @type {string} */ date, /** @type {string} */ type, /** @type {number} */ amount, more = {}) => ({ id: `${date}${type}${amount}`, date, type, amount, category: '其他', account: '測試銀行', ...more });
+const flowSays = (/** @type {any[]} */ transactions) => remind({ transactions }).filter(r => r.key.startsWith('cashflow-negative'));
+
+test('提醒｜過完的那個月支出比收入多：寫是哪個月、多幾元，下個月整個月都在；還沒過完的這個月不看；一次性、信用卡明細、內轉不算', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 0 });
+  const on = (/** @type {string} */ day, /** @type {any[]} */ transactions) => { t.mock.timers.setTime(new Date(`${day}T09:00:00`).getTime()); return flowSays(transactions); };
+  const pay = row('2026-12-05', 'income', 70000), spent = row('2026-12-17', 'expense', 77000);
+  const want = { key: 'cashflow-negative-2026-12', level: 'warn', module: '收支', month: '2026-12', title: '12 月支出比收入多 7,000 元',
+    detail: '看看錢花在哪。整修房子這種支出，標成「一次性」就不算進來。', until: '2027-01-31' };
+  for (const day of ['2027-01-01', '2027-01-17', '2027-01-31']) assert.deepEqual(on(day, [pay, spent]), [want], day);
+  assert.deepEqual(on('2027-02-28', [row('2027-01-07', 'expense', 700)]).map(r => [r.key, r.title, r.until]), [['cashflow-negative-2027-01', '1 月支出比收入多 700 元', '2027-02-28']]);
+  for (const [why, day, transactions] of /** @type {[string, string, any[]][]} */ ([
+    ['12 月還沒過完', '2026-12-31', [pay, spent]], ['已經是 2 月', '2027-02-01', [pay, spent]], ['1 月剛付房租', '2027-01-03', [row('2027-01-02', 'expense', 27000)]], ['更早的月份', '2027-01-03', [row('2026-11-17', 'expense', 77000)]],
+    ['一樣多', '2027-01-03', [pay, { ...spent, amount: 70000 }]], ['多不到半元', '2027-01-03', [pay, { ...spent, amount: 70000.4 }]], ['一筆都沒有', '2027-01-03', []],
+    ['多的是一次性的', '2027-01-03', [pay, { ...spent, oneOff: true }]], ['信用卡明細', '2027-01-03', [pay, { ...spent, ledger: 'card' }]], ['內轉', '2027-01-03', [pay, { ...spent, type: 'transfer' }]],
+  ])) assert.deepEqual(on(day, transactions), [], why);
+});
+
+test('提醒｜平常都有匯銀行對帳單、那個月還沒匯，只有自己記的幾筆：先不提醒，匯了才寫；本來就不匯的照樣寫。跟消費回顧說的「銀行對帳單還沒匯」同一個答案', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2027, 0, 3, 9) });
+  const bank = { source: 'bank' }, cash = row('2026-12-27', 'expense', 700), arrived = [row('2026-12-05', 'income', 70000, bank), row('2026-12-17', 'expense', 77000, bank)];
+  /** 7 月到 11 月，每個月有剩；from 那個字是 b 的月份是匯進來的，m 是自己記的，空白是沒有紀錄。 */
+  const past = (/** @type {string} */ from) => [...from].flatMap((kind, i) => kind === ' ' ? [] : [row(`2026-${String(7 + i).padStart(2, '0')}-05`, 'income', 77000, kind === 'b' ? bank : {}), row(`2026-${String(7 + i).padStart(2, '0')}-07`, 'expense', 57000, kind === 'b' ? bank : {})]);
+  for (const [why, transactions, want] of /** @type {[string, any[], string[]][]} */ ([
+    ['每個月都有匯', [...past('bbbbb'), cash], []], ['匯進來了', [...past('bbbbb'), cash, ...arrived], ['12 月支出比收入多 7,700 元']], ['剛用兩個月，都有匯', [...past('   bb'), cash], []], ['漏匯過一個月', [...past('bbbbm'), cash], []],
+    ['開始記帳以前，只有轉帳和外幣的月份不算', [row('2026-07-07', 'transfer', 700, bank), row('2026-08-07', 'expense', 700, { currency: 'USD' }), ...past('   bb'), cash], []],
+    ['半年裡只匯過一半', [...past('bbbmm'), cash], ['12 月支出比收入多 700 元']], ['從來不匯', [...past('mmmmm'), cash], ['12 月支出比收入多 700 元']], ['第一個月，自己記的', [cash], ['12 月支出比收入多 700 元']],
+  ])) {
+    assert.deepEqual(flowSays(transactions).map(r => r.title), want, why);
+    assert.equal(Boolean(buildMonthlyReview({ ...base, transactions }).months.find(m => m.month === '2026-12')?.lacking?.bank), !want.length, `${why}：消費回顧`);
+  }
 });
 
 test('提醒｜緊急預備金不足（現金撐不到目標月數）', () => {
@@ -59,7 +87,7 @@ test('提醒｜匯率進入分批區（高/低各一）', () => {
 
 test('提醒｜正常狀態（現金充足、無投資、平衡）→ 不亂報', () => {
   const rs = remind({ accounts: [{ id: 'c', type: 'cash', class: '現金', currency: 'TWD', balance: 5_000_000 }] });
-  assert.ok(!rs.some(r => /緊急預備金|現金流為負|槓桿/.test(r.title)), '不該有緊急/現金流/槓桿提醒');
+  assert.ok(!rs.some(r => /緊急預備金|支出比收入多|槓桿/.test(r.title)), '不該有緊急/現金流/槓桿提醒');
 });
 
 test('computeLeverage｜斷頭距離：借款越多、距離越近', () => {

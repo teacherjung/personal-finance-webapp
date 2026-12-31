@@ -10,7 +10,7 @@ import { icon } from './icons.js';
 import { isCardTx, isOneOff } from './categories.js';
 import { sortRows, thBuilder, bindSortClicks } from './tx-sort.js';
 import { fileToBase64 } from './file-util.js';
-import { deriveMonths, followMonth } from './month-select.js';
+import { deriveMonths, followMonth, monthInHash } from './month-select.js';
 import { big, signed } from './overview-cards.js';
 import { openOverviewDialog } from './overview-windows.js';
 import { TRACK } from './theme.js';
@@ -431,9 +431,11 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   const all = allRaw.filter(t => !isCardTx(t));   // 只吃現金流帳本
   const months = deriveMonths(all);
   const here = renderedNav === currentNavSeq();   // 這一趟已經畫過；沒畫過的，還沒畫出來的那個月是上一趟選的，不算
-  const next = followMonth(here && picking ? monthFilter : monthPicked, here ? monthFilter : '', months, monthKey());
-  // 沒有人選、自己換過去的也是換月：上個月找到一半的字、選的帳戶、翻到第幾頁都不留
-  if (next.month !== monthFilter) { flowFilter = 'daily'; ledgerAccount = ''; ledgerQuery = ''; ledgerPage = 0; openRow = null; }
+  // 從提醒按過來的，看它講的那個月。不算他選的：之後從選單走進來，照平常的算
+  const asked = here ? '' : monthInHash(hash);
+  const next = asked ? followMonth('', asked, months, monthKey()) : followMonth(here && picking ? monthFilter : monthPicked, here ? monthFilter : '', months, monthKey());
+  // 沒有人選、自己換過去的也是換月：上個月找到一半的字、選的帳戶、翻到第幾頁都不留；從提醒按過來的，同一個月也不留，不然看不到整個月
+  if (asked || next.month !== monthFilter) { flowFilter = 'daily'; ledgerAccount = ''; ledgerQuery = ''; ledgerPage = 0; openRow = null; }
   ({ month: monthFilter, picked: monthPicked } = next);
   picking = false; renderedNav = currentNavSeq();
   const th = thBuilder(listSort);

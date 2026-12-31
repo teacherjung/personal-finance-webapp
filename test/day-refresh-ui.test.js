@@ -1833,6 +1833,31 @@ test('過了月還停在銀行收支、信用卡費：按篩選、排序、刪�
   }
 });
 
+test('總覽寫某個月支出比收入多，按「銀行收支」：開的就是那個月，收入、支出相差的是同一個數字；之前選的月份、範圍、帳戶、找到一半的字都不留。讀不到的，再讀一次還是那個月；之後從選單走進來，照平常的算', async () => {
+  const [year, month] = parts(today), [now, last, old] = [0, 1, 2].map(n => { const d = new Date(year, month - 1 - n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
+  const rows = (/** @type {string} */ mk, /** @type {number} */ income, /** @type {number} */ expense) => [['income', income], ['expense', expense]].map(([type, amount]) => ({ id: `${type}${mk}`, date: `${mk}-01`, type, category: '其他', amount, summary: '合成的店', account: '甲銀行' }));
+  await open('#cashflow', () => { DB.transactions = [...rows(now, 7_000, 700), ...rows(last, 70_000, 77_000), ...rows(old, 77_000, 57_000)]; });
+  const account = el('#cfAccount').options[1].value, shown = () => [el('#monthPick').value, el('#cfScope').value, el('#cfAccount').value, el('#cfSearch').value];
+  const narrow = async (/** @type {string} */ mk) => { await choose('#monthPick', mk); await choose('#cfScope', 'income'); await choose('#cfAccount', account); input('#cfSearch', '合成的店'); await settle(); assert.deepEqual(shown(), [mk, 'income', account, '合成的店'], '前提'); };
+  /** 回總覽，打開「持續追蹤」，按那一則的按鈕。 */
+  const follow = async () => {
+    await visit('#dashboard'); el('[data-rb-open="track"]').click(); await settle();
+    const item = all('#modal-root .rb-row').find(each => each.textContent.includes(`${Number(last.slice(5))} 月支出比收入多 7,000 元`));
+    item.querySelector('[data-rb-go]').click(); assert.equal(dialog(), null); await settle();
+  };
+  for (const mk of [old, last]) {   // 選過別的月份；選的剛好就是那個月
+    await narrow(mk); await follow();
+    assert.deepEqual(shown(), [last, 'daily', '', ''], mk);
+    assert.match(el('.cf-sum [data-flow="income"]').getAttribute('aria-label'), /^收入 70,000 元/); assert.match(el('.cf-sum [data-flow="expense"]').getAttribute('aria-label'), /^支出 77,000 元/);
+    await choose('#cfScope', 'expense'); assert.equal(el('#monthPick').value, last, '還在這一頁上');
+    await choose('#monthPick', old); assert.equal(el('#monthPick').value, old, '改看別的月份');
+    await follow(); await again('#cashflow'); assert.equal(el('#monthPick').value, now, '從選單走進來');
+  }
+  broken.add('GET /transactions'); await follow(); assert.match(text('#view'), /載入失敗：合成的失敗/, '前提'); broken.clear();
+  app.router(); await settle(); assert.equal(el('#monthPick').value, last, '再讀一次');
+  DB.transactions = rows(now, 7_000, 700); await visit('#manual'); await visit(`#cashflow?month=${last}`); assert.equal(el('#monthPick').value, now, '那個月的刪光了');
+});
+
 test('分頁開著過了年：訂閱歷史圖沒選過年份的，走回來就是今年；選過的留著，選回今年的當作沒選過', async () => {
   const page = '#subscriptions', menu = '#histYearSel', year = () => String(parts(today)[0]), shown = () => el(menu).value;
   await open(page, () => { DB.history = [{ id: 'old', month: `${year()}-01`, amount: 700 }]; });
