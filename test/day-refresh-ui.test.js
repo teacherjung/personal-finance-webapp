@@ -1646,16 +1646,16 @@ test('匯入帳單、按了「改到其他卡片」，原來那一次才知道�
 
 test('信用卡費改選了月份、還在讀的時候匯入帳單：不管哪一次先讀完、後來有沒有跳過去，選單和底下的數字都是同一個月', async () => {
   const page = '#transactions', [year, month] = parts(today), back = (/** @type {number} */ n) => { const d = new Date(year, month - 1 - n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
-  const [now, before, billed, lastYear] = [0, 1, 3, 12].map(back), amount = /** @type {Record<string, number>} */ ({ [now]: 777, [before]: 707, [billed]: 770, [lastYear]: 717 });
+  const [now, before, billed, lastYear] = [0, 1, 3, 14].map(back), amount = /** @type {Record<string, number>} */ ({ [now]: 777, [before]: 707, [billed]: 770, [lastYear]: 717 });
   /** 手機的年月、桌機的年月、本月消費。 */
   const shown = () => [el('#monthSel').value, `${el('#creditYearSel').value}-${el('#creditMonthSel').value}`, text('[data-kind="spend"] .stat')], at = (/** @type {string} */ mk) => [mk, mk, `${amount[mk]} 元`];
-  let odd = false;
-  for (const [menu, value, picked] of [['#monthSel', before, before], ['#creditYearSel', lastYear.slice(0, 4), lastYear], ['#creditMonthSel', before.slice(5), before]]) for (const end of ['照常', '換成別的窗', '又選了一次', '走開']) {
-    const why = `${menu} ${end}`; odd = !odd;
+  // 底下是去年的那幾種：桌機的月份選單只列那一年有的，去年的那個月今年沒有
+  for (const [from, menu, value, picked] of [[now, '#monthSel', before, before], [now, '#creditYearSel', lastYear.slice(0, 4), lastYear], [now, '#creditMonthSel', before.slice(5), before], [lastYear, '#monthSel', before, before], [lastYear, '#creditYearSel', now.slice(0, 4), now]]) for (const end of ['照常', '換成別的窗', '又選了一次', '走開']) for (const order of ['改選的先讀完', '匯入的先讀完']) {
+    const why = `原本是 ${from}：${menu} ${end}，${order}`;
     bill = [{ date: `${billed}-07`, store: '合成的店', desc: '合成的店', category: '餐飲', amount: amount[billed] }];
     await open(page, () => { DB.transactions = [now, before, lastYear].map(mk => ({ ...bill[0], id: mk, date: `${mk}-01`, amount: amount[mk], type: 'expense', ledger: 'card' })); });
-    await choose('#monthSel', now);   // 前一次選過別的
-    assert.deepEqual(shown(), at(now), `${why}：前提`);
+    await choose('#monthSel', from);   // 前一次選過別的
+    assert.deepEqual(shown(), at(from), `${why}：前提`);
     const go = [hold('GET /transactions'), hold('GET /transactions')];
     await choose(menu, value);
     assert.equal(el(menu).value, value, `${why}：還在讀的時候，選單停在他選的`);
@@ -1663,14 +1663,14 @@ test('信用卡費改選了月份、還在讀的時候匯入帳單：不管哪�
     const file = el('#f_file'); Object.defineProperty(file, 'files', { value: [new window.File(['合成'], '合成.pdf')] }); file.onchange();
     send('#modalForm'); await settle();
     el('#doImport').click(); await settle();
-    assert.deepEqual([heading(), shown()], ['匯入完成', at(now)], `${why}：改選的那一次不算了，選單回到底下的那個月`);
+    assert.deepEqual([heading(), shown()], ['匯入完成', at(from)], `${why}：改選的那一次不算了，選單回到底下的那個月`);
     el('#modal-root [data-done]').click();
     if (end === '換成別的窗') { el('#lensInfoDesktop').click(); await settle(); assert.equal(heading(), '退款算在哪個月？', why); shut(); }
     if (end === '又選了一次') await choose(menu, value);
     if (end === '走開') await visit('#manual');
-    for (const each of odd ? go : go.reverse()) await each();
+    for (const each of order === '改選的先讀完' ? go : go.reverse()) await each();
     if (end === '走開') await visit(page);
-    assert.deepEqual(shown(), at(end === '照常' ? billed : end === '又選了一次' ? picked : now), why);
+    assert.deepEqual(shown(), at(end === '照常' ? billed : end === '又選了一次' ? picked : from), why);
     if (end !== '換成別的窗') continue;
     for (let n = 0; n < 2; n++) { el('#view th.sortable').click(); await settle(); assert.deepEqual(shown(), at(billed), `${why}：要跳去的那個月還記著，再讀一次就跳`); }   // 第二次把順序按回來
   }
