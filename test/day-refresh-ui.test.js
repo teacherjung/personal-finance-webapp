@@ -1578,6 +1578,12 @@ test('分頁開著過到下個月：銀行收支、信用卡費沒選過月份�
     await choose(menu, first); broken.clear(); await visit('#manual'); await go();
     turn(1); await spent();
     assert.equal(shown(), month(), `${page}：走開以後才知道沒讀成`);
+    // 選了、還沒讀回來，同一頁又整個重畫一次，兩次都讀不到
+    broken.add('GET /transactions'); const both = [hold('GET /transactions'), hold('GET /transactions')];
+    await choose(menu, first); app.router(); await settle(); broken.clear(); for (const each of both) await each();
+    assert.match(text('#view'), /載入失敗：合成的失敗/, `${page}：前提`);
+    turn(1); await spent();
+    assert.equal(shown(), month(), `${page}：整頁重畫那一次也沒讀成`);
     // 選了、還沒讀回來就按排序：前一次讀不到，後一次讀到了，他選的要算數
     broken.add('GET /transactions'); go = hold('GET /transactions');
     await choose(menu, first); broken.clear();
