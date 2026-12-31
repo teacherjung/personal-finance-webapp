@@ -302,8 +302,7 @@ for (const [page, path, key, pencil, row, wide] of /** @type {[string, string, s
         el(`#f_${key}`).value = '補上的名稱';
         await submit();
       }
-      // 帳戶的兩張窗只送改過的格子（assets-page-ui 有題目）：有字可看、他沒有動的，名稱不在送出去的裡面
-      assert.deepEqual(puts().map(c => [c.path, c.body[key]]), [[`${path}/n1`, shown ? (path === '/api/accounts' ? undefined : shown) : '補上的名稱']], JSON.stringify(name));
+      assert.deepEqual(puts().map(c => [c.path, c.body[key]]), [[`${path}/n1`, shown || '補上的名稱']], JSON.stringify(name));
     }
   } finally { el('#modal-root').innerHTML = ''; API[path] = keep; API['/api/summary'] = SUMMARY; if (db === undefined) delete API['/api/db']; else API['/api/db'] = db; await go('#dashboard'); }
 });

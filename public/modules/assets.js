@@ -105,6 +105,9 @@ function accRow(x, colors) {
 }
 function typeLabel(t) { return (accountTypeOptions().find(a => a.value === t) || {}).label || t; }
 
+/** 金額要連著種類和幣別看：窗開著的時候，那兩格可能在別處改過，只送金額的話，他打的數字會變成另一種錢、或變成欠的。 @param {any} acc 打開時的那一筆 @param {any} body */
+const withUnit = (acc, body) => ('balance' in body ? { type: acc.type, currency: acc.currency, ...body } : body);
+
 /** 選了種類就先幫他填好資產類別；自己改過的不動。 @type {Record<string, string>} */
 const CLASS_OF_TYPE = { cash: '現金', property: '房產', 'insurance-cv': '保單', investment: '股票' };
 /** 這一頁登記的帳戶：新增的不是銀行，所以不問帳號；負債不分資產類別，那一格收起來。
@@ -134,7 +137,7 @@ function openOtherForm(acc) {
     onSubmit: async (data) => {
       const { clearAccountNo, ...body } = data;
       if (clearAccountNo) body.accountNo = '';   // 送空字串＝清掉；沒勾就不送，原本存的帳號留著
-      if (acc) await api('/accounts/' + acc.id, { method: 'PUT', body });
+      if (acc) await api('/accounts/' + acc.id, { method: 'PUT', body: withUnit(acc, body) });
       else await api('/accounts', { method: 'POST', body });
       if (opened !== currentNavSeq()) return;   // 等的時候換頁了：不可以把這一頁蓋到別頁上
       toast('已儲存'); redraw();
@@ -161,7 +164,7 @@ function openAccForm(acc, opts = {}) {
     ],
     values: acc || { currency: 'TWD', ...(opts.defaultType ? { type: opts.defaultType } : {}) },
     onSubmit: async (data, ctx) => {
-      const { clearAccountNo, ...body } = data;
+      const { clearAccountNo, ...typed } = data, body = acc ? withUnit(acc, typed) : typed;
       // 勾「清除」→ 送空字串清空；否則留空＝不變更（PUT 部分合併保留舊帳號，同 pdfPassword 慣例）
       if (acc && clearAccountNo) body.accountNo = '';
       else if (acc && (body.accountNo == null || body.accountNo === '')) delete body.accountNo;

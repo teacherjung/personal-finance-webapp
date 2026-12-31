@@ -75,13 +75,13 @@ test('欄位小字｜畫在欄位下方，文字會跳脫；沒給小字就沒�
   /** @type {HTMLElement|null} */ (document.querySelector('#modal-root .x-close'))?.click();
 });
 
-test('只送改過的格子（onlyChanged）｜開窗的時候程式先幫他填的，算本來就這樣；沒有給的窗照樣整張送', async () => {
+test('只送改過的格子（onlyChanged）｜跟帳本裡的比：開窗的時候程式先幫他填的，帳本裡沒有，也要送；沒有給的窗照樣整張送', async () => {
   const a = await bootApp();
-  for (const [onlyChanged, want] of /** @type {[boolean|undefined, any][]} */ ([[true, { name: '乙' }], [undefined, { name: '乙', place: '幫他填的', amount: 7 }]])) {
+  for (const [onlyChanged, want] of /** @type {[boolean|undefined, any][]} */ ([[true, { name: '乙', place: '幫他填的' }], [undefined, { name: '乙', place: '幫他填的', amount: 7, note: '' }]])) {
     /** @type {any} */ let got = null;
     a.openForm({
       title: '改過的', onlyChanged, values: { name: '甲', amount: 7 },
-      fields: [{ key: 'name', label: '名稱' }, { key: 'place', label: '地方' }, { key: 'amount', label: '金額', type: 'number' }],
+      fields: [{ key: 'name', label: '名稱' }, { key: 'place', label: '地方' }, { key: 'amount', label: '金額', type: 'number' }, { key: 'note', label: '備註' }],
       onMount: (/** @type {HTMLElement} */ root) => { /** @type {HTMLInputElement} */ (root.querySelector('#f_place')).value = '幫他填的'; },
       onSubmit: async (/** @type {any} */ out) => { got = out; },
     });
