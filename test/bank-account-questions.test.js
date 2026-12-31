@@ -1338,14 +1338,14 @@ test('匯入｜定存續存：金額一樣、起始日就是舊的到期日、�
     return db.accounts.slice(before).map((/** @type {any} */ a) => a.class);
   };
   assert.deepEqual(kinds([ENDED()], ['備用金'], [RENEWED()]), ['備用金']);
-  assert.deepEqual(kinds([ENDED()], ['備用金'], [RENEWED(), RENEWED(7000)]), ['備用金', '現金'], '同一天新開的別張不算');
+  for (const other of [RENEWED(7000), { ...RENEWED(), currency: 'USD' }]) assert.deepEqual(kinds([ENDED()], ['備用金'], [RENEWED(), other]), ['備用金', '現金'], `同一天新開的別張不算：${other.balance} ${other.currency}`);
   for (const now of [[RENEWED(270000), RENEWED(170000)], [RENEWED(170000), RENEWED(270000)]]) assert.deepEqual(kinds([ENDED(), ENDED({ balance: 270000 })], ['備用金', '旅費'], now), now[0].balance === 270000 ? ['旅費', '備用金'] : ['備用金', '旅費'], '照金額一樣的那一張，跟印的順序無關');
   for (const [why, old, classes, now, want] of /** @type {[string, any[], string[], any[], string[]][]} */ ([
     ['利息滾進本金：契約的「守不到」', [ENDED()], ['備用金'], [RENEWED(170700)], ['現金']], ['不是接著那一天開始的', [ENDED()], ['備用金'], [time(170000, '2026/12/08~2027/06/08')], ['現金']], ['讀不出起始日', [ENDED()], ['備用金'], [time(170000, '')], ['現金']],
     ['不同幣別', [ENDED({ currency: 'USD' })], ['備用金'], [RENEWED()], ['現金']], ['不同帳號', [ENDED({ suffix: '8802', masked: OWN })], ['備用金'], [RENEWED()], ['現金']], ['末四碼一樣的別戶', [ENDED({ masked: '900200****3301' })], ['備用金'], [RENEWED()], ['現金']],
     ['新的有兩張一樣多：看不出是哪一張續存的', [ENDED()], ['備用金'], [RENEWED(), RENEWED()], ['現金', '現金']], ['舊的有兩張一樣多、類別不一樣', [ENDED(), ENDED()], ['備用金', '旅費'], [RENEWED()], ['現金']],
     ...[[ENDED(), ENDED({ masked: '9001****3301' })], [ENDED({ masked: '9001****3301' }), ENDED()]].map(old => /** @type {[string, any[], string[], any[], string[]]} */ (['舊的有兩張一樣多、其中一張證明不了是不是它', old, ['備用金', '旅費'], [RENEWED()], ['現金']])),
-    ['舊的讀不出到期日、新的讀不出起始日', [time(170000, '2026/06/07~')], ['備用金'], [time(170000, '~2027/06/07')], ['現金']], ['兩份都只印末四碼：可能是別戶', [ENDED({ masked: '****3301' })], ['備用金'], [{ ...RENEWED(), masked: '****3301' }], ['現金']], ['前面印的碼數不一樣：可能是、證明不了', [ENDED({ masked: '9001****3301' })], ['備用金'], [RENEWED()], ['現金']],
+    ['舊的讀不出到期日', [time(170000, '2026/06/07~')], ['備用金'], [RENEWED()], ['現金']], ['舊的讀不出到期日、新的讀不出起始日', [time(170000, '2026/06/07~')], ['備用金'], [time(170000, '~2027/06/07')], ['現金']], ['兩份都只印末四碼：可能是別戶', [ENDED({ masked: '****3301' })], ['備用金'], [{ ...RENEWED(), masked: '****3301' }], ['現金']], ['前面印的碼數不一樣：可能是、證明不了', [ENDED({ masked: '9001****3301' })], ['備用金'], [RENEWED()], ['現金']],
   ])) assert.deepEqual(kinds(old, classes, now), want, why);
   // 接得上的那一張上個月就建過了：這個月才冒出來的同額那一張，不會再抄一次
   const late = book(); take(late, [[REF, [demand(), ENDED()]]]); late.accounts[1].class = '備用金';
@@ -1354,10 +1354,30 @@ test('匯入｜定存續存：金額一樣、起始日就是舊的到期日、�
   const gone = book(); take(gone, [[REF, [demand(), ENDED()]]]); gone.accounts[1].class = '備用金';
   take(gone, [['2026-12-31', [demand(), time(170000, '2026/12/07~2027/01/07')]], ['2027-01-31', [demand(), RENEWED()]]]);
   assert.deepEqual(gone.accounts.slice(1).map((/** @type {any} */ a) => a.class), ['備用金', '備用金', '現金'], '上個月建過的那一張已經到期、這一份沒有印，也一樣');
-  assert.deepEqual(kinds([ENDED(), ENDED({ masked: '900200****3301' })], ['備用金', '旅費'], [RENEWED()]), ['備用金'], '另一張是末四碼一樣的別戶，看得出不是：接得上的還是只有一張');
-  // 舊的那一張是別的帳戶的，他填的存單號碼剛好跟這個帳號一樣
-  for (const [masked, want] of [[OWN, '現金'], [MASK, '備用金']]) {
-    const slip = book(); take(slip, [[REF, [demand(), ENDED({ masked, suffix: masked.slice(-4) })]]]); Object.assign(slip.accounts[1], { class: '備用金', accountNo: MASK });
+  // 舊的有幾張，數的是對帳單印過的末幾碼，不看帳號那一格：那一格他改得到（換成存單號碼、清掉、只抄幾碼），拿它排除，剩下的那一張看起來就像是唯一的
+  for (const accountNo of ['55566677', '', '9001003301', '900200****3301']) for (const at of [1, 2]) {
+    const db = book(); take(db, [[REF, [demand(), ENDED(), ENDED()]]]); db.accounts[1].class = '備用金'; db.accounts[2].class = '旅費'; db.accounts[at].accountNo = accountNo;
+    take(db, [['2026-12-31', [demand(), RENEWED()]]]); assert.equal(db.accounts.at(-1).class, '現金', `第 ${at} 張的帳號是「${accountNo}」`);
+  }
+  assert.deepEqual(kinds([ENDED(), ENDED({ masked: '900200****3301' })], ['備用金', '旅費'], [RENEWED()]), ['現金'], '另一張是末四碼一樣的別戶：不分，當成有兩張');
+  // 印的碼數不一樣、日期讀不出來：看不出不是，也算一張
+  const longer = { masked: '900100***73301', suffix: '73301' }, shorter = { masked: '900100*****301', suffix: '301' };
+  for (const other of [ENDED(longer), ENDED(shorter), time(170000, '2026/06/07~'), time(170000, '')]) for (const old of [[ENDED(), other], [other, ENDED()]]) {
+    assert.deepEqual(kinds(old, old.map(row => row === other ? '旅費' : '備用金'), [RENEWED()]), ['現金'], `舊的另一張：${other.masked}、${other.period}`);
+  }
+  for (const other of [{ ...RENEWED(), ...longer }, { ...RENEWED(), ...shorter }, time(170000, '~2027/06/07')]) for (const now of [[RENEWED(), other], [other, RENEWED()]]) {
+    assert.deepEqual(kinds([ENDED()], ['備用金'], now), ['現金', '現金'], `新的另一張：${other.masked}、${other.period}`);
+  }
+  for (const other of [ENDED({ suffix: '8802', masked: OWN }), time(170000, '2026/06/08~2026/12/08'), ENDED({ currency: 'USD' }), ENDED({ balance: 277000 })]) {
+    assert.deepEqual(kinds([ENDED(), other], ['備用金', '旅費'], [RENEWED()]), ['備用金'], `對照：印出來就看得出不是的不算：${other.masked}、${other.period}`);
+  }
+  const trip = book(mine({ id: 'trip', name: '旅費定存', balance: 170000, class: '旅費', accountNo: '55566677' }));
+  take(trip, [['2026-10-31', [demand(), ENDED()]]], { time: '旅費定存' }); take(trip, [[REF, [demand(), ENDED(), ENDED()]]]); trip.accounts.at(-1).class = '備用金';
+  assert.deepEqual(trip.accounts.filter((/** @type {any} */ a) => a.cdKey).map((/** @type {any} */ a) => [a.class, a.accountNo]), [['旅費', '55566677'], ['備用金', MASK]], '前提：選「是」的那一張留著存單號碼，另一張新建');
+  take(trip, [['2026-12-31', [demand(), RENEWED()]]]); assert.equal(trip.accounts.at(-1).class, '現金');
+  // 只有一張，當初印的末幾碼卻不一樣：他填的存單號碼剛好跟這個帳號一樣，也不是它
+  for (const [masked, suffix, want] of [[OWN, '8802', '現金'], [longer.masked, longer.suffix, '現金'], [MASK, '3301', '備用金']]) {
+    const slip = book(); take(slip, [[REF, [demand(), ENDED({ masked, suffix })]]]); Object.assign(slip.accounts[1], { class: '備用金', accountNo: MASK });
     take(slip, [['2026-12-31', [demand(), RENEWED()]]]); assert.equal(slip.accounts.at(-1).class, want, masked);
   }
   // 他這次選的那個帳戶的類別優先
@@ -1386,6 +1406,10 @@ test('匯入｜定存到期改名：手動記在它名下的交易跟著改；�
   assert.deepEqual(run([ENDED()], [mine({ name: '年底那張', bank: '國泰世華銀行' })], [hand]), [['年底那張'], undefined], '分不出是哪一個帳戶的');
   // 兩張都叫這個名字、同一批到期：改完第一張，第二張看起來就成了唯一的
   for (const olds of [[ENDED(), ENDED({ balance: 270000 })], [ENDED({ balance: 270000 }), ENDED()]]) assert.deepEqual(run(olds, [], [hand]), [['年底那張'], undefined]);
+  // 這一次新建的剛好也叫這個名字：手動記的是匯入以前的，還是到期的那一張的
+  const fresh = /** @type {any} */ (book(mine({ name: NEW_DEMAND, balance: 170000, bank: '台新', accountNo: MASK, cdKey: '台新|3301|TWD|2026/06/07~2026/12/07|170000|#1' })));
+  fresh.transactions = [{ id: 't', type: 'income', amount: 7, ...hand, account: NEW_DEMAND }]; take(fresh, [['2026-12-31', [demand({ balance: 370000 })]]]);
+  assert.deepEqual([fresh.accounts.map((/** @type {any} */ a) => a.name), owners(fresh)], [[`${NEW_DEMAND}（已到期）`, NEW_DEMAND], [`${NEW_DEMAND}（已到期）`]]);
   // 同名的另一個，這次換成分開的兩張、拿掉了：看不出手動記的是誰的
   const split = /** @type {any} */ (book()); take(split, [[REF, [demand({ balance: 200000 }), ENDED()]]]); split.accounts[1].name = '年底那張';
   split.accounts.push(mine({ id: 'lump', name: '年底那張', balance: 277000, askBank: '台新' })); split.transactions = [{ id: 't', type: 'income', amount: 7, ...hand, account: '年底那張' }];
