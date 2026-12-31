@@ -2518,6 +2518,16 @@ test('繳信用卡費｜匯入的卡費：列表寫「繳信用卡費」，點�
   assert.deepEqual(await save(), { amount: 77 }, '沒動分類的，不送分類');
 });
 
+test('繳信用卡費｜備份裡分類只有空白的，也是沒有分類：列表、視窗寫的都是「繳信用卡費」，選單不會多一項空的', async () => {
+  await seedPaid(paidCard('blank', { category: ' ' }), paidCard('twin'));
+  assert.equal(el(`tr[data-row="${serial}-blank"] .cf-cat`).textContent, '繳信用卡費');
+  await openEdit('blank');
+  assert.deepEqual(picked(), [NOT_COUNTED, '（不分子類）']); assert.equal(reminder(), WHEN);
+  assert.deepEqual([...document.getElementById('f_category').options].map(option => option.textContent), ['居住', NOT_COUNTED]);
+  await select('f_applyAll', 'true');
+  assert.deepEqual(await save(), { type: 'expense', category: '', subcategory: '', applyAll: true });
+});
+
 test('繳信用卡費｜選錯了改得回來：換分類、換金流再換回來，都選得回「繳信用卡費」；別的分類換回來也還是原來那一個', async () => {
   await seedPaid(paidCard('f'), paidCard('h', { category: '居住', subcategory: '房租', bankSummary: '台新卡費' }), paidCard('r', { category: '居住', subcategory: '房租' }));
   await openEdit('f'); await select('f_category', '居住');

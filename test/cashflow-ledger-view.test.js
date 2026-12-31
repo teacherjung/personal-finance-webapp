@@ -116,8 +116,9 @@ test('分類選單值是空的那一項：支出都有「繳信用卡費」；�
   const label = (/** @type {string} */ flow, /** @type {any} */ t, /** @type {boolean|null} */ detail = false) => cashflowBlankChoice(flow, t, detail).map(each => { assert.equal(each.value, ''); return each.label; }).join('、');
   const fee = '繳信用卡費（不算消費）', card = '刷金融卡（明細記在信用卡費頁）';
   for (const t of [undefined, FEE, { ...FEE, category: '生活' }, BLANK_IN, BY_HAND, { ...BY_HAND, category: '生活' }]) assert.equal(label('expense', t), fee);
-  assert.deepEqual([undefined, BLANK_IN, { ...BLANK_IN, category: '工作' }, FEE].map(t => label('income', t)), ['', '（不分類）', '', ''], '換金流的，不會多一項');
+  assert.deepEqual([undefined, BLANK_IN, { ...BLANK_IN, category: ' ' }, { ...BLANK_IN, category: '工作' }, FEE].map(t => label('income', t)), ['', '（不分類）', '（不分類）', '', ''], '換金流的，不會多一項');
   for (const [flow, t] of /** @type {[string, any][]} */ ([['expense', SWIPE], ['income', BACK], ['expense', { ...SWIPE, summary: '買菜' }], ['expense', OLD], ['expense', OLDEST]])) {
+    assert.equal(label(flow, { ...t, category: ' ' }), card);
     assert.deepEqual([true, null, false].flatMap(detail => [label(flow, t, detail), label(flow, { ...t, category: '飲食' }, detail)]), [card, card, card, card, card, ''], '找不到明細的，消費只記在這一筆；分不出來的（null），選錯了要改得回來');
   }
   for (const t of [undefined, FEE, SWIPE, BLANK_IN, { type: 'transfer' }]) assert.equal(label('transfer', t, true), '');

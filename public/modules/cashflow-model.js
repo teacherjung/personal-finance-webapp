@@ -497,13 +497,16 @@ export function hasCardDetail(t, rows = []) {
   return details.length ? null : false;
 }
 
+/** 有沒有分類，跟算消費時同一個讀法（derive.js 的 pairRefunds）：大分類空著就是沒有，子分類有字也一樣。 @param {unknown} v 大分類 */
+export const filed = (v) => { try { return Boolean(String(v || '').trim()); } catch { return true; } };
+
 /**
  * 分類那一欄寫的字：大分類、子分類。沒有分類不一定是漏填：繳卡費和刷金融卡的，消費在刷卡明細裡已經算過，所以寫出它是什麼。
  * @param {any} t @returns {string[]} 真的沒有字可以寫的是空的
  */
 export function cashflowCategory(t) {
-  const category = asText(t?.category), words = [category, asText(t?.subcategory)].filter(each => each.trim());
-  if (category.trim()) return words;   // 跟算消費看的一樣：大分類空著就不算，子分類有字也一樣
+  const words = [t?.category, t?.subcategory].map(asText).filter(each => each.trim());
+  if (filed(t?.category)) return words;
   return isDebit(t) ? ['刷金融卡'] : t?.type === 'expense' ? ['繳信用卡費'] : words;
 }
 
@@ -517,9 +520,9 @@ const CARD_BILL = '繳信用卡費（不算消費）';
  */
 export function cashflowBlankChoice(flow, t, detail = false) {
   if (flow === 'transfer') return [];
-  if (isDebit(t)) return detail !== false || !t.category ? [{ value: '', label: '刷金融卡（明細記在信用卡費頁）' }] : [];
+  if (isDebit(t)) return detail !== false || !filed(t.category) ? [{ value: '', label: '刷金融卡（明細記在信用卡費頁）' }] : [];
   if (flow === 'expense') return [{ value: '', label: CARD_BILL }];
-  return t?.type === flow && !t.category ? [{ value: '', label: '（不分類）' }] : [];
+  return t?.type === flow && !filed(t.category) ? [{ value: '', label: '（不分類）' }] : [];
 }
 
 /**

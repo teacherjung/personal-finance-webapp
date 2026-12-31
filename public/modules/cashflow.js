@@ -15,7 +15,7 @@ import { big, signed } from './overview-cards.js';
 import { openOverviewDialog } from './overview-windows.js';
 import { TRACK } from './theme.js';
 import { openModalShell } from './modal-shell.js';
-import { cashflowDateLabel, cashflowDescriptionLines, cashflowTextKey, cashflowMonthSummary, cashflowPeriodLabel, CASHFLOW_SCOPES, cashflowCoverageText, cashflowAccountChoices, cashflowLedgerRows, cashflowSubtotal, cashflowPage, cashflowCategory, cashflowBlankChoice, cashflowAppliedText, cashflowCategoryNote, cashflowCategoryMark, bankUploadGate, runBankUpload, REMEMBER_PW_LABEL, openWhenOnPage, BANK_UPLOAD_FILE_LABEL, BANK_UPLOAD_SUBMIT_LABEL, BANK_UPLOAD_BUSY_LABEL, bankPreviewFootnote, bankBlockedWarningHtml, bankApplyLabel, bankApplyDoneText, bankSimilarWarningHtml, bankSimilarTagHtml, bankSkipSimilarOptionHtml, bankCardLedgerNote, bankBatchCountText, bankBatchDeleteConfirmText, hasCardDetail } from './cashflow-model.js';
+import { cashflowDateLabel, cashflowDescriptionLines, cashflowTextKey, cashflowMonthSummary, cashflowPeriodLabel, CASHFLOW_SCOPES, cashflowCoverageText, cashflowAccountChoices, cashflowLedgerRows, cashflowSubtotal, cashflowPage, cashflowCategory, cashflowBlankChoice, cashflowAppliedText, cashflowCategoryNote, cashflowCategoryMark, filed, bankUploadGate, runBankUpload, REMEMBER_PW_LABEL, openWhenOnPage, BANK_UPLOAD_FILE_LABEL, BANK_UPLOAD_SUBMIT_LABEL, BANK_UPLOAD_BUSY_LABEL, bankPreviewFootnote, bankBlockedWarningHtml, bankApplyLabel, bankApplyDoneText, bankSimilarWarningHtml, bankSimilarTagHtml, bankSkipSimilarOptionHtml, bankCardLedgerNote, bankBatchCountText, bankBatchDeleteConfirmText, hasCardDetail } from './cashflow-model.js';
 import { selectOptionsHtml, effectiveSelectValue, subcategoryOptionsHtml } from './form-options.js';
 import { nameOrBlank } from './html-escape.js';
 import { gateSummaryHtml } from './reconcile-summary.js';
@@ -1380,7 +1380,7 @@ function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevisi
       // 換了金流從第一項選起；換回這一筆原來的，就放回原來的分類，不然繳卡費的會變成選單第一項
       const pick = () => {
         const own = tx && flowSel.value === initFlow;
-        fillCats(flowSel.value, own ? tx.category || '' : parentsForFlow(flowSel.value)[0] || '', own ? tx.subcategory || '' : '');
+        fillCats(flowSel.value, own ? (filed(tx.category) ? tx.category : '') : parentsForFlow(flowSel.value)[0] || '', own ? tx.subcategory || '' : '');
         remind();
       };
       pick();

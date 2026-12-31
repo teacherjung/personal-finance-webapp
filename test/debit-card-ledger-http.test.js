@@ -122,6 +122,22 @@ test('★帳戶那一筆的金額後來改過（跟別人分攤）：明細照�
   assert.deepEqual(await save(second, '飲食', '餐廳'), { changed: 0, skipped: 0, kept: 2, ...now, sorts: ['', '飲食', ''] }, '第一筆改成 90，明細還是它的：不會又給分類');
 });
 
+test('★帳戶那一筆的金額、日期後來改過，再匯印著明細的那一份帳單：認得出是同一筆，不會又記一次', async () => {
+  for (const [change, spent] of /** @type {[any, number][]} */ ([[{ amount: 250 }, 250], [{ date: '2026-05-08' }, 500]])) {
+    await fresh(); await month('05', 500); await edit((await look()).ids[0], change); await month('05', 500, true);
+    const { ids, ...now } = await look();
+    assert.deepEqual([ids.length, now], [1, { spent: [spent], sorts: ['其他'] }], JSON.stringify(change));
+  }
+});
+
+test('備份裡分類只有空白的，也是沒有分類：再匯印著明細的帳單，明細照記；分不出來的，整家店一起改還是留空', async () => {
+  const blankOut = async () => { const db = await getDb(); db.transactions[0].category = ' '; await saveDb(db); };
+  await fresh(); await month('05', 500); await blankOut(); await month('05', 500, true);
+  assert.deepEqual((await look()).spent, [500], '那一筆算消費時跳過，明細沒記就兩本都沒算到');
+  await fresh(); await several('05', ['07', 700, true], ['14', 700]); await month('06', 900); await blankOut();
+  assert.deepEqual(await save((await look()).ids[2], '飲食', '餐廳'), { changed: 1, skipped: 0, kept: 0, unsure: 1, spent: [1400, 900], sorts: [' ', '飲食', '飲食'] });
+});
+
 test('★帳單印的讀不出來（備份壞掉）：不拿現在的金額猜，留空的還是留空，同一筆消費不會算兩次', async () => {
   await fresh(); await several('05', ['07', 100, true], ['14', 200]);
   const { ids: [first, second] } = await look(), db = await getDb();
