@@ -7,6 +7,7 @@ import { cpuMs } from './helpers/cpu-ms.js';
 
 const { planTrades, writeTrades } = await import('../lib/services/trade-match.js');
 const { baseRef, isOfficialRef, normalizeIbTrade, reconcileFingerprintRows } = await import('../lib/services/security-trades.js');
+const { validateImportItem } = await import('../lib/schema.js');
 
 /** 每一筆成交平常寫的格子。 @type {Record<string, any>} */
 const USUAL = { accountId: 'U7', symbol: 'CSPX', description: '合成', tradeDate: '20261102', buySell: 'BUY', quantity: '1', tradePrice: '1200', tradeMoney: '1200', netCash: '1199', ibCommission: '1', currency: 'USD' };
@@ -372,6 +373,33 @@ test('照報表記成交｜照多收的那一列更正過、又改回去：以�
   const old = (/** @type {string[]} */ ...reports) => after('更正前的內容', reports).map(row => row.readOld);
   assert.deepEqual([old('An', 'A2,n'), old('An', 'A7,n'), old('An', 'A5,n'), old('An', 'A2,n', 'A3,n'), old('An', 'A2,n', 'A2,n')], [[{ commission: 1 }], [{ commission: 1, netSettlement: 1199 }], [{ settlementDate: null }], [{ netSettlement: 1199 }], [{ commission: 1 }]]);
   for (const reports of [['An', 'A2n'], ['An', 'A2,n', 'A2n'], ['An', 'A2,n', 'A,n'], ['A,n'], ['A,n', 'A2,n'], ['An', 'A,n']]) assert.deepEqual(old(...reports), [undefined], `${reports.join(' ｜ ')}：跟以前會有的一樣、或以前沒有那一筆，不用記`);
+});
+
+test('照報表記成交｜更正前的內容，每一格都要記得住：只有一格更正過、又改回去，也認得出來；沒有編號的，以前會加的是另一筆時，每一格不一樣的都記在加的那一筆上', () => {
+  // 每一格換成別的，名字是帳上那一格叫什麼
+  const OTHER = { name: { description: '別名' }, settlementDate: { settleDateTarget: '20261105' }, grossAmount: { tradeMoney: '1201' }, commission: { ibCommission: '2' }, tax: { taxes: '3' }, currency: { currency: 'GBP' }, market: { listingExchange: 'LSE' }, commissionCurrency: { ibCommissionCurrency: 'GBP' } };
+  const KEYED = { ...OTHER, tradeDate: { tradeDate: '20261103' }, symbol: { symbol: 'VT' }, side: { buySell: 'SELL' }, quantity: { quantity: '2' }, price: { tradePrice: '1201' }, netSettlement: { netCash: '1198' } };
+  const one = { ...USUAL, transactionID: '7001' }, LATE = { '&': { tradePrice: '1,200' } };
+  for (const [cell, change] of Object.entries(KEYED)) {
+    const first = /** @type {any[]} */ (take([], [one])), fixed = take(first, [{ ...one, ...change, ...LATE }]), [row] = /** @type {any[]} */ (fixed);
+    assert.ok(cell in row.readOld, `${cell}：記著更正前的`);
+    const back = { ...row, ...row.readOld }; delete back.readOld;
+    for (const each of Object.keys(back)) if (back[each] === null) delete back[each];
+    assert.deepEqual(back, first[0], `${cell}：照記著的換回去，每一格都是更正前的`);
+    assert.equal(validateImportItem('securityTrades', row).errors.length, 0, `${cell}：這樣記，存得進去`);
+    assert.equal(take(/** @type {any[]} */ (fixed), [USUAL]), null, `${cell}：改回去的那一列沒有編號，停下`);
+    assert.equal(take(/** @type {any[]} */ (fixed), [{ ...USUAL, ...change }])?.length, 2, `${cell}：跟更正過的一樣，不是改回去，照以前記成另一筆`);
+    const torn = /** @type {any[]} */ (take([], [one, { ...one, ...change, ...LATE }]));
+    assert.deepEqual([told, torn.length, torn[0][cell]], [1, 1, first[0][cell]], `${cell}：同一份裡同一個編號寫了兩種內容，只差這一格也看得出來，多收的先不收`);
+  }
+  // 帳上那一筆的手續費以前讀成沒有。這次都直接寫、別筆排在前面：以前拿別筆去抵它、加後面那一列
+  const fee = { ...USUAL, ibCommission: '1777', '&': { ibCommission: '1,777' } }, plain = { ...USUAL, ibCommission: '1777' };
+  for (const [cell, change] of Object.entries(OTHER)) {
+    const other = { ...USUAL, ...change }, own = /** @type {any[]} */ (take(/** @type {any[]} */ (take([], [fee])), [other, plain])), was = before(before([], [fee]), [other, plain]), cells = Object.keys(OTHER);
+    const look = (/** @type {any[]} */ rows) => rows.map(row => ({ ...row, ...row.readOld })).map(row => cells.map(each => row[each] ?? null));
+    assert.deepEqual(look(own), look(was), `${cell}：照記著的換回去，就是以前會有的`);
+    assert.deepEqual(own.map(row => validateImportItem('securityTrades', row).errors), [[], []], `${cell}：這樣記，存得進去`);
+  }
 });
 
 test('照報表記成交｜以前也收得進來、只是有一格讀成別的（手續費寫 `1,777` 讀成沒有）：帳上存現在讀的，下次照以前讀的去認。不會同一筆多一份、另一筆不見', () => {
