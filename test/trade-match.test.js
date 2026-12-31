@@ -91,14 +91,14 @@ test('照報表記成交｜兩筆成交、兩份報表的每一種寫法都走�
 /**
  * 下面幾題用的內容。A、T 一模一樣；A2、T2 手續費 2，A3 應收付更正過，A4 沒寫手續費，A5 多了交割日，A7 手續費和應收付都更正過，A8 改成隔一天。
  * J1、J2 的 ibExecID 只差最後一段，J3 差在中間那一段，J4 是別檔；K1、K2 是別種編號、只差最後一段。T3 應收付更正過。
- * X0〜X5 是現在也收不進來的。N 的編號字面就像編號寫法；P、Q、R 是 #854 以前原樣存進帳上的：帳戶、代號、編號寫成編號的。 @type {Record<string, Record<string, any>>}
+ * X0〜X5 是現在也收不進來的。N 的編號字面就像編號寫法；P、Q、R 是 #854 以前原樣存進帳上的：帳戶、代號、編號寫成編號的；V、W 跟 Q 同一檔。 @type {Record<string, Record<string, any>>}
  */
 const CELLS = { A: {}, T: {}, A2: { ibCommission: '2' }, T2: { ibCommission: '2' }, A3: { netCash: '1198' }, A4: { ibCommission: '' }, A5: { settleDateTarget: '20261104' }, A7: { netCash: '1198', ibCommission: '2' }, A8: { tradeDate: '20261103' }, A9: { netCash: '1190' },
   B: { ibCommission: '5' }, B3: { netCash: '1190' }, B4: { netCash: '1190', transactionID: '1&#50;34' }, B6: { netCash: '1180', transactionID: '1&#50;34' }, B8: { ibCommission: '7', transactionID: '1&#50;34' }, B5: { ibCommission: '5', settleDateTarget: '20261104' }, B7: { ibCommissionCurrency: 'GBP' },
   C: { tradeDate: '20261103' }, D: { buySell: 'SELL' }, E: { symbol: 'VT' }, F: { accountId: 'U8' }, G: { accountId: 'U8', netCash: '700' }, S: { accountId: 'U8', netCash: '700', transactionID: '7001' }, H: { netCash: '1196' }, I: { netCash: '1190', tradeID: '8001' },
   T3: { netCash: '1198' }, J1: { ibExecID: '00c5.7.01.01' }, J2: { ibExecID: '00c5.7.01.02', netCash: '1198' }, J3: { ibExecID: '00c5.7.02.01', netCash: '1198' }, J4: { ibExecID: '00c5.7.01.02', netCash: '1198', symbol: 'VT' }, K1: { transactionID: '7.01' }, K2: { transactionID: '7.02', netCash: '1198' },
   X0: { currency: 'EUR' }, X1: { currency: '' }, X2: { netCash: '' }, X3: { ibCommissionCurrency: 'EUR' }, X4: { buySell: 'BUY (Ca.)' }, X5: { quantity: '0' },
-  N: { transactionID: '1&#50;34' }, Z: { transactionID: '1234' }, P: { accountId: 'U&#55;', tradeID: '8001' }, Q: { symbol: 'CSP&#88;' }, Q2: { symbol: 'CSP&#88;', ibCommission: '2' }, Q5: { symbol: 'CSP&#88;', ibCommission: '5' }, R: { tradeID: '800&#49;' } };
+  N: { transactionID: '1&#50;34' }, Z: { transactionID: '1234' }, P: { accountId: 'U&#55;', tradeID: '8001' }, Q: { symbol: 'CSP&#88;' }, Q2: { symbol: 'CSP&#88;', ibCommission: '2' }, Q5: { symbol: 'CSP&#88;', ibCommission: '5' }, R: { tradeID: '800&#49;' }, V3: { symbol: 'CSP&#88;', netCash: '1198' }, W3: { symbol: 'CSP&#88;', netCash: '1190' } };
 /** 一份一份收下去。帳上先有的，寫成 `[P]`：照 #854 以前那樣存。 @param {string} why @param {string[]} reports */
 const after = (why, reports) => reports.reduce((rows, text) => { const next = text[0] === '[' ? before(rows, paper(text.slice(1, -1), CELLS)) : take(rows, paper(text, CELLS)); assert.ok(next, `${why}：「${text}」要收得進去（${reports.join(' ｜ ')}）`); return next; }, /** @type {any[]} */ ([]));
 /** 最後那一份要停下，前面的都收得進去。 @param {string} why @param {...string} reports */
@@ -168,6 +168,9 @@ test('照報表記成交｜這次的一列帶著好幾種編號，每一種都�
   stops('帳戶是編號寫法，排在第二的編號一樣', '[P]', 'A3,nd');
   takes('帳戶是編號寫法、應收付更正過、沒有一樣的編號：分不出來，照收（守不到，FIN-269）', ['trd 8001 1199 1', 'txn 7001 1198 1,'], '[P]', 'A3,n');
   stops('代號是編號寫法，應收付更正過', '[Q]', 'A3,n');
+  // 代號的字面就像編號寫法：帳上的照換好的比，這次的照字面記，兩邊看起來不一樣，還是同一個地方
+  stops('沒有編號，應收付更正過', '[Q]', 'V3,');
+  stops('同一種編號、號碼不同，可是這次在那裡還列了一筆沒有編號的', '[Qn]', 'Qn V3,', 'V3 W3,n');
   stops('編號是編號寫法', '[Rd]', 'A8,nd');
   // 鍵的字面就像編號寫法：帳上那一筆說不定是別的成交，這次照鍵換掉，換上來的說不定是另一筆多收的
   stops('換上來的是帳上多收的那一筆', '[Nn]', 'Nn B3,d', 'B4nd');
