@@ -1645,6 +1645,7 @@ test('匯入帳單、按了「改到其他卡片」，原來那一次才知道�
 });
 
 test('信用卡費改選了月份、還在讀的時候匯入帳單：不管哪一次先讀完、後來有沒有跳過去，選單和底下的數字都是同一個月', async () => {
+  if (parts(today)[1] === 1) turn(1);   // 桌機的月份選單只列同一年的：上個月要跟這個月同一年
   const page = '#transactions', [year, month] = parts(today), back = (/** @type {number} */ n) => { const d = new Date(year, month - 1 - n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
   const [now, before, billed, lastYear] = [0, 1, 3, 14].map(back), amount = /** @type {Record<string, number>} */ ({ [now]: 777, [before]: 707, [billed]: 770, [lastYear]: 717 });
   /** 手機的年月、桌機的年月、本月消費。 */
@@ -1677,7 +1678,7 @@ test('信用卡費改選了月份、還在讀的時候匯入帳單：不管哪�
   await choose('#monthSel', now);
 });
 
-test('銀行收支選了月份、還在讀的時候換範圍、選帳戶、打字找：讀回來都還在', async () => {
+test('銀行收支選了月份、還在讀的時候換範圍、選帳戶、打字找：原本沒選帳戶、沒打字的，讀回來都還在', async () => {
   const [year, month] = parts(today), months = [0, 1].map(n => { const d = new Date(year, month - 1 - n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
   await open('#cashflow', () => { DB.transactions = months.map(each => ({ id: each, date: `${each}-01`, type: 'expense', category: '餐飲', amount: 700, summary: '合成的店', account: '甲銀行' })); });
   await choose('#monthPick', months[0]);   // 前一題選過別的
