@@ -173,6 +173,8 @@ test('★Stage 1｜同末碼撞多顆＝停手（沒有回答就不更新、不�
   assert.equal(two.accounts.length, 2, '★帳戶數不變');
   assert.equal(two.accounts[0].balance, 1); assert.equal(two.accounts[1].balance, 2);
   assert.deepEqual(verdicts(two, p), ['ambiguous'], '★預覽拿來問，兩個都在選項裡');
+  const blind = { accounts: two.accounts.map((a, n) => (n ? { ...a, id: undefined } : a)) };
+  assert.deepEqual(verdicts(blind, p), ['not-asked'], '有一個選不到（沒有編號）：整列不問，也不動');
   // 綜合對帳單版的歧義：兩顆 suffixOnly 戶同末碼＝也停手（分不出 900100 是哪一顆）
   const twoSuffix = { accounts: [
     { id: 'b1', name: '丙', type: 'cash', currency: 'TWD', bank: '台新', accountNo: '**********1234', accountNoSuffixOnly: true, balance: 3 },
