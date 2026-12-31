@@ -1764,6 +1764,12 @@ test('訂閱歷史圖選了年份卻沒讀成：選單回到底下數字的那�
   await choose(menu, before); broken.clear();
   const late = hold('GET /history'); el('#historySection [data-edit]').click(); send('#modalForm'); await settle(); await early(); await late();
   assert.deepEqual(shown(), both(before), '後面那一次讀到了');
+  // 換成整頁又重畫，還在讀訂閱清單的時候，前一次才知道讀不到：他選的一樣算數
+  await choose(menu, first);
+  { broken.add('GET /history'); const old = hold('GET /history');
+    await choose(menu, before); broken.clear();
+    const list = hold('GET /subscriptions'); app.router(); await settle(); await old(); await list();
+    assert.deepEqual(shown(), both(before), '整頁又重畫'); }
   await choose(menu, next);
   assert.deepEqual(shown(), both(next), '選了還沒到的那一年');
   turn(0); await again(page);
