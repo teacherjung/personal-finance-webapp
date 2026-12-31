@@ -10,7 +10,7 @@ import { icon } from './icons.js';
 import { isCardTx, isOneOff } from './categories.js';
 import { sortRows, thBuilder, bindSortClicks } from './tx-sort.js';
 import { fileToBase64 } from './file-util.js';
-import { deriveMonths, followMonth } from './month-select.js';
+import { deriveMonths, followMonth, freshPick } from './month-select.js';
 import { big, signed } from './overview-cards.js';
 import { openOverviewDialog } from './overview-windows.js';
 import { TRACK } from './theme.js';
@@ -30,7 +30,7 @@ import { defaultWithTimeout, MODE_TIMEOUT_MS } from './backup-export.js';
 
 let monthFilter = monthKey();   // 畫面上的月份；他自己選的才記在 monthPicked
 let monthPicked = '';
-let monthAsked = '';   // 他剛選、還沒讀回來的那個月；讀不到就不算，人已經不在這一頁上也一樣
+const monthAsked = freshPick(() => currentNavSeq());   // 他剛選、還沒讀回來的那個月；讀不到就不算
 let flowFilter = 'daily';   // 明細範圍：CASHFLOW_SCOPES 的值；換月回到日常
 let ledgerAccount = '';    // 帳戶篩選：空字串＝全部，其餘是 cashflowAccountKey
 let ledgerQuery = '';
@@ -384,7 +384,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
       api('/own-transfers').catch(() => [])]);   // 只是多問一句：這一份讀不到，收支照樣要看得到
   } catch (e) {
     if (cashflowRead === flight) cashflowRead = null;
-    if (generation === renderGeneration) monthAsked = '';
+    if (generation === renderGeneration) monthAsked.set('');
     if (current()) {
       beginRetryFocusCommit(focusJob, flight);
       const restore = saved === renderedState && saved?.visit === visit && (currentWorkspace() === saved
@@ -428,11 +428,11 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   if (Array.isArray(transferRes) && transferRes.length) transferSubs = transferRes.map(s => s.label).filter(Boolean);
   const all = allRaw.filter(t => !isCardTx(t));   // 只吃現金流帳本
   const months = deriveMonths(all);
-  const next = followMonth(monthAsked || monthPicked, saved?.month ?? '', months, monthKey());
+  const next = followMonth(monthAsked.get() || monthPicked, saved?.month ?? '', months, monthKey());
   // 沒有人選、自己換過去的也是換月：上個月找到一半的字、選的帳戶、翻到第幾頁都不留
   if (next.month !== monthFilter) { flowFilter = 'daily'; ledgerAccount = ''; ledgerQuery = ''; ledgerPage = 0; openRow = null; }
   ({ month: monthFilter, picked: monthPicked } = next);
-  monthAsked = '';
+  monthAsked.set('');
   const th = thBuilder(listSort);
   // 所選月份摘要（內轉不進收入/支出加總，只影響帳戶間流動——與後端 derive.computeCashflow 同口徑）
   const subs = Array.isArray(transferRes) ? transferRes : [];
@@ -493,7 +493,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   { const own = byId('cfOwn'); if (own) own.onclick = () => openOwnAsks(asks); }
   const goMonth = (/** @type {string} */ month) => {
     if (!month) return;
-    monthAsked = month;
+    monthAsked.set(month);
     // 換月回到日常、全部帳戶、第 1 頁（參考包「月份選擇器」那一列）
     flowFilter = 'daily'; ledgerAccount = ''; ledgerQuery = ''; ledgerPage = 0; openRow = null;
     renderCashflow();

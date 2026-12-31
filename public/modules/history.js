@@ -3,11 +3,12 @@ import { api, byId, esc, money, monthKey, openForm, confirmDelete, toast, curren
 import { CHART, AXIS, GRID } from './theme.js';
 import { icon } from './icons.js';
 import { swap } from './hold-place.js';
+import { freshPick } from './month-select.js';
 const MONTH_LABELS = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
 let histChart = null;
 let selectedYear = '';   // 畫面上的那一年
 let yearPicked = '';   // 他自己選的那一年；空字串＝走進來的時候看今年，分頁會一直開著
-let yearAsked = '';   // 他剛選、還沒讀回來的那一年；讀不到就不算，人已經不在這一頁上也一樣
+const yearAsked = freshPick(() => currentNavSeq());   // 他剛選、還沒讀回來的那一年；讀不到就不算
 let renderedNav = -1;   // 上一次畫，是哪一趟走進來的
 let sectionRoot = null;
 let asked = 0;   // 問到第幾次：背景重畫和他存好的那一次會同時在路上，先問的比較晚回來就不算數
@@ -19,7 +20,7 @@ export async function renderHistorySection(root) {
   let hist;
   try { hist = await api('/history'); } catch {
     if (ask !== asked) return;
-    yearAsked = '';
+    yearAsked.set('');
     const menu = root.querySelector('#histYearSel');
     if (menu) menu.value = selectedYear;   // 選單跟底下的數字要是同一年
     return;
@@ -30,10 +31,10 @@ export async function renderHistorySection(root) {
   if (histChart) { histChart.destroy(); histChart = null; }
 
   const curYear = monthKey().slice(0, 4);
-  if (yearAsked) selectedYear = yearPicked = yearAsked;
+  if (yearAsked.get()) selectedYear = yearPicked = yearAsked.get();
   else if (renderedNav !== currentNavSeq()) selectedYear = yearPicked || curYear;   // 走進來的時候才照今天；還在這一頁上的留在他正在看的那一年。不看這一塊是不是空的：刪掉一筆會整頁重畫，也是空的
   if (selectedYear === curYear) yearPicked = '';   // 就是今年：當成沒選過，過了年照樣跟著走
-  yearAsked = ''; renderedNav = currentNavSeq();
+  yearAsked.set(''); renderedNav = currentNavSeq();
   const years = [...new Set([...hist.map(h => h.month.slice(0, 4)), curYear, selectedYear])].sort();
 
   const byMonth = {};
@@ -65,7 +66,7 @@ export async function renderHistorySection(root) {
     </div>
   `);
 
-  root.querySelector('#histYearSel').onchange = (e) => { yearAsked = e.target.value; renderHistorySection(root); };
+  root.querySelector('#histYearSel').onchange = (e) => { yearAsked.set(e.target.value); renderHistorySection(root); };
   root.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openHistForm(b.dataset.edit, byMonth[Number(b.dataset.m)]));
   root.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
     const h = byMonth[Number(b.dataset.m)];

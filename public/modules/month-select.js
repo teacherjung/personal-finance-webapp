@@ -47,6 +47,15 @@ export function followMonth(picked, shown, months, now) {
   return { month, picked: month === picked && month !== usual ? picked : '' };
 }
 
+/**
+ * 剛選、還沒讀回來的那個月（那一年）。讀成了才記成他選過的；只算選的那一趟：還沒讀回來就走開的，不管後來讀成了沒有，下次走進來都不算。
+ * @param {() => number} visit 現在是第幾趟走進來（換頁序號；當下才問）
+ */
+export function freshPick(visit) {
+  let picked = '', at = -1;
+  return { get: () => (at === visit() ? picked : ''), set: (/** @type {string} */ value) => { picked = value; at = visit(); } };
+}
+
 /** <select> 的 options 標記（含目前選中；清單空時顯示目前值當唯一選項）。
  * @param {string[]} months @param {string} cur @param {(s: any) => string} esc */
 export function monthOptionsHtml(months, cur, esc) {

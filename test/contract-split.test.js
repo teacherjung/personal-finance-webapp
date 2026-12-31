@@ -1943,7 +1943,7 @@ const UNDECLARED_IMPORTED = [
   'lib/safe-map.js',                         // ← 七個後端檔（原型污染安全的 Map 包裝＝安全承重件）
   'public/modules/file-util.js',             // ← cashflow.js／securities.js／transactions-import.js
   'public/modules/icons.js',                 // ← app.js ＋十七個頁面模組（共用圖示）
-  'public/modules/month-select.js',          // ← cashflow.js／transactions.js
+  'public/modules/month-select.js',          // ← cashflow.js／transactions.js／history.js
   'public/modules/settings-store-table.js',  // ← settings.js
   'public/modules/subscriptions-report.js',  // ← subscriptions.js
   'public/modules/tx-sort.js',               // ← settings.js／cashflow.js／securities.js／transactions.js
