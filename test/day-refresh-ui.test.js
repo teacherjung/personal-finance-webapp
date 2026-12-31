@@ -1381,11 +1381,22 @@ test('總覽、資產配置、投資組合、個股研究：他剛存好、畫�
   delete DB.research;
 });
 
-test('個股研究、投資組合：改好、記好之後讀不到新的畫面就說，原來的畫面留著；那時人已經在別頁就不說', async () => {
-  for (const [hash, edit, field, value, saved] of [
-    ['#stock?symbol=VT', '[data-stock-edit]', '#f_thesis', '合成的新論點', '已儲存'], ['#stock?symbol=VT&tab=thesis', '[data-stock-add-checkpoint]', '#f_note', '等除息後再看', '已記錄檢查點'],
-    ['#ib', '[data-edit-h="h1"]', '#f_quantity', '500', '已儲存'],
+test('個股研究、投資組合：改好、記好之後讀不到新的畫面就說，原來的畫面留著；那時人已經在別頁就不說，也不會把那一頁換掉', async () => {
+  for (const [hash, edit, field, value, saved, write] of [
+    ['#stock?symbol=VT', '[data-stock-edit]', '#f_thesis', '合成的新論點', '已儲存', 'PUT /research/r1'], ['#stock?symbol=VT&tab=thesis', '[data-stock-add-checkpoint]', '#f_note', '等除息後再看', '已記錄檢查點', 'PUT /research/r1'],
+    ['#ib', '[data-edit-h="h1"]', '#f_quantity', '500', '已儲存', 'PUT /holdings/h1'],
   ]) for (const gone of [false, true]) {
+    // 還在存，人就走了：存好照樣說，別的都不動
+    await open(hash, () => { DB.research = [{ id: 'r1', symbol: 'VT', thesis: '合成', metrics: '', risks: '', checkpoints: [] }]; });
+    el(edit).click(); await settle();
+    el(field).value = value;
+    const put = hold(write);
+    send('#modalForm'); await settle();
+    await visit('#manual');
+    const other = text('#view'), reads = asked('GET /summary');
+    await put();
+    assert.deepEqual([asked(write), asked('GET /summary') - reads, text('#view') === other, toasts()], [1, 0, true, [saved]], `${hash}，還在存人就走了`);
+
     await open(hash, () => { DB.research = [{ id: 'r1', symbol: 'VT', thesis: '合成', metrics: '', risks: '', checkpoints: [] }]; });
     el(edit).click(); await settle();
     el(field).value = value;

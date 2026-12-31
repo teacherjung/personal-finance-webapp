@@ -754,7 +754,7 @@ $('#snapshotBtn').addEventListener('click', async () => {
     const late = dayRefresh.note(true);   // 抓不到新的股價照樣記，但要說是什麼時候的
     toast(`已記錄本月淨資產快照 📸${late && `（${late}）`}`);
     // 他可能開著表單、字打到一半：換數字就好，不要整頁重來。停在讀不到的樣子的沒有字可以留，整頁再讀一次
-    if (view().querySelector(':scope > .hint, [role="alert"]')) router(); else redrawPage({ newDay: false, rolled: false, asked: true });
+    if (view().querySelector('.hint, [role="alert"]')) router(); else redrawPage({ newDay: false, rolled: false, asked: true });
   } catch (e) { toast(e.message, true); }
   finally { button.disabled = false; }
 });

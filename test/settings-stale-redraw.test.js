@@ -1602,12 +1602,14 @@ for (const [what, happen] of HEALTH_GONE) for (const stayed of what === '關掉�
   hold[queue].push('gate' in slow ? slow.gate : slow.promise);
   inModal('[data-hskip]').click(); await settle();
   assert.deepEqual([acts.length, hold[queue].length], [1, 0], '前提：寫入送出去了，扣在要扣的地方');
+  if (queue === 'actBefore') hold.healthBefore.push(deferred().promise);   // 誰再來讀清單，就會把這一個拿走
   await happen();
   const now = dialog();
   el('toast-root').replaceChildren();
   slow.release(); await settle();
   assert.equal(toasts(), '');
   assert.equal(dialog(), now);
+  assert.equal(hold.healthBefore.length, queue === 'actBefore' ? 1 : 0, '人已經走了，不必再讀清單');
   if (what.startsWith('改開別的窗')) assert.equal(el('f_x').value, '打到一半');
 });
 
