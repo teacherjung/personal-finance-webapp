@@ -132,7 +132,7 @@ test('照報表記成交｜兩筆成交、兩份報表的每一種寫法都走�
  * 下面幾題用的內容。A、T 一模一樣；A1 換了名稱、T1 沒寫名稱；A2、T2 手續費 2，A3 應收付更正過，A4 沒寫手續費，A5、T5 多了交割日（T6 晚一天），A7 手續費和應收付都更正過，A8 改成隔一天。
  * Y 有稅，Y2 手續費和稅都沒寫，Y3 都寫 0，Y4 只有手續費沒寫，Y5 都換成別的，Y6 只有稅沒寫；U 手續費 7，B9 手續費明寫美元。
  * L、M、O 以前也收得進來，只是有一格讀成別的：L 的手續費寫 `1,777`（讀成沒有），M 的名稱、O 的交割日有一個字寫成編號（名稱照字面留著，交割日讀成沒有）。L2 是 L 直接寫的，L3 手續費更正成 2。
- * J1、J2 的 ibExecID 只差最後一段，J3 差在中間那一段，J4 是別檔；J5、J6 跟 J2、J3 一樣，只是另外帶著 transactionID；K1、K2 是別種編號、只差最後一段。T3 應收付更正過。
+ * J1、J2 的 ibExecID 只差最後一段，J3 差在中間那一段，J4 是別檔；J5、J6 跟 J2、J3 一樣，只是另外帶著 transactionID，J7 跟 J2 一樣，只是代號寫成小寫、前面多一格；K1、K2 是別種編號、只差最後一段。T3 應收付更正過。
  * A0、A6、B2、I2 的編號是湊起來的：A6 跟 A 同一個 transactionID、別的 tradeID（A0 寫的是 B 的），I2 反過來，I3 連方向都換了，I4 只有 I2 的 transactionID、手續費 5；B2 的 transactionID 是 B 的、tradeID 是 A 的，應收付也更正過。
  * X0〜X5 是現在也收不進來的；X6〜X8 是取消列，數量寫 0、空白、沒有寫。Z1〜Z9 是取消 A 的那一列（有 A 的編號）：Z1、Z2 各寫一種，Z3 賣出，Z4 是 J1 的 ibExecID，Z5 沒有日期，Z6 沒有數量，Z7、Z8 買賣別空白、看不懂（不是取消），Z9 是別的帳戶；Z0 也取消 A，可是沒寫帳戶。
  * N 的編號字面就像編號寫法；P、Q、R 是 #854 以前原樣存進帳上的：帳戶、代號、編號寫成編號的；V、W 跟 Q 同一檔。 @type {Record<string, Record<string, any>>}
@@ -142,7 +142,7 @@ const CELLS = { A: {}, T: {}, A1: { description: '別名' }, T1: { description: 
   B9: { ibCommission: '5', ibCommissionCurrency: 'USD' }, U: { ibCommission: '7' }, Y: { taxes: '3' }, Y2: { ibCommission: '' }, Y3: { ibCommission: '0', taxes: '0' }, Y4: { ibCommission: '', taxes: '3' }, Y5: { ibCommission: '2', taxes: '4' }, Y6: { ibCommission: '2' },
   C: { tradeDate: '20261103' }, D: { buySell: 'SELL' }, E: { symbol: 'VT' }, F: { accountId: 'U8' }, G: { accountId: 'U8', netCash: '700' }, S: { accountId: 'U8', netCash: '700', transactionID: '7001' }, H: { netCash: '1196' }, I: { netCash: '1190', tradeID: '8001' },
   L: { ibCommission: '1777', '&': { ibCommission: '1,777' } }, L2: { ibCommission: '1777' }, L3: { ibCommission: '2' }, M: { ibCommission: '3', description: '合成C', '&': { description: '合成&#67;' } }, O: { ibCommission: '4', settleDateTarget: '20261104', '&': { settleDateTarget: '2026110&#52;' } },
-  T3: { netCash: '1198' }, J1: { ibExecID: '00c5.7.01.01' }, J2: { ibExecID: '00c5.7.01.02', netCash: '1198' }, J3: { ibExecID: '00c5.7.02.01', netCash: '1198' }, J4: { ibExecID: '00c5.7.01.02', netCash: '1198', symbol: 'VT' }, J5: { transactionID: '7099', ibExecID: '00c5.7.01.02', netCash: '1198' }, J6: { transactionID: '7099', ibExecID: '00c5.7.02.01', netCash: '1198' }, K1: { transactionID: '7.01' }, K2: { transactionID: '7.02', netCash: '1198' },
+  T3: { netCash: '1198' }, J1: { ibExecID: '00c5.7.01.01' }, J2: { ibExecID: '00c5.7.01.02', netCash: '1198' }, J3: { ibExecID: '00c5.7.02.01', netCash: '1198' }, J4: { ibExecID: '00c5.7.01.02', netCash: '1198', symbol: 'VT' }, J5: { transactionID: '7099', ibExecID: '00c5.7.01.02', netCash: '1198' }, J6: { transactionID: '7099', ibExecID: '00c5.7.02.01', netCash: '1198' }, J7: { ibExecID: '00c5.7.01.02', netCash: '1198', symbol: ' cspx' }, K1: { transactionID: '7.01' }, K2: { transactionID: '7.02', netCash: '1198' },
   X0: { currency: 'EUR' }, X1: { currency: '' }, X2: { netCash: '' }, X3: { ibCommissionCurrency: 'EUR' }, X4: { buySell: 'BUY (Ca.)' }, X5: { quantity: '0' }, X6: { buySell: 'BUY (Ca.)', quantity: '0' }, X7: { buySell: 'BUY (Ca.)', quantity: '' }, X8: { buySell: 'BUY (Ca.)', quantity: undefined },
   A0: { transactionID: '7001', tradeID: '8002' }, A6: { transactionID: '7001', tradeID: '8099' }, I4: { transactionID: '7009', ibCommission: '5' }, B2: { transactionID: '7002', tradeID: '8001', netCash: '1202' }, I2: { transactionID: '7009', tradeID: '8001' }, I3: { transactionID: '7009', tradeID: '8001', buySell: 'SELL' },
   Z1: { buySell: 'BUY (Ca.)', transactionID: '7001' }, Z2: { buySell: 'BUY (Ca.)', tradeID: '8001' }, Z3: { buySell: 'SELL (Ca.)', transactionID: '7004' }, Z4: { buySell: 'BUY (Ca.)', ibExecID: '00c5.7.01.01' }, Z5: { buySell: 'BUY (Ca.)', transactionID: '7001', tradeDate: '' },
@@ -318,6 +318,7 @@ test('照報表記成交｜這次的一列帶著好幾種編號，每一種都�
   stops('ibExecID 只差最後一段', 'J1,', 'J2');
   for (const reports of [['J1', 'J2,!'], ['J1,', 'J2,!'], ['J1 J2,!'], ['J2,! J1'], ['J1,! J2,!']]) leaves('ibExecID 只差最後一段', ...reports);
   takes('都是直接寫的，照以前那樣各記一筆', ['exe 00c5.7.01.01 1199 1', 'exe 00c5.7.01.02 1198 1'], 'J1', 'J2');
+  leaves('代號的大小寫、前後空白不算，還是同一檔', 'J1', 'J7,!');
   takes('差在中間那一段，是兩筆', ['exe 00c5.7.01.01 1199 1', 'exe 00c5.7.02.01 1198 1,'], 'J1', 'J3,');
   takes('別檔的，是組合單的另一腿', ['exe 00c5.7.01.01 1199 1', 'exe 00c5.7.01.02 1198 1,'], 'J1', 'J4,');
   takes('別種編號沒有這個規則', ['txn 7.01 1199 1', 'txn 7.02 1198 1,'], 'K1', 'K2,');
@@ -463,6 +464,8 @@ test('照報表記成交｜兩個帳戶、號碼剛好一樣：以前就收得�
     const [keyed] = before([], paper('An', CELLS)); take([{ ...keyed, sourceRef: 'ib|txn|7001', sourceAccountId: none, sourceAccountLabel: none }], paper('A3,d', CELLS));
     assert.equal(told, 1, '哪裡都沒有帳戶的，說不定就是這個帳戶的：先不收');
   }
+  const [apart] = before([], paper('An', CELLS)); take([{ ...apart, sourceRef: 'ib|txn|7001' }], paper('A,n X4', CELLS));
+  assert.equal(told, 0, '鍵裡沒有帳戶、另外記著的，就是那個帳戶的：同一筆原樣再列一次，那一天有取消列也沒有動到它');
   takes('同一份裡的兩個帳戶，沒有編號、內容一樣', ['沒有編號 1199 1', '沒有編號 1199 1,'], 'A F,');
 });
 
