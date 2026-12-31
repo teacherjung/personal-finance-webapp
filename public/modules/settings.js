@@ -14,6 +14,7 @@ import { thBuilder, bindSortClicks } from './tx-sort.js';   // 表頭三角形�
 import { withTimeout } from './boot-sequence.js';
 import { runExport, exportNotice, defaultWithTimeout, MODE_TIMEOUT_MS } from './backup-export.js';   // 匯出備份「按下去會說話」（先驗再存，見 exportBtn 的 onclick）
 import { subcategoryOptionsHtml } from './form-options.js';   // 子類下拉「保留清單外的現值」的單一實作（#409）
+import { cashflowCategory } from './cashflow-model.js';   // 沒有分類的支出寫「繳信用卡費」，跟銀行收支同一份
 import { resolveFxTable, positiveRate } from './fx-rates.js';
 import { portfolioCaps } from './portfolio-risk.js';
 import { portfolioQuoteSymbols, portfolioQuoteWritePlan } from './portfolio-quotes.js';   // 「立即更新」只抓匯率，跟投資頁「更新報價」用同一套代號與寫回精度
@@ -1294,7 +1295,7 @@ function openBankLearnedManager(list) {
   const render = (/** @type {any[]} */ rows) => {
     const body = rows.map(r => `<tr>
       <td>${esc(r.summary)}${r.counterparty ? `<br><span class="muted" style="font-size:11px">→ ${esc(r.counterparty)}</span>` : ''}</td>
-      <td>${r.key.startsWith(' 不是登記的帳戶|#') ? '不算內轉' : `<span class="flow-tag ${flowCls(r.type)}">${flowLbl(r.type)}</span> ${esc(r.category || '（不分類）')}${r.subcategory ? '・' + esc(r.subcategory) : ''}`}</td>
+      <td>${r.key.startsWith(' 不是登記的帳戶|#') ? '不算內轉' : `<span class="flow-tag ${flowCls(r.type)}">${flowLbl(r.type)}</span> ${esc(cashflowCategory(r).join('・') || '（不分類）')}`}</td>
       <td><button class="btn-danger btn-sm" data-del="${esc(r.key)}" title="刪除這條規則">${icon('trash', 15)}</button></td>
     </tr>`).join('');
     const tableBody = body || '<tr><td colspan="3" class="empty">還沒有學過任何規則。編輯銀行交易的金流或分類後，系統會記住判斷。</td></tr>';

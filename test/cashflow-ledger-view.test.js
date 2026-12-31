@@ -4,8 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CASHFLOW_SCOPES, cashflowAccountChoices, cashflowAccountKey, cashflowCategoryMark, cashflowCoverageText, cashflowInScope, cashflowLedgerRows,
-  cashflowMonthSummary, cashflowPage, cashflowSubtotal, transferOutTotal,
+  CASHFLOW_SCOPES, cashflowAccountChoices, cashflowAccountKey, cashflowAppliedText, cashflowBlankChoice, cashflowCategory, cashflowCategoryMark, cashflowCategoryNote, cashflowCoverageText, cashflowInScope, cashflowLedgerRows,
+  cashflowMonthSummary, cashflowPage, cashflowSubtotal, hasCardDetail, transferOutTotal,
 } from '../public/modules/cashflow-model.js';
 import { EXPENSE_TREE, INCOME_TREE } from '../public/modules/categories.js';
 import { icon } from '../public/modules/icons.js';
@@ -90,6 +90,90 @@ test('帳戶與搜尋：帳戶名存成數字、清單的（備份裡才會有�
   const find = (/** @type {Partial<{scope:string,account:string,query:string}>} */ f) => ids(cashflowLedgerRows(rows, { scope: 'all', account: '', query: '', ...f }));
   assert.deepEqual(cashflowAccountChoices(rows).map(c => find({ account: c.value })), ['r0,r1', 'r2,r3', 'r8', 'r4,r5,r6,r7']);
   assert.deepEqual(['7', '乙戶', 'object', '丙戶'].map(query => find({ query })), ['r0,r1', 'r2,r3', '', '']);
+});
+
+// 沒有分類的四種：繳信用卡費、刷金融卡買東西、刷金融卡退貨、收入（退回來的那一筆記在卡片那一頁，這裡只是錢進來）
+const FEE = { id: 'f1', date: '2026-11-23', type: 'expense', category: '', subcategory: '', account: '活存', amount: 7700, bankSummary: '合成扣款', bankNote: '合成銀行' };
+const SWIPE = { ...FEE, id: 'f2', bankSummary: '刷卡消費', bankNote: '合成店家' }, BACK = { ...SWIPE, id: 'f3', type: 'income', bankSummary: '刷卡退貨' }, BLANK_IN = { ...FEE, id: 'f4', type: 'income' };
+// 很早匯入的，沒有另外存帳單印的字，最早那幾份連鑰匙都沒有；手動記的，摘要是他自己寫的
+const OLD = { ...SWIPE, source: 'bank', bankSummary: undefined, bankNote: undefined, note: '合成店家', bankKey: '刷卡消費|合成店家' }, OLDEST = { ...OLD, note: '刷卡消費・合成店家', bankKey: undefined }, BY_HAND = { type: 'expense', category: '', summary: '刷卡消費', note: '刷卡消費' };
+
+test('分類那一欄：沒有分類的寫出它是什麼，搜尋也找得到；有分類的照分類寫；沒有分類的收入沒有字', () => {
+  const words = (/** @type {any} */ t) => cashflowCategory(t).join('/');
+  assert.equal(words({ ...FEE, category: '生活', subcategory: '卡費' }), '生活/卡費');
+  for (const subcategory of ['', ' ', undefined]) assert.equal(words({ ...FEE, category: '生活', subcategory }), '生活');
+  assert.equal(words({ ...SWIPE, category: '其他', subcategory: '未分類' }), '其他/未分類', '刷金融卡的，沒對到明細的那幾筆照樣有分類');
+  for (const category of ['', ' ', undefined, null]) for (const subcategory of [category, '房租']) assert.equal(words({ ...FEE, category, subcategory }), '繳信用卡費', '大分類空著的，算消費時也跳過');
+  assert.deepEqual([{ ...FEE, category: 7 }, { ...BLANK_IN, subcategory: '薪資' }].map(words), ['7', '薪資'], '備份裡存成數字的，算消費時有算，不是繳卡費');
+  assert.deepEqual([{ ...BY_HAND, summary: '還信用卡' }, BY_HAND].map(words), ['繳信用卡費', '繳信用卡費'], '手動記的，沒有帳單上的字');
+  assert.deepEqual([SWIPE, { ...SWIPE, summary: '買菜' }, BACK, OLD, OLDEST, { ...OLDEST, note: '刷卡消費', bankKey: '' }, { ...OLD, bankKey: JSON.parse('{"toString":null}'), type: 'income' }, BLANK_IN, { type: 'transfer' }, null].map(words), [...Array(6).fill('刷金融卡'), '', '', '', ''], '摘要改過的，看帳單印的');
+  const found = (/** @type {string} */ query) => ids(cashflowLedgerRows([...ROWS, FEE, SWIPE, BACK, BLANK_IN], { scope: 'all', account: '', query }));
+  assert.equal(found('繳信用卡費'), 'f1');
+  assert.equal(found('刷金融卡'), 'f2,f3');
+});
+
+test('分類選單值是空的那一項：支出都有「繳信用卡費」；刷金融卡的，找不到刷卡明細、現在也有分類的才沒有；收入，現在就沒有分類的才有', () => {
+  const label = (/** @type {string} */ flow, /** @type {any} */ t, /** @type {boolean|null} */ detail = false) => cashflowBlankChoice(flow, t, detail).map(each => { assert.equal(each.value, ''); return each.label; }).join('、');
+  const fee = '繳信用卡費（不算消費）', card = '刷金融卡（明細記在信用卡費頁）';
+  for (const t of [undefined, FEE, { ...FEE, category: '生活' }, BLANK_IN, BY_HAND, { ...BY_HAND, category: '生活' }]) assert.equal(label('expense', t), fee);
+  assert.deepEqual([undefined, BLANK_IN, { ...BLANK_IN, category: ' ' }, { ...BLANK_IN, category: '工作' }, FEE].map(t => label('income', t)), ['', '（不分類）', '（不分類）', '', ''], '換金流的，不會多一項');
+  for (const [flow, t] of /** @type {[string, any][]} */ ([['expense', SWIPE], ['income', BACK], ['expense', { ...SWIPE, summary: '買菜' }], ['expense', OLD], ['expense', OLDEST]])) {
+    assert.equal(label(flow, { ...t, category: ' ' }), card);
+    assert.deepEqual([true, null, false].flatMap(detail => [label(flow, t, detail), label(flow, { ...t, category: '飲食' }, detail)]), [card, card, card, card, card, ''], '找不到明細的，消費只記在這一筆；分不出來的（null），選錯了要改得回來');
+  }
+  for (const t of [undefined, FEE, SWIPE, BLANK_IN, { type: 'transfer' }]) assert.equal(label('transfer', t, true), '');
+});
+
+test('刷金融卡的有沒有刷卡明細：同一份銀行帳單帶進來、帳單印的金額一樣的才算，退貨的是負的；一樣金額的有好幾筆、明細不夠的，或帳單印的讀不出來的，分不出來', () => {
+  const printed = (/** @type {'out'|'in'} */ dir, /** @type {number} */ amount, bank = 'bank') => ({ dir, amount, importBatch: 'b1', bankRef: `${bank}|900100****3301|2026-11-23|${dir}|${amount}|70000|刷卡消費|合成店家` });
+  const out = { ...SWIPE, ...printed('out', 7700) }, back = { ...BACK, ...printed('in', 7700) }, twin = { ...out, date: '2026-11-25' };
+  const bought = { ledger: 'card', source: 'stmt', importBatch: 'c1', bankBatch: 'b1', amount: 7700, note: '合成店家', stmtRef: 'c7|2026-11-22|7700|合成店家' }, returned = { ...bought, amount: -7700, stmtRef: 'c7|2026-11-22|-7700|合成店家' };
+  const found = (/** @type {any} */ t, /** @type {any[]} */ ...others) => hasCardDetail(t, [t, ...others]);
+  assert.deepEqual([found(out, bought), found(back, returned), found(out, bought, back, returned), found(out, { ...bought, amount: 770 }), found(out, { ...bought, stmtRef: 'c7|2026-11-22|7700|國外交易服務費' })], Array(5).fill(true), '後兩筆：跟別人分攤，把明細的金額改小了；帳單自己列了一筆服務費');
+  for (const others of [[], [returned], [{ ...bought, bankBatch: 'b2' }], ...['c7|2026-11-22|77|合成店家', 'c7|2026-11-22|7700|合成店家 國外交易服務費'].map(stmtRef => [{ ...bought, stmtRef }])]) assert.equal(found(out, ...others), false, JSON.stringify(others));
+  assert.equal(found(back, bought), false);
+  for (const bank of ['bank', 'bank2|合成銀行']) for (const [each, detail] of [[{ ...SWIPE, ...printed('out', 7700, bank) }, bought], [{ ...BACK, ...printed('in', 7700, bank) }, returned]]) {
+    assert.deepEqual([found({ ...each, amount: 77, dir: undefined }, detail), found({ ...each, bankRef: each.bankRef.replace('|7700|', '|77|') }, detail)], [true, false], `${bank}：看帳單印的，不看後來改的`);
+  }
+  assert.deepEqual([found(out, twin, bought), found(twin, out, bought), found(out, { ...twin, amount: 77 }, bought), found(out, twin, bought, { ...bought, stmtRef: `${bought.stmtRef}|#2` })], [null, null, null, true]);
+  assert.equal(found(out, twin), false, '一筆明細都沒有的，兩筆都沒有');
+  for (const other of [{ ...twin, importBatch: 'b2' }, { ...twin, ...printed('out', 77), amount: 7700 }, { ...twin, ...printed('in', 7700) }, { ...twin, bankSummary: '跨行轉帳' }]) assert.equal(found(out, other, bought), true, '不是同一種的，不用等它的明細');
+  assert.deepEqual([hasCardDetail(undefined, [bought]), found({ ...out, importBatch: undefined }, { ...bought, bankBatch: undefined }), hasCardDetail(out)], Array(3).fill(false), '新的一筆、認不出是哪一份帳單的');
+  // 備份壞掉才會有：那一筆明細可能是它的，不拿現在的金額猜
+  const odd = [undefined, null, 7, '', JSON.parse('{"toString":null}')];
+  for (const bankRef of [...odd, 'bank|900100****3301', ...['out|', 'out|七千七', '|7700', '出帳|7700'].map(move => `bank|900100****3301|2026-11-23|${move}|70000|刷卡消費|合成店家`)]) {
+    assert.deepEqual([found({ ...out, bankRef }, bought), found({ ...out, bankRef }), found(out, { ...twin, bankRef }, bought), found(out, { ...twin, bankRef }, bought, bought), found(out, { ...twin, bankRef, bankSummary: '跨行轉帳' }, bought)], [null, false, null, true, true], JSON.stringify(bankRef));
+  }
+  assert.deepEqual([returned, bought].map(detail => found({ ...back, bankRef: back.bankRef.replace('|7700|', '||') }, detail)), [null, null], '退貨的也一樣');
+  for (const stmtRef of [...odd, 'c7|2026-11-22', 'c7|2026-11-22||合成店家', 'c7|2026-11-22|七千七|合成店家']) assert.deepEqual([found(out, { ...bought, stmtRef }), found(out, bought, { ...bought, stmtRef })], [null, true], JSON.stringify(stmtRef));
+});
+
+test('分類下面的提醒：選「繳信用卡費」的說什麼時候才選；字看起來是繳卡費、選了別的，說會算兩次', () => {
+  const say = (/** @type {string} */ category, summary = '', remark = '', /** @type {any} */ t = undefined, /** @type {boolean|null} */ detail = false, flow = 'expense') => cashflowCategoryNote({ flow, category, summary, remark }, t, detail);
+  const when = '這張卡的帳單有匯入才選這一項：刷卡明細已經算過消費，這裡不再算一次。', twice = '看起來是繳信用卡費。這張卡的帳單有匯入的話，請選「繳信用卡費（不算消費）」，不然會算兩次。', card = '買了什麼記在「信用卡費」頁，再選分類會算兩次。', same = '「信用卡費」頁找得到這一筆才選這一項（刷兩次，要有兩筆），不然這筆消費就沒算到。';
+  assert.deepEqual([say(''), say('', '房租'), say('', '', '', FEE)], [when, when, when]);
+  const spent = { ...FEE, category: '生活' };
+  assert.deepEqual([say('生活', '信用卡自動扣繳 '), say('生活', '十一月', ' 台新卡費'), say('生活', '十一月', '卡費', spent), say('生活', '繳信用卡', '', spent), say('生活', '十一月', '', { ...spent, bankNote: '台新卡費' })], Array(5).fill(twice), '帳單印的、他寫的都看');
+  assert.deepEqual([say('生活', '房租'), say('生活', '房租', '', spent), say('生活', '房租', '', BLANK_IN), say('居住', '房租', '', FEE), say('其他', '信用卡年費', '', FEE)], Array(5).fill(''), '字看不出是繳卡費的不提醒，按錯成「繳信用卡費」的才改得回去');
+  // 不是在繳帳單，備註剛好寫了信用卡的
+  for (const summary of ['跨轉手續費', 'CD提款', '金融卡消費']) assert.deepEqual([say('其他', summary, '繳信用卡'), say('其他', '十一月', '繳信用卡', { ...spent, bankSummary: summary, bankNote: '繳信用卡' })], ['', ''], summary);
+  for (const [summary, bankKey, note] of [['跨轉手續'], ['跨轉', '跨轉手續費|合成銀行'], ['跨轉', '', '跨轉手續費・合成銀行']]) assert.equal(say('其他', summary, '繳信用卡', { ...spent, source: 'bank', bankSummary: undefined, bankNote: undefined, bankKey, note }), '', '很早匯入的');
+  assert.deepEqual([say('', '', '', SWIPE, true), say('飲食', '', '', SWIPE, true), say('飲食', '', '', { ...SWIPE, category: '飲食' }, true)], [card, card, card]);
+  assert.deepEqual([say('', '', '', SWIPE), say('飲食', '信用卡費', '', SWIPE)], [same, '']);
+  assert.deepEqual([say('', '', '', SWIPE, null), say('飲食', '', '', { ...SWIPE, category: '飲食' }, null)], [same, '「信用卡費」頁找得到這一筆的話，再選分類會算兩次。'], '分不出來的，兩種都提醒');
+  for (const flow of ['income', 'transfer']) assert.equal(say('', '信用卡費', '', FEE, false, flow), '');
+  for (const [category, t, detail] of /** @type {[string, any, (boolean|null)?][]} */ ([['', FEE], ['生活', { ...spent, bankNote: '台新卡費' }], ['飲食', SWIPE, true], ['飲食', SWIPE, null], ['', SWIPE]])) {
+    const form = { flow: 'expense', category, summary: '', remark: '' };
+    assert.deepEqual([cashflowCategoryNote(form, t, detail) !== '', cashflowCategoryNote({ ...form, oneOff: true }, t, detail)], [true, ''], '標了一次性的，整筆不進消費');
+  }
+});
+
+test('同類一起改完，說改了幾筆、幾筆沒有改、為什麼', () => {
+  const said = (/** @type {number} */ skipped, /** @type {number|undefined} */ kept, category = '', back = 0) => cashflowAppliedText({ changed: 2, skipped, kept, back }, category);
+  assert.deepEqual([said(0, 0), said(0, undefined), said(1, 0), said(0, 1), said(0, 1, '飲食'), said(1, 7)], ['分類同步 2 筆', '分類同步 2 筆', '分類同步 2 筆（1 筆方向不符）', '分類同步 2 筆（1 筆沒有刷卡明細，沒有改成這一類）', '分類同步 2 筆（1 筆已經有刷卡明細，沒有改成這一類）', '分類同步 2 筆（1 筆方向不符；7 筆沒有刷卡明細，沒有改成這一類）']);
+  assert.equal(said(0, 7, '飲食', 3), '分類同步 2 筆（7 筆已經有刷卡明細，沒有改成這一類，其中 3 筆從內轉改回來）');
+  const unsure = (/** @type {number} */ still, kept = 0) => cashflowAppliedText({ changed: 2, skipped: 0, kept, unsure: 7, still }, '飲食');
+  assert.deepEqual([unsure(0), unsure(3), unsure(3, 1)], ['分類同步 2 筆（7 筆分不出有沒有刷卡明細，沒有改）', '分類同步 2 筆（7 筆分不出有沒有刷卡明細，沒有改，其中 3 筆還是內轉，請一筆一筆改）', '分類同步 2 筆（1 筆已經有刷卡明細，沒有改成這一類；7 筆分不出有沒有刷卡明細，沒有改，其中 3 筆還是內轉，請一筆一筆改）']);
 });
 
 test('篩選後的合計：內轉只計轉出，其餘收入加、支出減；全部交易不含內轉', () => {

@@ -232,9 +232,9 @@
 - `public/modules/card-issuers.js`（發卡行可選清單＝卡片表單與 `cardIssuerBank` 共用同一份機構清單：**機構代號**／正式名稱／別名／對應的內建範本，歧義由資料算出來；代號＝持久資料，永不改名）
 - `public/modules/card-last-four.js`（卡側末四碼安全字串化＝前後端共用單一實作：`{toString:null}` 炸彈值炸不出＝''、壞型別攤平照字串化答案——hit 比對與顯示欄共用）
 - `public/modules/cards.js`（發卡行下拉＋「其他（自行輸入）」的接線與就地解釋文案——**與前端、雲端多重命中**：這裡的 round-trip 決定既有 `card.issuer` 會不會被靜靜改掉，那是自動歸卡的輸入）
-- `public/modules/cashflow-model.js`（密碼窗文案單一住所——**與雲端領域多重命中**）〔P0.5 匯入密碼池（2026-08-11）〕
+- `public/modules/cashflow-model.js`（密碼窗文案單一住所——**與雲端領域多重命中**；沒有分類的收支寫什麼、編輯視窗怎麼選）〔P0.5 匯入密碼池（2026-08-11）〕
 - `public/modules/cashflow.js`（銀行收支 `applyAll` 與方向略過 toast）
-- `public/modules/categories.js`
+- `public/modules/categories.js`（繳信用卡費、刷金融卡的字樣也住這裡，匯入和畫面共用）
 - `public/modules/form-options.js`（收支的分類／子類下拉「保留清單外的現值」的唯一實作——分類事後被刪掉、或匯入資料帶著舊分類時，這一層決定那筆錢會不會被靜靜改成別的分類；**與前端多重命中**）〔#409 補宣告〕
 - `public/modules/html-escape.js`（帳戶名、卡名拿去比對、抄進明細、填進編輯窗的 `nameText` 與 `nameOrBlank`：備份裡存成數字、清單的，前後端要當成同一個字）
 - `public/modules/ndjson-stream.js`（串流協議解讀：半行/壞行/終端 frame/斷線，純模組可直測）

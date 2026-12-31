@@ -470,10 +470,10 @@ test('標了外幣的不算台幣的卡費：不列進找不到明細的，也�
   assert.deepEqual([lacking([...abroad, pay('2026-09-26', 700, 'TWD', '台新卡費')]), stray([...abroad, pay('2026-09-26', due(TAISHIN, '2026-09'))], undefined, '2026-09')], [[], [0, 0]], '那一期只刷了外幣：帳單一樣匯過，印的應繳照樣抵');
 });
 
-test('找不到明細的卡費只看沒有分類的支出：刷卡明細、別的支出、退回來的、標了一次性的、已經給了分類的都不算', () => {
-  const pay = paid('2026-11-23', 21700, '合成信用卡費');
-  for (const category of ['', ' ']) assert.deepEqual(stray([{ ...pay, category }], []), [1, 21700]);
-  for (const change of [{ amount: 0 }, { ledger: 'card' }, { type: 'income' }, { amount: -21700 }, { oneOff: true }, { category: '生活' }, { date: '2026-11-31' }, { bankNote: '合成手續費' }, { bankSummary: '金融卡', bankNote: '費用' }]) assert.deepEqual(stray([{ ...pay, ...change }], []), [0, 0], JSON.stringify(change));
+test('找不到明細的卡費看的是沒有分類的支出，不看字；刷卡明細、刷金融卡的、退回來的、標了一次性的、已經給了分類的都不算', () => {
+  const pay = paid('2026-11-23', 21700, '合成信用卡費'), noText = { bankSummary: undefined, bankNote: undefined };
+  for (const change of [{ category: '' }, { category: ' ' }, { bankSummary: '合成扣款', bankNote: '玉山卡' }, { bankSummary: 'AUTOPAY', bankNote: '' }, { ...noText, bankRef: undefined, summary: '刷卡消費' }]) assert.deepEqual(stray([{ ...pay, ...change }], []), [1, 21700], `${JSON.stringify(change)}（最後一種是手動記的，摘要是他自己寫的字）`);
+  for (const change of [{ amount: 0 }, { ledger: 'card' }, { type: 'income' }, { amount: -21700 }, { oneOff: true }, { category: '生活' }, { date: '2026-11-31' }, { bankSummary: '刷卡消費', bankNote: '合成店家' }, { bankSummary: '刷卡消費', bankNote: '合成店家', summary: '買菜' }, { ...noText, bankRef: pay.bankRef.replace('|轉帳|', '|刷卡消費|') }, { ...noText, bankRef: undefined, bankKey: '刷卡消費|合成店家' }, { ...noText, bankRef: undefined, note: '刷卡消費・合成店家' }]) assert.deepEqual(stray([{ ...pay, ...change }], []), [0, 0], JSON.stringify(change));
 });
 
 test('手動記的卡費不知道是哪家的：有一張卡匯過那一期就不追；都沒匯過才算找不到，也不猜是哪張卡', () => {

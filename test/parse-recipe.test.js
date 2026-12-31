@@ -1651,19 +1651,6 @@ test('相容字｜引擎輸出的文字**不**正規化：原文留底／去重�
     '★★備註做了 NFKC ⇒ ****①234 變 ****1234 ⇒ 真支出被判成內轉、從現金流消失');
 });
 
-test('既有缺陷現況｜分類關鍵字認不得相容字（characterization，**不是**本支的界線）', () => {
-  // ⚠️ 只描述現況，**刻意不經過配方引擎**（經過的話，動到「輸出邊界」會連坐這題，兩題就分不開）。
-  //   現況＝`classifyBankTx` 的關鍵字是正規字寫的，`信⽤卡款`(U+2F64) 過不了 `/卡費|信用卡款/`
-  //   ⇒ 繳卡費掉進「其他/未分類」、與已分類的卡明細重複計算。**main 上就到得了**，不是本支造成。
-  //   要修是修**分類那一層**（比對用正規形、原文不動）。修好那天這題會紅：**紅了就把這題刪掉**。
-  const tx = (/** @type {string} */ summary) => ({ acctSuffix: '3301', acctMasked: '900100****3301',
-    date: '2026-06-11', summary, direction: /** @type {const} */ ('out'), amount: 500, balance: 730, note: '' });
-  assert.deepEqual(classifyBankTx(tx(toRad('信用卡款')), new Set()),
-    { type: 'expense', category: '其他', subcategory: '未分類' }, '現況：相容字寫法漏認');
-  assert.deepEqual(classifyBankTx(tx('信用卡款'), new Set()),
-    { type: 'expense', category: '', subcategory: '' }, '對照組：正規字寫法＝繳卡費不分類（差別只在字體）');
-});
-
 test('相容字｜槽位長度量「這一趟真的拿去比對的那個字串」', () => {
   // minLen 存在的理由＝1 字錨點會在交易列或常見版面文字上誤觸發。
   // 舊尺（預設）＝main：`㈱` 只有一個字元 ⇒ 拒收。

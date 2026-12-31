@@ -75,6 +75,26 @@ export const isOneOff = (t) => t?.oneOff === true && !isCardTx(t) && (t?.type ==
 /** 台幣的一筆；沒標幣別的就是台幣。標了外幣的不進消費，也不拿來對信用卡帳單：數字一樣，不是同一筆錢。幣別轉不成文字的（備份檔裡壞掉的）不算台幣。 @param {any} t @returns {boolean} */
 export const isTwdConsumption = (t) => { try { return !t?.currency || String(t.currency).toUpperCase() === 'TWD'; } catch { return false; } };
 
+/** 簽帳金融卡買東西、退貨，銀行明細那一列印的摘要。 */
+export const DEBIT_CARD_SUMMARIES = ['刷卡消費', '刷卡退貨'];
+
+/** 刷卡買東西和退貨，各家銀行在摘要印的字。整格一模一樣才算：只看有沒有「消費」兩個字，轉到「消費帳戶」的錢也會被當成買東西。 */
+export const CARD_SPENDING = [...DEBIT_CARD_SUMMARIES, '金融卡消費', '簽帳卡扣款', '行動支付消費'];
+
+/**
+ * 銀行扣的這一筆看起來是不是繳信用卡費：匯入照它分，編輯視窗照它提醒。繳卡費的不給分類：消費在刷卡明細裡已經算過，再分類就算兩次。
+ * 摘要整格是 CARD_SPENDING 那幾種的不算，備註是店名。其餘寫「卡費」「信用卡款」的都算；只寫「信用卡」「○○卡款」的，看得出是別的東西就不算，那幾種的備註也可能有這幾個字。
+ * 存好以後不看字：沒有分類的支出就是繳卡費（刷金融卡的除外）。相容字（看起來一樣、編碼不同）先換成正規字再比。
+ * @param {string} summary 帳單印的摘要 @param {string} note 其他的字
+ */
+export function paysCardBill(summary, note) {
+  const [printed, text] = [`${summary}`, `${summary} ${note}`].map(each => each.normalize('NFKC'));
+  if (CARD_SPENDING.includes(printed)) return false;
+  if (/卡費|信用卡款/.test(text)) return true;
+  if (/提款|手續/.test(printed) || /房屋貸款|房貸|養育|贍養|年費/.test(text)) return false;
+  return /信用卡|(?<!金融|簽帳)卡款/.test(text);
+}
+
 /**
  * 帳單上「點數／紅利折抵」的字樣（使用者定 2026-08-06：折抵不是退款，是第三種身分「回饋」）。
  * 住在這個分類資料檔、而不是與同族 isCardPayment 為鄰的 lib/statement.js，理由是**前端 import 不到 lib/**，

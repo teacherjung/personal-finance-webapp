@@ -288,9 +288,9 @@ test('靠名字認的帳戶是哪個帳號，只看從對帳單匯進來的交�
 }));
 
 test('照帳單上的字分好的也列出來，寫著現在算成什麼；他教過這一種的不列，只說另外有幾筆', () => {
-  const db = ledger(line(THERE, { amount: 1 }), line(`${THERE} 房貸`, { amount: 2 }), line(THERE, { amount: 3, summary: '網銀轉帳' }), line(THERE, { amount: 4, summary: '利息', direction: 'in' }));
+  const db = ledger(line(THERE, { amount: 1 }), line(`${THERE} 房貸`, { amount: 2 }), line(THERE, { amount: 3, summary: '網銀轉帳' }), line(THERE, { amount: 4, summary: '利息', direction: 'in' }), line(`${THERE} 卡費`, { amount: 5 }));
   db.accounts.push(account('合庫 活存', '90020001237702'));
-  const all = [0, '1', '2・居住・房貸', '3', '4・被動・利息'], net = db.transactions[2];
+  const all = [0, '1', '2・居住・房貸', '3', '4・被動・利息', '5・繳信用卡費'], net = db.transactions[2];
   assert.deepEqual(look(db), [all]);
   // 「其他」底下自己分的、別的大類別底下剛好也叫「未分類」「其他收入」的，都算分過
   for (const [at, ...to] of /** @type {[number, string, string, string][]} */ ([[2, ...LIVING], [2, 'expense', '其他', '紅包'], [2, 'expense', '生活', '未分類'], [3, 'income', '其他', '紅包'], [3, 'income', '工作', '其他收入']])) {
