@@ -794,6 +794,13 @@ test('編輯帳戶：存進去了、回音卻沒收到，改回原來的再存�
   assert.deepEqual([db.accounts[0].balance, all('#modal-root form').length], [7_000, 1], '前提：帳本已經換了，窗還開著');
   type(one('#f_balance'), 1_000); await save();
   assert.deepEqual([db.accounts[0].balance, all('#modal-root form').length], [1_000, 0]);
+  // 只有送過的那幾格再送一次：別的格子他沒動過，這時候別處改的留著
+  one('[data-edit="a1"]').click(); type(one('#f_balance'), 7_000);
+  lost.add('/api/accounts/a1');
+  await save();
+  db.accounts[0].name = '別處改的名稱'; writes.length = 0;
+  await save();
+  assert.deepEqual([writes.map(({ body }) => body), db.accounts[0].name], [[{ type: 'cash', currency: 'TWD', balance: 7_000 }], '別處改的名稱']);
 });
 
 test('編輯帳戶：備份裡壞掉、缺的那幾格，只改名稱按儲存，也照窗上顯示的補好', async () => {
