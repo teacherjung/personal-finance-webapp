@@ -1,5 +1,5 @@
 // @ts-check
-import { api, byId, esc, money, monthKey, openForm, confirmDelete, toast, currentRouteSeq } from '../app.js';
+import { api, byId, esc, money, monthKey, openForm, confirmDelete, toast, currentRouteSeq, currentNavSeq } from '../app.js';
 import { CHART, AXIS, GRID } from './theme.js';
 import { icon } from './icons.js';
 import { swap } from './hold-place.js';
@@ -7,6 +7,7 @@ const MONTH_LABELS = ['1月','2月','3月','4月','5月','6月','7月','8月','9
 let histChart = null;
 let selectedYear = '';
 let yearPicked = '';   // 他自己選的那一年；空字串＝走進來的時候看今年，分頁會一直開著
+let renderedNav = -1;   // 上一次畫，是哪一趟走進來的
 let sectionRoot = null;
 let asked = 0;   // 問到第幾次：背景重畫和他存好的那一次會同時在路上，先問的比較晚回來就不算數
 
@@ -21,7 +22,8 @@ export async function renderHistorySection(root) {
   if (histChart) { histChart.destroy(); histChart = null; }
 
   const curYear = monthKey().slice(0, 4);
-  if (!root.childElementCount) selectedYear = yearPicked || curYear;   // 這一塊畫過了就是還在這一頁上，留在他正在看的那一年
+  if (renderedNav !== currentNavSeq()) selectedYear = yearPicked || curYear;   // 走進來的時候才照今天；還在這一頁上的留在他正在看的那一年。不看這一塊是不是空的：刪掉一筆會整頁重畫，也是空的
+  renderedNav = currentNavSeq();
   const years = [...new Set([...hist.map(h => h.month.slice(0, 4)), curYear, selectedYear])].sort();
 
   const byMonth = {};

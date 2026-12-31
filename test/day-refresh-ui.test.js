@@ -74,6 +74,7 @@ function answer(call, body, query) {
   if (path === '/db') return DB;
   if (path === '/settings') return method === 'PUT' ? Object.assign(DB.settings, body) : DB.settings;
   if (method === 'PUT' && id) return Object.assign(DB[name].find((/** @type {any} */ each) => each.id === id), body);
+  if (method === 'DELETE' && id && Array.isArray(DB[name])) { DB[name] = DB[name].filter((/** @type {any} */ each) => each.id !== id); return { ok: true }; }
   if (path === '/statement/health' || path === '/statement/learned/orphans') return { items: [], total: 0, dismissed: 0 };
   return method === 'GET' && !id && !['cape', 'realyield', 'categories', 'income-categories', 'refund-pairs'].includes(name) ? DB[name] ?? [] : {};
 }
@@ -1575,7 +1576,15 @@ test('分頁開著過到下個月：銀行收支、信用卡費沒選過月份�
   }
 });
 
-test('過了月還停在銀行收支、信用卡費：按篩選、排序都留在正在看的那個月，換到別頁再回來才換；記了未來日期的帳，不會帶去還沒到的月份', async () => {
+/** 按刪除，問他確不確定的時候說好。 @param {string} sel @param {() => Promise<void>} [first] 先把那一筆讀進畫面 */
+const remove = async (sel, first = async () => {}) => {
+  await first();
+  const { confirm } = window;
+  window.confirm = () => true;
+  try { el(sel).click(); await settle(); } finally { window.confirm = confirm; }
+};
+
+test('過了月還停在銀行收支、信用卡費：按篩選、排序、刪除一筆都留在正在看的那個月，換到別頁再回來才換；記了未來日期的帳，不會帶去還沒到的月份', async () => {
   for (const [page, menu, card, press] of /** @type {[string, string, any, () => Promise<void>][]} */ ([
     ['#cashflow', '#monthPick', {}, () => choose('#cfScope', 'expense')],
     ['#transactions', '#monthSel', { ledger: 'card' }, async () => { el('.credit-workspace th.sortable').click(); await settle(); }],
@@ -1589,6 +1598,8 @@ test('過了月還停在銀行收支、信用卡費：按篩選、排序都留�
     await press();
     assert.deepEqual([shown(), card.ledger ? '' : el('#cfSearch').value], [first, card.ledger ? '' : '合成的店'], `${page}：還在這一頁上`);
     if (!card.ledger) assert.equal(el('#cfScope').value, 'expense', '他按的那一下要算數');
+    DB.transactions.push({ ...row(`${first}-07`), id: 'gone' }); await remove('[data-del="gone"]', () => press());
+    assert.deepEqual([asked('DELETE /transactions/gone'), el('[data-del="gone"]'), shown()], [1, null, first], `${page}：刪掉一筆，還在這一頁上`);
     await again(page);
     assert.equal(shown(), month(), `${page}：走開再回來`);
     const now = month();
@@ -1634,6 +1645,9 @@ test('過了年還停在訂閱追蹤：在歷史圖上修正、刪除一筆，�
   el('#historySection [data-edit]').click(); el('#f_amount').value = '777';
   el('#modalForm').requestSubmit(); await settle();
   assert.deepEqual([el(menu).value, DB.history[0].amount], [first, 777]);
+  // 刪掉的是那一年最後一筆：清單裡已經沒有那一年，還是留著
+  await remove('#historySection [data-del]');
+  assert.deepEqual([asked('DELETE /history/this'), DB.history, el(menu).value, all('#historySection [data-del]').length], [1, [], first, 0]);
   await again(page);
   assert.equal(el(menu).value, year(), '走開再回來');
 });
