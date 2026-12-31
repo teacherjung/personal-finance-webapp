@@ -1,6 +1,6 @@
 // @ts-check
-import { isOneOff } from './categories.js';
-import { nameOrBlank } from './html-escape.js';
+import { DEBIT_CARD_SUMMARIES, isOneOff, paysCardBill } from './categories.js';
+import { asText, nameOrBlank } from './html-escape.js';
 import { FILL_GOOD, SPEND_COLORS, SPEND_REST } from './theme.js';
 import { birthText } from './recipe-birth-text.js';   // 規則卡出生結果的白話句（後端只給代碼；2026-08-19）
 
@@ -82,7 +82,7 @@ export function cashflowLedgerRows(rows, { scope, account, query }) {
     if (account && cashflowAccountKey(t?.account) !== account) return false;
     if (!q) return true;
     const { summary, note } = cashflowDescriptionLines(t);
-    return [summary, note, t?.category, t?.subcategory, nameOrBlank(t?.account), t?.date, cashflowDateLabel(t?.date)]
+    return [summary, note, ...cashflowCategory(t), nameOrBlank(t?.account), t?.date, cashflowDateLabel(t?.date)]
       .map(part => (typeof part === 'string' ? part : '')).join('\n').toLowerCase().includes(q);
   });
 }
@@ -109,11 +109,16 @@ export function cashflowPage(count, page, size = CASHFLOW_PAGE_SIZE) {
   return { page: at, pages, start: at * size, end: Math.min(count, (at + 1) * size) };
 }
 
+/** 帳單在銀行那一筆印的方向和金額，存在去重鍵（`bankRef`）裡，他在畫面上改不到。沒有的是空的。 @param {any} t @returns {string[]} */
+const printedMove = (t) => {
+  const parts = asText(t?.bankRef).split('|');
+  return parts[0] === 'bank' ? parts.slice(3, 5) : parts[0] === 'bank2' ? parts.slice(4, 6) : [];
+};
+
 /** 原始方向比可編輯的子分類可靠；缺方向時才退回內轉子分類角色。 @param {any} t @param {{label:string,role?:'out'|'in'|'settle'}[]} subs */
 function isTransferOut(t, subs) {
   if (t.dir === 'out' || t.dir === 'in') return t.dir === 'out';
-  const parts = String(t.bankRef || '').split('|');
-  const refDir = parts[0] === 'bank' ? parts[3] : parts[0] === 'bank2' ? parts[4] : null;
+  const [refDir] = printedMove(t);
   if (refDir === 'out' || refDir === 'in') return refDir === 'out';
   const sub = String(t.subcategory || '');
   if (sub === '內轉出') return true;
@@ -465,6 +470,85 @@ export async function runCardUpload({ busy, navSeq, loadCards, openUploadForm, w
     openUploadForm(cards);
     return 'opened';
   } finally { busy.set(false); }
+}
+
+/** 帳單印的摘要。很早匯入的沒有另外存：看 bankKey 開頭那一段，最早那幾份連它都沒有，看說明開頭（「摘要・備註」）。手動記的沒有。 @param {any} t @returns {string} */
+const printedSummary = (t) => t?.bankSummary ?? (t?.source === 'bank' ? asText(t.bankKey || t.note).split(/[|・]/)[0] : '');
+
+/** 銀行那一列是刷金融卡。手動記的不算：摘要是他自己寫的字，沒有刷卡明細可以對。 @param {any} t */
+export const isDebit = (t) => DEBIT_CARD_SUMMARIES.includes(printedSummary(t));
+
+/** 帳單在銀行那一筆印的金額，退貨的是負的；讀不出來是 NaN。不看現在的：跟別人分攤的，他會改小。 @param {any} t */
+const printedAmount = (t) => { const [dir, amount] = printedMove(t); return dir === 'out' ? Number(amount || NaN) : dir === 'in' ? -Number(amount || NaN) : NaN; };
+
+/**
+ * 刷金融卡的那一筆，買了什麼有沒有記在「信用卡費」頁：同一份銀行帳單帶進來、帳單印的金額一樣的刷卡明細（退貨是負的）。
+ * 明細印的金額在 stmtRef 第三段，後來一樣可能改過。「〈店名〉 國外交易服務費」是匯入時跟著那一筆多記的，不是買了什麼。
+ * @param {any} [t] 銀行那一筆；記新的一筆不給 @param {any[]} [rows] 全部的交易
+ * @returns {boolean|null} null＝分不出來：一份帳單裡一樣金額的有好幾筆、明細卻不夠，或帳單印的讀不出來（備份壞掉才會有），明細可能是它的
+ */
+export function hasCardDetail(t, rows = []) {
+  if (!t?.importBatch) return false;
+  const amount = printedAmount(t), maybe = (/** @type {number} */ other) => other === amount || Number.isNaN(other) || Number.isNaN(amount);
+  const details = rows.filter(each => each.bankBatch === t.importBatch).map(each => asText(each.stmtRef).split('|'))
+    .filter(([, , , store = '']) => !store.endsWith(' 國外交易服務費')).map(([, , printed]) => Number(printed || NaN)).filter(maybe);
+  const mine = details.filter(printed => printed === amount).length;
+  if (mine && mine >= rows.filter(each => each.importBatch === t.importBatch && isDebit(each) && maybe(printedAmount(each))).length) return true;
+  return details.length ? null : false;
+}
+
+/** 有沒有分類，跟算消費時同一個讀法（derive.js 的 pairRefunds）：大分類空著就是沒有，子分類有字也一樣。 @param {unknown} v 大分類 */
+export const filed = (v) => { try { return Boolean(String(v || '').trim()); } catch { return true; } };
+
+/**
+ * 分類那一欄寫的字：大分類、子分類。沒有分類不一定是漏填：繳卡費和刷金融卡的，消費在刷卡明細裡已經算過，所以寫出它是什麼。
+ * @param {any} t @returns {string[]} 真的沒有字可以寫的是空的
+ */
+export function cashflowCategory(t) {
+  const words = [t?.category, t?.subcategory].map(asText).filter(each => each.trim());
+  if (filed(t?.category)) return words;
+  return isDebit(t) ? ['刷金融卡'] : t?.type === 'expense' ? ['繳信用卡費'] : words;
+}
+
+/** 分類選單裡「這是繳信用卡費」的那一項。提醒他選的那一句要寫一樣的字：他自己加的分類也可能叫「繳信用卡費」。 */
+const CARD_BILL = '繳信用卡費（不算消費）';
+
+/**
+ * 分類選單裡值是空的那一項；沒有它，現在沒有分類的一打開視窗就換成選單的第一項。支出都有「繳信用卡費」。
+ * 刷金融卡的，找得到刷卡明細、分不出來、或現在就沒有分類才放：找不到的，消費只記在這一筆，選了就少算。
+ * @param {string} flow @param {any} [t] 正在編輯的那一筆；記新的一筆不給 @param {boolean|null} [detail] hasCardDetail @returns {{ value: string, label: string }[]}
+ */
+export function cashflowBlankChoice(flow, t, detail = false) {
+  if (flow === 'transfer') return [];
+  if (isDebit(t)) return detail !== false || !filed(t.category) ? [{ value: '', label: '刷金融卡（明細記在信用卡費頁）' }] : [];
+  if (flow === 'expense') return [{ value: '', label: CARD_BILL }];
+  return t?.type === flow && !filed(t.category) ? [{ value: '', label: '（不分類）' }] : [];
+}
+
+/**
+ * 分類下面的提醒：空的那一項什麼時候才選，還有選了什麼會讓同一筆消費算兩次。一次性的不提醒：整筆不進消費，選什麼都不會多算、少算。
+ * @param {{ flow: string, category: string, summary: string, remark: string, oneOff?: boolean }} form 視窗裡現在選的、寫的
+ * @param {any} [t] 正在編輯的那一筆 @param {boolean|null} [detail] hasCardDetail
+ */
+export function cashflowCategoryNote({ flow, category, summary, remark, oneOff }, t, detail = false) {
+  if (flow !== 'expense' || oneOff) return '';
+  if (isDebit(t)) return detail ? '買了什麼記在「信用卡費」頁，再選分類會算兩次。'
+    : !category ? '「信用卡費」頁找得到這一筆才選這一項（刷兩次，要有兩筆），不然這筆消費就沒算到。'
+      : detail === null ? '「信用卡費」頁找得到這一筆的話，再選分類會算兩次。' : '';
+  if (!category) return '這張卡的帳單有匯入才選這一項：刷卡明細已經算過消費，這裡不再算一次。';
+  // 匯入的先看帳單印的摘要：視窗裡那一格他可以改
+  return paysCardBill(printedSummary(t) || summary, [t?.bankNote, summary, remark].join(' ')) ? `看起來是繳信用卡費。這張卡的帳單有匯入的話，請選「${CARD_BILL}」，不然會算兩次。` : '';
+}
+
+/**
+ * 同類一起改完那一句。
+ * @param {{ changed: number, skipped: number, kept?: number, back?: number, unsure?: number, still?: number }} applied kept＝刷金融卡的，照有沒有刷卡明細，沒有改成這次選的；back＝那裡面原本是內轉、改回來了的；
+ * unsure＝分不出有沒有刷卡明細，沒有改的；still＝那裡面還是內轉的 @param {string} category 這次選的
+ */
+export function cashflowAppliedText({ changed, skipped, kept, back, unsure, still }, category) {
+  const left = [skipped && `${skipped} 筆方向不符`, kept && `${kept} 筆${category ? '已經有' : '沒有'}刷卡明細，沒有改成這一類${back ? `，其中 ${back} 筆從內轉改回來` : ''}`,
+    unsure && `${unsure} 筆分不出有沒有刷卡明細，沒有改${still ? `，其中 ${still} 筆還是內轉，請一筆一筆改` : ''}`].filter(Boolean).join('；');
+  return `分類同步 ${changed} 筆${left ? `（${left}）` : ''}`;
 }
 
 const [BLUE, TEAL, GOLD, PURPLE, ORANGE, BROWN, SLATE, OLIVE, ROSE, INDIGO] = SPEND_COLORS;
