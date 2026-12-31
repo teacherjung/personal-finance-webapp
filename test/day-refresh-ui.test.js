@@ -1588,15 +1588,21 @@ test('分頁開著過到下個月：銀行收支、信用卡費沒選過月份�
     broken.add('GET /transactions'); const both = [hold('GET /transactions'), hold('GET /transactions')];
     await choose(menu, first); app.router(); await settle(); broken.clear(); for (const each of both) await each();
     assert.match(text('#view'), /載入失敗：合成的失敗/, `${page}：前提`);
+    app.router(); await settle();
+    assert.equal(shown(), month(), `${page}：整頁重畫那一次也沒讀成，沒走開再讀一次`);
     turn(1); await spent();
     assert.equal(shown(), month(), `${page}：整頁重畫那一次也沒讀成`);
     if (card.ledger) {   // 匯入帳單以後要跳去的那個月，沒讀成、或讀成的時候已經不可以畫了，走開以後也不算
       const { renderTransactions, setMonthFilter } = await import('../public/modules/transactions.js');
-      for (const lost of [true, false]) {
+      for (const [why, lost, may] of /** @type {[string, boolean, boolean][]} */ ([['沒讀成', true, true], ['不可以畫了', false, false], ['沒讀成，也不可以畫了', true, false]])) {
         if (lost) broken.add('GET /transactions');
-        let can = true; setMonthFilter(first); const done = renderTransactions(() => can); can = lost; await done; broken.clear();
+        let can = true; setMonthFilter(first); const done = renderTransactions(() => can); can = may; await done; broken.clear();
+        if (lost) for (let n = 0; n < 2; n++) {   // 還在這一頁上，換一下順序（第二次換回來）
+          el('#view th.sortable').click(); await settle();
+          assert.equal(shown(), month(), `匯入完那一次${why}：留在原來的月份`);
+        }
         turn(1); await spent();
-        assert.equal(shown(), month(), `匯入完那一次${lost ? '沒讀成' : '不可以畫了'}`);
+        assert.equal(shown(), month(), `匯入完那一次${why}`);
       }
     }
     // 選了、還沒讀回來就按排序：前一次讀不到，後一次讀到了，他選的要算數
