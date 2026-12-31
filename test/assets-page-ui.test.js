@@ -766,11 +766,10 @@ test('編輯帳戶只送改過的格子：窗開著的時候餘額在別處更�
   one('[data-edit="m"]').click();
   db.accounts[0].balance = 700;
   one('#f_type').value = 'property'; one('#f_type').dispatchEvent(new Event('change', { bubbles: true }));
-  assert.deepEqual(await save(), [['PUT', '/api/accounts/m', { type: 'property', class: '房產' }]], '換了種類，程式幫他填的類別也要送');
-  assert.equal(db.accounts[0].balance, 700);
+  assert.deepEqual(await save(), [['PUT', '/api/accounts/m', { type: 'property', currency: 'TWD', balance: 500, class: '房產' }]], '換了種類，程式幫他填的類別也要送；金額是他在窗上看到的那一個');
 });
 
-test('編輯帳戶：金額、幣別、資產還是負債，動了一樣，存進去的就是他在窗上看到的那一筆錢，不會跟別處剛改的配成另一筆；數字的意思沒有變的，別處的新金額留著', async () => {
+test('編輯帳戶：金額、幣別、種類，動了哪一格都一樣，存進去的就是他在窗上看到的那一筆錢，不會跟別處剛改的配成另一筆；都沒動的，別處的新金額留著', async () => {
   const bank = { ...cash(1_000), currency: 'TWD' }, vase = { id: 'a1', name: '花瓶', type: 'other', class: '收藏', currency: 'TWD', balance: 1_000 };
   for (const [page, was, typed, over, want] of /** @type {[string, any, Record<string, any>, any, any[]][]} */ ([
     ['#bank', bank, { balance: 700 }, { currency: 'USD' }, ['cash', 'TWD', 700]],
@@ -781,8 +780,15 @@ test('編輯帳戶：金額、幣別、資產還是負債，動了一樣，存�
     ['#bank', { ...bank, currency: undefined }, { currency: 'USD' }, { balance: 555_000 }, ['cash', 'USD', 1_000]],
     ['#bank', bank, { type: 'creditcard' }, { balance: 555_000 }, ['creditcard', 'TWD', 1_000]],
     ['#assets', { ...vase, type: 'loan' }, { type: 'property' }, { currency: 'USD', balance: 555_000 }, ['property', 'TWD', 1_000]],
-    ['#assets', vase, { type: 'property' }, { balance: 555_000 }, ['property', 'TWD', 555_000]],
-    ['#bank', { ...bank, currency: undefined }, { name: '乙銀行' }, { balance: 555_000 }, ['cash', 'TWD', 555_000]],
+    ['#assets', vase, { type: 'property' }, { currency: 'USD', balance: 555_000 }, ['property', 'TWD', 1_000]],
+    // 帳上是負的（融資、透支）：種類換了，金額也要是窗上那一個
+    ['#bank', { ...bank, balance: -1_000 }, { type: 'creditcard' }, { balance: 555_000 }, ['creditcard', 'TWD', -1_000]],
+    ['#assets', { ...vase, balance: -1_000 }, { type: 'property' }, { balance: 555_000 }, ['property', 'TWD', -1_000]],
+    // 帳本裡沒寫幣別、沒寫種類的：動了照樣三格一起，沒動就都留著
+    ['#bank', { ...bank, type: undefined, currency: undefined }, { balance: 700 }, { currency: 'USD' }, ['cash', 'TWD', 700]],
+    ['#bank', { ...bank, type: undefined, currency: undefined }, { name: '乙銀行' }, { balance: 555_000 }, [undefined, undefined, 555_000]],
+    ['#assets', { ...vase, currency: undefined }, { name: '大花瓶' }, { balance: 555_000 }, ['other', undefined, 555_000]],
+    ['#bank', { ...bank, currency: 'USD' }, { balance: 700 }, {}, ['cash', 'USD', 700]],
   ])) {
     await go(ledger({ accounts: [was] }));
     location.hash = page; await settle();
@@ -812,8 +818,8 @@ test('編輯帳戶：存進去了、回音卻沒收到，改回原來的再存�
   await save();
   assert.deepEqual([writes.map(({ body }) => body), db.accounts[0].name], [[{ type: 'cash', currency: 'TWD', balance: 7_000 }], '別處改的名稱']);
   // 幣別、資產還是負債也一樣：改回打開時的那一種再存，金額照窗上的，不拿別處的來配
-  for (const [key, over, back] of [['currency', 'USD', 'TWD'], ['type', 'creditcard', 'cash']]) {
-    await go(ledger({ accounts: [{ ...cash(1_000), currency: 'TWD' }] }));
+  for (const [key, over, back] of [['currency', 'USD', 'TWD'], ['type', 'creditcard', 'cash']]) for (const was of ['TWD', undefined]) {
+    await go(ledger({ accounts: [{ ...cash(1_000), currency: was, type: was && 'cash' }] }));
     location.hash = '#bank'; await settle();
     one('[data-edit="a1"]').click(); type(one('#f_' + key), over);
     lost.add('/api/accounts/a1');
@@ -821,12 +827,12 @@ test('編輯帳戶：存進去了、回音卻沒收到，改回原來的再存�
     assert.equal(db.accounts[0][key], over, '前提：帳本已經換了');
     db.accounts[0].balance = 555_000; type(one('#f_' + key), back);
     await save();
-    assert.deepEqual([db.accounts[0].type, db.accounts[0].currency, db.accounts[0].balance], ['cash', 'TWD', 1_000], key);
+    assert.deepEqual([db.accounts[0].type, db.accounts[0].currency, db.accounts[0].balance], ['cash', 'TWD', 1_000], `${key}（帳本裡${was ? '有寫' : '沒寫'}）`);
   }
 });
 
-test('編輯帳戶：備份裡壞掉、缺的那幾格，只改名稱按儲存，也照窗上顯示的補好', async () => {
-  for (const [bad, fixed] of /** @type {[any, any][]} */ ([[{ class: { toString: null } }, { class: '' }], [{ class: { label: '現金' } }, { class: '' }], [{ class: 7 }, { class: '7' }], [{ currency: undefined }, { currency: 'TWD' }], [{ balance: '1000' }, { type: 'cash', currency: 'TWD', balance: 1_000 }], [{}, {}], [{ class: undefined }, {}]])) {
+test('編輯帳戶：備份裡壞掉的那一格，只改名稱按儲存，也照窗上顯示的補好；沒寫幣別、種類的不補，那就是台幣、銀行帳戶', async () => {
+  for (const [bad, fixed] of /** @type {[any, any][]} */ ([[{ class: { toString: null } }, { class: '' }], [{ class: { label: '現金' } }, { class: '' }], [{ class: 7 }, { class: '7' }], [{ currency: undefined, type: undefined }, {}], [{ balance: '1000' }, { type: 'cash', currency: 'TWD', balance: 1_000 }], [{}, {}], [{ class: undefined }, {}]])) {
     await go(ledger({ accounts: [{ ...cash(1_000), currency: 'TWD', ...bad }] }));
     location.hash = '#bank'; await settle();
     one('[data-edit="a1"]').click(); type(one('#f_name'), '甲銀行活存');

@@ -93,11 +93,11 @@ test('只送改過的格子（onlyChanged）｜跟帳本裡的比：開窗的時
   }
 });
 
-test('只送改過的格子（onlyChanged）｜必填的照樣整張檢查：帳本裡本來就空著、他沒有動的，也擋下來；帳本裡沒有的勾選，沒動就不送，存壞的照窗上補好', async () => {
+test('只送改過的格子（onlyChanged）｜必填的照樣整張檢查：帳本裡本來就空著、他沒有動的，也擋下來；帳本裡沒有的數字、勾選，沒動就不送，存壞的照窗上補好', async () => {
   const a = await bootApp();
   for (const [values, want] of /** @type {[any, any][]} */ ([
     [{ name: '', amount: 7 }, null], [{ amount: 7 }, null],
-    [{ name: '甲', amount: 7 }, {}], [{ name: '甲', amount: 7, flag: null }, {}], [{ name: '甲', amount: 7, flag: 'false' }, { flag: false }], [{ name: '甲', amount: 7, flag: true }, {}],
+    [{ name: '甲' }, {}], [{ name: '甲', amount: null }, {}], [{ name: '甲', amount: 7 }, {}], [{ name: '甲', amount: 7, flag: null }, {}], [{ name: '甲', amount: 7, flag: 'false' }, { flag: false }], [{ name: '甲', amount: 7, flag: true }, {}],
   ])) {
     /** @type {any} */ let got = null;
     a.openForm({ title: '沒有動', onlyChanged: true, values, fields: [{ key: 'name', label: '名稱', required: true }, { key: 'amount', label: '金額', type: 'number' }, { key: 'flag', label: '勾選', type: 'checkbox' }], onSubmit: async (/** @type {any} */ out) => { got = out; } });
