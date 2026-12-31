@@ -93,6 +93,22 @@ test('只送改過的格子（onlyChanged）｜跟帳本裡的比：開窗的時
   }
 });
 
+test('只送改過的格子（onlyChanged）｜必填的照樣整張檢查：帳本裡本來就空著、他沒有動的，也擋下來；帳本裡沒有的勾選，沒動就不送，存壞的照窗上補好', async () => {
+  const a = await bootApp();
+  for (const [values, want] of /** @type {[any, any][]} */ ([
+    [{ name: '', amount: 7 }, null], [{ amount: 7 }, null],
+    [{ name: '甲', amount: 7 }, {}], [{ name: '甲', amount: 7, flag: null }, {}], [{ name: '甲', amount: 7, flag: 'false' }, { flag: false }], [{ name: '甲', amount: 7, flag: true }, {}],
+  ])) {
+    /** @type {any} */ let got = null;
+    a.openForm({ title: '沒有動', onlyChanged: true, values, fields: [{ key: 'name', label: '名稱', required: true }, { key: 'amount', label: '金額', type: 'number' }, { key: 'flag', label: '勾選', type: 'checkbox' }], onSubmit: async (/** @type {any} */ out) => { got = out; } });
+    await Promise.resolve();
+    /** @type {HTMLFormElement} */ (document.querySelector('#modalForm')).requestSubmit();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual([got, document.querySelectorAll('#modalForm').length], [want, want ? 0 : 1], JSON.stringify(values));
+    /** @type {HTMLElement|null} */ (document.querySelector('#modal-root .x-close'))?.click();
+  }
+});
+
 const BALANCE = { key: 'balance', label: '目前餘額（原幣，負債請填負數）', type: 'number', required: true };
 
 test('數字欄｜原本的餘額帶小數，改成 0 送得出去，收到的是數字 0', async () => {

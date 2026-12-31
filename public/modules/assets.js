@@ -105,8 +105,14 @@ function accRow(x, colors) {
 }
 function typeLabel(t) { return (accountTypeOptions().find(a => a.value === t) || {}).label || t; }
 
-/** 金額要連著種類和幣別看：窗開著的時候，那兩格可能在別處改過，只送金額的話，他打的數字會變成另一種錢、或變成欠的。 @param {any} acc 打開時的那一筆 @param {any} body */
-const withUnit = (acc, body) => ('balance' in body ? { type: acc.type, currency: acc.currency, ...body } : body);
+/** 金額、幣別、算資產還是負債，合起來才是一筆錢。動了一樣，三格就照窗上的一起送：窗開著的時候別處也改過的話，只送那一格，會配出兩邊都沒有打過的一筆錢
+ *  （他只把台幣改成美元，別處剛匯進來的台幣餘額就變成美元）。數字的意思沒有變的不連著送，別處更新的金額留著：資產換成另一種資產，或帳本裡沒有幣別、只是照窗上補成台幣。
+ *  沒收到回音又改回來的，跟打開時一樣，也算動過。 @param {any} acc 打開時的那一筆 @param {any} body */
+const withUnit = (acc, body) => {
+  const moved = 'balance' in body || ('currency' in body && (acc.currency || body.currency !== 'TWD'))
+    || ('type' in body && (body.type === acc.type || isLiabilityAccount(body) !== isLiabilityAccount(acc)));
+  return moved ? { type: acc.type, currency: acc.currency, balance: acc.balance, ...body } : body;
+};
 
 /** 選了種類就先幫他填好資產類別；自己改過的不動。 @type {Record<string, string>} */
 const CLASS_OF_TYPE = { cash: '現金', property: '房產', 'insurance-cv': '保單', investment: '股票' };

@@ -512,7 +512,7 @@ export function openForm({ title, fields, values = {}, onSubmit, onMount, size =
       let val = raw;
       if (f.type === 'number') val = raw === '' ? null : Number(raw);
       if (f.type === 'checkbox') val = raw === 'true';
-      if (onlyChanged && !sent.has(f.key) && (val ?? '') === (values[f.key] ?? '')) continue;
+      if (onlyChanged && !sent.has(f.key) && (val ?? '') === (values[f.key] ?? (f.type === 'checkbox' ? false : ''))) continue;   // 帳本裡沒有的勾選就是沒勾
       out[f.key] = val;
     }
     for (const key of Object.keys(out)) sent.add(key);   // 沒收到回音的那一次可能已經存進去了：他改回原來的再按一次，照樣要送
