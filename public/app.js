@@ -452,7 +452,7 @@ export function openForm({ title, fields, values = {}, onSubmit, onMount, size =
   const root = $('#modal-root');
   const returnFocusTo = document.activeElement;
   const owns = claimModalRoot();   // r6：async onSubmit 回來時只在仍擁有 modal-root 才 close/toast（切頁或開新窗都作廢）
-  /** 這個窗送過的格子。 @type {Set<string>} */ const sent = new Set();
+  /** 這個窗送過、說不定已經存進去的格子。 @type {Set<string>} */ const sent = new Set();
   const fieldHtml = fields.map(f => {
     const v = values[f.key] ?? f.default ?? '';
     const typed = nameOrBlank(v);   // 打字的格子：存成物件的留空白。填成「[object Object]」的話，只改別的欄位按儲存，也會把這幾個字寫進帳本
@@ -515,7 +515,8 @@ export function openForm({ title, fields, values = {}, onSubmit, onMount, size =
       if (onlyChanged && !sent.has(f.key) && (val ?? '') === (values[f.key] ?? (f.type === 'checkbox' ? false : ''))) continue;   // 帳本裡沒有的勾選就是沒勾
       out[f.key] = val;
     }
-    for (const key of Object.keys(out)) sent.add(key);   // 沒收到回音的那一次可能已經存進去了：他改回原來的再按一次，照樣要送
+    const first = Object.keys(out).filter(key => !sent.has(key));
+    for (const key of first) sent.add(key);   // 沒收到回音的那一次可能已經存進去了：他改回原來的再按一次，照樣要送
     if (submitBtn) submitBtn.disabled = true;
     // busyLabel（2026-08-12）：送出要等好幾秒的表單（AI 解析實測 5–6 秒），只把鈕變灰看起來像當掉——
     // 把文字換成「處理中…」讓使用者知道還在跑。失敗解鎖時要換回來（見下方 catch）。
@@ -534,7 +535,8 @@ export function openForm({ title, fields, values = {}, onSubmit, onMount, size =
       progressEl.textContent = text; progressEl.hidden = false;
     };
     try { await onSubmit(out, { owns, setProgress }); if (owns()) closeAfterSubmit(); }
-    catch (err) { if (owns()) { if (submitBtn) { submitBtn.disabled = false; if (busyLabel) submitBtn.textContent = submitLabel; } if (progressEl) { progressEl.textContent = ''; progressEl.hidden = true; } toast(err.message, true); } }   // 失敗才解鎖重試（鈕字換回、進度清掉）；成功已 close
+    catch (err) { if (owns()) { if (submitBtn) { submitBtn.disabled = false; if (busyLabel) submitBtn.textContent = submitLabel; } if (progressEl) { progressEl.textContent = ''; progressEl.hidden = true; } toast(err.message, true); }   // 失敗才解鎖重試（鈕字換回、進度清掉）；成功已 close
+      if (err.name === 'Error') for (const key of first) sent.delete(key); }   // 伺服器說不收的（api 丟的 Error；連線斷掉是 TypeError），這一次沒有存進去
   };
   if (onMount) onMount(root);
 }

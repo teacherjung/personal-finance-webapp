@@ -105,11 +105,12 @@ function accRow(x, colors) {
 }
 function typeLabel(t) { return (accountTypeOptions().find(a => a.value === t) || {}).label || t; }
 
-/** 編輯窗打開時要比的那一筆。帳本裡沒寫種類、幣別的，先照窗上顯示的填好：沒寫就是銀行帳戶、台幣，不然什麼都沒動也會當成他改過。 @param {any} acc */
-const shownAccount = acc => ({ ...acc, type: acc.type || 'cash', currency: acc.currency || 'TWD' });
-/** 種類（是資產還是負債）、幣別、金額，合起來才是一筆錢。動了哪一格都一樣，三格照窗上的一起送：窗開著的時候別處也改過的話，只送那一格，會配出兩邊都沒有打過的一筆錢
- *  （他只把台幣改成美元，別處剛匯進來的台幣餘額就變成美元）。 @param {any} shown 打開時的那一筆 @param {any} body */
-const withUnit = ({ type, currency, balance }, body) => ('type' in body || 'currency' in body || 'balance' in body ? { type, currency, balance, ...body } : body);
+/** 編輯窗打開時要比的那一筆。帳本裡沒寫類別、幣別的，先照窗上顯示的填好：沒寫就是空白、台幣，不然什麼都沒動也會當成他改過。
+ *  沒寫種類的不填：投資組合只把寫了種類的銀行帳戶算進現金（portfolio-model.js），按儲存就要照窗上補好。 @param {any} acc */
+const shownAccount = acc => ({ ...acc, class: acc.class ?? '', currency: acc.currency || 'TWD' });
+/** 種類（是資產還是負債）、類別、幣別、金額，合起來才說得出這筆錢算在哪裡、是多少。動了哪一格都一樣，四格照窗上的一起送：窗開著的時候別處也改過的話，只送那一格，會配出兩邊都沒有打過的一筆
+ *  （他只把台幣改成美元，別處剛匯進來的台幣餘額就變成美元；他只改欠多少，別處剛改的類別「現金」留著，欠款就算進手上的現金）。 @param {any} shown 打開時的那一筆 @param {any} body */
+const withUnit = ({ type, class: cls, currency, balance }, body) => (['type', 'class', 'currency', 'balance'].some(key => key in body) ? { type, class: cls, currency, balance, ...body } : body);
 
 /** 選了種類就先幫他填好資產類別；自己改過的不動。 @type {Record<string, string>} */
 const CLASS_OF_TYPE = { cash: '現金', property: '房產', 'insurance-cv': '保單', investment: '股票' };
