@@ -342,14 +342,14 @@ test('設定頁：「立即更新」抓到了、卻存不進去：說更新失�
   await boot();
   await go('#settings');
   el('#toast-root').replaceChildren();
-  holdPutBefore = Promise.reject(new Error('存不進去'));
+  holdPutBefore = Promise.reject(new TypeError('Failed to fetch'));   // 送出去的時候連不上
   holdPutBefore.catch(() => {});   // 先接住：還沒送出就被當成沒人接的失敗，考題會直接紅
   calls.length = 0;
   try {
     el('#refreshFx').click();
     await settle();
     assert.equal(calls.filter(c => c.method === 'PUT').length, 1, '前提：真的送出過');
-    assert.deepEqual([...document.querySelectorAll('#toast-root .toast')].map(toast => [toast.className, toast.textContent]), [['toast err', '更新失敗：存不進去']]);
+    assert.deepEqual([...document.querySelectorAll('#toast-root .toast')].map(toast => [toast.className, toast.textContent]), [['toast err', '更新失敗：連不到理財中心，請看看它是不是關掉了']]);
     assert.equal(text('#usdTwdNow'), '現在用 32.5');
     assert.deepEqual([el('#refreshFx').disabled, el('#refreshFx').textContent], [false, '立即更新']);
   } finally { holdPutBefore = null; settingsStore = SETTINGS0(); }
