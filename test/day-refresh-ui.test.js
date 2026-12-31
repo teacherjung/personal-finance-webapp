@@ -1584,6 +1584,12 @@ test('分頁開著過到下個月：銀行收支、信用卡費沒選過月份�
     assert.match(text('#view'), /載入失敗：合成的失敗/, `${page}：前提`);
     turn(1); await spent();
     assert.equal(shown(), month(), `${page}：整頁重畫那一次也沒讀成`);
+    if (card.ledger) {   // 匯入帳單以後要跳去的那個月，沒讀成也不算
+      const { renderTransactions, setMonthFilter } = await import('../public/modules/transactions.js');
+      broken.add('GET /transactions'); setMonthFilter(first); await renderTransactions(); broken.clear();
+      turn(1); await spent();
+      assert.equal(shown(), month(), '匯入完那一次沒讀成');
+    }
     // 選了、還沒讀回來就按排序：前一次讀不到，後一次讀到了，他選的要算數
     broken.add('GET /transactions'); go = hold('GET /transactions');
     await choose(menu, first); broken.clear();
