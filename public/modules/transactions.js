@@ -3,13 +3,13 @@
 // 用途＝消費分析＋查帳＋和「收支頁的繳卡費」核對應繳金額；**不進現金流加總**（收支頁才是現金流真相）。
 // 手動記帳與收入請走「銀行收支」頁（cashflow.js）；這頁是帳單匯入 + 編輯既有卡消費——
 // 帳單匯入工作流已歸戶 transactions-import.js（系統優化階段二①），本檔只留頁面本體（列表/編輯/店家檔案）。
-import { api, view, byId, money, esc, monthKey, todayStr, daysUntil, openForm, openInfo, confirmDelete, toast, stmtOrig, currentRouteSeq } from '../app.js';
+import { api, view, byId, money, esc, monthKey, todayStr, daysUntil, openForm, openInfo, confirmDelete, toast, stmtOrig, currentRouteSeq, currentNavSeq } from '../app.js';
 import { CHART } from './theme.js';
 import { cashflowDateLabel } from './cashflow-model.js';
 import { icon } from './icons.js';
 import { isCardTx } from './categories.js';
 import { sortRows, thBuilder, bindSortClicks } from './tx-sort.js';
-import { deriveMonths, deriveYears, fallbackMonth, monthOptionsHtml, monthNumbersForYear, monthNumberOptionsHtml, yearOptionsHtml } from './month-select.js';
+import { deriveMonths, deriveYears, followMonth, monthOptionsHtml, monthNumbersForYear, monthNumberOptionsHtml, yearOptionsHtml } from './month-select.js';
 import { refundLookups, consumptionCategoryTotals, topSpendCategories, unmatchedRefundsForMonth, rewardsForMonth } from './refund-attribution.js';
 import { subcategoryOptionsHtml } from './form-options.js';
 import { nameOrBlank } from './html-escape.js';
@@ -30,23 +30,40 @@ const subOptions = (parent, cur = '') =>
   // hasOwn（Codex r8#3）：分類叫 toString 且不在樹裡時會展開到原型函式而 TypeError
   subcategoryOptionsHtml(['', ...((Object.hasOwn(expTree, parent) && expTree[parent]) || [])], cur);
 
-let monthFilter = monthKey();
+let monthFilter = monthKey();   // 要看的月份：選了、匯入完要跳過去，當下就改；讀不到、畫面退回去的時候跟著退
+let picking = false;   // 要看的是剛選的，還沒畫出來
+let monthPicked = '';   // 他選過、也畫出來了的那個月；走進來的時候看它，沒有就照今天
 let renderGeneration = 0;
 let renderedMonth = '';
+let renderedNav = -1;   // 上一次畫好是哪一趟走進來的（換頁序號）：同一趟就是還在這一頁上
 let renderedMonths = [];
 let renderedSort = null;
 // 匯入後跳到「筆數最多」的月份要改這個頁面狀態——匯入工作流搬走後由這個接縫代寫
 //（import 綁定唯讀、不能直接賦值；階段二①）
 /** @param {string} m */
-export function setMonthFilter(m) { monthFilter = m; }
+export function setMonthFilter(m) { monthFilter = m; picking = true; }
 // 排序（使用者定 2026-07-21：所有欄位皆可點表頭排序）——共用 tx-sort.js（絕對值排序 r9#2＋日期次鍵 r8#2 封在那）。
 const listSort = { key: 'date', dir: 'desc' };
 
-/** @param {() => boolean} [canCommit] 本次呼叫額外的呈現資格；一般列表操作不受彈窗影響。 */
-export async function renderTransactions(canCommit = () => true) {
+/** 明細已經在畫面上。 */
+const listShown = () => Boolean(view().querySelector('.credit-workspace') && renderedMonth);
+/** 手機的年月、桌機的年和月，都對回底下明細的那個月。 */
+function menusBack() {
+  const year = renderedMonth.slice(0, 4);
+  byId('monthSel').value = renderedMonth;
+  byId('creditYearSel').value = year;
+  byId('creditMonthSel').innerHTML = monthNumberOptionsHtml(monthNumbersForYear(renderedMonths, year), renderedMonth.slice(5, 7), esc);
+}
+
+/** @param {() => boolean} [allowed] 本次呼叫額外的呈現資格，匯入帳單以後的重讀才給；一般列表操作不受彈窗影響。 */
+export async function renderTransactions(allowed) {
+  const canCommit = allowed ?? (() => true);
   if (!canCommit()) return;
   const seq = currentRouteSeq();
   const generation = ++renderGeneration;
+  // 匯入的時候，他剛選的那個月可能還在讀：從這裡開始那一次就不算了，這一次又不一定畫得上去（換成別的窗就不可以畫），
+  // 選單要先對回底下的明細。要跳去的那個月在 monthFilter，還記著
+  if (allowed && listShown()) menusBack();
   // 退款配對表（唯讀）：分類統計與「本月消費」改用**消費歸屬**口徑（使用者定 2026-07-27，與月度回顧一致）。
   // 抓不到就退回帳面口徑並在畫面明說——靜默降級會讓兩種口徑長得一模一樣、看不出數字換過。
   let responses;
@@ -58,14 +75,10 @@ export async function renderTransactions(canCommit = () => true) {
   } catch (e) {
     if (canCommit() && seq === currentRouteSeq() && generation === renderGeneration) {
       const message = e instanceof Error ? e.message : String(e);
-      if (view().querySelector('.credit-workspace') && renderedMonth) {
-        monthFilter = renderedMonth;
+      if (listShown()) {
+        monthFilter = renderedMonth; picking = false;
         if (renderedSort) Object.assign(listSort, renderedSort);
-        byId('monthSel').value = renderedMonth;
-        const year = renderedMonth.slice(0, 4);
-        const month = renderedMonth.slice(5, 7);
-        byId('creditYearSel').value = year;
-        byId('creditMonthSel').innerHTML = monthNumberOptionsHtml(monthNumbersForYear(renderedMonths, year), month, esc);
+        menusBack();
         toast(`載入失敗：${message}`, true);
       } else view().innerHTML = `<div class="hint" role="alert">載入失敗：${esc(message)}</div>`;
     }
@@ -78,7 +91,9 @@ export async function renderTransactions(canCommit = () => true) {
   // 只吃信用卡帳本（三層重構）：下游月加總、店家檔案、byCat 全部因此天然只算卡消費、不會混入現金流。
   const all = allRaw.filter(isCardTx);
   const months = deriveMonths(all);
-  monthFilter = fallbackMonth(monthFilter, months);
+  const here = renderedNav === currentNavSeq();   // 這一趟已經畫過；沒畫過的，還沒畫出來的那個月是上一趟選的，不算
+  ({ month: monthFilter, picked: monthPicked } = followMonth(here && picking ? monthFilter : monthPicked, here ? monthFilter : '', months, monthKey()));
+  picking = false;
   const selectedYear = monthFilter.slice(0, 4);
   const selectedMonth = monthFilter.slice(5, 7);
   const years = deriveYears(months);
@@ -168,13 +183,14 @@ export async function renderTransactions(canCommit = () => true) {
     </div>
   `;
   renderedMonth = monthFilter;
+  renderedNav = currentNavSeq();
   renderedMonths = months;
   renderedSort = { ...listSort };
 
   byId('uploadStmt').onclick = () => openStatementUpload();
   const batchBtn = byId('stmtBatches');
   if (batchBtn) batchBtn.onclick = () => openBatchManager();
-  byId('monthSel').onchange = (e) => { monthFilter = e.target.value; renderTransactions(); };
+  byId('monthSel').onchange = (e) => { setMonthFilter(e.target.value); renderTransactions(); };
   byId('creditYearSel').onchange = (e) => {
     const year = e.target.value;
     const availableMonths = monthNumbersForYear(months, year);
@@ -182,11 +198,11 @@ export async function renderTransactions(canCommit = () => true) {
     const month = availableMonths.includes(currentMonth) ? currentMonth : availableMonths[0];
     if (!month) return;
     byId('creditMonthSel').innerHTML = monthNumberOptionsHtml(availableMonths, month, esc);
-    monthFilter = `${year}-${month}`;
+    setMonthFilter(`${year}-${month}`);
     renderTransactions();
   };
   byId('creditMonthSel').onchange = (e) => {
-    monthFilter = `${byId('creditYearSel').value}-${e.target.value}`;
+    setMonthFilter(`${byId('creditYearSel').value}-${e.target.value}`);
     renderTransactions();
   };
   if (focusedPeriodId) byId(focusedPeriodId).focus({ preventScroll: true });
