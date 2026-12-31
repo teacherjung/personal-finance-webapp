@@ -99,7 +99,7 @@ test('表單｜只改幣別（數字不變）：算改了餘額，蓋手動', as
   assert.equal(acc.balanceSource, 'manual');
 });
 
-test('表單｜舊資料沒有幣別、表單補送台幣、數字不變：不算改，對帳單日期留著', async () => {
+test('表單｜舊資料沒有幣別、送來的寫台幣、數字不變：不算改，對帳單日期留著', async () => {
   const db = await getDb();
   delete db.accounts[0].currency;
   await saveDb(db);
@@ -110,7 +110,7 @@ test('表單｜舊資料沒有幣別、表單補送台幣、數字不變：不�
   assert.equal(acc.balanceSource, undefined);
 });
 
-test('表單｜只改名字（餘額照原值一起送來）：不蓋章，對帳單日期留著', async () => {
+test('餘額照原值送來、只有名字不同：不蓋章，對帳單日期留著', async () => {
   await send('PUT', '/accounts/stmt', { name: '改名後的活存', type: 'cash', currency: 'TWD', balance: 1000 });
   const acc = await stored('stmt');
   assert.equal(acc.name, '改名後的活存', '前提：這次儲存真的寫進去了');
