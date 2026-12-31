@@ -38,22 +38,13 @@ export function fallbackMonth(cur, months) {
  * 現在看哪個月。走進這一頁、又沒有自己選過的，照今天走：分頁會一直開著，不可以在打開網頁的那一刻就定下來。
  * 還在這一頁上的，留在他正在看的那個月：篩選、排序、改一筆都會重讀，不可以他按一下就被帶去別的月份。
  * 今天那個月還沒有資料，就看已經到了的裡面最新的；記了未來日期的帳不算，只有未來的才看它。他選的剛好是會自己走到的那一個，當成沒選過，之後照樣跟著走。一筆資料都沒有的時候，他選的、正在看的都留著。
- * @param {string} picked 他自己選的，空字串＝沒有 @param {string} shown 這一頁正在看的，剛走進來＝空字串 @param {string[]} months @param {string} now 今天是哪個月
+ * @param {string} picked 他自己選的，空字串＝沒有 @param {string} shown 還在這一頁上、要看的那個月，剛走進來＝空字串 @param {string[]} months @param {string} now 今天是哪個月
  * @returns {{month: string, picked: string}}
  */
 export function followMonth(picked, shown, months, now) {
   const come = months.filter(month => month <= now), usual = fallbackMonth(now, come.length ? come : months), want = picked || shown;
   const month = want && (months.includes(want) || !months.length) ? want : usual;
   return { month, picked: month === picked && month !== usual ? picked : '' };
-}
-
-/**
- * 剛選、還沒讀回來的那個月（那一年）。讀成了才記成他選過的；只算選的那一趟：還沒讀回來就走開的，不管後來讀成了沒有，下次走進來都不算。
- * @param {() => number} visit 現在是第幾趟走進來（換頁序號；當下才問）
- */
-export function freshPick(visit) {
-  let picked = '', at = -1;
-  return { get: () => (at === visit() ? picked : ''), set: (/** @type {string} */ value) => { picked = value; at = visit(); } };
 }
 
 /** <select> 的 options 標記（含目前選中；清單空時顯示目前值當唯一選項）。

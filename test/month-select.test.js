@@ -6,7 +6,6 @@ import {
   deriveYears,
   fallbackMonth,
   followMonth,
-  freshPick,
   monthNumbersForYear,
   monthNumberOptionsHtml,
   monthOptionsHtml,
@@ -29,16 +28,6 @@ test('fallbackMonth：在清單保留原值；不在→回退最新月；清單�
   assert.equal(fallbackMonth('2026-06', ['2026-07', '2026-06']), '2026-06');
   assert.equal(fallbackMonth('2025-01', ['2026-07', '2026-06']), '2026-07');
   assert.equal(fallbackMonth('2026-05', []), '2026-05');
-});
-
-test('freshPick：剛選的只在選的那一趟算數，走開了就不算，走回來也不算；拿掉以後是空的', () => {
-  let visit = 1;
-  const pick = freshPick(() => visit), seen = [pick.get()];
-  pick.set('2026-11'); seen.push(pick.get());
-  visit++; seen.push(pick.get());
-  pick.set('2026-10'); seen.push(pick.get());
-  pick.set(''); seen.push(pick.get());
-  assert.deepEqual(seen, ['', '2026-11', '', '2026-10', '']);
 });
 
 test('followMonth：走進來沒選過就照今天走，今天那個月還沒有資料就看已經到了的最新那個；還在這一頁上的留在正在看的；選過的留著，選的剛好是會自己走到的那一個、或已經沒有資料的，不算選過', () => {

@@ -50,6 +50,7 @@ const hold = call => { /** @type {() => void} */ let go = () => {}; const wait =
 /** 今天才冒出來的提醒、跟上次比已經解除的。 @type {string[]} */ let fresh = [], cleared = /** @type {string[]} */ ([]);
 /** 跟上次比，換檔的估值。 @type {any[]} */ let tiers = [];
 /** 每日備份的結果。 @type {any} */ let backup = {};
+/** 上傳的信用卡帳單讀出來的那幾筆。 @type {any[]} */ let bill = [];
 /** 畫過的圖，照先後。 @type {any[]} */ const charts = [];
 
 /** @param {string} call @param {any} body @param {URLSearchParams} query @returns {any} */
@@ -66,6 +67,9 @@ function answer(call, body, query) {
     return { recorded: usd === null, subsRolled };   // 真的伺服器存匯率的時候就把今天記好了，輪到這一步已經沒有要記的
   }
   if (call === 'POST /ib/sync') return { updated: 1, created: 0, cash: {} };
+  if (call === 'POST /statement/preview') return { resolvedCard: { id: 'c1' }, transactions: bill };
+  if (call === 'POST /cards/c1/statement/import') { DB.transactions.push(...bill.map((each, n) => ({ ...each, id: `bill${n}`, type: 'expense', ledger: 'card' }))); return { imported: bill.length, skipped: 0, batchId: 'b1', cardId: 'c1', cardName: '甲卡' }; }
+  if (call === 'POST /statement/reassign') return { cardName: '乙卡', moved: bill.length };
   if (path === '/quotes') return { VT: { price, currency: 'TWD' }, 'TWD=X': { price: usd ?? 30 } };
   if (path === '/summary') { const s = buildSummary(DB); return { ...s, overview: buildOverview(DB, s.reminders) }; }
   if (path === '/monthly-review') return buildMonthlyReview(DB, query.get('month') ?? '');
@@ -1551,7 +1555,7 @@ const again = async (/** @type {string} */ page) => { await visit('#manual'); aw
 /** 選了、還沒讀回來就走開：那一次後來讀成了沒有，讀完的時候是不是已經又走回來。 */
 const GONE = /** @type {[string, boolean, boolean][]} */ ([['走開以後才知道沒讀成', true, false], ['走開以後才讀成', false, false], ['走回來以後才知道沒讀成', true, true], ['走回來以後才讀成', false, true]]);
 
-test('分頁開著過到下個月：銀行收支、信用卡費沒選過月份的，新的月份有資料就換過去，找到一半的字不留；選過的留著，選回最新的當作沒選過，沒讀成的那一次不算，還沒讀回來就走開也一樣', async () => {
+test('分頁開著過到下個月：銀行收支、信用卡費沒選過月份的，新的月份有資料就換過去，找到一半的字不留；選過的留著，選回最新的當作沒選過；沒讀成、退回原來畫面的那一次不算，還沒讀回來就走開也不算', async () => {
   for (const [page, menu, card] of /** @type {[string, string, any][]} */ ([['#cashflow', '#monthPick', {}], ['#transactions', '#monthSel', { ledger: 'card' }]])) {
     const month = () => ymd(today).slice(0, 7), shown = () => el(menu).value, search = () => el('#cfSearch')?.value ?? '';
     /** 今天記了一筆，走開再走回來。 */
@@ -1584,25 +1588,24 @@ test('分頁開著過到下個月：銀行收支、信用卡費沒選過月份�
     }
     turn(1); await spent();
     assert.equal(shown(), month(), `${page}：還沒讀回來就走開的，不算選過`);
-    // 選了、還沒讀回來，同一頁又整個重畫一次，兩次都讀不到
-    broken.add('GET /transactions'); const both = [hold('GET /transactions'), hold('GET /transactions')];
-    await choose(menu, first); app.router(); await settle(); broken.clear(); for (const each of both) await each();
-    assert.match(text('#view'), /載入失敗：合成的失敗/, `${page}：前提`);
-    app.router(); await settle();
-    assert.equal(shown(), month(), `${page}：整頁重畫那一次也沒讀成，沒走開再讀一次`);
-    turn(1); await spent();
-    assert.equal(shown(), month(), `${page}：整頁重畫那一次也沒讀成`);
-    if (card.ledger) {   // 匯入帳單以後要跳去的那個月，沒讀成、或讀成的時候已經不可以畫了，走開以後也不算
+    // 選了、還沒讀回來，同一頁又整個重畫一次，兩次都讀不到。銀行收支退回原來的畫面，月份跟著退；信用卡費沒有畫面可以退，沒走開再讀一次，看到的是他選的
+    for (const stay of [true, false]) {
+      broken.add('GET /transactions'); const both = [hold('GET /transactions'), hold('GET /transactions')];
+      await choose(menu, first); app.router(); await settle(); broken.clear(); for (const each of both) await each();
+      assert.match(text('#view'), /載入失敗：合成的失敗/, `${page}：前提`);
+      if (stay) { app.router(); await settle(); } else { turn(1); await spent(); }
+      assert.equal(shown(), stay && card.ledger ? first : month(), `${page}：整頁重畫那一次也沒讀成，${stay ? '沒走開再讀一次' : '走開再回來'}`);
+      await choose(menu, month());
+    }
+    if (card.ledger) {   // 匯入帳單以後要跳去的那個月。沒讀成、退回原來的畫面，就不跳了；那時候已經不可以畫的，沒走開再讀一次照樣跳。走開以後都不算
       const { renderTransactions, setMonthFilter } = await import('../public/modules/transactions.js');
-      for (const [why, lost, may] of /** @type {[string, boolean, boolean][]} */ ([['沒讀成', true, true], ['不可以畫了', false, false], ['沒讀成，也不可以畫了', true, false]])) {
+      for (const [why, lost, may] of /** @type {[string, boolean, boolean][]} */ ([['沒讀成', true, true], ['不可以畫了', false, false], ['沒讀成，也不可以畫了', true, false]])) for (const stay of [true, false]) {
         if (lost) broken.add('GET /transactions');
         let can = true; setMonthFilter(first); const done = renderTransactions(() => can); can = may; await done; broken.clear();
-        if (lost) for (let n = 0; n < 2; n++) {   // 還在這一頁上，換一下順序（第二次換回來）
-          el('#view th.sortable').click(); await settle();
-          assert.equal(shown(), month(), `匯入完那一次${why}：留在原來的月份`);
-        }
-        turn(1); await spent();
-        assert.equal(shown(), month(), `匯入完那一次${why}`);
+        if (!stay) { turn(1); await spent(); }
+        else for (let n = 0; n < 2; n++) { el('#view th.sortable').click(); await settle(); }   // 還在這一頁上，換一下順序（第二次換回來）
+        assert.equal(shown(), stay && !may ? first : month(), `匯入完那一次${why}：${stay ? '沒走開再讀一次' : '走開再回來'}`);
+        await choose(menu, month());
       }
     }
     // 選了、還沒讀回來就按排序：前一次讀不到，後一次讀到了，他選的要算數
@@ -1612,6 +1615,39 @@ test('分頁開著過到下個月：銀行收支、信用卡費沒選過月份�
     assert.equal(shown(), first, `${page}：後面那一次讀到了`);
     el('#view th.sortable').click(); await settle();   // 順序按回來，不留給下一題
   }
+});
+
+test('匯入帳單、按了「改到其他卡片」，原來那一次才知道讀不到：取消或改好以後，照樣跳到匯入的那個月', async () => {
+  for (const save of [false, true]) {
+    const [year, month] = parts(today), months = [0, 1].map(n => { const d = new Date(year, month - 1 - n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
+    bill = [{ date: `${months[1]}-07`, store: '合成的店', desc: '合成的店', category: '餐飲', amount: 700 }];
+    await open('#transactions', () => { DB.cards.push({ ...DB.cards[0], id: 'c2', name: '乙卡' }); DB.transactions = [{ ...bill[0], id: 'now', date: `${months[0]}-01`, type: 'expense', ledger: 'card' }]; });
+    assert.equal(el('#monthSel').value, months[0], '前提');
+    el('#uploadStmt').click(); await settle();
+    const file = el('#f_file'); Object.defineProperty(file, 'files', { value: [new window.File(['合成'], '合成.pdf')] }); file.onchange();
+    send('#modalForm'); await settle();
+    broken.add('GET /transactions'); const go = hold('GET /transactions');
+    el('#doImport').click(); await settle();
+    assert.equal(heading(), '匯入完成', '前提');
+    el('#modal-root [data-reassign]').click(); await settle(); broken.clear();
+    assert.equal(heading(), '整批改到其他卡片', '前提');
+    await go();
+    assert.deepEqual([el('#monthSel').value, toasts()], [months[0], []], '改卡的窗還開著，底下不動');
+    if (save) send('#modalForm'); else el('#modal-root [data-cancel]').click();
+    await settle();
+    assert.deepEqual([el('#monthSel').value, dialog(), toasts()], [months[1], null, save ? ['已改到「乙卡」，1 筆'] : []], save ? '改好以後' : '取消以後');
+  }
+});
+
+test('銀行收支選了月份、還在讀的時候換範圍、選帳戶、打字找：讀回來都還在', async () => {
+  const [year, month] = parts(today), months = [0, 1].map(n => { const d = new Date(year, month - 1 - n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
+  await open('#cashflow', () => { DB.transactions = months.map(each => ({ id: each, date: `${each}-01`, type: 'expense', category: '餐飲', amount: 700, summary: '合成的店', account: '甲銀行' })); });
+  await choose('#monthPick', months[0]);   // 前一題選過別的
+  const go = [hold('GET /transactions'), hold('GET /transactions')], account = el('#cfAccount').options[1].value;
+  await choose('#monthPick', months[1]);
+  await choose('#cfScope', 'expense'); await choose('#cfAccount', account); input('#cfSearch', '合成的店'); await settle();
+  for (const each of go) await each();
+  assert.deepEqual([el('#monthPick').value, el('#cfScope').value, el('#cfAccount').value, el('#cfSearch').value], [months[1], 'expense', account, '合成的店']);
 });
 
 test('分頁開著過到下個月，銀行收支自己換過去：前一個月選的範圍、帳戶、翻到第幾頁、打開看的那一筆、找到一半的字，都不留', async () => {
@@ -1664,10 +1700,14 @@ test('過了月還停在銀行收支、信用卡費：按篩選、排序、刪�
     assert.equal(shown(), `${parts(today)[0] + 2}-02`, `${page}：只有未來的，才看未來的`);
     DB.transactions = []; await again(page);
     assert.equal(shown(), now, `${page}：一筆都沒有`);
-    // 選的剛好是最新的那個月，過了月在這一頁上又按過：還是不算選過
-    DB.transactions = [row(ymd(today))]; await again(page); await choose(menu, month());
-    turn(1); DB.transactions.push(row(ymd(today))); await press(); await again(page);
-    assert.equal(shown(), month(), `${page}：選回最新的`);
+    // 選的剛好是最新的那個月，或選了別的月份、沒讀成退了回來：過了月在這一頁上又按過，還是不算選過
+    for (const lost of [false, true]) {
+      DB.transactions = [row(ymd(today)), row(`${first}-07`)]; await again(page);
+      if (lost) broken.add('GET /transactions');
+      await choose(menu, lost ? first : month()); broken.clear();
+      turn(1); DB.transactions.push(row(ymd(today))); await press(); await again(page);
+      assert.equal(shown(), month(), `${page}：${lost ? '沒讀成的' : '選回最新的'}`);
+    }
   }
 });
 
@@ -1748,7 +1788,12 @@ test('過了年還停在訂閱追蹤：在歷史圖上修正、刪除一筆，�
   assert.deepEqual([asked('DELETE /history/this'), DB.history, el(menu).value, all('#historySection [data-del]').length], [1, [], first, 0]);
   await again(page);
   assert.equal(el(menu).value, year(), '走開再回來');
-  // 選的剛好是今年，過了年在這一頁上又重讀過：還是不算選過
-  await choose(menu, year()); turn(0); app.router(); await settle(); await again(page);
-  assert.equal(el(menu).value, year(), '選回今年的');
+  // 選的剛好是今年，或選了去年、沒讀成退了回來：過了年在這一頁上又重讀過，還是不算選過
+  for (const lost of [false, true]) {
+    DB.history = [{ id: 'old', month: `${first}-01`, amount: 700 }]; await again(page);
+    if (lost) broken.add('GET /history');
+    await choose(menu, lost ? first : year()); broken.clear();
+    turn(0); app.router(); await settle(); await again(page);
+    assert.equal(el(menu).value, year(), lost ? '沒讀成的' : '選回今年的');
+  }
 });
