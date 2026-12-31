@@ -427,7 +427,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   if (Array.isArray(transferRes) && transferRes.length) transferSubs = transferRes.map(s => s.label).filter(Boolean);
   const all = allRaw.filter(t => !isCardTx(t));   // 只吃現金流帳本
   const months = deriveMonths(all);
-  const next = followMonth(monthPicked, months, monthKey());
+  const next = followMonth(monthPicked, saved?.month ?? '', months, monthKey());
   // 沒有人選、自己換過去的也是換月：上個月找到一半的字、選的帳戶、翻到第幾頁都不留
   if (next.month !== monthFilter) { flowFilter = 'daily'; ledgerAccount = ''; ledgerQuery = ''; ledgerPage = 0; openRow = null; }
   ({ month: monthFilter, picked: monthPicked } = next);

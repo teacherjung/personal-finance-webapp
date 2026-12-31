@@ -3,7 +3,7 @@
 // 用途＝消費分析＋查帳＋和「收支頁的繳卡費」核對應繳金額；**不進現金流加總**（收支頁才是現金流真相）。
 // 手動記帳與收入請走「銀行收支」頁（cashflow.js）；這頁是帳單匯入 + 編輯既有卡消費——
 // 帳單匯入工作流已歸戶 transactions-import.js（系統優化階段二①），本檔只留頁面本體（列表/編輯/店家檔案）。
-import { api, view, byId, money, esc, monthKey, todayStr, daysUntil, openForm, openInfo, confirmDelete, toast, stmtOrig, currentRouteSeq } from '../app.js';
+import { api, view, byId, money, esc, monthKey, todayStr, daysUntil, openForm, openInfo, confirmDelete, toast, stmtOrig, currentRouteSeq, currentNavSeq } from '../app.js';
 import { CHART } from './theme.js';
 import { cashflowDateLabel } from './cashflow-model.js';
 import { icon } from './icons.js';
@@ -35,6 +35,7 @@ let monthPicked = '';
 let renderGeneration = 0;
 let renderedMonth = '';
 let renderedPicked = '';
+let renderedNav = -1;   // 上一次畫好是哪一次走進來的（換頁序號）：同一次就是還在這一頁上
 let renderedMonths = [];
 let renderedSort = null;
 // 匯入後跳到「筆數最多」的月份要改這個頁面狀態——匯入工作流搬走後由這個接縫代寫
@@ -80,7 +81,7 @@ export async function renderTransactions(canCommit = () => true) {
   // 只吃信用卡帳本（三層重構）：下游月加總、店家檔案、byCat 全部因此天然只算卡消費、不會混入現金流。
   const all = allRaw.filter(isCardTx);
   const months = deriveMonths(all);
-  ({ month: monthFilter, picked: monthPicked } = followMonth(monthPicked, months, monthKey()));
+  ({ month: monthFilter, picked: monthPicked } = followMonth(monthPicked, renderedNav === currentNavSeq() ? renderedMonth : '', months, monthKey()));
   const selectedYear = monthFilter.slice(0, 4);
   const selectedMonth = monthFilter.slice(5, 7);
   const years = deriveYears(months);
@@ -171,6 +172,7 @@ export async function renderTransactions(canCommit = () => true) {
   `;
   renderedMonth = monthFilter;
   renderedPicked = monthPicked;
+  renderedNav = currentNavSeq();
   renderedMonths = months;
   renderedSort = { ...listSort };
 
