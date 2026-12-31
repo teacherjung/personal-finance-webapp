@@ -24,6 +24,7 @@ process.env.STORE_FILE = TEST_STORE;
 const store = await import('../lib/store.js');
 const { parseStatement, fetchFlex } = await import('../lib/ib.js');
 const { syncIb } = await import('../lib/services/ib-sync.js');
+const { buildSummary } = await import('../lib/derive.js');
 
 after(() => {
   for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) {
@@ -701,22 +702,24 @@ test('IB 同步｜報表裡的字寫成編號、數字有千分位逗號的，�
   const real = globalThis.fetch;
   /** 一份什麼都有的報表；[欄位, 直接寫的值]。後四個只有查帳那一份用得到。 */
   const FIELDS = { position: '1234', costBasisPrice: '70.5', costBasisMoney: '87000', markPrice: '77', amount: '1234.5', amountHKD: '1234.5', amountJPY: '1234.5', amountEUR: '1234.5', amountNone: '1234.5', quantity: '7', tradePrice: '1200', netCash: '8398', fifoPnlRealized: '7.5', tradeMoney: '8400', proceeds: '8400', ibCommission: '-2', taxes: '0' };
+  /** 值是這個的，那一格（連同欄位名稱）整個不寫進報表。 */
+  const GONE = '（不寫）';
   /** @typedef {typeof FIELDS & { currency: string, description: string, type: string, cash: string, settled: string, other: string, stock: string, fx: string, id: string }} Told */
   /** @param {Partial<Told>} change */
   const report = change => {
     const f = { ...FIELDS, currency: 'USD', description: '合成', type: 'Dividends', cash: '-1234', settled: '2345', other: 'GBP', stock: '1045000', fx: '1234.5', id: 'transactionID="T7"', ...change };
-    return `<FlexQueryResponse><FlexStatements count="1"><FlexStatement accountId="U7" fromDate="20260101" toDate="20261207"><AccountInformation currency="USD"/><OpenPositions><OpenPosition symbol="CSPX" description="${f.description}" currency="${f.currency}" position="${f.position}" costBasisPrice="${f.costBasisPrice}" costBasisMoney="${f.costBasisMoney}" markPrice="${f.markPrice}"/></OpenPositions>`
+    return (`<FlexQueryResponse><FlexStatements count="1"><FlexStatement accountId="U7" fromDate="20260101" toDate="20261207"><AccountInformation currency="USD"/><OpenPositions><OpenPosition symbol="CSPX" description="${f.description}" currency="${f.currency}" position="${f.position}" costBasisPrice="${f.costBasisPrice}" costBasisMoney="${f.costBasisMoney}" markPrice="${f.markPrice}"/></OpenPositions>`
       + `<CashReport><CashReportCurrency currency="${f.currency}" endingCash="${f.cash}"/><CashReportCurrency currency="${f.other}" endingCash="" endingSettledCash="${f.settled}"/></CashReport><EquitySummaryInBase><EquitySummaryByReportDateInBase reportDate="20261207" stock="${f.stock}" cash="${f.cash}"/></EquitySummaryInBase>`
       + `<Trades><Trade ${f.id} symbol="CSPX" tradeDate="20261102" buySell="SELL" quantity="${f.quantity}" tradePrice="${f.tradePrice}" netCash="${f.netCash}" fifoPnlRealized="${f.fifoPnlRealized}" tradeMoney="${f.tradeMoney}" proceeds="${f.proceeds}" ibCommission="${f.ibCommission}" taxes="${f.taxes}" currency="USD"/></Trades>`
       + `<CashTransactions>${['Dividends', 'Withholding Tax', 'Payment In Lieu Of Dividends'].map(type => `<CashTransaction type="${type}" currency="USD" amount="11"/>`).join('')}<CashTransaction type="${f.type}" currency="USD" amount="${f.amount}"/><CashTransaction type="Withholding Tax" currency="JPY" amount="${f.amountJPY}"/>`
-      + `<CashTransaction type="Payment In Lieu Of Dividends" currency="HKD" fxRateToBase="0.125" amount="${f.amountHKD}"/><CashTransaction type="Broker Interest Paid" currency="EUR" amount="${f.amountEUR}"/><CashTransaction type="Broker Interest Paid" amount="${f.amountNone}"/><CashTransaction type="Broker Interest Received" currency="KRW" fxRateToBase="${f.fx}" amount="1"/></CashTransactions></FlexStatement></FlexStatements></FlexQueryResponse>`;
+      + `<CashTransaction type="Payment In Lieu Of Dividends" currency="HKD" fxRateToBase="0.125" amount="${f.amountHKD}"/><CashTransaction type="Broker Interest Paid" currency="EUR" amount="${f.amountEUR}"/><CashTransaction type="Broker Interest Paid" amount="${f.amountNone}"/><CashTransaction type="Broker Interest Received" currency="KRW" fxRateToBase="${f.fx}" amount="1"/></CashTransactions></FlexStatement></FlexStatements></FlexQueryResponse>`).replace(new RegExp(` \\w+="${GONE}"`, 'g'), '');
   };
   const db0 = store.emptyDb(), held = { id: 'kept', symbol: 'CSPX', name: 'CSPX', currency: 'USD', quantity: 7, price: 70, avgCost: 70, layer: 'core', source: 'ib' };
   db0.holdings = [held];
   db0.accounts = [{ id: 'cash', name: 'IBKR 現金（USD）', type: 'cash', currency: 'USD', balance: 777, ibCashCur: 'USD' }];
   db0.ibTrades = [{ symbol: 'CSPX', date: '20261101', buySell: 'BUY', quantity: 7 }];
   db0.securityTrades = [{ id: 'old', importBatch: 'ib-sync-old', importedAt: '2026-11-01T00:00:00.000Z', source: 'ibkr', sourceRef: 'ib|txn|合成|T1', tradeDate: '2026-11-01', symbol: 'CSPX', side: 'buy', quantity: 7, price: 70, grossAmount: 490, netSettlement: 491, currency: 'USD', cashDirection: 'out' }];
-  db0.settings = { ...db0.settings, ib: { ...(db0.settings.ib || {}), flexToken: 'tok', flexQueryId: 'qid', lastSync: '2026-12-01T00:00:00.000Z', lastEquity: { stock: 980, cash: -77 } } };
+  db0.settings = { ...db0.settings, usdTwd: 35, fxTwd: { JPY: 7 }, ib: { ...(db0.settings.ib || {}), flexToken: 'tok', flexQueryId: 'qid', lastSync: '2026-12-01T00:00:00.000Z', lastEquity: { stock: 980, cash: -77 } } };
   store.save(db0);   // 檔案要先在，下面那條連線才開得起來
   const watcher = new DatabaseSync(TEST_STORE, { readOnly: true });
   const saves = () => /** @type {any} */ (watcher.prepare('PRAGMA data_version').get()).data_version;
@@ -735,7 +738,7 @@ test('IB 同步｜報表裡的字寫成編號、數字有千分位逗號的，�
     const usual = await after({}), { ib } = usual.db.settings, sold = usual.db.securityTrades.at(-1);
     assert.deepEqual([usual.said.error, usual.said.cashZeroed, usual.db.holdings.map((/** @type {any} */ h) => [h.quantity, h.avgCost, h.price]), usual.db.accounts[0].balance, ib.income.dividends, ib.lastEquity.cash, ib.lastEquity.stock], [undefined, 0, [[1234, 70.5, 77]], -1234, 1245.5, -1234, 1045000], '前提：直接寫的，每一格都讀得到');
     assert.deepEqual([usual.db.ibTrades.at(-1).netCash, [sold.quantity, sold.price, sold.grossAmount, sold.commission, sold.tax, sold.netSettlement], usual.db.securityTrades.length], [8398, [7, 1200, 8400, 2, 0, 8398], 2], '前提：查帳那一份也讀得到');
-    assert.deepEqual([usual.db.accounts[1].balance, ib.income.paymentInLieu, ib.income.withholdingTax > 11, ib.income.estimatedCurrencies, ib.income.interestPaid, ib.income.skippedNoFx, ib.income.skippedNoCurrency, ib.income.interestReceived], [2345, 165.31, true, ['JPY'], 0, 1, 1, 1234.5], '前提：報表的匯率、自己的匯率、換不成的、沒寫幣別的，四條路都走到');
+    assert.deepEqual([usual.db.accounts[1].balance, ib.income.paymentInLieu, ib.income.withholdingTax, ib.income.estimatedCurrencies, ib.income.interestPaid, ib.income.skippedNoFx, ib.income.skippedNoCurrency, ib.income.interestReceived], [2345, 165.31, 257.9, ['JPY'], 0, 1, 1, 1234.5], '前提：（257.9 是 11 加上 1,234.5 日圓 × 7 ÷ 35）報表的匯率、自己的匯率、換不成的、沒寫幣別的，四條路都走到');
     assert.deepEqual(await after({ position: '12&#51;4', amount: '&#49;234&#x2e;5', quantity: '&#055;', currency: 'U&#83;D', netCash: '&#56;398', fifoPnlRealized: '7&#46;5' }), usual, '寫成編號的');
     for (const space of [' ', '&#32;', '&#x20;', '&#9;', '&#10;']) assert.deepEqual(await after({ currency: `USD${space}`, type: `${space}Dividends${space}`, position: `1234${space}`, tradeMoney: `${space}8400` }), usual, `前後多了空白（${space}）`);
     const commas = { position: '1,234', amount: '1,234.5', amountHKD: '1,234.5', amountJPY: '1,234.5', settled: '2,345', fx: '1,234.5', costBasisMoney: '87,000.00', cash: '-1,234', stock: '1,045,000', tradePrice: '1,200', netCash: '8,398', tradeMoney: '8,400', proceeds: '8,400' };
@@ -755,11 +758,12 @@ test('IB 同步｜報表裡的字寫成編號、數字有千分位逗號的，�
     assert.deepEqual((await after({ id: '' }, { ...commas, id: '' })).db.securityTrades, nameless.db.securityTrades);
     // 真的零、沒填的（空白、-、--、N/A、整格沒寫），一格一格看存進去的是什麼。沒寫在這裡的格子，跟平常那一份一樣
     const told = (/** @type {any} */ db) => JSON.parse(JSON.stringify([db.holdings, db.accounts, db.ibTrades, db.securityTrades, db.settings.ib.income]));   // 照報表寫的那幾處；當天的總值是另外算的
-    const BLANK = ['-', '--', 'N/A', ''], every = ['0', ...BLANK];
+    assert.deepEqual([report({}), report({ position: GONE })].map(text => text.includes(' position=')), [true, false], '前提：不寫的那一格，連欄位名稱都不在');
+    const BLANK = ['-', '--', 'N/A', '', GONE], every = ['0', ...BLANK];
     for (const [field, texts, change] of /** @type {[keyof typeof FIELDS, string[], (db: any, sold: any) => void][]} */ ([
       ['position', every, db => { db.holdings[0] = { ...held, id: undefined }; }],   // 零股＝沒有這一檔：舊的那一筆原樣留著，另外提醒
       ['costBasisPrice', ['0', '-', '--', 'N/A'], db => { db.holdings[0].avgCost = 70; }],   // 均價讀不到：留著原來的
-      ['costBasisPrice', [''], db => { db.holdings[0].avgCost = usual.db.holdings[0].avgCost; }],
+      ['costBasisPrice', ['', GONE], db => { db.holdings[0].avgCost = usual.db.holdings[0].avgCost; }],
       ['costBasisMoney', every, () => {}],
       ['markPrice', every, db => { db.holdings[0].price = 70; }],
       ['amount', every, db => { db.settings.ib.income.dividends = 11; }],
@@ -807,6 +811,114 @@ test('IB 同步｜報表裡的字寫成編號、數字有千分位逗號的，�
     assert.equal((await sync(report({}))).said.ok, true);
     assert.notEqual(saves(), seen, '前提：這條連線看得到存檔');
   } finally { watcher.close(); globalThis.fetch = real; }
+});
+
+/** 一檔持股／一筆成交，前面幾格照原樣寫進報表。 @param {string} symbol @param {number} [shares] */
+const holdingRow = (symbol, shares = 9) => `<OpenPosition symbol="${symbol}" currency="USD" position="${shares}" markPrice="70" costBasisPrice="65"/>`;
+/** @param {string} id @param {{ symbol?: string, day?: string, net?: number }} [over] */
+const tradeRow = (id, { symbol = 'CSPX', day = '20261102', net = 1199 } = {}) => `<Trade ${id} symbol="${symbol}" tradeDate="${day}" buySell="SELL" quantity="-1" tradePrice="1200" tradeMoney="1200" netCash="${net}" currency="USD"/>`;
+
+test('IB 同步｜代號、成交編號寫成編號的，以前原樣存在帳上：讀得懂以後，帳上那一檔、那一筆換成讀懂的寫法，不會多一份；字面就長那樣的，是另一檔、另一筆', async () => {
+  const real = globalThis.fetch;
+  /** 照這幾份報表接著同步，回最後一次的結果和帳本；有一次沒成功就紅。from、to 給空的，就是報表沒寫那一格。 @param {{ hold?: string[], trades?: string[], account?: string, from?: string, to?: string }[]} papers */
+  const sync = async (...papers) => {
+    let said;
+    for (const { hold = [], trades = [], account = 'U7', from = '20261101', to = '20261130' } of papers) {
+      globalThis.fetch = /** @type {any} */ (fakeIbSequence([SEND_OK, `<FlexQueryResponse><FlexStatements count="1"><FlexStatement accountId="${account}" ${from && `fromDate="${from}"`} ${to && `toDate="${to}"`}><AccountInformation currency="USD"/><OpenPositions>${hold.join('')}</OpenPositions><Trades>${trades.join('')}</Trades></FlexStatement></FlexStatements></FlexQueryResponse>`]));
+      said = /** @type {any} */ (await syncIb());
+      const db = store.load();
+      assert.ok(!/"&":/.test(JSON.stringify([said, db])), '認帳用的那一格不可以存進帳本，也不可以送到畫面');
+      assert.equal(new Set((db.securityTrades || []).map(r => r.sourceRef)).size, (db.securityTrades || []).length, '同一個鍵不可以有兩筆');
+    }
+    return { said, db: /** @type {any} */ (store.load()) };
+  };
+  /** 從空的帳本開始。 */
+  const fresh = () => store.save({ ...store.emptyDb(), settings: { ...store.emptyDb().settings, ib: { flexToken: 'tok', flexQueryId: 'qid' } } });
+  /** 以前存下來的寫法，跟現在把 `&amp;#88;` 讀成的字一模一樣：先同步這種寫法的，帳上就是以前的樣子。 @param {string} text */
+  const before = text => text.replaceAll('&#', '&amp;#');
+  const shape = (/** @type {any} */ db) => db.holdings.map((/** @type {any} */ h) => [h.id, h.symbol, h.quantity]);
+  try {
+    // 持股：同一檔，分層與研究筆記都留著；總值只算一次
+    const coded = holdingRow('CSP&#88;'), sale = tradeRow('transactionID="7"', { symbol: 'CSP&#88;', day: '20261002' });
+    fresh();
+    const { db: old } = await sync({ hold: [before(coded)], trades: [before(sale)], from: '20261001' });
+    assert.deepEqual([old.holdings.map((/** @type {any} */ h) => h.symbol), old.securityTrades[0].symbol, old.ibTrades[0].symbol], [['CSP&#88;'], 'CSP&#88;', 'CSP&#88;'], '前提：帳上存著原樣的寫法');
+    old.holdings[0].layer = 'gold';
+    old.research = [{ id: 'note', symbol: 'CSP&#88;', thesis: '合成' }];
+    store.save(old);
+    const worth = buildSummary(store.load()).netWorth;
+    const { said, db } = await sync({ hold: [coded] });
+    assert.deepEqual([said.created, said.updated, said.missing, shape(db), db.holdings[0].layer], [0, 1, [], [[old.holdings[0].id, 'CSPX', 9]], 'gold']);
+    assert.deepEqual([buildSummary(store.load()).netWorth, db.research, db.securityTrades[0].symbol, db.ibTrades[0].symbol], [worth, [{ id: 'note', symbol: 'CSPX', thesis: '合成' }], 'CSPX', 'CSPX'], '總值不變；研究筆記、上個月的成交還找得到這一檔');
+    assert.deepEqual(shape((await sync({ hold: [holdingRow('CSPX')] })).db), shape(db), '改成直接寫的，還是同一檔');
+    // 報表已經沒有這一檔、只剩成交：提醒裡寫的是讀得懂的代號
+    fresh();
+    await sync({ hold: [before(coded)] });
+    assert.deepEqual((await sync({ trades: [sale] })).said.missing.map((/** @type {any} */ m) => m.symbol), ['CSPX']);
+    // 字面就長那樣的那一檔也在報表上：舊的那一檔是它的，研究筆記不動
+    fresh();
+    const { db: literal } = await sync({ hold: [before(coded)] });
+    store.save({ ...literal, research: [{ id: 'note', symbol: 'CSP&#88;', thesis: '合成' }] });
+    const both = await sync({ hold: [coded, before(holdingRow('CSP&#88;', 7))] });
+    assert.deepEqual([both.said.missing, both.db.holdings.map((/** @type {any} */ h) => [h.symbol, h.quantity]), both.db.holdings[0].id, both.db.research[0].symbol], [[], [['CSP&#88;', 7], ['CSPX', 9]], literal.holdings[0].id, 'CSP&#88;']);
+    // 帳上已經另有這一檔（研究筆記也是）：不換，不然會有兩檔 CSPX，第二檔沒有人更新、也不會被提醒
+    fresh();
+    const { db: two } = await sync({ hold: [before(coded), holdingRow('CSPX', 7)] });
+    store.save({ ...two, research: [{ id: 'note', symbol: 'CSP&#88;', thesis: '合成' }, { id: 'other', symbol: 'CSPX', thesis: '合成' }] });
+    const kept = await sync({ hold: [coded] });
+    assert.deepEqual([shape(kept.db), kept.said.missing, kept.db.research.map((/** @type {any} */ r) => r.symbol)], [[[two.holdings[0].id, 'CSP&#88;', 9], [two.holdings[1].id, 'CSPX', 9]], [{ id: two.holdings[0].id, symbol: 'CSP&#88;' }], ['CSP&#88;', 'CSPX']]);
+    // 兩種編號寫法都存過、報表也兩種都寫：只有一檔換得過來，另一檔照樣提醒
+    fresh();
+    await sync({ hold: [before(coded), before(holdingRow('CSP&#x58;', 7))] });
+    const twice = await sync({ hold: [coded, holdingRow('CSP&#x58;', 7)] });
+    assert.deepEqual([twice.db.holdings.map((/** @type {any} */ h) => h.symbol), twice.said.missing.map((/** @type {any} */ m) => m.symbol)], [['CSPX', 'CSP&#X58;'], ['CSP&#X58;']]);
+
+    // 成交：三種官方編號都一樣。金額改過的更新在原來那一筆上，第一次匯入的時間、批次留著；以後改成直接寫的，還是同一筆
+    const facts = (/** @type {any} */ r) => [r.id, r.importBatch, r.importedAt, r.netSettlement];
+    for (const id of ['transactionID', 'tradeID', 'ibExecID']) {
+      const row = `${id}="&#49;234"`;
+      fresh();
+      const [first] = (await sync({ trades: [before(tradeRow(row))] })).db.securityTrades;
+      assert.ok(first.sourceRef.endsWith('|&#49;234'), '前提：帳上存著原樣的寫法');
+      for (const next of [tradeRow(row, { net: 1197 }), tradeRow(`${id}="1234"`, { net: 1197 })]) {
+        const { said: told, db: { securityTrades: rows } } = await sync({ trades: [next] });
+        assert.deepEqual([told.secTradesAdded, told.secTradesUpdated, rows.map(facts)], [0, 1, [[...facts(first).slice(0, 3), 1197]]], next);
+        assert.ok(rows[0].sourceRef.endsWith('|1234'));
+      }
+    }
+    const row = 'transactionID="&#49;234"';
+    /** 再同步這幾筆；回帳上每一筆的淨額。 @param {string[]} trades @param {string} [from] @param {string} [to] */
+    const then = async (trades, from, to) => (await sync({ trades, from, to })).db.securityTrades.map((/** @type {any} */ r) => r.netSettlement);
+    fresh();
+    await sync({ trades: [before(tradeRow(row))] });
+    assert.deepEqual(await then([tradeRow(row, { net: 1197 }), before(tradeRow(row, { net: 700 }))]), [700, 1197], '字面就長那樣的那一筆也在報表上：舊的那一列是它的');
+    for (const [day, from, to, nets, why] of /** @type {[string, string, string, number[], string][]} */ ([
+      ['20261103', '20261101', '20261130', [1197], '日期改過，報表也包到舊的那一天：是同一筆'],
+      ['20261107', '20261103', '20261130', [1199, 1197], '報表從舊的那一天之後開始：不是同一筆'],
+      ['20261030', '20261001', '20261031', [1199, 1197], '報表到舊的那一天之前就結束：不是同一筆'],
+      ...['', '20261101'].flatMap(from => [
+        ['20261102', from, '', [1197], '報表沒寫到哪一天，同一天的：是同一筆'],
+        ['20261107', from, '', [1199, 1197], '報表沒寫到哪一天，日期不一樣：不是同一筆']])])) {
+      fresh();
+      await sync({ trades: [before(tradeRow(row))] });
+      assert.deepEqual(await then([tradeRow(row, { day, net: 1197 })], from, to), nets, `${why}（${from}）`);
+    }
+    fresh();
+    await sync({ trades: [before(tradeRow(row)), tradeRow('transactionID="1234"', { net: 1198 })] });
+    assert.deepEqual(await then([tradeRow(row, { net: 1197 })]), [1199, 1197], '現在這個編號已經另有一筆：更新那一筆，舊的不動');
+    // 沒有官方編號的，靠內容認（代號也在裡面）：同一天同價的兩筆還是兩筆，多一筆才多一列
+    const plain = tradeRow('', { symbol: 'CSP&#88;' });
+    fresh();
+    const { db: { securityTrades: pair } } = await sync({ trades: [before(plain), before(plain)] });
+    for (const [trades, added] of /** @type {[string[], number][]} */ ([[[plain, plain], 0], [[plain, plain, plain], 1], [Array(3).fill(tradeRow('')), 0]])) {
+      const { said: told, db: { securityTrades: rows } } = await sync({ trades });
+      assert.deepEqual([told.secTradesAdded, rows.slice(0, 2).map(facts), rows.every((/** @type {any} */ r) => r.symbol === 'CSPX')], [added, pair.map(facts), true]);
+    }
+    // 帳戶編號不換讀法：成交的鍵裡有它，換了就全部多一份
+    fresh();
+    await sync({ trades: [tradeRow('transactionID="7"')], account: before('U&#55;') });
+    assert.equal((await sync({ trades: [tradeRow('transactionID="7"')], account: 'U&#55;' })).db.securityTrades.length, 1);
+  } finally { globalThis.fetch = real; }
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
