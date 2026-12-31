@@ -6,6 +6,7 @@ import { incomePeriodLabel } from './ib-income-period.js';
 import { companyKey } from './portfolio-companies.js';
 import { fxExposure, REGION_MIN_PCT, regionDisplayRows, unclassifiedRows } from './portfolio-exposure.js';
 import { formatPercent as fmtPct, formatPortfolioMoney } from './portfolio-format.js';
+import { reminderLimits } from './reminder-limits.js';
 
 /** @typedef {Record<string, any> & { valueTwd:number }} ReportRow */
 /** @typedef {Record<string, any>} ReportAccount */
@@ -95,8 +96,9 @@ export function buildPortfolioReport(data, options) {
       <td class="num">${val(value.netTwd)}</td>
       <td class="num">${fmtPct(curTotal ? value.netTwd / curTotal * 100 : 0)}</td>
       <td>${fxParts(value, val)}</td></tr>`).join('');
-  const lo = Number(settings.fxLow || 28), hi = Number(settings.fxHigh || 32);
-  const fxZone = fx.USD >= hi ? `已進入「美元→台幣」分批區（≥${hi}）` : fx.USD <= lo ? `已進入「台幣→美元」分批區（≤${lo}）` : `中間區（${lo}–${hi}），不動作`;
+  const { fxLow: lo, fxHigh: hi } = reminderLimits(settings);   // 0＝那一邊的提醒關掉了，這裡也不寫那一邊
+  const fxZone = hi > 0 && fx.USD >= hi ? `已進入「美元→台幣」分批區（≥${hi}）` : lo > 0 && fx.USD <= lo ? `已進入「台幣→美元」分批區（≤${lo}）`
+    : hi > 0 && lo > 0 ? `中間區（${lo}–${hi}），不動作` : hi > 0 ? `低於 ${hi}，不動作` : lo > 0 ? `高於 ${lo}，不動作` : '';
 
   const regions = regionDisplayRows(regionSources, eqV);
   const smallRegions = regions.flatMap(item => item.small);

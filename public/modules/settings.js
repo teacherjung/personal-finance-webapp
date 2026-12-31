@@ -17,6 +17,7 @@ import { subcategoryOptionsHtml } from './form-options.js';   // 子類下拉「
 import { cashflowCategory } from './cashflow-model.js';   // 沒有分類的支出寫「繳信用卡費」，跟銀行收支同一份
 import { resolveFxTable, positiveRate } from './fx-rates.js';
 import { portfolioCaps } from './portfolio-risk.js';
+import { reminderLimits } from './reminder-limits.js';
 import { portfolioQuoteSymbols, portfolioQuoteWritePlan } from './portfolio-quotes.js';   // 「立即更新」只抓匯率，跟投資頁「更新報價」用同一套代號與寫回精度
 
 /** 店家表的排序狀態（模組級：切走再回來仍記得剛才排哪一欄）。 @type {{key:string, dir:string}} */
@@ -89,15 +90,15 @@ function showSavedUsd(saved) {
 }
 /**
  * 按「儲存」才存的格子要寫什麼：整頁畫的時候與存好之後換字，都從這裡拿。
- * 存檔裡沒有的，寫算的時候用的退回值：投資原則直接問 portfolioCaps（中國沒設就跟單一國家）；其他幾格抄自 lib/derive.js，改那邊要一起改這裡。
+ * 存檔裡沒有的，寫算的時候用的退回值：投資原則直接問 portfolioCaps（中國沒設就跟單一國家），五個提醒門檻問 reminderLimits。
  * @param {any} s @returns {Record<string, any>}
  */
 function boxTexts(s) {
   const caps = portfolioCaps(s);
   return {
-    emergencyFundMonths: s.emergencyFundMonths ?? 6, allocationDriftPct: s.allocationDriftPct ?? 5, netWorthTargetWan: netWorthTargetWanInput(s.netWorthTarget),
+    ...reminderLimits(s), netWorthTargetWan: netWorthTargetWanInput(s.netWorthTarget),
     ibConcentrationPct: caps.stock, equityCapPct: caps.equity, countryCapPct: caps.country, chinaCapPct: caps.china, levCapPct: caps.lev, ibMaintenancePct: caps.maint,
-    ibIdleCashAlert: s.ibIdleCashAlert ?? 5000, fxHigh: s.fxHigh ?? 32, fxLow: s.fxLow ?? 28, flexQueryId: s.ib?.flexQueryId || '',
+    flexQueryId: s.ib?.flexQueryId || '',
   };
 }
 /**
@@ -268,7 +269,7 @@ export async function renderSettings(canCommit = () => true) {
     <div class="card" style="margin-bottom:18px">
       <h3 style="margin-bottom:14px">緊急預備金</h3>
       <div class="form-grid">
-        <div><label>緊急預備金目標（月）——現金可支撐幾個月支出，低於此值總覽會提醒</label><input id="emergencyFundMonths" type="number" value="${esc(text.emergencyFundMonths)}" /></div>
+        <div><label>緊急預備金目標（月；打 0＝不提醒）——現金可支撐幾個月支出，低於此值總覽會提醒</label><input id="emergencyFundMonths" type="number" value="${esc(text.emergencyFundMonths)}" /></div>
       </div>
       <div class="form-actions"><button class="btn" id="saveEfund">儲存</button></div>
     </div>
@@ -352,7 +353,7 @@ export async function renderSettings(canCommit = () => true) {
     <div class="card" style="margin-bottom:18px">
       <h3 style="margin-bottom:14px">配置偏離提醒</h3>
       <div class="form-grid">
-        <div><label>資產配置偏離提醒（%）——實際與目標差超過此值，總覽會提醒再平衡</label><input id="allocationDriftPct" type="number" value="${esc(text.allocationDriftPct)}" /></div>
+        <div><label>資產配置偏離提醒（%；打 0＝不提醒）——實際與目標差超過此值，總覽會提醒再平衡</label><input id="allocationDriftPct" type="number" value="${esc(text.allocationDriftPct)}" /></div>
       </div>
       <div class="form-actions"><button class="btn" id="saveAlloc">儲存</button></div>
     </div>
@@ -377,9 +378,9 @@ export async function renderSettings(canCommit = () => true) {
       <h3 style="margin-bottom:14px">匯率與現金提醒</h3>
       <div class="form-grid">
         <div><label>美元兌台幣匯率 (USD→TWD)</label>${usdTwdFieldHtml(s)}</div>
-        <div><label>IB 閒置現金提醒門檻（美元 USD）</label><input id="ibIdleCashAlert" type="number" value="${esc(text.ibIdleCashAlert)}" /></div>
-        <div><label>換匯區間：美元→台幣（≥ 此值提醒分批換台幣）</label><input id="fxHigh" type="number" step="0.1" value="${esc(text.fxHigh)}" /></div>
-        <div><label>換匯區間：台幣→美元（≤ 此值提醒分批換美元）</label><input id="fxLow" type="number" step="0.1" value="${esc(text.fxLow)}" /></div>
+        <div><label>IB 閒置現金提醒門檻（美元 USD；打 0＝不提醒）</label><input id="ibIdleCashAlert" type="number" value="${esc(text.ibIdleCashAlert)}" /></div>
+        <div><label>換匯區間：美元→台幣（≥ 此值提醒分批換台幣；打 0＝不提醒）</label><input id="fxHigh" type="number" step="0.1" value="${esc(text.fxHigh)}" /></div>
+        <div><label>換匯區間：台幣→美元（≤ 此值提醒分批換美元；打 0＝不提醒）</label><input id="fxLow" type="number" step="0.1" value="${esc(text.fxLow)}" /></div>
       </div>
       <div class="form-actions"><button class="btn" id="saveFxCash">儲存</button></div>
     </div>
@@ -526,12 +527,13 @@ export async function renderSettings(canCommit = () => true) {
     return saved;
   };
   /**
-   * 整張卡都要有數字的「儲存」。有空格就說是哪一格、整張卡都不送：空白轉成數字是 0，會真的當成 0 存進去（上限 0% 就每一檔都超過）。
+   * 整張卡都要有數字的「儲存」。有空格、有負數就說是哪一格、整張卡都不送：空白轉成數字是 0，會真的當成 0 存進去（上限 0% 就每一檔都超過，提醒的門檻 0 就不提醒了）。
    * @param {string[]} ids @param {string} okMsg @param {any} [more] 同一張卡要一起送的別的內容
    */
   const saveNumbers = async (ids, okMsg, more = {}) => {
-    const empty = ids.filter(id => val(id) === '').map(id => `「${byId(id).parentElement.querySelector('label').textContent.split('（')[0]}」`);
-    if (empty.length) { toast(empty.join('') + '沒有填數字，這次沒有存', true); return null; }
+    const wrong = (/** @type {(typed: string) => boolean} */ test) => ids.filter(id => test(val(id))).map(id => `「${byId(id).parentElement.querySelector('label').textContent.split('（')[0]}」`).join('');
+    const empty = wrong(typed => typed === ''), negative = wrong(typed => Number(typed) < 0);
+    if (empty || negative) { toast((empty ? `${empty}沒有填數字` : `${negative}不能是負數`) + '，這次沒有存', true); return null; }
     return saveTouched(ids, sent => ({ ...more, ...Object.fromEntries(Object.entries(sent).map(([id, typed]) => [id, Number(typed)])) }), okMsg);
   };
   const updateGoalPreview = () => {

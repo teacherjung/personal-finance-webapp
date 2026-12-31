@@ -285,6 +285,18 @@ test('可支應生活：所有現金除以平常支出，拉動支出、收入�
   assert.match(info('months', cardOnly).notes, /可能偏高：信用卡花的比銀行支出還多/);
 });
 
+test('可支應生活：目標月數打 0，視窗只說能撐多久，不提目標、不分紅綠；格子一個月一格', () => {
+  const s = summaryOf(ledger({ settings: { emergencyFundMonths: 0 }, accounts: [{ name: '台幣', type: 'cash', balance: 350_000 }], transactions: [1, 2, 3].map(n => tx(n, 'expense', 50_000)) }));
+  const boxes = (/** @type {string} */ html) => html.match(/<div class="oi-months" aria-hidden="true">(.*?)<\/div>/)?.[1], seen = info('months', s);
+  assert.equal(seen.value, '7 個月');
+  assert.equal(seen.said, '所有現金 35.0 萬 ÷ 平均每月支出 5 萬 ＝ 可支應時間 7 個月 5 萬 沒有收入');
+  assert.match(seen.live, /<span class=""><small>可支應時間/);
+  assert.equal(boxes(seen.live), '<i class=""></i>'.repeat(7));
+  const plenty = info('months', s, { income: 7 });
+  assert.equal(plenty.said, '所有現金 35.0 萬 ÷ 每月不夠的 沒有不夠 ＝ 可支應時間 用不完 收入比支出多，現金不會變少 5 萬 7 萬');
+  assert.equal(boxes(plenty.live), '<i class=""></i>'.repeat(36));
+});
+
 test('可支應生活：剛好整除時，卡片、視窗、提醒都算成同一個月數；每月只花幾百元時寫元，不寫 0 萬', () => {
   for (const [spend, goal, label] of /** @type {[number, number, string][]} */ ([[32_000, 6, '6 個月'], [49_000, 3, '3 個月'], [57_000, 12, '1 年']])) {
     const s = summaryOf(ledger({ settings: { emergencyFundMonths: goal }, accounts: [{ name: '台幣', type: 'cash', balance: spend * goal }], transactions: [1, 2, 3].map(n => tx(n, 'expense', spend)) }));
@@ -434,6 +446,10 @@ test('現金餘額旁的預備金勳章：到目標是綠的「充足」、不�
   assert.equal(monthsLink(noSpend), '可支應生活： —');
   assert.equal(badge(noSpend), undefined, '沒有支出紀錄就不亮綠的');
   assert.doesNotMatch(at(6) + at(5), /ov-ring|占總資產/);
+  for (const months of [0, 5]) {
+    assert.equal(badge(at(months, 0)), undefined, '目標打 0：不提醒，也不說夠不夠');
+    assert.match(at(months, 0), /data-ov="months">可支應生活：<b>/, '月數也不標紅');
+  }
 });
 
 test('「無融資」跟「尚未記帳」、「淨值為負」用同一級字', () => {

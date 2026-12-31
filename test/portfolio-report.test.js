@@ -120,6 +120,19 @@ test('投資報表｜美元計價、IB 現金流與交易摘要使用同一換�
 });
 
 
+test('A4 報表｜換匯區間：打 0 的那一邊不寫；兩邊都打 0 就整句不寫', () => {
+  const zone = (/** @type {number} */ usd, /** @type {any} */ limits) => new JSDOM(buildPortfolioReport({ ...baseData, fx: { USD: usd, TWD: 1 }, settings: { ib: {}, ...limits } }, {
+    viewCurrency: 'TWD', generated: '2026-12-31', sortKey: 'value', sortDir: 'desc', layers, layerOrder, escapeHtml
+  }).html).window.document.querySelectorAll('h2');
+  const said = (/** @type {number} */ usd, /** @type {any} */ limits) => [...zone(usd, limits)].map(each => each.textContent).find(text => text?.startsWith('幣別淨曝險與匯率'))?.replace('幣別淨曝險與匯率', '').trim();
+  for (const [limits, high, middle, low] of /** @type {[any, string, string, string][]} */ ([
+    [{}, '已進入「美元→台幣」分批區（≥32）', '中間區（28–32），不動作', '已進入「台幣→美元」分批區（≤28）'],
+    [{ fxLow: 0 }, '已進入「美元→台幣」分批區（≥32）', '低於 32，不動作', '低於 32，不動作'],
+    [{ fxHigh: 0 }, '高於 28，不動作', '高於 28，不動作', '已進入「台幣→美元」分批區（≤28）'],
+    [{ fxHigh: 0, fxLow: 0 }, '', '', ''],
+  ])) assert.deepEqual([said(32, limits), said(30, limits), said(28, limits)], [high, middle, low], JSON.stringify(limits));
+});
+
 // A4 報表與活動卡是**同一份數字的兩個出口**，註記口徑要一致（2026-07-28）：
 // 列印出來的報表少了註記，讀的人完全沒有機會發現總額不完整。
 test('A4 報表｜報表沒有幣別欄的筆數要跟活動卡一樣出聲', () => {

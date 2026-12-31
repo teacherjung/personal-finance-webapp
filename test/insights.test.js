@@ -294,6 +294,23 @@ test('沒有抓到的匯率：到了換匯區間沒有，算不出來，不寫�
 });
 
 // ---------- 情境 4：跳檔（估值檔位變動；null↔值 不算跳）----------
+test('他把門檻打成 0，那一種提醒才不見的：不是處理好了，不寫「已解除」；沒有關的那幾種不見了照樣寫', async () => {
+  /** @type {Record<string, string>} 提醒的 key → 管它的那一格 */
+  const fieldOf = { 'emergency-fund-low': 'emergencyFundMonths', 'alloc-drift-現金': 'allocationDriftPct', 'ib-idle-cash': 'ibIdleCashAlert', 'fx-usd-high': 'fxHigh', 'fx-usd-low': 'fxLow' };
+  const usual = { emergencyFundMonths: 6, allocationDriftPct: 5, ibIdleCashAlert: 5000, fxHigh: 32, fxLow: 28 };
+  const seen = Object.keys(fieldOf).map(key => ({ key, title: key, module: '合成', level: 'info', until: null }));
+  const put = async (/** @type {any} */ more) => { const db = await getDb(); Object.assign(db.settings, usual, more); await saveDb(db); };
+  try {
+    for (const off of ['', ...Object.values(fieldOf)]) {
+      await reset({ insightState: bmSeed({ reminders: seen }) });
+      await put(off ? { [off]: 0 } : {});
+      const { reminders } = await run();
+      assert.deepEqual(reminders.all, [], '前提：現在一則提醒都沒有');
+      assert.deepEqual(reminders.cleared.map((/** @type {any} */ r) => r.key).sort(), Object.keys(fieldOf).filter(key => fieldOf[key] !== off).sort(), off || '一格都沒有關');
+    }
+  } finally { await put({}); }
+});
+
 test('D3 跳檔：中股檔位 0→1 記為跳檔；未輸入(null)→有值 不算跳檔', async () => {
   await reset({ usdTwd: 30, signals: { china: 11 }, insightState: bmSeed({ tiers: { us: null, china: 0, japan: null, korea: null, taiwan: null } }) });
   const r = await run();   // china PE 11 → tier 1；書籤 china=0 → 跳檔

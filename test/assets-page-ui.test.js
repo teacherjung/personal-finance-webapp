@@ -150,6 +150,31 @@ test('標出來的類別跟總覽的提醒一模一樣：剛好差 5% 要標、�
   }
 });
 
+test('「差多少就提醒我」打 0：存得進去；一類都不標、標題旁不寫幾項，差多少照樣寫；說明說現在不提醒，總覽也沒有那幾則', async () => {
+  const drifts = () => buildSummary(db).reminders.filter((/** @type {any} */ each) => String(each.key).startsWith('alloc-drift-')).length;
+  await go(ledger({ accounts: [cash(50_000)], holdings: [stock(50_000)], assetTargets: goals({ 現金: 38, 股票: 62 }) }));
+  assert.deepEqual([rows().map(each => [each.gap, each.over]), say('.as-right .ov-count'), drifts()], [[['−12%', true], ['+12%', true]], '2 項差 5% 以上', 2], '前提：現在有標、有提醒');
+  one('#editTargets').click();
+  assert.match(say('.as-limit'), /總覽也會提醒。打 0＝不提醒。/);
+  for (const typed of ['', '-1', '100.1']) {
+    type(one('#tLimit'), typed);
+    assert.deepEqual([say('#tSum'), one('#saveT').disabled], ['「差多少就提醒我」要填 0 到 100。', true], typed || '空白不當成 0');
+  }
+  type(one('#tLimit'), 0);
+  assert.deepEqual([say('#tSum'), one('#saveT').disabled], ['合計 100%', false]);
+  one('#saveT').click(); await settle();
+  assert.deepEqual(writes.map(each => [each.path, each.body.allocationDriftPct]), [['/api/assetTargets/replace', undefined], ['/api/settings', 0]]);
+  assert.deepEqual([rows().map(each => [each.gap, each.over]), all('.as-right .ov-count').length, drifts()], [[['−12%', false], ['+12%', false]], 0, 0]);
+  for (const each of rows()) assert.match(String(each.el.getAttribute('aria-label')), /差距 [+−]12%$/);
+  one('#view [data-ov="check"]').click();
+  assert.match(say('#modal-root .oi'), /^最多差 12%現在不提醒，也不標橘色。.*提醒「差多少就提醒我」是 0，所以不提醒。要改，按「設定目標」。/);
+  assert.equal(all('#modal-root .oi-eq .good, #modal-root .oi-eq .warn').length, 0, '差多少不分好壞的顏色');
+  one('#modal-root .x-close').click();
+  one('#editTargets').click();
+  assert.equal(one('#tLimit').value, '0', '再打開還是他打的 0');
+  one('#modal-root .x-close').click();
+});
+
 test('取整數之後也不會自相矛盾：寫「差 5%」的一定有標，沒標的一定寫不到 5%', () => {
   let seed = 20261221;
   const roll = (/** @type {number} */ n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
@@ -159,6 +184,7 @@ test('取整數之後也不會自相矛盾：寫「差 5%」的一定有標，�
     for (const each of list) {
       const text = gapText(each, limit), shown = Math.abs(Number(text.replace('−', '-').replace('%', '')));
       assert.equal(shown >= limit, each.over, `門檻 ${limit}、差 ${each.diff}：寫成 ${text}`);
+      assert.match(gapText({ ...each, over: false }, 0), /^(?:[+−]\d+(?:\.\d)?|0)%$/, '門檻是 0：沒有要跨過的那條線，不用多寫小數');
     }
   }
 });
@@ -409,8 +435,8 @@ test('設定目標：加起來剛好 100% 才能存，哪裡不對就寫哪裡�
   assert.deepEqual(state(), ['有兩個同名的類別。', true]);
   type(added.querySelector('[data-k="class"]'), 'constructor<u>');
   assert.deepEqual(state(), ['合計 100%', false]);
-  type(one('#tLimit'), 0);
-  assert.deepEqual(state(), ['「差多少就提醒我」要大於 0、不超過 100。', true]);
+  type(one('#tLimit'), 101);
+  assert.deepEqual(state(), ['「差多少就提醒我」要填 0 到 100。', true]);
   key(one('#tLimit'), 'Enter'); await settle();
   assert.deepEqual(writes, [], '不能存的時候按 Enter 也不會送出去');
   type(one('#tLimit'), 5);

@@ -8,6 +8,7 @@ import { followPage, handNumbers, pageDraws } from './hold-place.js';
 import { fillPlainInfo, openOverviewDialog, openOverviewInfo, openPlainInfo } from './overview-windows.js';
 import { ASSET_CLASSES, TRACK } from './theme.js';
 import { icon } from './icons.js';
+import { reminderLimits } from './reminder-limits.js';
 // 型別選項、幣別選項與「算不算負債」一律走 accounts-model（#409 r8）：本檔原本各自手抄一份，
 // 型別選項漏了 liability／creditcard（合法值選不到 ⇒ 打開那種帳戶按儲存就靜靜變 cash，
 // 50 萬負債變 50 萬資產），負債判準漏了 creditcard（信用卡帳戶被畫成藍標籤、餘額不標紅）。
@@ -38,7 +39,7 @@ export async function renderAssets(canCommit = () => true, beforeDraw) {
   beforeDraw?.();
   if (kept.nav !== currentNavSeq()) kept = { nav: currentNavSeq() };
   const accounts = db.accounts || [], listed = accounts.filter(x => (x.type || 'cash') !== 'cash');   // 銀行/現金帳戶獨立到「銀行帳戶」頁（使用者定 2026-07-21）
-  const model = assetsModel(s.allocation, db.settings.allocationDriftPct || 5), cards = { esc, wan, money, icon }, fxFacts = fxFactHtml(s.defaultFx, s.missingFx), ready = model.targets > 0;
+  const limit = reminderLimits(db.settings).allocationDriftPct, model = assetsModel(s.allocation, limit), cards = { esc, wan, money, icon }, fxFacts = fxFactHtml(s.defaultFx, s.missingFx), ready = model.targets > 0;
   const colors = new Map(model.rows.map(row => [row.name, row.color]));
 
   view().innerHTML = `
@@ -72,7 +73,7 @@ export async function renderAssets(canCommit = () => true, beforeDraw) {
   };
   for (const each of /** @type {HTMLElement[]} */ ([...page.querySelectorAll('[data-ov]')])) each.onclick = () => info(String(each.dataset.ov));
   wireFxInfo();
-  const editGoal = () => openTargets(model, db.settings.allocationDriftPct || 5), plan = byId('rebalBtn');
+  const editGoal = () => openTargets(model, limit), plan = byId('rebalBtn');
   byId('editTargets').onclick = editGoal;
   const main = mountMain(/** @type {HTMLElement} */ (page.querySelector('.as-main')), model, kept, cards, { onInfo: info, onGoal: editGoal, onView: () => label() });
   const label = () => { if (plan) plan.textContent = kept.view === 'plan' ? '回到配置檢查' : '再平衡試算'; };
@@ -355,7 +356,7 @@ function openTargets(model, limit) {
       <button type="button" class="oi-more" id="addRow">加一個類別</button><datalist id="tNames"></datalist>
       <p class="oi-hint">灰色是 0%，不設目標。還有資產的類別移除後，會變灰色留著。</p>
       <div class="as-sum"><div aria-hidden="true"></div><p id="tSum" aria-live="polite"></p></div>
-      <label class="as-limit"><span>差多少就提醒我<small>實際跟目標差這麼多以上，這一頁會標成橘色，總覽也會提醒。</small></span><span><input id="tLimit" type="number" min="0" max="100" step="any" inputmode="decimal" value="${limit}" aria-label="差多少就提醒（百分比）">%</span></label>
+      <label class="as-limit"><span>差多少就提醒我<small>實際跟目標差這麼多以上，這一頁會標成橘色，總覽也會提醒。打 0＝不提醒。</small></span><span><input id="tLimit" type="number" min="0" max="100" step="any" inputmode="decimal" value="${limit}" aria-label="差多少就提醒（百分比）">%</span></label>
       <div class="form-actions"><button type="button" class="btn-ghost" data-cancel>取消</button><button type="button" class="btn" id="saveT">儲存</button></div></div>` });
   const dialog = root.querySelector('.modal'), unowned = watchModalRoot(), saveBtn = /** @type {HTMLButtonElement} */ (root.querySelector('#saveT'));
   const isCurrent = () => unowned() && root.querySelector('.modal') === dialog && location.hash === originalHash;
@@ -368,8 +369,8 @@ function openTargets(model, limit) {
   let saving = false;
   /** 邊填邊看：長條有多滿、還差多少、能不能存。 */
   const check = () => {
-    const list = inputs(), sum = list.reduce((total, each) => total + each.pct, 0), near = Number(dialog.querySelector('#tLimit').value);
-    const wrong = list.some(each => !(each.pct >= 0 && each.pct <= 100)) ? '每一格要填 0 到 100。' : list.some(each => each.added && !each.name && each.pct) ? '自己加的類別要有名稱。' : list.some(each => !each.name && each.pct) ? '有一個類別沒有名稱，請移除它。' : list.some(each => each.added && each.name && list.some(other => other !== each && other.name.trim() === each.name)) ? '有兩個同名的類別。' : !(near > 0 && near <= 100) ? '「差多少就提醒我」要大於 0、不超過 100。' : '';
+    const list = inputs(), sum = list.reduce((total, each) => total + each.pct, 0), near = dialog.querySelector('#tLimit').value;
+    const wrong = list.some(each => !(each.pct >= 0 && each.pct <= 100)) ? '每一格要填 0 到 100。' : list.some(each => each.added && !each.name && each.pct) ? '自己加的類別要有名稱。' : list.some(each => !each.name && each.pct) ? '有一個類別沒有名稱，請移除它。' : list.some(each => each.added && each.name && list.some(other => other !== each && other.name.trim() === each.name)) ? '有兩個同名的類別。' : !(near !== '' && Number(near) >= 0 && Number(near) <= 100) ? '「差多少就提醒我」要填 0 到 100。' : '';   // 空白不當成 0：0 是關掉提醒，要他自己打
     const full = Math.abs(sum - 100) < .005, none = !sum && had;
     const words = wrong || (full ? '合計 100%' : none ? '合計 0%，存了就是不設目標' : `合計 ${goal(sum, 3)}，${sum < 100 ? `還差 ${goal(100 - sum, 3)}` : `多了 ${goal(sum - 100, 3)}`}`), say = dialog.querySelector('#tSum');
     if (say.textContent !== words) say.textContent = words;

@@ -72,8 +72,8 @@ const livingMonths = ({ cash, living }) => living.spend > 0 ? Math.floor(cash.to
 /** 幾個月寫成幾年幾個月：37 個月一眼看不出是三年多。卡片與說明視窗共用，兩邊才會寫成同一個字。 @param {number} months 整數 */
 export const monthsLabel = (months) => months < 12 ? `${months} 個月` : `${Math.floor(months / 12)} 年${months % 12 ? ` ${months % 12} 個月` : ''}`;
 
-/** 預備金夠不夠的勳章；算不出月數（沒有支出紀錄）就不放，免得沒根據也亮綠色。 @param {number|null} months @param {number} goal */
-const fundBadge = (months, goal) => months === null ? '' : months < goal ? '<img class="ov-badge" src="assets/fund-low.svg" alt="預備金不足">' : '<img class="ov-badge" src="assets/fund-ok.svg" alt="預備金充足">';
+/** 預備金夠不夠的勳章；算不出月數（沒有支出紀錄）、或把目標月數設成 0，就不放，免得沒根據也亮綠色。 @param {number|null} months @param {number} goal */
+const fundBadge = (months, goal) => months === null || !(goal > 0) ? '' : months < goal ? '<img class="ov-badge" src="assets/fund-low.svg" alt="預備金不足">' : '<img class="ov-badge" src="assets/fund-ok.svg" alt="預備金充足">';
 
 /** 前月有沒有平常的收支；整個月都標成一次性的話，寫「+0」會像是收支剛好打平。 @param {Summary['overview']} overview */
 export const hasPlainFlow = ({ flow }) => flow.items.some(each => !each.oneOff);

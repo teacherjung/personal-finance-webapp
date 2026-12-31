@@ -78,6 +78,7 @@
 | **訂閱續費日自動推進**（使用者定 2026-07-26） | ——完整契約 → [契約：前端功能・訂閱續費日自動推進](contracts/frontend-features.md#訂閱續費日自動推進) |
 | 訂閱本月攤提（停用當月月繳不計、季/年繳按天數比例） | ——完整契約 → [契約：前端功能・訂閱本月攤提](contracts/frontend-features.md#訂閱本月攤提) |
 | 訂閱狀態（使用中/即將停用/已停用） | ——完整契約 → [契約：前端功能・訂閱狀態](contracts/frontend-features.md#訂閱狀態) |
+| 「設定」的五個提醒門檻（預備金月數、配置偏離、IB 閒置現金、換匯區間的上下兩格）：沒填用哪個數字、打 0 就不提醒 | ——完整契約 → [契約：前端功能・提醒門檻](contracts/frontend-features.md#提醒門檻) |
 | `public/modules/subscriptions.js` 的 `openSubForm`。 | ——完整契約 → [契約：前端功能・訂閱表單可空資訊與保存](contracts/frontend-features.md#訂閱表單可空資訊與保存) |
 | `public/modules/subscriptions.js` 的 `openSubForm`、訂閱讀取與呈現登記、表單確認提示及重讀焦點。 | ——完整契約 → [契約：前端功能・訂閱表單成功後確認與呈現順序](contracts/frontend-features.md#訂閱表單成功後確認與呈現順序) |
 | YYYY-MM-DD 日期解析 | ——完整契約 → [契約：前端功能・YYYY-MM-DD 日期解析](contracts/frontend-features.md#yyyy-mm-dd-日期解析) |
