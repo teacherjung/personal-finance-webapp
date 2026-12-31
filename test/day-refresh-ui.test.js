@@ -1607,6 +1607,9 @@ test('分頁開著過到下個月：銀行收支、信用卡費沒選過月份�
         assert.equal(shown(), stay && !may ? first : month(), `匯入完那一次${why}：${stay ? '沒走開再讀一次' : '走開再回來'}`);
         await choose(menu, month());
       }
+      const late = hold('GET /transactions'); app.router(); setMonthFilter(first); await renderTransactions(() => true); await late();
+      assert.equal(shown(), first, '整頁還在載入、沒有明細的時候匯入完，照樣跳');
+      await choose(menu, month());
     }
     // 選了、還沒讀回來就按排序：前一次讀不到，後一次讀到了，他選的要算數
     broken.add('GET /transactions'); const go = hold('GET /transactions');
@@ -1636,7 +1639,42 @@ test('匯入帳單、按了「改到其他卡片」，原來那一次才知道�
     if (save) send('#modalForm'); else el('#modal-root [data-cancel]').click();
     await settle();
     assert.deepEqual([el('#monthSel').value, dialog(), toasts()], [months[1], null, save ? ['已改到「乙卡」，1 筆'] : []], save ? '改好以後' : '取消以後');
+    await again('#transactions');
+    assert.equal(el('#monthSel').value, months[1], '跳去的那個月當作選過：走開再回來還在');
   }
+});
+
+test('信用卡費改選了月份、還在讀的時候匯入帳單：不管哪一次先讀完、後來有沒有跳過去，選單和底下的數字都是同一個月', async () => {
+  const page = '#transactions', [year, month] = parts(today), back = (/** @type {number} */ n) => { const d = new Date(year, month - 1 - n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const [now, before, billed, lastYear] = [0, 1, 3, 12].map(back), amount = /** @type {Record<string, number>} */ ({ [now]: 777, [before]: 707, [billed]: 770, [lastYear]: 717 });
+  /** 手機的年月、桌機的年月、本月消費。 */
+  const shown = () => [el('#monthSel').value, `${el('#creditYearSel').value}-${el('#creditMonthSel').value}`, text('[data-kind="spend"] .stat')], at = (/** @type {string} */ mk) => [mk, mk, `${amount[mk]} 元`];
+  let odd = false;
+  for (const [menu, value, picked] of [['#monthSel', before, before], ['#creditYearSel', lastYear.slice(0, 4), lastYear], ['#creditMonthSel', before.slice(5), before]]) for (const end of ['照常', '換成別的窗', '又選了一次', '走開']) {
+    const why = `${menu} ${end}`; odd = !odd;
+    bill = [{ date: `${billed}-07`, store: '合成的店', desc: '合成的店', category: '餐飲', amount: amount[billed] }];
+    await open(page, () => { DB.transactions = [now, before, lastYear].map(mk => ({ ...bill[0], id: mk, date: `${mk}-01`, amount: amount[mk], type: 'expense', ledger: 'card' })); });
+    await choose('#monthSel', now);   // 前一次選過別的
+    assert.deepEqual(shown(), at(now), `${why}：前提`);
+    const go = [hold('GET /transactions'), hold('GET /transactions')];
+    await choose(menu, value);
+    assert.equal(el(menu).value, value, `${why}：還在讀的時候，選單停在他選的`);
+    el('#uploadStmt').click(); await settle();
+    const file = el('#f_file'); Object.defineProperty(file, 'files', { value: [new window.File(['合成'], '合成.pdf')] }); file.onchange();
+    send('#modalForm'); await settle();
+    el('#doImport').click(); await settle();
+    assert.deepEqual([heading(), shown()], ['匯入完成', at(now)], `${why}：改選的那一次不算了，選單回到底下的那個月`);
+    el('#modal-root [data-done]').click();
+    if (end === '換成別的窗') { el('#lensInfoDesktop').click(); await settle(); assert.equal(heading(), '退款算在哪個月？', why); shut(); }
+    if (end === '又選了一次') await choose(menu, value);
+    if (end === '走開') await visit('#manual');
+    for (const each of odd ? go : go.reverse()) await each();
+    if (end === '走開') await visit(page);
+    assert.deepEqual(shown(), at(end === '照常' ? billed : end === '又選了一次' ? picked : now), why);
+    if (end !== '換成別的窗') continue;
+    for (let n = 0; n < 2; n++) { el('#view th.sortable').click(); await settle(); assert.deepEqual(shown(), at(billed), `${why}：要跳去的那個月還記著，再讀一次就跳`); }   // 第二次把順序按回來
+  }
+  await choose('#monthSel', now);
 });
 
 test('銀行收支選了月份、還在讀的時候換範圍、選帳戶、打字找：讀回來都還在', async () => {
@@ -1731,6 +1769,35 @@ test('分頁開著過了年：訂閱歷史圖沒選過年份的，走回來就�
   assert.equal(shown(), last, '剛過完的那一年也選得到');
   DB.history = []; await again(page);
   assert.deepEqual([shown(), all(`${menu} option`).map(each => each.value)], [last, [last, year()]], '紀錄都沒有了，他選的照樣留著');
+});
+
+test('訂閱歷史圖選了年份、還在讀的時候按表頭排序，清單卻讀不到：那一塊已經不在畫面上，後來讀到沒讀到都不算選過，也不退他選的那一年', async () => {
+  const page = '#subscriptions', menu = '#histYearSel', year = () => String(parts(today)[0]), before = (/** @type {number} */ n) => String(Number(year()) - n), amount = (/** @type {string} */ y) => 700 + Number(y) % 100;
+  /** 選單、標題、合計。 */
+  const shown = () => [el(menu)?.value, text('#historySection .card h3'), text('#historySection .stat')], at = (/** @type {string} */ y) => [y, `${y} 年訂閱費合計`, `${amount(y)} 元`];
+  for (const lost of [false, true]) for (const seen of [false, true]) for (const end of ['清單還在', '按重新載入', '走開再回來', '過了年再回來']) {
+    const why = `歷史紀錄${lost ? '沒讀到' : '讀到了'}，${seen ? '之前選過、看過別的一年' : '沒有選過'}，${end}`;
+    await open(page, () => { DB.history = [-1, 0, 1, 2].map(n => ({ id: `y${n}`, month: `${before(n)}-01`, amount: amount(before(n)) })); });
+    await choose(menu, year());   // 前一次選過別的
+    const old = seen ? before(2) : '', picked = before(1);
+    if (seen) await choose(menu, old);
+    if (lost) broken.add('GET /history'); const go = hold('GET /history');
+    await choose(menu, picked); broken.clear();
+    if (end === '清單還在') {
+      await go();
+      assert.deepEqual(shown(), at(lost ? old || year() : picked), why);
+      await again(page);
+      assert.deepEqual(shown(), at(lost ? old || year() : picked), `${why}：走開再回來`);
+      continue;
+    }
+    broken.add('GET /subscriptions'); el('.subscriptions-page th.sortable').click(); await settle(); broken.clear();
+    assert.deepEqual([Boolean(el('#retrySubscriptions')), el(menu)], [true, null], `${why}：前提`);
+    await go();
+    if (end === '按重新載入') { el('#retrySubscriptions').click(); await settle(); }
+    else { if (end === '過了年再回來') turn(0); await again(page); }
+    assert.deepEqual(shown(), at(end === '按重新載入' ? picked : old || year()), why);
+  }
+  await choose(menu, year()); delete DB.history;
 });
 
 test('訂閱歷史圖選了年份卻沒讀成：選單回到底下數字的那一年，不算選過，還沒讀回來就走開也一樣；選過的未來那一年到了，之後照樣跟著走', async () => {

@@ -45,11 +45,25 @@ export function setMonthFilter(m) { monthFilter = m; picking = true; }
 // 排序（使用者定 2026-07-21：所有欄位皆可點表頭排序）——共用 tx-sort.js（絕對值排序 r9#2＋日期次鍵 r8#2 封在那）。
 const listSort = { key: 'date', dir: 'desc' };
 
-/** @param {() => boolean} [canCommit] 本次呼叫額外的呈現資格；一般列表操作不受彈窗影響。 */
-export async function renderTransactions(canCommit = () => true) {
+/** 明細已經在畫面上。 */
+const listShown = () => Boolean(view().querySelector('.credit-workspace') && renderedMonth);
+/** 手機的年月、桌機的年和月，都對回底下明細的那個月。 */
+function menusBack() {
+  const year = renderedMonth.slice(0, 4);
+  byId('monthSel').value = renderedMonth;
+  byId('creditYearSel').value = year;
+  byId('creditMonthSel').innerHTML = monthNumberOptionsHtml(monthNumbersForYear(renderedMonths, year), renderedMonth.slice(5, 7), esc);
+}
+
+/** @param {() => boolean} [allowed] 本次呼叫額外的呈現資格，匯入帳單以後的重讀才給；一般列表操作不受彈窗影響。 */
+export async function renderTransactions(allowed) {
+  const canCommit = allowed ?? (() => true);
   if (!canCommit()) return;
   const seq = currentRouteSeq();
   const generation = ++renderGeneration;
+  // 匯入的時候，他剛選的那個月可能還在讀：從這裡開始那一次就不算了，這一次又不一定畫得上去（換成別的窗就不可以畫），
+  // 選單要先對回底下的明細。要跳去的那個月在 monthFilter，還記著
+  if (allowed && listShown()) menusBack();
   // 退款配對表（唯讀）：分類統計與「本月消費」改用**消費歸屬**口徑（使用者定 2026-07-27，與月度回顧一致）。
   // 抓不到就退回帳面口徑並在畫面明說——靜默降級會讓兩種口徑長得一模一樣、看不出數字換過。
   let responses;
@@ -61,14 +75,10 @@ export async function renderTransactions(canCommit = () => true) {
   } catch (e) {
     if (canCommit() && seq === currentRouteSeq() && generation === renderGeneration) {
       const message = e instanceof Error ? e.message : String(e);
-      if (view().querySelector('.credit-workspace') && renderedMonth) {
+      if (listShown()) {
         monthFilter = renderedMonth; picking = false;
         if (renderedSort) Object.assign(listSort, renderedSort);
-        byId('monthSel').value = renderedMonth;
-        const year = renderedMonth.slice(0, 4);
-        const month = renderedMonth.slice(5, 7);
-        byId('creditYearSel').value = year;
-        byId('creditMonthSel').innerHTML = monthNumberOptionsHtml(monthNumbersForYear(renderedMonths, year), month, esc);
+        menusBack();
         toast(`載入失敗：${message}`, true);
       } else view().innerHTML = `<div class="hint" role="alert">載入失敗：${esc(message)}</div>`;
     }

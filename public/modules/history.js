@@ -18,13 +18,14 @@ export async function renderHistorySection(root) {
   const seq = currentRouteSeq(), ask = ++asked;
   let hist;
   try { hist = await api('/history'); } catch {
-    const menu = seq === currentRouteSeq() && ask === asked && root.querySelector('#histYearSel');
+    const menu = root.isConnected && ask === asked && root.querySelector('#histYearSel');
     if (menu) { menu.value = selectedYear = renderedYear; picking = false; }   // 底下還是原來那一年的數字，選單跟著退回去
     return;
   }
-  // fetch 期間切走了頁（Codex r11 對抗審查）：root 是 detach 節點、寫了無害，但 histChart 是**模組級共用變數**——
+  // fetch 期間切走了頁（Codex r11 對抗審查），histChart 是**模組級共用變數**——
   // 舊的 pending 呼叫晚到會 destroy 掉「切回來的新頁」剛畫好的圖，畫面上歷史圖表變空白。與 r10#6 同 idiom。
-  if (seq !== currentRouteSeq() || ask !== asked) return;
+  // 問 isConnected：訂閱清單重讀讀不到時，整頁會換成讀不到的畫面，重畫序號不變；畫在已經拿掉的那一塊上，不算他看到了
+  if (!root.isConnected || seq !== currentRouteSeq() || ask !== asked) return;
   if (histChart) { histChart.destroy(); histChart = null; }
 
   const curYear = monthKey().slice(0, 4);
