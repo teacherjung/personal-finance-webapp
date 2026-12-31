@@ -1,5 +1,5 @@
 // 每日滾動備份（階段四 A）考題。裁決指定五條（docs/system-optimization-plan.md:43）：
-// ①同日不重複建立 ②超過 30 天正確清理 ③備份失敗不影響正式庫 ④備份檔可重新開啟 ⑤清理失敗不誤刪正式檔。
+// ①同日不重複建立 ②超過 30 份正確清理（計畫寫的是 30 天；改成數份數的裁示見 lib/services/backup.js 的 KEEP_COPIES）③備份失敗不影響正式庫 ④備份檔可重新開啟 ⑤清理失敗不誤刪正式檔。
 // 另加：失敗累積 failStreak／成功歸零／失敗不寫 lastBackupDate（今天才會重試）／檔名樣式牆。
 // STORE_FILE 指向暫存 SQLite，絕不碰真實資料。
 import { test, after } from 'node:test';
@@ -16,7 +16,7 @@ process.env.STORE_FILE = TEST_STORE;
 const store = await import('../lib/store.js');
 const { getDb, saveDb } = await import('../lib/repo.js');
 const { sanitizeSettings } = await import('../lib/schema.js');
-const { dailyBackupIfDue, pruneOldBackups, listBackupDates, backupDirPath, backupFileName, KEEP_DAYS } = await import('../lib/services/backup.js');
+const { dailyBackupIfDue, pruneOldBackups, listBackupDates, backupDirPath, backupFileName, KEEP_COPIES } = await import('../lib/services/backup.js');
 
 const BDIR = backupDirPath();
 
@@ -87,24 +87,44 @@ test('裁決①補：當天匯入過別的備份：匯入的內容也備份一�
   assert.deepEqual(kept('2026-07-28'), ['匯入前', '匯入的']);
 });
 
-test('裁決②：超過 30 天正確清理；30 天內與不認得的檔一律不動', async () => {
+/** 2026-06-01 起的第幾天。 @param {number} n */
+const day = n => new Date(Date.UTC(2026, 5, n)).toISOString().slice(0, 10);
+/** 從第 `from` 天到第 `to` 天，每 `step` 天一份。 @param {number} from @param {number} to @param {number} [step] */
+const days = (from, to, step = 1) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => day(from + i * step));
+
+test('裁決②：留日期最新的 30 份，更早的才清；很久才開、日期跳到明年、日期調回來都一樣', () => {
+  assert.equal(KEEP_COPIES, 30);
+  for (const [note, had, today, gone] of /** @type {[string, string[], string, string[]][]} */ ([
+    ['每天都開', days(1, 30), day(31), [day(1)]],
+    ['隔 31 天才開', days(1, 30), day(61), [day(1)]],
+    ['每週開一次，不到 30 份', days(1, 64, 7), day(71), []],
+    ['加上今天剛好 30 份', days(1, 29), '2027-12-31', []],
+    ['日期跳到明年', days(1, 30), '2027-12-31', [day(1)]],
+    ['多出好幾份（以前沒清掉的）', days(1, 33), day(34), days(1, 4)],
+    ['日期跳到明年備份過、調回來：明年那一份不清，也不占一份', [...days(1, 30), '2027-12-31'], day(31), [day(1)]],
+    ['日期在明年走了一個月才調回來：調回來之後的都留著', [...days(1, 5), ...days(366, 396)], day(6), []],
+  ])) {
+    rmSync(BDIR, { recursive: true, force: true }); mkdirSync(BDIR, { recursive: true });
+    for (const each of [...had, today]) writeFileSync(join(BDIR, backupFileName(each)), 'x');
+    const out = pruneOldBackups(today);
+    assert.deepEqual([out.pruned.sort(), out.failed], [gone.map(each => backupFileName(each)), []], note);
+    assert.deepEqual(listBackupDates().sort(), [...had, today].filter(each => !gone.includes(each)).sort(), note);
+    assert.deepEqual(pruneOldBackups(today).pruned, [], `${note}：再跑一次沒有可清的`);
+  }
+});
+
+test('裁決②：同一天存了好幾個檔，算一份：一起留、一起清；不認得的檔一律不動', async () => {
   await reset();
   mkdirSync(BDIR, { recursive: true });
-  writeFileSync(join(BDIR, 'store-2026-06-01.db'), 'old');        // 過期（>30 天前）
-  for (const nth of [2, 3, 10]) writeFileSync(join(BDIR, `store-2026-06-01-${nth}.db`), 'old');   // 那一天另外存的也一樣
-  writeFileSync(join(BDIR, 'store-2026-07-26.db'), 'recent');     // 30 天內
-  writeFileSync(join(BDIR, 'store.db'), 'not-a-daily-backup');    // 不合樣式＝不碰（⑤的另一半）
-  for (const name of ['store-2026-06-01.db.bak', 'store-2026-06-01-自己留的.db']) writeFileSync(join(BDIR, name), 'weird');   // 不合樣式＝不碰
-  const r = await dailyBackupIfDue('2026-07-27');
+  const [first, , ...rest] = days(1, 30), more = (/** @type {string} */ each) => [2, 3, 10].map(nth => backupFileName(each, nth)), middle = more(day(15));
+  for (const name of [...[first, ...rest].map(each => backupFileName(each)), ...more(first), ...middle]) writeFileSync(join(BDIR, name), 'old');
+  const others = ['store.db', `${backupFileName(first)}.bak`, `store-${first}-自己留的.db`];   // 不合樣式＝不碰（⑤的另一半）
+  for (const name of others) writeFileSync(join(BDIR, name), 'not-a-daily-backup');
+  assert.deepEqual((await dailyBackupIfDue(day(31))).pruned, [], '29 天加今天，剛好 30 份：多出來的檔不算');
+  const r = await dailyBackupIfDue(day(32));
   assert.equal(r.created, true);
-  assert.deepEqual(r.pruned.sort(), ['store-2026-06-01-10.db', 'store-2026-06-01-2.db', 'store-2026-06-01-3.db', 'store-2026-06-01.db'], '只清超過保留期且符合樣式的');
-  assert.ok(existsSync(join(BDIR, 'store-2026-07-26.db')));
-  assert.ok(existsSync(join(BDIR, 'store.db')), '不認得的檔名絕不刪');
-  assert.deepEqual(readdirSync(BDIR).filter((name) => name.startsWith('store-2026-06')).sort(), ['store-2026-06-01-自己留的.db', 'store-2026-06-01.db.bak']);
-  // 邊界：剛好第 30 天（含今天往前推 29 天）要留
-  const keepEdge = pruneOldBackups('2026-07-27');
-  assert.deepEqual(keepEdge.pruned, [], '再跑一次沒有可清的');
-  assert.equal(KEEP_DAYS, 30);
+  assert.deepEqual(r.pruned.sort(), [backupFileName(first), ...more(first)].sort());
+  assert.deepEqual(readdirSync(BDIR).sort(), [...others, ...middle, ...[...rest, day(31), day(32)].map(each => backupFileName(each))].sort(), '不認得的檔名絕不刪');
 });
 
 test('裁決③＋失敗行為：備份失敗 → 正式庫不受影響、failStreak 累積、不寫 lastBackupDate（今天會重試）', async () => {
@@ -151,11 +171,11 @@ test('裁決④：備份檔可重新開啟＝真的 SQLite、kv 內容與正式�
 test('裁決⑤：清理失敗不誤刪正式檔、也不影響今天剛建好的備份', async () => {
   await reset();
   mkdirSync(BDIR, { recursive: true });
-  writeFileSync(join(BDIR, 'store-2026-06-01.db'), 'old');
+  for (const each of days(1, 31)) writeFileSync(join(BDIR, backupFileName(each)), 'old');
   // 資料夾唯讀 → rmSync 過期檔會失敗；但今天的備份在 chmod 前已建好（先備份、後清理的順序）
   // ⚠️ 這裡直接測 pruneOldBackups 的失敗路徑（dailyBackupIfDue 的順序＝先 snapshotTo 再 prune，已由上面考題蓋住）
   chmodSync(BDIR, 0o555);
-  const out = pruneOldBackups('2026-07-27');
+  const out = pruneOldBackups(day(31));
   chmodSync(BDIR, 0o755);
   assert.deepEqual(out.pruned, []);
   assert.deepEqual(out.failed, ['store-2026-06-01.db'], '刪不掉要據實回報、不可假裝清乾淨');

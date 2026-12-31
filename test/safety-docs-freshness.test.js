@@ -37,7 +37,7 @@ import { fileURLToPath } from 'node:url';
 
 import { MAX_IB_XML_CHARS } from '../lib/parse-limits.js';
 import { LEN_SHORT, LEN_LONG } from '../lib/schema.js';
-import { KEEP_DAYS } from '../lib/services/backup.js';
+import { KEEP_COPIES } from '../lib/services/backup.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -145,12 +145,12 @@ test('異常輸入防線：文件抄的長度上限＝lib/schema.js 的常數', 
   }
 });
 
-test('每日滾動備份：文件抄的保留天數＝lib/services/backup.js 的 KEEP_DAYS', () => {
+test('每日滾動備份：文件抄的份數＝lib/services/backup.js 的 KEEP_COPIES', () => {
   const md = read(MAP);
-  assertEveryAssignment(md, 'KEEP_DAYS', KEEP_DAYS, MAP);
-  for (const line of bulletWith(md, /KEEP_DAYS\s*=\s*\d+/)) {
-    assert.match(fold(line), new RegExp(`保留\\s*${KEEP_DAYS}\\s*天`),
-      `${MAP} 的白話說明沒跟著 KEEP_DAYS=${KEEP_DAYS} 一起改：${line.slice(0, 100)}`);
+  assertEveryAssignment(md, 'KEEP_COPIES', KEEP_COPIES, MAP);
+  for (const line of bulletWith(md, /KEEP_COPIES\s*=\s*\d+/)) {
+    assert.match(fold(line), new RegExp(`最近\\s*${KEEP_COPIES}\\s*份`),
+      `${MAP} 的白話說明沒跟著 KEEP_COPIES=${KEEP_COPIES} 一起改：${line.slice(0, 100)}`);
     assertDone(line, `${MAP}（每日滾動備份 #295）`);
   }
 });
