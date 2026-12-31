@@ -138,36 +138,45 @@ test('機密投影：taishinSecPdfPassword 絕不送前端、補 Set 布林', ()
   assert.equal(projectSettings({ usdTwd: 32 }).taishinSecPdfPasswordSet, false);
 });
 
-test('IBKR 同步記的 `readLate`：不是是／否的擋下；頁面拿不到；備份帶得走，還原以後照樣認得出那一筆', async () => {
+test('IBKR 同步記的 `readLate`、`readOld`、`otherIds`：形狀不對的擋下；頁面拿不到；備份帶得走，還原以後照樣認得出那一筆', async () => {
   const cells = { accountId: 'U9990001', symbol: 'CSPX', description: '合成', tradeDate: '20261102', buySell: 'BUY', quantity: '7', tradePrice: '1200', tradeMoney: '8400', netCash: '-8407', currency: 'USD' };
-  /** @type {any[]} */ const rows = [], plan = planTrades(rows, [{ ...cells, transactionID: '7001', '&': { tradePrice: '1,200' } }]);
-  assert.ok(plan);
-  writeTrades(rows, plan, { id: () => 'late', importBatch: 'ib-sync-late', importedAt: '2026-11-03T00:00:00.000Z' });
-  const [row] = rows, other = { ...cells, tradeID: '8001' };
-  assert.deepEqual([row.readLate, planTrades(rows, [other])], [true, null], '前提：有記號，換一種編號就認得出來、停下');
-  assert.equal(planTrades([{ ...row, readLate: undefined }], [other])?.official.length, 1, '前提：沒有記號就會多收一筆');
-  assert.deepEqual([validateImportItem('securityTrades', row).errors, validateImportItem('securityTrades', row).item?.readLate], [[], true]);
-  for (const wrong of ['yes', 1, {}]) {
-    assert.ok(validateImportItem('securityTrades', { ...row, readLate: wrong }).errors.length > 0, `readLate 寫成 ${JSON.stringify(wrong)}`);
-    const [kept] = sanitizeDbForWrite({ ...structuredClone(await getDb()), securityTrades: [{ ...row, readLate: wrong }] }, { mode: 'strip' }).securityTrades;
-    assert.deepEqual([kept.id, 'readLate' in kept], ['late', false], '壞的那一格丟掉，那一筆留著');
-  }
-  const db = await getDb(), keep = structuredClone(db);
-  try {
-    db.securityTrades = [row];
-    await saveDb(db);
-    for (const [route, list] of /** @type {[string, (body: any) => any[]][]} */ ([['/securities', body => body.trades], ['/db', body => body.securityTrades]])) {
-      const [seen] = list(await (await fetch(base + route)).json());
-      assert.deepEqual([seen.id, 'readLate' in seen], ['late', false], route);
+  const fee = { ...cells, ibCommission: '-1777', '&': { ibCommission: '-1,777' } }, renamed = [{ ...cells, tradeID: '8001' }], both = [{ ...cells, ibCommission: '-5' }, { ...cells, ibCommission: '-1888', '&': { ibCommission: '-1,888' } }];
+  // 第一種：以前會略過、現在才收的，換一種編號再來要停下。第二種：以前就收得進來、手續費讀成沒有的，更正過、還是讀成沒有，跟指紋一樣的另一筆一起再來：以前兩次讀起來一樣，要加的是另一筆
+  for (const [name, first, value, wrongs, next, how, sure, lost] of /** @type {[string, any, any, any[], any[], (plan: any) => any, any, any][]} */ ([
+    ['readLate', { ...cells, transactionID: '7001', '&': { tradePrice: '1,200' } }, true, ['yes', 1, {}], renamed, plan => plan?.official.length ?? '停下', '停下', 1],
+    // 只准記認帳時會比、那時讀成別的那幾格：備份改得到別格（鍵、帳戶、記號）的話，下一次同步會認成別的一筆
+    ['readOld', fee, { commission: null }, ['yes', 1, [7], { sourceRef: 'other' }, { sourceAccountId: 'other' }, { readLate: true }, { market: 'other' }, { commission: null, id: 'other' }, { commission: 'x' }, { tax: '3' }, { grossAmount: null }, { name: null }, { settlementDate: '2026-02-30' }], both, plan => plan?.added.map((/** @type {any} */ each) => each.t.commission), [5], [1888]],
+    // 別種編號：以前會略過、現在才收的那一筆，更正時認帳的那一種換了號碼，靠它認出來
+    ['otherIds', { ...cells, transactionID: '7001', tradeID: '8001', '&': { tradePrice: '1,200' } }, ['trd|8001'], ['trd|8001', [], ['txn|7001'], ['trd|'], [8001], ['trd|8001', 'exe|1', 'exe|2']], [{ ...cells, transactionID: '7009', tradeID: '8001' }], plan => plan?.official.length ?? '停下', '停下', 1],
+  ])) {
+    /** @type {any[]} */ const rows = [], plan = planTrades(rows, [first]);
+    assert.ok(plan);
+    writeTrades(rows, plan, { id: () => 'one', importBatch: 'ib-sync-one', importedAt: '2026-11-03T00:00:00.000Z' });
+    const [row] = rows;
+    assert.deepEqual([row[name], how(planTrades(rows, next)), how(planTrades([{ ...row, [name]: undefined }], next))], [value, sure, lost], `前提：${name} 在就認得出來，不在就認錯`);
+    assert.deepEqual([validateImportItem('securityTrades', row).errors, validateImportItem('securityTrades', row).item?.[name]], [[], value]);
+    for (const wrong of wrongs) {
+      assert.ok(validateImportItem('securityTrades', { ...row, [name]: wrong }).errors.length > 0, `${name} 寫成 ${JSON.stringify(wrong)}`);
+      const [kept] = sanitizeDbForWrite({ ...structuredClone(await getDb()), securityTrades: [{ ...row, [name]: wrong }] }, { mode: 'strip' }).securityTrades;
+      assert.deepEqual([kept.id, name in kept], ['one', false], '壞的那一格丟掉，那一筆留著');
     }
-    const book = await (await fetch(base + '/export')).json();
-    await saveDb({ ...structuredClone(keep), securityTrades: [] });
-    const back = await fetch(base + '/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(book) });
-    assert.equal(back.status, 200, await back.clone().text());
-    const restored = (await getDb()).securityTrades;
-    assert.deepEqual(restored, [row]);
-    assert.equal(planTrades(restored, [other]), null, '還原以後照樣認得出來');
-  } finally { await saveDb(keep); }
+    if (name === 'readOld') for (const readOld of [{ name: '', settlementDate: null, grossAmount: 7, commission: null, tax: null }, { settlementDate: '2026-11-04', commission: 7, tax: 7 }]) assert.deepEqual(validateImportItem('securityTrades', { ...row, readOld }).item?.readOld, readOld);
+    const db = await getDb(), keep = structuredClone(db);
+    try {
+      db.securityTrades = [row];
+      await saveDb(db);
+      for (const [route, list] of /** @type {[string, (body: any) => any[]][]} */ ([['/securities', body => body.trades], ['/db', body => body.securityTrades]])) {
+        const [seen] = list(await (await fetch(base + route)).json());
+        assert.deepEqual([seen.id, name in seen], ['one', false], `${route} ${name}`);
+      }
+      const book = await (await fetch(base + '/export')).json();
+      await saveDb({ ...structuredClone(keep), securityTrades: [] });
+      const back = await fetch(base + '/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(book) });
+      assert.equal(back.status, 200, await back.clone().text());
+      const restored = (await getDb()).securityTrades;
+      assert.deepEqual([restored, how(planTrades(restored, next))], [[row], sure], `${name}：還原以後照樣認得出來`);
+    } finally { await saveDb(keep); }
+  }
 });
 
 test('HTTP 煙霧：GET /api/securities 有掛載（回 trades 陣列）；preview 缺檔 400；GET /settings 不回密碼', async () => {

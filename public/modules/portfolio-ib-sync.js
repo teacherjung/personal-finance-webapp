@@ -20,7 +20,7 @@
  *   cashZeroed?: number,
  *   secTradesSkipped?: number,
  *   quotes?: { refreshed?: boolean, updated?: number, skipped?: number, reason?: string },
- *   secSkippedReasons?: { badRow?: number, cancelOrUnknown?: number, missingAccount?: number, missingCurrency?: number, missingCore?: number, unsupportedCurrency?: number, unsupportedFeeCurrency?: number }
+ *   secSkippedReasons?: { badRow?: number, cancelOrUnknown?: number, missingAccount?: number, missingCurrency?: number, missingCore?: number, unsupportedCurrency?: number, unsupportedFeeCurrency?: number, unsure?: number }
  * }} IbSyncResult
  */
 

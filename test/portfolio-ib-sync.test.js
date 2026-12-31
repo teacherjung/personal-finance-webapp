@@ -71,6 +71,10 @@ test('Codex S2r1#2｜secTradesSkipped 分原因回報（前端要說話，不只
   assert.match(warn.message, /取消\/未知買賣別 1 筆/);
   const clean = ibSyncFeedback({ updated: 1, created: 0 }, (v, c) => `${v} ${c}`);
   assert.ok(!clean.some(f => f.message.includes('證券交易紀錄')), '沒跳過就不出現');
+  // 分不清的：算進總數；沒有自己的字，就不可以說成別的原因，更不可以叫他去勾已經勾了的欄位
+  const said = (/** @type {any} */ secSkippedReasons, /** @type {number} */ secTradesSkipped) => ibSyncFeedback({ updated: 1, created: 0, secTradesSkipped, secSkippedReasons }, String).find(f => f.message.includes('證券交易紀錄'))?.message;
+  assert.equal(said({ unsure: 2 }, 2), '注意：證券交易紀錄有 2 筆未納入查帳集合（原因不明）。投組持倉與淨值不受影響。');
+  assert.equal(said({ cancelOrUnknown: 1, unsure: 2 }, 3), '注意：證券交易紀錄有 3 筆未納入查帳集合（取消/未知買賣別 1 筆）。投組持倉與淨值不受影響。');
 });
 
 
