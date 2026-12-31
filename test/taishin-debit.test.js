@@ -14,10 +14,12 @@
 //    考題就是在驗幾何巧合、不是在驗守門（Codex #492 r1 實測：拿掉守門仍全綠）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { bankVerdicts } from './helpers/bank-verdict.js';
 
 const { isTaishinDebitStatement, parseTaishinDebit, parseTaishinDebitDetail } = await import('../lib/bank-statement.js');
 const { reconcileBankStatement } = await import('../lib/statement-reconcile.js');
 const { previewBalancesForDb, applyBalancesToDb } = await import('../lib/services/bank-import.js');   // 走正式的帳戶比對，不重抄判準
+const verdicts = bankVerdicts(previewBalancesForDb, applyBalancesToDb);
 
 /** 合成一列。`[x, 文字, 寬度]`——寬度會影響欄位判定（值取右緣），所以要照真版面給。
  * @param {number} y @param {[number,string,number?][]} cells */
@@ -157,7 +159,7 @@ test('★Stage 1｜帳戶三情境（William 2026-08-20 拍板）：先金融卡
   assert.equal(db2.accounts[0].accountNoSuffixOnly, undefined, '標記也不可長回來');
 });
 
-test('★Stage 1｜同末碼撞多顆＝停手（不更新、不新建、預覽照實顯示 ambiguous）', () => {
+test('★Stage 1｜同末碼撞多顆＝停手（沒有回答就不更新、不新建；預覽拿來問）', () => {
   // 金融卡帳單（只有末碼）遇到兩顆同銀行同末碼的現金戶：挑一顆＝把餘額蓋到別人頭上、
   // 新建＝第三顆戶——都比「不動」更危險（Codex #492 r1 也點過 find 取第一不安全）。
   const two = { accounts: [
@@ -170,8 +172,9 @@ test('★Stage 1｜同末碼撞多顆＝停手（不更新、不新建、預覽�
   assert.equal(r.created, 0, '★不新建');
   assert.equal(two.accounts.length, 2, '★帳戶數不變');
   assert.equal(two.accounts[0].balance, 1); assert.equal(two.accounts[1].balance, 2);
-  const pv = previewBalancesForDb(two, p);
-  assert.equal(pv.rows[0].action, 'ambiguous', '★預覽照實顯示（前端翻成白話「認不出是哪一個」）');
+  assert.deepEqual(verdicts(two, p), ['ambiguous'], '★預覽拿來問，兩個都在選項裡');
+  const blind = { accounts: two.accounts.map((a, n) => (n ? { ...a, id: undefined } : a)) };
+  assert.deepEqual(verdicts(blind, p), ['not-asked'], '有一個選不到（沒有編號）：整列不問，也不動');
   // 綜合對帳單版的歧義：兩顆 suffixOnly 戶同末碼＝也停手（分不出 900100 是哪一顆）
   const twoSuffix = { accounts: [
     { id: 'b1', name: '丙', type: 'cash', currency: 'TWD', bank: '台新', accountNo: '**********1234', accountNoSuffixOnly: true, balance: 3 },
@@ -489,8 +492,7 @@ test('r1#1｜混合候選（完整戶＋標記戶並存）＝ambiguous，不可�
   const combo = { bank: '台新', referenceDate: '2026-02-28',
     accounts: [{ suffix: '1234', masked: '900200****1234', balance: 999, currency: 'TWD', label: '', note: '' }],
     accountCurrency: { '900200****1234': 'TWD' }, transactions: [] };
-  const pv = previewBalancesForDb(db, combo);
-  assert.equal(pv.rows[0].action, 'ambiguous', '★預覽就要說認不出');
+  assert.deepEqual(verdicts(db, combo), ['ambiguous'], '★預覽就要拿來問');
   const r = applyBalancesToDb(db, combo);
   assert.equal(r.updated + r.created, 0, '★不更新也不新建');
   assert.equal(db.accounts[1].accountNo, '**********1234', '★標記戶的帳號絕不可被補登成 900200（不可逆的錯）');
@@ -510,8 +512,7 @@ test('r1#2｜真正末列的餘額讀不到＝不報帳戶（不可拿較早的 
 test('r1#3｜無 bank 戳的同末碼戶＝ambiguous（suffix-only 進件沒有前綴，祖父寬鬆只剩四碼＝不可沿用）', () => {
   const db = { accounts: [{ id: 'a1', name: '手建舊戶', type: 'cash', currency: 'TWD', accountNo: '777700****1234', balance: 1 }] };
   const p = parseTaishinDebit(wholeStatement());
-  const pv = previewBalancesForDb(db, p);
-  assert.equal(pv.rows[0].action, 'ambiguous', '★無法證明它是台新＝停手（完整遮罩路徑的祖父寬鬆靠前綴＋末碼撐著，這條路沒有前綴）');
+  assert.deepEqual(verdicts(db, p), ['ambiguous'], '★無法證明它是台新＝停手（完整遮罩路徑的祖父寬鬆靠前綴＋末碼撐著，這條路沒有前綴）');
   const r = applyBalancesToDb(db, p);
   assert.equal(r.updated + r.created, 0, '★不蓋餘額、也不新建（新建＝裂戶）');
   assert.equal(db.accounts[0].balance, 1);
@@ -606,8 +607,7 @@ test('G1｜帳單自己印兩個同末碼帳號＝寬鬆徑停手（不補登、
   assert.equal(db.accounts.length, 1, '★不裂戶');
   assert.equal(db.accounts[0].accountNo, '**********1234', '★標記戶不可被其中一列搶先補登');
   assert.equal(db.accounts[0].accountNoSuffixOnly, true);
-  const pv = previewBalancesForDb({ accounts: [...db.accounts] }, combo);
-  assert.deepEqual(pv.rows.map((x) => x.action), ['ambiguous', 'ambiguous'], '★預覽兩列都照實說認不出');
+  assert.deepEqual(verdicts({ accounts: db.accounts }, combo), ['ambiguous', 'ambiguous'], '★預覽兩列都拿來問');
 });
 
 test('G2｜使用者手動補了完整帳號但標記殘留＝寬鬆徑不可再信標記（親手填的 900100 不可被帳單洗成 900200）', () => {
@@ -656,8 +656,7 @@ test('r4#1a｜第二個同末碼帳戶只活在 accountCurrency（餘額空白�
     accounts: [{ suffix: '1234', masked: '900100****1234', balance: 111, currency: 'TWD', label: '', note: '' }],
     accountCurrency: { '900100****1234': 'TWD', '900200****1234': 'TWD' },   // 900200 沒印餘額、只在幣別表
     transactions: [] };
-  const pv = previewBalancesForDb({ accounts: [...db.accounts] }, combo);
-  assert.equal(pv.rows[0].action, 'ambiguous', '★帳單末碼仍不唯一（另一顆在幣別表）＝停手');
+  assert.deepEqual(verdicts({ accounts: db.accounts }, combo), ['ambiguous'], '★帳單末碼仍不唯一（另一顆在幣別表）＝停手');
   const r = applyBalancesToDb(db, combo);
   assert.equal(r.updated + r.created, 0);
   assert.equal(db.accounts[0].accountNo, '1234', '★不可被補登');

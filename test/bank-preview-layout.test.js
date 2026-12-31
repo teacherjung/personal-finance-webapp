@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bankPreviewFootnote, bankBlockedWarningHtml, bankSimilarWarningHtml, bankSimilarTagHtml, bankCardLedgerNote, cashflowDateLabel, cashflowDescriptionLines } from '../public/modules/cashflow-model.js';
 import { aiPreviewBadgeHtml, recipePreviewBadgeHtml } from '../public/modules/ai-consent.js';
-import { accountQuestionsHtml, accountCountText } from '../public/modules/bank-account-questions.js';
+import { accountQuestionsHtml, accountCountText, leftDepositsHtml } from '../public/modules/bank-account-questions.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (/** @type {string} */ p) => readFileSync(join(ROOT, p), 'utf8');
@@ -43,12 +43,12 @@ function renderPreviewBody(/** @type {any} */ r) {
   return Function('r', 'esc', 'money', 'ACTION_LABEL', 'gateSummaryHtml',
     'bankBlockedWarningHtml', 'bankSimilarWarningHtml', 'bankSimilarTagHtml',
     'bankPreviewFootnote', 'aiPreviewBadgeHtml', 'recipePreviewBadgeHtml', 'bankCardLedgerNote',
-    'cashflowDateLabel', 'cashflowDescriptionLines', 'accountQuestionsHtml', 'accountCountText', 'moneyCur',
+    'cashflowDateLabel', 'cashflowDescriptionLines', 'accountQuestionsHtml', 'accountCountText', 'leftDepositsHtml', 'moneyCur',
     `${chunk}\n return body;`)(
     r, esc, money, ACTION_LABEL, gateSummaryHtml,
     bankBlockedWarningHtml, bankSimilarWarningHtml, bankSimilarTagHtml,
     bankPreviewFootnote, aiPreviewBadgeHtml, recipePreviewBadgeHtml, bankCardLedgerNote,
-    cashflowDateLabel, cashflowDescriptionLines, accountQuestionsHtml, accountCountText, (/** @type {any} */ n, cur = 'TWD') => `${n} ${cur}`);
+    cashflowDateLabel, cashflowDescriptionLines, accountQuestionsHtml, accountCountText, leftDepositsHtml, (/** @type {any} */ n, cur = 'TWD') => `${n} ${cur}`);
 }
 
 /** 合成資料——**刻意不用任何真實帳單內容**（PII 鐵則）。 */
@@ -107,6 +107,13 @@ test('預覽窗排版｜「餘額這次不更新」是警告不是說明，要�
   assert.ok(p.警告 < p.說明區);
   assert.doesNotMatch(renderPreviewBody(RESULT), /這次不會更新/u,
     '沒 blocked 的帳單不可以出現這句（恆顯示＝這題其實沒在驗 blocked）');
+});
+
+test('預覽窗排版｜對帳單上沒有核對到的定存：那一句在帳戶餘額的下面、交易明細的上面，金額跟著幣別寫', () => {
+  const html = renderPreviewBody({ ...RESULT, left: [{ id: 'cd', name: '合成定存', balance: 7000, currency: 'USD' }] });
+  const p = positions(html, { 帳戶餘額: '帳戶餘額', 提醒: '這份對帳單上沒有看到「合成定存」（7000 USD）', 交易明細: '交易明細' });
+  assert.ok(p.帳戶餘額 < p.提醒 && p.提醒 < p.交易明細);
+  assert.doesNotMatch(renderPreviewBody(RESULT), /沒有看到/u, '沒有這種定存就不寫');
 });
 
 test('P2-3｜配方預覽的徽章真的接上：engine recipe 的 body 含「版面規則卡」（只塞 harness 參數＝假綠）', () => {
