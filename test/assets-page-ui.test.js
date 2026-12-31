@@ -847,7 +847,7 @@ test('編輯帳戶：備份裡壞掉的、沒寫種類的那一格，只改名�
   }
 });
 
-test('編輯帳戶：種類、類別、幣別、餘額，存進去的四格一定是同一張窗上的，不會跟別處剛改的配成一筆兩邊都沒打過的；負債不會被算成手上的現金，沒寫種類的銀行帳戶改了類別、改了名稱都算現金', async () => {
+test('編輯帳戶：種類、類別、幣別、餘額，存進去的四格一定是同一張窗上的，不會跟別處剛改的配成一筆兩邊都沒打過的；負債不會被算進投資組合的現金，沒寫種類的銀行帳戶改了類別、改了名稱都算進去', async () => {
   const { buildSummary } = await import('../lib/derive.js'), { buildPortfolioModel } = await import('../public/modules/portfolio-model.js');
   const numbers = () => [buildSummary(/** @type {any} */ (db)).liabilities, buildPortfolioModel(db.holdings, db.accounts, db.settings).cashV];
   const loan = { id: 'a1', name: '車貸', type: 'loan', class: '', currency: 'TWD', balance: 500 }, own = { type: 'cash', class: '現金', currency: 'TWD', balance: 1_000 };

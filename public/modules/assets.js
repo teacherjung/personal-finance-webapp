@@ -109,7 +109,7 @@ function typeLabel(t) { return (accountTypeOptions().find(a => a.value === t) ||
  *  沒寫種類的不填：投資組合只把寫了種類的銀行帳戶算進現金（portfolio-model.js），按儲存就要照窗上補好。 @param {any} acc */
 const shownAccount = acc => ({ ...acc, class: acc.class ?? '', currency: acc.currency || 'TWD' });
 /** 種類（是資產還是負債）、類別、幣別、金額，合起來才說得出這筆錢算在哪裡、是多少。動了哪一格都一樣，四格照窗上的一起送：窗開著的時候別處也改過的話，只送那一格，會配出兩邊都沒有打過的一筆
- *  （他只把台幣改成美元，別處剛匯進來的台幣餘額就變成美元；他只改欠多少，別處剛改的類別「現金」留著，欠款就算進手上的現金）。 @param {any} shown 打開時的那一筆 @param {any} body */
+ *  （他只把台幣改成美元，別處剛匯進來的台幣餘額就變成美元；他只改欠多少，別處剛改的類別「現金」留著，欠款就算進投資組合的現金）。 @param {any} shown 打開時的那一筆 @param {any} body */
 const withUnit = ({ type, class: cls, currency, balance }, body) => (['type', 'class', 'currency', 'balance'].some(key => key in body) ? { type, class: cls, currency, balance, ...body } : body);
 
 /** 選了種類就先幫他填好資產類別；自己改過的不動。 @type {Record<string, string>} */
