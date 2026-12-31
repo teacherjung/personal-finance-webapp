@@ -67,7 +67,7 @@ const auto = (more = {}) => mine({ id: 'auto', name: '自動建的定存', balan
 /** @param {any[]} accounts @param {any} [more] @returns {any} */
 const statement = (accounts, more = {}) => ({ bank: '台新', referenceDate: REF, accounts, accountCurrency: { [MASK]: 'TWD' }, transactions: [], ...more });
 /** 這份帳本遇到這份對帳單，會問什麼 @param {any[]} accounts @param {any[]} rows @param {any} [more] @returns {any[]} */
-const asked = (accounts, rows, more) => previewBalancesForDb({ accounts, transactions: [], settings: {} }, statement(rows, more)).questions;
+const asked = (accounts, rows, more) => previewBalancesForDb({ accounts, transactions: [], settings: {} }, statement(structuredClone(rows), more)).questions;   // 先複製：程式會在每一列上做記號，下一次再用同一列就帶著它
 const names = (/** @type {any} */ q) => q.choices.map((/** @type {any} */ c) => c.name);
 /** 照名稱回答：每一題選這個名字的帳戶，沒有這個名字就選「都不是」 @param {any[]} questions @param {string} [name] */
 const say = (questions, name) => questions.map(q => ({ q, id: q.choices.find((/** @type {any} */ c) => c.name === name)?.id ?? null }));
@@ -1118,6 +1118,26 @@ test('匯入｜帳號可能是、又證明不了的：拿來問；選是就更�
   // 原本記成一張定存、後來放了別的錢進去的（CD_LEFT）：選了它是活存，下一期就認得出來，不用再問
   const was = book(mine({ accountNo: MASK, cdKey: 'left' })), [first, next] = take(was, [[REF, [demand()]], ['2026-12-31', [demand({ balance: 370000 })]]], { demand: '薪轉戶' });
   assert.deepEqual([asks(first), asks(next), doing(next), kept(was)], [[['活存', ['薪轉戶']]], [], ['update'], [['薪轉戶', 370000]]]);
+});
+
+test('匯入｜只看得到末四碼的帳戶也可能是這一列：別的帳戶證明不了、或名稱說是定存而拿來問的時候，它也要在選項裡；選不到它就不問', () => {
+  const other = '900200****3301', row = () => demand({ masked: other }), short = (/** @type {any} */ more = {}) => mine({ id: 'b', name: '定存戶頭', balance: 7000, accountNo: '****3301', accountNoSuffixOnly: true, bank: '台新', ...more });
+  for (const [why, first] of /** @type {[string, any][]} */ ([
+    ['遮得比較多，證明不了', mine({ accountNo: '9002****3301', bank: '台新' })], ['帳號對得上，名稱說是定存', mine({ name: '台新定存', accountNo: '900200773301' })],
+  ])) {
+    for (const [how, printed] of /** @type {[string, any][]} */ ([['對帳單只印這一個帳號', { [other]: 'TWD' }], ['還印了另一個末四碼一樣的', { [other]: 'TWD', [MASK]: 'TWD' }]])) {
+      const db = book(first, short()), [seen] = take(db, [[REF, [row()], { accountCurrency: printed }]], { demand: '定存戶頭' });
+      assert.deepEqual([asks(seen), kept(db)], [[['活存', [first.name, '定存戶頭']]], [[first.name, 420000], ['定存戶頭', 407000]]], `${why}，${how}：選了它，就記到它那裡`);
+    }
+    assert.deepEqual(asked([first, short(), short({ id: 'c', name: '年底的定存', balance: 0 })], [row()]).map(names), [[first.name, '定存戶頭', '年底的定存']], `${why}：有兩個，兩個都列`);
+    for (const [how, more] of /** @type {[string, any][]} */ ([['沒有編號', { id: undefined }], ['編號跟另一個一樣', { id: first.id }]])) {
+      const lost = book(first, short(more)), was = structuredClone(lost.accounts), [quiet] = take(lost, [[REF, [row()]]]);
+      assert.deepEqual([asks(quiet), doing(quiet), lost.accounts], [[], ['ambiguous'], was], `${why}，另一個${how}：不問、不動、也不建`);
+    }
+  }
+  // 末四碼一樣、已經認出是對帳單上另一列的，不算這一列可能的帳戶：算進去，這一列就問不了
+  const own = [mine({ accountNo: FULL, bank: '台新' }), mine({ id: 'c', name: '乙', accountNo: '9002****3301', bank: '台新' }), short()];
+  assert.deepEqual(asked(own, [demand(), row()]).map(q => [q.at, names(q)]), [[[1], ['乙', '定存戶頭']]]);
 });
 
 test('匯入｜選了是同一個之後，帳號只會補完整、不會變少：末四碼一樣的另一個帳戶來了，不會被當成它、把它的餘額蓋掉', async () => {
