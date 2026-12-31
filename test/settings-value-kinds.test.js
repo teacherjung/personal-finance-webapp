@@ -115,7 +115,7 @@ for (const mode of ['deep','restore']) test(`收入來源｜${mode} 明確保留
 });
 
 test('IBKR 同步記的取消過的編號｜好的留著，不像編號的丟掉、說是哪一格；不是清單的整格丟掉；頁面送來的不收', () => {
-  const good = ['3aca9c57470b|txn|7001', '3aca9c57470b|trd|8001', '3aca9c57470b|exe|0000c5.7.01|CSPX'], wrong = ['3aca9c57470b|txn|', '3aca9c57470b|txn| ', '3aca9c57470b|fp|1', 'U7|txn|1', 'txn|1', 7, null];
+  const good = ['3aca9c57470b|txn|7001', '3aca9c57470b|trd|8001', '3aca9c57470b|exe|0000c5.7.01|CSPX'], wrong = ['3aca9c57470b|txn|', '3aca9c57470b|txn| ', '3aca9c57470b|fp|1', 'U7|txn|1', '|txn|1', 'txn|1', ['3aca9c57470b|txn|7001'], 7, null];
   const deep = (/** @type {any} */ cancelledIds) => { const { value, bad } = sanitizeSettingsDeep({ ib: { flexQueryId: '7', cancelledIds } }); return [value.ib, bad]; };
   const restore = (/** @type {any} */ cancelledIds) => { /** @type {string[]} */ const bad = []; return [sanitizeSettings({ ib: { flexQueryId: '7', cancelledIds } }, { allowIbSyncFields: true, badOut: bad }).ib, bad.map(each => each.replace(/\(.*/, ''))]; };
   for (const clean of [deep, restore]) {
