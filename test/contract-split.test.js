@@ -997,6 +997,7 @@ const MANIFEST = {
       'lib/services/securities-import.js',
       'lib/services/security-trades.js',
       'lib/services/stock-fundamentals.js',
+      'lib/services/trade-match.js',
       'lib/stock-fundamentals.js',
       'lib/store.js',
       'lib/taishin-securities.js',
@@ -1113,6 +1114,7 @@ const MANIFEST = {
       'test/stock-research-score.test.js',
       'test/stock-research-view.test.js',
       'test/taishin-securities.test.js',
+      'test/trade-match.test.js',
     ],
   },
 };

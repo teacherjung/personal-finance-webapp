@@ -15,8 +15,8 @@ import { rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { inspect } from 'node:util';
+import { watchSaves } from './helpers/watch-saves.js';
 
 const TEST_STORE = join(tmpdir(), `finance-ib-integrity-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
@@ -25,6 +25,7 @@ const store = await import('../lib/store.js');
 const { parseStatement, fetchFlex } = await import('../lib/ib.js');
 const { syncIb } = await import('../lib/services/ib-sync.js');
 const { accountFingerprint } = await import('../lib/services/security-trades.js');
+const { secSummarize } = await import('../public/modules/securities-view.js');
 
 after(() => {
   for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) {
@@ -55,17 +56,6 @@ function fakeParsed(over = {}) {
     positions: [], cashByCurrency: {}, equity: null, income: null, trades: [],
     account: 'U-TEST', period: {}, ...over,
   });
-}
-
-/** 另開一條連線數存檔：帳本存一次，數字就變一次。存進一模一樣的帳本也看得出來，因為每次存檔都會寫下時間；
- * 時間只記到毫秒，同一毫秒裡存兩次一樣的，SQLite 不算有改，所以每次要數之前先等到下一毫秒。資料檔要先在，才開得起來。 */
-function watchSaves() {
-  const watcher = new DatabaseSync(TEST_STORE, { readOnly: true });
-  const saves = () => {
-    for (const now = Date.now(); Date.now() === now;);
-    return /** @type {any} */ (watcher.prepare('PRAGMA data_version').get()).data_version;
-  };
-  return { saves, unwatch: () => watcher.close() };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -633,7 +623,7 @@ test('IB 第二步｜回來的不是報表（CSV 格式、空白、一般網頁�
   db0.ibTrades = [{ symbol: 'CSPX', date: '20261101', buySell: 'BUY', quantity: 7 }];
   store.save(db0);
   const before = JSON.stringify(store.load());
-  const { saves, unwatch } = watchSaves();
+  const { saves, unwatch } = watchSaves(TEST_STORE);
   const report = (/** @type {string} */ inside) => `<FlexQueryResponse><FlexStatements count="1"><FlexStatement accountId="U7">${inside}</FlexStatement></FlexStatements></FlexQueryResponse>`;
   try {
     const seen = saves();
@@ -730,7 +720,7 @@ test('IB 同步｜數字、幣別、種類寫成編號的，數字有千分位�
   db0.securityTrades = [{ id: 'old', importBatch: 'ib-sync-old', importedAt: '2026-11-01T00:00:00.000Z', source: 'ibkr', sourceRef: 'ib|txn|合成|T1', tradeDate: '2026-11-01', symbol: 'CSPX', side: 'buy', quantity: 7, price: 70, grossAmount: 490, netSettlement: 491, currency: 'USD', cashDirection: 'out' }];
   db0.settings = { ...db0.settings, usdTwd: 35, fxTwd: { JPY: 7 }, ib: { ...(db0.settings.ib || {}), flexToken: 'tok', flexQueryId: 'qid', lastSync: '2026-12-01T00:00:00.000Z', lastEquity: { stock: 980, cash: -77 } } };
   store.save(db0);
-  const { saves, unwatch } = watchSaves();
+  const { saves, unwatch } = watchSaves(TEST_STORE);
   /** 接著同步一次。 @param {string} body */
   const sync = async body => {
     const fake = fakeIbSequence([SEND_OK, body]);
@@ -738,8 +728,8 @@ test('IB 同步｜數字、幣別、種類寫成編號的，數字有千分位�
     const said = await syncIb().then((/** @type {any} */ r) => r, (/** @type {any} */ e) => ({ error: e.message, status: e.status }));
     return { said, calls: fake.calls };
   };
-  /** 寫進去的整本帳；每次都不一樣的（時間、編號、批次）拿掉。 */
-  const wrote = () => JSON.parse(JSON.stringify(store.load(), (key, value) => ['id', 'importBatch', 'importedAt', 'lastSync', 'priceAt'].includes(key) ? undefined : value));
+  /** 寫進去的整本帳；每次都不一樣的（時間、編號、批次）拿掉。`readLate` 不是報表裡的內容，另外有一題（題名關鍵字「現在才讀得懂的那一筆成交」）。 */
+  const wrote = () => JSON.parse(JSON.stringify(store.load(), (key, value) => ['id', 'importBatch', 'importedAt', 'lastSync', 'priceAt', 'readLate'].includes(key) ? undefined : value));
   /** 從同一本帳開始，照這幾份同步。 @param {Partial<Told>[]} each */
   const after = async (...each) => { store.save(structuredClone(db0)); let last; for (const change of each) last = await sync(report(change)); return { said: last?.said, db: wrote() }; };
   try {
@@ -858,7 +848,7 @@ function bench() {
     return db;
   };
   store.save(store.emptyDb());
-  const { saves, unwatch } = watchSaves();
+  const { saves, unwatch } = watchSaves(TEST_STORE);
   /** 整次停下，一個字都不寫。 @param {string} body @param {string} why */
   const stops = async (body, why) => {
     const was = JSON.stringify(store.load()), seen = saves(), { said, calls } = await sync(body);
@@ -1013,8 +1003,13 @@ test('IB 同步｜#854 以前會略過、現在讀得懂的列（別的格子寫
     /** 帳上先有這些，這次來這些：照收，查帳變成這幾筆。 @param {string} why @param {string[]} first @param {string[]} next @param {number} count @param {Record<string, string>} [own] @param {(db: any) => void} [change] */
     const fine = async (why, first, next, count, own = {}, change) => { await start(paper({ trades: first }), change); const { mine } = await takes(paper({ own, trades: next }), why); assert.equal(mine.length, count, why); return mine; };
     const seven = id('transactionID'), LITERAL = { symbol: 'CSP&amp;#88;' };
-    for (const other of [{ tradeDate: '20261103' }, { buySell: 'BUY' }, { quantity: '-2' }, { tradePrice: '1300' }, { netCash: '1198' }]) await fine(`內容不一樣：${JSON.stringify(other)}`, [trade(other)], [trade({ ...seven, ...late })], 2);
-    await fine('別種編號、號碼剛好一樣，內容不一樣', [trade({ tradeID: '7', netCash: '700' })], [trade({ ...seven, ...late })], 2);
+    for (const other of [{ tradeDate: '20261103' }, { buySell: 'BUY' }]) await fine(`別天、別的方向：${JSON.stringify(other)}`, [trade(other)], [trade({ ...seven, ...late })], 2);
+    // 同一天、同一個方向，內容不一樣：報表兩筆都列出來的，就是兩筆。只列了多收的那一筆，說不定是帳上那一筆更正過、編號又換了種類
+    for (const other of /** @type {Record<string, string>[]} */ ([{ quantity: '-2' }, { tradePrice: '1300' }, { netCash: '1198' }, { tradeID: '7', netCash: '700' }])) {
+      await fine(`內容不一樣：${JSON.stringify(other)}`, [trade(other)], [trade(other), trade({ ...seven, ...late })], 2);
+      await start(paper({ trades: [trade(other)] }));
+      await stops(paper({ trades: [trade({ ...seven, ...late })] }), `內容不一樣，帳上那一筆沒有列出來：${JSON.stringify(other)}`);
+    }
     await fine('帳上已經有那一筆，別的帳戶也有同一個編號；報表把那一筆列了兩次', [trade({ ...seven, accountId: 'U8' }), trade(seven)], [trade({ ...seven, ...late }), trade({ ...seven, ...late })], 2);
     assert.equal((await fine('代號的字面像編號寫法、成交編號不是：更正照收', [trade({ ...seven, ...LITERAL })], [trade({ ...seven, ...LITERAL, netCash: '1,197' })], 1))[0].netSettlement, 1197);
     await fine('沒有編號的兩筆，只有手續費不一樣', [], [trade(late), trade({ ...late, ibCommission: '-1' })], 2);
@@ -1038,7 +1033,7 @@ test('IB 同步｜#854 以前會略過、現在讀得懂的列（別的格子寫
     await start(paper({ hold: [holding({ symbol: 'CSP&amp;#88;' })] }));
     assert.deepEqual((await takes(paper({ hold: [holding({ symbol: 'CSP&amp;#88;', position: '&#57;', currency: '', markPrice: '', costBasisPrice: '' })] }), '字面的那一檔，只有股數')).db.holdings[0].price, 70);
 
-    // 以前就收得進來的列不比，照原來的收：兩個帳戶同一個編號是兩筆。帳上存著編號寫法、這次每一格都直接寫的，也會另外加一筆（守不到，FIN-269）
+    // 帳上沒有多收的，以前就收得進來的列不比，照原來的收：兩個帳戶同一個編號是兩筆。帳上存著編號寫法、這次每一格都直接寫的，也會另外加一筆（守不到，FIN-269）
     for (const [accountId, transactionID] of [['U8', '7'], ['U&#55;', '7'], ['U7', '&#55;']]) {
       await start(paper({ trades: [before(trade({ accountId, transactionID }))] }));
       const { mine } = await takes(paper({ trades: [trade({ ...id('transactionID'), description: 'CSP&#88;', settleDateTarget: '2026110&#52;' })] }), `每一格都直接寫｜${accountId} ${transactionID}`);
@@ -1048,6 +1043,38 @@ test('IB 同步｜#854 以前會略過、現在讀得懂的列（別的格子寫
     await fine('外層有別的大寫屬性', [before(trade({ ...seven, accountId: 'U&#55;' }))], [trade(seven)], 2, { Period: 'LastMonth' });
     await start(paper({ hold: [before(holding({ symbol: 'CSP&#88;' }))] }));
     assert.deepEqual((await takes(paper({}), '持股每一格都直接寫')).db.holdings.map((/** @type {any} */ h) => h.symbol), ['CSP&#88;', 'MINE', 'CSPX']);
+  } finally { close(); }
+});
+
+test('IB 同步｜現在才讀得懂的那一筆成交，帳上記著 `readLate`：直接寫的來了才拿掉；換了一種編號、或變成沒有編號又出現，整次停下，帳本不動、一次都不存檔。查帳的合計，跟真的那幾筆一樣', async () => {
+  const { trade, paper, start, stops, takes, close } = bench();
+  const late = { tradePrice: '1,200' }, id = (/** @type {string} */ name, value = '7') => (name ? { [name]: value } : {});
+  try {
+    for (const [name] of KINDS) {
+      const why = name || '沒有編號', once = paper({ trades: [trade({ ...id(name), ...late })] });
+      await start(paper({}));
+      const { said, mine: [first] } = await takes(once, why);
+      assert.deepEqual([said.secTradesAdded, first.readLate], [1, true], why);
+      for (const [other] of KINDS.filter(([each]) => each !== name)) for (const cells of [{}, late]) await stops(paper({ trades: [trade({ ...id(other, '77'), ...cells })] }), `${why}，換成 ${other || '沒有編號'}`);
+      const { said: again, mine: same } = await takes(once, `${why}｜再送一次`);
+      assert.deepEqual([again.secTradesAdded, same], [0, [first]], why);
+      // 直接寫的來了：還是那一筆，只有記號拿掉。之後它就是平常的一筆：換一種編號，照 #854 以前那樣另外加一筆（FIN-269）
+      const { said: sure, mine: plain } = await takes(paper({ trades: [trade(id(name))] }), `${why}｜直接寫的`), { readLate, ...rest } = first;
+      assert.deepEqual([readLate, sure.secTradesAdded, plain], [true, 0, [rest]], why);
+      const [other] = KINDS.find(([each]) => each !== name) ?? [''];
+      assert.equal((await takes(paper({ trades: [trade(id(other, '77'))] }), `${why}｜確認過以後，換成別種編號`)).mine.length, 2, why);
+    }
+    // 同一份報表把同一筆列了兩次：一列帶兩種編號、價格寫了逗號，另一列只有第二種
+    await start(paper({}));
+    const twice = [trade({ transactionID: '7001', tradeID: '8001', ...late }), trade({ tradeID: '8001' })];
+    for (const trades of [twice, twice.toReversed()]) await stops(paper({ trades }), '同一筆列了兩次');
+    // 收得進來的，合計跟真的一樣；同一份再送一次、下一份每一格都直接寫，都不會變
+    const three = (/** @type {Record<string, string>} */ cells) => [trade({ transactionID: '1', ...cells }), trade({ transactionID: '2', netCash: '1190' }), trade({ transactionID: '3', currency: 'GBP', buySell: 'BUY', netCash: '-1210', ibCommission: '-7', ...cells })];
+    for (const trades of [three(late), three(late), three({})]) {
+      const { USD, GBP } = secSummarize((await takes(paper({ trades }), '兩種幣別')).mine);
+      assert.deepEqual([USD, GBP], [{ count: 2, buy: 0, sell: 2389, fees: 0, net: 2389 }, { count: 1, buy: 1210, sell: 0, fees: 7, net: -1210 }]);
+    }
+    assert.deepEqual((await takes(paper({ trades: three({}) }), '兩種幣別')).mine.map((/** @type {any} */ r) => 'readLate' in r), [false, false, false]);
   } finally { close(); }
 });
 

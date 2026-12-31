@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { watchSaves } from './helpers/watch-saves.js';
 
 const TEST_STORE = join(tmpdir(), `finance-sec-sync-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
@@ -13,7 +14,8 @@ process.env.STORE_FILE = TEST_STORE;
 const { syncIb } = await import('../lib/services/ib-sync.js');
 const { getDb, saveDb, getSettings, updateSettings } = await import('../lib/repo.js');
 const { accountFingerprint } = await import('../lib/services/security-trades.js');
-const { parseStatement } = await import('../lib/ib.js');
+const { parseStatement, UNREADABLE } = await import('../lib/ib.js');
+const { secSummarize } = await import('../public/modules/securities-view.js');
 const FP = accountFingerprint('U9990001');
 
 after(() => { for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm']) { try { rmSync(TEST_STORE + suf); } catch { /* 不存在 */ } } });
@@ -202,6 +204,74 @@ test('Codex S3r2#1（高）｜不支援的手續費幣別（EUR）→ 跳過該�
 // ---- 新持股缺幣別＝不建、回報（2026-07-28 修；Codex gpt-5.6-sol 重審發現）----
 // 原本 `currency: p.currency || 'USD'` 會把一檔 GBP 標的存成美元，之後市值、淨資產、
 // 單一國家／個股上限全部靜默算錯。猜錯幣別的代價遠大於「少建一檔、畫面出聲」。
+test('IB 同步｜同一天、同一檔、同一個方向，有 #854 以前收不進來的成交：分不清是更正還是另一筆，整次停下，帳本不動、一次都不存檔；分得清的照收，再送一次不變，合計分幣別對得上', async () => {
+  const keep = structuredClone(await getDb()), { saves, unwatch } = watchSaves(TEST_STORE), { warn } = console, KINDS = ['transactionID', 'tradeID', 'ibExecID', ''];
+  const late = { '&': { tradePrice: '1,200' } }, id = (/** @type {string} */ kind, /** @type {string} */ no) => (kind ? { [kind]: no } : {});
+  const one = (/** @type {object} */ ...cells) => raw(Object.assign({ quantity: 1, tradePrice: 1200, tradeMoney: 1200, netCash: -1201, ibCommission: -1 }, ...cells));
+  const sync = (/** @type {any[]} */ rows) => syncIb(feed(rows, rows.map(lean))), trades = async () => (await getDb()).securityTrades;
+  /** 空的查帳，先一份一份收下這些。 @param {any[][]} reports */
+  const start = async reports => { await saveDb({ ...structuredClone(keep), securityTrades: [] }); for (const rows of reports) await sync(rows); };
+  /** 帳上先有 first，再來 next：停下。next 的每一列倒過來排也一樣。 @param {string} why @param {any[]} first @param {any[]} next @param {(row: any) => void} [older] 把帳上那一筆改成以前存的樣子 */
+  const stops = async (why, first, next, older) => {
+    for (const rows of [next, next.toReversed()]) {
+      await start([first]);
+      if (older) { const db = await getDb(); older(db.securityTrades[0]); await saveDb(db); }
+      const was = JSON.stringify(await getDb()), count = saves();
+      await assert.rejects(sync(rows), { message: UNREADABLE, status: 400 }, why);
+      assert.deepEqual([JSON.stringify(await getDb()) === was, saves()], [true, count], `${why}：帳本不動、一次都不存檔`);
+    }
+  };
+  console.warn = () => {};   // 每同步一次就印一句「沒有現金那一段」，這裡同步幾百次
+  try {
+    const FIXED = { netCash: -1202 };
+    for (const kind of KINDS) for (const other of KINDS.filter(each => each !== kind || !each)) {
+      const why = `${kind || '沒有編號'} → ${other || '沒有編號'}`;
+      await stops(`${why}｜更正過，這次多收`, [one(id(kind, '7'))], [one(id(other, '77'), FIXED, late)]);
+      await stops(`${why}｜先多收，直接寫的更正過`, [one(id(kind, '7'), late)], [one(id(other, '77'), FIXED)]);
+      // 收不進來的那一列說不定是任何一筆，不能當成帳上那一筆有列出來
+      for (const skip of [{ currency: 'EUR' }, { currency: '' }, { netCash: '' }, { ibCommissionCurrency: 'EUR' }, { buySell: 'BUY (Ca.)' }]) {
+        await stops(`${why}｜多一列收不進來的 ${JSON.stringify(skip)}`, [one(id(kind, '7'))], [one(id(other, '77'), FIXED, late), one(id(kind, '9'), skip)]);
+      }
+    }
+    await stops('沒有編號，只靠數量抵掉、內容沒有對上', [one(late)], [one(FIXED, { ibCommission: -2 }), one({ ibCommissionCurrency: 'GBP' }, late)]);
+    for (const kind of KINDS.filter(Boolean)) {
+      await start([[one(late)]]);
+      const was = JSON.stringify(await getDb());
+      await assert.rejects(sync([one(id(kind, '77'), { tradeDate: '2026-01-14' }), one(id(kind, '77'), FIXED)]), { message: UNREADABLE }, `${kind}｜同一個編號列了兩次，留下來的是最後那一列`);
+      assert.equal(JSON.stringify(await getDb()), was);
+    }
+    // 帳上的帳戶是以前原樣存的編號寫法。排在第二的編號一樣就停；一個都沒有一樣的、內容又更正過，分不出來，照收（FIN-269）
+    const older = (/** @type {any} */ row) => { const fp = accountFingerprint('U999&#48;001'); row.sourceRef = row.sourceRef.replace(FP, fp); row.sourceAccountId = fp; };
+    await stops('帳戶是編號寫法，排在第二的編號一樣', [one({ tradeID: '8' })], [one({ transactionID: '7', tradeID: '8' }, FIXED, late)], older);
+    await start([[one({ tradeID: '8' })]]); const db = await getDb(); older(db.securityTrades[0]); await saveDb(db);
+    assert.equal((await sync([one({ transactionID: '7' }, FIXED, late)])).secTradesAdded, 1);
+
+    // 分得清的：三筆、兩種編號，其中一筆是多收的；另一筆英鎊的在別的方向，也是多收的
+    for (const kind of KINDS.filter(Boolean)) for (const other of KINDS.filter(each => each && each !== kind)) {
+      const why = `${kind} 兩筆、${other} 一筆`, A = one(id(kind, '7')), B = (/** @type {object} */ how) => one(id(other, '8'), { netCash: -1199 }, how), C = one(id(kind, '77'), { netCash: -1198 }), G = (/** @type {object} */ how) => one(id(kind, '9'), { buySell: 'SELL', currency: 'GBP', netCash: 1193, ibCommission: -7 }, how);
+      for (const rows of [[B(late), C], [C, B(late)]]) {
+        await start([[A, B(late), G(late)]]);
+        const first = await trades();
+        assert.deepEqual(first.map((/** @type {any} */ r) => 'readLate' in r), [false, true, true], why);
+        assert.equal((await sync(rows)).secTradesAdded, 1, why);
+        const { USD, GBP } = secSummarize(await trades());
+        assert.deepEqual([USD, GBP], [{ count: 3, buy: 3598, sell: 0, fees: 3, net: -3598 }, { count: 1, buy: 0, sell: 1193, fees: 7, net: 1193 }], why);
+        const four = await trades();
+        assert.equal((await sync([...rows, G(late)])).secTradesAdded, 0, `${why}｜再送一次`);
+        assert.deepEqual(await trades(), four, `${why}｜再送一次`);
+        // 直接寫的來了：還是第一次的那幾筆，只有記號拿掉
+        assert.equal((await sync([C, B({}), G({}), A])).secTradesAdded, 0, `${why}｜直接寫的`);
+        const sure = await trades();
+        assert.deepEqual(sure.map((/** @type {any} */ r) => 'readLate' in r), [false, false, false, false], why);
+        for (const was of first) {
+          const now = sure.find((/** @type {any} */ r) => r.id === was.id);
+          assert.deepEqual([now.importBatch, now.importedAt, now.sourceRef, now.netSettlement], [was.importBatch, was.importedAt, was.sourceRef, was.netSettlement], `${why}｜第一次的編號、批次、時間留著`);
+        }
+      }
+    }
+  } finally { console.warn = warn; unwatch(); await saveDb(keep); }
+});
+
 test('IB 同步｜新持股沒有幣別＝不建立、列進 skippedNoCurrency（不可以猜 USD）', async () => {
   const feedPos = (positions) => async () => ({
     positions, cashByCurrency: {}, hasCashReport: false, hasCashDetail: false, cashDetailIncomplete: false,

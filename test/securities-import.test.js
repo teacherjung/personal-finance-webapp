@@ -16,6 +16,7 @@ const { getDb, saveDb } = await import('../lib/repo.js');
 const { buildSummary } = await import('../lib/derive.js');
 const { sanitizeDbForWrite, validateImportItem } = await import('../lib/schema.js');
 const { projectSettings } = await import('../lib/secret-fields.js');
+const { planTrades, writeTrades } = await import('../lib/services/trade-match.js');
 const { app } = await import('../server.js');
 
 const server = app.listen(0, '127.0.0.1');
@@ -135,6 +136,38 @@ test('機密投影：taishinSecPdfPassword 絕不送前端、補 Set 布林', ()
   assert.equal(out.taishinSecPdfPassword, undefined);
   assert.equal(out.taishinSecPdfPasswordSet, true);
   assert.equal(projectSettings({ usdTwd: 32 }).taishinSecPdfPasswordSet, false);
+});
+
+test('IBKR 同步記的 `readLate`：不是是／否的擋下；頁面拿不到；備份帶得走，還原以後照樣認得出那一筆', async () => {
+  const cells = { accountId: 'U9990001', symbol: 'CSPX', description: '合成', tradeDate: '20261102', buySell: 'BUY', quantity: '7', tradePrice: '1200', tradeMoney: '8400', netCash: '-8407', currency: 'USD' };
+  /** @type {any[]} */ const rows = [], plan = planTrades(rows, [{ ...cells, transactionID: '7001', '&': { tradePrice: '1,200' } }]);
+  assert.ok(plan);
+  writeTrades(rows, plan, { id: () => 'late', importBatch: 'ib-sync-late', importedAt: '2026-11-03T00:00:00.000Z' });
+  const [row] = rows, other = { ...cells, tradeID: '8001' };
+  assert.deepEqual([row.readLate, planTrades(rows, [other])], [true, null], '前提：有記號，換一種編號就認得出來、停下');
+  assert.equal(planTrades([{ ...row, readLate: undefined }], [other])?.official.length, 1, '前提：沒有記號就會多收一筆');
+  assert.deepEqual([validateImportItem('securityTrades', row).errors, validateImportItem('securityTrades', row).item?.readLate], [[], true]);
+  for (const wrong of ['yes', 1, {}]) {
+    assert.ok(validateImportItem('securityTrades', { ...row, readLate: wrong }).errors.length > 0, `readLate 寫成 ${JSON.stringify(wrong)}`);
+    const [kept] = sanitizeDbForWrite({ ...structuredClone(await getDb()), securityTrades: [{ ...row, readLate: wrong }] }, { mode: 'strip' }).securityTrades;
+    assert.deepEqual([kept.id, 'readLate' in kept], ['late', false], '壞的那一格丟掉，那一筆留著');
+  }
+  const db = await getDb(), keep = structuredClone(db);
+  try {
+    db.securityTrades = [row];
+    await saveDb(db);
+    for (const [route, list] of /** @type {[string, (body: any) => any[]][]} */ ([['/securities', body => body.trades], ['/db', body => body.securityTrades]])) {
+      const [seen] = list(await (await fetch(base + route)).json());
+      assert.deepEqual([seen.id, 'readLate' in seen], ['late', false], route);
+    }
+    const book = await (await fetch(base + '/export')).json();
+    await saveDb({ ...structuredClone(keep), securityTrades: [] });
+    const back = await fetch(base + '/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(book) });
+    assert.equal(back.status, 200, await back.clone().text());
+    const restored = (await getDb()).securityTrades;
+    assert.deepEqual(restored, [row]);
+    assert.equal(planTrades(restored, [other]), null, '還原以後照樣認得出來');
+  } finally { await saveDb(keep); }
 });
 
 test('HTTP 煙霧：GET /api/securities 有掛載（回 trades 陣列）；preview 缺檔 400；GET /settings 不回密碼', async () => {
