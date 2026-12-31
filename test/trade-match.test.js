@@ -90,7 +90,7 @@ const CELLS = { A: {}, T: {}, A2: { ibCommission: '2' }, T2: { ibCommission: '2'
   B: { ibCommission: '5' }, B3: { netCash: '1190' }, B4: { netCash: '1190', transactionID: '1&#50;34' }, B6: { netCash: '1180', transactionID: '1&#50;34' }, B8: { ibCommission: '7', transactionID: '1&#50;34' }, B5: { ibCommission: '5', settleDateTarget: '20261104' }, B7: { ibCommissionCurrency: 'GBP' },
   C: { tradeDate: '20261103' }, D: { buySell: 'SELL' }, E: { symbol: 'VT' }, F: { accountId: 'U8' }, G: { accountId: 'U8', netCash: '700' }, S: { accountId: 'U8', netCash: '700', transactionID: '7001' }, H: { netCash: '1196' }, I: { netCash: '1190', tradeID: '8001' },
   X0: { currency: 'EUR' }, X1: { currency: '' }, X2: { netCash: '' }, X3: { ibCommissionCurrency: 'EUR' }, X4: { buySell: 'BUY (Ca.)' }, X5: { quantity: '0' },
-  N: { transactionID: '1&#50;34' }, P: { accountId: 'U&#55;', tradeID: '8001' }, Q: { symbol: 'CSP&#88;' }, R: { tradeID: '800&#49;' } };
+  N: { transactionID: '1&#50;34' }, Z: { transactionID: '1234' }, P: { accountId: 'U&#55;', tradeID: '8001' }, Q: { symbol: 'CSP&#88;' }, Q2: { symbol: 'CSP&#88;', ibCommission: '2' }, Q5: { symbol: 'CSP&#88;', ibCommission: '5' }, R: { tradeID: '800&#49;' } };
 /** 一份一份收下去。帳上先有的，寫成 `[P]`：照 #854 以前那樣存。 @param {string} why @param {string[]} reports */
 const after = (why, reports) => reports.reduce((rows, text) => { const next = text[0] === '[' ? before(rows, paper(text.slice(1, -1), CELLS)) : take(rows, paper(text, CELLS)); assert.ok(next, `${why}：「${text}」要收得進去（${reports.join(' ｜ ')}）`); return next; }, /** @type {any[]} */ ([]));
 /** 最後那一份要停下，前面的都收得進去。 @param {string} why @param {...string} reports */
@@ -137,6 +137,7 @@ test('照報表記成交｜同一天、同一檔、同一個方向，帳上有�
   takes('同一種編號、號碼不同', ['txn 7001 1199 1,', 'txn 7002 1199 5'], 'A,n', 'Bn');
   takes('列出來的那一筆是另一種編號', ['trd 8002 1190 1,', 'txn 7001 1199 1', 'txn 7008 1196 1'], 'An B3,d', 'B3,d Hn');
   takes('同一個編號更正過，內容變成跟另一筆一樣：本來就分得清的兩筆', ['txn 7001 1190 1', '沒有編號 1190 1,'], 'An B3,', 'A9n');
+  takes('兩筆都直接寫、看起來一樣，以前就是各記一筆：不因為那裡另有一筆多收的就停下', ['沒有編號 1199 1', 'txn 7020 1199 1', 'txn 7002 1190 1,'], 'A Tn B3,n');
   for (const other of ['C', 'D', 'E', 'G']) takes('別天、別的方向、別檔、別的帳戶', ['沒有編號 1199 1', `沒有編號 ${CELLS[other].netCash ?? 1199} 1,`], 'A', `${other},`);
 });
 
@@ -144,6 +145,7 @@ test('照報表記成交｜一列帶著好幾種編號，每一種都拿去比�
   stops('排在第二的編號一樣，連日期都更正過', 'Ad', 'A8,nd');
   stops('排在第二的編號一樣，直接寫、改了日期', 'A,d', 'A8nd');
   takes('兩列用同一種編號、號碼不同，排在第二的剛好一樣：是兩筆', ['txn 7001 1199 1', 'txn 7009 1190 1,'], 'And', 'And I,nd');
+  stops('帳上那一筆這次多帶了一種編號，跟多收的那一筆一樣', 'An', 'And I,d');
   stops('帳戶是編號寫法，排在第二的編號一樣', '[P]', 'A3,nd');
   takes('帳戶是編號寫法、應收付更正過、沒有一樣的編號：分不出來，照收（守不到，FIN-269）', ['trd 8001 1199 1', 'txn 7001 1198 1,'], '[P]', 'A3,n');
   stops('代號是編號寫法，應收付更正過', '[Q]', 'A3,n');
@@ -154,6 +156,9 @@ test('照報表記成交｜一列帶著好幾種編號，每一種都拿去比�
   stops('換上來的說不定是帳上多收的那一筆，更正過以後只差手續費', '[Nn]', 'Nn B3,d', 'B8n');
   takes('換上來的是同一天的另一筆，多收的那一筆也列出來了', ['txn 1&#50;34 1180 1', 'trd 8002 1190 1,'], '[Nn]', 'Nn B3,d', 'B6n B3,d');
   takes('內容一模一樣，沒有換', ['txn 1&#50;34 1199 1', 'trd 8002 1190 1,'], '[Nn]', 'Nn B3,d', 'Nn');
+  takes('多收的那一筆，讀的時候就分清楚了，編號真的是那幾個字：跟換好才一樣的是兩筆', ['txn 1&#50;34 1199 1,', 'txn 1234 1199 1'], 'N,n', 'Zn');
+  stops('帳上有以前存的、代號就像編號寫法：同一個指紋的，多收的不加', 'Q2,', 'Q2, Q', 'Q Q2 Q2,');
+  takes('同一個指紋的，以前也會加的照加', ['沒有編號 1199 1', '沒有編號 1199 2', '沒有編號 1199 5'], 'Q2,', 'Q2, Q', 'Q2 Q Q5');
 });
 
 test('照報表記成交｜多收的記著，到以前就收得進來的列用同一個鍵、足夠的份數再出現為止；原本就收得進來的，更正那一次寫了逗號也不算多收', () => {
@@ -168,6 +173,9 @@ test('照報表記成交｜多收的記著，到以前就收得進來的列用�
   takes('一模一樣的兩筆，兩筆都來了', ['沒有編號 1199 1', '沒有編號 1199 1'], 'A, T,', 'A', 'A T');
   takes('內容不一樣的兩筆，來的是後面那一筆', ['沒有編號 1199 1,', '沒有編號 1199 5'], 'A, B,', 'B');
   takes('原本就在的，多收的那一次也列到它', ['沒有編號 1199 1'], 'A', 'A,', 'A,');
+  for (const both of ['An A,n', 'A,n An']) takes('同一個編號列了兩次，有一次沒寫逗號', ['txn 7001 1199 1'], both);
+  const [last] = after('帳上只剩第二筆', ['A,']); last.sourceRef = last.sourceRef.replace('|#1', '|#2');
+  assert.deepEqual(take([last], paper('A, T,', CELLS))?.map(row => /#\d+$/.exec(row.sourceRef)?.[0]), ['#2', '#3'], '新的那一筆接在最大的號碼後面，不會撞到');
   // 更正過又改回去，那一次沒有編號、帳上又有另一筆指紋一樣的：留在更正過的那一版。更正那一次不寫逗號，#854 以前也是這樣
   const kept = takes('更正過又改回去', ['沒有編號 1199 5', 'txn 7001 1199 2'], 'An', 'B A2,n', 'A');
   assert.deepEqual(lines(kept), lines(['An', 'B A2n', 'A'].reduce((rows, text) => before(rows, paper(text, CELLS)), /** @type {any[]} */ ([]))));
@@ -179,6 +187,8 @@ test('照報表記成交｜兩個帳戶、號碼剛好一樣：以前就收得�
   takes('兩筆都是直接寫的', ['txn 7001 1199 1', 'txn 7001 700 1', 'txn 7005 1199 1,'], 'An', 'An E,n S');
   takes('同一份裡的兩個帳戶，分得清', ['txn 7001 1199 1', 'txn 7001 700 1,'], 'An S,');
   takes('多收的那一筆，帳戶讀得清楚', ['txn 7001 1199 1', 'txn 7001 700 1,'], 'S,', 'An');
+  takes('兩筆都是多收的，帳戶都讀得清楚', ['txn 7001 1199 1,', 'txn 7001 700 1,'], 'A,n', 'S,');
+  takes('帳上那一筆，這次的報表用自己的帳戶列出來了', ['txn 7001 1199 1', 'txn 7001 700 1,'], 'An', 'An S,');
   stops('帳上是以前存的', 'An', 'S,');
   stops('帳上是以前存的，沒有編號、內容一樣', 'A', 'F,');
   takes('同一份裡的兩個帳戶，沒有編號、內容一樣', ['沒有編號 1199 1', '沒有編號 1199 1,'], 'A F,');
