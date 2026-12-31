@@ -811,7 +811,7 @@ test('IB 同步｜數字、幣別、種類寫成編號的，數字有千分位�
   } finally { unwatch(); globalThis.fetch = real; }
 });
 
-/** 下面兩題共用：一份報表一份報表同步進帳本，看是整次停下、還是真的寫進去。用完要 close()。 */
+/** 下面幾題共用：一份報表一份報表同步進帳本，看是整次停下、還是真的寫進去。用完要 close()。 */
 function bench() {
   const real = globalThis.fetch;
   /** 照這份報表同步一次。 @param {string} body */
@@ -827,8 +827,8 @@ function bench() {
   /** @param {string} tag @param {Record<string, string>} [cells] @param {string} [kids] */
   const row = (tag, cells = {}, kids = '') => `<${tag} ${Object.entries({ ...USUAL[tag], ...cells }).map(([name, value]) => `${name}="${value}"`).join(' ')}>${kids}</${tag}>`;
   const holding = (/** @type {Record<string, string>} */ cells = {}, kids = '') => row('OpenPosition', cells, kids), trade = (/** @type {Record<string, string>} */ cells = {}, kids = '') => row('Trade', cells, kids);
-  /** 一份報表。現金、官方淨值給了別的數字，寫進去一點點都看得出來。 @param {{ hold?: string[], trades?: string[], own?: Record<string, string>, more?: string, cash?: number }} what */
-  const paper = ({ hold = [holding()], trades = [], own = {}, more = '', cash = 7 }) => `<FlexQueryResponse><FlexStatements count="1">${row('FlexStatement', own, `<AccountInformation currency="USD"/><OpenPositions>${hold.join('')}</OpenPositions><CashReport><CashReportCurrency currency="USD" endingCash="${cash}"/></CashReport>`
+  /** 一份報表。現金、官方淨值給了別的數字，寫進去一點點都看得出來。 @param {{ hold?: string[], trades?: string[], own?: Record<string, string>, more?: string, cash?: number, money?: string }} what */
+  const paper = ({ hold = [holding()], trades = [], own = {}, more = '', cash = 7, money = `<CashReportCurrency currency="USD" endingCash="${cash}"/>` }) => `<FlexQueryResponse><FlexStatements count="1">${row('FlexStatement', own, `<AccountInformation currency="USD"/><OpenPositions>${hold.join('')}</OpenPositions><CashReport>${money}</CashReport>`
     + `<EquitySummaryInBase><EquitySummaryByReportDateInBase reportDate="20261130" stock="630" cash="${cash}"/></EquitySummaryInBase><Trades>${trades.join('')}</Trades>${more}`)}</FlexStatements></FlexQueryResponse>`;
   /** #854 以前存進帳本的寫法，跟把 `&amp;#88;` 讀成的字一模一樣：先同步這種寫法的，帳上就是那時候的樣子。 @param {string} text */
   const before = text => text.replaceAll('&#', '&amp;#');
@@ -863,10 +863,12 @@ function bench() {
     assert.equal(new Set(refs).size, refs.length, `${why}：同一個鍵不可以有兩筆`);
     return { said, db, mine: db.securityTrades.filter((/** @type {any} */ r) => r.source === 'ibkr') };
   };
-  return { holding, trade, paper, before, start, stops, takes, close: () => { unwatch(); globalThis.fetch = real; } };
+  return { holding, trade, paper, before, sync, start, stops, takes, close: () => { unwatch(); globalThis.fetch = real; } };
 }
 /** 三種官方編號，和它在鍵裡的名字；最後一個是沒有官方編號的。 */
 const KINDS = /** @type {[string, string][]} */ ([['transactionID', 'txn'], ['tradeID', 'trd'], ['ibExecID', 'exe'], ['', '']]);
+/** 外面那幾層的屬性跟裡面的標籤同名：#854 以前，裡面的會被蓋掉。 @param {string} section @param {string} row */
+const HIDE = (section, row) => [['FlexQueryResponse', 'FlexStatements'], ['FlexStatements', 'FlexStatement'], ['FlexStatement', section], [section, row]].map(([outer, name]) => (/** @type {string} */ body) => body.replace(new RegExp(`<${outer}\\b`), `$& ${name}="0"`));
 
 test('IB 同步｜認得出是哪一檔、哪一筆的那幾格（帳戶、代號、三種成交編號）寫成編號（`CSP&#88;`）、或寫成子標籤的，整次停下：帳本不動、一次都不存檔，說看不懂，不叫人去改 Flex Query；字面就長那樣的照樣收', async () => {
   const { holding, trade, paper, before, start, stops, takes, close } = bench();
@@ -923,8 +925,6 @@ test('IB 同步｜#854 以前會略過、現在讀得懂的列（別的格子寫
   const LATE = [{ currency: 'U&#83;D' }, { tradeDate: '2026110&#50;' }, { buySell: 'S&#69;LL' }, { quantity: '&#45;1' }, { tradePrice: '1,200' }, { netCash: '1,199' }, { tradeMoney: '&#49;200' }, { ibCommissionCurrency: 'US&#68;' }];
   /** @type {Record<string, string>[]} */
   const LATE_HOLD = [{ currency: 'U&#83;D' }, { position: '&#57;' }];
-  /** 外面那幾層的屬性跟裡面的標籤同名。 @param {string} row */
-  const HIDE = row => ['FlexStatement', row, 's', ''].map((_, n) => (/** @type {string} */ body) => [body.replace('<FlexQueryResponse', '$& FlexStatements="0"'), body.replace('<FlexStatements', '$& FlexStatement="0"'), body.replace('<FlexStatement ', `$&${row}s="0" `), body.replace(`<${row}s`, `$& ${row}="0"`)][n]);
   /** 帳上存著的編號寫法 → 這次寫的：十進位、十六進位、大寫的十六進位；帳上只有一部分是編號、別的是字面；字面的那個 & 又寫成編號。 */
   const IDS = /** @type {[string, string][]} */ ([['&#55;', '7'], ['&#x37;', '7'], ['7&#x2D;7', '7-7'], ['&#49;2&#51;4', '&amp;#49;234'], ['&#38;#49;234', '&amp;#49;234']]);
   const SYMBOLS = /** @type {[string, string][]} */ ([['CSP&#88;', 'CSPX'], ['CSP&#x58;', 'CSPX'], ['&#x4B;WEB', 'KWEB'], ['C&#83;P&#88;', 'CSP&amp;#88;'], ['CSP&#38;#88;', 'CSP&amp;#88;']]);
@@ -955,7 +955,7 @@ test('IB 同步｜#854 以前會略過、現在讀得懂的列（別的格子寫
       }
       // 外面哪一層的屬性跟裡面的標籤同名，以前裡面被它蓋掉、一列都讀不到，也一樣要比
       await start(paper({ trades: [before(trade({ ...id(name), accountId: 'U&#55;' }))] }));
-      for (const hide of HIDE('Trade')) await stops(hide(paper({ trades: [trade(id(name))] })), `${name || '沒有編號'}｜被蓋掉的｜${hide}`);
+      for (const hide of HIDE('Trades', 'Trade')) await stops(hide(paper({ trades: [trade(id(name))] })), `${name || '沒有編號'}｜被蓋掉的｜${hide}`);
     }
     // 沒有編號、字面的：帳上有一筆，這次兩筆，多的那一筆說不定就是帳上另外記的那一種
     const literal = before(trade({ symbol: 'CSP&#88;' }));
@@ -969,7 +969,7 @@ test('IB 同步｜#854 以前會略過、現在讀得懂的列（別的格子寫
     for (const [why, first, next] of /** @type {[string, Record<string, string>, Record<string, string>][]} */ ([...SYMBOLS.map(([was, now]) => [`帳上是 ${was}`, { symbol: was }, { symbol: now }]), ...[{ position: '5' }, { currency: 'GBP' }, { markPrice: '77' }, { costBasisPrice: '60' }].map(was => ['字面撞上舊的、內容不一樣', { symbol: 'CSP&#88;', ...was }, { symbol: 'CSP&amp;#88;' }])])) {
       await start(paper({ hold: [before(holding(first))] }));
       for (const cells of LATE_HOLD) await stops(paper({ hold: [holding({ ...next, ...cells })] }), `持股｜${why}｜${JSON.stringify([first, cells])}`);
-      for (const hide of HIDE('OpenPosition')) await stops(hide(paper({ hold: [holding(next)] })), `持股｜${why}｜被蓋掉的｜${hide}`);
+      for (const hide of HIDE('OpenPositions', 'OpenPosition')) await stops(hide(paper({ hold: [holding(next)] })), `持股｜${why}｜被蓋掉的｜${hide}`);
     }
 
     // 停下來的那一次，舊格式的鍵也不可以先換過去；收得進去的那一次才換，不多一筆
@@ -1043,6 +1043,46 @@ test('IB 同步｜#854 以前會略過、現在讀得懂的列（別的格子寫
     await fine('外層有別的大寫屬性', [before(trade({ ...seven, accountId: 'U&#55;' }))], [trade(seven)], 2, { Period: 'LastMonth' });
     await start(paper({ hold: [before(holding({ symbol: 'CSP&#88;' }))] }));
     assert.deepEqual((await takes(paper({}), '持股每一格都直接寫')).db.holdings.map((/** @type {any} */ h) => h.symbol), ['CSP&#88;', 'MINE', 'CSPX']);
+  } finally { close(); }
+});
+
+test('IB 同步｜同一檔持股、同一種現金，同一份裡列了兩次、寫的又不一樣，其中有一格是 #854 以前讀不懂的：看不出該聽哪一列，整次停下，不管哪一列在前面。兩列說的一樣、會略過的那一列、每一格都直接寫的，照收', async () => {
+  const { holding, paper, sync, start, stops, takes, close } = bench();
+  const cash = (/** @type {Record<string, string>} */ cells) => `<CashReportCurrency ${Object.entries({ currency: 'USD', endingCash: '100', ...cells }).map(([name, value]) => `${name}="${value}"`).join(' ')}/>`;
+  /** 寫成報表裡的持股、或現金；列出來的順序、倒過來的順序。 @param {Record<string, string>[]} rows @param {(cells: Record<string, string>) => string} write */
+  const both = (rows, write) => [rows, rows.toReversed()].map(list => paper(write === cash ? { money: list.map(write).join('') } : { hold: list.map(write) }));
+  const held = (/** @type {any} */ db) => db.holdings.filter((/** @type {any} */ h) => h.symbol === 'CSPX').map((/** @type {any} */ h) => [h.quantity, h.currency, h.price, h.avgCost]);
+  const money = (/** @type {any} */ db) => db.accounts.map((/** @type {any} */ a) => [a.currency, a.balance]);
+  try {
+    await start(paper({}));
+    for (const rows of /** @type {Record<string, string>[][]} */ ([[{ position: '50' }, { position: '1,200' }], [{ position: '50' }, { position: '1,200', currency: 'GBP' }], [{ position: '3,000' }, { position: '1,000' }, { position: '2,000' }], [{}, { position: '1,200' }, {}],
+      [{}, { markPrice: '1,200' }], [{ markPrice: '1200' }, { markPrice: '1,200', currency: 'GBP' }], [{}, { costBasisPrice: '1,065' }], [{ costBasisPrice: '' }, { costBasisPrice: '', costBasisMoney: '1,065' }], [{ markPrice: '77' }, { currency: 'U&#83;D' }]])) {
+      for (const body of both(rows, holding)) await stops(body, `持股：${JSON.stringify(rows)}`);
+    }
+    for (const rows of /** @type {Record<string, string>[][]} */ ([[{}, { endingCash: '1,234' }], [{}, { endingCash: '&#50;00' }], [{}, { endingCash: '', endingSettledCash: '1,234' }], [{}, { currency: 'U&#83;D', endingCash: '200' }], [{ endingCash: '3,000' }, { endingCash: '1,000' }, { endingCash: '2,000' }],
+      [{ currency: 'BASE_SUMMARY' }, { currency: 'BASE_SUMMARY', endingCash: '1,234' }]])) {
+      for (const body of both(rows, cash)) await stops(body, `現金：${JSON.stringify(rows)}`);
+    }
+    // 被外面同名的屬性蓋掉的，以前一列都讀不到
+    const [holds, cashes] = [paper({ hold: [holding(), holding({ position: '50' })] }), paper({ money: cash({}) + cash({ endingCash: '200' }) })];
+    for (const hide of HIDE('OpenPositions', 'OpenPosition')) await stops(hide(holds), `持股被蓋掉的｜${hide}`);
+    for (const hide of HIDE('CashReport', 'CashReportCurrency')) await stops(hide(cashes), `現金被蓋掉的｜${hide}`);
+
+    for (const [why, rows, want] of /** @type {[string, Record<string, string>[], any[]][]} */ ([['兩列說的一樣', [{ position: '1,200' }, { position: '1200' }], [1200, 'USD', 70, 65]], ['零股的那一列略過', [{}, { position: '0', markPrice: '1,200' }], [9, 'USD', 70, 65]],
+      ['幣別不支援的那一列略過', [{}, { position: '1,200', currency: 'EUR' }], [9, 'USD', 70, 65]], ['另一列是別檔', [{}, { symbol: 'VT', position: '1,200' }], [9, 'USD', 70, 65]]])) {
+      for (const body of both(rows, holding)) assert.deepEqual(held((await takes(body, `持股：${why}`)).db), [want], why);
+    }
+    for (const [why, rows, want] of /** @type {[string, Record<string, string>[], any[]][]} */ ([['兩列說的一樣', [{ endingCash: '1,234' }, { endingCash: '1234' }], [['USD', 1234]]], ['沒有金額的那一列略過', [{ endingCash: '' }, { endingCash: '1,234' }], [['USD', 1234]]],
+      ['不支援的幣別略過', [{}, { currency: 'EUR', endingCash: '1,234' }, { currency: 'EUR', endingCash: '200' }], [['USD', 100]]], ['另一列是別種幣別', [{}, { currency: 'GBP', endingCash: '1,234' }], [['USD', 100], ['GBP', 1234]]]])) {
+      for (const body of both(rows, cash)) { await start(paper({})); assert.deepEqual(money((await takes(body, `現金：${why}`)).db), want, why); }
+    }
+    // 每一格都直接寫的，照以前那樣：後一列算數（FIN-166）
+    for (const [n, body] of both([{ position: '50' }, { position: '60' }], holding).entries()) assert.deepEqual(held((await takes(body, '持股每一格都直接寫')).db), [[[60, 50][n], 'USD', 70, 65]]);
+    for (const [n, body] of both([{}, { endingCash: '200' }], cash).entries()) { await start(paper({})); assert.deepEqual(money((await takes(body, '現金每一格都直接寫')).db), [['USD', [200, 100][n]]]); }
+
+    // 兩份報表的，照原來說清楚為什麼不收，不說看不懂
+    const [one] = /** @type {RegExpExecArray} */ (/<FlexStatement .*<\/FlexStatement>/s.exec(paper({ money: cash({ endingCash: '1,234' }), hold: [holding({ position: '1,200' })] })));
+    assert.match((await sync(paper({}).replace('</FlexStatements>', `${one}</FlexStatements>`))).said.error, /產出了 2 份報表/);
   } finally { close(); }
 });
 
