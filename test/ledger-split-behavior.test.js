@@ -682,6 +682,10 @@ test('信用卡年月選單：只列卡帳月份，跨年保留同月或回退�
     await settleRender();
   };
   try {
+    await renderTransactions();   // 匯入帳單的時候，這一頁一定已經畫過
+    setMonthFilter('2025-12');
+    await renderTransactions();
+    assert.equal(document.getElementById('monthSel').value, '2025-12', '匯入帳單之後，跳到帳單的那個月');
     setMonthFilter('2026-08');
     await renderTransactions();
     assert.equal(text('.credit-head .credit-desktop-only'), '列出信用卡帳單的每一筆消費並做分類統計');
@@ -962,7 +966,8 @@ test('舊版服務忽略新欄位時不可誤報儲存成功，編輯窗須保�
 test('勾選相同摘要與備註後，編輯請求確實帶上兩個明確選項', async () => {
   await boot();
   const { renderCashflow } = await import('../public/modules/cashflow.js');
-  API['/api/transactions'].push({ ...FIXTURE.find(t => t.id === 'b2'), id: 'b2-sibling', date: '2026-08-07' });
+  const same = { ...FIXTURE.find(t => t.id === 'b2'), date: '2026-08-07' };
+  API['/api/transactions'].push({ ...same, id: 'b2-sibling' }, { ...same, id: 'b2-card', ledger: 'card' });   // 刷卡明細字一樣也不算：存檔時後端不會改到它
   await renderCashflow();
   document.querySelector('[data-edit="b2"]')?.click();
   assert.equal(document.querySelector('#f_applySameSummary')?.closest('.full')?.querySelector('label')?.textContent,
@@ -977,7 +982,7 @@ test('勾選相同摘要與備註後，編輯請求確實帶上兩個明確選�
   await settleRender();
   assert.equal(lastWrite?.body.applySameSummary, true);
   assert.equal(lastWrite?.body.applySameRemark, true);
-  API['/api/transactions'] = API['/api/transactions'].filter(t => t.id !== 'b2-sibling');
+  API['/api/transactions'] = API['/api/transactions'].filter(t => !['b2-sibling', 'b2-card'].includes(t.id));
 });
 
 test('只有帶完整帳單原文的編輯提示才宣稱未來相同原文匯入會套用', async () => {

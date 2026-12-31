@@ -57,6 +57,14 @@ export const accountQuestionsHtml = (questions, deps) => questions?.length
     + '<p class="muted">對帳單靠帳號認帳戶，下面這幾個認不出來，要請你選。</p>' + questions.map((q, n) => questionHtml(questions, q, n, deps)).join('') + '</section>'
   : '';
 
+/** 上面還有題目問到這個帳戶、還沒答，或答了就是它：這時候不能說對帳單上沒有它。 @param {Question[]} questions @param {Answer[]} said @param {string|undefined} id */
+const mayBeHere = (questions, said, id) => questions.some(q => q.choices.some(c => c.id === id) && !said.some(a => a.q === q && a.id !== id));
+
+/** 這份對帳單上沒有核對到、可能已經到期的定存：請他自己確認，程式不替他歸零（還在續存、列在別份對帳單的也會在這裡）。
+ * @param {{ id:string, name:string, balance:number, currency:string }[]|undefined} left @param {Question[]|undefined} questions @param {Deps} deps */
+export const leftDepositsHtml = (left, questions, { esc, money }) => (left || []).map(a => `<p class="hint" data-bk-gone="${esc(a.id)}"${mayBeHere(questions || [], [], a.id) ? ' hidden' : ''}>`
+  + esc(`這份對帳單上沒有看到「${a.name}」（${money(a.balance, a.currency)}）。如果錢已經回到活存，現在等於算了兩次，請到「銀行帳戶」改它的餘額；還在存、或印在別份對帳單上的，不用改。`) + '</p>').join('');
+
 /** 照這些回答，會更新、新建、拿掉幾個帳戶；還沒回答的先當成新建。 @param {any[]} rows @param {Answer[]} said */
 function counts(rows, said) {
   const plan = accountPlan(said), fates = [...plan.rows.values()].map(each => each.fate);
@@ -103,6 +111,7 @@ export function wireAccountQuestions(dialog, preview, confirm, deps) {
         if (fate !== 'inside') for (const cell of all(`[data-bk-old="${at}"]`)) write(cell, deps.money(choice.balance, q.currency));   // 算在一筆裡的不寫目前餘額：那是一整筆，不是這一列的
       }
     });
+    for (const line of /** @type {HTMLElement[]} */ (all('[data-bk-gone]'))) line.hidden = mayBeHere(questions, said, line.dataset.bkGone);
     const count = dialog.querySelector('[data-bk-count]'), left = questions.length - said.length, hint = dialog.querySelector('[data-bk-left]');
     if (count) count.textContent = accountCountText(preview.rows, questions, said);
     // 選完之後一個餘額都不會動，鈕上就不可以還寫著要更新餘額。

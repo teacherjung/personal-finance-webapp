@@ -15,7 +15,8 @@ process.env.STORE_FILE = TEST_STORE;
 const { app } = await import('../server.js');
 const { getDb, saveDb } = await import('../lib/repo.js');
 const { applyCategoryToStoreDb } = await import('../lib/services/statement-import.js');
-const { applyLearnedBankToDb } = await import('../lib/services/bank-import.js');
+const { applyLearnedBankToDb, importBankTxToDb } = await import('../lib/services/bank-import.js');
+const { consumptionByMonth } = await import('../lib/derive.js');
 const { storeKeyOf } = await import('../lib/statement.js');
 
 const server = app.listen(0, '127.0.0.1');
@@ -91,7 +92,35 @@ test('PUT /transactions/:id applyAll（銀行）：同方向同鑰匙一起改�
   assert.equal(out1.type, 'expense'); assert.equal(out1.category, '其他'); assert.equal(out1.subcategory, '未分類');   // 出帳原封不動
 });
 
+test('PUT /transactions/:id applyAll（銀行）：分類改成沒有（繳信用卡費），同類的一起改、也記住；每個月的消費不再多算，之後匯入的也一樣', async () => {
+  await reset(['2026-05', '2026-06', '2026-07'].map((month, i) => ({ ...stmtTx(`s${i}`, `${month}-05`, '合成店家'), amount: 7700 })));
+  const paid = (/** @type {string[]} */ ...dates) => ({ bank: '台新', accounts: [], accountCurrency: { '900100****3301': 'TWD' }, transactions: dates.map(date => ({ acctSuffix: '3301', acctMasked: '900100****3301', date, summary: '信用卡扣款', note: '合成銀行', direction: 'out', amount: 7700, balance: null })) });
+  const upload = async (/** @type {string[]} */ ...dates) => { const db = await getDb(); const { imported } = importBankTxToDb(db, paid(...dates)); assert.equal(imported, dates.length); await saveDb(db); };
+  const spent = async () => Object.values(consumptionByMonth(await getDb()).byMonth).map(month => Object.values(month).reduce((sum, { total }) => sum + total, 0));
+  const db = await getDb(); db.learnedBank = { '信用卡扣款|合成銀行': { type: 'expense', category: '飲食', subcategory: '' } }; await saveDb(db);
+  await upload('2026-05-23', '2026-06-23');
+  assert.deepEqual(await spent(), [15400, 15400, 7700], '先確認：分到飲食的卡費，跟刷卡明細算了兩次');
+  const first = (await GET('/transactions')).find((/** @type {any} */ t) => t.source === 'bank');
+  const { applied } = await (await PUT(`/transactions/${first.id}`, { type: 'expense', category: '', subcategory: '', applyAll: true })).json();
+  assert.equal(applied.changed, 1);
+  assert.deepEqual(await spent(), [7700, 7700, 7700]);
+  await upload('2026-07-23');
+  assert.deepEqual(await spent(), [7700, 7700, 7700]);
+});
+
 // ---------- ③ 設定頁「同店一起改」原子路徑（settings.js 走的 rename-store applyAll）----------
+test('PUT /transactions/:id applyAll（銀行）：同類的照他選的分，不看哪一筆先存；他把「內轉入」那個子分類刪掉了，進帳那一筆自己沒有子分類，出帳的照樣是「內轉出」', async () => {
+  for (const order of [['a', 'b'], ['b', 'a']]) {
+    const each = { a: bankTx('a', '2026-07-11', 'in', '原文'), b: bankTx('b', '2026-07-12', 'out', '原文') };
+    await reset(order.map(id => each[id]));
+    const db = await getDb(); db.transferSubs = [{ label: '內轉出', role: 'out' }, { label: '交割', role: 'settle' }]; await saveDb(db);
+    const r = await (await PUT('/transactions/a', { type: 'transfer', category: '內轉', subcategory: '內轉出', applyAll: true })).json();
+    const now = Object.fromEntries((await GET('/transactions')).map(t => [t.id, `${t.type}/${t.subcategory}`]));
+    assert.deepEqual([r.applied?.changed, now], [2, { a: 'transfer/', b: 'transfer/內轉出' }], `先存 ${order[0]}`);
+  }
+  const db = await getDb(); delete db.transferSubs; await saveDb(db);
+});
+
 test('POST /statement/rename-store applyAll：改名＋分類傳播一次寫檔，回傳 applied 計數', async () => {
   await reset([stmtTx('a', '2026-07-11', '星巴克信義店'), stmtTx('b', '2026-07-12', '星巴克大安店')]);
   const r = await (await POST('/statement/rename-store', {

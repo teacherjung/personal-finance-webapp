@@ -105,14 +105,21 @@ function accRow(x, colors) {
 }
 function typeLabel(t) { return (accountTypeOptions().find(a => a.value === t) || {}).label || t; }
 
+/** 編輯窗打開時要比的那一筆。帳本裡沒寫類別、幣別的，先照窗上顯示的填好：沒寫就是空白、台幣，不然什麼都沒動也會當成他改過。
+ *  沒寫種類的不填：投資組合只把寫了種類的銀行帳戶算進現金（portfolio-model.js），按儲存就要照窗上補好。 @param {any} acc */
+const shownAccount = acc => ({ ...acc, class: acc.class ?? '', currency: acc.currency || 'TWD' });
+/** 種類（是資產還是負債）、類別、幣別、金額，合起來才說得出這筆錢算在哪裡、是多少。動了哪一格都一樣，四格照窗上的一起送：窗開著的時候別處也改過的話，只送那一格，會配出兩邊都沒有打過的一筆
+ *  （他只把台幣改成美元，別處剛匯進來的台幣餘額就變成美元；他只改欠多少，別處剛改的類別「現金」留著，欠款就算進投資組合的現金）。 @param {any} shown 打開時的那一筆 @param {any} body */
+const withUnit = ({ type, class: cls, currency, balance }, body) => (['type', 'class', 'currency', 'balance'].some(key => key in body) ? { type, class: cls, currency, balance, ...body } : body);
+
 /** 選了種類就先幫他填好資產類別；自己改過的不動。 @type {Record<string, string>} */
 const CLASS_OF_TYPE = { cash: '現金', property: '房產', 'insurance-cv': '保單', investment: '股票' };
 /** 這一頁登記的帳戶：新增的不是銀行，所以不問帳號；負債不分資產類別，那一格收起來。
  *  編輯時還是可以改回銀行帳戶、清掉存過的帳號：在銀行帳戶頁改成別的種類之後，只剩這裡改得到它。 @param {any=} acc */
 function openOtherForm(acc) {
-  const opened = currentNavSeq();
+  const opened = currentNavSeq(), shown = acc && shownAccount(acc);
   openForm({
-    title: acc ? '編輯帳戶' : '新增帳戶',
+    title: acc ? '編輯帳戶' : '新增帳戶', onlyChanged: Boolean(acc),
     fields: [
       { key: 'name', label: '名稱', type: 'text', required: true, placeholder: '例：自住房屋、房屋貸款', full: true },
       { key: 'type', label: '種類', type: 'select', options: acc ? accountTypeOptions() : accountTypeOptions().filter(each => each.value !== 'cash') },
@@ -121,7 +128,7 @@ function openOtherForm(acc) {
       { key: 'currency', label: '幣別', type: 'select', options: ACCOUNT_CURRENCIES },
       ...(acc?.accountNoSet ? [{ key: 'clearAccountNo', label: `清除已存的帳號（末四碼 ${acc.accountNoLast4 || '****'}）`, type: 'checkbox', full: true }] : []),
     ],
-    values: acc || { currency: 'TWD', type: 'property', class: CLASS_OF_TYPE.property },
+    values: shown || { currency: 'TWD', type: 'property', class: CLASS_OF_TYPE.property },
     onMount: root => {
       const type = /** @type {any} */ (root.querySelector('#f_type')), cls = /** @type {any} */ (root.querySelector('#f_class'));
       const fit = () => { cls.parentElement.hidden = isLiabilityAccount({ type: type.value }); };
@@ -134,7 +141,7 @@ function openOtherForm(acc) {
     onSubmit: async (data) => {
       const { clearAccountNo, ...body } = data;
       if (clearAccountNo) body.accountNo = '';   // 送空字串＝清掉；沒勾就不送，原本存的帳號留著
-      if (acc) await api('/accounts/' + acc.id, { method: 'PUT', body });
+      if (acc) await api('/accounts/' + acc.id, { method: 'PUT', body: withUnit(shown, body) });
       else await api('/accounts', { method: 'POST', body });
       if (opened !== currentNavSeq()) return;   // 等的時候換頁了：不可以把這一頁蓋到別頁上
       toast('已儲存'); redraw();
@@ -144,9 +151,9 @@ function openOtherForm(acc) {
 
 /** @param {any=} acc @param {{defaultType?:string, onDone?:()=>any}=} opts 新增預設類型／存檔後重繪哪一頁（銀行帳戶頁共用此表單） */
 function openAccForm(acc, opts = {}) {
-  const done = opts.onDone || renderAssets;
+  const done = opts.onDone || renderAssets, shown = acc && shownAccount(acc);
   openForm({
-    title: acc ? '編輯帳戶' : '新增帳戶',
+    title: acc ? '編輯帳戶' : '新增帳戶', onlyChanged: Boolean(acc),
     fields: [
       { key: 'name', label: '帳戶名稱', type: 'text', required: true, placeholder: '例：台新銀行 活存' },
       { key: 'type', label: '帳戶類型', type: 'select', options: accountTypeOptions() },
@@ -159,9 +166,9 @@ function openAccForm(acc, opts = {}) {
         note: acc?.accountNoSet ? '' : '存款帳戶沒填的話，轉過去的錢可能會被算成支出。定存不用填。' },
       ...(acc?.accountNoSet ? [{ key: 'clearAccountNo', label: '清除已存的帳號（改回未設定）', type: 'checkbox', full: true }] : []),
     ],
-    values: acc || { currency: 'TWD', ...(opts.defaultType ? { type: opts.defaultType } : {}) },
+    values: shown || { currency: 'TWD', ...(opts.defaultType ? { type: opts.defaultType } : {}) },
     onSubmit: async (data, ctx) => {
-      const { clearAccountNo, ...body } = data;
+      const { clearAccountNo, ...typed } = data, body = acc ? withUnit(shown, typed) : typed;
       // 勾「清除」→ 送空字串清空；否則留空＝不變更（PUT 部分合併保留舊帳號，同 pdfPassword 慣例）
       if (acc && clearAccountNo) body.accountNo = '';
       else if (acc && (body.accountNo == null || body.accountNo === '')) delete body.accountNo;

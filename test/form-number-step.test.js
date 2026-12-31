@@ -75,6 +75,40 @@ test('欄位小字｜畫在欄位下方，文字會跳脫；沒給小字就沒�
   /** @type {HTMLElement|null} */ (document.querySelector('#modal-root .x-close'))?.click();
 });
 
+test('只送改過的格子（onlyChanged）｜跟帳本裡的比：開窗的時候程式先幫他填的，帳本裡沒有，也要送；沒有給的窗照樣整張送', async () => {
+  const a = await bootApp();
+  for (const [onlyChanged, want] of /** @type {[boolean|undefined, any][]} */ ([[true, { name: '乙', place: '幫他填的' }], [undefined, { name: '乙', place: '幫他填的', amount: 7, note: '' }]])) {
+    /** @type {any} */ let got = null;
+    a.openForm({
+      title: '改過的', onlyChanged, values: { name: '甲', amount: 7 },
+      fields: [{ key: 'name', label: '名稱' }, { key: 'place', label: '地方' }, { key: 'amount', label: '金額', type: 'number' }, { key: 'note', label: '備註' }],
+      onMount: (/** @type {HTMLElement} */ root) => { /** @type {HTMLInputElement} */ (root.querySelector('#f_place')).value = '幫他填的'; },
+      onSubmit: async (/** @type {any} */ out) => { got = out; },
+    });
+    await Promise.resolve();
+    /** @type {HTMLInputElement} */ (document.querySelector('#f_name')).value = '乙';
+    /** @type {HTMLFormElement} */ (document.querySelector('#modalForm')).requestSubmit();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(got, want);
+  }
+});
+
+test('只送改過的格子（onlyChanged）｜必填的照樣整張檢查：帳本裡本來就空著、他沒有動的，也擋下來；帳本裡沒有的數字、勾選，沒動就不送，存壞的照窗上補好', async () => {
+  const a = await bootApp();
+  for (const [values, want] of /** @type {[any, any][]} */ ([
+    [{ name: '', amount: 7 }, null], [{ amount: 7 }, null],
+    [{ name: '甲' }, {}], [{ name: '甲', amount: null }, {}], [{ name: '甲', amount: 7 }, {}], [{ name: '甲', amount: 7, flag: null }, {}], [{ name: '甲', amount: 7, flag: 'false' }, { flag: false }], [{ name: '甲', amount: 7, flag: true }, {}],
+  ])) {
+    /** @type {any} */ let got = null;
+    a.openForm({ title: '沒有動', onlyChanged: true, values, fields: [{ key: 'name', label: '名稱', required: true }, { key: 'amount', label: '金額', type: 'number' }, { key: 'flag', label: '勾選', type: 'checkbox' }], onSubmit: async (/** @type {any} */ out) => { got = out; } });
+    await Promise.resolve();
+    /** @type {HTMLFormElement} */ (document.querySelector('#modalForm')).requestSubmit();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual([got, document.querySelectorAll('#modalForm').length], [want, want ? 0 : 1], JSON.stringify(values));
+    /** @type {HTMLElement|null} */ (document.querySelector('#modal-root .x-close'))?.click();
+  }
+});
+
 const BALANCE = { key: 'balance', label: '目前餘額（原幣，負債請填負數）', type: 'number', required: true };
 
 test('數字欄｜原本的餘額帶小數，改成 0 送得出去，收到的是數字 0', async () => {

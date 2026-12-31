@@ -57,17 +57,12 @@
 // `f.options` 與這一欄現在的值餵進來、以及上面四處確實改走本檔（`test/form-options.test.js`）。
 // 沒有任何一題會在「別人新開一張表單、又自己拼一份選項」時轉紅。
 //
-// 已知**還沒修**的同族缺口（另案，本支刻意不動）：`cashflow.js` 的支出分類下拉沒有「不分類」這一項，
-// 而銀行匯入的「繳卡費」那筆 `category` 是**刻意留空**的（`lib/services/bank-import.js`：卡明細已分好類，
-// 這裡再分會重複統計）。空值在本檔判準裡不算「值」（見下面的刻意邊界），所以打開那筆收支按儲存，
-// 分類會被指派成第一個父分類、那筆錢從此進了分類統計。要修得先決定「空分類要不要在下拉裡現身」
-//（產品決定，交 William），不是本檔改個判準的事。
-//
 // ## 刻意的邊界
 //
-// ・**空值不算「值」**（`''`／`null`／`undefined`）：那是「還沒選」，原本「選第一項」就是對的行為，
+// ・**空值不算「值」**（`''`／`null`／`undefined`）：那是「還沒選」，選第一項就是對的行為，
 //   不可因此長出一個空白選項。判準用 `String(value) === ''`（不 trim）——只認真正的空字串，
-//   不去猜「全是空白算不算空」，行為才可預期。
+//   不去猜「全是空白算不算空」，行為才可預期。空值有意思的欄位（收支裡沒有分類的支出＝繳信用卡費），
+//   由呼叫端把值是 `''` 的那一項放進選項：那時選中的是它，不是第一項。
 // ・值有命中時，輸出**與舊寫法逐字相同**（含未選中時 `"` 與 `>` 之間那個空格）——
 //   修這個坑不可以順手改壞既有的每一張表單。考題用一份「舊寫法」參考實作逐字比對釘住。
 
@@ -120,12 +115,12 @@ export function selectOptionsHtml(options, value) {
  *
  * @param {FormSelectOption[] | undefined | null} options
  * @param {unknown} value
- * @returns {string} 非空的現值原樣回傳（`selectOptionsHtml` 保證它被渲染且 selected）；空值＝退回第一項
+ * @returns {string} 非空的現值原樣回傳（`selectOptionsHtml` 保證它被渲染且 selected）；空值＝選項裡有空的那一項就是它，沒有才退回第一項
  */
 export function effectiveSelectValue(options, value) {
   const list = Array.isArray(options) ? options : [];
   const cur = value === null || value === undefined ? '' : String(value);
-  if (cur !== '') return cur;   // 非空的現值一律保留：命中就選它、沒命中由 selectOptionsHtml 補一項
+  if (cur !== '' || list.some(o => valueOf(o) === '')) return cur;   // 非空的現值一律保留：命中就選它、沒命中由 selectOptionsHtml 補一項
   const first = valueOf(list[0]);
   return first === null || first === undefined ? '' : String(first);
 }

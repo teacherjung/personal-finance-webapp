@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bankPreviewFootnote, bankBlockedWarningHtml, bankSimilarWarningHtml, bankSimilarTagHtml, bankCardLedgerNote, cashflowDateLabel, cashflowDescriptionLines } from '../public/modules/cashflow-model.js';
+import { bankPreviewFootnote, bankBlockedWarningHtml, bankSimilarWarningHtml, bankSimilarTagHtml, bankCardLedgerNote, cashflowCategory, cashflowDateLabel, cashflowDescriptionLines } from '../public/modules/cashflow-model.js';
 import { aiPreviewBadgeHtml } from '../public/modules/ai-consent.js';
-import { accountQuestionsHtml, accountCountText } from '../public/modules/bank-account-questions.js';
+import { accountQuestionsHtml, accountCountText, leftDepositsHtml } from '../public/modules/bank-account-questions.js';
 import { previewBankTxForDb, importBankTxToDb } from '../lib/services/bank-import.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,12 +28,12 @@ function renderPreviewBody(/** @type {any} */ r) {
   return Function('r', 'esc', 'money', 'ACTION_LABEL', 'gateSummaryHtml',
     'bankBlockedWarningHtml', 'bankSimilarWarningHtml', 'bankSimilarTagHtml',
     'bankPreviewFootnote', 'aiPreviewBadgeHtml', 'recipePreviewBadgeHtml', 'bankCardLedgerNote',
-    'cashflowDateLabel', 'cashflowDescriptionLines', 'accountQuestionsHtml', 'accountCountText', 'moneyCur',
+    'cashflowCategory', 'cashflowDateLabel', 'cashflowDescriptionLines', 'accountQuestionsHtml', 'accountCountText', 'leftDepositsHtml', 'moneyCur',
     `${chunk}\n return body;`)(
     r, esc, String, { update: '更新餘額' }, () => '<div data-stub="gate"></div>',
     bankBlockedWarningHtml, bankSimilarWarningHtml, bankSimilarTagHtml,
     bankPreviewFootnote, aiPreviewBadgeHtml, () => '', bankCardLedgerNote,
-    cashflowDateLabel, cashflowDescriptionLines, accountQuestionsHtml, accountCountText, String);
+    cashflowCategory, cashflowDateLabel, cashflowDescriptionLines, accountQuestionsHtml, accountCountText, leftDepositsHtml, String);
 }
 
 /** 外殼合成資料（rows 由各題自帶）。全部假值、零真實帳單內容。 */

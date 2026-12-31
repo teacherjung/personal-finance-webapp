@@ -304,6 +304,17 @@ test('連動用的「使用者不動就會送出的值」與保留機制同一�
   assert.equal(effectiveSelectValue(['x'], 2), '2', '沿用 String() 口徑（數字現值）');
 });
 
+test('呼叫端放了值是空的那一項：空的現值選中的是它，不是第一項；沒放的照舊選第一項', () => {
+  const options = ['飲食', '交通', { value: '', label: '繳信用卡費' }];
+  for (const value of ['', null, undefined]) {
+    assert.equal(effectiveSelectValue(options, value), '');
+    assert.deepEqual(selectedValues(selectOptionsHtml(options, value)), [''], '畫面上選中的也是它');
+    assert.equal(optionValues(selectOptionsHtml(options, value)).length, 3, '不會多長一項');
+  }
+  assert.equal(effectiveSelectValue(options, '交通'), '交通');
+  assert.equal(effectiveSelectValue(options, '已刪掉的舊分類'), '已刪掉的舊分類');
+});
+
 test('子類下拉：清單外的現值必須保留（子類被刪掉後，編輯任一筆不可被靜靜清成空白）', () => {
   const subs = ['', '早餐', '午餐'];
 

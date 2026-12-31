@@ -442,14 +442,17 @@ export function watchModalRoot() { return _claimModalRoot.watch(); }
  *   呼叫端若要插使用者資料（檔名之類），自己在來源模組 `esc()`（P1b-2 的 `aiConsentBodyHtml` 就是）。
  * - `submitLabel`＝送出鈕文字（走 `esc`）。用途：確認型彈窗的鈕不該寫「儲存」。
  * - `busyLabel`＝送出處理中的鈕文字（要等好幾秒的表單才給；失敗解鎖時自動換回 `submitLabel`）。
+ * - `onlyChanged`＝送出時只交出改過的格子：要存的跟 `values` 裡的一樣，`out` 裡就沒有那個鍵。編輯用：整張都送的話，開著的時候別處更新過的會被蓋回舊的。
+ *   跟帳本裡的比，不跟窗上顯示的比：存壞了、缺了的那一格，窗上看到的已經是好的，按儲存就要補回去。
  * ⚠️ 刻意**不加 `onCancel`**：取消/×/背景三條路都走 `close()`＝撤銷擁有權（r20），
  *   要在取消後留下訊息就得在**開窗之前**先 toast。（⚠️ 別再拿 `runAiFallback` 當這個做法的例子——
  *   它 2026-08-12 起**刻意連 toast 都不發**了，理由見 ai-consent.js 那支的檔頭。） */
-/** @param {{title:string, fields:FormField[], values?:Record<string,any>, onSubmit:(out:Record<string,any>, ctx?:{owns:any, setProgress?:(t:string)=>void})=>any, onMount?:(root:HTMLElement)=>void, size?:string, bodyHtml?:string, submitLabel?:string, busyLabel?:string}} cfg */
-export function openForm({ title, fields, values = {}, onSubmit, onMount, size = 'md', bodyHtml = '', submitLabel = '儲存', busyLabel = '' }) {
+/** @param {{title:string, fields:FormField[], values?:Record<string,any>, onSubmit:(out:Record<string,any>, ctx?:{owns:any, setProgress?:(t:string)=>void})=>any, onMount?:(root:HTMLElement)=>void, size?:string, bodyHtml?:string, submitLabel?:string, busyLabel?:string, onlyChanged?:boolean}} cfg */
+export function openForm({ title, fields, values = {}, onSubmit, onMount, size = 'md', bodyHtml = '', submitLabel = '儲存', busyLabel = '', onlyChanged = false }) {
   const root = $('#modal-root');
   const returnFocusTo = document.activeElement;
   const owns = claimModalRoot();   // r6：async onSubmit 回來時只在仍擁有 modal-root 才 close/toast（切頁或開新窗都作廢）
+  /** 這個窗送過、說不定已經存進去的格子。 @type {Set<string>} */ const sent = new Set();
   const fieldHtml = fields.map(f => {
     const v = values[f.key] ?? f.default ?? '';
     const typed = nameOrBlank(v);   // 打字的格子：存成物件的留空白。填成「[object Object]」的話，只改別的欄位按儲存，也會把這幾個字寫進帳本
@@ -509,8 +512,11 @@ export function openForm({ title, fields, values = {}, onSubmit, onMount, size =
       let val = raw;
       if (f.type === 'number') val = raw === '' ? null : Number(raw);
       if (f.type === 'checkbox') val = raw === 'true';
+      if (onlyChanged && !sent.has(f.key) && (val ?? '') === (values[f.key] ?? (f.type === 'checkbox' ? false : ''))) continue;   // 帳本裡沒有的勾選就是沒勾
       out[f.key] = val;
     }
+    const first = Object.keys(out).filter(key => !sent.has(key));
+    for (const key of first) sent.add(key);   // 沒收到回音的那一次可能已經存進去了：他改回原來的再按一次，照樣要送
     if (submitBtn) submitBtn.disabled = true;
     // busyLabel（2026-08-12）：送出要等好幾秒的表單（AI 解析實測 5–6 秒），只把鈕變灰看起來像當掉——
     // 把文字換成「處理中…」讓使用者知道還在跑。失敗解鎖時要換回來（見下方 catch）。
@@ -529,7 +535,8 @@ export function openForm({ title, fields, values = {}, onSubmit, onMount, size =
       progressEl.textContent = text; progressEl.hidden = false;
     };
     try { await onSubmit(out, { owns, setProgress }); if (owns()) closeAfterSubmit(); }
-    catch (err) { if (owns()) { if (submitBtn) { submitBtn.disabled = false; if (busyLabel) submitBtn.textContent = submitLabel; } if (progressEl) { progressEl.textContent = ''; progressEl.hidden = true; } toast(err.message, true); } }   // 失敗才解鎖重試（鈕字換回、進度清掉）；成功已 close
+    catch (err) { if (owns()) { if (submitBtn) { submitBtn.disabled = false; if (busyLabel) submitBtn.textContent = submitLabel; } if (progressEl) { progressEl.textContent = ''; progressEl.hidden = true; } toast(err.message, true); }   // 失敗才解鎖重試（鈕字換回、進度清掉）；成功已 close
+      if (err.name === 'Error') for (const key of first) sent.delete(key); }   // 伺服器說不收的（api 丟的 Error；連線斷掉是 TypeError），這一次沒有存進去
   };
   if (onMount) onMount(root);
 }

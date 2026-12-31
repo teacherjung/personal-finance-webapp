@@ -10,16 +10,16 @@ import { icon } from './icons.js';
 import { isCardTx, isOneOff } from './categories.js';
 import { sortRows, thBuilder, bindSortClicks } from './tx-sort.js';
 import { fileToBase64 } from './file-util.js';
-import { deriveMonths, fallbackMonth } from './month-select.js';
+import { deriveMonths, followMonth } from './month-select.js';
 import { big, signed } from './overview-cards.js';
 import { openOverviewDialog } from './overview-windows.js';
 import { TRACK } from './theme.js';
 import { openModalShell } from './modal-shell.js';
-import { cashflowDateLabel, cashflowDescriptionLines, cashflowTextKey, cashflowMonthSummary, cashflowPeriodLabel, CASHFLOW_SCOPES, cashflowCoverageText, cashflowAccountChoices, cashflowLedgerRows, cashflowSubtotal, cashflowPage, cashflowCategoryMark, bankUploadGate, runBankUpload, REMEMBER_PW_LABEL, openWhenOnPage, BANK_UPLOAD_FILE_LABEL, BANK_UPLOAD_SUBMIT_LABEL, BANK_UPLOAD_BUSY_LABEL, bankPreviewFootnote, bankBlockedWarningHtml, bankApplyLabel, bankApplyDoneText, bankSimilarWarningHtml, bankSimilarTagHtml, bankSkipSimilarOptionHtml, bankCardLedgerNote, bankBatchCountText, bankBatchDeleteConfirmText } from './cashflow-model.js';
+import { cashflowDateLabel, cashflowDescriptionLines, cashflowTextKey, cashflowMonthSummary, cashflowPeriodLabel, CASHFLOW_SCOPES, cashflowCoverageText, cashflowAccountChoices, cashflowLedgerRows, cashflowSubtotal, cashflowPage, cashflowCategory, cashflowBlankChoice, cashflowAppliedText, cashflowCategoryNote, cashflowCategoryMark, filed, bankUploadGate, runBankUpload, REMEMBER_PW_LABEL, openWhenOnPage, BANK_UPLOAD_FILE_LABEL, BANK_UPLOAD_SUBMIT_LABEL, BANK_UPLOAD_BUSY_LABEL, bankPreviewFootnote, bankBlockedWarningHtml, bankApplyLabel, bankApplyDoneText, bankSimilarWarningHtml, bankSimilarTagHtml, bankSkipSimilarOptionHtml, bankCardLedgerNote, bankBatchCountText, bankBatchDeleteConfirmText, hasCardDetail } from './cashflow-model.js';
 import { selectOptionsHtml, effectiveSelectValue, subcategoryOptionsHtml } from './form-options.js';
 import { nameOrBlank } from './html-escape.js';
 import { gateSummaryHtml } from './reconcile-summary.js';
-import { accountQuestionsHtml, accountCountText, wireAccountQuestions } from './bank-account-questions.js';
+import { accountQuestionsHtml, accountCountText, leftDepositsHtml, wireAccountQuestions } from './bank-account-questions.js';
 import { snapshotUpload, previewBody, applyBody, runAiFallback, shouldOfferAi, shouldAskBeforeSend, aiErrorText, isAiTicketDeadCode, aiConsentBodyHtml, aiPreviewBadgeHtml, recipePreviewBadgeHtml, AI_CONSENT_TITLE, AI_CONSENT_SUBMIT_LABEL, AI_CONSENT_BUSY_LABEL, AI_PREVIEW_LOST_TEXT } from './ai-consent.js';   // AI 同意路線（P1b-2）：判準與文案的家
 // 問模式的等待上限與計時器住在匯出模組（第一個需要問 /api/mode 的畫面）；第二個消費者直接借用、不另抄一份。
 import { defaultWithTimeout, MODE_TIMEOUT_MS } from './backup-export.js';
@@ -28,14 +28,18 @@ import { defaultWithTimeout, MODE_TIMEOUT_MS } from './backup-export.js';
 /** @type {Record<string, string[]>} */ let incTree = {};    // 收入樹（獨立）
 /** @type {string[]} */ let transferSubs = ['內轉出', '內轉入', '交割'];   // 內轉子分類（可全編輯，使用者定 2026-07-21）；renderCashflow 從 /transfer-subcategories 載入現行清單
 
-let monthFilter = monthKey();
+let monthFilter = monthKey();   // 要看的月份：選了當下就改；讀不到、畫面退回去的時候跟著退
+let picking = false;   // 要看的是剛選的，還沒畫出來
+let monthPicked = '';   // 他選過、也畫出來了的那個月；走進來的時候看它，沒有就照今天
+let renderedNav = -1;   // 上一次畫好是哪一趟走進來的（換頁序號）：同一趟就是還在這一頁上
 let flowFilter = 'daily';   // 明細範圍：CASHFLOW_SCOPES 的值；換月回到日常
 let ledgerAccount = '';    // 帳戶篩選：空字串＝全部，其餘是 cashflowAccountKey
 let ledgerQuery = '';
 let ledgerPage = 0;
 /** @type {string|null} */ let openRow = null;   // 展開看完整內容、編輯、刪除的那一筆
 /** 搜尋、選帳戶、翻頁、日常收支的「清除篩選」只重畫明細，不重新讀資料：記住最後一次讀到的那一份。
- * @type {{monthRows:any[], subs:any[], all:any[], accounts:any[], dataRevision:number, periodLabel:string}|null} */
+ * all＝銀行這一本，everything＝連刷卡明細。
+ * @type {{monthRows:any[], subs:any[], all:any[], everything:any[], accounts:any[], dataRevision:number, periodLabel:string}|null} */
 let ledgerData = null;
 let renderGeneration = 0;
 let editRevision = 0;
@@ -391,7 +395,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
         saved.route = seq;
         saved.error = e.message;
         // 原生選單先改值才發出請求；失敗時，控制項與狀態須回到仍在畫面上的那份資料。
-        monthFilter = saved.month;
+        monthFilter = saved.month; picking = false;
         flowFilter = saved.flow;
         Object.assign(listSort, saved.sort);
         ({ account: ledgerAccount, query: ledgerQuery, page: ledgerPage } = saved.ledger);
@@ -426,7 +430,12 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   if (Array.isArray(transferRes) && transferRes.length) transferSubs = transferRes.map(s => s.label).filter(Boolean);
   const all = allRaw.filter(t => !isCardTx(t));   // 只吃現金流帳本
   const months = deriveMonths(all);
-  monthFilter = fallbackMonth(monthFilter, months);
+  const here = renderedNav === currentNavSeq();   // 這一趟已經畫過；沒畫過的，還沒畫出來的那個月是上一趟選的，不算
+  const next = followMonth(here && picking ? monthFilter : monthPicked, here ? monthFilter : '', months, monthKey());
+  // 沒有人選、自己換過去的也是換月：上個月找到一半的字、選的帳戶、翻到第幾頁都不留
+  if (next.month !== monthFilter) { flowFilter = 'daily'; ledgerAccount = ''; ledgerQuery = ''; ledgerPage = 0; openRow = null; }
+  ({ month: monthFilter, picked: monthPicked } = next);
+  picking = false; renderedNav = currentNavSeq();
   const th = thBuilder(listSort);
   // 所選月份摘要（內轉不進收入/支出加總，只影響帳戶間流動——與後端 derive.computeCashflow 同口徑）
   const subs = Array.isArray(transferRes) ? transferRes : [];
@@ -435,7 +444,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   const accountChoices = cashflowAccountChoices(summary.monthRows);
   // 換了月份，原本選的帳戶這個月可能沒有紀錄：退回全部，免得明細無故是空的
   if (ledgerAccount && !accountChoices.some(choice => choice.value === ledgerAccount)) ledgerAccount = '';
-  ledgerData = { monthRows: summary.monthRows, subs, all, accounts, dataRevision, periodLabel };
+  ledgerData = { monthRows: summary.monthRows, subs, all, everything: allRaw, accounts, dataRevision, periodLabel };
   const ledger = { account: ledgerAccount, query: ledgerQuery, page: ledgerPage };
 
   // 在換掉 DOM 前才取焦點，避免等待資料期間使用者已移到別處卻被拉回。
@@ -487,7 +496,7 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   { const own = byId('cfOwn'); if (own) own.onclick = () => openOwnAsks(asks); }
   const goMonth = (/** @type {string} */ month) => {
     if (!month) return;
-    monthFilter = month;
+    monthFilter = month; picking = true;
     // 換月回到日常、全部帳戶、第 1 頁（參考包「月份選擇器」那一列）
     flowFilter = 'daily'; ledgerAccount = ''; ledgerQuery = ''; ledgerPage = 0; openRow = null;
     renderCashflow();
@@ -589,8 +598,9 @@ function ledgerBodyHtml(th, flow, sort, ledger) {
   const data = ledgerData;
   if (!data) return '';
   const rows = cashflowLedgerRows(data.monthRows, { scope: flow, account: ledger.account, query: ledger.query });
-  // 排序鍵跟著顯示文字，避免另存摘要後仍按帳單原文排序。
-  const sorted = sortRows(sort.key === 'note' ? rows.map(t => ({ ...t, note: cashflowDescriptionLines(t).summary })) : rows, sort);
+  // 排序鍵跟著顯示文字，避免另存摘要後仍按帳單原文排序；沒有分類的支出照寫出來的字排。說明換掉以前先寫好分類：很早匯入的，認得出刷金融卡靠的是說明。
+  const words = (/** @type {any} */ t) => { const [category, subcategory] = cashflowCategory(t); return { ...t, note: cashflowDescriptionLines(t).summary, category, subcategory }; };
+  const sorted = sortRows(rows.map(words), sort);
   const { page, pages, start, end } = cashflowPage(sorted.length, ledger.page);
   ledger.page = page;
   const narrowed = !!ledger.account || !!ledger.query.trim(), scopeName = CASHFLOW_SCOPES.find(([value]) => value === flow)?.[1] || '日常收支';
@@ -616,7 +626,7 @@ function ledgerBodyHtml(th, flow, sort, ledger) {
 function rowHtml(t, flow) {
   const f = flowOf(t), { summary, note } = cashflowDescriptionLines(t), id = esc(t.id), open = openRow === t.id, mark = cashflowCategoryMark(t);
   const text = (/** @type {unknown} */ v) => (typeof v === 'string' ? v : '');
-  const category = [text(t.category), text(t.subcategory)].filter(Boolean), account = nameOrBlank(t.account);
+  const category = cashflowCategory(t), account = nameOrBlank(t.account);
   const detail = [text(t.date).replaceAll('-', '/'), account, category.join(' / '), note].filter(Boolean).map(esc).join('<i>·</i>');
   return `<tr class="cf-row${open ? ' open' : ''}" data-row="${id}">
     <td class="nowrap cf-day">${esc(cashflowDateLabel(t.date))}</td>
@@ -695,7 +705,7 @@ function bindLedger(state) {
     toggle(/** @type {HTMLElement} */ (tr).dataset.row || '');
   });
   node.querySelectorAll('.cf-more').forEach(b => /** @type {HTMLElement} */ (b).onclick = () => toggle(/** @type {HTMLElement} */ (b).dataset.more || ''));
-  node.querySelectorAll('[data-edit]').forEach(b => /** @type {HTMLElement} */ (b).onclick = () => openCashflowForm(data.all.find(t => t.id === /** @type {HTMLElement} */ (b).dataset.edit), data.accounts, data.all, data.dataRevision));
+  node.querySelectorAll('[data-edit]').forEach(b => /** @type {HTMLElement} */ (b).onclick = () => openCashflowForm(data.all.find(t => t.id === /** @type {HTMLElement} */ (b).dataset.edit), data.accounts, data.all, data.dataRevision, data.everything));
   node.querySelectorAll('[data-del]').forEach(b => {
     const button = /** @type {HTMLElement} */ (b), row = button.closest('tr');
     const tx = data.all.find(item => item.id === button.dataset.del);
@@ -930,6 +940,7 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
       <td data-bk-action="${esc(x.at)}">${esc(ACTION_LABEL[x.action] || x.action)}</td>
     </tr>`).join('') || '<tr><td colspan="5" class="empty">帳單裡沒有可更新的帳戶。</td></tr>'}</tbody></table></div>
     <p class="muted" style="margin:8px 0 18px;font-size:12px" data-bk-count>${esc(accountCountText(rows, r.questions))}</p>
+    ${leftDepositsHtml(r.left, r.questions, { esc, money: moneyCur })}
 
     <div class="section-title">交易明細</div>
     <p class="bank-preview-flow-counts"><span class="pos">收入 <b>${c.income || 0}</b> 筆</span>・<span class="neg">支出 <b>${c.expense || 0}</b> 筆</span>・<span class="bank-preview-transfer-count">內轉 <b>${c.transfer || 0}</b> 筆</span></p>
@@ -940,11 +951,12 @@ function showBankPreview(r, b64, pw, onPage = () => true) {
       const descriptionTitle = [description.summary, description.note].filter(Boolean).join('｜');
       const learnedBadge = x.learned ? '<span class="flow-tag" title="用你之前教過的金流與分類自動套用">已學</span>' : '';
       const amountSign = x.type === 'income' ? '+' : x.type === 'transfer' ? '' : '−';
+      const [category = '（不分類）', subcategory] = cashflowCategory(x);
       return `<tr>
         <td class="nowrap">${esc(cashflowDateLabel(x.date))}</td>
         <td class="muted nowrap cashflow-account-cell" data-bk-account="${esc(x.accountAt)}" title="${esc(x.account || '')}">${esc(x.account || '—')}</td>
         <td class="muted cashflow-description-cell"><div class="cf-note" title="${esc(descriptionTitle)}"><span class="cf-note-summary">${x.similar ? bankSimilarTagHtml() : ''}${x.similar ? ' ' : ''}${learnedBadge}${learnedBadge ? ' ' : ''}${esc(description.summary || '—')}</span><span class="cf-note-remark">${esc(description.note || '—')}</span></div></td>
-        <td>${esc(x.category || '（不分類）')}${x.subcategory ? '<span class="muted">・' + esc(x.subcategory) + '</span>' : ''}</td>
+        <td>${esc(category)}${subcategory ? '<span class="muted">・' + esc(subcategory) + '</span>' : ''}</td>
         <td class="num nowrap ${flowCls(x.type)}">${amountSign}${money(x.amount)}</td>
       </tr>`;
     }).join('')}</tbody></table></div>` : ''}
@@ -1272,8 +1284,8 @@ function guardCashflowFormPage(root, nav) {
   window.addEventListener('hashchange', check);
 }
 
-/** @param {any=} tx @param {any[]=} accounts @param {any[]=} all 全部現金流交易（算「同類還有幾筆」用） @param {number=} dataRevision */
-function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevision) {
+/** @param {any=} tx @param {any[]=} accounts @param {any[]=} all 全部現金流交易（算「同類還有幾筆」用） @param {number=} dataRevision @param {any[]=} everything 連刷卡明細（找刷金融卡的那一筆有沒有明細） */
+function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevision, everything = []) {
   const nav = currentNavSeq();
   // 金流別由既有 type 推導（編輯）或預設收入（新增）
   const initFlow = tx ? (tx.type === 'income' ? 'income' : tx.type === 'transfer' ? 'transfer' : 'expense') : 'income';
@@ -1287,6 +1299,7 @@ function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevisi
   // 內轉＝全部同類可套；收入/支出＝同方向（或方向不明的舊資料，交給後端護欄判）者才算
   const applicable = tx?.type === 'transfer' ? siblings : siblings.filter(x => { const d = dirOf(x); return d == null || d === txDir; });
   const propagable = applicable.length;
+  const detail = hasCardDetail(tx, everything);
   const description = tx ? cashflowDescriptionLines(tx) : { summary: '', note: '' };
   const summaryKey = tx ? cashflowTextKey(tx, 'summary') : '';
   const remarkKey = tx ? cashflowTextKey(tx, 'remark') : '';
@@ -1340,7 +1353,7 @@ function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevisi
       const catSel = root.querySelector('#f_category');
       const subSel = root.querySelector('#f_subcategory');
       const fillCats = (flow, curCat, curSub) => {
-        const parents = parentsForFlow(flow);
+        const parents = [...parentsForFlow(flow), ...cashflowBlankChoice(flow, tx, detail)];
         // ⚠️ 這個下拉是 onMount **事後重建**的，走不到 openForm 那條（form-options.js）——所以直接呼叫
         // 同一支產生器，「現值不在清單裡就保留它」才在這裡也成立。舊寫法是
         // `parents.includes(curCat) ? curCat : (parents[0] || '')`：使用者事後刪過分類、或匯入資料帶著
@@ -1351,12 +1364,29 @@ function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevisi
         subSel.innerHTML = subOptionsFor(flow, chosen, curSub);
       };
       // 內轉本來就不算收支，標一次性沒有意義
-      const oneOffBox = root.querySelector('#f_oneOff').closest('.full');
+      const oneOff = root.querySelector('#f_oneOff'), oneOffBox = oneOff.closest('.full');
       const showOneOff = () => { oneOffBox.hidden = flowSel.value === 'transfer'; };
       showOneOff();
-      fillCats(flowSel.value, tx?.category || '', tx?.subcategory || '');
-      flowSel.onchange = () => { fillCats(flowSel.value, '', ''); showOneOff(); };
-      catSel.onchange = () => { subSel.innerHTML = subOptionsFor(flowSel.value, catSel.value, ''); };
+      const catNote = document.createElement('p');
+      Object.assign(catNote, { id: 'cfCatNote', className: 'field-note' });
+      catNote.setAttribute('role', 'status');
+      catSel.setAttribute('aria-describedby', catNote.id);
+      catSel.parentElement.after(catNote);
+      const summary = root.querySelector('#f_summary'), remark = root.querySelector('#f_remark');
+      const remind = () => {
+        catNote.textContent = cashflowCategoryNote({ flow: flowSel.value, category: catSel.value, summary: summary.value, remark: remark.value, oneOff: oneOff.value === 'true' }, tx, detail);
+        catNote.hidden = !catNote.textContent;
+      };
+      // 換了金流從第一項選起；換回這一筆原來的，就放回原來的分類，不然繳卡費的會變成選單第一項
+      const pick = () => {
+        const own = tx && flowSel.value === initFlow;
+        fillCats(flowSel.value, own ? (filed(tx.category) ? tx.category : '') : parentsForFlow(flowSel.value)[0] || '', own ? tx.subcategory || '' : '');
+        remind();
+      };
+      pick();
+      flowSel.onchange = () => { pick(); showOneOff(); };
+      catSel.onchange = () => { subSel.innerHTML = subOptionsFor(flowSel.value, catSel.value, ''); remind(); };
+      summary.oninput = remark.oninput = oneOff.onchange = remind;
       if (tx) {
         mountedForm = root.querySelector('#modalForm');
         const keys = ['flow', 'category', 'subcategory', ...editableKeys];
@@ -1399,7 +1429,7 @@ function openCashflowForm(tx, accounts = [], all = [], dataRevision = editRevisi
           throw new Error('摘要、備註或一次性未儲存；目前可能仍在使用舊版預覽，請開啟新版網址。');
         }
         const changes = [];
-        if (r.applied) changes.push(`分類同步 ${r.applied.changed} 筆${r.applied.skipped ? `（${r.applied.skipped} 筆方向不符）` : ''}`);
+        if (r.applied) changes.push(cashflowAppliedText(r.applied, body.category));
         const hasBankOriginal = typeof tx.bankSummary === 'string' && typeof tx.bankNote === 'string';
         if (r.appliedText && body.applySameSummary) changes.push(`摘要同步 ${r.appliedText.summary} 筆${hasBankOriginal ? '，未來相同帳單原文匯入也適用' : ''}`);
         if (r.appliedText && body.applySameRemark) changes.push(`備註同步 ${r.appliedText.remark} 筆${hasBankOriginal ? '，未來相同帳單原文匯入也適用' : ''}`);
