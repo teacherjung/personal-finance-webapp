@@ -841,6 +841,7 @@ function bench() {
     const [theirs] = structuredClone(db.securityTrades);
     db.holdings.push({ id: 'mine', symbol: 'MINE', name: '手填的', layer: 'gold', currency: 'USD', quantity: 7, price: 70 });
     db.research = [{ id: 'note', symbol: 'CSP&#88;', thesis: '合成' }];
+    for (const cell of theirs ? ['readLate', 'readOld', 'otherIds'] : []) delete theirs[cell];   // 只有 IBKR 同步會記的，別家的不會有
     if (theirs) db.securityTrades.push({ ...theirs, id: 'theirs', source: 'taishin', sourceRef: 'tw|別家的' });
     change(db);
     store.save(db);
@@ -1139,6 +1140,56 @@ test('IB 同步｜現在才讀得懂的那一筆成交，帳上記著 `readLate`
       await start(paper({ trades: [fee('-1,777')] }), change);
       for (const trades of [[fee('-5'), fee('-1,777')], [fee('-1,777'), fee('-5')]]) assert.deepEqual((await takes(paper({ trades }), why)).mine.map((/** @type {any} */ r) => r.commission ?? null), want, why);
     }
+  } finally { close(); }
+});
+
+test('IB 同步｜報表說取消過的成交，編號跟著那一次同步存下來（`settings.ib.cancelledIds`）：同一號、現在才讀得懂的那一列之後才來，也先不收、照實說；帳上已經有的不動。持股、現金、官方淨值照樣更新，`ibTrades` 照報表換；整次停下的，什麼都不記', async () => {
+  const { holding, trade, paper, start, stops, takes, close } = bench();
+  const late = { tradePrice: '1,200' }, other = trade({ transactionID: '1', tradeDate: '20261103' });
+  /** 持股、現金、官方淨值都是 n 的一份。 @param {number} n @param {string[]} trades */
+  const next = (n, trades) => paper({ trades: [other, ...trades], cash: n, hold: [holding({ position: `${n}` })] });
+  try {
+    for (const [name, kind] of KINDS.slice(0, 3)) for (const quantity of ['quantity="-1"', 'quantity="0"', 'quantity=""', '']) {
+      const why = `${name}｜取消列的數量：${quantity || '沒有寫'}`, seven = { [name]: '7' }, one = trade({ ...seven, ...late }), fixed = trade({ ...seven, ...late, netCash: '1190' }), gone = trade({ ...seven, buySell: 'SELL (Ca.)' }).replace('quantity="-1"', quantity);
+      let n = 10;
+      /** 來了這一份：查帳加幾筆、分不清的幾筆、一共幾列沒納入；別的都換成這一份的。 @param {[number, number, number]} want @param {...string} trades */
+      const sees = async ([added, unsure, all], ...trades) => {
+        const was = store.load().securityTrades, { said, db } = await takes(next(++n, trades), why);
+        assert.deepEqual([said.secTradesAdded, said.secSkippedReasons.unsure, said.secTradesSkipped, db.securityTrades.slice(0, was.length)], [added, unsure, all, was], why);
+        assert.deepEqual([db.ibTrades.length, db.holdings[0].quantity, db.accounts[0].balance, db.settings.ib.lastEquity.cash], [trades.length + 1, n, n, n], why);
+        assert.deepEqual(db.settings.ib.cancelledIds?.[0], `${accountFingerprint('U7')}|${kind}|7`, why);
+      };
+      // 取消列先來，原來那一筆後來才到、又更正過；別號的照收
+      await start(next(7, [])); await sees([0, 0, 1], gone); await sees([0, 1, 1], one); await sees([0, 1, 1], fixed); await sees([1, 1, 1], one, trade({ [name]: '8', ...late, netCash: '1180' }));
+      // 一起來過，又只剩原來那一筆
+      await start(next(7, [])); await sees([0, 1, 2], one, gone); await sees([0, 1, 1], one);
+      // 先收了，後來才取消：帳上那一筆還在（FIN-277），原樣再列一次的照常認得，來更正它的先不收
+      await start(next(7, [one])); await sees([0, 0, 1], one, gone); await sees([0, 0, 0], one); await sees([0, 1, 1], fixed);
+    }
+    // 取消列跟著整次停下：不記，之後那一筆照收
+    await start(next(7, [trade({ tradeID: '5', ...late })]));
+    await stops(next(8, [trade({ transactionID: '77' }), trade({ transactionID: '7', tradeDate: '20261104', buySell: 'SELL (Ca.)' })]), '停下');
+    assert.equal((await takes(next(9, [trade({ transactionID: '7', tradeDate: '20261104', ...late })]), '沒有記著的照收')).said.secTradesAdded, 1);
+  } finally { close(); }
+});
+
+test('IB 同步｜一筆帶著好幾種成交編號：認帳的那一種是一筆的、別種是另一筆的，現在才讀得懂的那一列先不收，不蓋、不多一筆；照它更正過、又改回去的那一次沒有寫編號，也不可以悄悄當成帳上本來就有', async () => {
+  const { trade, paper, start, stops, takes, leaves, close } = bench();
+  const late = { tradePrice: '1,200' }, both = (/** @type {string} */ transactionID, /** @type {string} */ tradeID, cells = {}) => trade({ transactionID, tradeID, ...cells }), A = both('7', '8'), B = both('9', '10', { netCash: '3000' });
+  try {
+    await start(paper({ trades: [A, B] }));
+    await leaves(paper({ trades: [both('9', '8', { ...late, netCash: '1190' })] }), '兩種編號指的不是同一筆');
+    for (const trades of [[A, B, both('11', '8', late)], [both('11', '8', late), B, A]]) await leaves(paper({ trades }), '都列出來了，別種編號一樣');
+    assert.equal((await takes(paper({ trades: [A, B, both('11', '12', late)] }), '三種都不一樣的照收')).said.secTradesAdded, 1);
+    // 這一份少寫一種，帳上那一種留著，之後還認得出來
+    await start(paper({ trades: [A] }));
+    await takes(paper({ trades: [trade({ transactionID: '7' })] }), '少寫一種'); await leaves(paper({ trades: [both('9', '8', { ...late, netCash: '1190' })] }), '少寫過一種');
+    await start(paper({ trades: [A] }));
+    const { mine: [fixed] } = await takes(paper({ trades: [both('7', '8', { ...late, netCash: '1190' })] }), '更正');
+    assert.deepEqual([fixed.netSettlement, fixed.readOld, fixed.otherIds], [1190, { netSettlement: 1199 }, ['trd|8']]);
+    await leaves(paper({ trades: [trade(late)] }), '改回去，沒有寫編號'); await stops(paper({ trades: [trade()] }), '改回去，沒有寫編號，以前就收得進來');
+    const { mine } = await takes(paper({ trades: [A] }), '改回去，寫了編號');
+    assert.deepEqual([mine.length, mine[0].id, mine[0].netSettlement, mine[0].readOld], [1, fixed.id, 1199, undefined]);
   } finally { close(); }
 });
 

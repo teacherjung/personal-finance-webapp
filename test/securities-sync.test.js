@@ -284,15 +284,23 @@ test('IB 同步｜同一天、同一檔、同一個方向，有 #854 以前收�
   } finally { console.warn = warn; unwatch(); await saveDb(keep); }
 });
 
-test('IB 同步｜一份接一份來：#854 以前收不進來的那幾列，不可以悄悄蓋掉、多記，也不可以沒收卻不說。帳上的費用、分幣別的合計對得上，第一次的編號、批次、時間留著；沒納入的一列算一次，再送一次也照說', async () => {
+test('IB 同步｜一份接一份來：#854 以前收不進來的那幾列，不可以悄悄蓋掉、多記，也不可以沒收卻不說。帳上的費用、分幣別的合計對得上，第一次的編號、批次、時間留著；沒納入的一列算一次，再送一次也照說；說不出該不收哪一列的，整次停下、帳本不動', async () => {
   const keep = structuredClone(await getDb()), { warn } = console, seven = { transactionID: '7' }, none = { ibCommission: '' };
   /** 手續費有千分位逗號，#854 以前讀成沒有。 @param {number} n */
   const comma = n => ({ ibCommission: -n, '&': { ibCommission: `-${n.toLocaleString('en-US')}` } });
-  /** 一份：來了哪幾列、收進幾筆、分不清的幾筆、別的原因幾筆。最後帳上是〔應收付、手續費、稅、手續費的幣別〕，合計的費用是 fees。 @type {[string, [any[], number, number, number?][], any[][], number][]} */
+  const eight = { ...seven, tradeID: '8' }, cancel = { buySell: 'BUY (Ca.)' }, other = one({ transactionID: '1', netCash: -1200 }), STOP = /** @type {any} */ (null);
+  /** 一份：來了哪幾列、收進幾筆（STOP＝整次停下）、分不清的幾筆、別的原因幾筆。最後帳上是〔應收付、手續費、稅、手續費的幣別〕，合計的費用是 fees。 @type {[string, [any[], number, number, number?][], any[][], number][]} */
   const STORIES = [
     ['手續費更正過，只靠數量抵得掉', [[[one()], 1, 0], [[one({ ibCommission: -2 }, late)], 0, 1]], [[1201, 1, 0, null]], 1],
     ['手續費換成英鎊', [[[one()], 1, 0], [[one({ ibCommissionCurrency: 'GBP' }, late)], 0, 1]], [[1201, 1, 0, null]], 1],
-    ['更正過、後來又改回去，帳上看不出來（FIN-269）', [[[one({ transactionID: '8' })], 1, 0], [[one({ transactionID: '8', netCash: -1202 }, late), one({ ibCommission: -2 })], 1, 0], [[one(late)], 0, 1]], [[1201, 2, 0, null], [1202, 1, 0, null]], 3],
+    ['更正過、後來又改回去，那一次沒有寫編號', [[[one({ transactionID: '8' })], 1, 0], [[one({ transactionID: '8', netCash: -1202 }, late), one({ ibCommission: -2 })], 1, 0], [[one(late)], 0, 1], [[one()], STOP, 0], [[one({ transactionID: '8' })], 0, 0]], [[1201, 1, 0, null], [1201, 2, 0, null]], 3],
+    ['只有手續費更正過、後來又改回去，那一次沒有寫編號；中間來過指紋一樣的另一筆', [[[one(seven)], 1, 0], [[one({ ibCommission: -5 }), one(seven, { ibCommission: -2 }, late)], 1, 0], [[one(late)], 0, 1], [[one()], STOP, 0]], [[1201, 2, 0, null], [1201, 5, 0, null]], 7],
+    ['取消列先來、數量寫 0；原來那一筆後來才到，又更正過', [[[other, one(seven, cancel, { quantity: 0 })], 1, 0, 1], [[other, one(seven, late)], 0, 1], [[one(seven, { netCash: -1199 }, late)], 0, 1]], [[1200, 1, 0, null]], 1],
+    ['原來那一筆跟取消列一起來過，又只剩它', [[[other, one(seven, late), one(seven, cancel)], 1, 1, 1], [[other, one(seven, late)], 0, 1]], [[1200, 1, 0, null]], 1],
+    ['先收了，後來才取消；之後又來更正它', [[[one(seven, late)], 1, 0], [[one(seven, late), one(seven, cancel)], 0, 0, 1], [[one(seven, { ibCommission: -2 }, late)], 0, 1]], [[1201, 1, 0, null]], 1],
+    ['transactionID 是一筆的、tradeID 是另一筆的：不可以蓋掉', [[[one(eight), one({ transactionID: '9', tradeID: '10', netCash: -3000 })], 2, 0], [[one({ transactionID: '9', tradeID: '8', netCash: -1202 }, late)], 0, 1]], [[1201, 1, 0, null], [3000, 1, 0, null]], 2],
+    ['一起列出來、tradeID 一樣的兩列', [[[one(eight)], 1, 0], [[one(eight), one({ transactionID: '9', tradeID: '8' }, late)], 0, 1]], [[1201, 1, 0, null]], 1],
+    ['三種編號，中間有一份少寫一種', [[[one(eight, { ibExecID: '7.1.1' })], 1, 0], [[one(seven, { ibExecID: '7.1.1' })], 0, 0], [[one({ transactionID: '9', tradeID: '8', netCash: -1202 }, late)], 0, 1]], [[1201, 1, 0, null]], 1],
     ['手續費以前讀成沒有的那一筆，跟另一筆一起再來', [[[one(comma(1234))], 1, 0], [[one({ ibCommission: -2 }), one(comma(1234))], 1, 0]], [[1201, 2, 0, null], [1201, 1234, 0, null]], 1236],
     ['手續費以前讀成沒有的那一筆，這次直接寫；另一筆沒寫手續費', [[[one(comma(1234))], 1, 0], [[one({ ibCommission: -1234 }), one(none)], 1, 0]], [[1201, null, 0, null], [1201, 1234, 0, null]], 1234],
     ['同一個官方編號，這次沒寫費用', [[[one(seven, { taxes: 3 })], 1, 0], [[one(seven, none, { taxes: '' }, late)], 0, 1], [[one(seven, { taxes: 3, netCash: -1202 }, late)], 0, 0]], [[1202, 1, 3, null]], 4],
@@ -307,7 +315,9 @@ test('IB 同步｜一份接一份來：#854 以前收不進來的那幾列，不
       const why = `${name}${flip ? '｜每一份的列倒過來排' : ''}`, first = new Map();
       await saveDb({ ...structuredClone(keep), securityTrades: [] });
       for (const [n, [rows, added, unsure, others = 0]] of reports.entries()) for (const turn of [added, 0]) {
-        const said = await sync(flip ? rows.toReversed() : rows), step = `${why}｜第 ${n + 1} 份${turn === added ? '' : '再送一次'}`;
+        const list = flip ? rows.toReversed() : rows, step = `${why}｜第 ${n + 1} 份${turn === added ? '' : '再送一次'}`;
+        if (added === STOP) { const was = JSON.stringify(await getDb()); await assert.rejects(sync(list), { message: UNREADABLE, status: 400 }, step); assert.equal(JSON.stringify(await getDb()), was, step); continue; }
+        const said = await sync(list);
         assert.deepEqual([said.secTradesAdded, said.secSkippedReasons.unsure, said.secTradesSkipped], [turn, unsure, unsure + others], step);
         for (const { sourceRef, id, importBatch, importedAt } of await trades()) {
           if (!first.has(sourceRef)) first.set(sourceRef, [id, importBatch, importedAt]);

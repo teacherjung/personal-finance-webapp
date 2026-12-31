@@ -22,11 +22,13 @@ const paper = (text, cells) => text.split(' ').filter(Boolean).map(one => {
 });
 /** 上一次收下的那一份，分不清、先不收的有幾列；整份停下是 null。 @type {number | null} */
 let told = null;
+/** 帳 → 取消過的編號：同步記在設定裡，跟著那本帳走。 @type {WeakMap<any[], string[]>} */
+const CANCELLED = new WeakMap();
 /** 收下這一份：回新的帳；連先不收哪一列都說不出來的，回 null。 @param {any[]} rows @param {any[]} raws */
 const take = (rows, raws) => {
-  const next = rows.map(row => ({ ...row })), was = JSON.stringify(next), plan = planTrades(next, raws);
+  const next = rows.map(row => ({ ...row })), was = JSON.stringify(next), plan = planTrades(next, raws, CANCELLED.get(rows));
   assert.equal(JSON.stringify(next), was, '還在算的時候，帳不可以動');
-  told = plan && plan.skipped.unsure;
+  told = plan && plan.skipped.unsure; CANCELLED.set(next, plan?.cancelled ?? []);
   return plan && (writeTrades(next, plan, { id: () => `r${next.length}`, importBatch: `b${next.length}`, importedAt: `t${next.length}` }), next);
 };
 /** 考題自己貼在「以前記的那一筆」上的：報表上真的寫多少手續費。以前讀不懂的記成沒有，光看帳上分不出是哪一筆。 */
@@ -47,20 +49,21 @@ const stock = list => { const left = [...list]; return (/** @type {number} */ n)
 const line = row => { const [, kind, , id] = row.sourceRef.split('|'); return `${kind === 'fp' ? '沒有編號' : `${kind} ${id}`} ${row.netSettlement} ${row.commission ?? '－'}${row.readLate ? ',' : ''}`; };
 const lines = (/** @type {any[]} */ rows) => rows.map(line).sort();
 
-test('照報表記成交｜兩筆成交、兩份報表的每一種寫法都走一遍：收下的，每一筆的份數、內容都不比 #854 以前離譜；沒有記號的筆數就是以前會有的那麼多；多收的沒收進去，一定有說', () => {
+test('照報表記成交｜兩筆成交、兩份報表的每一種寫法都走一遍（更正過又改回去的走三份）：收下的，每一筆的份數、內容都不比 #854 以前離譜；沒有記號的筆數就是以前會有的那麼多；多收的沒收進去幾列，就說幾列', () => {
   const ALL = ['', 'n', 'd', 'nd'], fee = (/** @type {number} */ n, more = {}) => ({ ibCommission: String(n), ...more }), comma = (/** @type {number} */ n) => fee(n, { '&': { ibCommission: n.toLocaleString('en-US') } });
   // 手續費的十位數是哪一筆、個位數是第幾版：帳上的一筆是哪一筆真的成交、內容新不新，看手續費就知道。X 是現在也收不進來的一列
-  // 最後一格＝同一份裡，兩筆的編號有沒有可以各寫各的；沒寫就是整份一樣
+  // 後面兩格＝同一份裡，兩筆的編號可以各寫各的，是哪幾種（沒寫就是整份一樣）；走幾份（沒寫就是兩份）
   // 手續費寫 `1,010` 的，以前收得進來、讀成沒有手續費；這一種再多走一遍：第一份是以前收的
-  for (const [world, cells, counts, each] of /** @type {[string, Record<string, Record<string, any>>, number[], string[]?][]} */ ([
-    ['手續費有的直接寫、有的有逗號', { A: fee(1010), A2: comma(1010), B: fee(1020), B2: comma(1020) }, [35832, 15092]],
-    ['手續費更正過', { A: fee(10), A2: fee(11), B: fee(20), B2: fee(21) }, [17668, 7296]],
-    ['應收付也更正過，有的報表多一列收不進來的', { A: fee(10), A2: fee(11, { netCash: '1198' }), B: fee(20), B2: fee(21, { netCash: '1198' }), X: { currency: 'EUR' } }, [28288, 11744]],
-    ['一筆的應收付更正過，另一筆的手續費收英鎊', { A: fee(10), A2: fee(11, { netCash: '1198' }), B: fee(20, { ibCommissionCurrency: 'GBP' }), B2: fee(21, { ibCommissionCurrency: 'GBP' }) }, [17580, 7264]],
-    ['兩筆的應收付本來就不一樣', { A: fee(10), A2: fee(11), B: fee(20, { netCash: '1190' }), B2: fee(21, { netCash: '1190' }) }, [17588, 7232]],
-    ['兩筆一模一樣', { A: fee(10), B: fee(10) }, [1712, 642]],
-    ['兩筆一模一樣、都更正過，有的有編號、有的沒有', { A: fee(10), A2: fee(11, { netCash: '1198' }), B: fee(10), B2: fee(11, { netCash: '1198' }) }, [12568, 6296], ['', 'n']],
-    ['兩筆一模一樣、更正過兩次，都沒有編號', { A: fee(10), A2: fee(11), A3: fee(11, { netCash: '1198' }), B: fee(10), B2: fee(11), B3: fee(11, { netCash: '1198' }) }, [5508, 2752], ['']],
+  for (const [world, cells, counts, each, steps = 2] of /** @type {[string, Record<string, Record<string, any>>, number[], string[]?, number?][]} */ ([
+    ['手續費有的直接寫、有的有逗號', { A: fee(1010), A2: comma(1010), B: fee(1020), B2: comma(1020) }, [35832, 15100]],
+    ['手續費更正過', { A: fee(10), A2: fee(11), B: fee(20), B2: fee(21) }, [17668, 7304]],
+    ['應收付也更正過，有的報表多一列收不進來的', { A: fee(10), A2: fee(11, { netCash: '1198' }), B: fee(20), B2: fee(21, { netCash: '1198' }), X: { currency: 'EUR' } }, [28288, 11712]],
+    ['一筆的應收付更正過，另一筆的手續費收英鎊', { A: fee(10), A2: fee(11, { netCash: '1198' }), B: fee(20, { ibCommissionCurrency: 'GBP' }), B2: fee(21, { ibCommissionCurrency: 'GBP' }) }, [17580, 7256]],
+    ['兩筆的應收付本來就不一樣', { A: fee(10), A2: fee(11), B: fee(20, { netCash: '1190' }), B2: fee(21, { netCash: '1190' }) }, [17588, 7240]],
+    ['兩筆一模一樣', { A: fee(10), B: fee(10) }, [1712, 644]],
+    ['更正過又改回去，有的有編號、有的沒有', { A: fee(10), A2: fee(11), B: fee(20) }, [23394, 9536], ['', 'n'], 3],
+    ['兩筆一模一樣、都更正過，有的有編號、有的沒有', { A: fee(10), A2: fee(11, { netCash: '1198' }), B: fee(10), B2: fee(11, { netCash: '1198' }) }, [12568, 6280], ['', 'n']],
+    ['兩筆一模一樣、更正過兩次，都沒有編號', { A: fee(10), A2: fee(11), A3: fee(11, { netCash: '1198' }), B: fee(10), B2: fee(11), B3: fee(11, { netCash: '1198' }) }, [5508, 2688], ['']],
   ])) {
     const [one, two] = ['A', 'B'].map(who => Object.keys(cells).filter(version => version[0] === who));
     /** 每一份報表：列哪幾筆、哪一版、什麼順序、有沒有逗號、寫了哪幾種編號。 */
@@ -82,15 +85,15 @@ test('照報表記成交｜兩筆成交、兩份報表的每一種寫法都走�
     };
     /** 照真的是哪一筆來看，記錯多少：漏一筆、多一筆各算 2，內容是舊的算 1。 @param {any[]} rows @param {Record<string, string>} real */
     const astray = (rows, real) => Object.entries(real).reduce((sum, [who, version]) => { const mine = rows.filter(row => row[WHO] === who); return sum + 2 * Math.abs(mine.length - 1) + Number(mine.length > 0 && !mine.some(row => row.commission === Number(cells[version].ibCommission))); }, 0);
-    for (const step of [1, 2]) {
+    for (let step = 1; step <= steps; step++) {
       const next = new Map();
       if (step === 1 && cells.A2?.['&']) for (const [text, raws] of papers) { const was = named(before([], raws), text); if (was.length) next.set(`以前 ${text}`, { path: `[${text}]`, was, own: was, real: listed(text) }); }
       for (const from of seen.values()) for (const [text, raws] of papers) {
         const own = named(take(from.own, raws), text);
         if (!own) {
-          // 整份停下，是拿掉這一份裡多收的那幾列也分不清的時候：帳上多收的那一筆才是。同一個編號來更正它的不拿掉，那是在說帳上那一筆
-          const refs = new Set(from.own.map(row => row.sourceRef)), usual = raws.filter((/** @type {any} */ raw) => !raw['&']?.tradePrice || refs.has(normalizeIbTrade(raw)?.sourceRef));
-          assert.equal(take(from.own, usual), null, `${world}｜${from.path} ｜ ${text}：先不收多收的那幾列就可以，不必整份停下`);
+          // 整份停下，是拿掉這一份裡多收的那幾列也分不清的時候：帳上多收的那一筆才是
+          const some = raws.filter((/** @type {any} */ raw) => raw['&']?.tradePrice), usual = raws.filter((/** @type {any} */ raw) => !some.includes(raw));
+          for (const rest of [usual, ...(some.length > 1 ? some.map((/** @type {any} */ one) => raws.filter((/** @type {any} */ raw) => raw !== one)) : [])]) assert.equal(take(from.own, rest), null, `${world}｜${from.path} ｜ ${text}：有的多收的先不收就可以，不必整份停下`);
           continue;
         }
         took++;
@@ -103,19 +106,20 @@ test('照報表記成交｜兩筆成交、兩份報表的每一種寫法都走�
           const [now, then] = [own, was].map(rows => rows.filter(row => who(row[FEE] ?? row.commission) === trade)), want = fees.filter(n => who(n) === trade), many = want.length;
           if (many > 1 && astray(own, real) < astray(was, real)) continue;   // 內容一樣過的兩筆，以前這筆多記、那筆漏記，湊起來會剛好對
           if (Math.abs(now.length - many) > Math.abs(then.length - many)) wrong.push(`第 ${trade} 筆：真的 ${many} 份，以前 ${then.length} 份，現在 ${now.length} 份`);
-          else if (now.length === then.length && missed(now, want) > missed(then, want)) wrong.push(`第 ${trade} 筆：現在是舊的內容`);
+          // 改回去的那一列有逗號：以前也會略過，這次說了沒收，停在更正過的那一版（准的：https://github.com/teacherjung/personal-finance-webapp/pull/854#issuecomment-8261133995 ）
+          else if (now.length === then.length && missed(now, want) > missed(then, want) && !(left && text.split(' ').some(one => one.includes(',') && one.charCodeAt(0) - 64 === trade))) wrong.push(`第 ${trade} 筆：現在是舊的內容`);
         }
-        /** 沒有記號的，每一個鍵有幾筆。 @param {any[]} rows */
-        const plain = rows => rows.filter(r => !r.readLate).map(r => (isOfficialRef(r.sourceRef) ? r.sourceRef : baseRef(r.sourceRef))).sort().join();
-        if (plain(own) !== plain(was)) wrong.push('沒有記號的，不是以前會有的那麼多筆');
-        // 多收的那幾列，帳上找不到一樣的（同一個鍵、同樣的手續費）有幾列：要剛好是說的那麼多，或比說的少
+        /** 拿掉有記號的，照帳上另外記著的（`readOld`）換回去。有官方編號的，手續費以前讀成沒有的不另外記，不比那一格。 @param {any[]} rows */
+        const plain = rows => rows.filter(r => !r.readLate).map(r => ({ ...r, ...r.readOld })).map(r => (isOfficialRef(r.sourceRef) ? [r.sourceRef, cells.A2?.['&'] ? '' : r.commission] : [baseRef(r.sourceRef), r.commission]).concat(r.netSettlement, r.commissionCurrency).join(' ')).sort().join('；');
+        if (plain(own) !== plain(was)) wrong.push(`沒有記號的，換回去不是以前會有的那本帳：${plain(own)}`);
+        // 多收的那幾列，帳上找不到一樣的（同一個鍵、同樣的手續費）有幾列：要剛好是說的那麼多
         const held = own.map(r => `${isOfficialRef(r.sourceRef) ? r.sourceRef : baseRef(r.sourceRef)} ${r.commission}`), lost = raws.filter((/** @type {any} */ raw) => raw.currency !== 'EUR').map((/** @type {any} */ raw) => ({ late: Boolean(raw['&']?.tradePrice), t: normalizeIbTrade(raw) })).sort((a, b) => Number(a.late) - Number(b.late))
           .filter(({ late, t }) => { const key = `${t?.sourceRef} ${t?.commission}`, at = held.indexOf(key); if (at >= 0 && !isOfficialRef(String(t?.sourceRef))) held.splice(at, 1); return late && at < 0; }).length;
-        if (lost > left) wrong.push(`多收的有 ${lost} 列沒收進去，只說了 ${left} 列`);
+        if (lost !== left) wrong.push(`多收的有 ${lost} 列沒收進去，說了 ${left} 列`);
         if (!cells.A2?.['&'] && !text.includes(',') && !from.path.includes(',') && JSON.stringify(lines(own)) !== JSON.stringify(lines(was))) wrong.push('整串都直接寫的，帳要跟以前一樣');
         if (new Set(own.map(r => r.sourceRef)).size < own.length) wrong.push('同一個鍵有兩筆');
         if (wrong.length) assert.fail(`${wrong.join('、')}：${world}｜${from.path} ｜ ${text}\n以前 ${lines(was).join('；')}\n現在 ${lines(own).join('；')}`);
-        if (step === 1) next.set(JSON.stringify([was, own].map(rows => rows.map((/** @type {any} */ row) => `${line(row)}${row[WHO]}${row.otherIds ?? ''}`)).concat(Object.entries(real).sort().map(String))), { path: text, was, own, real });
+        if (step < steps) next.set(JSON.stringify([was, own].map(rows => rows.map((/** @type {any} */ row) => `${line(row)}${row[WHO]}${row.otherIds ?? ''}${JSON.stringify(row.readOld)}`)).concat(Object.entries(real).sort().map(String))), { path: [from.path, text].filter(Boolean).join(' ｜ '), was, own, real });
       }
       seen = next;
     }
@@ -128,7 +132,9 @@ test('照報表記成交｜兩筆成交、兩份報表的每一種寫法都走�
  * Y 有稅，Y2 手續費和稅都沒寫，Y3 都寫 0，Y4 只有手續費沒寫，Y5 都換成別的，Y6 只有稅沒寫；U 手續費 7，B9 手續費明寫美元。
  * L、M、O 以前也收得進來，只是有一格讀成別的：L 的手續費寫 `1,777`（讀成沒有），M 的名稱、O 的交割日有一個字寫成編號（名稱照字面留著，交割日讀成沒有）。L2 是 L 直接寫的。
  * J1、J2 的 ibExecID 只差最後一段，J3 差在中間那一段，J4 是別檔；J5、J6 跟 J2、J3 一樣，只是另外帶著 transactionID；K1、K2 是別種編號、只差最後一段。T3 應收付更正過。
- * X0〜X5 是現在也收不進來的。N 的編號字面就像編號寫法；P、Q、R 是 #854 以前原樣存進帳上的：帳戶、代號、編號寫成編號的；V、W 跟 Q 同一檔。 @type {Record<string, Record<string, any>>}
+ * A6、B2、I2 的編號是湊起來的：A6 跟 A 同一個 transactionID、別的 tradeID，I2 反過來，I3 連方向都換了；B2 的 transactionID 是 B 的、tradeID 是 A 的，應收付也更正過。
+ * X0〜X5 是現在也收不進來的；X6〜X8 是取消列，數量寫 0、空白、沒有寫。Z1〜Z9 是取消 A 的那一列（有 A 的編號）：Z1、Z2 各寫一種，Z3 賣出，Z4 是 J1 的 ibExecID，Z5 沒有日期，Z6 沒有數量，Z7、Z8 買賣別空白、看不懂（不是取消），Z9 是別的帳戶。
+ * N 的編號字面就像編號寫法；P、Q、R 是 #854 以前原樣存進帳上的：帳戶、代號、編號寫成編號的；V、W 跟 Q 同一檔。 @type {Record<string, Record<string, any>>}
  */
 const CELLS = { A: {}, T: {}, A2: { ibCommission: '2' }, T2: { ibCommission: '2' }, A3: { netCash: '1198' }, A4: { ibCommission: '' }, A5: { settleDateTarget: '20261104' }, A7: { netCash: '1198', ibCommission: '2' }, A8: { tradeDate: '20261103' }, A9: { netCash: '1190' },
   B: { ibCommission: '5' }, B3: { netCash: '1190' }, B4: { netCash: '1190', transactionID: '1&#50;34' }, B6: { netCash: '1180', transactionID: '1&#50;34' }, B8: { ibCommission: '7', transactionID: '1&#50;34' }, B5: { ibCommission: '5', settleDateTarget: '20261104' }, B7: { ibCommissionCurrency: 'GBP' },
@@ -136,7 +142,10 @@ const CELLS = { A: {}, T: {}, A2: { ibCommission: '2' }, T2: { ibCommission: '2'
   C: { tradeDate: '20261103' }, D: { buySell: 'SELL' }, E: { symbol: 'VT' }, F: { accountId: 'U8' }, G: { accountId: 'U8', netCash: '700' }, S: { accountId: 'U8', netCash: '700', transactionID: '7001' }, H: { netCash: '1196' }, I: { netCash: '1190', tradeID: '8001' },
   L: { ibCommission: '1777', '&': { ibCommission: '1,777' } }, L2: { ibCommission: '1777' }, M: { ibCommission: '3', description: '合成C', '&': { description: '合成&#67;' } }, O: { ibCommission: '4', settleDateTarget: '20261104', '&': { settleDateTarget: '2026110&#52;' } },
   T3: { netCash: '1198' }, J1: { ibExecID: '00c5.7.01.01' }, J2: { ibExecID: '00c5.7.01.02', netCash: '1198' }, J3: { ibExecID: '00c5.7.02.01', netCash: '1198' }, J4: { ibExecID: '00c5.7.01.02', netCash: '1198', symbol: 'VT' }, J5: { transactionID: '7099', ibExecID: '00c5.7.01.02', netCash: '1198' }, J6: { transactionID: '7099', ibExecID: '00c5.7.02.01', netCash: '1198' }, K1: { transactionID: '7.01' }, K2: { transactionID: '7.02', netCash: '1198' },
-  X0: { currency: 'EUR' }, X1: { currency: '' }, X2: { netCash: '' }, X3: { ibCommissionCurrency: 'EUR' }, X4: { buySell: 'BUY (Ca.)' }, X5: { quantity: '0' },
+  X0: { currency: 'EUR' }, X1: { currency: '' }, X2: { netCash: '' }, X3: { ibCommissionCurrency: 'EUR' }, X4: { buySell: 'BUY (Ca.)' }, X5: { quantity: '0' }, X6: { buySell: 'BUY (Ca.)', quantity: '0' }, X7: { buySell: 'BUY (Ca.)', quantity: '' }, X8: { buySell: 'BUY (Ca.)', quantity: undefined },
+  A6: { transactionID: '7001', tradeID: '8099' }, B2: { transactionID: '7002', tradeID: '8001', netCash: '1202' }, I2: { transactionID: '7009', tradeID: '8001' }, I3: { transactionID: '7009', tradeID: '8001', buySell: 'SELL' },
+  Z1: { buySell: 'BUY (Ca.)', transactionID: '7001' }, Z2: { buySell: 'BUY (Ca.)', tradeID: '8001' }, Z3: { buySell: 'SELL (Ca.)', transactionID: '7004' }, Z4: { buySell: 'BUY (Ca.)', ibExecID: '00c5.7.01.01' }, Z5: { buySell: 'BUY (Ca.)', transactionID: '7001', tradeDate: '' },
+  Z6: { buySell: 'BUY (Ca.)', transactionID: '7001', quantity: undefined }, Z7: { buySell: '', transactionID: '7001' }, Z8: { buySell: 'XYZ', transactionID: '7001' }, Z9: { buySell: 'BUY (Ca.)', accountId: 'U8', transactionID: '7001' },
   N: { transactionID: '1&#50;34' }, Z: { transactionID: '1234' }, P: { accountId: 'U&#55;', tradeID: '8001' }, Q: { symbol: 'CSP&#88;' }, Q2: { symbol: 'CSP&#88;', ibCommission: '2' }, Q5: { symbol: 'CSP&#88;', ibCommission: '5' }, R: { tradeID: '800&#49;' }, V3: { symbol: 'CSP&#88;', netCash: '1198' }, W3: { symbol: 'CSP&#88;', netCash: '1190' } };
 /** 收下寫成文字的一份。寫了 `!` 的那幾列要先不收：說的筆數剛好是那幾列，帳跟報表裡沒有它們的時候一樣。同一份再送一次，帳和說的筆數都一樣。 @param {string} why @param {any[]} rows @param {string} text */
 const sync = (why, rows, text) => {
@@ -170,14 +179,21 @@ test('照報表記成交｜多收的那一筆，換一種編號、或變成沒�
   stops('兩筆一模一樣，一筆直接寫、一筆多收；只來多收的那一筆，換成有編號的', 'A T,', 'A T,', 'Tn');
 });
 
-test('照報表記成交｜沒有編號、同一個指紋，可是說不出該留哪一種內容的：停下', () => {
+test('照報表記成交｜沒有編號、同一個指紋，可是說不出該留哪一種內容的：停下。帳上多收的那一筆，以前的程式不會因為這一份就有它的，記號留著', () => {
   stops('多收的那一次沒寫手續費，之後直接寫、有手續費', 'A4,', 'A');
   stops('多收的那一筆，之後直接寫、手續費不一樣', 'A,', 'A2');
+  // 帳上 A 是平常的、B 是多收的。這次兩筆都直接寫，A 更正過或換成另一筆：以前會拿先列的 B 去抵掉 A，加後面那一筆，帳上還是沒有 B。所以照加，B 的記號留著：不留的話，之後它換了編號再來就會多一份
+  for (const [other, fee] of [['A2', '2'], ['U', '7'], ['A4', '－']]) {
+    takes('以前會拿它去抵別筆', ['沒有編號 1199 1', '沒有編號 1199 5,', `沒有編號 1199 ${fee}`], 'A B,', `B ${other}`, `${other} B`); stops('之後換了編號', 'A B,', `B ${other}`, 'Bn'); leaves('之後換了編號，又是多收的', 'A B,', `B ${other}`, 'B,n!');
+    takes('先列的是別筆，以前加的就是它', ['沒有編號 1199 1', '沒有編號 1199 5'], 'A B,', `${other} B`); takes('三筆都列出來了', ['沒有編號 1199 1', '沒有編號 1199 5', `沒有編號 1199 ${fee}`], 'A B,', `B ${other}`, `A B ${other}`);
+  }
+  leaves('後面那一列是多收的：先不收它就好', 'A B,', 'B A2,!'); takes('兩筆都跟帳上一樣', ['沒有編號 1199 1', '沒有編號 1199 5', '沒有編號 1199 7'], 'A B,', 'B A U');
 });
 
 test('照報表記成交｜沒有編號、同一個指紋，多收的跟帳上那一筆內容不一樣：不可以悄悄按數量抵掉，先不收、照實說', () => {
   for (const next of ['A2,!', 'B7,!', 'A4,!', 'B5,! A5', 'A5 B5,!', 'A2 T2,!']) leaves('帳上那一筆這次沒有列出來', 'A', next);
   takes('內容一模一樣的重送，不算沒收', ['沒有編號 1199 1'], 'A', 'A,', 'A, X0');
+  takes('分不清、先拿掉的那一列，帳上本來就有一樣的，不算沒收', ['沒有編號 1199 1', '沒有編號 1199 5,'], 'A B,', 'A, U');
   takes('更正過，又改回第一次的內容、換成沒有編號', ['txn 7001 1198 1', '沒有編號 1199 2'], 'An', 'A3,n T2', 'A,!');
   takes('帳上每一筆都列出來了，多的就是另一筆', ['沒有編號 1199 1', '沒有編號 1199 2,'], 'A', 'A T2,');
   // 幾種原因混在一起，各算各的；一列只算一次
@@ -214,31 +230,70 @@ test('照報表記成交｜同一天、同一檔、同一個方向，帳上有�
   takes('都是直接寫的，照以前那樣收', ['txn 7001 1199 1', '沒有編號 1199 1', 'txn 7020 1198 1'], 'An T', 'A T3n');
   takes('沒有編號的那一筆是隔一天的', ['txn 7001 1199 1', '沒有編號 1199 1', 'txn 7020 1198 1,'], 'An', 'C T3,n');
   takes('有編號的那一筆也列出來了', ['txn 7001 1199 1', '沒有編號 1199 5', 'txn 7020 1198 1,'], 'An', 'An B T3,n');
+  // 帳上多收的那一筆，這次的更正連日期都換了，剛好換到跟另一筆直接寫的一模一樣的地方：不收這次的更正就好，它還留在原來那一天
+  for (const next of ['A8,n! Cd', 'Cd A8,n!', 'C A8,n!']) leaves('更正到另一筆的地方', 'A,n', next); leaves('另一筆帳上也有', 'A,n Cd', 'A8,n! Cd');
+  stops('日期沒有換，不收這次的更正，一樣分不清', 'A,n', 'A3,n T3d'); takes('更正到別的地方', ['txn 7001 1199 1,', 'trd 8004 1199 1'], 'A,n', 'A8,n Dd');
   for (const other of ['C', 'D', 'E', 'G']) takes('別天、別的方向、別檔、別的帳戶', ['沒有編號 1199 1', `沒有編號 ${CELLS[other].netCash ?? 1199} 1,`], 'A', `${other},`);
 });
 
+test('照報表記成交｜帳上一種編號記一個：這次寫了的換上去，沒寫的留著；同一份把同一筆拆成兩列、各寫一種，合起來', () => {
+  const others = (/** @type {string[]} */ ...reports) => after('別種編號', reports).map(row => row.otherIds), both = ['trd|8001', 'exe|9001'];
+  assert.deepEqual(others('Andx'), [both]); assert.deepEqual(others('Ad'), [undefined]); assert.deepEqual(others('A'), [undefined]);
+  for (const reports of [['And', 'Anx'], ['Andx', 'An'], ['Andx', 'And'], ['And Anx'], ['Anx And'], ['An', 'And Anx'], ['And', 'A3n', 'Anx']]) assert.deepEqual(others(...reports), [both], reports.join(' ｜ '));
+  assert.deepEqual(others('Andx', 'A6'), [['trd|8099', 'exe|9001']], '同一種的換成這次的');
+  for (const two of ['And A6', 'A6 And', 'And A6 And']) assert.deepEqual(others(two), [undefined], `${two}：同一種寫了兩個，不靠最後一列決定`);
+  assert.deepEqual(others('Andx', 'And A6'), [['exe|9001']], '別種不受影響');
+  for (const two of ['And A6,', 'A6, And']) assert.deepEqual(others(two), [['trd|8001']], `${two}：多收的那一列不算，內容一樣、本來就在帳上，也不用說沒收`);
+  leaves('兩列都是多收的，不知道哪一種才對', 'A,nd! A6,!'); leaves('兩列都是多收的，不知道哪一種才對', 'A6,! A,nd!');
+});
+
 test('照報表記成交｜認帳的那一種編號換了號碼、別種沒換（ibExecID 只差最後一段的也算）：說不定是同一筆更正過。帳上記著別種編號，才認得出來', () => {
-  const others = (/** @type {string[]} */ ...reports) => after('別種編號', reports).map(row => row.otherIds);
-  assert.deepEqual(others('Andx'), [['trd|8001', 'exe|9001']]); assert.deepEqual(others('Ad'), [undefined]); assert.deepEqual(others('A'), [undefined]);
-  assert.deepEqual(others('And', 'An'), [['trd|8001']], '這次沒寫的，留著上次的'); assert.deepEqual(others('And', 'Anx'), [['exe|9001']], '這次寫的換上去');
   // I 是 tradeID 8001、別的 transactionID；金額也不一樣
-  leaves('tradeID 沒換', 'And', 'I,n!'); leaves('中間有一份沒寫 tradeID', 'And', 'An', 'I,n!'); leaves('帳上那一筆也是多收的', 'A,nd', 'I,n!'); leaves('ibExecID 只差最後一段', 'J1n', 'J5,!');
+  leaves('tradeID 沒換', 'And', 'I,n!'); leaves('tradeID 沒換，連方向都更正過', 'And', 'I3,!'); leaves('中間有一份沒寫 tradeID', 'And', 'An', 'I,n!'); leaves('中間有一份只寫了別的', 'And', 'Anx', 'I,n!'); leaves('帳上那一筆也是多收的', 'A,nd', 'I,n!'); leaves('ibExecID 只差最後一段', 'J1n', 'J5,!');
   stops('這次的以前就收得進來，帳上那一筆是多收的', 'A,nd', 'In'); stops('ibExecID 只差最後一段', 'J1,n', 'J5');
-  takes('兩筆都列出來了，就是兩筆', ['txn 7001 1199 1', 'txn 7009 1190 1,'], 'And', 'And I,n');
-  takes('ibExecID 差在中間那一段，是另一筆', ['txn 7010 1199 1', 'txn 7099 1198 1,'], 'J1n', 'J6,');
   takes('都是以前就收得進來的，以前就是各記一筆', ['txn 7001 1199 1', 'txn 7009 1190 1'], 'And', 'In');
+  takes('ibExecID 差在中間那一段，是另一筆', ['txn 7010 1199 1', 'txn 7099 1198 1,'], 'J1n', 'J6,');
+  // 兩列一起列出來，內容一不一樣都算：同一個 tradeID 的說不定是同一筆
+  for (const one of ['I,n', 'I2,']) { for (const next of [`And ${one}!`, `${one}! And`, `A,nd ${one}!`]) leaves('兩筆都列出來了，tradeID 一樣', 'And', next); leaves('同一份裡都是多收的', `A,nd! ${one}!`); }
+  for (const one of ['In', 'I2']) { for (const next of [one, `A,nd ${one}`]) stops('帳上多收的那一筆，tradeID 一樣', 'A,nd', next); leaves('多收的是這一份才來的', `A,nd! ${one}`); }
+  takes('兩筆都列出來了，都是直接寫的，照以前那樣', ['txn 7001 1199 1', 'txn 7009 1199 1'], 'And I2');
+  // transactionID 是一筆的、tradeID 是另一筆的：照哪一個換都可能蓋錯
+  leaves('兩種編號指的不是同一筆', 'And Bnd', 'B2,!'); leaves('都列出來了也一樣', 'And Bnd', 'And B2,!'); stops('直接寫的，其中一筆是多收的', 'A,nd Bnd', 'B2');
+  takes('直接寫的、帳上也沒有多收的，照以前那樣換', ['txn 7001 1199 1', 'txn 7002 1202 1'], 'And Bnd', 'B2');
+  takes('自己的編號，照常更正', ['txn 7001 1199 1', 'txn 7002 1190 1'], 'And Bnd', 'B3,nd');
+  // 有一種編號帳上那一筆沒有記著、這次也沒列出來：沒有得比，別種不一樣也不算分得清
+  for (const [first, next] of [['An', 'B,nd!'], ['And', 'B,nx!'], ['And', 'B,ndx!'], ['A,nd', 'B,nx!'], ['Anx', 'B,nd!']]) leaves('有一種沒有得比', first, next);
+  for (const [first, next] of [['Andx', 'B,ndx'], ['Andx', 'B,nx'], ['And', 'B,n'], ['An', 'B,n']]) takes('每一種都比過、都不一樣，就是兩筆', ['txn 7001 1199 1', 'txn 7002 1199 5,'], first, next);
+  takes('列出來了，就不用比', ['txn 7001 1199 1', 'txn 7002 1199 5,'], 'And', 'And B,nx');
   // #854 以前存的只留認帳的那一種：這次的帶著別種編號，沒有得比；這次的也只有一種，就照號碼認
   leaves('帳上那一筆是以前存的', '[And]', 'I,n!'); leaves('帳上那一筆是以前存的，ibExecID 只差最後一段', '[J1n]', 'J5,!');
   takes('帳上那一筆是以前存的，這次的也只有一種編號', ['txn 7001 1199 1', 'txn 7002 1199 5,'], '[And]', 'B,n');
-  takes('帳上那一筆是以前存的，這次列出來了', ['txn 7001 1199 1', 'txn 7009 1190 1,'], '[And]', 'And I,n');
+  takes('帳上那一筆是以前存的，這次列出來了', ['txn 7001 1199 1', 'txn 7002 1199 5,'], '[And]', 'And B,nd');
 });
 
-test('照報表記成交｜那一天有取消列（`BUY (Ca.)`）：它取消的是哪一筆看不出來，多收的先不收，不可以多出一筆已經取消的。以前就收得進來的照舊', () => {
-  for (const next of ['A,! X4', 'X4 A,!', 'A,n! X4n B3,n!', 'A,! X4 B3', 'D,! X4']) leaves('同一天、同一檔；買賣別看不懂，兩個方向都算', next);
-  leaves('先有的那一筆不動，這次的先不收', 'An', 'An X4 B3,n!');
-  takes('先收了，後來才有取消列：帳上那一筆還在（守不到，FIN-277）', ['沒有編號 1199 1,'], 'A,', 'A, X4');
-  takes('別天、別檔的照收', ['沒有編號 1199 1,', '沒有編號 1199 1,'], 'C, X4 E,');
-  takes('直接寫的照收，跟以前一樣', ['沒有編號 1199 1'], 'A X4');
+test('照報表記成交｜那一天有取消列（`BUY (Ca.)`）：它取消的是哪一筆看不出來，多收的先不收，不可以多出一筆已經取消的、也不可以照它更正帳上的。以前就收得進來的照舊', () => {
+  for (const none of ['X4', 'X6', 'X7', 'X8']) {
+    for (const next of [`A,! ${none}`, `${none} A,!`, `A,n! ${none}n B3,n!`, `A,! ${none} B3`, `D,! ${none}`]) leaves('同一天、同一檔；買賣別看不懂，兩個方向都算；數量沒寫也一樣', next);
+    leaves('先有的那一筆不動，這次的先不收', 'An', `An ${none} B3,n!`);
+    for (const next of [`A2,n! ${none}`, `${none} A3,n!`, `A2,n! Tn ${none}`]) leaves('照編號來更正的，也先不收', 'An', next);
+    takes('原樣再列一次的照常認得', ['txn 7001 1199 1'], 'An', `A,n ${none}`); takes('原樣再列一次的照常認得', ['沒有編號 1199 1'], 'A', `${none} A,`);
+    takes('別天、別檔的照收', ['沒有編號 1199 1,', '沒有編號 1199 1,'], `C, ${none} E,`);
+    takes('直接寫的照收，跟以前一樣', ['沒有編號 1199 1'], `A ${none}`); takes('直接寫的照收，跟以前一樣', ['txn 7001 1199 2'], 'An', `A2n ${none}`);
+  }
+  takes('先收了，後來才有取消列：帳上那一筆還在（准的，FIN-277）', ['沒有編號 1199 1,'], 'A,', 'A, X4');
+  // 兩列各算一次：取消列照原來的原因（數量讀不出來的是缺日期、代號或數量），分不清的那一列另外算
+  assert.deepEqual([['A, X4', 1, 0], ['A, X6', 0, 1], ['A, X8 X4', 1, 1]].map(([text]) => { const said = planTrades([], paper(String(text), CELLS))?.skipped; return [text, said?.cancelOrUnknown, said?.badRow, said?.unsure]; }), [['A, X4', 1, 0, 1], ['A, X6', 0, 1, 1], ['A, X8 X4', 1, 1, 1]]);
+});
+
+test('照報表記成交｜取消列有編號的記下來：原來那一筆說不定比取消列晚到、或只剩它再來一次。同一個帳戶、同一種、同一號的，多收的先不收；別的不受影響', () => {
+  for (const none of ['Z1', 'Z5', 'Z6']) for (const next of ['A,n!', 'A,nd!', 'A2,n!', 'A8,n!']) { leaves('取消列先來', none, next); leaves('中間隔了一份', none, 'C', next); }
+  for (const both of ['A,n! Z1', 'Z1 A,n!', 'A,n! Z6', 'Z6 A,n!']) leaves('一起來過，又只剩原來那一筆', both, 'A,n! B,n');
+  leaves('沒有日期，同一份裡靠編號也認得', 'A,n! Z5'); leaves('賣出', 'Z3', 'D,n!'); leaves('排在第二的編號', 'Z2', 'A,nd!'); leaves('ibExecID 只差最後一段', 'Z4', 'J2,!'); takes('別檔的，是組合單的另一腿', ['exe 00c5.7.01.02 1198 1,'], 'Z4', 'J4,');
+  takes('先收了、後來才取消：原樣再列一次的照常認得，帳上那一筆還在（准的，FIN-277）', ['txn 7001 1199 1,'], 'A,n', 'A,n Z1', 'A,n'); leaves('取消過的，再來更正它', 'A,n', 'A,n Z1', 'A2,n!'); leaves('帳上是直接寫的', 'An', 'An Z1', 'A2,n!');
+  for (const [next, want] of [['An', 'txn 7001 1199 1'], ['A,', '沒有編號 1199 1,'], ['B,n', 'txn 7002 1199 5,'], ['S,', 'txn 7001 700 1,'], ['A,d', 'trd 8001 1199 1,']]) takes('直接寫的照舊；沒有編號、別號、別的帳戶、別種編號的，看不出是它', [want], 'Z1', next);
+  for (const other of ['Z7', 'Z8']) takes('買賣別空白、看不懂的不是取消：不可以從此都不收', ['txn 7001 1199 1,'], other, 'A,n'); takes('別的帳戶取消的', ['txn 7001 1199 1,'], 'Z9', 'A,n');
+  const list = ['Z1', 'Z1 Z2', 'A'].reduce((/** @type {string[]} */ known, text) => /** @type {string[]} */ (planTrades([], paper(text, CELLS), known)?.cancelled), []);
+  assert.deepEqual(list.map(each => each.replace(/^[\da-f]{12}/, '帳戶')), ['帳戶|txn|7001', '帳戶|trd|8001'], '一個記一次，以前記的留著');
 });
 
 test('照報表記成交｜同一個官方編號，價格寫了逗號的那一列沒寫手續費、稅或手續費的幣別：以前會略過、帳上的費用還在，不可以因為讀得懂就清掉。先不收、照實說', () => {
@@ -261,7 +316,6 @@ test('照報表記成交｜這次的一列帶著好幾種編號，每一種都�
   takes('別種編號沒有這個規則', ['txn 7.01 1199 1', 'txn 7.02 1198 1,'], 'K1', 'K2,');
   leaves('排在第二的編號一樣，連日期都更正過', 'Ad', 'A8,nd!');
   stops('排在第二的編號一樣，直接寫、改了日期', 'A,d', 'A8nd');
-  takes('兩列用同一種編號、號碼不同，排在第二的剛好一樣：是兩筆', ['txn 7001 1199 1', 'txn 7009 1190 1,'], 'And', 'And I,nd');
   leaves('帳上那一筆這次多帶了一種編號，跟多收的那一筆一樣', 'An', 'And I,d!');
   leaves('帳上同一筆有兩份（以前換過編號種類）：帶著兩種編號的一列，只算列出了一份', 'An', 'Ad', 'And B3,x!');
   leaves('帳戶是編號寫法，排在第二的編號一樣', '[P]', 'A3,nd!');
@@ -298,11 +352,26 @@ test('照報表記成交｜多收的記著，到以前就收得進來的列用�
   for (const both of ['An A,n', 'A,n An']) takes('同一個編號列了兩次，有一次沒寫逗號', ['txn 7001 1199 1'], both);
   const [last] = after('帳上只剩第二筆', ['A,']); last.sourceRef = last.sourceRef.replace('|#1', '|#2');
   assert.deepEqual(take([last], paper('A, T,', CELLS))?.map(row => /#\d+$/.exec(row.sourceRef)?.[0]), ['#2', '#3'], '新的那一筆接在最大的號碼後面，不會撞到');
-  // 更正過又改回去，那一次沒有編號、帳上又有另一筆指紋一樣的：留在更正過的那一版。更正那一次不寫逗號，#854 以前也是這樣
-  const kept = takes('更正過又改回去', ['沒有編號 1199 5', 'txn 7001 1199 2'], 'An', 'B A2,n', 'A');
-  assert.deepEqual(lines(kept), lines(['An', 'B A2n', 'A'].reduce((rows, text) => before(rows, paper(text, CELLS)), /** @type {any[]} */ ([]))));
   // 確認過的就是平常的一筆：後來另一筆換了別種編號，照以前那樣收成兩筆
   takes('同一個編號，直接寫過、又寫了逗號；另一筆是別種編號', ['txn 7001 1199 1', 'trd 8002 1199 5'], 'An', 'A,n', 'Bd');
+});
+
+test('照報表記成交｜照多收的那一列更正過、又改回去：以前的程式停在更正前，剛好是對的。帳上記著更正前的內容，才認得出來；多收的先不收，直接寫的停下，不可以悄悄按數量抵掉', () => {
+  // A2 只有手續費不一樣，A7 連應收付，A8 換了日期，A5 多了交割日，A4 沒寫手續費；B、U 是同一個指紋的另一筆
+  for (const fixed of ['A2', 'A5', 'A7', 'A8', 'A9']) {
+    for (const first of [`B ${fixed},n`, `${fixed},n B`, `${fixed},n`]) { stops('改回去的那一次沒有編號', 'An', first, 'A'); leaves('改回去的那一次沒有編號，又是多收的', 'An', first, 'A,!'); stops('手續費這次沒寫，看不出是哪一版', 'An', first, 'A4'); }
+    stops('改回去的那一次換了一種編號', 'An', `${fixed},n`, 'Ad'); leaves('改回去的那一次換了一種編號，又是多收的', 'An', `${fixed},n`, 'A,d!');
+    stops('排在第二的編號一樣', 'And', `${fixed},nd`, 'Ad'); stops('更正過兩次', 'An', `${fixed},n`, 'A3,n', 'A'); stops('另一筆也列出來了', 'An', `B ${fixed},n`, 'B A');
+    takes('用自己的編號改回去', ['txn 7001 1199 1'], 'An', `${fixed},n`, 'An'); takes('用自己的編號改回去，又是多收的', ['txn 7001 1199 1'], 'An', `${fixed},n`, 'A,n');
+  }
+  for (const next of ['T2n A', 'A T2n']) { stops('跟更正過的內容一模一樣的那一列有自己的編號，是另一筆', 'An', 'A2,n', next); stops('那一筆帳上也有', 'An T2n', 'A2,n T2n', next); }
+  for (const next of ['A2 A', 'A A2']) assert.equal(takes('更正過的那一筆也列出來了，另一列就是另一筆', ['txn 7001 1199 2', '沒有編號 1199 1', '沒有編號 1199 2'], 'An', 'A2,n', next).length, 3);
+  takes('內容不是更正前的', ['txn 7001 1199 2', '沒有編號 1199 7'], 'An', 'A2,n', 'U'); takes('同一種編號、號碼不同，是另一筆', ['txn 7001 1199 2', 'txn 7020 1199 1'], 'An', 'A2,n', 'Tn');
+  takes('排在第二的編號一樣，內容不是更正前的：照以前那樣各記一筆', ['txn 7001 1199 2', 'trd 8001 1190 1'], 'And', 'A2,nd', 'A9d');
+  takes('更正那一次以前就收得進來，跟以前一樣', ['txn 7001 1199 2', '沒有編號 1199 1'], 'An', 'A2n', 'A'); takes('多收的更正以後，直接寫的來確認過', ['txn 7001 1199 2', '沒有編號 1199 1'], 'An', 'A2,n', 'A2n', 'A');
+  const old = (/** @type {string[]} */ ...reports) => after('更正前的內容', reports).map(row => row.readOld);
+  assert.deepEqual([old('An', 'A2,n'), old('An', 'A7,n'), old('An', 'A5,n'), old('An', 'A2,n', 'A3,n'), old('An', 'A2,n', 'A2,n')], [[{ commission: 1 }], [{ commission: 1, netSettlement: 1199 }], [{ settlementDate: null }], [{ netSettlement: 1199 }], [{ commission: 1 }]]);
+  for (const reports of [['An', 'A2n'], ['An', 'A2,n', 'A2n'], ['An', 'A2,n', 'A,n'], ['A,n'], ['A,n', 'A2,n'], ['An', 'A,n']]) assert.deepEqual(old(...reports), [undefined], `${reports.join(' ｜ ')}：跟以前會有的一樣、或以前沒有那一筆，不用記`);
 });
 
 test('照報表記成交｜以前也收得進來、只是有一格讀成別的（手續費寫 `1,777` 讀成沒有）：帳上存現在讀的，下次照以前讀的去認。不會同一筆多一份、另一筆不見', () => {
@@ -323,6 +392,12 @@ test('照報表記成交｜以前也收得進來、只是有一格讀成別的�
   // 換了寫法（這次直接寫 `1777`），又來一筆沒寫手續費的：照以前讀的會認成後面這一筆，兩筆的費用都記成 1,777
   for (const next of ['L2 A4', 'A4 L2']) takes('換了寫法', ['沒有編號 1199 1777', '沒有編號 1199 －'], 'L', next, next);
   stops('說不出該加哪一筆，又沒有多收的可以先不收', 'L B', 'U L2 A4');
+  // 兩筆都直接寫、另一筆排在前面：以前拿前面那一筆去抵帳上的，加的是後面那一筆。現在加認得出來的那一筆，以前會加的記在它身上；怎麼再送都不變
+  const fees = (/** @type {string[]} */ ...reports) => after('以前的內容', reports).map(row => [row.commission, row.readOld?.commission]);
+  for (const again of [[], ['B L2'], ['L2 B'], ['L B'], ['B L', 'L2 B']]) assert.deepEqual(fees('L', 'B L2', ...again), [[1777, null], [5, 1777]], again.join(' ｜ '));
+  for (const again of [[], ['L2 L2'], ['L L2'], ['L2 L']]) assert.deepEqual(fees('L', 'L2 L2', ...again), [[1777, null], [1777, undefined]], again.join(' ｜ '));
+  assert.deepEqual([fees('L', 'L2 B'), fees('L', 'A4 L2'), fees('L,', 'B L2')], [[[1777, null], [5, undefined]], [[1777, undefined], [undefined, undefined]], [[1777, undefined], [5, undefined]]], '跟以前會有的剛好一樣，就不用記');
+  takes('之後換成有編號的，以前也多一份，多的是另一筆（FIN-269）', ['沒有編號 1199 1777', '沒有編號 1199 5', 'txn 7002 1199 5'], 'L', 'B L2', 'Bn');
 });
 
 test('照報表記成交｜兩個帳戶、號碼剛好一樣：以前就收得進來的照收，不因為同一份裡有別檔多收的就停下；帳上以前存的那一筆，跟這次多收的認不出是不是同一個帳戶，多收的先不收', () => {
@@ -343,7 +418,7 @@ test('照報表記成交｜兩個帳戶、號碼剛好一樣：以前就收得�
 test('照報表記成交｜報表再大也是一次走完：一萬六千列一模一樣、編號種類混著，帳上也有一樣多，不多燒 CPU', () => {
   const rows = (/** @type {string} */ mark) => Array.from({ length: 16_000 }, (_, n) => ({ ...USUAL, [n % 2 ? 'transactionID' : 'tradeID']: `${mark}${n}` }));
   const booked = take([], rows('a')); assert.equal(booked?.length, 16_000);
-  // 這個大小現在燒 0.9 秒；「叫同一個名字的存成一串、逐一比過去」的寫法燒 35 秒。純計算，沒有等待
+  // 這個大小燒 0.6 秒；「叫同一個名字的存成一串、逐一比過去」的寫法燒 35 秒。純計算，沒有等待
   /** @type {any} */ let next; const ms = cpuMs(() => { next = planTrades(/** @type {any[]} */ (booked), [...rows('a'), ...rows('b'), { ...USUAL, tradeDate: '20261103', '&': { tradePrice: '1,200' } }]); });
   assert.deepEqual([next?.official.length, next?.added.length], [32_000, 1]);
   assert.ok(ms < 4_000, `燒了 ${Math.round(ms)} 毫秒`);
@@ -353,4 +428,9 @@ test('照報表記成交｜報表再大也是一次走完：一萬六千列一�
   const more = cpuMs(() => { next = planTrades(/** @type {any[]} */ (old), again); });
   assert.deepEqual([next?.skipped.unsure, next?.official.length], [16_000, 0]);
   assert.ok(more < 4_000, `燒了 ${Math.round(more)} 毫秒`);
+  // 照多收的更正過的八千筆，又來八千列沒有編號的：每一列都看是不是哪一筆改回去了。燒 0.3 秒；一筆一筆比過去，要比六千四百萬次
+  const fixed = take(/** @type {any[]} */ (old), some('transactionID', n => ({ ibCommission: String(100 + n), ...LATE })));
+  const back = cpuMs(() => { next = planTrades(/** @type {any[]} */ (fixed), some('', n => ({ ibCommission: String(50_000 + n) }))); });
+  assert.deepEqual([fixed?.filter(row => row.readOld).length, next?.added.length], [8_000, 8_000]);
+  assert.ok(back < 4_000, `燒了 ${Math.round(back)} 毫秒`);
 });
