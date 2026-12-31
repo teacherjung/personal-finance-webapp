@@ -668,7 +668,7 @@ test('滑鼠還按著的不換，放開才換：拉桿不會斷在那裡，按�
   assert.deepEqual([gone.isConnected, gone.innerHTML === was], [false, true], '按的是 ×：關掉了就不用再換');
 });
 
-test('明細視窗關了，等 Esc 的監聽一起收掉，不用等下一次按鍵：按 ×、按返回退到底都一樣', async () => {
+test('明細視窗關了，等 Esc 的監聽一起收掉，不用等下一次按鍵：按 ×、按 Esc 都一樣', async () => {
   night(1000); await open('#dashboard');
   const { addEventListener: add, removeEventListener: remove } = document, waiting = new Set();
   document.addEventListener = (/** @type {any[]} */ ...args) => { if (args[0] === 'keydown' && args[2] === true) waiting.add(args[1]); return add.apply(document, args); };
