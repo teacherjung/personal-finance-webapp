@@ -1664,6 +1664,10 @@ test('過了月還停在銀行收支、信用卡費：按篩選、排序、刪�
     assert.equal(shown(), `${parts(today)[0] + 2}-02`, `${page}：只有未來的，才看未來的`);
     DB.transactions = []; await again(page);
     assert.equal(shown(), now, `${page}：一筆都沒有`);
+    // 選的剛好是最新的那個月，過了月在這一頁上又按過：還是不算選過
+    DB.transactions = [row(ymd(today))]; await again(page); await choose(menu, month());
+    turn(1); DB.transactions.push(row(ymd(today))); await press(); await again(page);
+    assert.equal(shown(), month(), `${page}：選回最新的`);
   }
 });
 
@@ -1697,6 +1701,8 @@ test('訂閱歷史圖選了年份卻沒讀成：選單回到底下數字的那�
   broken.add('GET /history');
   await choose(menu, before);
   assert.deepEqual(shown(), both(first), '沒讀成');
+  broken.clear(); app.router(); await settle();
+  assert.deepEqual(shown(), both(first), '沒讀成，沒走開再讀一次');
   for (const [why, lost, back] of GONE) {
     if (lost) broken.add('GET /history'); else broken.clear();
     const go = hold('GET /history');
@@ -1742,4 +1748,7 @@ test('過了年還停在訂閱追蹤：在歷史圖上修正、刪除一筆，�
   assert.deepEqual([asked('DELETE /history/this'), DB.history, el(menu).value, all('#historySection [data-del]').length], [1, [], first, 0]);
   await again(page);
   assert.equal(el(menu).value, year(), '走開再回來');
+  // 選的剛好是今年，過了年在這一頁上又重讀過：還是不算選過
+  await choose(menu, year()); turn(0); app.router(); await settle(); await again(page);
+  assert.equal(el(menu).value, year(), '選回今年的');
 });
