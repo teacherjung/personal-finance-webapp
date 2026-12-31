@@ -1280,6 +1280,7 @@ test('等股價的時候在投資組合寫了筆記、開了表單：記好之�
 });
 
 test('股價一小時內抓過，按「記錄本月快照」：直接記；設定頁、投資組合、銀行收支打到一半的字都還在，開著的表單存好也看得到', async () => {
+  await open('#dashboard'); await later(1000);   // 股價剛抓過，不靠前一題留下的
   for (const [hash, typed] of /** @type {[string, Record<string, string>][]} */ ([['#settings', { '#emergencyFundMonths': '7', '#fxLow': '27.7' }], ['#cashflow', { '#cfSearch': '薪' }], ['#ib', { '#cp_VT': '等除息後再看' }]])) {
     await open(hash);
     for (const [sel, value] of Object.entries(typed)) input(sel, value);
@@ -1291,6 +1292,18 @@ test('股價一小時內抓過，按「記錄本月快照」：直接記；設�
   el('#f_quantity').value = '500';
   send('#modalForm'); await settle();
   assert.match(text('#view'), /總市值 ?50 萬/);
+});
+
+test('整頁停在讀不到的樣子，按「記錄本月快照」：記好了，這一頁也再讀一次', async () => {
+  const bad = '#view > .hint, #view [role="alert"]';
+  for (const [hash, call] of [['#cashflow', '/transactions'], ['#transactions', '/transactions'], ['#bank', '/db'], ['#securities', '/securities'], ['#subscriptions', '/subscriptions'], ['#cards', '/cards'], ['#insurance', '/insurance'], ['#settings', '/settings']]) {
+    await open('#manual');
+    broken.add(`GET ${call}`); await visit(hash);
+    assert.ok(el(bad), `前提：${hash} 讀不到`);
+    broken.clear();
+    el('#snapshotBtn').click(); await settle();
+    assert.deepEqual([toasts().at(-1), el(bad)], ['已記錄本月淨資產快照 📸', null], hash);
+  }
 });
 
 test('隔天直接按「記錄本月快照」：先抓股價再記；記好之前不能再按', async () => {
@@ -1405,6 +1418,11 @@ test('投資組合：換幣別、按表頭排序時讀不到就說，原來的�
     calls = [];
     el('.fee-tog[data-cur="USD"]').click(); await settle();
     assert.deepEqual(calls, [], '已經是這個幣別：不用再讀');
+    const read = hold('GET /summary');
+    el('.fee-tog[data-cur="TWD"]').click(); await settle();
+    el('.fee-tog[data-cur="USD"]').click(); await settle();   // 還沒換好就改按原來那顆
+    await read(); await later(777);
+    assert.equal(text('.fee-tog.on'), 'US', '他最後按的那顆，之後自己重畫也不可以換掉');
   } finally { el('.fee-tog[data-cur="TWD"]').click(); await settle(); }
 });
 

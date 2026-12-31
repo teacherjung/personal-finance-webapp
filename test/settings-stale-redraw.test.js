@@ -1647,7 +1647,7 @@ healthTest('體檢窗等結果的時候，背景把設定頁重畫過：窗還�
   assert.notEqual(dialog(), old);
 });
 
-// 「沒對到記錄的學習規則」的窗跟體檢窗走同一支 sendAndReopen：什麼時候該不出聲，上面逐種考過；這裡考刪除這一顆真的走那一條。
+// 「沒對到記錄的學習規則」的窗跟體檢窗走同一支 sendAndReopen：什麼時候不可以重開，上面逐種考過；這裡考刪除這一顆真的走那一條。
 const ORPHANS = { items: [{ key: '合成店甲', name: '甲的名字', category: '飲食', subcategory: '' }, { key: '合成店乙', name: '', category: '其他', subcategory: '' }], total: 2 };
 const orphanTest = (/** @type {string} */ name, /** @type {(ask: { yes: boolean, said: string[] }) => Promise<void>} */ run) => test(name, async () => {
   const before = API['/api/statement/learned/orphans'], real = globalThis.confirm, ask = { yes: true, said: /** @type {string[]} */ ([]) };
@@ -1655,7 +1655,7 @@ const orphanTest = (/** @type {string} */ name, /** @type {(ask: { yes: boolean,
   globalThis.confirm = (text) => { ask.said.push(String(text)); return ask.yes; };
   try {
     await openAt({ from: {} });
-    click('orphanBtn');
+    click('orphanBtn'); await settle();
     assert.equal(inModal('h2').textContent, '沒對到記錄的學習規則（2）', '前提：窗開著');
     el('toast-root').replaceChildren();
     await run(ask);
@@ -1664,6 +1664,15 @@ const orphanTest = (/** @type {string} */ name, /** @type {(ask: { yes: boolean,
 const DELETED = [['POST', '/api/learned/delete', { key: '合成店甲' }]];
 /** 開 App 那一串剛好把整頁換掉、還沒畫好：設定頁那兩張卡都不在。 */
 const redrawing = () => { el('view').innerHTML = '<div class="loading">載入中…</div>'; };
+
+healthTest('體檢窗的「略過」沒做成、清單也讀不到：只說沒做成那一句，窗留著，可以再按', async () => {
+  const old = dialog(), [act, list] = [lateFail(), lateFail()]; act.release(); list.release();
+  hold.actBefore.push(act.gate); hold.healthBefore.push(list.gate);
+  inModal('[data-hskip]').click(); await settle();
+  assert.deepEqual([toasts(), dialog() === old, hold.healthBefore.length], ['略過失敗：連不到理財中心，請看看它是不是關掉了', true, 0]);
+  inModal('[data-hskip]').click(); await settle();
+  assert.match(toasts(), /已略過/);
+});
 
 healthTest('體檢窗的動作還沒有結果，後面的整頁正在重畫：照樣說、照樣換上新的一窗', async () => {
   const slow = deferred(), old = dialog();
@@ -1707,16 +1716,29 @@ orphanTest('刪學習規則還沒有結果，連按兩下、又按別條：只�
 
 for (const [when, queue, bad] of /** @type {[string, 'actBefore'|'orphansBefore', boolean][]} */ ([
   ['還沒有結果', 'actBefore', false], ['還沒有結果、後來沒刪成', 'actBefore', true], ['刪好了、清單還在讀', 'orphansBefore', false], ['刪好了、清單後來讀不到', 'orphansBefore', true],
-])) for (const [what, happen] of HEALTH_GONE.slice(0, 3)) orphanTest(`刪學習規則${when}，這時${what}：窗不可以自己跳出來，也不出聲`, async () => {
+])) for (const [what, happen] of HEALTH_GONE.slice(0, 3)) orphanTest(`刪學習規則${when}，這時${what}：窗不可以自己跳出來，刪了沒有照樣說一次`, async () => {
   const slow = bad ? lateFail() : deferred();
   hold[queue].push('gate' in slow ? slow.gate : slow.promise);
   inModal('[data-dellearn]').click(); await settle();
   assert.deepEqual([acts, hold[queue].length], [DELETED, 0], '前提：送出去了，扣在要扣的地方');
   await happen();
-  const now = dialog();
-  el('toast-root').replaceChildren();
+  const now = dialog(), said = queue === 'orphansBefore' ? '已刪除' : '';
+  assert.equal(toasts(), said, '前提：刪好的先說了');
   slow.release(); await settle();
-  assert.deepEqual([toasts(), dialog() === now], ['', true]);
+  assert.deepEqual([toasts(), dialog() === now], [said || (bad ? '刪除失敗：連不到理財中心，請看看它是不是關掉了' : '已刪除'), true]);
+});
+
+orphanTest('刪好一條、關掉窗，再按「查看／清理」：清單是新讀的，後面那一行的條數不跳回去；讀不到就說，不開窗', async () => {
+  API['/api/statement/learned/orphans'] = { items: [ORPHANS.items[1]], total: 1 };
+  inModal('[data-dellearn]').click(); await settle();
+  inModal('.x-close').click();
+  assert.equal(dialog(), null, '前提：窗關了');
+  click('orphanBtn'); await settle();
+  assert.deepEqual([inModal('h2').textContent, look('orphanLine').startsWith('另有 1 條')], ['沒對到記錄的學習規則（1）', true]);
+  inModal('.x-close').click(); el('toast-root').replaceChildren();
+  const bad = lateFail(); bad.release(); hold.orphansBefore.push(bad.gate);
+  click('orphanBtn'); await settle();
+  assert.deepEqual([toasts(), dialog()], ['讀取學習規則失敗：連不到理財中心，請看看它是不是關掉了', null]);
 });
 
 orphanTest('學習規則刪好了、清單讀不到：說畫面沒更新，不說成刪除失敗；真的沒刪成才說刪除失敗，窗留著、可以再按', async () => {

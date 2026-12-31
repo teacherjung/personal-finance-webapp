@@ -190,7 +190,8 @@ export async function renderPortfolio(beforeDraw) {
   });
   byId('ibSync').onclick = (/** @type {any} */ e) => remoteActions.syncIb(e.currentTarget);
   view().querySelectorAll('.fee-tog[data-cur]').forEach(t => t.onclick = () => {
-    if (!t.classList.contains('on')) { viewCur = t.dataset.cur; try { localStorage.setItem('pf_viewCur', viewCur); } catch {} rerenderIfCurrentRoute(); }
+    // 只有「已經選了它、畫面也換好了」才不用動：沒換成的再按一次要再試，還沒換好就改按原來那顆的要換回來
+    if (viewCur !== t.dataset.cur || !t.classList.contains('on')) { viewCur = t.dataset.cur; try { localStorage.setItem('pf_viewCur', viewCur); } catch {} rerenderIfCurrentRoute(); }
   });
   view().querySelectorAll('th[data-hsort]').forEach(th => th.onclick = () => {
     const k = th.dataset.hsort;

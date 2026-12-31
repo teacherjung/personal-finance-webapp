@@ -776,7 +776,7 @@ export async function renderSettings(canCommit = () => true) {
   };
   bindStoreTable();
   byId('storeRulesBtn').onclick = () => openStoreRulesEditor(myRules);
-  if (orphans.items.length) byId('orphanBtn').onclick = () => openOrphanLearned(orphans);
+  if (orphans.items.length) bindManagerEntry('orphanBtn', readOrphans, openOrphanLearned, '讀取學習規則失敗：');
   // 匯出備份：**攔下瀏覽器的直接下載**，改成 fetch → 驗狀態／驗內容 → 才落檔並出聲。
   // 舊版是純 <a download>，成功失敗都不出聲；雲端版 session 過期時瀏覽器會安靜存下一個
   // 內容是錯誤訊息（或登入頁 HTML）的 .json，而使用者以為自己有備份了。
@@ -901,12 +901,12 @@ async function redrawSaved() {
 /**
  * 體檢窗、「沒對到記錄的學習規則」的窗：窗裡會寫入的動作都走這裡——送出、說結果、重讀清單、整窗重開。開好窗才叫，認的是眼前這一窗。
  * 還沒有結果時窗裡的動作先鎖住：再按會多送一次，而且重開之後，舊窗別列的結果就沒有地方說。
- * 等的時候窗已經關掉、換頁、開了別的窗或按了別的管理入口，就不出聲、不重開；已經送出的寫入照算。
+ * 等的時候窗已經關掉、換頁、開了別的窗或按了別的管理入口，就不出聲、不重開；已經送出的寫入照算。刪除是問過他才送的，結果一定要說（`tell`），只是不重開。
  * 都從按下去那一刻算起，不從開窗算：窗會留過「上一頁」「下一頁」，那之後再按的，寫進去了也要說、也要重開。
- * @param {string} buttons 要鎖住的那幾顆 @param {() => Promise<any>} read 重讀清單 @param {(data: any) => void} open 用重讀到的重開
+ * @param {string} buttons 要鎖住的那幾顆 @param {() => Promise<any>} read 重讀清單 @param {(data: any) => void} open 用重讀到的重開 @param {boolean} [tell]
  * @returns {(path: string, body: any, done: (r: any) => string, failed: string, rereadOnFail?: boolean) => Promise<void>}
  */
-function sendAndReopen(buttons, read, open) {
+function sendAndReopen(buttons, read, open, tell = false) {
   const dialog = byId('modal-root').querySelector('.modal');
   return async (path, body, done, failed, rereadOnFail = false) => {
     // 開了別的窗或換了頁，unchanged 看得出來；網址先變、換頁還沒處理的那一刻看不出來，另外比網址。窗留過「上一頁」「下一頁」的，關掉它也看不出來（關窗不再蓋章，見 modal-ownership.js 的 release），另外看窗還在不在
@@ -920,11 +920,11 @@ function sendAndReopen(buttons, read, open) {
     catch (e) { bad = true; msg = failed + /** @type {any} */ (e).message; }
     let data;
     try {
-      if (!eligible()) return;
-      toast(msg, bad);
-      if (bad && !rereadOnFail) return;
+      const here = eligible();
+      if (here || tell) toast(msg, bad);
+      if (!here || (bad && !rereadOnFail)) return;
       data = await read();
-    } catch (e) { if (eligible()) toast('畫面更新失敗：' + /** @type {any} */ (e).message, true); return; }
+    } catch (e) { if (!bad && eligible()) toast('畫面更新失敗：' + /** @type {any} */ (e).message, true); return; }   // 沒做成已經說過了，不用再說一句
     finally { lock(false); }   // 不出聲的也要解開：窗可能還在，留過「上一頁」「下一頁」的那種
     if (eligible()) open(data);
   };
@@ -954,7 +954,7 @@ function openHealthCheck([health, tree]) {
       <div class="health-acts">${act} <button class="btn-link btn-sm" data-hskip="${i}" title="這是正常的，別再提醒">略過</button></div></div>`;
   };
   const items = health.items || [], count = byId('healthCount');
-  if (count) { count.innerHTML = healthCountHtml(items.length); byId('healthSkipped').textContent = healthSkippedText(health.dismissed); }   // 設定頁正在重畫時沒有這兩處：畫好就是新的
+  if (count) { count.innerHTML = healthCountHtml(items.length); byId('healthSkipped').textContent = healthSkippedText(health.dismissed); }   // 設定頁正在重畫時沒有這兩處
   // 外殼歸戶（U3 擴大）：內容與事件照舊自理
   const { close } = openModalShell({
     title: `帳務體檢${items.length ? `（${items.length} 件待確認）` : ''}`, size: 'lg',
@@ -1421,6 +1421,7 @@ function openCashflowTextRulesManager(rules) {
 
 // 孤兒學習條目：對不上任何現存交易的學習規則——刪過整批帳單、或改規則讓鑰匙搬家後留下的。
 // 它們看不見卻仍會在「下次匯入」生效，所以要有地方看得到、刪得掉（第三帖配套）。
+const readOrphans = () => api('/statement/learned/orphans');
 /** @param {{items:{key:string,name?:string,category?:string,subcategory?:string}[], total:number}} r */
 function openOrphanLearned(r) {
   const root = byId('modal-root'), line = byId('orphanLine');
@@ -1440,7 +1441,7 @@ function openOrphanLearned(r) {
       <div class="form-actions"><button type="button" class="btn-ghost" data-cancel>關閉</button></div>`,
   });
   root.querySelector('[data-cancel]').onclick = close;
-  const send = sendAndReopen('[data-dellearn]', () => api('/statement/learned/orphans'), openOrphanLearned);   // 重抓，確認真的消失
+  const send = sendAndReopen('[data-dellearn]', readOrphans, openOrphanLearned, true);   // 重抓，確認真的消失
   root.querySelectorAll('[data-dellearn]').forEach(b => b.addEventListener('click', () => {
     const key = /** @type {HTMLElement} */ (b).dataset.dellearn;
     if (confirm(`刪除「${key}」這條學習規則？下次匯入這家店會改用系統的自動判斷。`)) send('/learned/delete', { key }, () => '已刪除', '刪除失敗：');
