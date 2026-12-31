@@ -1,5 +1,5 @@
 // @ts-check
-// Stage 5b：金融卡帳單在兩本帳裡的列互為條件——走正式 HTTP 的單筆 DELETE 也要擋（Codex #503 r2#1）。
+// Stage 5b：金融卡帳單在兩本帳裡的列互為條件——走正式 HTTP 的單筆 DELETE 也要擋（Codex #503 r2#1），改分類的「同類一起改」也不能讓兩邊都算或都不算。
 // 隔離暫存 DB；合成資料。
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,13 +12,15 @@ const TEST_STORE = join(tmpdir(), `finance-debit-http-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
 
 const { app } = await import('../server.js');
-const { applyBankStatement } = await import('../lib/services/bank-import.js');
+const { applyBankStatement, listLearnedBank } = await import('../lib/services/bank-import.js');
 const { getDb, saveDb } = await import('../lib/repo.js');
+const { consumptionByMonth } = await import('../lib/derive.js');
 const server = app.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const port = /** @type {any} */ (server.address()).port;
 const base = `http://127.0.0.1:${port}/api`;
 const DEL = (/** @type {string} */ p) => fetch(base + p, { method: 'DELETE' });
+const PUT = (/** @type {string} */ p, /** @type {any} */ body) => fetch(base + p, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 after(() => { server.close(); for (const suf of ['', '.bak', '.pre-ledger-migration.bak', '-wal', '-shm', '.json']) { try { rmSync(TEST_STORE + suf); } catch { /* 可能不存在 */ } } });
 
@@ -46,4 +48,88 @@ test('★正式 HTTP DELETE /api/transactions/:id：卡片帳本那筆與帳戶�
   assert.equal(r3.status, 200, '無關的交易照刪');
   const after_ = await getDb();
   assert.equal(after_.transactions.length, 2, '兩筆都還在');
+});
+
+/** 刷金融卡的帳單，一個月一筆。綜合對帳單只印帳戶那一區，金融卡的帳單才多了買什麼的那一區（detail）。 */
+const month = (/** @type {string} */ mm, /** @type {number} */ amount, detail = false, back = false) => applyBankStatement('QUJD', '', async () => ({ ...parsed(), referenceDate: `2026-${mm}-28`,
+  transactions: [{ ...parsed().transactions[0], ...(back ? { summary: '刷卡退貨', direction: 'in' } : {}), date: `2026-${mm}-07`, amount }],
+  cardRows: detail ? [{ ...parsed().cardRows[0], postDate: `2026-${mm}-07`, date: `2026-${mm}-06`, amount: back ? -amount : amount }] : [] }));
+const fresh = async (learnedBank = {}) => { const db = await getDb(); Object.assign(db, { accounts: [], transactions: [], cards: [], learnedBank }); await saveDb(db); };
+/** 每個月的消費，和帳戶這邊每一筆分到哪裡；不是支出的，前面寫金流。 */
+const look = async () => {
+  const db = await getDb(), bank = db.transactions.filter((/** @type {any} */ t) => t.source === 'bank');
+  return { spent: Object.values(consumptionByMonth(db).byMonth).map(each => Object.values(each).reduce((sum, { total }) => sum + total, 0)),
+    sorts: bank.map((/** @type {any} */ t) => (t.type === 'expense' ? '' : `${t.type}/`) + t.category), ids: bank.map((/** @type {any} */ t) => t.id) };
+};
+/** 只改這一筆。 */
+const edit = async (/** @type {string} */ id, /** @type {any} */ body) => { const r = await PUT(`/transactions/${id}`, body); assert.equal(r.status, 200); return r.json(); };
+/** 整家店一起改。back 沒有才不列。 */
+const save = async (/** @type {string} */ id, /** @type {string} */ category, /** @type {string} */ subcategory, type = 'expense') => {
+  const { changed, skipped, kept, back } = (await edit(id, { type, category, subcategory, applyAll: true })).applied, { spent, sorts } = await look();
+  return { changed, skipped, kept, ...(back === 0 ? {} : { back }), spent, sorts };
+};
+
+test('★刷金融卡的同一家店一起改：明細記在「信用卡費」頁的才沒有分類，其他的消費只記在帳戶這邊；換哪一類，每個月的消費都一樣', async () => {
+  await fresh(); await month('05', 500); await month('06', 700, true); await month('07', 900);
+  const { ids: [may, june], ...before } = await look();
+  assert.deepEqual(before, { spent: [500, 700, 900], sorts: ['其他', '', '其他'] }, '先確認：六月的明細記在卡片那一本，帳戶這邊沒有分類');
+  assert.deepEqual(await save(june, '', ''), { changed: 0, skipped: 0, kept: 2, spent: [500, 700, 900], sorts: ['其他', '', '其他'] }, '沒有明細的不跟著變成沒有分類');
+  assert.deepEqual(await save(june, '生活', '其他生活雜支'), { changed: 2, skipped: 0, kept: 0, spent: [500, 1400, 900], sorts: ['生活', '生活', '生活'] }, '先確認：有明細的又選了分類，那個月算兩次');
+  assert.deepEqual(await save(june, '', ''), { changed: 0, skipped: 0, kept: 2, spent: [500, 700, 900], sorts: ['生活', '', '生活'] }, '改回來，只動有明細的');
+  await month('08', 1100);
+  assert.deepEqual((await look()).sorts, ['生活', '', '生活', '生活'], '沒有分類說的是那一筆，不是這家店：他教過的分類還在');
+  assert.deepEqual(await save(may, '居住', '房貸'), { changed: 2, skipped: 0, kept: 1, spent: [500, 700, 900, 1100], sorts: ['居住', '', '居住', '居住'] }, '有明細的不跟著變成有分類');
+  await edit(may, { type: 'expense', category: '飲食', subcategory: '餐廳' }); await edit(june, { type: 'expense', category: '生活', subcategory: '其他生活雜支' });
+  assert.deepEqual((await save(june, '', '')).sorts, ['飲食', '', '居住', '居住'], '沒有改成這一類的，留著他一筆一筆選的');
+});
+
+test('★刷金融卡的整家店改成內轉，再改回來：每一筆都回到支出，每個月的消費跟原來一樣；下一份帳單也不會又變成內轉', async () => {
+  await fresh(); await month('05', 500); await month('06', 700, true); await month('07', 900);
+  const { ids: [may, june] } = await look(), all = { changed: 2, skipped: 0, kept: 0, spent: [700], sorts: Array(3).fill('transfer/內轉') };
+  assert.deepEqual(await save(may, '內轉', '內轉出', 'transfer'), all, '改成內轉的，不看有沒有明細');
+  assert.deepEqual(await save(may, '居住', '房貸'), { changed: 1, skipped: 0, kept: 1, back: 1, spent: [500, 700, 900], sorts: ['居住', '', '居住'] }, '從沒有明細的改回來：有明細的也不留在內轉');
+  assert.deepEqual(await save(june, '內轉', '內轉出', 'transfer'), all);
+  assert.deepEqual(await save(june, '', ''), { changed: 0, skipped: 0, kept: 2, back: 2, spent: [500, 700, 900], sorts: ['其他', '', '其他'] }, '從有明細的改回來：沒有明細的跟剛匯進來一樣，要有分類');
+  await month('08', 1100);
+  assert.deepEqual((await look()).sorts, ['其他', '', '其他', '其他']);
+  await save(may, '內轉', '內轉出', 'transfer'); await edit(june, { note: '加值' }); await month('09', 1300);
+  assert.deepEqual((await look()).sorts, Array(5).fill('transfer/內轉'), '只改說明，不算改回來');
+});
+
+test('★刷卡明細的金額後來改過，還是同一筆：整家店一起改，不會又算一次；國外交易服務費是另外記的，不是明細', async () => {
+  await fresh(); await month('05', 700, true); await month('06', 900);
+  const { ids: [, june] } = await look(), { id } = (await getDb()).transactions.find((/** @type {any} */ t) => t.bankBatch);
+  await edit(id, { amount: 70 });   // 在「信用卡費」頁改成自己那一份
+  assert.deepEqual(await save(june, '飲食', '餐廳'), { changed: 0, skipped: 0, kept: 1, spent: [70, 900], sorts: ['', '飲食'] });
+  await fresh();   // 7,000 那一筆有明細，另外收 70 的服務費；70 那一筆沒有明細
+  await applyBankStatement('QUJD', '', async () => ({ ...parsed(), transactions: [[7000, 9765], [70, 9695]].map(([amount, balance], i) => ({ ...parsed().transactions[0], date: `2026-01-1${i}`, amount, balance })),
+    cardRows: [{ ...parsed().cardRows[0], postDate: '2026-01-10', date: '2026-01-09', amount: 7000, fee: 70 }] }));
+  const { ids: [big], ...before } = await look();
+  assert.deepEqual(before, { spent: [7140], sorts: ['', '其他'] });
+  assert.deepEqual(await save(big, '', ''), { changed: 0, skipped: 0, kept: 1, ...before });
+});
+
+test('刷金融卡的「沒有分類」不是規則：以前存下來的，匯入不照著分，設定頁也不列；教過的分類、別種摘要的照舊', async () => {
+  const none = { type: 'expense', category: '', subcategory: '' }, key = '刷卡消費|合成商店Ａ';
+  await fresh({ [key]: none, '刷卡退貨|合成商店Ａ': { ...none, type: 'income' }, [`${key}２`]: { ...none, category: '居住', subcategory: '房貸' }, '自動扣款|合成商店Ａ': none });
+  assert.deepEqual((await listLearnedBank()).map(rule => rule.key), [`${key}２`, '自動扣款|合成商店Ａ']);
+  await fresh({ [key]: none }); await month('05', 500); await month('06', 700, true);
+  assert.deepEqual(await look().then(({ spent, sorts }) => ({ spent, sorts })), { spent: [500, 700], sorts: ['其他', ''] }, '沒有明細的還留空，那一筆兩本都沒算到');
+  await fresh({ [key]: { ...none, category: '居住', subcategory: '房貸' } }); await month('05', 500);
+  assert.deepEqual((await look()).sorts, ['居住']);
+  await fresh({ '自動扣款|合成商店Ａ': none });
+  await applyBankStatement('QUJD', '', async () => ({ ...parsed(), transactions: [{ ...parsed().transactions[0], summary: '自動扣款' }], cardRows: [] }));
+  assert.deepEqual((await look()).sorts, [''], '他說過是繳信用卡費的');
+});
+
+test('刷卡退貨的一起改：有明細的才沒有分類，不會變成「其他收入」；沒有明細的留著分類', async () => {
+  await fresh(); await month('05', 500, true, true); await month('06', 700, true, true); await month('07', 900, false, true);
+  const blank = 'income/', sorted = 'income/其他', { ids: [may, june], sorts } = await look();
+  assert.deepEqual(sorts, [blank, blank, sorted]);
+  const pick = async (/** @type {string[]} */ ...to) => { const { changed, kept, sorts: now } = await save(may, to[0], to[1], 'income'); return { changed, kept, now }; };
+  assert.deepEqual(await pick('其他', '其他收入'), { changed: 0, kept: 1, now: [sorted, blank, sorted] });
+  const db = await getDb(); Object.assign(db.transactions.find((/** @type {any} */ t) => t.id === june) || {}, { category: '其他', subcategory: '其他收入' }); await saveDb(db);
+  assert.deepEqual(await pick('', ''), { changed: 1, kept: 1, now: [blank, blank, sorted] });
+  await month('08', 1100, false, true);
+  assert.equal((await look()).sorts.at(-1), sorted, '沒有分類說的是那幾筆，不是這家店的退貨');
 });

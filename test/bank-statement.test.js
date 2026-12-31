@@ -267,6 +267,27 @@ test('分箱｜繳卡費→支出不分類（卡明細已分）；領現金→�
   assert.deepEqual(pick(classifyBankTx(btx({ summary: '媒體轉入', direction: 'in', note: '基金配息群益' }), new Set())), ['income', '被動', '股息']);
 });
 
+test('分箱｜繳卡費的別種寫法也不分類；看得出是別的東西的照舊', () => {
+  const box = (summary, note = '', o = {}) => pick(classifyBankTx(btx({ summary, note, ...o }), new Set(['3301'])));
+  for (const said of ['台新卡費', '信用卡費', '信用卡款', '簽帳卡費', '繳信用卡', '信用卡扣款', '信用卡繳款', '信用卡自動扣繳', '信用卡帳款', '國泰世華卡款', '全國繳費 信用卡', '信\u2f64卡扣款', '國泰世華卡費', '信用卡費 含年費']) {
+    assert.deepEqual(box(said), ['expense', '', ''], said);
+    assert.deepEqual(box('媒體轉帳', said), ['expense', '', ''], `備註：${said}`);
+  }
+  for (const said of ['玉山卡', 'AUTOPAY', '金融卡款', '簽帳卡款', '悠遊卡加值']) assert.deepEqual(box(said), ['expense', '其他', '未分類'], said);
+  for (const shop of ['刷卡消費', '金融卡消費', '簽帳卡扣款', '行動支付消費']) for (const name of ['合成信用卡中心', '合成卡費小舖']) assert.deepEqual(box(shop, name), ['expense', '其他', '未分類'], `買東西的，店名有這幾個字：${shop} ${name}`);
+  assert.deepEqual(box('跨轉手續費', '繳信用卡'), ['expense', '其他', '手續費']);
+  // 看起來一樣、編碼不同的字：先換成一般的字再比
+  assert.deepEqual([box('跨轉\u2f3f續費', '繳信用卡'), box('行動\u2f40付消費', '合成信用卡中心')], Array(2).fill(['expense', '其他', '未分類']));
+  for (const said of ['信用卡年費', '信用卡 年費']) assert.deepEqual([box(said), box('媒體轉帳', said)], Array(2).fill(['expense', '其他', '未分類']), said);
+  assert.deepEqual(box('媒體轉帳', '信用卡扣款 含手續費'), ['expense', '', ''], '手續費、提款看的是摘要');
+  for (const sure of ['卡費', '信用卡款']) assert.deepEqual(box('跨轉手續費', sure), ['expense', '', ''], `寫「${sure}」的先認`);
+  assert.deepEqual(box('CD提款', '信用卡預借'), ['expense', '生活', '其他生活雜支']);
+  for (const loan of ['房貸', '房屋貸款']) assert.deepEqual(box('媒體轉出', `${loan} 信用卡`), ['expense', '居住', '房貸'], loan);
+  for (const care of ['養育', '贍養']) assert.deepEqual(box('轉帳支取', `${care}費 信用卡`), ['expense', '養育', '贍養費'], care);
+  assert.deepEqual(box('信用卡扣款', '轉入900100****3301'), ['transfer', '內轉', '內轉出'], '轉到自己帳戶去繳的，還是內轉');
+  assert.deepEqual(box('信用卡退款', '', { direction: 'in' }), ['income', '其他', '其他收入']);
+});
+
 test('分箱｜其餘：存入→收入其他、支出→支出其他（留給使用者在收支頁改）', () => {
   assert.deepEqual(pick(classifyBankTx(btx({ summary: '轉帳存入', direction: 'in', note: '不明來源' }), new Set())), ['income', '其他', '其他收入']);
   assert.deepEqual(pick(classifyBankTx(btx({ summary: 'CD轉出', direction: 'out', note: '數位跨行' }), new Set())), ['expense', '其他', '未分類']);
