@@ -857,10 +857,10 @@ function bench() {
   };
   store.save(store.emptyDb());
   const { saves, unwatch } = watchSaves(TEST_STORE);
-  /** 整次停下，一個字都不寫。 @param {string} body @param {string} why */
-  const stops = async (body, why) => {
+  /** 整次停下，一個字都不寫。 @param {string} body @param {string} why @param {string} [error] 他看到的那一句 */
+  const stops = async (body, why, error = 'IB 這次的回應看不懂，你的資料沒有動。請稍後再試。') => {
     const was = JSON.stringify(store.load()), seen = saves(), { said, calls } = await sync(body);
-    assert.deepEqual([said, calls], [{ error: 'IB 這次的回應看不懂，你的資料沒有動。請稍後再試。', status: 400 }, 2], why);
+    assert.deepEqual([said, calls], [{ error, status: 400 }, 2], why);
     assert.deepEqual([JSON.stringify(store.load()) === was, saves()], [true, seen], `${why}：帳本原封不動，一次都不可以存檔`);
   };
   /** 收得進去，而且真的寫了。 @param {string} body @param {string} why */
@@ -964,6 +964,9 @@ test('IB 同步｜一格一格寫成屬性的那六種列，底下又有標籤�
     for (const [name, value] of Object.entries({ accountId: 'U7', fromDate: '20261101', toDate: '20261130' })) for (const text of [value, `&#${value.charCodeAt(0)};${value.slice(1)}`, ...INSIDE]) for (const beside of ['', value]) {
       for (const trades of [[], [trade()], [trade({ accountId: 'U7', transactionID: '7' })]]) await stops(paper({ own: { [name]: beside }, trades, more: `<${name}>${text}</${name}>` }), `<FlexStatement ${name}="${beside}"> 裡面的 <${name}>${text}`);
     }
+    // 整列放錯地方的，底下有沒有標籤都說沒有送來完整的報表：那一句才叫他去看 Flex Query
+    const whole = 'IB 這次沒有送來完整的報表，你的資料沒有動。請稍後再試。一直這樣的話，請到 IBKR 的 Flex Query 看兩件事：格式選 XML、Open Positions 等區塊有勾。';
+    for (const tag of Object.keys(KIDS)) for (const kid of ['', '<note/>', '<symbol>7</symbol>']) for (const more of [`<Other><${tag}>${kid}</${tag}></Other>`, `<Other><Deep><${tag}>${kid}</${tag}></Deep></Other>`]) await stops(paper({ more }), more, whole);
     // 看的是走到那個標籤的路：別的區段裡同名的、名字裡有句點的、字面寫著標籤的，照收
     const kids = Object.values(KIDS).flatMap(([names]) => names).concat('fromDate', 'toDate').map(name => `<${name}>7</${name}>`).join('');
     const { db } = await takes(paper({ hold: [holding({ description: '&lt;position&gt;1&lt;/position&gt;' })], own: { fromDate: '20261101' }, trades: [trade(), `<Lot>${kids}</Lot>`],

@@ -309,7 +309,7 @@ test('IB 同步｜成交記進了查帳，可是手續費、稅或成交額的�
   console.warn = line => { if (line.includes('證券交易集合')) said.push(line); };   // quiet 會放回去
   const both = await sync([unread(one(seven, fee), 'ibCommission'), unread(one({ transactionID: '8', symbol: 'VT' }, fee), 'ibCommission', 'tradePrice'), one({ transactionID: '9', symbol: 'QQQ' }, CANCELLED)]);
   assert.deepEqual([both.secAmountsUnread, both.secTradesSkipped, why(both), await shown()], [['CSPX'], 2, { unsure: 1, cancelOrUnknown: 1 }, [[1200, null, 0, 1201]]]);
-  assert.deepEqual([said.length, said[0].includes('跳過 2 筆'), said[1].includes('1 筆的金額跟報表不一樣（CSPX）')], [2, true, true], '主控台也說');
+  assert.deepEqual(said.map(line => ['跳過 2 筆', '1 筆的金額跟報表不一樣（CSPX）'].filter(words => line.includes(words))), [['跳過 2 筆'], ['1 筆的金額跟報表不一樣（CSPX）']], '主控台也說');
 }));
 
 // ---- 新持股缺幣別＝不建、回報（2026-07-28 修；Codex gpt-5.6-sol 重審發現）----

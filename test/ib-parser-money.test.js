@@ -326,14 +326,14 @@ test('整條路｜報表的匯率是換成帳戶基準幣別的，不一定是�
   const read = async (write, info, own, rates) => {
     const cells = rows.map(([currency, amount], i) => ({ currency, amount, rate: write(rates[i]) }));
     const xml = `<FlexQueryResponse><FlexStatements><FlexStatement accountId="U7" fromDate="20261101" toDate="20261130">${info && `<AccountInformation currency="${write(info)}"/>`}
-      <OpenPositions><OpenPosition symbol="CSPX" currency="USD" position="7" costBasisPrice="65" markPrice="70" fxRateToBase="${write(rates[0])}"/>${own && `<OpenPosition symbol="OWN" currency="${own}" position="7" costBasisPrice="65" markPrice="70" fxRateToBase="1"/>`}</OpenPositions>
+      <OpenPositions>${own && `<OpenPosition symbol="OWN" currency="${own}" position="7" costBasisPrice="65" markPrice="70" fxRateToBase="1"/>`}<OpenPosition symbol="CSPX" currency="USD" position="7" costBasisPrice="65" markPrice="70" fxRateToBase="${write(rates[0])}"/></OpenPositions>
       <CashTransactions>${cells.map(({ currency, amount, rate }) => `<CashTransaction type="Dividends" currency="${currency}" amount="${amount}" fxRateToBase="${rate}"/>`).join('')}</CashTransactions>
       <Trades>${cells.map(({ currency, amount, rate }) => `<Trade symbol="CSPX" tradeDate="20261102" buySell="SELL" quantity="-1" currency="${currency}" fifoPnlRealized="${amount}" fxRateToBase="${rate}"/>`).join('')}</Trades>
     </FlexStatement></FlexStatements></FlexQueryResponse>`;
     globalThis.fetch = /** @type {any} */ (fakeIbFetch(xml));
     const { income, trades, positions } = await fetchFlex('tok', 'qid', cur => mine[/** @type {'GBP'|'JPY'} */ (cur)] ?? null);
     return { 股息: Number(income.dividends.toFixed(6)), 估的: [income.estimatedNoFx, ...(income.estimatedCurrencies || [])], 換不了: income.skippedNoFx, 沒幣別: income.skippedNoCurrency,
-      損益: trades.map(each => (each.pnlBase === null ? null : Number(each.pnlBase.toFixed(6)))), 存的匯率: trades.map(each => each.fxRateToBase), 持股的匯率: positions[0].fxRateToBase };
+      損益: trades.map(each => (each.pnlBase === null ? null : Number(each.pnlBase.toFixed(6)))), 存的匯率: trades.map(each => each.fxRateToBase), 持股的匯率: positions.find(p => p.symbol === 'CSPX')?.fxRateToBase };
   };
   const yen = ['150', '190', '1', '170', '150'], dollar = ['1', '1.3', '0.007', '1.1', '1.3'], none = [null, null, null, null, null];
   const notDollar = { 股息: 119.5, 估的: [2, 'GBP', 'JPY'], 換不了: 1, 沒幣別: 1, 損益: [100, null, null, null, null], 存的匯率: none, 持股的匯率: 150 };   // 100 ＋ 10 × 1.25 ＋ 700 × 0.01
