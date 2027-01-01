@@ -1,6 +1,6 @@
 // @ts-check
 import { api, view, byId, wan, money, moneyCur, esc, openForm, openInfo, confirmDelete, toast, todayStr, currentNavSeq, currentRouteSeq, dayRefresh, watchModalRoot } from '../app.js';
-import { actualText, assetsInfo, assetsModel, composing, goal, heading, mainCardHtml, mountMain } from './assets-cards.js';
+import { actualText, afterSaving, assetsInfo, assetsModel, composing, goal, heading, mainCardHtml, mountMain } from './assets-cards.js';
 import { fxFactHtml, wireFxInfo } from './dashboard.js';
 import { openModalShell } from './modal-shell.js';
 import { worthHtml } from './overview-cards.js';
@@ -13,7 +13,7 @@ import { reminderLimits } from './reminder-limits.js';
 // 型別選項漏了 liability／creditcard（合法值選不到 ⇒ 打開那種帳戶按儲存就靜靜變 cash，
 // 50 萬負債變 50 萬資產），負債判準漏了 creditcard（信用卡帳戶被畫成藍標籤、餘額不標紅）。
 // 這些手抄清單零考題看著；理由、後果與「新增型別還要改哪裡」全寫在 accounts-model.js 檔頭。
-import { accountClass, accountTypeOptions, isLiabilityAccount, ACCOUNT_CURRENCIES, balanceAsOfNote } from './accounts-model.js';
+import { accountClass, accountTypeOptions, aimedClasses, allocationClass, isLiabilityAccount, ownText, ACCOUNT_CURRENCIES, balanceAsOfNote } from './accounts-model.js';
 /** 使用者在主卡上選了什麼；同一頁重畫時留著，換頁再回來就從頭。 @type {import('./assets-cards.js').Kept & { nav?: number }} */
 let kept = {};
 const draws = pageDraws();
@@ -40,7 +40,7 @@ export async function renderAssets(canCommit = () => true, beforeDraw) {
   if (kept.nav !== currentNavSeq()) kept = { nav: currentNavSeq() };
   const accounts = db.accounts || [], listed = accounts.filter(x => (x.type || 'cash') !== 'cash');   // 銀行/現金帳戶獨立到「銀行帳戶」頁（使用者定 2026-07-21）
   const limit = reminderLimits(db.settings).allocationDriftPct, model = assetsModel(s.allocation, limit), cards = { esc, wan, money, icon }, fxFacts = fxFactHtml(s.defaultFx, s.missingFx), ready = model.targets > 0;
-  const colors = new Map(model.rows.map(row => [row.name, row.color]));
+  const colors = new Map(model.rows.map(row => [row.name, row.color])), aimed = aimedClasses(db.assetTargets);
 
   view().innerHTML = `
     <div class="assets-page ov">
@@ -55,14 +55,14 @@ export async function renderAssets(canCommit = () => true, beforeDraw) {
         <section class="ov-card as-more" aria-label="其他資產與負債">
           <div class="ov-line">${heading('其他資產與負債')}<button type="button" class="btn-ghost" id="addAcc">新增帳戶</button></div>
           ${listed.length ? `<div class="tbl-wrap"><table class="as-table"><thead><tr><th>帳戶</th><th>種類</th><th class="num">金額</th><th aria-label="動作"></th></tr></thead>
-          <tbody>${[...listed.filter(x => !isLiabilityAccount(x)), ...listed.filter(isLiabilityAccount)].map(x => accRow(x, colors)).join('')}</tbody></table></div>` : '<p class="ov-empty">還沒有登記。房產、實體黃金、保單現值或貸款，可以從這裡加進來。</p>'}
+          <tbody>${[...listed.filter(x => !isLiabilityAccount(x)), ...listed.filter(isLiabilityAccount)].map(x => accRow(x, colors, aimed)).join('')}</tbody></table></div>` : '<p class="ov-empty">還沒有登記。房產、實體黃金、保單現值或貸款，可以從這裡加進來。</p>'}
         </section>
       </div>
     </div>
   `;
 
   const page = /** @type {any} */ (view().querySelector('.assets-page'));
-  // 總覽把自己打的類別合成「其他」；這一頁一類一類列，視窗也要照這一頁的分法，同一類的百分比才會一樣
+  // 總覽只有五類加「其他」；這一頁自成一類的都列，視窗也要照這一頁的分法，同一類的百分比才會一樣
   const classes = model.rows.filter(row => row.value > 0).map(row => ({ ...row, inside: row.inside ?? [], text: actualText(row) }));
   const mine = { ...s, overview: { ...s.overview, classes }, infoOf: (/** @type {string} */ key) => assetsInfo(key, model, cards) };
   handNumbers(mine);
@@ -73,7 +73,7 @@ export async function renderAssets(canCommit = () => true, beforeDraw) {
   };
   for (const each of /** @type {HTMLElement[]} */ ([...page.querySelectorAll('[data-ov]')])) each.onclick = () => info(String(each.dataset.ov));
   wireFxInfo();
-  const editGoal = () => openTargets(model, limit, db.assetTargets || []), plan = byId('rebalBtn');
+  const editGoal = () => openTargets(model, limit, db.assetTargets || [], s.allocation.own), plan = byId('rebalBtn');
   byId('editTargets').onclick = editGoal;
   const main = mountMain(/** @type {HTMLElement} */ (page.querySelector('.as-main')), model, kept, cards, { onInfo: info, onGoal: editGoal, onView: () => label() });
   const label = () => { if (plan) plan.textContent = kept.view === 'plan' ? '回到配置檢查' : '再平衡試算'; };
@@ -94,12 +94,13 @@ async function redraw(canCommit = () => true) {
   catch (err) { if (seq === currentRouteSeq() && canCommit()) toast('畫面更新失敗：' + (/** @type {any} */ (err).message || ''), true); }
 }
 
-/** 負債一律寫成減的：有人登記欠款時填正數，後端照樣算成負債（lib/derive.js computeAssets）。 @param {any} x @param {Map<string, string>} colors */
-function accRow(x, colors) {
-  const debt = isLiabilityAccount(x), cur = x.currency || 'TWD', name = accountClass(x);
+/** 負債一律寫成減的：有人登記欠款時填正數，後端照樣算成負債（lib/derive.js computeAssets）。
+ *  種類寫它算在哪一類；自己打的字不一樣時寫在後面的括號裡，才找得到自己登記的那一筆。沒填、算進「其他」的，括號裡寫種類，才看得出是保單還是投資。 @param {any} x @param {Map<string, string>} colors @param {Set<string>} aimed */
+function accRow(x, colors, aimed) {
+  const debt = isLiabilityAccount(x), cur = x.currency || 'TWD', name = allocationClass(x, aimed), own = ownText(x.class).trim() || (name === '其他' && x.type !== 'other' ? typeLabel(x.type) : '');
   return `<tr>
     <td>${esc(x.name)}</td>
-    <td>${debt ? `<span class="as-kind debt">${esc(typeLabel(x.type).replace('（負債）', ''))}</span>` : `<span class="as-kind" style="--c:${colors.get(name) ?? 'var(--line)'}"><i></i>${esc(name)}</span>`}</td>
+    <td>${debt ? `<span class="as-kind debt">${esc(typeLabel(x.type).replace('（負債）', ''))}</span>` : `<span class="as-kind" style="--c:${colors.get(name) ?? 'var(--line)'}"><i></i>${esc(name)}${own && own !== name.trim() ? `（${esc(own)}）` : ''}</span>`}</td>
     <td class="num${debt ? ' neg' : ''}">${moneyCur(debt ? -Math.abs(Number(x.balance) || 0) : x.balance, cur)}</td>
     <td><div class="row-actions"><button type="button" class="as-do" data-edit="${esc(x.id)}" aria-label="編輯 ${esc(x.name)}">編輯</button><button type="button" class="as-do" data-del="${esc(x.id)}" aria-label="刪除 ${esc(x.name)}">刪除</button></div></td>
   </tr>`;
@@ -125,7 +126,7 @@ const classToFill = (type) => Object.hasOwn(CLASS_OF_TYPE, String(type)) ? CLASS
 function followType(root, acc) {
   const type = /** @type {HTMLSelectElement} */ (root.querySelector('#f_type')), cls = /** @type {HTMLInputElement} */ (root.querySelector('#f_class'));
   const first = type.value, stored = acc ? cls.value : '';
-  let typed = Boolean(stored.trim()) && stored !== classToFill(acc.type), touched = !acc;
+  let typed = Boolean(stored.trim()) && stored !== classToFill(first), touched = !acc;
   cls.addEventListener('input', () => { touched = true; typed = Boolean(cls.value.trim()); });
   type.addEventListener('change', () => {
     if (!typed) cls.value = !touched && (type.value === first || isLiabilityAccount({ type: type.value })) ? stored : classToFill(type.value);
@@ -140,7 +141,7 @@ function openOtherForm(acc) {
     fields: [
       { key: 'name', label: '名稱', type: 'text', required: true, placeholder: '例：自住房屋、房屋貸款', full: true },
       { key: 'type', label: '種類', type: 'select', options: acc ? accountTypeOptions() : accountTypeOptions().filter(each => each.value !== 'cash') },
-      { key: 'class', label: '算在哪一類資產', type: 'text', placeholder: '例：房產、黃金、保單' },
+      { key: 'class', label: '算在哪一類資產', type: 'text', placeholder: '例：房產、黃金、保單', note: '家裡的現金請填「現金」，才會算進現金餘額。' },
       { key: 'balance', label: '金額', type: 'number', required: true, note: '負債直接填欠多少。' },
       { key: 'currency', label: '幣別', type: 'select', options: ACCOUNT_CURRENCIES },
       ...(acc?.accountNoSet ? [{ key: 'clearAccountNo', label: `清除已存的帳號（末四碼 ${acc.accountNoLast4 || '****'}）`, type: 'checkbox', full: true }] : []),
@@ -173,7 +174,7 @@ function openAccForm(acc, opts = {}) {
       { key: 'name', label: '帳戶名稱', type: 'text', required: true, placeholder: '例：台新銀行 活存' },
       { key: 'type', label: '帳戶類型', type: 'select', options: accountTypeOptions() },
       { key: 'currency', label: '幣別', type: 'select', options: ACCOUNT_CURRENCIES },
-      { key: 'class', label: '資產類別（用於配置圓餅圖）', type: 'text', placeholder: '例：現金、黃金', full: true },
+      { key: 'class', label: '資產類別', type: 'text', placeholder: '例：現金、黃金', full: true, note: '黃金存摺請改成「黃金」，才不會算成能花的現金。' },
       { key: 'balance', label: '目前餘額（原幣，負債請填負數）', type: 'number', required: true },
       // 完整帳號不投影到瀏覽器，GET 只回是否已設定與末四碼；供銀行對帳單匯入辨識帳戶。
       { key: 'accountNo', label: '完整帳號（選填，用於辨識對帳單）', type: 'text', full: true,
@@ -359,17 +360,22 @@ function bankAccRow(x) {
 }
 
 /** 設定目標：列出有資產或有目標的類別，直接填百分比，加起來剛好 100 才能存；還沒設過就先把總覽的五類都列出來。
- *  「移除」＝不設目標：已經沒有資產的整列拿掉，還有資產的留著變灰字，因為它還在總資產裡。 @param {import('./assets-cards.js').Model} model @param {number} limit @param {{ class: string, targetPct: number }[]} saved 帳本裡現在的目標，原樣 */
-function openTargets(model, limit, saved) {
+ *  「移除」＝不設目標：已經沒有資產的整列拿掉，還有資產的留著變灰字，因為它還在總資產裡。自己打的「定存」這種，不設目標就算進現金，所以也是整列拿掉；
+ *  錢會搬過去的那一類（homes）一定列出來，才看得到它變多。 @param {import('./assets-cards.js').Model} model @param {number} limit @param {{ class: string, targetPct: number }[]} saved 帳本裡現在的目標，原樣 @param {import('./assets-cards.js').Own[]} own */
+function openTargets(model, limit, saved, own) {
   const originalHash = location.hash, had = model.targets > 0, colors = new Map(ASSET_CLASSES.map(([name, color]) => [String(name), String(color)])), listed = new Map(model.rows.map(row => [row.name, row]));
-  const rows = had ? model.rows : [...[...colors].map(([name, color]) => listed.get(name) ?? { name, color, value: 0, actual: 0, target: 0 }), ...model.rows.filter(row => !colors.has(row.name))];
+  const homes = new Set(own.map(accountClass)), held = new Set(afterSaving(model, own, []).rows.map(row => row.name));
+  /** 帳戶上打過、不設目標就不會自己一列的字，跟它算進哪一類。同一個字也用在別的資產上的，還會有自己的一列，不能說它算進現金。 @type {[string, string][]} */
+  const words = own.map(each => /** @type {[string, string]} */ ([ownText(each.class).trim(), accountClass(each)])).filter(([name, into]) => name && name !== into.trim() && !colors.has(name) && !held.has(name));
+  const rows = [...[...colors].filter(([name]) => !had || listed.has(name) || homes.has(name)).map(([name, color]) => listed.get(name) ?? { name, color, target: 0 }), ...model.rows.filter(row => !colors.has(row.name))];
+  const folds = [...new Set(words.map(([, into]) => into))].map(into => `${[...new Set(words.filter(each => each[1] === into).map(([name]) => `「${esc(name)}」`))].join('')}算進${into}`).join('，');
   const remove = (/** @type {string} */ name) => `<button type="button" class="as-do" data-remove aria-label="移除${name}">移除</button>`;
-  const row = (/** @type {any} */ { name, color, value, actual, target }) => `<div class="as-t${value ? ' held' : ''}" data-name="${esc(name)}" style="--c:${color}"><i></i><b>${esc(name) || '（沒有名稱）'}</b><span>現在 ${actualText({ value, actual })}</span><label><input data-k="targetPct" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="0" value="${target ? Number(target) : ''}" aria-label="${esc(name)}的目標百分比">%</label>${remove(esc(name))}</div>`;
+  const row = (/** @type {any} */ { name, color, target }) => `<div class="as-t${held.has(name) ? ' held' : ''}" data-name="${esc(name)}" style="--c:${color}"><i></i><b>${esc(name) || '（沒有名稱）'}</b><span></span><label><input data-k="targetPct" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="0" value="${target ? Number(target) : ''}" aria-label="${esc(name)}的目標百分比">%</label>${remove(esc(name))}</div>`;
   const { root, close } = openModalShell({ title: '設定目標', backdrop: false, bodyHtml: `<div class="oi as-goal">
       <p class="oi-say">每一類想占總資產的多少？加起來要剛好 100%。</p>
       <div id="tRows">${rows.map(row).join('')}</div>
       <button type="button" class="oi-more" id="addRow">加一個類別</button><datalist id="tNames"></datalist>
-      <p class="oi-hint">灰色是 0%，不設目標。還有資產的類別移除後，會變灰色留著。</p>
+      <p class="oi-hint">灰色是 0%，不設目標。還有資產的類別移除後，會變灰色留著。${folds ? `有些自己打的類別不設目標，就不分開算：${folds}。` : ''}</p>
       <div class="as-sum"><div aria-hidden="true"></div><p id="tSum" aria-live="polite"></p></div>
       <label class="as-limit"><span>差多少就提醒我<small>實際跟目標差這麼多以上，這一頁會標成橘色，總覽也會提醒。打 0＝不提醒。</small></span><span><input id="tLimit" type="number" min="0" max="100" step="any" inputmode="decimal" value="${limit}" aria-label="差多少就提醒（百分比）">%</span></label>
       <div class="form-actions"><button type="button" class="btn-ghost" data-cancel>取消</button><button type="button" class="btn" id="saveT">儲存</button></div></div>` });
@@ -390,7 +396,9 @@ function openTargets(model, limit, saved) {
     const words = wrong || (full ? '合計 100%' : none ? '合計 0%，存了就是不設目標' : `合計 ${goal(sum, 3)}，${sum < 100 ? `還差 ${goal(100 - sum, 3)}` : `多了 ${goal(sum - 100, 3)}`}`), say = dialog.querySelector('#tSum');
     if (say.textContent !== words) say.textContent = words;
     say.className = wrong || !full ? 'warn' : 'good';
+    const now = new Map(afterSaving(model, own, collect()).rows.map(each => [each.name, actualText(each)]));
     for (const each of list) {
+      each.el.querySelector('span').innerHTML = each.added && !each.name ? '' : `現在 ${now.get(each.name) ?? '—'}`;   // actualText 給的是寫進 HTML 的字（&lt;1%）
       each.el.classList.toggle('off', !each.pct);
       if (each.added) each.el.style.setProperty('--c', colors.get(each.name) ?? 'var(--text-dim)');   // 打的是五類之一，就用它原本的顏色
     }
@@ -400,7 +408,7 @@ function openTargets(model, limit, saved) {
   root.querySelector('[data-cancel]').onclick = close;
   dialog.querySelector('#addRow').onclick = () => {
     const names = inputs().map(each => each.name);
-    dialog.querySelector('#tNames').innerHTML = [...colors.keys()].filter(name => !names.includes(name)).map(name => `<option value="${name}">`).join('');   // 移除過的那幾類，可以直接選回來
+    dialog.querySelector('#tNames').innerHTML = [...new Set([...colors.keys(), ...words.map(([name]) => name)])].filter(name => !names.includes(name)).map(name => `<option value="${esc(name)}">`).join('');   // 移除過的那幾類，可以直接選回來
     dialog.querySelector('#tRows').insertAdjacentHTML('beforeend', `<div class="as-t"><i></i><input data-k="class" list="tNames" placeholder="類別名稱" aria-label="類別名稱"><span></span><label><input data-k="targetPct" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="0" aria-label="這個類別的目標百分比">%</label>${remove('這個類別')}</div>`);
     dialog.querySelector('#tRows .as-t:last-child input').focus();
     check();

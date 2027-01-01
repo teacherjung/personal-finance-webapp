@@ -21,7 +21,7 @@ import { fakeOverview } from './helpers/overview-fake.js';
 /** @type {Record<string, any>} */
 const API = {
   '/api/summary': { cashflow: { month: '2026-08', income: 0, expense: 0, net: 0 }, overview: fakeOverview(), cashflowHistory: [], snapshots: [], goalTrack: null, reminders: [],
-    allocation: { rows: [{ class: '現金', value: 0, targetPct: 100, diff: 0 }], total: 0 }, ib: { totalPnl: 0, totalValue: 0, count: 0, hasLoan: false }, subscriptions: { monthly: 0, count: 0, yearly: 0 }, netWorth: 0, assets: 0, liabilities: 0, byClass: {}, defaultFx: [], missingFx: [] },
+    allocation: { rows: [{ class: '現金', value: 0, targetPct: 100, diff: 0 }], total: 0, own: [] }, ib: { totalPnl: 0, totalValue: 0, count: 0, hasLoan: false }, subscriptions: { monthly: 0, count: 0, yearly: 0 }, netWorth: 0, assets: 0, liabilities: 0, byClass: {}, defaultFx: [], missingFx: [] },
   '/api/insights': { seenAt: null, prevSeenAt: null, calm: true, reminders: { new: [], ongoing: [], cleared: [] }, tierChanges: [], windows: {}, sinceLast: null },
   '/api/accounts': [], '/api/cards': [], '/api/transactions': [], '/api/subscriptions': [], '/api/history': [],
   '/api/categories': { 飲食: ['超市'], 其他: [] }, '/api/income-categories': {}, '/api/transfer-subcategories': [],

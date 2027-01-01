@@ -11,6 +11,7 @@ import { allocationHtml, gauge, monthsLabel, overviewTopHtml, shares } from '../
 import { overviewInfo } from '../public/modules/overview-info.js';
 import { changeSetOf, DIALOGS, dialogScreen, flowTotals, paymentRange, percentText, repay, samePayment, segmentAt, stress } from '../public/modules/overview-dialogs.js';
 import { trendsHtml } from '../public/modules/overview-trends.js';
+import { buildPortfolioModel } from '../public/modules/portfolio-model.js';
 import { icon } from '../public/modules/icons.js';
 
 const deps = { esc: (/** @type {any} */ v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), wan: (/** @type {number} */ n) => `${(n / 10000).toFixed(1).replace('-', '−')} 萬`, money: String, icon: () => '' };
@@ -58,7 +59,7 @@ test('每一類的合計加起來就是總資產，負債加起來就是總負�
   assert.equal(odd.assets, 1000);
 });
 
-test('沒填資產類別的帳戶，總覽跟資產配置頁歸在同一類、裡面列同樣的幾筆；自己打的名稱，總覽併進五類或「其他」，資產配置頁照原字', () => {
+test('沒填資產類別的帳戶，總覽跟資產配置頁歸在同一類、裡面列同樣的幾筆；自己打的名稱，存款與房產照種類算，別的資產在資產配置頁照原字、在總覽放進「其他」', () => {
   const at = (/** @type {string} */ name, /** @type {string|undefined} */ type, /** @type {number} */ balance, /** @type {string} */ cls = '') => ({ name, type, balance, class: cls });
   const both = (/** @type {any[]} */ accounts, assetTargets = /** @type {any[]} */ ([])) => { const s = summaryOf(ledger({ accounts, assetTargets })); return { s, top: s.overview.classes.filter((/** @type {any} */ c) => c.value), page: s.allocation.rows.map((/** @type {any} */ { class: name, value, inside }) => ({ name, value, inside })) }; };
   const cash = both([at('甲銀行', 'cash', 80_000, '現金'), at('乙銀行', 'cash', 20_000)], [{ class: '現金', targetPct: 100 }]);
@@ -76,7 +77,58 @@ test('沒填資產類別的帳戶，總覽跟資產配置頁歸在同一類、�
   assert.match(screen('alloc', moved.s).said, /^總資產 500 萬 類別 金額 占比 房產 400 萬 80% 現金 100 萬 20% /);
 
   const own = both([at('外幣', 'cash', 1, 'cash'), at('花瓶', 'other', 2, ' 收藏 '), at('車位', 'property', 3, '車位')]);
-  assert.deepEqual([own.top.map((/** @type {any} */ c) => [c.name, c.value]), own.page.map((/** @type {any} */ c) => [c.name, c.value])], [[['現金', 1], ['房產', 3], ['其他', 2]], [['車位', 3], [' 收藏 ', 2], ['cash', 1]]]);
+  assert.deepEqual([own.top.map((/** @type {any} */ c) => [c.name, c.value]), own.page.map((/** @type {any} */ c) => [c.name, c.value])], [[['現金', 1], ['房產', 3], ['其他', 2]], [['房產', 3], [' 收藏 ', 2], ['現金', 1]]]);
+});
+
+test('持股的債券、黃金、股票，總覽跟資產配置頁各放在同一類', () => {
+  const at = (/** @type {string} */ symbol, /** @type {string} */ layer, /** @type {number} */ price) => ({ symbol, layer, currency: 'TWD', price, quantity: 1, avgCost: 1 });
+  const s = summaryOf(ledger({ holdings: [at('0050', 'core', 70), at('00719B', 'bond', 20), at('IAU', 'gold', 10)] })), want = { 股票: ['0050', 70], 債券: ['00719B', 20], 黃金: ['IAU', 10] };
+  assert.deepEqual(Object.fromEntries(s.overview.classes.filter((/** @type {any} */ c) => c.value).map((/** @type {any} */ c) => [c.name, c.inside[0]])), want);
+  assert.deepEqual(Object.fromEntries(s.allocation.rows.map((/** @type {any} */ row) => [row.class, row.inside[0]])), want);
+});
+
+test('同一個帳戶在總覽的資產配置、現金餘額、資產配置頁、投資組合頁的現金與黃金都算在同一類；負債與負餘額哪一類都不算', () => {
+  // 一列是打的字，後面依序是存款（連種類都沒有的也是）、房產、別的資產各算在哪一類
+  const SAYS = [['', '現金', '房產', '其他'], ['　 ', '現金', '房產', '其他'], ['定存', '現金', '房產', '定存'], ['美元', '現金', '房產', '美元'], ['cash', '現金', '房產', 'cash'], ['車位', '現金', '房產', '車位'],
+    ['黃金存摺', '黃金', '房產', '黃金'], ['實體黃金 ', '黃金', '房產', '黃金'], ...['股票', '現金', '債券', '房產', '黃金'].flatMap(name => [name, ` ${name}　`].map(said => [said, name, name === '現金' ? '房產' : name, name]))];
+  const TYPES = [['cash', undefined, null, ''], ['property'], ['investment', 'insurance-cv', 'other']], FIVE = ['股票', '現金', '債券', '房產', '黃金'];
+  let seen = 0;
+  for (const [said, ...classes] of SAYS) for (const [i, want] of classes.entries()) for (const type of TYPES[i]) {
+    const where = `種類 ${type}、打「${said}」`, only = (/** @type {string} */ name) => want === name ? 7_000 : 0;
+    const read = (/** @type {any} */ more) => {
+      const accounts = [{ id: 'a', name: '甲', type, class: said, balance: 7_000, ...more }], s = summaryOf(ledger({ accounts })), model = buildPortfolioModel([], accounts, { usdTwd: 30 });
+      return { card: s.overview.classes.filter((/** @type {any} */ c) => c.value).map((/** @type {any} */ c) => [c.name, c.value]), cash: s.overview.cash.total, page: s.allocation.rows.map((/** @type {any} */ row) => [row.class, row.value]), portfolio: [model.cashV, model.goldAll], debt: s.liabilities };
+    };
+    assert.deepEqual(read({}), { card: [[FIVE.includes(want) ? want : '其他', 7_000]], cash: only('現金'), page: [[want, 7_000]], portfolio: [only('現金'), only('黃金')], debt: 0 }, where);
+    const aimed = summaryOf(ledger({ accounts: [{ id: 'a', name: '甲', type, class: said, balance: 7_000 }], assetTargets: [{ class: '現金', targetPct: 100 }] })).allocation.rows.filter((/** @type {any} */ row) => row.value);
+    assert.deepEqual(aimed.map((/** @type {any} */ row) => row.class), [want], `${where}，現金有設目標也一樣`);
+    for (const owed of [{ balance: -7_000 }, { type: 'loan' }, { type: 'creditcard', balance: -7_000 }]) assert.deepEqual(read(owed), { card: [], cash: 0, page: [], portfolio: [0, 0], debt: 7_000 }, `${where}，欠的 ${JSON.stringify(owed)}`);
+    seen++;
+  }
+  assert.equal(seen, SAYS.length * TYPES.flat().length);
+});
+
+test('自己打的類別有設目標，資產配置頁就自成一類；總覽與現金餘額不跟著目標變。打的字前後多了空白也對得上，沒設目標的同名帳戶照樣併進去', () => {
+  const at = (/** @type {string} */ name, /** @type {string} */ type, /** @type {number} */ balance, /** @type {any} */ cls) => ({ name, type, balance, class: cls });
+  const accounts = [at('甲銀行', 'cash', 40_000, '現金'), at('乙定存', 'cash', 30_000, '定存'), at('丙定存', 'cash', 10_000, ' 定存　'), at('丁外幣', 'cash', 5_000, '美元'), at('車位', 'property', 15_000, '車位')];
+  const read = (/** @type {any[]} */ assetTargets) => { const s = summaryOf(ledger({ accounts, assetTargets })); return { page: Object.fromEntries(s.allocation.rows.map((/** @type {any} */ row) => [row.class, [row.value, row.targetPct]])), card: s.overview.classes.filter((/** @type {any} */ c) => c.value).map((/** @type {any} */ c) => [c.name, c.value]), cash: s.overview.cash.total }; };
+  const same = { card: [['現金', 85_000], ['房產', 15_000]], cash: 85_000 };
+  assert.deepEqual(read([]), { page: { 現金: [85_000, 0], 房產: [15_000, 0] }, ...same });
+  assert.deepEqual(read([{ class: '現金', targetPct: 60 }, { class: '定存', targetPct: 40 }]), { page: { 現金: [45_000, 60], 定存: [40_000, 40], 房產: [15_000, 0] }, ...same });
+  assert.deepEqual(read([{ class: '現金', targetPct: 60 }, { class: ' 定存　', targetPct: 40 }]), { page: { 現金: [75_000, 60], ' 定存　': [10_000, 40], 房產: [15_000, 0] }, ...same }, '目標存的是哪個字，就認哪個字');
+  for (const twice of [[], [{ class: '定存', targetPct: 40 }]]) assert.deepEqual(read([...twice, { class: '現金', targetPct: 100 }, { class: '定存', targetPct: 0 }]), { page: { 現金: [85_000, 100], 房產: [15_000, 0], 定存: [0, 0] }, ...same }, '目標是 0 跟沒設一樣；存了兩筆同名的，以後面那筆為準');
+});
+
+test('黃金存摺登記在銀行帳戶頁、手邊的現金登記在資產配置頁：現金餘額、可支應生活、預備金提醒都照類別算', () => {
+  const transactions = [1, 2, 3, 4, 5, 6].map(n => tx(n, 'expense', 100_000)), bank = { name: '活存', type: 'cash', class: '現金', balance: 500_000 };
+  const read = (/** @type {any[]} */ more) => { const s = summaryOf(ledger({ transactions, accounts: [bank, ...more] })); return { months: monthsLink(overviewTopHtml(s, deps)), cash: screen('cash', s, { local: true }).said, low: s.reminders.filter((/** @type {any} */ r) => r.key === 'emergency-fund-low').map((/** @type {any} */ r) => r.detail) }; };
+  const only = read([]), gold = read([{ name: '黃金存摺', type: 'cash', class: '黃金', balance: 700_000 }]), purse = read([{ name: '家裡的現金', type: 'other', class: '現金', balance: 200_000 }]);
+  assert.deepEqual([only.months, only.low], ['可支應生活： 5 個月', ['目前所有現金（含外幣）約可支撐 5.0 個月，低於目標 6 個月。']]);
+  assert.deepEqual(gold, only, '多了黃金存摺，月數、明細、提醒都不變');
+  assert.deepEqual(read([{ name: '自住', type: 'property', class: '現金', balance: 10_000_000 }]), only, '存款改登記成房產、類別還寫著現金：房子不是能花的錢');
+  assert.deepEqual([purse.months, purse.low], ['可支應生活： 7 個月', []]);
+  assert.match(purse.cash, /帳戶明細 活存 50 萬 家裡的現金 20 萬 /);
+  assert.match(only.cash, /^50 萬 銀行、券商和手邊的現金，已換算成台幣。 .*黃金存摺的資產類別填「黃金」，就不算在這裡；家裡的現金填「現金」，就算在這裡。/);
 });
 
 test('名字存成了不能轉成文字的東西：照樣算得出來，名字留空', () => {
@@ -130,6 +182,8 @@ test('「比平常大很多」：超過平常一整個月的兩倍才提醒；�
 test('百分比加起來剛好 100；很小的一類也可以是 0', () => {
   assert.deepEqual(shares([1, 1, 1], 3), [34, 33, 33]);
   assert.deepEqual(shares([995, 4, 1], 1000), [100, 0, 0]);
+  assert.ok(.1 + .2 > .3);
+  assert.deepEqual(shares([.3, .1 + .2, .3], .9), [34, 33, 33], '一樣多、只是加起來的尾數不同：多出來的 1% 照樣給第一個');
   assert.deepEqual(shares([282, 95, 58, 620, 8], 1063).reduce((a, b) => a + b, 0), 100);
 });
 
@@ -264,7 +318,7 @@ test('資產配置：沒有的類別也列出來但不佔位子；點一類看�
   const cash = screen('alloc', s, { pick: '現金' });
   assert.match(cash.said, /現金明細 &lt;img src=x> 80 萬 帳戶1 70 萬 帳戶2 60 萬 帳戶3 50 萬 帳戶4 40 萬 帳戶5 30 萬 帳戶6 20 萬 帳戶7 10 萬 占比怎麼算/, '八筆全部列出');
   assert.doesNotMatch(cash.html, /<img src=x/);
-  assert.match(screen('assets', s).said, /^720 萬 名下所有資產的台幣總值，還沒扣掉負債。 現金 銀行與券商帳戶的現金 360 萬 房產 360 萬 借款列在負債/);
+  assert.match(screen('assets', s).said, /^720 萬 名下所有資產的台幣總值，還沒扣掉負債。 現金 銀行、券商和手邊的現金 360 萬 房產 360 萬 借款列在負債/);
 });
 
 test('資產配置：清單由金額大排到小，圓環從十二點鐘順時鐘也是同一個順序', () => {

@@ -24,7 +24,7 @@ const whole = (/** @type {number} */ n) => `${Math.round(n)}%`;
 /** 整數百分比，加起來剛好 100：各自四捨五入會變成 101。 @param {number[]} values @param {number} total */
 export function shares(values, total) {
   const exact = values.map(v => v / total * 100), out = exact.map(Math.floor);
-  const order = exact.map((v, i) => [v - out[i], i]).sort((x, y) => y[0] - x[0]);
+  const order = exact.map((v, i) => [v - out[i], i]).sort((x, y) => Math.round(y[0] * 1e9) - Math.round(x[0] * 1e9));   // 同一筆錢先加後加，最後幾位小數會不同：一樣多的照原本的先後，不讓那一點點尾數決定
   for (let left = Math.round(exact.reduce((x, y) => x + y, 0)) - out.reduce((x, y) => x + y, 0), i = 0; i < left; i++) out[order[i][1]] += 1;
   return out;
 }

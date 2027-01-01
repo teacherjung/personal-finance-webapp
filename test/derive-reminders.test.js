@@ -179,7 +179,18 @@ test('提醒｜銀行帳戶沒填資產類別：八萬現金再加兩萬，現�
     assert.deepEqual(s.allocation.rows, [{ class: '現金', value: 100_000, actualPct: 100, targetPct: 100, diff: 0, inside: [['甲銀行', 80_000], ['乙銀行', 20_000]] }], said);
     assert.deepEqual([drift(s), s.assets, s.netWorth], [[], 100_000, 100_000], said);
   }
-  assert.deepEqual(drift(book({ class: 'cash' })), ['現金 偏離目標 -20.0%', 'cash 偏離目標 +20.0%'], '自己打 cash 的是另一類：照樣分開、照樣提醒');
+  for (const own of ['cash', '定存', '美元']) assert.deepEqual(drift(book({ class: own })), [], `自己打「${own}」的存款也是現金`);
+  assert.deepEqual(drift(book({ class: '黃金' })), ['現金 偏離目標 -20.0%', '黃金 偏離目標 +20.0%'], '打的是五類之一就照它：真的偏離，照樣提醒');
+});
+
+test('提醒｜一個配置目標都沒設、或還沒有資產，就沒有東西可以比，不說「偏離目標」；設了一類，每一類都照樣比', () => {
+  const cash = { id: 'a', name: '甲銀行', type: 'cash', class: '現金', currency: 'TWD', balance: 80_000 }, home = { id: 'b', name: '自住', type: 'property', class: '房產', currency: 'TWD', balance: 20_000 };
+  const drift = (assetTargets, accounts = [cash, home]) => buildSummary({ ...base, assetTargets, accounts })
+    .reminders.filter(r => r.key.startsWith('alloc-drift-')).map(r => r.title);
+  for (const none of [undefined, [], [{ class: '現金', targetPct: 0 }], [{ class: '現金', targetPct: null }, { class: '房產' }]]) assert.deepEqual(drift(none), [], JSON.stringify(none));
+  assert.deepEqual(drift([{ class: '現金', targetPct: 70 }]), ['現金 偏離目標 +10.0%', '房產 偏離目標 +20.0%']);
+  for (const none of [[], [{ ...cash, balance: 0 }], [{ ...home, type: 'mortgage' }]]) assert.deepEqual(drift([{ class: '現金', targetPct: 70 }], none), [], '資產配置頁這時寫「還沒有資產可以比」');
+  assert.deepEqual(drift([{ class: '現金', targetPct: 70 }], [cash]), ['現金 偏離目標 +30.0%']);
 });
 
 test('提醒｜銀行帳戶改成房產、類別也跟著換之後：現金 100 萬、房產 400 萬，配置 20% 和 80%，總資產還是 500 萬，沒有偏離', () => {
@@ -190,7 +201,7 @@ test('提醒｜銀行帳戶改成房產、類別也跟著換之後：現金 100 
   assert.deepEqual(seen(book({ type: 'property', class: '房產' })), [[['房產', 4_000_000, 80], ['現金', 1_000_000, 20]], 5_000_000, 0]);
 });
 
-test('自己打的資產類別照原字，前後的空白也留著；同名的舊目標不合併、不刪，差多少照樣列出來；算的時候不改帳本', () => {
+test('自己打的類別有設目標、或是別的資產，資產配置頁照原字自成一類，前後的空白也留著；同名的舊目標不合併、不刪，差多少照樣列出來；算的時候不改帳本', () => {
   const db = { ...base, assetTargets: [{ class: 'cash', targetPct: 30 }, { class: ' 收藏 ', targetPct: 70 }], accounts: [
     { id: 'a', name: '自己打的', type: 'cash', class: 'cash', balance: 100 }, { id: 'b', name: '沒填的', type: 'cash', balance: 200 },
     { id: 'c', name: '花瓶', type: 'other', class: ' 收藏 ', balance: 300 }, { id: 'd', name: '畫', type: 'other', class: '收藏', balance: 400 }] };

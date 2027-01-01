@@ -174,7 +174,7 @@ const SCREENS = {
   assets: ({ s, deps, own }) => {
     const { esc, icon } = deps, loaned = s.overview.broker.loan > 0, groups = classList(s, own).filter(each => each.value > 0);
     /** @type {Record<string, string>} */
-    const about = { 股票: loaned ? '含用借款買入的股票' : '', 現金: '銀行與券商帳戶的現金' };
+    const about = { 股票: loaned ? '含用借款買入的股票' : '', 現金: '銀行、券商和手邊的現金' };
     const rows = groups.map(each => {
       const [name, hue] = kindOf(each.name), sub = Object.hasOwn(about, each.name) ? about[each.name] : '';
       return `<div class="fd-source">${glyph(name, hue, icon)}<div><b>${esc(each.name)}</b>${sub ? `<small>${sub}</small>` : ''}</div><strong>${sized(each.value, deps)}</strong></div>`;
@@ -297,9 +297,9 @@ const SCREENS = {
         <div class="fd-detail" id="fd-${key}-detail"${open ? '' : ' hidden'}><div class="fd-detailhead">${key === 'local' ? '帳戶明細' : '帳戶明細 · 已折合台幣'}</div>${items.map(each => `<div class="fd-line"><span>${esc(each.name || '（未命名）')}${key === 'foreign' ? ` <small>${esc(each.currency)}</small>` : ''}</span><b>${flat(each.value, deps)}</b></div>`).join('')}</div>`;
     };
     return { title: '現金餘額', icon: 'lucide-wallet',
-      html: hero('cash', sized(cash.total, deps), '銀行和券商帳戶裡的現金，已換算成台幣。')
+      html: hero('cash', sized(cash.total, deps), '銀行、券商和手邊的現金，已換算成台幣。')
         + `<div class="fd-rowlist">${group('local', '台幣現金', 'banknote', 'green')}${group('foreign', '外幣折合台幣', 'arrow-left-right', 'blue')}</div>`
-        + note('總額以未取整的金額加總。券商帳戶裡的負餘額列入負債。') };
+        + note('總額以未取整的金額加總。券商帳戶裡的負餘額列入負債。黃金存摺的資產類別填「黃金」，就不算在這裡；家裡的現金填「現金」，就算在這裡。') };
   },
 
   leverage: ({ s, state, deps }) => {

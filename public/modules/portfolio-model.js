@@ -4,7 +4,7 @@
 import { resolveFxTable, fxFor, fxUsageTracker, holdingCost } from './portfolio-calculations.js';
 import { compOf, regionSources, regionTotals } from './portfolio-exposure.js';
 import { ibLeverage } from './ib-leverage.js';   // 融資槓桿的算法，前後端同一份
-import { LIABILITY_TYPES } from './accounts-model.js';   // 負債型帳戶白名單（缺匯率的負債要另計：方向最危險）
+import { LIABILITY_TYPES, accountClass } from './accounts-model.js';   // 負債型帳戶白名單（缺匯率的負債要另計：方向最危險）；帳戶算在哪一類
 
 /** @typedef {{ symbol?: string, layer?: string, currency?: string, country?: string, price?: number|string, quantity?: number|string, avgCost?: number|string, cost?: number|string, source?: string }} ModelHolding */
 /** @typedef {{ name?: string, type?: string, class?: string, currency?: string, balance?: number|string, ibCashCur?: string }} ModelAccount */
@@ -52,8 +52,8 @@ export function buildPortfolioModel(holdings, accounts, settings) {
   // 合計從同一份清單加，點開看到的明細才對得起來。
   const owned = accountRows.filter(account => Number(account.balance) > 0 && !LIABILITY_TYPES.has(account.type || ''))
     .map(account => ({ ...account, valueTwd: accTwd(account) }));
-  const goldAccounts = owned.filter(account => account.class === '黃金');
-  const cashAccounts = owned.filter(account => account.class !== '黃金' && (account.type === 'cash' || account.class === '現金'));
+  const goldAccounts = owned.filter(account => accountClass(account) === '黃金');
+  const cashAccounts = owned.filter(account => accountClass(account) === '現金');
   const goldAll = goldV + goldAccounts.reduce((sum, account) => sum + account.valueTwd, 0);
   const cashV = cashAccounts.reduce((sum, account) => sum + account.valueTwd, 0);
   const allBase = eqV + bondV + cashV + goldAll;

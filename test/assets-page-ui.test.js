@@ -7,12 +7,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { readFileSync } from 'node:fs';
-import { buildSummary } from '../lib/derive.js';
+import { buildSummary, cashOnHand } from '../lib/derive.js';
 import { buildOverview } from '../lib/overview.js';
 import { ownTransfers } from '../lib/own-transfers.js';
 import { projectAccount } from '../lib/secret-fields.js';
 import { ASSET_CLASSES, SPEND_COLORS } from '../public/modules/theme.js';
-import { assetsModel, gapText } from '../public/modules/assets-cards.js';
+import { afterSaving, assetsModel, gapText } from '../public/modules/assets-cards.js';
 
 /** @param {any} over @returns {any} */
 const ledger = over => structuredClone({ settings: { usdTwd: 30, allocationDriftPct: 5 }, accounts: [], holdings: [], transactions: [], cards: [], insurance: [], subscriptions: [], snapshots: [], assetTargets: [], ...over });
@@ -251,8 +251,8 @@ test('門檻填到幾位小數都照寫，差距寫到看得出在門檻的哪�
 });
 
 test('類別不是字串（匯入的資料）也列得出裡面有什麼', async () => {
-  const at = (/** @type {string} */ id, /** @type {any} */ cls, /** @type {number} */ balance) => ({ id, name: `${id}甲`, type: 'property', class: cls, balance });
-  await go(ledger({ accounts: [at('數字', 7, 100_000), at('陣列', ['房產'], 200_000), at('字串', '房產', 300_000)] }));
+  const at = (/** @type {string} */ id, /** @type {any} */ cls, /** @type {number} */ balance, type = 'property') => ({ id, name: `${id}甲`, type, class: cls, balance });
+  await go(ledger({ accounts: [at('數字', 7, 100_000, 'other'), at('陣列', ['房產'], 200_000, 'other'), at('字串', '房產', 300_000)] }));
   assert.deepEqual(legend().map(([name]) => name), ['房產', '7']);
   one('#view [data-ov="alloc"]').click();
   const row = (/** @type {string} */ name) => all('#modal-root [data-act="pick"]').find(each => words(each).startsWith(name));
@@ -440,16 +440,16 @@ test('資產分布的說明跟卡片同一種分法：類別、百分比、顏�
   const other = (/** @type {string} */ id, /** @type {string} */ name, /** @type {number} */ balance) => ({ id, name: `${name}甲`, type: 'other', class: name, balance });
   await go(ledger({ accounts: [other('p', '保單', 24_700), other('q', 'a:b"<i>', 24_700)], holdings: [stock(50_500), { symbol: 'GLD', name: '黃金', currency: 'TWD', price: 100, quantity: 1, avgCost: 1 }] }));
   const card = legend(), colors = all('.as-legend button').map(colorOf);
-  assert.deepEqual(card.map(([name]) => name), ['股票', '黃金', '保單', 'a:b"<i>']);
+  assert.deepEqual(card.map(([name]) => name), ['股票', '黃金', 'a:b"<i>', '保單'], '一樣多的照名稱排');
   one('#view [data-ov="alloc"]').click();
   const parts = () => all('#modal-root [data-act="pick"]');
   assert.deepEqual(parts().map(each => words(each.querySelector('span'))), card.map(([name]) => name));
   assert.deepEqual(parts().map(each => words(each.querySelector('b'))), card.map(([, text]) => text), '百分比跟卡片一樣（黃金不到 1% 也一樣寫）');
   const paint = document.createElement('i');
   assert.deepEqual(parts().map(each => each.querySelector('.fd-dot').style.background), colors.map(each => { paint.style.background = each; return paint.style.background; }));
-  parts()[3].click();
+  parts()[2].click();
   assert.match(say('#modal-root .fd-detail'), /^a:b"<i>明細 ?a:b"<i>甲/);
-  assert.deepEqual(parts().map(each => each.getAttribute('aria-expanded')), ['false', 'false', 'false', 'true']);
+  assert.deepEqual(parts().map(each => each.getAttribute('aria-expanded')), ['false', 'false', 'true', 'false']);
   one('#modal-root .x-close').click();
   one('#view [data-ov="assets"]').click();
   assert.deepEqual(all('#modal-root .fd-source b').map(words), card.map(([name]) => name), '總資產也照這一頁自己打的類別列');
@@ -498,6 +498,7 @@ test('設定目標：移除還有資產的，變成 0%、灰字留著；已經�
   const line = (/** @type {string} */ name) => all('#tRows .as-t').find(each => (each.dataset.name ?? each.querySelector('[data-k="class"]').value) === name);
   const grey = () => all('#tRows .as-t.off').map(each => each.dataset.name), pct = (/** @type {string} */ name) => line(name).querySelector('[data-k="targetPct"]'), drop = (/** @type {string} */ name) => line(name).querySelector('[data-remove]').click();
   assert.deepEqual(grey(), ['房產', '黃金', '<i>保單</i>', '收藏'], '0% 的名稱是灰的');
+  assert.match(say('.as-goal .oi-hint'), /會變灰色留著。$/, '沒有哪一類會併進別類，就不多講');
   drop('現金');
   assert.deepEqual([pct('現金').value, grey()[0], document.activeElement], ['', '現金', pct('現金')]);
   drop('債券');
@@ -542,6 +543,89 @@ test('設定目標：原本的類別名稱前後有空白，照原字存，不�
   type(one('#tRows .as-t:last-child [data-k="class"]'), ' 古董 '); type(one('#tRows .as-t:last-child [data-k="targetPct"]'), 10);
   one('#saveT').click(); await settle();
   assert.deepEqual(writes.map(each => each.body.targets), [goals({ ' 收藏 ': 50, 收藏: 40, 古董: 10 })]);
+});
+
+test('自己打的「定存」平常算在現金裡：想分開看，在設定目標加回來、給它一個目標就自成一類；目標拿掉又算回現金', async () => {
+  const at = (/** @type {string} */ id, /** @type {string} */ cls, /** @type {number} */ balance, type = 'cash') => ({ id, name: `${id}甲`, type, class: cls, balance });
+  await go(ledger({ accounts: [at('a', '現金', 60_000), at('b', '定存', 30_000), at('c', '"><i>美元', 9_000), at('d', '定存', 5, 'loan'), at('e', ' 定存 ', 700), at('f', ' ', 300), at('g', '黃金質借', 5, 'loan')], assetTargets: goals({ 現金: 100 }) }));
+  assert.deepEqual(rows().map(each => [each.name, each.now, each.gap]), [['現金', '100%', '0%']]);
+  const now = () => all('#tRows .as-t').map(el => [el.dataset.name ?? el.querySelector('[data-k="class"]').value, words(el.querySelector('span')), el.classList.contains('off')]);
+  one('#editTargets').click(); one('#addRow').click();
+  assert.equal(say('.as-goal .oi-hint'), '灰色是 0%，不設目標。還有資產的類別移除後，會變灰色留著。有些自己打的類別不設目標，就不分開算：「定存」「"><i>美元」算進現金。');
+  assert.equal(document.querySelector('.as-goal .oi-hint i'), null, '使用者打的字有跳脫');
+  assert.deepEqual(all('#tNames option').map(each => each.value), ['股票', '債券', '房產', '黃金', '定存', '"><i>美元'], '五類之外，帳戶上打過的也可以直接選');
+  type(one('#tRows [data-k="targetPct"]'), 70);
+  assert.deepEqual(now(), [['現金', '現在 100%', false], ['', '', true]]);
+  type(one('#tRows .as-t:last-child [data-k="class"]'), '定存');
+  assert.deepEqual(now(), [['現金', '現在 100%', false], ['定存', '現在 —', true]], '還沒給目標，錢還算在現金裡');
+  type(one('#tRows .as-t:last-child [data-k="targetPct"]'), 30);
+  assert.deepEqual(now(), [['現金', '現在 69%', false], ['定存', '現在 31%', false]], '給了目標，兩邊的「現在」馬上跟著換');
+  one('#saveT').click(); await settle();
+  assert.deepEqual(rows().map(each => [each.name, each.now, each.aim]), [['現金', '69%', '70%'], ['定存', '31%', '30%']]);
+  one('#editTargets').click();
+  type(one('#tRows .as-t[data-name="現金"] [data-k="targetPct"]'), 100);
+  assert.deepEqual(now(), [['現金', '現在 69%', false], ['定存', '現在 31%', false]]);
+  one('#tRows .as-t[data-name="定存"] [data-remove]').click();
+  assert.deepEqual(now(), [['現金', '現在 100%', false]], '沒有自己的錢了，整列拿掉；現金變多看得到');
+  one('#addRow').click();
+  assert.ok(all('#tNames option').some(each => each.value === '定存'), '拿掉的可以再選回來');
+  one('#tRows .as-t:last-child [data-remove]').click();
+  one('#saveT').click(); await settle();
+  assert.deepEqual([writes.at(-1)?.body.targets, rows().map(each => [each.name, each.now])], [goals({ 現金: 100 }), [['現金', '100%']]]);
+});
+
+test('設定目標：存款全都自己打「定存」、又有設目標時，現金那一列也列出來、移除不掉，定存拿掉目標之後錢才有地方去；同一個字也用在別的資產上，那一列就留著', async () => {
+  const at = (/** @type {string} */ id, /** @type {string} */ kindOf, /** @type {string} */ cls, /** @type {number} */ balance) => ({ id, name: `${id}甲`, type: kindOf, class: cls, balance });
+  await go(ledger({ accounts: [at('a', 'cash', '定存', 30_000), at('b', 'cash', '備用', 40_000), at('c', 'other', '備用', 20_000), at('d', 'property', '車位', 10_000), at('e', 'other', ' 字畫 ', 0), at('f', 'cash', '黃金', 0)], assetTargets: goals({ 定存: 50, 備用: 50 }) }));
+  assert.deepEqual(rows().map(each => [each.name, each.now]), [['房產', '10%'], ['備用', '60%'], ['定存', '30%']]);
+  one('#editTargets').click();
+  const line = (/** @type {string} */ name) => one(`#tRows .as-t[data-name="${name}"]`), now = () => all('#tRows .as-t').map(el => `${el.dataset.name} ${words(el.querySelector('span'))}`);
+  assert.deepEqual(now(), ['現金 現在 —', '房產 現在 10%', '備用 現在 60%', '定存 現在 30%'], '黃金沒有目標、帳戶裡也沒有錢，不會自己再列出來');
+  assert.match(say('.as-goal .oi-hint'), /就不分開算：「定存」算進現金，「車位」算進房產。$/, '「備用」不設目標，也還有自己的一列；「字畫」只是前後多了空白，沒有算進別類');
+  type(line('現金').querySelector('[data-k="targetPct"]'), 5);
+  line('現金').querySelector('[data-remove]').click();
+  assert.deepEqual([now()[0], line('現金').classList.contains('off')], ['現金 現在 —', true], '按移除只清掉目標，這一列還在');
+  line('定存').querySelector('[data-remove]').click();
+  assert.deepEqual(now(), ['現金 現在 30%', '房產 現在 10%', '備用 現在 60%']);
+  line('備用').querySelector('[data-remove]').click();
+  assert.deepEqual(now(), ['現金 現在 70%', '房產 現在 10%', '備用 現在 20%'], '存款的那 4 萬算回現金，別的資產那 2 萬還是備用');
+  type(line('現金').querySelector('[data-k="targetPct"]'), 100);
+  one('#saveT').click(); await settle();
+  assert.deepEqual(rows().map(each => [each.name, each.now, each.aim]), [['現金', '70%', '100%'], ['房產', '10%', '0%'], ['備用', '20%', '0%']]);
+  await go(ledger({ accounts: [at('h', 'property', '現金', 10_000), at('s', 'investment', '股票', 90_000)], assetTargets: goals({ 股票: 100 }) }));
+  one('#editTargets').click();
+  assert.deepEqual([now(), say('.as-goal .oi-hint')], [['股票 現在 90%', '房產 現在 10%'], '灰色是 0%，不設目標。還有資產的類別移除後，會變灰色留著。'], '只有房子寫著「現金」：不能說現金算進房產');
+});
+
+test('一樣多的類別照名稱排，加起來的尾數不同也算一樣多', () => {
+  const at = (/** @type {string} */ id, /** @type {string} */ cls, /** @type {number} */ balance) => ({ id, name: id, type: 'other', class: cls, balance }), one = at('a', '收藏', 300_000.3), two = [at('b', '車位', 100_000.1), at('c', '車位', 200_000.2)];
+  assert.ok(two[0].balance + two[1].balance > one.balance);
+  for (const accounts of [[one, ...two], [...two, one]]) assert.deepEqual(assetsModel(buildSummary(ledger({ accounts })).allocation, 5).rows.map(row => row.name), ['收藏', '車位']);
+});
+
+test('設定目標視窗裡的「現在」就是存好之後這一頁的數字：帳戶怎麼打、金額一樣多、原本與新的目標怎麼配都一樣', () => {
+  let seed = 20261229, moved = 0;
+  const roll = (/** @type {number} */ n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  const SAID = ['現金', ' 現金 ', '股票', ' 黃金', '定存', ' 定存 ', '美元', '車位', '黃金存摺', '收藏', ' 收藏 ', '', undefined], TYPES = ['cash', 'property', 'other', undefined, 'loan'], NAMES = ['現金', ' 現金 ', '股票', '房產', '黃金', ' 黃金', '定存', ' 定存 ', '美元', '車位', '黃金存摺', '收藏', ' 收藏 ', '沒有錢的'];
+  const some = () => NAMES.filter(() => !roll(3)).map(name => ({ class: name, targetPct: 1 + roll(50) })), seen = (/** @type {import('../public/modules/assets-cards.js').Model} */ model) => model.rows.map(({ name, value, actual, target, over }) => [name, Math.round(value), actual, target, over]).sort();
+  for (let run = 0; run < 2000; run++) {
+    const accounts = Array.from({ length: 1 + roll(6) }, (_, i) => ({ id: `a${i}`, name: `甲${i}`, type: TYPES[roll(TYPES.length)], class: SAID[roll(SAID.length)], currency: roll(3) ? 'TWD' : 'USD', balance: roll(2) ? 100_000 * roll(4) : roll(900_000) / 7 })), before = some();
+    if (before.length && !roll(4)) before.push({ ...before[roll(before.length)], targetPct: roll(2) && roll(50) });   // 手改過的備份：同名的目標有兩筆
+    const book = ledger({ settings: { usdTwd: roll(2) ? 31.973 : 30, allocationDriftPct: 5 }, accounts, assetTargets: before }), { allocation } = buildSummary(book), model = assetsModel(allocation, 5);
+    // 視窗給得出來的目標：原本就在的那幾列照原字；新打的會去掉空白，跟留著的一列只差空白就不讓人加
+    const stay = afterSaving(model, allocation.own, []).rows.map(row => row.name), next = some().filter(({ class: name }) => name === name.trim() ? !stay.some(each => each !== name && each.trim() === name) : model.rows.some(row => row.name === name));
+    const saved = assetsModel(buildSummary({ ...book, assetTargets: next }).allocation, 5);
+    assert.deepEqual(seen(afterSaving(model, allocation.own, next)), seen(saved), JSON.stringify([accounts, book.assetTargets, next]));
+    if (String(seen(model).map(each => each.slice(0, 3))) !== String(seen(saved).map(each => each.slice(0, 3)))) moved++;
+  }
+  assert.ok(moved > 500, `錢真的有在類別之間搬的要夠多（${moved}）`);
+});
+
+test('設定目標：不到 1% 的類別，視窗寫的跟圖例一樣是「<1%」', async () => {
+  await go(ledger({ accounts: [cash(1_000_000), { id: 'g', name: '金飾', type: 'other', class: '黃金', balance: 5_000 }], assetTargets: goals({ 現金: 100 }) }));
+  assert.deepEqual(legend(), [['現金', '100%'], ['黃金', '<1%']]);
+  one('#editTargets').click();
+  assert.deepEqual(all('#tRows .as-t').map(el => [el.dataset.name, words(el.querySelector('span'))]), [['現金', '現在 100%'], ['黃金', '現在 <1%']]);
 });
 
 test('設定目標：差一點點不到 100%，寫得出差多少，不會寫成還差 0% 卻不能存', async () => {
@@ -729,6 +813,30 @@ test('新增銀行帳戶：兩個入口打開都先填好「現金」；類別�
   }
 });
 
+test('銀行帳戶的視窗提醒黃金存摺要改成黃金：新增、編輯都看得到', async () => {
+  await go(ledger({ accounts: [cash(80_000)] }));
+  await bank();
+  for (const open of ['#addBankAcc', '[data-edit="a1"]']) {
+    one(open).click();
+    const box = field('class').parentElement;
+    assert.deepEqual([words(box.querySelector('label')), words(box).endsWith('黃金存摺請改成「黃金」，才不會算成能花的現金。')], ['資產類別', true], `${open}：總覽的現金餘額說明叫人改「資產類別」，這一格就要叫這個名字`);
+    one('#modal-root .x-close').click();
+  }
+});
+
+test('資產配置頁的帳戶視窗提醒家裡的現金要填現金：新增、編輯都看得到；照著填，現金餘額就多了那一筆', async () => {
+  await go(ledger({ accounts: [cash(80_000), { id: 'm', name: '花瓶', type: 'other', class: '收藏', balance: 500 }] }));
+  for (const open of ['[data-edit="m"]', '#addAcc']) {
+    one(open).click();
+    const box = field('class').parentElement;
+    assert.deepEqual([words(box.querySelector('label')), words(box).endsWith('家裡的現金請填「現金」，才會算進現金餘額。')], ['算在哪一類資產', true], open);
+    if (open !== '#addAcc') one('#modal-root .x-close').click();
+  }
+  type(field('name'), '家裡的現金'); kind('other'); type(field('class'), '現金'); type(field('balance'), 20_000);
+  await store();
+  assert.equal(cashOnHand(db).total, 100_000);
+});
+
 test('新增帳戶的兩個視窗：先填好的類別跟著種類換；自己打的不動，打的跟先填好的一模一樣也不動；清空或只剩空白，換種類會再填', async () => {
   await go(FULL());
   for (const [hash, button, same] of [['#assets', '#addAcc', '房產'], ['#bank', '#addBankAcc', '現金']]) {
@@ -748,12 +856,12 @@ test('新增帳戶的兩個視窗：先填好的類別跟著種類換；自己�
   }
 });
 
-/** 一筆舊帳戶。 @param {string} type @param {string|undefined} cls */
+/** 一筆舊帳戶。 @param {string|undefined} type @param {string|undefined} cls */
 const old = (type, cls, balance = 500) => ({ id: 'x', name: '舊的', type, class: cls, currency: 'TWD', balance });
 /** 在它出現的那一頁打開編輯視窗：存款在銀行帳戶頁，別的在資產配置頁。 @param {any} acc */
 const edit = async acc => {
   await go(ledger({ accounts: [cash(80_000), acc] }));
-  if (acc.type === 'cash') await bank();
+  if ((acc.type || 'cash') === 'cash') await bank();
   one('[data-edit="x"]').click();
 };
 const shut = () => one('#modal-root .x-close').click();
@@ -771,9 +879,9 @@ test('改舊帳戶：打開時什麼都不代填；只改金額，類別照原�
 
 test('改舊帳戶換種類：原本空白、或跟原種類先填的一字不差，才跟著換，換回原種類就回到打開時的字；別的字，途中換到剛好對得上的種類也不動', async () => {
   const steps = ['cash', 'property', 'insurance-cv', 'investment', 'other', 'property'], follows = ['現金', '房產', '保單', '股票', '', '房產'];
-  for (const [type_, cls] of /** @type {[string, string|undefined][]} */ ([['cash', '現金'], ['property', '房產'], ['insurance-cv', '保單'], ['investment', '股票'], ['cash', ''], ['property', undefined], ['other', '  ']])) {
+  for (const [type_, cls] of /** @type {[string|undefined, string|undefined][]} */ ([['cash', '現金'], ['property', '房產'], ['insurance-cv', '保單'], ['investment', '股票'], ['cash', ''], ['property', undefined], ['other', '  '], [undefined, '現金'], ['', '現金'], [undefined, '']])) {
     await edit(old(type_, cls));
-    assert.deepEqual(steps.map(kind), follows.map((fill, i) => (steps[i] === type_ ? cls ?? '' : fill)), `${type_}「${cls}」`);
+    assert.deepEqual(steps.map(kind), follows.map((fill, i) => (steps[i] === (type_ || 'cash') ? cls ?? '' : fill)), `${type_}「${cls}」`);
     shut();
   }
   for (const [type_, cls] of [['other', '現金'], ['property', '現金'], ['investment', '房產'], ['insurance-cv', '股票'], ['cash', '房產'], ['cash', 'cash'], ['cash', ' 現金 '], ['property', ' 房產'], ['investment', '收藏'], ['loan', '現金']]) {
@@ -839,13 +947,13 @@ test('舊的銀行帳戶改成房產：類別跟著換，存好後現金 100 萬
   assert.deepEqual([total(), new Map(legend()), say('.as-right .ov-count')], ['500', new Map([['現金', '20%'], ['房產', '80%']]), '都差不到 5%']);
 });
 
-test('其他資產與負債的清單：沒填類別的寫歸到的那一類，自己打的照原字；前面的色點跟上面圖例的同一類同一個顏色', async () => {
+test('其他資產與負債的清單：寫它算在哪一類，自己打的字不一樣時寫在括號裡，沒填、算進「其他」的寫種類；前面的色點跟上面圖例的同一類同一個顏色', async () => {
   const at = (/** @type {string} */ id, /** @type {string} */ kindOf, /** @type {number} */ balance, more = {}) => ({ id, name: id, type: kindOf, balance, ...more });
-  await go(ledger({ accounts: [at('自住', 'property', 500_000), at('券商', 'investment', 100_000, { class: '' }), at('保單', 'insurance-cv', 60_000, { class: '  ' }), at('字畫', 'other', 40_000), at('英文', 'other', 30_000, { class: 'cash' }), at('花瓶', 'other', 20_000, { class: ' 收藏 ' }), at('房貸', 'mortgage', 9)] }));
+  await go(ledger({ accounts: [at('自住', 'property', 500_000), at('券商', 'investment', 100_000, { class: '' }), at('保單', 'insurance-cv', 60_000, { class: '  ' }), at('字畫', 'other', 40_000), at('英文', 'other', 30_000, { class: 'cash' }), at('花瓶', 'other', 20_000, { class: ' 收藏 ' }), at('車位', 'property', 8_000, { class: '<i>車位</i>' }), at('存摺', 'other', 7_000, { class: '黃金存摺' }), at('店面', 'property', 100_000, { class: '店面' }), at('房貸', 'mortgage', 9)], assetTargets: goals({ 房產: 90, 店面: 10 }) }));
   const colors = new Map(all('.as-legend button').map(el => [el.querySelector('span').textContent, colorOf(el)]));
-  assert.deepEqual([[...colors.keys()], new Set(colors.values()).size], [['房產', '其他', 'cash', ' 收藏 '], 4]);
+  assert.deepEqual([[...colors.keys()], new Set(colors.values()).size], [['房產', '黃金', '其他', '店面', 'cash', ' 收藏 '], 6]);
   assert.deepEqual(all('.as-table tbody tr').map(tr => [words(tr.querySelector('td')), tr.querySelector('.as-kind').textContent, colorOf(tr.querySelector('.as-kind'))]),
-    [...[['自住', '房產'], ['券商', '其他'], ['保單', '其他'], ['字畫', '其他'], ['英文', 'cash'], ['花瓶', ' 收藏 ']].map(([name, cls]) => [name, cls, colors.get(cls)]), ['房貸', '房貸', '']]);
+    [...[['自住', '房產'], ['券商', '其他', '（證券 / 投資）'], ['保單', '其他', '（保單現值）'], ['字畫', '其他'], ['英文', 'cash'], ['花瓶', ' 收藏 ']].map(([name, cls, kindOf = '']) => [name, cls + kindOf, colors.get(cls)]), ['車位', '房產（<i>車位</i>）', colors.get('房產')], ['存摺', '黃金（黃金存摺）', colors.get('黃金')], ['店面', '店面', colors.get('店面')], ['房貸', '房貸', '']], '有設目標的自成一類，不用括號');
   assert.deepEqual(writes, [], '看一看不會把舊帳戶改掉');
 });
 
