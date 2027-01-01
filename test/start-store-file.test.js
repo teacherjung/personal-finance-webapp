@@ -161,7 +161,7 @@ const REASON = {
 };
 
 /**
- * 拒絕的共同斷言：非零、npm（連第一次安裝）沒被叫到、說明是本題那一種理由，而且本題的暫存資料夾
+ * 拒絕的共同斷言：非零、npm（連第一次安裝）沒被叫到、說明是本題那一種理由而且只說一次，本題的暫存資料夾
  * （專案複本、假資料檔所在的資料夾都在裡面）跑完沒有多出任何檔或資料夾。
  * 暫存資料夾以外的地方不在本題射程。
  */
@@ -170,6 +170,7 @@ function assertRefused(r, project, reason, extra) {
   assert.equal(r.called, false, `寫壞或找不到時要在 npm 之前停下（被叫了：${r.calls.join('、')}）`);
   assert.match(r.out, /這次不啟動/);
   if (typeof reason === 'string') assert.ok(r.out.includes(reason), r.out); else assert.match(r.out, reason, r.out);
+  assert.equal(r.out.split('無法啟動：').length, 2, `理由只說一次：說了兩種，照著看的人不知道要查哪一個。實得：${r.out}`);
   assert.equal(existsSync(join(project, 'data')), false, '不可在專案裡長出 data 資料夾');
   assert.deepEqual(r.added, [], '拒絕時暫存資料夾裡不可多出任何檔或資料夾');
   if (extra) extra();
