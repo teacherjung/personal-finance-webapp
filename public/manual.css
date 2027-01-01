@@ -136,9 +136,9 @@
 .mn-month { display: inline-flex; align-items: center; gap: calc(8 * var(--u)); padding: calc(5 * var(--u)) calc(8 * var(--u)); font: 700 calc(15 * var(--u)) var(--num); }
 .mn-month .ic { margin: 0; }
 
-/* 帶我去…：整頁變暗，只有那個東西亮著 */
+/* 帶我去…：整頁變暗，只有那個東西亮著。圍住它的框是橘的，是全站黑色邊線（C23）的例外，理由在 docs/ui-conventions.md「使用說明書頁」：整理邊線的時候不要改回黑色 */
 .mn-spot { position: fixed; inset: 0; z-index: 90; overflow: hidden; cursor: pointer; }
-.mn-spot > i { position: fixed; border: 3px solid var(--frame); border-radius: 12px; box-shadow: 0 0 0 200vmax rgba(52, 41, 30, .58); }
+.mn-spot > i { position: fixed; border: 3px solid var(--accent); border-radius: 12px; box-shadow: 0 0 0 200vmax rgba(52, 41, 30, .58); }
 .mn-tip { position: fixed; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px 16px; width: min(400px, calc(100vw - 32px)); padding: 16px 18px; border: 2px solid var(--frame); border-radius: 12px; background: var(--card); cursor: default; }
 .mn-tip > img { width: 64px; height: 64px; }
 .mn-tip p { font-size: 15.5px; font-weight: 600; line-height: 1.65; }
