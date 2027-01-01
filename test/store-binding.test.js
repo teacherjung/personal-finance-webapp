@@ -594,6 +594,10 @@ test('沒有本機檔、主檔不在，旁邊的 -wal、-journal 也不在或是
     assert.ok(r.stderr.includes('原因：' + JSON.stringify(why)), r.stderr);
     assert.equal(fs.existsSync(file), false, path);
   }
+  // 主檔有內容就不問真檔在哪裡：用上面那個讀不到連結的替身再開一次，帳本照樣打得開。
+  assert.equal((await openViaRepo(c, file)).ok, true);
+  const open = await openViaRepo({ ...withFault(c, 'readlinkSync', 'EIO', c.root), fault: '' }, file);
+  assert.deepEqual([open.ok, open.stderr.includes('[替身]')], [true, false], open.stderr);
 });
 
 test('本機檔在、STORE_FILE 是先走進目錄連結再回上一層的連結（`hop/../store.db`）：看的是真的會開的那一個帳本旁邊，不是連結旁邊同名的那一個', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {
