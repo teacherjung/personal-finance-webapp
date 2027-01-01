@@ -23,6 +23,7 @@ test('提醒｜過完的那個月支出比收入多：寫是哪個月、多幾�
     detail: '看看錢花在哪。整修房子這種支出，標成「一次性」就不算進來。', until: '2027-01-31' };
   for (const day of ['2027-01-01', '2027-01-17', '2027-01-31']) assert.deepEqual(on(day, [pay, spent]), [want], day);
   assert.deepEqual(on('2027-02-28', [row('2027-01-07', 'expense', 700)]).map(r => [r.key, r.title, r.until]), [['cashflow-negative-2027-01', '1 月支出比收入多 700 元', '2027-02-28']]);
+  assert.deepEqual(on('2027-01-03', [pay, { ...spent, amount: 70000.5 }]).map(r => r.title), ['12 月支出比收入多 1 元'], '剛好半元：印出來是 1 元，就要寫');
   for (const [why, day, transactions] of /** @type {[string, string, any[]][]} */ ([
     ['12 月還沒過完', '2026-12-31', [pay, spent]], ['已經是 2 月', '2027-02-01', [pay, spent]], ['1 月剛付房租', '2027-01-03', [row('2027-01-02', 'expense', 27000)]], ['更早的月份', '2027-01-03', [row('2026-11-17', 'expense', 77000)]],
     ['一樣多', '2027-01-03', [pay, { ...spent, amount: 70000 }]], ['多不到半元', '2027-01-03', [pay, { ...spent, amount: 70000.4 }]], ['一筆都沒有', '2027-01-03', []],

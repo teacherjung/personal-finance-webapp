@@ -533,6 +533,11 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 - **FIN-289｜「配置檢查」的說明開著時，別的分頁改了門檻，最下面那句還是舊的**。位置：public/modules/overview-windows.js 的 `fillPlainInfo`：頁面在後面更新時只換數字、說明與算式，不換下面的註解。「資料來源」那一份的註解裡有連結，換掉的話要重新接上「按了就關窗」。讀程式看到的，#862 以前把 5% 改成 8% 也一樣；關掉再打開就對。完成條件：註解跟著換；補考題。值得做的時機：下次動說明視窗時。 來源：#862 的掃描。
 - **FIN-290｜兩句字跟算法差一點點**。①「設定」的「實際與目標差超過此值」，剛好等於也會提醒、標橘色。②「可支應生活」把收入拉到跟支出一樣多，寫「收入比支出多，現金不會變少」。位置：public/modules/settings.js 的配置偏離那一格；public/modules/overview-info.js 的 `months`。#862 以前就這樣寫。完成條件：改字，先給本人看。值得做的時機：下次請本人看字的時候一起。 來源：#862 的掃描。
 
+## 01/01 「過完的那個月支出比收入多」那一支複審、掃描新增（2）
+
+- **FIN-291｜早上寫過「已解除」的收支提醒，同一天把那個月的銀行對帳單整批刪掉，當天還寫著「已解除」**。位置：public/modules/reminder-board.js 的 `changesOf`：洞察一天看一次，畫面只拿現在的提醒去對；「那個月的對帳單現在沒有」只有後端知道（lib/derive.js `lastMonthFlow` 的 `waiting`）。早上寫的時候是真的處理好了；隔天就不寫，重新匯入以後還是超支的，提醒會回來。完成條件：`/api/summary` 帶出先收起來的是哪幾則，`changesOf` 一起濾掉；補考題。值得做的時機：下次有別的提醒也會先收起來，或動到 `changesOf` 時。 來源：[#863 複審後掃][r863-scan] 1。
+- **FIN-292｜收支提醒的三個小地方**。①月份和 `until` 各讀一次時間：位置在 lib/derive.js 的 `lastMonthFlow`、`monthEnd`；剛好在月底半夜那一下算，會拿到下個月底，換月以後可能寫成「已解除」。②手改的備份把信用卡明細標成 `ledger: 'card'`、`source: 'bank'`，會被當成那個月匯過銀行對帳單：位置在 lib/bills-in.js 的 `bankMissing`；匯入寫的不會這樣。③提醒的按鈕網址有跳脫，沒有考題守：位置在 public/modules/reminder-board.js 的 `goHtml`；`month` 只從後端算出來，不是使用者打的。完成條件：①同一個時間算兩格 ②信用卡明細不算 ③考題種一則壞的 `month`；各補考題。值得做的時機：下次動這幾支時。 來源：[#863 第一輪複審][r863-r1] 低②、[複審後掃][r863-scan] 2、4。
+
 ## 停線、封存或其他擁有線（19）
 
 - **FIN-034｜店名規則預覽與保存保護**。位置：原 #747 分支、程式、測試與既有證據；主幹對應入口＝public/modules/settings-store-rules.js 保存回呼（GS-F04 原落點）。繼續封存、不補驗、不重開、不另 PR 繞過正式阻擋。全部成果保留；只有本人新的明確指示才能重議，且仍須原生核收及正式放行。同一個保存入口的另一個重現記在 FIN-144，只是指路。 來源：[#747 結案][close747]。 FIN-163 剩下的那一處也在這個保存入口。
@@ -707,3 +712,5 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [r778-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/778#issuecomment-7767790026
 [r779-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/779#issuecomment-7776668065
 [r860-r2]: https://github.com/teacherjung/personal-finance-webapp/pull/860#issuecomment-8267149326
+[r863-r1]: https://github.com/teacherjung/personal-finance-webapp/pull/863#issuecomment-8274362217
+[r863-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/863#issuecomment-8274450624
