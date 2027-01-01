@@ -153,6 +153,11 @@ test('每日滾動備份：文件抄的份數＝lib/services/backup.js 的 KEEP_
       `${MAP} 的白話說明沒跟著 KEEP_COPIES=${KEEP_COPIES} 一起改：${line.slice(0, 100)}`);
     assertDone(line, `${MAP}（每日滾動備份 #295）`);
   }
+  for (const p of [PLAN, 'docs/contracts/data-storage.md']) {
+    const said = [...read(p).matchAll(/滾動備份[^。；\n]{0,12}?(\d+)\s*([天份])/g)].map((m) => `${m[1]} ${m[2]}`);
+    assert.ok(said.length, `${p} 沒有寫每日滾動備份留幾份了 ⇒ 這一題要跟著改`);
+    assert.deepEqual([...new Set(said)], [`${KEEP_COPIES} 份`], `${p} 寫的不是留最近 ${KEEP_COPIES} 份`);
+  }
 });
 
 test('雙模式開關：文件用的環境變數名＝lib/hosted.js 真正認的那個', () => {

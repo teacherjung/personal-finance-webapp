@@ -172,7 +172,7 @@ test('裁決⑤：清理失敗不誤刪正式檔、也不影響今天剛建好�
   await reset();
   mkdirSync(BDIR, { recursive: true });
   for (const each of days(1, 31)) writeFileSync(join(BDIR, backupFileName(each)), 'old');
-  // 資料夾唯讀 → rmSync 過期檔會失敗；但今天的備份在 chmod 前已建好（先備份、後清理的順序）
+  // 資料夾唯讀 → 最舊的那一份刪不掉；但今天的備份在 chmod 前已建好（先備份、後清理的順序）
   // ⚠️ 這裡直接測 pruneOldBackups 的失敗路徑（dailyBackupIfDue 的順序＝先 snapshotTo 再 prune，已由上面考題蓋住）
   chmodSync(BDIR, 0o555);
   const out = pruneOldBackups(day(31));
