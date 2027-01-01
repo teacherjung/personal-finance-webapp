@@ -120,13 +120,20 @@ async function startServer(c, storeFile) {
   return { code, started, stdout, stderr, api };
 }
 
-/** 讓子行程裡 fs 的某一支函式碰到資料檔時丟指定的錯誤碼（預先載入的替身），別的檔照常；回傳帶著它的 c。
- * @template {{root:string, env:Record<string,any>}} C @param {C} c @param {'statSync'|'realpathSync'} name @param {string} code @returns {C} */
-function withFault(c, name, code) {
-  const preload = join(c.root, name + '-fault.mjs');
+/** 讓子行程裡 fs 的某一支函式（連同它的 .native）碰到資料檔時丟指定的錯誤碼（預先載入的替身），別的檔照常；回傳帶著它的 c。
+ * side＝改成碰到資料檔旁邊的那一個才丟；skip＝前幾次照常、之後才丟。
+ * @template {{root:string, env:Record<string,any>}} C @param {C} c @param {'statSync'|'lstatSync'|'realpathSync'} name @param {string} code @param {{side?:string, skip?:number}=} when @returns {C} */
+function withFault(c, name, code, { side = '', skip = 0 } = {}) {
+  const preload = join(c.root, 'tmp', name + side + skip + '-fault.mjs');
   fs.writeFileSync(preload, `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
+    let left = ${skip};
+    const faulty = (real) => (p, ...rest) => {
+      if (p === process.env.STORE_FILE + '${side}' && left-- <= 0) throw Object.assign(new Error('stand-in ' + p), { code: '${code}' });
+      return real(p, ...rest);
+    };
     const real = fs.${name};
-    fs.${name} = (p, ...rest) => { if (p === process.env.STORE_FILE) throw Object.assign(new Error('stand-in ' + p), { code: '${code}' }); return real(p, ...rest); };
+    fs.${name} = faulty(real);
+    if (real.native) fs.${name}.native = faulty(real.native);
     syncBuiltinESMExports();`);
   return { ...c, env: { ...c.env, NODE_OPTIONS: '--import ' + pathToFileURL(preload).href } };
 }
@@ -349,6 +356,52 @@ test('本機檔在、真帳本旁邊的 -wal 或 -shm 不能讀或不能寫：�
   assert.ok(absent.ok && absent.history.includes(mark), absent.stdout + absent.stderr);
 });
 
+test('本機檔在、資料檔或它旁邊的檔查不出來（讀取出錯，不是沒有也不是權限）：開始監聽前就拒絕、不猜；本機終端印出是哪一個', async (t) => {
+  const c = fixture(t, 'file');
+  const file = join(c.root, 'ledger', 'store.db');
+  await makeLedger(t, file, 'binding-unknown-' + process.pid + '-' + Date.now());
+  const hashes = sideHashes(file);
+  const before = listing(c.root);
+  for (const [name, when, at] of /** @type {const} */ ([['statSync', {}, file], ['realpathSync', {}, file], ['lstatSync', { side: '-wal' }, file + '-wal']])) {
+    const bad = withFault(c, name, 'EIO', when);
+    const r = await startServer(bad, file);
+    assert.equal(r.started, false, name + ' ' + r.stdout);
+    assert.equal(r.code, 1, r.stderr);
+    const o = await openViaRepo(bad, file);
+    assert.equal(o.ok, false, o.stdout);
+    for (const [text, stderr] of [[r.stderr, r.stderr], [o.message, o.stderr]]) {
+      assert.match(text, /資料檔不存在或讀不到/, name);
+      assert.doesNotMatch(text, /權限/, name);
+      assert.ok(stderr.includes('要查看的檔：' + JSON.stringify(at)), name + ' ' + stderr);
+    }
+    assert.ok(!o.message.includes(c.root), '公開訊息不可帶本機位置');
+    assert.deepEqual(sideHashes(file), hashes, name);
+  }
+  assert.deepEqual(listing(c.root), before);
+  const ok = await openViaRepo(c, file);
+  assert.equal(ok.ok, true, '對照：拿掉替身就開得起來 ' + ok.stdout);
+});
+
+test('本機檔在、STORE_FILE 是先走進目錄連結再回上一層的連結（`hop/../store.db`）：看的是真的會開的那一個帳本旁邊，不是連結旁邊同名的那一個', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {
+  const c = fixture(t, 'file');
+  const file = join(c.root, 'actual', 'store.db'), beside = join(c.root, 'store.db'), link = join(c.root, 'link.db');
+  const mark = 'binding-hop-' + process.pid + '-' + Date.now();
+  await makeLedger(t, file, mark);
+  fs.mkdirSync(join(c.root, 'actual', 'child'));
+  fs.symlinkSync(join('actual', 'child'), join(c.root, 'hop'));
+  fs.symlinkSync('hop/../store.db', link);   // 不可以用 join 組：它會先把 `..` 消掉
+  fs.writeFileSync(beside, 'another-ledger');
+  fs.writeFileSync(beside + '-wal', 'w', { mode: 0o400 });
+  const ok = await openViaRepo(c, link);
+  assert.ok(ok.ok && ok.history.includes(mark), '別的帳本旁邊的檔唯讀，跟這一個沒有關係：' + ok.stdout + ok.stderr);
+  fs.chmodSync(beside + '-wal', 0o600);
+  fs.writeFileSync(file + '-shm', 's', { mode: 0o400 });
+  const o = await openViaRepo(c, link);
+  assert.equal(o.ok, false, o.stdout);
+  assert.match(o.message, /資料檔旁邊的 -shm 檔讀寫權限不對/);
+  assert.ok(o.stderr.includes('要查看的檔：' + JSON.stringify(file + '-shm')), o.stderr);
+});
+
 test('本機檔在、STORE_FILE 指到只有 1 位元組而且讀不到的檔：理由說 1 位元組，不說成權限', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {
   const c = fixture(t, 'file');
   const file = join(c.root, 'one-byte.db');
@@ -435,8 +488,8 @@ test('本機檔在、STORE_FILE 指到旁邊帶沒收尾 -journal 的外來 SQLi
   assert.equal(viaLink.ok, false, viaLink.stdout);
   assert.match(viaLink.message, /沒收尾的日誌/);
   assert.ok(viaLink.stderr.includes('日誌：' + JSON.stringify(file + '-journal')), '要印真檔旁邊的那一個：' + viaLink.stderr);
-  // 查真檔位置那一步自己失敗時，照原本的位置印：低階錯誤的原文帶著本機位置，不可取代這則拒絕跑到公開訊息裡。
-  const unresolved = await openViaRepo(withFault(c, 'realpathSync', 'EIO'), file);
+  // 開檔前查得到真檔、說日誌時卻查不到了：低階錯誤的原文帶著本機位置，不可取代這則拒絕跑到公開訊息裡；位置也還是要印得對。
+  const unresolved = await openViaRepo(withFault(c, 'realpathSync', 'EIO', { skip: 1 }), file);
   assert.match(unresolved.message, /沒收尾的日誌/);
   assert.ok(unresolved.stderr.includes('日誌：' + JSON.stringify(file + '-journal')), unresolved.stderr);
   assert.deepEqual(sideHashes(file), hashes);
