@@ -83,6 +83,24 @@ export function accountTypeOptions() {
 export const isLiabilityAccount = (x) => LIABILITY_TYPES.has(x?.type || '') || Number(x?.balance) < 0;
 
 /**
+ * 資產類別寫成文字。不用 `lib/derive.js` 的 textOf：手改過的備份存成清單（['房產']）或數字 0 的，寫得成文字，歸類不可以因此換地方；
+ * 一轉字串就拋錯的才用 blank 代替。 @param {unknown} v @param {string} blank
+ */
+export const classText = (v, blank) => { try { return String(v); } catch { return blank; } };
+
+/**
+ * 這個帳戶算在哪一類資產。填了就照原字，英文的 cash、前後的空白都不動；沒填、空字串、只有空白的才看種類：
+ * 存款算現金，房產算房產，別的資產都算其他。連種類都沒有的當存款：現金餘額也是這樣算，兩邊要對得起來。
+ * 要在加總之前問：加總之後，使用者自己打的 cash 跟沒填的就分不出來了。
+ * 放在前端這一側，是因為 `lib/` 讀得到 `public/`、反過來不行；總覽跟資產配置頁讀同一份，才不會各算各的。
+ * @param {{ class?: unknown, type?: unknown }} account @returns {string}
+ */
+export function accountClass({ class: own, type }) {
+  const byType = !type || type === 'cash' ? '現金' : type === 'property' ? '房產' : '其他';
+  return !own || (typeof own === 'string' && !own.trim()) ? byType : classText(own, byType);
+}
+
+/**
  * 帳戶表單的幣別下拉選項。**必須與 `lib/schema.js` 的 `CURRENCIES` 精確相等**（考題釘住）：
  * 枚舉有、這裡沒有的幣別根本選不到（只能靠改資料庫設上去）。
  *（#409 之前更糟：那種帳戶一被打開儲存就靜靜變成第一個選項 `TWD`、之後每次換算都用錯匯率

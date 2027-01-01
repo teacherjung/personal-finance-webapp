@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { LIABILITY_TYPES } from '../public/modules/accounts-model.js';
 import { buildPortfolioModel } from '../public/modules/portfolio-model.js';
 
 const holdings = [
@@ -64,6 +65,25 @@ test('投資模型｜持股、成本、資產分類與帳戶都維持台幣口�
     ['黃金存摺', 500]
   ]);
   assert.deepEqual(model.regionMap, { 美國: 6_400, 台灣: 200 });
+});
+
+test('投資模型｜負債不算進現金與黃金：存著「現金」或「黃金」、欠款填正的填負的都一樣，點開的明細也不列；旁邊真的現金與黃金照算，存款沒填類別也算現金', () => {
+  const own = [
+    { name: '活存', type: 'cash', class: '現金', currency: 'TWD', balance: 700 }, { name: '零錢', type: 'other', class: '現金', currency: 'TWD', balance: 70 },
+    { name: '沒填類別', type: 'cash', currency: 'TWD', balance: 7 }, { name: '房子', type: 'property', class: '房產', currency: 'TWD', balance: 7_000 }, { name: '空的', type: 'cash', class: '現金', currency: 'TWD', balance: 0 },
+    { name: '金存摺', type: 'cash', class: '黃金', currency: 'TWD', balance: 40 }, { name: '金條', type: 'other', class: '黃金', currency: 'TWD', balance: 4 }];
+  /** 股票、債券、現金、黃金、四種合計，和兩份明細的名字。 @param {any[]} debts */
+  const read = debts => {
+    const model = buildPortfolioModel(holdings, [...debts, ...own], { usdTwd: 32, ib: {} });
+    return [model.eqV, model.bondV, model.cashV, model.goldAll, model.allBase, model.cashAccounts.map(account => [account.name, account.valueTwd]), model.goldAccounts.map(account => [account.name, account.valueTwd])];
+  };
+  const without = [6_600, 300, 777, 1_644, 9_321, [['活存', 700], ['零錢', 70], ['沒填類別', 7]], [['金存摺', 40], ['金條', 4]]];
+  assert.deepEqual(read([]), without);
+  for (const type of LIABILITY_TYPES) for (const kept of ['現金', '黃金']) for (const balance of [300_000, 0, -300_000]) {
+    assert.deepEqual(read([{ name: '欠款', type, class: kept, currency: 'TWD', balance }]), without, `${type} 存著「${kept}」、餘額 ${balance}`);
+  }
+  const model = buildPortfolioModel([], [{ name: '歐元貸款', type: 'loan', class: '現金', currency: 'EUR', balance: 300 }], { usdTwd: 32, ib: {} });
+  assert.deepEqual(model.missingFx, [{ currency: 'EUR', count: 1, liabilities: 1 }], '不算進現金，缺匯率的提醒還是要說到這筆負債');
 });
 
 test('投資模型｜缺官方淨值時用 IB 持股與負現金算槓桿', () => {
