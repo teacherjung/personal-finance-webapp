@@ -412,7 +412,7 @@ test('本機檔在、資料檔或它旁邊的檔查不出來（讀取出錯，�
   assert.equal(ok.ok, true, '對照：拿掉替身就開得起來 ' + ok.stdout);
 });
 
-test('本機檔在、STORE_FILE 直接寫「連到別處的資料夾/../帳本」：檢查、讀寫、說日誌在哪裡，三件都是同一個檔；另一個帳本怎麼了都不影響，也不會被改到', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {
+test('本機檔在、STORE_FILE 直接寫「連到別處的資料夾/../帳本」：檢查、讀寫、備份、說日誌在哪裡，都是同一個檔；另一個帳本怎麼了都不影響，也不會被改到', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {
   const c = fixture(t, 'file');
   fs.mkdirSync(join(c.root, 'actual', 'child'), { recursive: true });
   fs.symlinkSync(join('actual', 'child'), join(c.root, 'hop'));
@@ -424,19 +424,20 @@ test('本機檔在、STORE_FILE 直接寫「連到別處的資料夾/../帳本�
   assert.equal(fs.realpathSync.native(text), other, '前提：檔案系統自己走，會走到另一個帳本');
   const settle = (/** @type {string} */ file) => { const d = new DatabaseSync(file); d.prepare('SELECT count(*) FROM kv').get(); d.close(); };   // 正常關掉一次，旁邊的兩個檔會收走
   settle(other); settle(used);
-  const kept = sideHashes(other);
+  const holds = (/** @type {string} */ file, /** @type {string} */ mark) => { const d = new DatabaseSync(file); try { return /** @type {any} */ (d.prepare("SELECT data FROM kv WHERE key = 'history'").get()).data.includes(mark); } finally { d.close(); } };   // 不可以唯讀開：那樣旁邊的兩個檔會留著
+  const shelf = () => fs.readdirSync(join(c.root, 'actual')).sort().map(name => [name, name === 'child' ? '' : sha(join(c.root, 'actual', name))]);
+  const kept = shelf();   // 另一個帳本的資料夾裡有什麼、各是什麼內容
   // 另一個帳本旁邊的檔唯讀，跟這次要開的沒有關係：照常啟動，讀到的、存進去的都是要開的那一個。
   fs.writeFileSync(other + '-wal', '', { mode: 0o400 });
   const r = await startServer(c, text);
   assert.equal(r.started, true, r.stderr);
   assert.equal(r.api?.status, 200, r.api?.body);
   assert.deepEqual([marks.used, marks.other].map(m => r.api?.body.includes(m)), [true, false]);
-  const saved = await openViaRepo(c, text, `db.history.push({ id: ${JSON.stringify(marks.later)}, month: '2026-03', amount: 3 }); await repo.saveDb(db); db.history = (await repo.getDb()).history;`);
+  const saved = await openViaRepo(c, text, `db.history.push({ id: ${JSON.stringify(marks.later)}, month: '2026-03', amount: 3 }); await repo.saveDb(db); repo.backupNow(); db.history = (await repo.getDb()).history;`);
   assert.ok(saved.ok && saved.history.includes(marks.later), saved.stdout + saved.stderr);
   fs.rmSync(other + '-wal');
-  assert.deepEqual(sideHashes(other), kept, '另一個帳本沒有被改到');
-  settle(used);
-  assert.ok(fs.readFileSync(used).includes(marks.later), '存進去的在要開的那一個');
+  assert.deepEqual(shelf(), kept, '另一個帳本和它的備份沒有被改到，旁邊也沒有多出檔');
+  assert.deepEqual([holds(used, marks.later), holds(used + '.manual.bak', marks.later)], [true, true], '存進去的、備份的都是要開的那一個');
   // 換成要開的那一個旁邊的檔唯讀：拒絕，說的是它旁邊的那一個。
   fs.writeFileSync(used + '-shm', 's', { mode: 0o400 });
   const refused = await startServer(c, text), asked = await openViaRepo(c, text);
@@ -462,7 +463,7 @@ test('本機檔在、STORE_FILE 直接寫「連到別處的資料夾/../帳本�
   const hot = await openViaRepo(c, text);
   assert.match(hot.message, /沒收尾的日誌/);
   assert.ok(hot.stderr.includes('日誌：' + JSON.stringify(used + '-journal')), hot.stderr);
-  assert.deepEqual(sideHashes(other), kept, '從頭到尾，另一個帳本都沒有被改到');
+  assert.deepEqual(shelf(), kept, '從頭到尾，另一個帳本都沒有被改到');
 });
 
 test('本機檔在、STORE_FILE 是先走進目錄連結再回上一層的連結（`hop/../store.db`）：看的是真的會開的那一個帳本旁邊，不是連結旁邊同名的那一個', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {
