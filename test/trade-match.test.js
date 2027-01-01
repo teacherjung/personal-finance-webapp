@@ -378,6 +378,10 @@ test('照報表記成交｜照多收的那一列更正過、又改回去：以�
   for (const next of ['T2n A', 'A T2n']) { stops('跟更正過的內容一模一樣的那一列有自己的編號，是另一筆', 'An', 'A2,n', next); stops('那一筆帳上也有', 'An T2n', 'A2,n T2n', next); }
   for (const next of ['A2 A', 'A A2']) assert.equal(takes('更正過的那一筆也列出來了，另一列就是另一筆', ['txn 7001 1199 2', '沒有編號 1199 1', '沒有編號 1199 2'], 'An', 'A2,n', next).length, 3);
   stops('名稱這次沒寫，看不出是哪一版', 'An', 'A1,n', 'T1'); stops('兩筆更正成一模一樣，這次只列出一筆：另一筆說不定改回去了', 'An Tn', 'A2,n T2,n', 'A2 A'); stops('兩筆更正的是不同的格子，各跟各的更正前比', 'An Tn', 'A2,n T5,n', 'T6');
+  // 只比換過的那幾格：改回去的那一次，別的格子說不定也更正了。T5 換的是交割日，這一列沒寫交割日、手續費是另外的
+  stops('只比換過的那幾格', 'An', 'A5,n', 'B'); stops('兩筆換的格子不一樣，各比各的那幾格', 'An Tn', 'A2,n T5,n', 'B');
+  stops('兩筆的編號種類不一樣，各比各的那一種', 'An Td', 'A2,n T2,d', 'Tn'); stops('同一份裡有的寫了手續費、有的沒寫，各比各有寫的', 'An', 'A2,n', 'U A4');
+  assert.equal(take(after('帳戶', ['An', 'A2,n']).map(row => ({ ...row, sourceAccountId: undefined })), paper('A', CELLS)), null, '帳上那一筆沒有另外記帳戶，看鍵裡面的');
   // 手續費寫 `1,777` 的，以前讀成沒有：更正前記的是哪一種，就照那一種比
   for (const first of ['[Ln]', 'L2n']) stops('手續費兩種讀法，有一種跟更正前的一樣', first, 'L3,n', 'L'); for (const first of ['[Lnd]', 'L2nd']) stops('手續費兩種讀法，有一種跟更正前的一樣；換了一種編號', first, 'L3,nd', 'Ld');
   takes('內容不是更正前的', ['txn 7001 1199 2', '沒有編號 1199 1777'], 'An', 'A2,n', 'L'); takes('內容不是更正前的', ['txn 7001 1199 2', '沒有編號 1199 7'], 'An', 'A2,n', 'U'); takes('同一種編號、號碼不同，是另一筆', ['txn 7001 1199 2', 'txn 7020 1199 1'], 'An', 'A2,n', 'Tn');
