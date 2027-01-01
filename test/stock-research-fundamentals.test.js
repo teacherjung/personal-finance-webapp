@@ -235,6 +235,18 @@ test('基本面 HTML｜無 SEC 資料仍保留八組研究問題與手動內容�
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
 });
 
+test('基本面 HTML｜撞名的那一家：手上有照代號查來的資料也整份不用，說清楚為什麼沒有，不給更新鈕', () => {
+  const input = { cache: { ...cache(), refreshError: { message: '上次更新失敗' } }, legacyMetrics: '自己寫的觀察' };
+  const own = /Apple Inc\.|SEC 官方指標|NotEasy 衍生指標|data-stock-fundamentals-refresh|最近成功|上次更新失敗/;
+  assert.match(stockFundamentalsHtml(input, { esc }), own, '對照：同一份資料，不是撞名就照常顯示');
+
+  const html = stockFundamentalsHtml({ ...input, symbol: 'CO<ST', currency: 'G<P', otherCompany: { company: 'Cost<co', currency: 'U<D' } }, { esc });
+  assert.match(html, /系統認得的 CO&lt;ST 是用 U&lt;D 買賣的「Cost&lt;co」；這一檔用 G&lt;P 買賣，當成另一家公司，所以不查、也不顯示。/);
+  assert.doesNotMatch(html, own);
+  assert.doesNotMatch(html, /先顯示/, '沒有東西可顯示，就不要說「先顯示官方原始值」');
+  assert.match(html, /研究這家公司要問的八組問題[\s\S]*自己寫的觀察/, '不靠官方資料的兩塊照舊');
+});
+
 test('基本面來源連結｜非 http(s) 不產生可點連結', () => {
   const value = cache();
   value.data.metrics.revenue.latestQuarter.filingUrl = 'javascript:alert(1)';

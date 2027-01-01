@@ -5,7 +5,7 @@ import { ACCENT, CHART, PALETTE } from './theme.js';
 import { marginCallDistance } from './portfolio-calculations.js';
 import { bySize, companyExposure, companyRegionOf, equitySources, fxExposure, REGION_MIN_PCT, regionDisplayRows, showsRegionAlone, unclassifiedRows } from './portfolio-exposure.js';
 import { ETF_COUNTRIES, MULTI_COUNTRY, companyKey } from './portfolio-companies.js';
-import { isOverCap, stockExposureBySymbol } from './portfolio-risk.js';
+import { digitsOverCap, isOverCap, stockExposureByCompany } from './portfolio-risk.js';
 import { addUp } from './money-math.js';
 
 /** @typedef {{ id?: string, symbol?: string, layer?: string, currency?: string, country?: string, valueTwd: number }} VisualRow */
@@ -96,9 +96,12 @@ export function disciplineSection(rows, regionSources, equityValue, netWorth, le
   const percentOfNetWorth = (value) => value / netWorth * 100;
   const row = (label, value, cap, over, tip, unit = '%', overLabel = '凍結') => {
     const finite = isFinite(value);
-    const valueText = unit === 'x' ? (finite ? value.toFixed(2) + 'x' : '∞') : fmtPct(value);
+    const digits = unit === 'x' ? 2 : over ? digitsOverCap(value, cap) : 1;
+    const valueText = unit === 'x' ? (finite ? value.toFixed(digits) + 'x' : '∞') : fmtPct(value, digits);
     const capText = unit === 'x' ? cap + 'x' : cap + '%';
-    const tag = over ? `<b class="neg rv-tag">${overLabel}</b>` : '<span class="pos rv-tag">✓</span>';
+    // 只超過一點點、印出來跟上限同一個數字時，標「剛超過」才看得懂為什麼是紅的。
+    const word = Number(value.toFixed(digits)) <= cap ? '剛超過' : overLabel;
+    const tag = over ? `<b class="neg rv-tag">${word}</b>` : '<span class="pos rv-tag">✓</span>';
     return `<div class="rrow cap-row tip-row" tabindex="0" data-bar="${label}">
       <span class="nowrap">${label}</span>
       ${capBar(finite ? value : cap * 2, cap, over)}
@@ -109,8 +112,8 @@ export function disciplineSection(rows, regionSources, equityValue, netWorth, le
   const shareRow = (label, value, cap, tip) => row(label, percentOfNetWorth(value), cap, isOverCap(value, netWorth, cap), tip);
   const items = [];
   items.push(shareRow('股票總曝險', equityValue, caps.equity, [['股票來自', bySize(equitySources(rows))]]));
-  Object.entries(stockExposureBySymbol(rows)).sort((a, b) => b[1] - a[1])
-    .forEach(([symbol, value]) => items.push(shareRow(esc(symbol), value, caps.stock, [['直接持有', [[symbol, value]]]])));
+  stockExposureByCompany(rows).sort((a, b) => b.value - a.value)
+    .forEach(({ name, held, value }) => items.push(shareRow(esc(name), value, caps.stock, [['直接持有', bySize(held)]])));
   const capOf = (/** @type {string} */ region) => region === '中國' ? caps.china : caps.country;
   const capped = bySize(Object.entries(regionSources).filter(([region]) => region !== '美國' && region !== '其他').map(([region, item]) => /** @type {[string, number]} */ ([region, item.v])));
   // 佔比小的國家收成一句，免得這張卡變成一長串；超過上限的再小也要列（上限可以設成 0）。

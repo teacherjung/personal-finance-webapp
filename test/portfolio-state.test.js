@@ -20,6 +20,15 @@ test('投資分層｜缺省與原型名稱沿未知退路且保留來源', () =>
   assert.deepEqual(rows, before);
 });
 
+test('投資分層｜每一層的金額跟持股的先後無關', () => {
+  const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+  for (const [values, all] of /** @type {[number[], number][]} */ ([[[2_099 * 31.2, 11_400, 901 * 31.2], 105_000], [[9_000_004_999.999998, .000001, .000001], 9_000_005_000]])) {
+    assert.equal(new Set(orders.map(order => order.reduce((sum, i) => sum + values[i], 0))).size, 2, '前提：直接加會跟著先後變');
+    for (const order of orders) assert.deepEqual(buildPortfolioPageState({ rows: order.map(i => ({ symbol: 'SYNTH', layer: 'core', valueTwd: values[i] })), regionMap: {}, equityValue: all, settings: {},
+      snapshots: [], totalCost: 0, totalValue: all, ibTrades: [], parseLocalDate, layers }).layerValues.core, all, String(order));
+  }
+});
+
 test('投資頁狀態｜分層、QQQM 核心佔比與未知分層退路維持原口徑', () => {
   const state = buildPortfolioPageState({
     rows: [

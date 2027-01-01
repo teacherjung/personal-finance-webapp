@@ -293,7 +293,7 @@ test('借款超過持股市值：槓桿、佔比都算不出來才不見的，�
 
 test('淨資產變成負的：佔比算不出來才不見的，不寫「已解除」；借款還沒超過持股，不會有淨值為負的那一則來擋', async () => {
   await reset();
-  const conc = ['conc-country-台灣', 'conc-equity-total', 'conc-stock-TSM'];
+  const conc = ['conc-country-台灣', 'conc-equity-total', 'conc-stock-2330'];
   const owe = async (/** @type {number} */ balance, /** @type {number} */ quantity) => {
     const db = store.load(); db.accounts = [{ id: 'm', name: '測試房貸', type: 'mortgage', class: '負債', currency: 'TWD', balance }, { id: 'a', name: '測試銀行', type: 'cash', class: '現金', currency: 'TWD', balance: 70000 }];
     db.holdings = [{ id: 'h', symbol: 'TSM', name: '台積電', layer: 'stock', region: '台灣', currency: 'USD', quantity, avgCost: 70, price: 70 }]; store.save(db);
@@ -316,6 +316,20 @@ test('多空相抵，持股總值變成負的、淨資產還是正的：超過�
   };
   assert.deepEqual(await shortAt(70), [1030, 30, ['conc-stock-ZZLONG'], []]);
   assert.deepEqual(await shortAt(170), [930, -70, ['conc-stock-ZZLONG'], []]);
+});
+
+test('個股上限的舊書籤照手上的代號記：還超過上限的是同一則，不寫「已解除」、也不標「新」；真的賣掉了照樣寫', async () => {
+  for (const codes of [['TSM'], ['GOOG'], ['GOOGL', 'GOOG'], ['ZZOTHER']]) for (const mark of [{}, { classRule: 1 }]) {   // 書籤有沒有 classRule 都要換：那一格只管「偏離目標」
+    const look = async (/** @type {string[]} */ held) => {
+      const reminders = codes.map(code => ({ key: `conc-stock-${code}`, title: code, module: '投資', level: 'warn', until: null }));
+      await reset({ accounts: [{ id: 'a', name: '測試銀行', type: 'cash', class: '現金', currency: 'TWD', balance: 700000 }], insightState: bmSeed({ reminders, ...mark }) });
+      const db = store.load(); db.holdings = held.map((symbol, i) => ({ id: `h${i}`, symbol, name: '測試', layer: 'stock', currency: 'USD', quantity: 100, avgCost: 70, price: 70 })); store.save(db);
+      const { reminders: said } = await run();
+      return [said.new, said.cleared, said.ongoing].map(list => list.filter((/** @type {any} */ r) => r.key.startsWith('conc-stock-')).map((/** @type {any} */ r) => r.title.split(' ')[0]));
+    };
+    assert.deepEqual(await look(codes), [[], [], [codes.join('＋')]]);
+    assert.deepEqual(await look([]), [[], codes, []]);
+  }
 });
 
 test('沒填類別的帳戶，舊書籤拿種類的英文（只打空白的拿那段空白）當類別：還偏離目標的是同一則，不寫「已解除」、也不標「新」；回到範圍內的照樣寫；別的類別照原字認', async () => {

@@ -85,6 +85,16 @@ export function companyKey(h) {
   return BY_SYMBOL[symbol] && !knownCompany(h) ? `${symbol}（${String(h.currency || '').trim().toUpperCase()}）` : symbol;
 }
 
+/**
+ * 跟這一筆同一家公司的全部代號（兩種股別、本國股加 ADR）；沒登記的、撞名的那一家，就只有它自己。
+ * 單一個股上限管的是「一家公司出事會傷多重」：一個代號算一次的話，同一家拆成兩半，看起來會各自安全。
+ * @param {CompanyHolding} h @returns {string[]}
+ */
+export function companySymbols(h) {
+  const known = knownCompany(h);
+  return known ? Object.keys(BY_SYMBOL).filter(symbol => BY_SYMBOL[symbol].company === known.company) : [companyKey(h)];
+}
+
 /** 個股研究頁的網址；只有撞名的那一家才需要帶幣別。 @param {CompanyHolding} h */
 export function stockPageHash(h) {
   const symbol = normalizePortfolioSymbol(h.symbol);

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { addUp } from '../public/modules/money-math.js';
 import { researchFormModel, researchSectionHtml } from '../public/modules/portfolio-research.js';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -56,6 +57,20 @@ test('個股研究卡｜同代號拆成多筆時只顯示一張卡並合併報�
   assert.equal((html.match(/data-add-cp="AAPL"/g) || []).length, 1);
   assert.equal((html.match(/id="cp_AAPL"/g) || []).length, 1);
   assert.match(html, />\+20\.0%<\/span>/);
+});
+
+test('個股研究卡｜同代號拆成三筆，換個先後報酬率都一樣', () => {
+  const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]], sum = (/** @type {number[]} */ values, /** @type {number[]} */ order) => order.reduce((total, i) => total + values[i], 0);
+  for (const [pnl, cost] of [[[466.56, 177.42, 4_501.02], [70_000, 0, 0]], [[3_990, 0, 0], [2_024.06, 2_168.33, 15_807.61]]]) {
+    assert.equal(new Set(orders.map(order => (sum(pnl, order) / sum(cost, order) * 100).toFixed(1))).size, 2, '前提：直接加，印出來的報酬率會差 0.1%');
+    const shown = orders.map(order => researchSectionHtml(order.map(i => holding({ costTwd: cost[i], pnlTwd: pnl[i] })), [], formatters).match(/\+([\d.]+%)/)?.[1]);
+    assert.deepEqual([new Set(shown).size, shown.includes(undefined)], [1, false], String(pnl));
+  }
+  const even = [9_000_004_999.999998, .000001, -9_000_004_999.999998, -.000001], turns = [[0, 1, 2, 3], [3, 0, 2, 1]];   // 剛好抵銷：賺的跟賠的，或買進跟放空的成本
+  assert.ok(sum(even, turns[1]) < 0 && turns[1].reduce((total, i) => addUp([total, even[i]]), 0) < 0, '前提：直接加、或一次只加兩個，有的先後會變成賠');
+  for (const turn of turns) for (const each of [(/** @type {number} */ i) => ({ costTwd: 7, pnlTwd: even[i] }), (/** @type {number} */ i) => ({ costTwd: even[i], pnlTwd: 7 })]) {
+    assert.match(researchSectionHtml(turn.map(i => holding(each(i))), [], formatters), /tag green">\+0\.0%/, String(turn));
+  }
 });
 
 test('個股研究卡｜所有使用者文字與資料屬性進 HTML 前都消毒', () => {

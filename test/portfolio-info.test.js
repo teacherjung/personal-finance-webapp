@@ -40,6 +40,7 @@ test('投資說明｜紀律檢查維持淨資產、穿透、軟上限與生存�
   assert.match(html, /國家曝險採<b>穿透<\/b>計算/);
   assert.match(html, /還沒選國家的持股沒算進去/);
   assert.match(html, /認不得的公司，層要選「個股」才算/);
+  assert.match(html, /系統認得是同一家公司的兩個代號（例如 GOOG 和 GOOGL），合起來算；認不得的，各算各的/);
   assert.match(html, /軟上限/);
   assert.match(html, /單一個股 5%・股票總曝險 90%・單一國家 15%（中國 12%）・IB 融資槓桿 1\.3x/);
   assert.match(html, /維持保證金率（25%/);

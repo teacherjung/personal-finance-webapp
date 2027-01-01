@@ -27,14 +27,12 @@ export function buildPortfolioModel(holdings, accounts, settings) {
     const f = fxFor(table, h.currency);
     if (Number(h.quantity || 0) !== 0) usage.note(f);   // 零股數不算曝險
     const rate = f.missing ? 0 : f.rate;
-    const valueTwd = tidy(Number(h.price || 0) * Number(h.quantity || 0) * rate);
-    const costTwd = holdingCost(h) * rate;
-    return { ...h, valueTwd, costTwd, pnlTwd: valueTwd - costTwd, fxMissing: f.missing, fxSource: f.source };
+    const valueTwd = tidy(Number(h.price || 0) * Number(h.quantity || 0) * rate), costTwd = tidy(holdingCost(h) * rate);
+    return { ...h, valueTwd, costTwd, pnlTwd: addUp([valueTwd, -costTwd]), fxMissing: f.missing, fxSource: f.source };
   });
   const worth = (/** @type {{ valueTwd: number }[]} */ list) => addUp(list.map(each => each.valueTwd));
   const total = worth(rows);
-  const totalCost = rows.reduce((sum, row) => sum + row.costTwd, 0);
-  const totalPnl = total - totalCost;
+  const totalCost = addUp(rows.map(row => row.costTwd)), totalPnl = addUp([total, -totalCost]);
 
   const stockRows = rows.filter(row => compOf(row).type === 'equity');
   const bondRows = rows.filter(row => compOf(row).type === 'bond');

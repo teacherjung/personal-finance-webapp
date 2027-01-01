@@ -177,7 +177,9 @@ export function createStockResearchPage(deps) {
     });
     let fundamentals = null;
     const fundamentalsPath = `/stock-fundamentals/${encodeURIComponent(symbol)}`;
-    if (activeTab === 'fundamentals' && model.availability.state !== 'empty') {
+    // 官方財報只能照代號查：撞名的那一家查到的會是另一家公司的數字，所以不查。
+    const wantsFundamentals = activeTab === 'fundamentals' && model.availability.state !== 'empty' && !model.otherCompany;
+    if (wantsFundamentals) {
       try {
         fundamentals = await deps.api(fundamentalsPath);
       } catch (error) {
@@ -242,7 +244,7 @@ export function createStockResearchPage(deps) {
       });
     });
 
-    if (activeTab === 'fundamentals' && model.availability.state !== 'empty') {
+    if (wantsFundamentals) {
       let currentFundamentals = fundamentals;
       /** @type {Promise<void>|null} */
       let refreshPromise = null;

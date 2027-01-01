@@ -114,13 +114,17 @@ function taxonomyOf(metrics) {
 /**
  * @param {{
  *   cache?:unknown,
+ *   symbol?:unknown,
+ *   currency?:unknown,
+ *   otherCompany?:unknown,
  *   refreshing?:unknown,
  *   watchMetrics?:unknown,
  *   legacyMetrics?:unknown
  * }} input
  */
 export function buildStockFundamentalsViewModel(input = {}) {
-  const cache = objectOrEmpty(input.cache);
+  // 撞名的那一家：照代號查來的是另一家公司的數字，呼叫端就算遞了進來也整份不用。
+  const other = objectOrEmpty(input.otherCompany), cache = objectOrEmpty(other.company ? null : input.cache);
   const data = objectOrEmpty(cache.data);
   const company = objectOrEmpty(data.company);
   const metrics = objectOrEmpty(data.metrics);
@@ -151,7 +155,9 @@ export function buildStockFundamentalsViewModel(input = {}) {
   ));
 
   return {
-    symbol: text(cache.symbol || data.symbol),
+    symbol: text(cache.symbol || data.symbol || input.symbol),
+    currency: text(input.currency),
+    otherCompany: { name: text(other.company), currency: text(other.currency) },
     market: text(data.market),
     company: {
       name: text(company.name),
@@ -164,7 +170,7 @@ export function buildStockFundamentalsViewModel(input = {}) {
     hasData: Boolean(cache.data && typeof cache.data === 'object'),
     refreshing: Boolean(input.refreshing),
     errorMessage: text(error.message),
-    warnings: [
+    warnings: other.company ? [] : [   // 方法那幾句說「先顯示官方原始值」，撞名的那一家沒有東西可顯示
       ...arrayOrEmpty(data.warnings)
         .filter(item => text(item?.code) !== 'METRIC_MISSING')
         .map(item => text(item?.message))
@@ -323,6 +329,10 @@ function metricsTableHtml(title, metrics, e) {
 
 /** @param {ReturnType<typeof buildStockFundamentalsViewModel>} view @param {(value:any)=>string} e */
 function statusHtml(view, e) {
+  const other = view.otherCompany;
+  if (other.name) {
+    return `<div class="stock-fundamental-status"><div><b>這一檔沒有官方財報可看</b><span>官方財報只能照代號查。系統認得的 ${e(view.symbol)} 是用 ${e(other.currency)} 買賣的「${e(other.name)}」；這一檔用 ${e(view.currency)} 買賣，當成另一家公司，所以不查、也不顯示。</span></div></div>`;
+  }
   const label = view.refreshing
     ? '正在更新 SEC 官方資料'
     : view.hasData
