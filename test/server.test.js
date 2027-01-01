@@ -60,6 +60,9 @@ test('交易 CRUD：新增→讀回→修改→刪除', async () => {
   await DELETE_(`/transactions/${created.id}`);
   const list2 = await GET('/transactions');
   assert.ok(!list2.some((t) => t.id === created.id), '刪除後列表不該再有');
+  // 例：頁面還開著，那一筆已經在別的視窗刪掉了。訂閱頁拖曳換順序時靠這個代號分辨
+  const gone = await PUT(`/transactions/${created.id}`, { amount: 1 });
+  assert.deepEqual([gone.status, await gone.json()], [404, { error: 'not found', code: 'not_found' }]);
 });
 
 test('PUT /api/settings：部分更新會合併、不會蓋掉其他設定', async () => {

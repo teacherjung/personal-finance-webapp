@@ -952,7 +952,7 @@ function subscriptionsTableHtml(rows, validSet, opts = {}) {
 // 拖曳排序：放開後依新順序寫回每筆的 order，並切換成手動排序
 let draggedId = null;
 // 頁面開著時在別處刪掉的那一筆存不進去，略過就好：不略過的話，其他筆都存好了，畫面卻停在舊的順序。
-// 是不是刪掉了，重讀一次清單才算數：編號存成數字的（舊備份），那一筆還在，後端也說刪掉了。照抄那句是假話，只說儲存失敗。
+// 是不是刪掉了，重讀一次清單才算數：編號存成數字的（舊備份），那一筆還在，後端也說找不到。照抄那句是假話，只說儲存失敗。
 const saveOrder = (id, order) => api('/subscriptions/' + id, { method: 'PUT', body: { order } })
   .catch(async e => { if ((await api('/subscriptions')).some(s => String(s.id) === id)) throw e.code === 'not_found' ? new Error('') : e; });
 async function applyOrder(ids, listKey) {

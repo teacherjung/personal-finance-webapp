@@ -891,7 +891,7 @@ const drag = async (id, target, below) => {
   trs().find(tr => tr.dataset.id === target).dispatchEvent(drop); await settle();
 };
 /** 存一列；沒有那一列時，回的跟後端一樣（lib/routes/crud.js）：畫面要靠它的代號分辨，不靠那句字。 */
-const saveRow = async (row, body) => row ? json(Object.assign(row, body)) : json({ error: '這一筆已經刪掉了，請重新整理', code: 'not_found' }, 404);
+const saveRow = async (row, body) => row ? json(Object.assign(row, body)) : json({ error: 'not found', code: 'not_found' }, 404);
 test('拖曳排序：有一筆沒存成要說儲存失敗、清單照舊；再拖一次把整份順序重寫', async () => {
   const ids = rows.map(r => r.id);
   assert.deepEqual(shown(), ids);
@@ -925,6 +925,6 @@ test('拖曳排序：存的時候找不到、但清單裡還在的那一筆（�
   calls = []; putPlans = Array(2).fill(saveRow);
   await drag(ids[0], '7', true);
   assert.deepEqual(puts().map(x => x.status), [404, 200], '前置條件：數字編號的那一筆真的送過、真的找不到');
-  assert.equal(el('#toast-root').textContent.trim(), '儲存失敗', '那一筆還在，不可以照抄後端的「已經刪掉了」');
+  assert.equal(el('#toast-root').textContent.trim(), '儲存失敗', '那一筆還在，不可以照抄後端的「not found」');
   assert.deepEqual(shown(), ids);
 });
