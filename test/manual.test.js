@@ -4,15 +4,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { buildSummary } from '../lib/derive.js';
+import { buildSummary, computeCashflow } from '../lib/derive.js';
 import { emptyDb } from '../lib/store.js';
 import { leverageNote } from '../public/modules/dashboard-forest.js';
 import { icon } from '../public/modules/icons.js';
-import { ENTRIES, SAMPLE_CAP, sampleReminder } from '../public/modules/manual-entries.js';
+import { ENTRIES, SAMPLE_CAP, SAMPLE_OVERSPEND, sampleReminder } from '../public/modules/manual-entries.js';
 import { gauge } from '../public/modules/overview-cards.js';
 import { dialogScreen } from '../public/modules/overview-dialogs.js';
 import { portfolioCaps } from '../public/modules/portfolio-risk.js';
-import { FILL_BAD, FILL_GOOD } from '../public/modules/theme.js';
+import { reminderDetailHtml } from '../public/modules/reminder-board.js';
+import { FILL_BAD, FILL_GOOD, SPEND_REST } from '../public/modules/theme.js';
 
 const read = (/** @type {string} */ path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -145,6 +146,61 @@ test('「以前記錯的月份」：四步是同一個例子，差多少每一�
   assert.equal(plain(shown), `${real.title} ${table(real.html)} ${plain(/<div class="fd-end">[\s\S]*$/.exec(real.html)?.[0] ?? '')}`, '標題與兩顆按鈕');
 });
 
+test('「支出比收入多」：拉到哪一天，講的是哪個月、每個月的數字都跟後端算的一樣；標了一次性、對帳單還沒匯，後端真的不提醒', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 0 });
+  const id = 'month-reminder', plain = (/** @type {string} */ html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const row = (/** @type {string} */ date, /** @type {string} */ type, /** @type {number} */ wan, more = {}) => ({ id: `${date}${type}${wan}`, date, type, amount: wan * 10_000, category: '其他', account: '測試銀行', ...more });
+  const HOUSE = row('2026-12-17', 'expense', 8), rows = [row('2026-12-05', 'income', 10), row('2026-12-07', 'expense', 9), HOUSE, row('2027-01-01', 'expense', 2.7), row('2027-01-05', 'income', 10),
+    ...Array.from({ length: 28 }, (_, i) => row(`2027-01-${String(i + 4).padStart(2, '0')}`, 'expense', 8 / 28))];
+  const db = (/** @type {any[]} */ transactions) => /** @type {any} */ ({ settings: {}, accounts: [], holdings: [], subscriptions: [], cards: [], insurance: [], transactions });
+  const told = (/** @type {any[]} */ transactions) => buildSummary(db(transactions)).reminders.filter((/** @type {any} */ each) => each.key.startsWith('cashflow-negative'));
+  const said = (/** @type {any[]} */ transactions) => told(transactions).map((/** @type {any} */ each) => each.title), by = (/** @type {any[]} */ all, more = { source: 'bank' }) => all.map(each => ({ ...each, ...more }));
+  const stop = stops(stepOf(id, 1).pull);
+  assert.deepEqual([stop.length, stepOf(id, 1).pull?.unit(31), stepOf(id, 1).pull?.unit(32)], [35, '1 月 31 日', '2 月 1 日'], '要拉得到跨月的那兩天');
+  for (const v of stop) {
+    const now = new Date(2027, 0, v, 9), day = `2027-${v > 31 ? '02' : '01'}-${String(v > 31 ? v - 31 : v).padStart(2, '0')}`, sofar = rows.filter(({ date }) => date <= day);
+    t.mock.timers.setTime(now.getTime());
+    const cards = picture(id, 1, v).split('<figure>').slice(1).map(card => ({ month: /<h4>(\d+) 月/.exec(card)?.[1], yes: card.includes('class="yes"'), tone: /<b class="(neg|pos)">/.exec(card)?.[1], text: plain(card) }));
+    const [asked, ...others] = told(sofar).map((/** @type {any} */ r) => String(Number(r.month.slice(5))));
+    assert.deepEqual([cards.filter(({ yes }) => yes).map(({ month }) => month), others], [[asked], []], `${day}：打勾的那個月`);
+    for (const { month, yes, tone, text } of cards) {
+      const over = month === '12' || v > 31;
+      assert.ok(text.startsWith(`${month} 月 ${over ? '過完了' : `第 ${v} 天`} `), `${day}，${month} 月過到哪了：${text}`);
+      assert.deepEqual([/[✓×]/.exec(text)?.[0], text.includes('提醒講這個月'), text.includes('還沒過完')], [yes ? '✓' : '×', yes, !over], `${day}，${month} 月講不講：${text}`);
+      const { income, expense } = computeCashflow(db(sofar), month === '12' ? '2026-12' : '2027-01'), one = (/** @type {number} */ n) => Number((n / 10_000).toFixed(1));
+      assert.ok(text.includes(`${income ? `收入 ${one(income)} 萬` : '薪水還沒進來'}，支出 ${one(expense)} 萬`), `${day}，${month} 月：${text}`);
+      assert.ok(text.includes(`${expense > income ? '多花' : '還剩'} ${one(Math.abs(one(income) - one(expense)) * 10_000)} 萬`), `${day}，${month} 月：${text}`);
+      assert.equal(tone, expense > income ? 'neg' : 'pos', `${day}，${month} 月：多花是紅的，還剩是綠的`);
+    }
+    assert.match(stepOf(id, 1).say(v).join(''), v > 31 ? new RegExp(`從 ${stepOf(id, 1).pull?.unit(32)}起，換成講 ${asked} 月`) : new RegExp(`整個 1 月，提醒講的都是 ${asked} 月`), day);
+  }
+  t.mock.timers.setTime(new Date(2027, 0, 3, 9).getTime());
+  const now = rows.filter(({ date }) => date <= '2027-01-03'), [real] = told(now), deps = /** @type {any} */ ({ esc: String, icon: () => '' });
+  assert.deepEqual({ level: real.level, title: real.title, detail: real.detail }, SAMPLE_OVERSPEND);
+  const line = plain(reminderDetailHtml([real], null, '2027-01-03', deps)).replace(/^其他提醒 /, ''), shown = stepOf(id, 2).show(0, deps);
+  assert.ok(line.startsWith('要注意 12 月'), line);
+  assert.equal(plain(shown.split('class="ov-card mn-page"')[0].replace(/<strong>.*?<\/strong>/g, '')).replace(/ <div$/, ''), line, '那一列跟「持續追蹤」視窗裡的一字不差');
+  assert.match(plain(shown), /銀行收支 2026 年 12 月/, '打開的是提醒講的那個月');
+
+  const house = picture(id, 3), strips = bars(house), per = strips.flat().map(({ width, value }) => width / value);
+  assert.deepEqual([...house.matchAll(/class="mn-strip"><span>([^<]+)/g)].map(([, name]) => name), ['收入', '沒有標', '標了']);
+  assert.ok(Math.max(...per) - Math.min(...per) < .005, '三條要用同一把尺');
+  assert.deepEqual(strips.map(each => each.map(({ name, value, color }) => [name, value, color])), [[['薪水', 10, FILL_GOOD]], [['平常的支出', 9, FILL_BAD], ['整修房子', 8, FILL_BAD]], [['平常的支出', 9, FILL_BAD], ['一次性：另外算', 8, SPEND_REST]]]);
+  const daily = now.filter(each => each !== HOUSE), marked = [...daily, { ...HOUSE, oneOff: true }], rest = computeCashflow(db(marked), '2026-12');
+  assert.equal(plain(house.split('<p class="mn-sum">')[1]), `標了以後：支出 ${rest.expense / 10_000} 萬，收入 ${rest.income / 10_000} 萬， 沒有多花`);
+  assert.deepEqual(said(marked), [], '標了一次性');
+  const swiped = [...daily, { ...HOUSE, ledger: 'card', oneOff: true }];   // 刷信用卡付的，還在刷卡那一筆標了一次性
+  assert.deepEqual([said(swiped), said([...swiped, row('2026-12-27', 'expense', 8)])], [[], [real.title]], '刷的時候不算；銀行扣了整筆卡費才算，標在刷卡那一筆沒有用');
+  const bank = ['07', '08', '09', '10', '11'].flatMap(m => [row(`2026-${m}-05`, 'income', 10, { source: 'bank' }), row(`2026-${m}-07`, 'expense', 9, { source: 'bank' })]);
+  assert.deepEqual([said([...bank, ...now]), said([...bank, ...now, row('2026-12-07', 'transfer', 7, { source: 'bank' })]), said([...bank, ...by(now)])], [[], [], [real.title]], '平常都有匯，那個月還沒匯、匯的那一家只有轉帳，都先不講；匯了收支才講');
+  const other = { source: 'bank', account: '另一家銀行' }, two = bank.map(each => each.type === 'expense' ? { ...each, ...other } : each), spent = row('2026-12-07', 'expense', 9, other), paid = row('2026-12-05', 'income', 10, { source: 'bank' });
+  assert.deepEqual([said([...two, spent]), said([...two, spent, paid])], [['12 月支出比收入多 90,000 元'], []], '兩家只匯了一家就開始算；兩家都匯了，才知道其實沒有多花');
+  t.mock.timers.setTime(new Date(2027, 1, 1, 9).getTime());
+  const before = [...bank, ...by(rows.slice(0, 3))], january = [row('2027-01-05', 'income', 10), row('2027-01-07', 'expense', 10.7)], over = ['1 月支出比收入多 7,000 元'];
+  assert.deepEqual([said([...before, ...january]), said([...before, ...by(january)]), said([...by(before, { source: '' }), ...january])], [[], over, over], '平常都有匯，1 月的也匯入才會講；從來不匯的，照他自己記的講');
+  assert.deepEqual(said([...swiped, row('2027-01-05', 'income', 10), row('2027-01-07', 'expense', 8)]), over, '12 月刷、1 月才扣卡費的，算在 1 月');
+});
+
 test('圖上的標籤框對地方、跟著拉桿換：超過上限才標成提醒，剛好等於不算；標上限的那個框，框得到儀表上的那個數字', () => {
   const label = (/** @type {string} */ html, /** @type {string} */ tone) => [...html.matchAll(new RegExp(`class="mn-part ${tone}">[\\s\\S]*?<strong>([^<]+)</strong>`, 'g'))].map(found => found[1]);
   for (const [cap, red] of /** @type {[number, string[]][]} */ ([[1, ['這行變成紅字']], [1.05, ['這行變成紅字']], [1.07, []], [1.3, []]])) {
@@ -162,6 +218,7 @@ test('圖上的標籤框對地方、跟著拉桿換：超過上限才標成提�
   const framed = (/** @type {string} */ html) => [...html.matchAll(/class="mn-part (\w+)">([\s\S]*?)<strong>([^<]+)<\/strong>/g)].map(([, tone, part, words]) => [tone, part.replace(/<[^>]*>/g, ''), words]);   // [顏色, 框住的字, 標籤]
   assert.deepEqual(framed(picture('leverage-card', 1)), [['blue', '1.27×', '現在幾倍'], ['blue', '借款是 12/17 同步的', '借款是哪天更新的'], ['blue', '', '上限：你自己訂的']]);
   assert.deepEqual(framed(picture('leverage-price', 4)), [['blue', '借款是 12/17 同步的', '說的是借款，不是股價']]);
+  assert.deepEqual(framed(picture('month-reminder', 2)), [['blue', '銀行收支', '按這裡'], ['blue', '2026 年 12 月', '打開的就是 12 月']]);
   const svg = gauge(1.27, SAMPLE_CAP), [left, top, width, height] = (/viewBox="([^"]+)"/.exec(svg)?.[1] ?? '').split(' ').map(Number);
   const [, x, y] = /<text x="([\d.-]+)" y="([\d.-]+)"[^>]*>1\.30</.exec(svg) ?? [], [, w, h] = /\.mn-gauge \.mn-part \{[^}]*right: 0; bottom: 0; width: (\d+)%; height: (\d+)%/.exec(read('public/manual.css').replace(/\/\*[\s\S]*?\*\//g, '')) ?? [];
   const at = [(left + width - Number(x)) / width * 100, (top + height - Number(y)) / height * 100];   // 那個數字（底線的正中間）離儀表右邊、下面多遠

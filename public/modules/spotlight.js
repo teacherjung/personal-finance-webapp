@@ -1,7 +1,8 @@
 // @ts-check
 // 使用說明書的「帶我去…」：換到那一頁，把要看的東西照亮，旁邊小森森說一句話。
 // 照亮的時候整頁蓋著一層，底下也設成不能操作（inert），點哪裡都只是關掉：指著「IBKR 同步」這種按鈕時，不會不小心按下去。
-import { toast } from '../app.js';
+import { monthKey, toast } from '../app.js';
+import { addMonths } from './subscriptions-model.js';
 
 const WAIT = 8000;   // 那一頁要先抓資料才畫得出來，等這麼久還找不到就算了
 const DOUBLE = 400;   // 連按兩下「帶我去…」，第二下會落在剛蓋上來的這一層：這麼短的時間內不算是要關掉
@@ -9,18 +10,18 @@ const GAP = 8, SIDE = 16;   // 亮框比東西大一點；說明離視窗邊至�
 /** 還在等、或還亮著的那一次，怎麼收掉。 @type {(() => void) | null} */
 let closeLast = null;
 
-/** @param {{ page: string, spot: string, say: string }} target 開哪一頁、指哪一個東西（選擇器）、說什麼 @param {string} back 「回說明書」回到哪個網址 */
-export function pointAt({ page, spot, say }, back) {
+/** @param {{ page: string, lastMonth?: boolean, spot: string, say: string }} target 開哪一頁（lastMonth＝打開上個月，跟提醒的按鈕用同一種網址）、指哪一個東西（選擇器）、說什麼 @param {string} back 「回說明書」回到哪個網址 */
+export function pointAt({ page, lastMonth, spot, say }, back) {
   closeLast?.();
-  const hash = `#${page}`, seek = () => /** @type {HTMLElement|null} */ (document.querySelector(`#view ${spot}`)), started = Date.now();
-  location.hash = hash;
+  const seek = () => /** @type {HTMLElement|null} */ (document.querySelector(`#view ${spot}`)), started = Date.now();
+  location.hash = `#${page}${lastMonth ? `?month=${addMonths(monthKey(), -1)}` : ''}`;
   const timer = setInterval(() => {
     const found = seek();
     if (!found && Date.now() - started < WAIT) return;
     stop();
     if (found) light(seek, say, back); else toast('那一頁還沒準備好，等一下再按一次', true);
   }, 60);
-  const left = () => { if (location.hash !== hash) stop(); };   // 等的時候自己走到別頁，就不要再跳出來
+  const left = () => { if (location.hash.split('?')[0] !== `#${page}`) stop(); };   // 等的時候自己走到別頁，就不要再跳出來；問號後面不比，那一頁看過是哪個月就會把它拿掉
   const stop = () => { clearInterval(timer); removeEventListener('hashchange', left); closeLast = null; };
   addEventListener('hashchange', left);
   closeLast = stop;

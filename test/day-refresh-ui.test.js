@@ -146,8 +146,8 @@ async function hurry(within, act) {
 const top = () => text('.ov-top');
 const dialog = () => el('#modal-root .modal');
 const heading = () => text('#modal-root h2');
-/** 按下去、放開；放開之後的 click 由考題自己送。 @param {EventTarget} at @param {string} type */
-const pointer = (at, type) => at.dispatchEvent(new window.MouseEvent(type, { bubbles: true }));
+/** 按下去、放開；放開之後的 click 由考題自己送。 @param {EventTarget} at @param {string} type @param {number} [id] 哪一根手指 */
+const pointer = (at, type, id = 1, isPrimary = id === 1) => at.dispatchEvent(Object.assign(new window.MouseEvent(type, { bubbles: true }), { pointerId: id, isPrimary }));
 const send = (/** @type {string} */ form) => el(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
 test('打開 App、股價還沒抓回來就點開視窗：抓回來之後，卡片和視窗一起換', async () => {
@@ -630,9 +630,32 @@ test('滑鼠還按著的不換，放開才換：拉桿不會斷在那裡，按�
     assert.notEqual(said(), held, up);
     const { setTimeout: wait } = globalThis; let woke = 0;
     globalThis.setTimeout = /** @type {any} */ ((/** @type {any[]} */ ...args) => { woke++; return /** @type {any} */ (wait)(...args); });
-    try { pointer(window, up === 'pointerup' ? 'pointercancel' : 'pointerup'); } finally { globalThis.setTimeout = wait; }
-    assert.equal(woke, 0, `${up} 之後，等另一種的那個也收掉了：留著的話，關了窗還抓著那個視窗的資料`);
+    try { for (const again of ['pointerup', 'pointercancel']) pointer(window, again); } finally { globalThis.setTimeout = wait; }
+    assert.equal(woke, 0, `${up} 之後，等放開的兩種都收掉了：留著的話，關了窗還抓著那個視窗的資料`);
   }
+  // 兩根手指按著、先放開一根，或根本沒有按在窗裡的那一根放開：拉桿還拖著，不換
+  for (const [first, last] of [[1, 2], [2, 1]]) {
+    const held = said(), slide = el('#fd-pay');
+    pointer(slide, 'pointerdown', 1); pointer(slide, 'pointerdown', 2);
+    await later(price === 1000 ? 770 : 1000);
+    for (const id of [3, first]) { pointer(window, 'pointerup', id); await settle(); assert.ok(el('#fd-pay') === slide && said() === held, `放開 ${id}`); }
+    pointer(window, 'pointerup', last); await settle();
+    assert.notEqual(said(), held, `${last} 也放開了`);
+  }
+  // 放開馬上又按下去：還是按著的
+  const kept = el('#fd-pay'), before = said();
+  pointer(kept, 'pointerdown'); await later(price === 1000 ? 770 : 1000);
+  pointer(window, 'pointerup'); pointer(kept, 'pointerdown'); await settle();
+  assert.ok(el('#fd-pay') === kept && said() === before);
+  pointer(window, 'pointerup'); await settle();
+  assert.notEqual(said(), before);
+  // 放開的那一下沒有送到：下一次從第一根手指按起，放開就換，不可以一直停在舊的數字
+  const stuck = said();
+  pointer(el('#fd-pay'), 'pointerdown', 7, true); await later(price === 1000 ? 770 : 1000);
+  pointer(el('#fd-pay'), 'pointerdown', 8, true); await settle();
+  assert.equal(said(), stuck, '新的這一根還按著');
+  pointer(window, 'pointerup', 8); await settle();
+  assert.notEqual(said(), stuck);
   const slide = el('#fd-pay');
   pointer(slide, 'pointerdown'); pointer(window, 'pointerup'); await settle();
   assert.ok(el('#fd-pay') === slide, '沒有新的數字，不用再畫一次');
@@ -653,6 +676,24 @@ test('滑鼠還按著的不換，放開才換：拉桿不會斷在那裡，按�
   const was = gone.innerHTML;
   await settle();
   assert.deepEqual([gone.isConnected, gone.innerHTML === was], [false, true], '按的是 ×：關掉了就不用再換');
+});
+
+test('明細視窗關了，等 Esc、等放開的監聽一起收掉，不用等下一次按鍵、也不用等放開：按 ×、按 Esc 都一樣', async () => {
+  night(1000); await open('#dashboard');
+  const { addEventListener: add, removeEventListener: remove } = document, waiting = new Set();
+  const { addEventListener: hear, removeEventListener: unhear } = window, held = new Set(), UP = ['pointerup', 'pointercancel'];
+  window.addEventListener = (/** @type {any[]} */ ...args) => { if (UP.includes(args[0])) held.add(args[0]); return hear.apply(window, args); };
+  window.removeEventListener = (/** @type {any[]} */ ...args) => { if (UP.includes(args[0])) held.delete(args[0]); return unhear.apply(window, args); };
+  document.addEventListener = (/** @type {any[]} */ ...args) => { if (args[0] === 'keydown' && args[2] === true) waiting.add(args[1]); return add.apply(document, args); };
+  document.removeEventListener = (/** @type {any[]} */ ...args) => { if (args[0] === 'keydown' && args[2] === true) waiting.delete(args[1]); return remove.apply(document, args); };
+  try {
+    for (const close of [() => el('#modal-root .x-close').click(), () => document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))]) {
+      el('#view [data-ov="net"]').click(); pointer(el('#fd-pay'), 'pointerdown');
+      assert.deepEqual([Boolean(dialog()), waiting.size, held.size], [true, 1, 2], '開著、還按著的時候都在等');
+      close();
+      assert.deepEqual([Boolean(dialog()), waiting.size, held.size], [false, 0, 0]);
+    }
+  } finally { Object.assign(document, { addEventListener: add, removeEventListener: remove }); Object.assign(window, { addEventListener: hear, removeEventListener: unhear }); }
 });
 
 test('停在要存的清單上不換，送出去的才會是他看著的那一張；返回之後是新的。游標停著的那一列沒有了，鍵盤還留在視窗裡', async () => {
