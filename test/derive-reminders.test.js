@@ -159,6 +159,47 @@ test('computeAssets｜負餘額帳戶算負債', () => {
   assert.equal(r.netWorth, 600);
 });
 
+test('computeAssets｜沒填資產類別的照種類歸：存款與沒有種類的算現金，房產算房產，投資、保單、別的都算其他；負債與負餘額哪一類都不算，合計不變', () => {
+  const accounts = [['cash', 100], [undefined, 20], ['property', 3000], ['investment', 400], ['insurance-cv', 50], ['other', 6], ['mortgage', 700], ['creditcard', -9], ['cash', -10], ['property', -11]]
+    .map(([type, balance], i) => ({ id: `a${i}`, name: `第${i}個`, type, currency: 'TWD', balance }));
+  const sum = (each) => { const r = computeAssets({ settings: { usdTwd: 32 }, accounts: accounts.map(a => ({ ...a, ...each })), holdings: [] }); return { ...r, total: [r.assets, r.liabilities, r.netWorth] }; };
+  const r = sum({});
+  assert.deepEqual({ ...r.byClass }, { 現金: 120, 房產: 3000, 其他: 456 });
+  assert.deepEqual(r.parts.map(part => [part.cls, part.value]), [['現金', 100], ['現金', 20], ['房產', 3000], ['其他', 400], ['其他', 50], ['其他', 6]], '逐項跟每一類的合計是同一個名字');
+  assert.deepEqual(r.total, [3576, 730, 2846]);
+  assert.deepEqual(sum({ class: '收藏' }).total, r.total, '類別怎麼寫，總資產、總負債、淨資產都一樣');
+});
+
+test('提醒｜銀行帳戶沒填資產類別：八萬現金再加兩萬，現金就是十萬、占 100%、裡面兩筆，不會多一類，也不會說偏離目標', () => {
+  const book = (own) => buildSummary({ ...base, assetTargets: [{ class: '現金', targetPct: 100 }], accounts: [
+    { id: 'a', name: '甲銀行', type: 'cash', class: '現金', currency: 'TWD', balance: 80_000 }, { id: 'b', name: '乙銀行', type: 'cash', currency: 'TWD', balance: 20_000, ...own }] });
+  const drift = (s) => s.reminders.filter(r => r.key.startsWith('alloc-drift-')).map(r => r.title);
+  for (const blank of [{}, { class: null }, { class: '' }, { class: '  ' }, { class: '\u3000' }]) {
+    const s = book(blank), said = JSON.stringify(blank);
+    assert.deepEqual(s.allocation.rows, [{ class: '現金', value: 100_000, actualPct: 100, targetPct: 100, diff: 0, inside: [['甲銀行', 80_000], ['乙銀行', 20_000]] }], said);
+    assert.deepEqual([drift(s), s.assets, s.netWorth], [[], 100_000, 100_000], said);
+  }
+  assert.deepEqual(drift(book({ class: 'cash' })), ['現金 偏離目標 -20.0%', 'cash 偏離目標 +20.0%'], '自己打 cash 的是另一類：照樣分開、照樣提醒');
+});
+
+test('提醒｜銀行帳戶改成房產、類別也跟著換之後：現金 100 萬、房產 400 萬，配置 20% 和 80%，總資產還是 500 萬，沒有偏離', () => {
+  const book = (moved) => buildSummary({ ...base, assetTargets: [{ class: '現金', targetPct: 20 }, { class: '房產', targetPct: 80 }], accounts: [
+    { id: 'a', name: '甲銀行', type: 'cash', class: '現金', currency: 'TWD', balance: 1_000_000 }, { id: 'b', name: '自住', currency: 'TWD', balance: 4_000_000, ...moved }] });
+  const seen = (s) => [s.allocation.rows.map(row => [row.class, row.value, row.actualPct]), s.assets, s.reminders.filter(r => r.key.startsWith('alloc-drift-')).length];
+  assert.deepEqual(seen(book({ type: 'cash', class: '現金' })), [[['現金', 5_000_000, 100], ['房產', 0, 0]], 5_000_000, 2], '改之前：兩類都偏離');
+  assert.deepEqual(seen(book({ type: 'property', class: '房產' })), [[['房產', 4_000_000, 80], ['現金', 1_000_000, 20]], 5_000_000, 0]);
+});
+
+test('自己打的資產類別照原字，前後的空白也留著；同名的舊目標不合併、不刪，差多少照樣列出來；算的時候不改帳本', () => {
+  const db = { ...base, assetTargets: [{ class: 'cash', targetPct: 30 }, { class: ' 收藏 ', targetPct: 70 }], accounts: [
+    { id: 'a', name: '自己打的', type: 'cash', class: 'cash', balance: 100 }, { id: 'b', name: '沒填的', type: 'cash', balance: 200 },
+    { id: 'c', name: '花瓶', type: 'other', class: ' 收藏 ', balance: 300 }, { id: 'd', name: '畫', type: 'other', class: '收藏', balance: 400 }] };
+  const kept = structuredClone(db), rows = (book) => buildSummary(book).allocation.rows.map(row => [row.class, row.value, row.targetPct, Math.round(row.diff), ...row.inside.map(([name]) => name)]);
+  assert.deepEqual(rows(db), [['收藏', 400, 0, 40, '畫'], [' 收藏 ', 300, 70, -40, '花瓶'], ['現金', 200, 0, 20, '沒填的'], ['cash', 100, 30, -20, '自己打的']]);
+  assert.deepEqual(rows({ ...db, accounts: [db.accounts[1]], assetTargets: [{ class: 'cash', targetPct: 100 }] }), [['現金', 200, 0, 100, '沒填的'], ['cash', 0, 100, -100]], '目標當初訂在 cash 上：留著給本人自己改');
+  assert.deepEqual(db, kept);
+});
+
 test('自審｜持股缺 currency 預設台幣、不被當美元灌 32 倍', () => {
   const usd = computeAssets({ settings: { usdTwd: 32 }, accounts: [], holdings: [{ symbol: 'CSPX', currency: 'USD', quantity: 1, price: 500 }] });
   assert.equal(usd.assets, 16000, '有標 USD → ×32');
@@ -166,7 +207,7 @@ test('自審｜持股缺 currency 預設台幣、不被當美元灌 32 倍', () 
   assert.equal(noCur.assets, 180000, '缺 currency → 台幣（非 5,760,000）');
 });
 
-test('自審｜緊急預備金：現金分散在「現金」與「cash」兩種 class 都要算', () => {
+test('自審｜緊急預備金：填了「現金」的與沒填資產類別的存款都要算', () => {
   const db = {
     settings: { usdTwd: 32 },
     accounts: [{ type: 'cash', class: '現金', currency: 'TWD', balance: 120000 }, { type: 'cash', currency: 'TWD', balance: 900000 }],

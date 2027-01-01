@@ -709,6 +709,146 @@ test('新增帳戶：把「算在哪一類」清空再換種類，會照種類�
   one('#modal-root .x-close').click();
 });
 
+/** 帳戶視窗裡的一格；換種類；按儲存。 */
+const field = (/** @type {string} */ name) => one(`#modal-root #f_${name}`);
+const kind = (/** @type {string} */ value) => { field('type').value = value; field('type').dispatchEvent(new Event('change', { bubbles: true })); return field('class').value; };
+const store = async () => { one('#modal-root form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await settle(); };
+const bank = async () => { location.hash = '#bank'; await settle(); };
+
+test('新增銀行帳戶：兩個入口打開都先填好「現金」；類別不動就存，資產配置頁還是只有現金一類、沒有偏離', async () => {
+  for (const [accounts, button] of /** @type {[any[], string][]} */ ([[[cash(80_000)], '#addBankAcc'], [[], '#addBankAccEmpty']])) {
+    await go(ledger({ accounts, assetTargets: goals({ 現金: 100 }) }));
+    await bank();
+    one(button).click();
+    assert.deepEqual([field('type').value, field('class').value], ['cash', '現金'], button);
+    type(field('name'), '乙銀行'); type(field('balance'), 20_000);
+    await store();
+    assert.deepEqual(writes.map(({ method, path, body }) => [method, path, body.name, body.type, body.class, body.balance]), [['POST', '/api/accounts', '乙銀行', 'cash', '現金', 20_000]], button);
+    location.hash = '#assets'; await settle();
+    assert.deepEqual([legend(), rows().map(each => [each.name, each.now, each.gap]), say('.as-right .ov-count')], [[['現金', '100%']], [['現金', '100%', '0%']], '都差不到 5%'], button);
+  }
+});
+
+test('新增帳戶的兩個視窗：先填好的類別跟著種類換；自己打的不動，打的跟先填好的一模一樣也不動；清空或只剩空白，換種類會再填', async () => {
+  await go(FULL());
+  for (const [hash, button, same] of [['#assets', '#addAcc', '房產'], ['#bank', '#addBankAcc', '現金']]) {
+    location.hash = hash; await settle();
+    one(button).click();
+    assert.equal(field('class').value, same, hash);
+    assert.deepEqual(['insurance-cv', 'investment', 'other', 'liability', 'property'].map(kind), ['保單', '股票', '', '', '房產'], hash);
+    for (const own of [same, '現金', '房產', ' 收藏 ']) {
+      type(field('class'), own);
+      assert.deepEqual(['investment', 'property', 'insurance-cv'].map(kind), [own, own, own], `${hash} 自己打「${own}」`);
+    }
+    for (const blank of ['', '  ', '\u3000']) {
+      type(field('class'), '收藏'); type(field('class'), blank);
+      assert.deepEqual(['investment', 'property'].map(kind), ['股票', '房產'], `${hash} 清成「${blank}」`);
+    }
+    one('#modal-root .x-close').click();
+  }
+});
+
+/** 一筆舊帳戶。 @param {string} type @param {string|undefined} cls */
+const old = (type, cls, balance = 500) => ({ id: 'x', name: '舊的', type, class: cls, currency: 'TWD', balance });
+/** 在它出現的那一頁打開編輯視窗：存款在銀行帳戶頁，別的在資產配置頁。 @param {any} acc */
+const edit = async acc => {
+  await go(ledger({ accounts: [cash(80_000), acc] }));
+  if (acc.type === 'cash') await bank();
+  one('[data-edit="x"]').click();
+};
+const shut = () => one('#modal-root .x-close').click();
+const sent = () => writes.map(({ method, path, body }) => [method, path, body.type, body.class, body.balance]);
+
+test('改舊帳戶：打開時什麼都不代填；只改金額，類別照原本存的送出去，沒填的還是沒填', async () => {
+  for (const [type_, cls] of /** @type {[string, string|undefined][]} */ ([['cash', '現金'], ['cash', ''], ['cash', undefined], ['cash', 'cash'], ['property', '房產'], ['property', ''], ['other', '現金'], ['insurance-cv', ' 保單 '], ['loan', '現金']])) {
+    await edit(old(type_, cls));
+    assert.equal(field('class').value, cls ?? '', `${type_}「${cls}」打開`);
+    type(field('balance'), 700);
+    await store();
+    assert.deepEqual(sent(), [['PUT', '/api/accounts/x', type_, cls ?? '', 700]], `${type_}「${cls}」存檔`);
+  }
+});
+
+test('改舊帳戶換種類：原本空白、或跟原種類先填的一字不差，才跟著換，換回原種類就回到打開時的字；別的字，途中換到剛好對得上的種類也不動', async () => {
+  const steps = ['cash', 'property', 'insurance-cv', 'investment', 'other', 'property'], follows = ['現金', '房產', '保單', '股票', '', '房產'];
+  for (const [type_, cls] of /** @type {[string, string|undefined][]} */ ([['cash', '現金'], ['property', '房產'], ['insurance-cv', '保單'], ['investment', '股票'], ['cash', ''], ['property', undefined], ['other', '  ']])) {
+    await edit(old(type_, cls));
+    assert.deepEqual(steps.map(kind), follows.map((fill, i) => (steps[i] === type_ ? cls ?? '' : fill)), `${type_}「${cls}」`);
+    shut();
+  }
+  for (const [type_, cls] of [['other', '現金'], ['property', '現金'], ['investment', '房產'], ['insurance-cv', '股票'], ['cash', '房產'], ['cash', 'cash'], ['cash', ' 現金 '], ['property', ' 房產'], ['investment', '收藏'], ['loan', '現金']]) {
+    await edit(old(type_, cls));
+    assert.deepEqual(steps.map(kind), steps.map(() => cls), `${type_}「${cls}」`);
+    shut();
+  }
+});
+
+test('改舊帳戶：換了種類又換回來，等於沒改，四格都不送；別處剛更新的餘額留著', async () => {
+  for (const [type_, cls, other] of /** @type {[string, string|undefined, string][]} */ ([['cash', '', 'property'], ['cash', undefined, 'creditcard'], ['cash', '\u3000', 'investment'], ['cash', '現金', 'property'], ['property', '', 'loan'], ['loan', '', 'property'], ['loan', '現金', 'investment']])) {
+    await edit(old(type_, cls, 1_000));
+    Object.assign(db.accounts[1], { balance: 555_000, balanceAsOf: '2026-11-30', balanceSource: 'statement' });   // 另一個分頁匯了對帳單
+    kind(other);
+    assert.equal(kind(type_), cls ?? '', `${type_}「${cls}」→ ${other} → 換回來`);
+    type(field('name'), '改名');
+    await store();
+    assert.deepEqual(writes.map(({ method, path, body }) => [method, path, body]), [['PUT', '/api/accounts/x', { name: '改名' }]], `${type_}「${cls}」`);
+    assert.equal(db.accounts[1].balance, 555_000);
+  }
+});
+
+test('改舊帳戶時這一次自己打的字，跟先填的一模一樣也不動；清空之後換種類再填，換回原種類也填', async () => {
+  for (const [type_, cls] of [['cash', '現金'], ['property', '房產']]) {
+    await edit(old(type_, cls));
+    type(field('class'), cls);
+    assert.deepEqual(['investment', 'insurance-cv', 'other'].map(kind), [cls, cls, cls], `自己打「${cls}」`);
+    shut();
+  }
+  // 原本存的跟那個種類先填的不一樣，才分得出換回來是「填」還是「回到打開時的字」。
+  for (const [type_, cls, fill] of [['cash', '現金', '現金'], ['cash', '', '現金'], ['cash', '收藏', '現金'], ['property', '房產', '房產'], ['property', '', '房產'], ['property', '收藏', '房產']]) {
+    await edit(old(type_, cls));
+    type(field('class'), '');
+    assert.deepEqual(['investment', type_, 'loan', type_].map(kind), ['股票', fill, '', fill], `清空「${cls}」，${type_}`);
+    shut();
+  }
+});
+
+test('舊帳戶換成負債：類別留著原本存的字，途中換過別的種類也一樣；再換回資產才照種類填', async () => {
+  for (const [type_, cls] of [['cash', '現金'], ['property', '房產'], ['investment', '收藏']]) {
+    await edit(old(type_, cls));
+    kind('insurance-cv');
+    assert.deepEqual(['mortgage', 'creditcard'].map(kind), [cls, cls], cls);
+    assert.equal(field('class').parentElement.hidden, type_ !== 'cash', '資產配置頁的視窗，負債不問類別');
+    await store();
+    assert.deepEqual(sent(), [['PUT', '/api/accounts/x', 'creditcard', cls, 500]], cls);
+  }
+  await edit(old('property', '房產'));
+  assert.deepEqual(['loan', 'investment'].map(kind), ['房產', '股票']);
+  shut();
+});
+
+test('舊的銀行帳戶改成房產：類別跟著換，存好後現金 100 萬、房產 400 萬，配置 20% 和 80%，總資產還是 500 萬，沒有偏離', async () => {
+  await go(ledger({ accounts: [cash(1_000_000), old('cash', '現金', 4_000_000)], assetTargets: goals({ 現金: 20, 房產: 80 }) }));
+  const total = () => say('.as-top').match(/^總資產(.+?)萬/)?.[1];
+  assert.equal(total(), '500');
+  await bank();
+  one('[data-edit="x"]').click();
+  assert.equal(kind('property'), '房產');
+  await store();
+  assert.deepEqual(sent(), [['PUT', '/api/accounts/x', 'property', '房產', 4_000_000]]);
+  location.hash = '#assets'; await settle();
+  assert.deepEqual([total(), new Map(legend()), say('.as-right .ov-count')], ['500', new Map([['現金', '20%'], ['房產', '80%']]), '都差不到 5%']);
+});
+
+test('其他資產與負債的清單：沒填類別的寫歸到的那一類，自己打的照原字；前面的色點跟上面圖例的同一類同一個顏色', async () => {
+  const at = (/** @type {string} */ id, /** @type {string} */ kindOf, /** @type {number} */ balance, more = {}) => ({ id, name: id, type: kindOf, balance, ...more });
+  await go(ledger({ accounts: [at('自住', 'property', 500_000), at('券商', 'investment', 100_000, { class: '' }), at('保單', 'insurance-cv', 60_000, { class: '  ' }), at('字畫', 'other', 40_000), at('英文', 'other', 30_000, { class: 'cash' }), at('花瓶', 'other', 20_000, { class: ' 收藏 ' }), at('房貸', 'mortgage', 9)] }));
+  const colors = new Map(all('.as-legend button').map(el => [el.querySelector('span').textContent, colorOf(el)]));
+  assert.deepEqual([[...colors.keys()], new Set(colors.values()).size], [['房產', '其他', 'cash', ' 收藏 '], 4]);
+  assert.deepEqual(all('.as-table tbody tr').map(tr => [words(tr.querySelector('td')), tr.querySelector('.as-kind').textContent, colorOf(tr.querySelector('.as-kind'))]),
+    [...[['自住', '房產'], ['券商', '其他'], ['保單', '其他'], ['字畫', '其他'], ['英文', 'cash'], ['花瓶', ' 收藏 ']].map(([name, cls]) => [name, cls, colors.get(cls)]), ['房貸', '房貸', '']]);
+  assert.deepEqual(writes, [], '看一看不會把舊帳戶改掉');
+});
+
 test('設定目標視窗：合計那一行字沒變就不重寫（讀屏才不會一直重唸）；原本就有的自訂類別保留自己的顏色；點在格子上不會出錯', async () => {
   await go(FULL());
   const color = colorOf(row('收藏').el);
@@ -848,7 +988,7 @@ test('編輯帳戶只送改過的格子：窗開著的時候餘額在別處更�
   one('[data-edit="a1"]').click(); type(one('#f_balance'), 7); one('#f_currency').value = 'USD';
   assert.deepEqual(await save(), [['PUT', '/api/accounts/a1', { type: 'cash', class: '現金', currency: 'USD', balance: 7 }]], '幣別也是他剛改的，就是他改的那個');
   one('#addBankAcc').click(); type(one('#f_name'), '乙銀行'); type(one('#f_balance'), 7);
-  assert.deepEqual(await save(), [['POST', '/api/accounts', { name: '乙銀行', type: 'cash', currency: 'TWD', class: '', balance: 7, accountNo: '' }]], '新增的沒有舊的可以留');
+  assert.deepEqual(await save(), [['POST', '/api/accounts', { name: '乙銀行', type: 'cash', currency: 'TWD', class: '現金', balance: 7, accountNo: '' }]], '新增的沒有舊的可以留；資產類別是先幫他填好的');
 
   await go(ledger({ accounts: [{ id: 'm', name: '花瓶', type: 'other', class: '', currency: 'TWD', balance: 500 }] }));
   one('[data-edit="m"]').click();
