@@ -440,6 +440,7 @@ test('四格抽取｜「例如：」開頭的那一列摘要是範例，從那�
     for (const text of [`${real}\n${sample}`, `${sample}\n${real}`]) assert.deepEqual(extractStatementTotals(text), whole, word);
     for (const text of [`本期帳單金額 7,777 元\n${word}本期應繳總金額 最低應繳金額\n10,000 1,000`, `${word}本期應繳總金額 最低應繳金額\n10,000 1,000\n本期帳單金額 7,777 元`]) assert.equal(extractStatementTotals(text).due, 7777, word);
   }
+  for (const first of ['上期應款總額', '已繳退款金額', '本期新增款項', '本期帳單金額']) assert.equal(extractStatementTotals(`例如：${first} 本期應繳總金額\n100 10,000`).due, null, `範例從「${first}」那一欄開始`);
   assert.deepEqual(extractStatementTotals('上期應款總額 例如：本期應繳總金額 最低應繳金額\n100 10,000 1,000'), { ...none, prevDue: 100 }, '範例寫在中間的，左邊那一格照舊讀');
   for (const name of ['林怡如', '帳單', '比例', '您的']) assert.equal(extractStatementTotals(`${name}本期應繳總金額 最低應繳金額\n7,777 777`).due, 7777, `前面是「${name}」的不是範例`);
 });
