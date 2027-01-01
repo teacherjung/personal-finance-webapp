@@ -139,7 +139,7 @@ test('相對位置：印得出完整的位置', needsPermissions, (t) => {
   try { for (const name of ['locked/store.db', 'locked/child/store.db', 'locked/../locked/store.db']) assert.equal(realStoreFile(name).at, join(dir, name)); } finally { process.chdir(before); fs.chmodSync(join(dir, 'locked'), 0o700); }
 });
 
-test('分得出三件事：那裡沒有這個檔、進不去看不到、查不出來', needsPermissions, (t) => {
+test('分得出三件事：走不到那個檔、進不去看不到、查不出來', needsPermissions, (t) => {
   const dir = folder(t);
   const file = join(dir, 'ledger', 'store.db');
   fs.mkdirSync(join(dir, 'ledger'));
