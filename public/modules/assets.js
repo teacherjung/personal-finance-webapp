@@ -120,12 +120,16 @@ const classToFill = (type) => Object.hasOwn(CLASS_OF_TYPE, String(type)) ? CLASS
 /** 換種類時，先填好的類別跟著換，自己打的不動。這一次打的要記著，不能比對名稱：自己打的「現金」跟先填好的一模一樣。清空了就當沒打過，換種類再填。
  *  改舊帳戶時分不出那個字當初是誰填的：跟原本那個種類先填的一字不差，才當成先填好的。代價是上次自己打的字剛好一樣時也會跟著換，
  *  換了馬上看得到，存檔前改得回來。換成負債時留著原本存的字：負債那一格看不到，不可以趁這時候清掉。
+ *  換回打開時的種類，就回到打開時的字，空白的還是空白：不然他沒有改，類別卻算改過，四格一起送會蓋掉別處剛更新的餘額（withUnit；#871 掃描）。
  *  @param {HTMLElement} root @param {any=} acc 改哪一個；新增的不給 */
 function followType(root, acc) {
   const type = /** @type {HTMLSelectElement} */ (root.querySelector('#f_type')), cls = /** @type {HTMLInputElement} */ (root.querySelector('#f_class'));
-  let stored = acc ? cls.value : '', typed = Boolean(stored.trim()) && stored !== classToFill(acc.type);
-  cls.addEventListener('input', () => { stored = ''; typed = Boolean(cls.value.trim()); });
-  type.addEventListener('change', () => { if (!typed) cls.value = isLiabilityAccount({ type: type.value }) ? stored : classToFill(type.value); });
+  const first = type.value, stored = acc ? cls.value : '';
+  let typed = Boolean(stored.trim()) && stored !== classToFill(acc.type), touched = !acc;
+  cls.addEventListener('input', () => { touched = true; typed = Boolean(cls.value.trim()); });
+  type.addEventListener('change', () => {
+    if (!typed) cls.value = !touched && (type.value === first || isLiabilityAccount({ type: type.value })) ? stored : classToFill(type.value);
+  });
 }
 /** 這一頁登記的帳戶：新增的不是銀行，所以不問帳號；負債不分資產類別，那一格收起來。
  *  編輯時還是可以改回銀行帳戶、清掉存過的帳號：在銀行帳戶頁改成別的種類之後，只剩這裡改得到它。 @param {any=} acc */

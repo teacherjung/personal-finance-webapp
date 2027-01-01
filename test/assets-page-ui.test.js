@@ -769,11 +769,11 @@ test('改舊帳戶：打開時什麼都不代填；只改金額，類別照原�
   }
 });
 
-test('改舊帳戶換種類：原本空白、或跟原種類先填的一字不差，才跟著換；別的字，途中換到剛好對得上的種類也不動', async () => {
+test('改舊帳戶換種類：原本空白、或跟原種類先填的一字不差，才跟著換，換回原種類就回到打開時的字；別的字，途中換到剛好對得上的種類也不動', async () => {
   const steps = ['cash', 'property', 'insurance-cv', 'investment', 'other', 'property'], follows = ['現金', '房產', '保單', '股票', '', '房產'];
   for (const [type_, cls] of /** @type {[string, string|undefined][]} */ ([['cash', '現金'], ['property', '房產'], ['insurance-cv', '保單'], ['investment', '股票'], ['cash', ''], ['property', undefined], ['other', '  ']])) {
     await edit(old(type_, cls));
-    assert.deepEqual(steps.map(kind), follows, `${type_}「${cls}」`);
+    assert.deepEqual(steps.map(kind), follows.map((fill, i) => (steps[i] === type_ ? cls ?? '' : fill)), `${type_}「${cls}」`);
     shut();
   }
   for (const [type_, cls] of [['other', '現金'], ['property', '現金'], ['investment', '房產'], ['insurance-cv', '股票'], ['cash', '房產'], ['cash', 'cash'], ['cash', ' 現金 '], ['property', ' 房產'], ['investment', '收藏'], ['loan', '現金']]) {
@@ -783,7 +783,20 @@ test('改舊帳戶換種類：原本空白、或跟原種類先填的一字不�
   }
 });
 
-test('改舊帳戶時這一次自己打的字，跟先填的一模一樣也不動；清空之後換種類再填', async () => {
+test('改舊帳戶：換了種類又換回來，等於沒改，四格都不送；別處剛更新的餘額留著', async () => {
+  for (const [type_, cls, other] of /** @type {[string, string|undefined, string][]} */ ([['cash', '', 'property'], ['cash', undefined, 'creditcard'], ['cash', '\u3000', 'investment'], ['cash', '現金', 'property'], ['property', '', 'loan'], ['loan', '', 'property'], ['loan', '現金', 'investment']])) {
+    await edit(old(type_, cls, 1_000));
+    Object.assign(db.accounts[1], { balance: 555_000, balanceAsOf: '2026-11-30', balanceSource: 'statement' });   // 另一個分頁匯了對帳單
+    kind(other);
+    assert.equal(kind(type_), cls ?? '', `${type_}「${cls}」→ ${other} → 換回來`);
+    type(field('name'), '改名');
+    await store();
+    assert.deepEqual(writes.map(({ method, path, body }) => [method, path, body]), [['PUT', '/api/accounts/x', { name: '改名' }]], `${type_}「${cls}」`);
+    assert.equal(db.accounts[1].balance, 555_000);
+  }
+});
+
+test('改舊帳戶時這一次自己打的字，跟先填的一模一樣也不動；清空之後換種類再填，換回原種類也填', async () => {
   for (const [type_, cls] of [['cash', '現金'], ['property', '房產']]) {
     await edit(old(type_, cls));
     type(field('class'), cls);
