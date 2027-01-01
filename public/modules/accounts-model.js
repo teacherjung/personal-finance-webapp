@@ -99,6 +99,7 @@ export const ownText = (own) => { const text = own ? classText(own, '') : ''; re
  * 寫的是固定五類之一就照它，前後多打的空白不算。只有房產寫成現金的還是房產：存款改登記成房產時，類別不一定跟著換，房子不是能花的錢。其他的字看種類：房產算房產；字裡有「黃金」的（黃金存摺）算黃金，不可以因為多打兩個字
  * 就變成能花的錢，房產先判是因為地名也會有這兩個字；存款算現金，別的資產照他打的字，沒打就算「其他」。連種類都沒有的當存款。
  * 要在加總之前問：加總之後，使用者自己打的字跟沒填的就分不出來了。
+ * 改了這裡或 allocationClass() 的分法，lib/services/insights.js 的 CLASS_RULE 要加一：洞察的書籤拿類別的名字認「偏離目標」那幾則。
  * 放在前端這一側，是因為 `lib/` 讀得到 `public/`、反過來不行。
  * @param {{ class?: unknown, type?: unknown }} account @returns {string}
  */

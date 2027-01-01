@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rmSync } from 'node:fs';
-import { ASSET_TYPES } from '../public/modules/accounts-model.js';
+import { ASSET_TYPES, allocationClass } from '../public/modules/accounts-model.js';
 
 const TEST_STORE = join(tmpdir(), `finance-insights-${process.pid}.db`);
 process.env.STORE_FILE = TEST_STORE;
@@ -490,6 +490,17 @@ test('平常照名字比「偏離目標」：他自己加目標、拿掉目標�
     assert.deepEqual(await open(after), want, why);
     assert.deepEqual(await open(after), [[], [], [...want[0], ...want[2]].sort()], `${why}，隔天再打開`);
   }
+});
+
+test('分法換了，書籤的版次要跟著加：這張表不一樣了，insights.js 的 CLASS_RULE 加一，舊名字怎麼補寫進 asNow()，再改這張表', async () => {
+  await reset(); await run();
+  const words = ['', '現金', '定存', '黃金存摺', '房產', '股票'], aims = [[], ['定存']];
+  const table = ['cash', 'property', 'investment'].map(type => [type, ...words.flatMap(cls => [...new Set(aims.map(aimed => allocationClass({ type, class: cls }, new Set(aimed))))].join('／'))]);
+  assert.deepEqual([store.load().insightState?.classRule, ...table], [1,
+    ['cash', '現金', '現金', '現金／定存', '黃金', '房產', '股票'],
+    ['property', '房產', '房產', '房產／定存', '房產', '房產', '股票'],
+    ['investment', '其他', '現金', '定存', '黃金', '房產', '股票'],
+  ], '沒填、現金、定存（沒有目標／有目標）、黃金存摺、房產、股票');
 });
 
 // ---------- 情境 4：跳檔（估值檔位變動；null↔值 不算跳）----------
