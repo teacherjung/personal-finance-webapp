@@ -73,7 +73,7 @@ export async function renderAssets(canCommit = () => true, beforeDraw) {
   };
   for (const each of /** @type {HTMLElement[]} */ ([...page.querySelectorAll('[data-ov]')])) each.onclick = () => info(String(each.dataset.ov));
   wireFxInfo();
-  const editGoal = () => openTargets(model, limit, db.assetTargets || [], s.allocation.own), plan = byId('rebalBtn');
+  const editGoal = () => openTargets(model, limit, db.assetTargets || [], s.allocation.accounts), plan = byId('rebalBtn');
   byId('editTargets').onclick = editGoal;
   const main = mountMain(/** @type {HTMLElement} */ (page.querySelector('.as-main')), model, kept, cards, { onInfo: info, onGoal: editGoal, onView: () => label() });
   const label = () => { if (plan) plan.textContent = kept.view === 'plan' ? '回到配置檢查' : '再平衡試算'; };
@@ -108,10 +108,10 @@ function accRow(x, colors, aimed) {
 function typeLabel(t) { return (accountTypeOptions().find(a => a.value === t) || {}).label || t; }
 
 /** 編輯窗打開時要比的那一筆。帳本裡沒寫類別、幣別的，先照窗上顯示的填好：沒寫就是空白、台幣，不然什麼都沒動也會當成他改過。
- *  沒寫種類的不填：投資組合只把寫了種類的銀行帳戶算進現金（portfolio-model.js），按儲存就要照窗上補好。 @param {any} acc */
+ *  沒寫種類的不填，按儲存就照窗上補好。 @param {any} acc */
 const shownAccount = acc => ({ ...acc, class: acc.class ?? '', currency: acc.currency || 'TWD' });
 /** 種類（是資產還是負債）、類別、幣別、金額，合起來才說得出這筆錢算在哪裡、是多少。動了哪一格都一樣，四格照窗上的一起送：窗開著的時候別處也改過的話，只送那一格，會配出兩邊都沒有打過的一筆
- *  （他只把台幣改成美元，別處剛匯進來的台幣餘額就變成美元；他只把種類改成房產，別處剛改的類別「現金」留著，房產就算進現金）。 @param {any} shown 打開時的那一筆 @param {any} body */
+ *  （他只把台幣改成美元，別處剛匯進來的台幣餘額就變成美元；他只把種類改成房產，別處剛改的類別「黃金」留著，房子就算進黃金）。 @param {any} shown 打開時的那一筆 @param {any} body */
 const withUnit = ({ type, class: cls, currency, balance }, body) => (['type', 'class', 'currency', 'balance'].some(key => key in body) ? { type, class: cls, currency, balance, ...body } : body);
 
 /** 選了種類就先幫他填好資產類別；自己改過的不動。 @type {Record<string, string>} */
@@ -361,12 +361,12 @@ function bankAccRow(x) {
 
 /** 設定目標：列出有資產或有目標的類別，直接填百分比，加起來剛好 100 才能存；還沒設過就先把總覽的五類都列出來。
  *  「移除」＝不設目標：已經沒有資產的整列拿掉，還有資產的留著變灰字，因為它還在總資產裡。自己打的「定存」這種，不設目標就算進現金，所以也是整列拿掉；
- *  錢會搬過去的那一類（homes）一定列出來，才看得到它變多。 @param {import('./assets-cards.js').Model} model @param {number} limit @param {{ class: string, targetPct: number }[]} saved 帳本裡現在的目標，原樣 @param {import('./assets-cards.js').Own[]} own */
-function openTargets(model, limit, saved, own) {
+ *  錢會搬過去的那一類（homes）一定列出來，才看得到它變多。 @param {import('./assets-cards.js').Model} model @param {number} limit @param {{ class: string, targetPct: number }[]} saved 帳本裡現在的目標，原樣 @param {import('./assets-cards.js').Counted[]} accounts */
+function openTargets(model, limit, saved, accounts) {
   const originalHash = location.hash, had = model.targets > 0, colors = new Map(ASSET_CLASSES.map(([name, color]) => [String(name), String(color)])), listed = new Map(model.rows.map(row => [row.name, row]));
-  const homes = new Set(own.map(accountClass)), held = new Set(afterSaving(model, own, []).rows.map(row => row.name));
+  const homes = new Set(accounts.map(accountClass)), held = new Set(afterSaving(model, accounts, []).rows.map(row => row.name));
   /** 帳戶上打過、不設目標就不會自己一列的字，跟它算進哪一類。同一個字也用在別的資產上的，還會有自己的一列，不能說它算進現金。 @type {[string, string][]} */
-  const words = own.map(each => /** @type {[string, string]} */ ([ownText(each.class).trim(), accountClass(each)])).filter(([name, into]) => name && name !== into.trim() && !colors.has(name) && !held.has(name));
+  const words = accounts.map(each => /** @type {[string, string]} */ ([ownText(each.class).trim(), accountClass(each)])).filter(([name, into]) => name && name !== into.trim() && !colors.has(name) && !held.has(name));
   const rows = [...[...colors].filter(([name]) => !had || listed.has(name) || homes.has(name)).map(([name, color]) => listed.get(name) ?? { name, color, target: 0 }), ...model.rows.filter(row => !colors.has(row.name))];
   const folds = [...new Set(words.map(([, into]) => into))].map(into => `${[...new Set(words.filter(each => each[1] === into).map(([name]) => `「${esc(name)}」`))].join('')}算進${into}`).join('，');
   const remove = (/** @type {string} */ name) => `<button type="button" class="as-do" data-remove aria-label="移除${name}">移除</button>`;
@@ -396,7 +396,7 @@ function openTargets(model, limit, saved, own) {
     const words = wrong || (full ? '合計 100%' : none ? '合計 0%，存了就是不設目標' : `合計 ${goal(sum, 3)}，${sum < 100 ? `還差 ${goal(100 - sum, 3)}` : `多了 ${goal(sum - 100, 3)}`}`), say = dialog.querySelector('#tSum');
     if (say.textContent !== words) say.textContent = words;
     say.className = wrong || !full ? 'warn' : 'good';
-    const now = new Map(afterSaving(model, own, collect()).rows.map(each => [each.name, actualText(each)]));
+    const now = new Map(afterSaving(model, accounts, collect()).rows.map(each => [each.name, actualText(each)]));
     for (const each of list) {
       each.el.querySelector('span').innerHTML = each.added && !each.name ? '' : `現在 ${now.get(each.name) ?? '—'}`;   // actualText 給的是寫進 HTML 的字（&lt;1%）
       each.el.classList.toggle('off', !each.pct);

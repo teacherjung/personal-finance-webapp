@@ -170,6 +170,14 @@ test('computeAssets｜沒填資產類別的照種類歸：存款與沒有種類�
   assert.deepEqual(sum({ class: '收藏' }).total, r.total, '類別怎麼寫，總資產、總負債、淨資產都一樣');
 });
 
+test('computeAssets｜給別處再分類的帳戶清單，只有算進資產、還有錢的：0 元、沒有餘額、負債、變成欠款、換不了匯率的都不在裡面；類別和種類照原本存的給', () => {
+  const left = [{ type: 'cash', class: '黃金存摺', balance: 0 }, { type: 'cash', class: '定存' }, { type: 'loan', class: '定存', balance: 500 }, { type: 'cash', class: '定存', balance: -5 }, { type: 'cash', class: '定存', currency: 'EUR', balance: 1000 }];
+  const counted = [{ type: 'cash', class: ' 定存 ', balance: 100 }, { balance: 20 }, { type: 'property', class: '', currency: 'USD', balance: 1 }];
+  const r = computeAssets({ settings: { usdTwd: 32 }, accounts: [...left, ...counted].map((each, i) => ({ id: `a${i}`, name: `第${i}個`, ...each })), holdings: [] });
+  assert.deepEqual(r.accounts, [{ class: ' 定存 ', type: 'cash', value: 100 }, { class: undefined, type: undefined, value: 20 }, { class: '', type: 'property', value: 32 }]);
+  assert.equal(r.assets, 152, '加起來就是總資產');
+});
+
 test('提醒｜銀行帳戶沒填資產類別：八萬現金再加兩萬，現金就是十萬、占 100%、裡面兩筆，不會多一類，也不會說偏離目標', () => {
   const book = (own) => buildSummary({ ...base, assetTargets: [{ class: '現金', targetPct: 100 }], accounts: [
     { id: 'a', name: '甲銀行', type: 'cash', class: '現金', currency: 'TWD', balance: 80_000 }, { id: 'b', name: '乙銀行', type: 'cash', currency: 'TWD', balance: 20_000, ...own }] });
@@ -187,7 +195,7 @@ test('提醒｜一個配置目標都沒設、或還沒有資產，就沒有東�
   const cash = { id: 'a', name: '甲銀行', type: 'cash', class: '現金', currency: 'TWD', balance: 80_000 }, home = { id: 'b', name: '自住', type: 'property', class: '房產', currency: 'TWD', balance: 20_000 };
   const drift = (assetTargets, accounts = [cash, home]) => buildSummary({ ...base, assetTargets, accounts })
     .reminders.filter(r => r.key.startsWith('alloc-drift-')).map(r => r.title);
-  for (const none of [undefined, [], [{ class: '現金', targetPct: 0 }], [{ class: '現金', targetPct: null }, { class: '房產' }]]) assert.deepEqual(drift(none), [], JSON.stringify(none));
+  for (const none of [undefined, [], [{ class: '現金', targetPct: 0 }], [{ class: '現金', targetPct: null }, { class: '房產' }]]) assert.deepEqual(drift(none), [], String(JSON.stringify(none)));
   assert.deepEqual(drift([{ class: '現金', targetPct: 70 }]), ['現金 偏離目標 +10.0%', '房產 偏離目標 +20.0%']);
   for (const none of [[], [{ ...cash, balance: 0 }], [{ ...home, type: 'mortgage' }]]) assert.deepEqual(drift([{ class: '現金', targetPct: 70 }], none), [], '資產配置頁這時寫「還沒有資產可以比」');
   assert.deepEqual(drift([{ class: '現金', targetPct: 70 }], [cash]), ['現金 偏離目標 +30.0%']);

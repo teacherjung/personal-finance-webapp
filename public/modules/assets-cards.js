@@ -10,7 +10,7 @@ import { ASSET_CLASSES, SPEND_COLORS, SPEND_REST } from './theme.js';
 /** @typedef {import('./overview-cards.js').Deps} Deps */
 /** @typedef {{ name: string, value: number, actual: number, target: number, aim: number, diff: number, over: boolean, color: string, inside?: [string, number][] }} Row actual＝整數，跟總覽同一種取法；aim＝再平衡試算算出來的目標金額，只算有設目標的類別 */
 /** @typedef {{ rows: Row[], assets: number, limit: number, targets: number, held: number }} Model targets＝目標加起來是多少；0＝還沒設定。held＝有設目標的類別現在共多少錢；0＝沒有東西可以賣，試算只能算新的錢 */
-/** @typedef {{ class?: unknown, type?: unknown, value: number }} Own 打的字跟算在的那一類不一樣的帳戶：有沒有設目標，會換它算在哪一類（/api/summary 的 allocation.own） */
+/** @typedef {{ class?: unknown, type?: unknown, value: number }} Counted 算進資產、還有錢的帳戶：自己打的字有沒有設目標，會換它算在哪一類（/api/summary 的 allocation.accounts） */
 /** @typedef {{ view?: 'check'|'plan', side?: 'actual'|'target', pick?: string, buyOnly?: boolean, cash?: string }} Kept 使用者選了什麼；呼叫端留著同一份，重畫之後還停在那裡 */
 
 const ORDER = ASSET_CLASSES.map(([name]) => String(name)), COLORS = new Map(ASSET_CLASSES.map(([name, color]) => [String(name), String(color)]));
@@ -27,11 +27,11 @@ export function assetsModel({ rows, total }, limit) {
 /**
  * 照這組目標存下去，這一頁每一類會是多少：錢從現在算在的那一類，搬到新目標之下會算在的那一類（accounts-model.js 的 allocationClass()，伺服器也用它）。
  * 設定目標的視窗邊填邊問，那裡寫的「現在」才會是存好之後看到的數字，不會照著舊的占比填。
- * @param {Model} model @param {Own[]} own @param {{ class: string, targetPct: number }[]} targets @returns {Model}
+ * @param {Model} model @param {Counted[]} accounts @param {{ class: string, targetPct: number }[]} targets @returns {Model}
  */
-export function afterSaving(model, own, targets) {
+export function afterSaving(model, accounts, targets) {
   const aims = aimsOf(targets), before = aimedClasses(model.rows.map(row => ({ class: row.name, targetPct: row.target }))), after = aimedClasses(targets), values = new Map(model.rows.map(row => [row.name, row.value]));
-  for (const each of own) {
+  for (const each of accounts) {
     const from = allocationClass(each, before), to = allocationClass(each, after);
     if (from !== to) values.set(from, (values.get(from) ?? 0) - each.value).set(to, (values.get(to) ?? 0) + each.value);
   }

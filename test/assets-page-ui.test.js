@@ -576,12 +576,12 @@ test('自己打的「定存」平常算在現金裡：想分開看，在設定�
 
 test('設定目標：存款全都自己打「定存」、又有設目標時，現金那一列也列出來、移除不掉，定存拿掉目標之後錢才有地方去；同一個字也用在別的資產上，那一列就留著', async () => {
   const at = (/** @type {string} */ id, /** @type {string} */ kindOf, /** @type {string} */ cls, /** @type {number} */ balance) => ({ id, name: `${id}甲`, type: kindOf, class: cls, balance });
-  await go(ledger({ accounts: [at('a', 'cash', '定存', 30_000), at('b', 'cash', '備用', 40_000), at('c', 'other', '備用', 20_000), at('d', 'property', '車位', 10_000), at('e', 'other', ' 字畫 ', 0), at('f', 'cash', '黃金', 0)], assetTargets: goals({ 定存: 50, 備用: 50 }) }));
+  await go(ledger({ accounts: [at('a', 'cash', '定存', 30_000), at('b', 'cash', '備用', 40_000), at('c', 'other', '備用', 20_000), at('d', 'property', '車位', 10_000), at('e', 'property', '店面', 0), at('f', 'cash', '黃金存摺', 0)], assetTargets: goals({ 定存: 50, 備用: 50 }) }));
   assert.deepEqual(rows().map(each => [each.name, each.now]), [['房產', '10%'], ['備用', '60%'], ['定存', '30%']]);
   one('#editTargets').click();
   const line = (/** @type {string} */ name) => one(`#tRows .as-t[data-name="${name}"]`), now = () => all('#tRows .as-t').map(el => `${el.dataset.name} ${words(el.querySelector('span'))}`);
-  assert.deepEqual(now(), ['現金 現在 —', '房產 現在 10%', '備用 現在 60%', '定存 現在 30%'], '黃金沒有目標、帳戶裡也沒有錢，不會自己再列出來');
-  assert.match(say('.as-goal .oi-hint'), /就不分開算：「定存」算進現金，「車位」算進房產。$/, '「備用」不設目標，也還有自己的一列；「字畫」只是前後多了空白，沒有算進別類');
+  assert.deepEqual(now(), ['現金 現在 —', '房產 現在 10%', '備用 現在 60%', '定存 現在 30%'], '黃金沒有目標，存摺裡也沒有錢，不會自己再列出來');
+  assert.match(say('.as-goal .oi-hint'), /就不分開算：「定存」算進現金，「車位」算進房產。$/, '「備用」不設目標，也還有自己的一列；0 元的「店面」「黃金存摺」沒有錢可以算進哪裡');
   type(line('現金').querySelector('[data-k="targetPct"]'), 5);
   line('現金').querySelector('[data-remove]').click();
   assert.deepEqual([now()[0], line('現金').classList.contains('off')], ['現金 現在 —', true], '按移除只清掉目標，這一列還在');
@@ -592,9 +592,9 @@ test('設定目標：存款全都自己打「定存」、又有設目標時，�
   type(line('現金').querySelector('[data-k="targetPct"]'), 100);
   one('#saveT').click(); await settle();
   assert.deepEqual(rows().map(each => [each.name, each.now, each.aim]), [['現金', '70%', '100%'], ['房產', '10%', '0%'], ['備用', '20%', '0%']]);
-  await go(ledger({ accounts: [at('h', 'property', '現金', 10_000), at('s', 'investment', '股票', 90_000)], assetTargets: goals({ 股票: 100 }) }));
+  await go(ledger({ accounts: [at('h', 'property', '現金', 10_000), at('p', 'other', ' 字畫 ', 10_000), at('s', 'investment', '股票', 80_000)], assetTargets: goals({ 股票: 100 }) }));
   one('#editTargets').click();
-  assert.deepEqual([now(), say('.as-goal .oi-hint')], [['股票 現在 90%', '房產 現在 10%'], '灰色是 0%，不設目標。還有資產的類別移除後，會變灰色留著。'], '只有房子寫著「現金」：不能說現金算進房產');
+  assert.deepEqual([now(), say('.as-goal .oi-hint')], [['股票 現在 80%', '房產 現在 10%', ' 字畫  現在 10%'], '灰色是 0%，不設目標。還有資產的類別移除後，會變灰色留著。'], '只有房子寫著「現金」：不能說現金算進房產；「字畫」只是前後多了空白，沒有算進別類');
 });
 
 test('一樣多的類別照名稱排，加起來的尾數不同也算一樣多', () => {
@@ -613,9 +613,9 @@ test('設定目標視窗裡的「現在」就是存好之後這一頁的數字�
     if (before.length && !roll(4)) before.push({ ...before[roll(before.length)], targetPct: roll(2) && roll(50) });   // 手改過的備份：同名的目標有兩筆
     const book = ledger({ settings: { usdTwd: roll(2) ? 31.973 : 30, allocationDriftPct: 5 }, accounts, assetTargets: before }), { allocation } = buildSummary(book), model = assetsModel(allocation, 5);
     // 視窗給得出來的目標：原本就在的那幾列照原字；新打的會去掉空白，跟留著的一列只差空白就不讓人加
-    const stay = afterSaving(model, allocation.own, []).rows.map(row => row.name), next = some().filter(({ class: name }) => name === name.trim() ? !stay.some(each => each !== name && each.trim() === name) : model.rows.some(row => row.name === name));
+    const stay = afterSaving(model, allocation.accounts, []).rows.map(row => row.name), next = some().filter(({ class: name }) => name === name.trim() ? !stay.some(each => each !== name && each.trim() === name) : model.rows.some(row => row.name === name));
     const saved = assetsModel(buildSummary({ ...book, assetTargets: next }).allocation, 5);
-    assert.deepEqual(seen(afterSaving(model, allocation.own, next)), seen(saved), JSON.stringify([accounts, book.assetTargets, next]));
+    assert.deepEqual(seen(afterSaving(model, allocation.accounts, next)), seen(saved), JSON.stringify([accounts, book.assetTargets, next]));
     if (String(seen(model).map(each => each.slice(0, 3))) !== String(seen(saved).map(each => each.slice(0, 3)))) moved++;
   }
   assert.ok(moved > 500, `錢真的有在類別之間搬的要夠多（${moved}）`);
