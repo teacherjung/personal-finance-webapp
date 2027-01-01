@@ -2123,12 +2123,41 @@ test('同一張卡兩格都空著：兩格都說', async () => {
 for (const [id, name, save] of MUST_FILL) test(`「${name}」明確打 0：照送，不當成空白`, async () => {
   try {
     await openAt({ from: {} });
-    const was = store[id], refused = ['fxHigh', 'fxLow'].includes(id);   // 後端不收 0 的換匯區間：存檔不變，那一格換回存檔的數字
     type(id, 0); el('toast-root').replaceChildren();
     click(save); await settle();
     assert.deepEqual(puts, [{ [id]: 0 }]);
     assert.match(toasts(), /已儲存/);
-    assert.deepEqual([store[id], look(id)], refused ? [was, String(was)] : [0, '0']);
+    assert.deepEqual([store[id], look(id)], [0, '0']);
+  } finally { await settle(); reset(); }
+});
+
+test('打負數：說是哪一格，整張卡不送，打的字都留著；改好再按就存', async () => {
+  try {
+    await openAt({ from: {} });
+    for (const [id, name, save] of MUST_FILL) {
+      puts.length = 0; type(id, -7); el('toast-root').replaceChildren();
+      click(save); await settle();
+      assert.deepEqual([toasts(), puts, look(id)], [`「${name}」不能是負數，這次沒有存`, [], '-7']);
+      type(id, 7); click(save); await settle();
+      assert.deepEqual([puts, store[id]], [[{ [id]: 7 }], 7]);
+    }
+    puts.length = 0; type('fxHigh', -1); type('fxLow', ''); el('toast-root').replaceChildren();
+    click('saveFxCash'); await settle();
+    assert.deepEqual([toasts(), puts], ['「換匯區間：台幣→美元」沒有填數字，這次沒有存', []], '又有空的又有負的：先說空的');
+  } finally { await settle(); reset(); }
+});
+
+test('五個提醒門檻旁邊寫著「打 0＝不提醒」，別的格子沒有', async () => {
+  try {
+    await openAt({ from: {} });
+    const said = [...el('view').querySelectorAll('label')].filter(each => each.textContent.includes('打 0＝不提醒')).map(each => [each.nextElementSibling?.id, each.textContent.split('——')[0]]);
+    assert.deepEqual(said, [
+      ['emergencyFundMonths', '緊急預備金目標（月；打 0＝不提醒）'],
+      ['allocationDriftPct', '資產配置偏離提醒（%；打 0＝不提醒）'],
+      ['ibIdleCashAlert', 'IB 閒置現金提醒門檻（美元 USD；打 0＝不提醒）'],
+      ['fxHigh', '換匯區間：美元→台幣（≥ 此值提醒分批換台幣；打 0＝不提醒）'],
+      ['fxLow', '換匯區間：台幣→美元（≤ 此值提醒分批換美元；打 0＝不提醒）'],
+    ]);
   } finally { await settle(); reset(); }
 });
 
