@@ -317,6 +317,72 @@ test('多空相抵，持股總值變成負的、淨資產還是正的：超過�
   assert.deepEqual(await shortAt(170), [930, -70, ['conc-stock-ZZLONG'], []]);
 });
 
+test('沒填類別的帳戶，舊書籤拿種類的英文（只打空白的拿那段空白）當類別：還偏離目標的是同一則，不寫「已解除」、也不標「新」；回到範圍內的照樣寫；別的類別照原字認', async () => {
+  const look = async (/** @type {string} */ was, /** @type {any} */ account, /** @type {any[]} */ targets, gap = '+100.0%') => {
+    await reset({ accounts: [{ id: 'a', name: '測試帳戶', currency: 'TWD', balance: 700000, ...account }], insightState: bmSeed({ reminders: [{ key: `alloc-drift-${was}`, title: `${was} 偏離目標 ${gap}`, module: '資產配置', level: 'info', until: null }] }) });
+    const db = store.load(); db.assetTargets = targets.map((each, i) => ({ id: `t${i}`, ...each })); store.save(db);
+    const { reminders: said } = await run();
+    return [said.new, said.cleared, said.ongoing].map(list => list.map((/** @type {any} */ r) => r.key.replace('alloc-drift-', '')));   // 看鑰匙：已解除的要留著原來那一把
+  };
+  for (const [type, now] of [['cash', '現金'], ['property', '房產'], ['investment', '其他'], ['other', '其他'], ['insurance-cv', '其他']]) {
+    assert.deepEqual(await look(type, { type }, []), [[], [], [now]], type);
+    assert.deepEqual(await look(type, { type }, [{ class: now, targetPct: 100 }]), [[], [type], []], `${type}：在目標上`);
+    assert.deepEqual(await look('\u3000', { type, class: '\u3000' }, []), [[], [], [now]], `${type}：只打空白`);
+    assert.deepEqual(await look(type, { type }, [], '-50.0%'), [[now], [type], []], `${type}：低於目標的只可能是訂過的目標，不是帳戶`);
+  }
+  assert.deepEqual(await look('收藏', { type: 'cash' }, []), [['現金'], ['收藏'], []], '別的類別');
+});
+
+test('他自己打的英文類別不是「現金」那一則：還偏離目標的照舊，改掉了寫「已解除」、換成「現金」的標「新」；同時還有沒填類別的存款，分不出來，當成同一則', async () => {
+  const own = { id: 'own', type: 'cash', class: 'cash', balance: 200000 }, stock = { id: 'stock', type: 'investment', class: '股票', balance: 500000 }, cash = { id: 'cash', type: 'cash', class: '現金', balance: 300000 }, sold = { ...own, class: '股票' };
+  /** 打開總覽一次；書籤是上一次打開時程式自己存的。 @param {any[]} accounts @param {Record<string, number>} targets */
+  const open = async (accounts, targets) => {
+    const db = store.load(); db.accounts = accounts.map(each => ({ name: '測試帳戶', currency: 'TWD', ...each })); db.assetTargets = Object.entries(targets).map(([cls, targetPct], i) => ({ id: `t${i}`, class: cls, targetPct })); store.save(db);
+    const { reminders: said } = await run();
+    return [said.new, said.cleared, said.ongoing].map(list => list.filter((/** @type {any} */ r) => r.key.startsWith('alloc-drift-')).map((/** @type {any} */ r) => r.title.split(' ')[0]).sort());
+  };
+  const other = { id: 'other', type: 'other', class: '其他', balance: 300000 }, loan = { id: 'loan', type: 'loan', balance: 7000 };
+  const half = { 現金: 50, 股票: 50 }, rest = (/** @type {any} */ over) => [cash, stock, { id: 'rest', type: 'cash', balance: 7000, ...over }];
+  for (const [why, before, after, want, targets = half] of /** @type {[string, any[], any[], string[][], any?][]} */ ([
+    ['沒有動', [own, cash, stock], [own, cash, stock], [[], [], ['cash', '現金']]],
+    ['改成股票，「現金」還偏著', [own, cash, stock], [sold, cash, stock], [['股票'], ['cash'], ['現金']]],
+    ['改成「現金」', [own, stock], [{ ...own, class: '現金' }, stock], [['現金'], ['cash'], ['股票']], { 股票: 100 }],
+    ['沒填類別的是透支的帳戶，那是負債', [own, ...rest({ balance: -7000 })], [sold, ...rest({ balance: -7000 })], [['股票'], ['cash'], ['現金']]],
+    ['沒填類別的存款是 0 元，那一類不是它變多的', [own, ...rest({ balance: 0 })], [sold, ...rest({ balance: 0 })], [['股票'], ['cash'], ['現金']]],
+    ['他自己打的類別叫 loan，另外真的有一筆貸款', [{ ...own, class: 'loan' }, stock, other, loan], [sold, stock, other, loan], [['股票'], ['loan'], ['其他', '現金']]],
+    ['沒填類別的是別的種類', [own, ...rest({ type: 'property' })], [sold, ...rest({ type: 'property' })], [['股票'], ['cash'], ['現金']]],
+    ['還有沒填類別的存款，兩種都沒有動', [own, ...rest({})], [own, ...rest({})], [[], [], ['cash', '現金']]],
+    ['還有沒填類別的存款，排在他自己打的前面，兩種都沒有動', [...rest({}), own], [...rest({}), own], [[], [], ['cash', '現金']]],
+    ['還有沒填類別的存款', [own, ...rest({})], [sold, ...rest({})], [['股票'], [], ['現金']]],
+  ])) {
+    await reset(); await open(before, targets);
+    assert.deepEqual(await open(after, targets), want, why);
+  }
+});
+
+test('替英文類別訂過的目標拿掉了：那一則寫「已解除」、多出來的「現金」標「新」，沒填類別的存款還在也一樣；已解除的那一則留著原來的鑰匙，同一天訂回來，總覽才認得出是同一則', async () => {
+  await reset({ accounts: [{ id: 'a', name: '測試銀行', type: 'cash', currency: 'TWD', balance: 70000 }, { id: 's', name: '測試股票', type: 'investment', class: '股票', currency: 'TWD', balance: 70000 }] });
+  const aim = async (/** @type {Record<string, number>} */ targets) => {
+    const db = store.load(); db.assetTargets = Object.entries(targets).map(([cls, targetPct], i) => ({ id: `t${i}`, class: cls, targetPct })); store.save(db);
+    const { reminders: said } = await run();
+    return [said.new, said.cleared, said.ongoing].map(list => list.map((/** @type {any} */ r) => `${r.key}｜${r.title}`).sort());
+  };
+  const CASH = 'alloc-drift-cash｜cash 偏離目標 -50.0%', OVER = 'alloc-drift-現金｜現金 偏離目標 +50.0%', STOCK = 'alloc-drift-股票｜股票 偏離目標 ';
+  assert.deepEqual((await aim({ 現金: 50, cash: 50 }))[2], [CASH, STOCK + '+50.0%'], '前提');
+  assert.deepEqual(await aim({ 股票: 100 }), [[OVER], [CASH], [STOCK + '-50.0%']]);
+  assert.deepEqual(await aim({ 現金: 50, cash: 50 }), [[CASH], [OVER], [STOCK + '+50.0%']]);
+  assert.deepEqual(await aim({ 現金: 50, 股票: 50 }), [[], [CASH, STOCK + '+50.0%'], []]);
+});
+
+test('有一個帳戶連種類也沒寫：別種提醒處理好了照樣寫「已解除」，不會被當成「現金」那一則', async () => {
+  await reset({ usdTwd: 33, accounts: [{ id: 'a', name: '測試帳戶', currency: 'TWD', balance: 700000 }] });
+  const keys = (/** @type {any[]} */ list) => list.map(r => r.key).sort();
+  assert.deepEqual(keys((await run()).reminders.all), ['alloc-drift-現金', 'fx-usd-high'], '前提：兩則都列著');
+  const db = store.load(); db.settings = { ...db.settings, usdTwd: 30 }; store.save(db);
+  const { all, cleared } = (await run()).reminders;
+  assert.deepEqual([keys(all), keys(cleared)], [['alloc-drift-現金'], ['fx-usd-high']]);
+});
+
 test('沒有抓到的匯率：到了換匯區間沒有，算不出來，不寫「已解除」；抓到了、真的回到範圍內才寫', async () => {
   const rateIs = async (/** @type {number|null} */ usdTwd) => {
     const db = store.load(); db.settings = { ...db.settings, usdTwd }; store.save(db);

@@ -58,13 +58,34 @@ test('每一類的合計加起來就是總資產，負債加起來就是總負�
   assert.equal(odd.assets, 1000);
 });
 
+test('沒填資產類別的帳戶，總覽跟資產配置頁歸在同一類、裡面列同樣的幾筆；自己打的名稱，總覽併進五類或「其他」，資產配置頁照原字', () => {
+  const at = (/** @type {string} */ name, /** @type {string|undefined} */ type, /** @type {number} */ balance, /** @type {string} */ cls = '') => ({ name, type, balance, class: cls });
+  const both = (/** @type {any[]} */ accounts, assetTargets = /** @type {any[]} */ ([])) => { const s = summaryOf(ledger({ accounts, assetTargets })); return { s, top: s.overview.classes.filter((/** @type {any} */ c) => c.value), page: s.allocation.rows.map((/** @type {any} */ { class: name, value, inside }) => ({ name, value, inside })) }; };
+  const cash = both([at('甲銀行', 'cash', 80_000, '現金'), at('乙銀行', 'cash', 20_000)], [{ class: '現金', targetPct: 100 }]);
+  assert.deepEqual(cash.top, [{ name: '現金', value: 100_000, inside: [['甲銀行', 80_000], ['乙銀行', 20_000]] }]);
+  assert.deepEqual([cash.page, cash.s.overview.cash.total, cash.s.reminders], [cash.top, 100_000, []], '現金剛好等於目標 100%：一則提醒都沒有');
+  assert.match(screen('alloc', cash.s, { pick: '現金' }).said, /現金 10 萬 100% .*現金明細 甲銀行 8\.0 萬 乙銀行 2\.0 萬/);
+
+  const all = both([at('沒種類', undefined, 10), at('自住', 'property', 300), at('券商', 'investment', 40, '  '), at('保單', 'insurance-cv', 5), at('字畫', 'other', 6), at('房貸', 'mortgage', 70), at('透支', 'cash', -8)]);
+  assert.deepEqual(all.top, [{ name: '現金', value: 10, inside: [['沒種類', 10]] }, { name: '房產', value: 300, inside: [['自住', 300]] }, { name: '其他', value: 51, inside: [['券商', 40], ['字畫', 6], ['保單', 5]] }]);
+  assert.deepEqual(all.page, [all.top[1], all.top[2], all.top[0]], '這一頁照金額排');
+  assert.deepEqual([all.s.assets, all.s.liabilities, all.s.netWorth, all.s.overview.cash.total, all.s.overview.debts], [361, 78, 283, 10, [['房貸', 70, false], ['透支', 8, false]]]);
+
+  const moved = both([at('甲銀行', 'cash', 1_000_000, '現金'), at('自住', 'property', 4_000_000, '房產')], [{ class: '現金', targetPct: 20 }, { class: '房產', targetPct: 80 }]);
+  assert.deepEqual([moved.top.map((/** @type {any} */ c) => [c.name, c.value]), moved.s.assets, moved.s.reminders], [[['現金', 1_000_000], ['房產', 4_000_000]], 5_000_000, []], '銀行帳戶改成房產、類別也跟著換之後：剛好照目標');
+  assert.match(screen('alloc', moved.s).said, /^總資產 500 萬 類別 金額 占比 房產 400 萬 80% 現金 100 萬 20% /);
+
+  const own = both([at('外幣', 'cash', 1, 'cash'), at('花瓶', 'other', 2, ' 收藏 '), at('車位', 'property', 3, '車位')]);
+  assert.deepEqual([own.top.map((/** @type {any} */ c) => [c.name, c.value]), own.page.map((/** @type {any} */ c) => [c.name, c.value])], [[['現金', 1], ['房產', 3], ['其他', 2]], [['車位', 3], [' 收藏 ', 2], ['cash', 1]]]);
+});
+
 test('名字存成了不能轉成文字的東西：照樣算得出來，名字留空', () => {
   const name = JSON.parse('{"toString":null}');
   const s = summaryOf(ledger({ assetTargets: [{ class: name, targetPct: 60 }, { class: ['股票'], targetPct: 40 }], accounts: [{ name, type: 'cash', class: name, balance: 900 }, { name, type: 'property', balance: 500 }, { name, type: 'liability', balance: -100 }],
     holdings: [{ symbol: 'VT', name, currency: 'TWD', price: 10, quantity: 2, avgCost: 1 }], subscriptions: [{ name, amount: 10, cycle: name, since: '2026-01' }], transactions: [tx(1, 'expense', 30, { summary: '', category: name })] }));
   assert.deepEqual(s.overview.classes.map((/** @type {any} */ c) => c.inside), [[['VT', 20]], [['', 900]], [], [['', 500]], []]);
   assert.deepEqual([s.overview.debts, s.overview.cash.accounts[0].name, s.overview.flow.items[0].name], [[['', 100, false]], '', '（沒有摘要）']);
-  assert.deepEqual(s.allocation.rows.map((/** @type {any} */ row) => [row.class, row.targetPct]), [['cash', 0], ['property', 0], ['股票', 40], ['', 60]], '類別寫不成文字的：帳戶照帳戶型別歸，目標留成沒有名字的一列；存成清單的照寫得出來的字歸');
+  assert.deepEqual(s.allocation.rows.map((/** @type {any} */ row) => [row.class, row.targetPct]), [['現金', 0], ['房產', 0], ['股票', 40], ['', 60]], '類別寫不成文字的：帳戶照帳戶型別歸，目標留成沒有名字的一列；存成清單的照寫得出來的字歸');
   assert.match(screen('debt', s).said, /（未命名）/);
   assert.deepEqual([s.ib.items[0].name, s.subscriptions.items[0].name, s.subscriptions.items[0].cycle], ['', '', ''], '投資組合、固定訂閱的清單也不會因為名字整頁算不出來');
   assert.match(screen('subs', s).said, /（未命名）/);
