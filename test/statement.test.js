@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { categorize, cleanStore, normalizeDesc, storeKeyOf, storeKeyOfName, origFromStmtRef, isPlatformArtifactName, applyDisplayLabels, stripDisplayLabels, refundPairKeyOf, refundPairKeyOfStoreKey, extractStatementMonth, extractStatementDue } from '../lib/statement.js';
+import { cpuMs } from './helpers/cpu-ms.js';
 
 test('categorize：消費說明 → 正確的分類/子類', () => {
   const cases = [
@@ -448,7 +449,7 @@ test('extractStatementDue：台新官網 XLSX 叫「本期帳單金額」（2026
     '本期帳單金額 新臺幣 23,456',
     '最低應繳金額 新臺幣 2,345'
   ].join('\n');
-  assert.equal(extractStatementDue(xlsx), 23456, '「新臺幣」前綴在 14 字窗內，同行版面直接讀');
+  assert.equal(extractStatementDue(xlsx), 23456, '「新臺幣」是幣別，同行版面直接讀');
 
   // 優先序：兩種叫法並存時，「應繳」系列（郵寄/PDF 版）優先於「本期帳單金額」
   assert.equal(extractStatementDue('本期帳單金額 新臺幣 23,456\n本期應繳總金額 46,299'), 46299);
@@ -472,6 +473,65 @@ test('extractStatementDue：標籤內部被 PDF 拆出空格 → 併回括號組
     '1,000 2,000 3,000 4,000 5,000'
   ].join('\n');
   assert.equal(extractStatementDue(misaligned), null, '欄位數≠數字數時序數對位沒有意義');
+});
+
+// 帳單的說明也寫到欄位名（FIN-254）。D＝排在鍵組最前面的那一個：說明搶得贏別的欄位名，才測得出來。
+const D = '本期應繳總金額';
+const NOTES = [
+  ...['%', ' ％ 加計費用', '元時免繳', ' 元者，應全額繳清', '元以上', '元以下', ' 元以內', '元(含)以下', '元（ 含 ）以上', ' 或負數時', '元或負數', '~5,000 元', '～5,000元', ' 元至 5,000 元', '至 20 元'].map(tail => `${D} 1,000${tail}`),
+  ...['115/02/05 前', '115.02.05', '2026-02-05', '1/20 前', '12/2026 帳單', '115 年 2 月 5 日', '2 月 5 日', '3 月底前', '3 月前', '5 日內', '5日止', '5 日以前', '2.繳付最低應繳金額', '2．繳付最低應繳金額'].map(day => `${D} ${day}`),
+  ...['未達', '未滿', '低於', '高於', '少於', '小於', '大於', '不足', '超過', '逾', '≦', '≤', '≧', '≥', '<', '>', '＜', '＞', '若為', '倘為', '如為', '之百分之', '者罰', '，違約金', '。違約金', '；違約金', '及年費利息，違約金', ' × 利率 × 天數', ' ÷ 利率 '].map(word => `${D}${word} 300 元免收`),
+  ...['若', '倘您的', '如', '如果您', '假設貴客戶', '若貴客戶的', '例：', '例:', '例 ', '例如您的', '舉例說明：'].map(before => `${before}${D} 10,000 元，最低應繳金額 1,000 元`),
+  `${D}加上其他各項費用以及利息共≦300 元免收`, `若您的${D}\n0 元`, `${D}為\n0 元時免繳`, `${D}低於\n300 元免收`, `${D}\n，違約金 300`, `${D}, 請儘速繳納`,
+];
+const FIELDS = { 同一行: '本期帳單金額 新臺幣 7,777', 下一行: '本期應繳總額\n7,777 元', 對欄位: '上期應款總額 - (已繳款金額+本期退款) + 本期新增款項 = 本期累計應繳金額 本期最低應繳金額\n10,449 2,449 77 7,777 700' };
+
+test('extractStatementDue：說明裡的數字不是應繳金額，只有說明就讀不到（FIN-254）', () => {
+  for (const note of NOTES) assert.equal(extractStatementDue(note), null, note);
+});
+
+test('extractStatementDue：說明跟金額欄一起出現，拿的是金額欄；寫在前面、後面都一樣（FIN-254）', () => {
+  for (const note of NOTES) for (const [where, field] of Object.entries(FIELDS)) {
+    assert.equal(extractStatementDue(`${field}\n${note}`), 7777, `${where}，說明在後面：${note}`);
+    assert.equal(extractStatementDue(`${note}\n${field}`), 7777, `${where}，說明在前面：${note}`);
+  }
+  for (const note of NOTES.filter(n => !n.includes('\n'))) assert.equal(extractStatementDue(`${note} ${D} 7,777`), 7777, `同一行，說明在前面：${note}`);
+});
+
+test('extractStatementDue：看不出是說明的句子，寫在摘要下面就搶不走；摘要自己寫成一句話的，下面有別的金額欄也搶不走（FIN-254）', () => {
+  const like = ['，', ',', '。', '；', ';', '、'].flatMap(mark => [`${D} 10,000 元${mark}最低應繳金額 1,000 元`, `${D} 10,000${mark}利率 15%`]), far = [`自動扣繳${D}可享回饋 500 元`, `${D}為\n10,000 元 計息`];
+  for (const note of [...like, ...far]) for (const field of Object.values(FIELDS)) assert.equal(extractStatementDue(`${field}\n${note}`), 7777, note);
+  for (const note of far) assert.equal(extractStatementDue(`本期帳單金額 7,777 元，請按時繳款\n${note}`), 7777, `摘要後面接著寫，還是比它像：${note}`);
+  for (const sentence of [`${D}：7,777元，最低應繳金額：777元`, `您${D}為 7,777 元`, `${D}為\n7,777 元`]) for (const other of ['本期應繳金額 2,500', '本期帳單金額 2,500 元，請按時繳款', '本期應繳總額為 2,500 元']) {
+    assert.equal(extractStatementDue(`${sentence}\n${other}`), 7777, `${sentence}／${other}`);
+  }
+  assert.equal(extractStatementDue(`${D}：7,777元，本期應繳金額 2,500`), 7777, '寫在同一行的也一樣');
+  for (const [above, sentence] of [['本期帳單金額 2,500，', `${D} 7,777，`], ['本期帳單金額為 2,500', `${D}為 7,777`]]) assert.equal(extractStatementDue(`${above}\n${sentence}`), 7777, `一樣像的，照鍵的先後：${sentence}`);
+  for (const field of Object.values(FIELDS)) assert.equal(extractStatementDue(`${field.replaceAll('7,777', '2,500')}\n${D}：7,777`), 7777, '都是金額欄的，也照鍵的先後');
+});
+
+test('extractStatementDue：金額欄的各種印法都讀得到，沒看過的版面照舊讓過 14 個字以內別的字', () => {
+  // 後面的「本期帳單金額 5,000」也是金額欄：讀到 7,777 才表示前面那一格也算金額欄的印法，照鍵的先後
+  for (const gap of ['：', ':', ' ', '\u3000', ' = ', ' ＝ ', ' NT$', ' nt$ ', ' NTD ', ' TWD ', ' $', ' ＄', ' 新臺幣 ', ' 新台幣', '台幣 ', ' 元 ', '合計 ', ' 共計 ', '總計：', '小計 ', '（新臺幣元）：', '(註1) ', '（註 2）：', '（含前期未繳款項及各項費用）', ' '.repeat(14)]) {
+    assert.equal(extractStatementDue(`本期帳單金額 5,000\n${D}${gap}7,777 元`), 7777, `「${gap}」`);
+  }
+  // 前後剛好有說明會用的字，還是金額
+  for (const before of ['帳單摘要如下：', '請如期繳納', '請如數繳清', '範例銀行', '若有疑問請洽客服 ']) assert.equal(extractStatementDue(`${before}${D} 7,777 元`), 7777, before);
+  for (const after of ['，共計新臺幣 7,777 元', '，NT$7,777', '如右 7,777', '如後 7,777', ' 7,777 以上資料僅供參考', ' 7,777 元 以上資料僅供參考', ' 7,777 元 者', ' 7,777 至 115/01/20 止', ' 7,777 ~ 2026-01-20', ' 7,777 至 1 月 20 日', '/最低：77/7', '/最低：7/777', '\n115/01/20 7,777', '\n1. 7,777']) {
+    assert.equal(extractStatementDue(`${D}${after}`), after.startsWith('/') ? Number(/\d+/.exec(after)) : 7777, after);
+  }
+  for (const line of ['為 7,777 元整', ' 小姐您好 7,777', ' Total 7,777', '/最低應繳金額：7,777/777', '如下：7,777 元', ' 7,777 元 時間 10:20', ' 7,777 元，請按時繳款', '（註 2）：7,777。', '\nNT$ 7,777', '為\n7,777 元', `${'字'.repeat(14)}7,777`]) {
+    assert.equal(extractStatementDue(`${D}${line}`), 7777, line);
+  }
+  assert.equal(extractStatementDue(`${D} 0 115/02/05`), 0, '真的是 0，後面那一欄是日期');
+  for (const line of [' 7.50', '為 7.50 元']) assert.equal(extractStatementDue(`${D}${line}`), 7.5, '小數點不是條列的編號');
+  for (const line of ['(1,200)', '(1,200) 0', '（ 1,200 ）7']) assert.equal(extractStatementDue(`${D} ${line}`), 1200, `括號裡只有數字的不是附註：${line}`);
+  assert.equal(extractStatementDue(`本期帳單金額 5,000\n${D} -1,200`), -1200, '溢繳的負數也是金額欄');
+  for (const far of [' '.repeat(15), '字'.repeat(15)]) assert.equal(extractStatementDue(`${D}${far}7,777`), null, '隔了 15 個字的不猜');
+});
+
+test('extractStatementDue：金額後面一長串空白，不會越比越慢', () => {
+  assert.ok(cpuMs(() => extractStatementDue(`${D} 0${' '.repeat(3000)}x`)) < 200);
 });
 
 test('自主體檢｜extractStatementMonth：「上期／下次結帳日」不可劫持期別', () => {

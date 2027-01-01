@@ -413,6 +413,13 @@ test('四格抽取｜同一行版面（富邦式）各自命中；沒印的格�
     { due: null, prevDue: null, paidAndRefund: null, newCharges: null }, '什麼欄位都沒有＝全 null');
 });
 
+test('四格抽取｜說明的小字搶不走任何一格：每一格都先找金額欄的印法（FIN-254）', () => {
+  for (const [cell, first, field] of /** @type {const} */ ([['due', '本期應繳總金額', '本期帳單金額'], ['prevDue', '上期應款總額', '前期應繳金額'],
+    ['paidAndRefund', '已繳款金額', '已繳款及退款'], ['newCharges', '本期新增款項', '本期消費金額']])) {
+    for (const note of [`${first}為 0 元時免繳`, `${first}低於 300 元免收`]) assert.equal(extractStatementTotals(`${note}\n${field}：7,777`)[cell], 7777, note);
+  }
+});
+
 // ---------- ② 服務層接縫（裁決→400） ----------
 
 test('接縫｜assertBankReconciled：對不上＝throw status 400＋白話訊息；對得上＝回裁決', () => {
@@ -493,6 +500,13 @@ test('端到端｜摘要等式不平（C1）：previewForCard 就地 400 擋下�
     assert.match(e.message, /差 1,549/);
     return true;
   });
+});
+
+test('端到端｜帳單印了說明的小字：應繳照摘要，整份照常匯入，不會說等式不平（FIN-254）', async () => {
+  for (const note of ['本期應繳總金額為 0 元時免繳', '最低應繳金額為本期應繳金額之10%加計各項費用', '例：本期應繳總額 10,000 元，最低應繳金額 1,000 元', '自動扣繳本期應繳總金額可享回饋 500 元']) {
+    const r = await previewForCard('c1', xlsxB64({ prev: '10,449', paid: '2,449', add: '450', due: '8,450' }, [[note], ...TX_OK, [note]]));
+    assert.deepEqual([r.statementDue, r.reconcile.ok, r.reconcile.level, r.transactions.length], [8450, true, 'medium', 3], note);
+  }
 });
 
 test('端到端｜明細與摘要對不上（影子）：放行、advisories 進回應（r1#1 合法摘要調整型不再誤擋）', async () => {
