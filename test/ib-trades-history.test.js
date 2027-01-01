@@ -144,3 +144,42 @@ test('合併｜有範圍時，日期讀不到的舊成交被換掉；不是真�
 test('合併｜舊資料不是陣列時當成沒有舊成交（舊備份可能缺這個集合）', () => {
   assert.deepEqual(names(mergeIbTrades(/** @type {any} */ (undefined), [tr('N', '20260110')], { from: '20260101', to: '20260131' })), ['N']);
 });
+
+// ---- 從報表的字開始：只換掉網路，讀取、解析、合併都是真的 ----
+
+/** 帳上 9 月、11 月各一筆，跟一筆 10 月的，同步這一份，回剩下的代號。 @param {string} dates 報表那一層寫的期間 @param {string} inside */
+async function afterPaper(dates, inside) {
+  const real = globalThis.fetch, { warn } = console;
+  const answers = ['<FlexStatementResponse><Status>Success</Status><ReferenceCode>1</ReferenceCode></FlexStatementResponse>',
+    `<FlexQueryResponse><FlexStatements count="1"><FlexStatement accountId="U7" ${dates}><AccountInformation currency="USD"/><OpenPositions/>${inside}</FlexStatement></FlexStatements></FlexQueryResponse>`];
+  globalThis.fetch = /** @type {any} */ (async () => new Response(answers.shift()));
+  console.warn = () => {};
+  try { assert.equal((await syncIb()).ok, true); } finally { globalThis.fetch = real; console.warn = warn; }
+  return (await getDb()).ibTrades;
+}
+const SEED = [tr('SEP', '20260915', 12), tr('OCT', '20261031', 7), tr('NOV', '20261110', 100)];
+/** 一筆成交的列。 @param {string} tradeDate */
+const row = tradeDate => `<Trade symbol="NEW" tradeDate="${tradeDate}" buySell="SELL" quantity="-1" tradePrice="70" netCash="70" fifoPnlRealized="3" currency="USD"/>`;
+
+test('同步｜報表沒有成交那一段（沒勾 Trades）：不是「這段期間沒有成交」，舊的全留，再送幾次都一樣；有那一段、裡面是空的，才把那段期間的清掉；期間寫成編號的也一樣', async () => {
+  for (const dates of ['fromDate="20261101" toDate="20261130"', 'fromDate="2026110&#49;" toDate="202611&#51;0"']) {
+    for (const [what, inside, left] of /** @type {[string, string, string[]][]} */ ([['沒有那一段', '', ['NOV', 'OCT', 'SEP']], ['有那一段、是空的', '<Trades/>', ['OCT', 'SEP']], ['有那一段、有一筆', `<Trades>${row('20261120')}</Trades>`, ['NEW', 'OCT', 'SEP']]])) {
+      await seedIbTrades(SEED);
+      for (const turn of ['第一次', '再送一次']) {
+        const list = await afterPaper(dates, inside);
+        assert.deepEqual(names(list), left, `${dates}｜${what}｜${turn}`);
+        if (!inside) assert.equal(pnlSum(list), 119, '已實現損益不變');
+      }
+    }
+  }
+});
+
+test('同步｜期間只有一端讀得到、成交也沒寫日期：照讀得到的那一端合併，不可以整包清掉；另一端是空的、寫成編號的空格都一樣', async () => {
+  for (const blank of ['', '&#32;', '-']) for (const [dates, left] of /** @type {[string, string[]][]} */ ([[`fromDate="${blank}" toDate="20261110"`, ['NEW', 'OCT', 'SEP']], [`fromDate="20261031" toDate="${blank}"`, ['NEW', 'NOV', 'SEP']]])) {
+    await seedIbTrades(SEED);
+    for (const turn of ['第一次', '再送一次']) assert.deepEqual(names(await afterPaper(dates, `<Trades>${row('')}</Trades>`)), left, `${dates}｜${turn}`);
+  }
+  // 兩端都讀不到才整包換：接在舊的後面的話，同一份報表每送一次就多一筆
+  await seedIbTrades(SEED);
+  for (let i = 0; i < 2; i++) assert.deepEqual(names(await afterPaper('fromDate="&#32;" toDate=""', `<Trades>${row('')}</Trades>`)), ['NEW']);
+});

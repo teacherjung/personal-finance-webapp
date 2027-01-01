@@ -393,12 +393,12 @@ async function openSecBatches() {
     <td class="muted nowrap">${esc(localDateTime(b.importedAt))}</td>
     <td>${b.source === 'taishin'
       ? `<button class="btn-danger btn-sm" data-delbatch="${esc(b.batchId)}" title="整批刪除（刪掉後可重新上傳同一份對帳單）">${icon('trash', 15)}</button>`
-      : '<span class="muted" title="IBKR 同步批次不提供整批刪除（避免誤刪長期歷史）；資料有誤請重新同步同一期間覆寫">—</span>'}</td>
+      : '<span class="muted" title="IBKR 同步批次不提供整批刪除（避免誤刪長期歷史）；重新同步同一期間，IBKR 給的交易編號沒變、這裡也讀得懂的會更新">—</span>'}</td>
   </tr>`;
   const { root, close } = openModalShell({
     title: '匯入紀錄', size: 'lg',
     bodyHtml: `
-      <p class="muted" style="font-size:12px;margin-bottom:10px">台新批次可整批刪除後重新上傳（後悔藥）；IBKR 同步批次不提供刪除——資料有誤時重新同步同一期間即可覆寫，歷史不會消失。</p>
+      <p class="muted" style="font-size:12px;margin-bottom:10px">台新批次可整批刪除後重新上傳（後悔藥）；IBKR 同步批次不提供刪除，歷史不會消失。資料有誤時重新同步同一期間：IBKR 給的交易編號沒變、這裡也讀得懂的那幾筆會更新，其他的照舊。</p>
       <div class="tbl-wrap"><table>
         <thead><tr><th>來源</th><th>帳戶</th><th>期間</th><th class="num">筆數</th><th>匯入時間</th><th></th></tr></thead>
         <tbody>${batches.map(rowHtml).join('') || '<tr><td colspan="6" class="empty">還沒有任何匯入或同步。</td></tr>'}</tbody>

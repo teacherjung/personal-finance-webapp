@@ -1327,6 +1327,17 @@ test('證券交易剛刪掉一批台新的紀錄，接著按同步：「已刪�
   } finally { delete DB.securities; delete DB.batches; }
 });
 
+test('證券交易的「匯入紀錄」：IBKR 那一批沒有刪除鈕，說的是重新同步哪幾筆會更新，不可以說整批都能覆寫；台新那一批照舊可以刪', async () => {
+  const batch = (/** @type {string} */ batchId, /** @type {string} */ source) => ({ batchId, source, account: '合成證券', minDate: '2026-11-03', maxDate: '2026-11-03', count: 7, buyCount: 7, sellCount: 0, importedAt: '2026-11-07T01:00:00.000Z' });
+  try {
+    await open('#securities', () => { DB.securities = { trades: [TRADE] }; DB.batches = [batch('b1', 'taishin'), batch('b2', 'ibkr')]; });
+    el('#secBatches').click(); await settle();
+    assert.equal(text('#modal-root p.muted'), '台新批次可整批刪除後重新上傳（後悔藥）；IBKR 同步批次不提供刪除，歷史不會消失。資料有誤時重新同步同一期間：IBKR 給的交易編號沒變、這裡也讀得懂的那幾筆會更新，其他的照舊。');
+    const last = [...el('#modal-root tbody').rows].map(row => row.cells[5]);
+    assert.deepEqual(last.map(cell => [Boolean(cell.querySelector('button')), cell.querySelector('span.muted')?.title ?? '']), [[true, ''], [false, 'IBKR 同步批次不提供整批刪除（避免誤刪長期歷史）；重新同步同一期間，IBKR 給的交易編號沒變、這裡也讀得懂的會更新']]);
+  } finally { shut(); delete DB.securities; delete DB.batches; }
+});
+
 test('個股研究：現價跟著換，跟重新走進來看到的一樣；財報那一頁沒有股價，不換', async () => {
   const page = '#stock?symbol=VT', facts = `${page}&tab=fundamentals`;
   await open(page);

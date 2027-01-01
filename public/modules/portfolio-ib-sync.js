@@ -20,7 +20,8 @@
  *   cashZeroed?: number,
  *   secTradesSkipped?: number,
  *   quotes?: { refreshed?: boolean, updated?: number, skipped?: number, reason?: string },
- *   secSkippedReasons?: { badRow?: number, cancelOrUnknown?: number, missingAccount?: number, missingCurrency?: number, missingCore?: number, unsupportedCurrency?: number, unsupportedFeeCurrency?: number, unsure?: number }
+ *   secSkippedReasons?: { badRow?: number, cancelOrUnknown?: number, missingAccount?: number, missingCurrency?: number, missingCore?: number, unsupportedCurrency?: number, unsupportedFeeCurrency?: number, unsure?: number },
+ *   secAmountsUnread?: string[]
  * }} IbSyncResult
  */
 
@@ -133,8 +134,16 @@ export function ibSyncFeedback(result, formatCurrency) {
     if (r.unsupportedCurrency) parts.push(`不支援幣別 ${r.unsupportedCurrency} 筆`);
     if (r.unsupportedFeeCurrency) parts.push(`不支援的手續費幣別 ${r.unsupportedFeeCurrency} 筆`);
     if (r.badRow) parts.push(`缺日期/代號/數量 ${r.badRow} 筆`);
+    if (r.unsure) parts.push(`報表的寫法讀不懂 ${r.unsure} 筆`);
     feedback.push({
       message: `注意：證券交易紀錄有 ${result.secTradesSkipped} 筆未納入查帳集合（${parts.join('；') || '原因不明'}）。投組持倉與淨值不受影響。`,
+      error: true
+    });
+  }
+  // 記進去了，可是有一格錢讀不懂（空著，或用了別欄的數字）：不是略過，不算在上面的筆數裡
+  if (result.secAmountsUnread?.length) {
+    feedback.push({
+      message: `注意：證券交易紀錄有 ${result.secAmountsUnread.length} 筆的手續費、稅或成交額跟報表不一樣（${[...new Set(result.secAmountsUnread)].join('、')}）。報表的寫法這裡讀不懂，請以 IBKR 的報表為準。`,
       error: true
     });
   }

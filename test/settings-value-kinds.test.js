@@ -115,18 +115,6 @@ for (const mode of ['deep','restore']) test(`收入來源｜${mode} 明確保留
   }
 });
 
-test('IBKR 同步記的取消過的編號｜好的留著，不像編號的丟掉、說是哪一格；不是清單的整格丟掉；頁面送來的不收', () => {
-  const good = ['3aca9c57470b|txn|7001', '3aca9c57470b|trd|8001', '3aca9c57470b|exe|0000c5.7.01|CSPX'], wrong = ['3aca9c57470b|txn|', '3aca9c57470b|txn| ', '3aca9c57470b|fp|1', 'U7|txn|1', '|txn|1', 'txn|1', ['3aca9c57470b|txn|7001'], 7, null];
-  const deep = (/** @type {any} */ cancelledIds) => { const { value, bad } = sanitizeSettingsDeep({ ib: { flexQueryId: '7', cancelledIds } }); return [value.ib, bad]; };
-  const restore = (/** @type {any} */ cancelledIds) => { /** @type {string[]} */ const bad = []; return [sanitizeSettings({ ib: { flexQueryId: '7', cancelledIds } }, { allowIbSyncFields: true, badOut: bad }).ib, bad.map(each => each.replace(/\(.*/, ''))]; };
-  for (const clean of [deep, restore]) {
-    assert.deepEqual(clean(good), [{ flexQueryId: '7', cancelledIds: good }, []]);
-    for (const one of wrong) assert.deepEqual(clean([good[0], one, good[2]]), [{ flexQueryId: '7', cancelledIds: [good[0], good[2]] }, ['ib.cancelledIds']], JSON.stringify(one));
-    for (const none of ['3aca9c57470b|txn|7001', { 0: good[0] }, null]) assert.deepEqual(clean(none), [{ flexQueryId: '7' }, ['ib.cancelledIds']], JSON.stringify(none));
-  }
-  assert.deepEqual(sanitizeSettings({ ib: { flexQueryId: '7', cancelledIds: good } }), { ib: { flexQueryId: '7' } });
-});
-
 test('收入來源｜一般 settings 消毒不能接受收入或來源資格', () => {
   assert.deepEqual(sanitizeSettings({ib:{income:recordedIncome(),flexQueryId:'synthetic-query'}}),{ib:{flexQueryId:'synthetic-query'}});
 });

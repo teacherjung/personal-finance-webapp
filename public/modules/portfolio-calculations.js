@@ -109,7 +109,7 @@ export function portfolioXirr(psnaps, curCost, curValue, ibTrades, parseLocalDat
   const usdIsDefault = fxTable.sources.USD === 'default';
   let estimated = false;
   for (const tr of ibTrades || []) {
-    if (tr.buySell !== 'SELL') continue;
+    if (!/^SELL\b/.test(tr.buySell)) continue;   // 賣出後來取消的（`SELL (Ca.)`，損益反過來寫）也算，兩筆才會互抵；只算賣出那一筆，會多出一筆沒有賺到的錢
     const { base, source } = tradePnlBase(tr, settings);
     if (source === 'missing' || !base) continue;
     const ds = String(tr.date || '');

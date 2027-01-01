@@ -71,10 +71,18 @@ test('Codex S2r1#2｜secTradesSkipped 分原因回報（前端要說話，不只
   assert.match(warn.message, /取消\/未知買賣別 1 筆/);
   const clean = ibSyncFeedback({ updated: 1, created: 0 }, (v, c) => `${v} ${c}`);
   assert.ok(!clean.some(f => f.message.includes('證券交易紀錄')), '沒跳過就不出現');
-  // 分不清的：算進總數；沒有自己的字，就不可以說成別的原因，更不可以叫他去勾已經勾了的欄位
+  // 寫法讀不懂的：那些欄位他已經勾了，叫他去勾沒有用
   const said = (/** @type {any} */ secSkippedReasons, /** @type {number} */ secTradesSkipped) => ibSyncFeedback({ updated: 1, created: 0, secTradesSkipped, secSkippedReasons }, String).find(f => f.message.includes('證券交易紀錄'))?.message;
-  assert.equal(said({ unsure: 2 }, 2), '注意：證券交易紀錄有 2 筆未納入查帳集合（原因不明）。投組持倉與淨值不受影響。');
-  assert.equal(said({ cancelOrUnknown: 1, unsure: 2 }, 3), '注意：證券交易紀錄有 3 筆未納入查帳集合（取消/未知買賣別 1 筆）。投組持倉與淨值不受影響。');
+  assert.equal(said({ unsure: 2 }, 2), '注意：證券交易紀錄有 2 筆未納入查帳集合（報表的寫法讀不懂 2 筆）。投組持倉與淨值不受影響。');
+  assert.equal(said({ cancelOrUnknown: 1, unsure: 2 }, 3), '注意：證券交易紀錄有 3 筆未納入查帳集合（取消/未知買賣別 1 筆；報表的寫法讀不懂 2 筆）。投組持倉與淨值不受影響。');
+});
+
+test('IBKR 同步回報｜記進去了、可是有一格錢跟報表不一樣的成交：說幾筆、哪幾檔（同一檔只寫一次），跟沒納入的分開說；沒有就不出現', () => {
+  const said = (/** @type {any} */ more) => ibSyncFeedback({ updated: 1, created: 0, ...more }, formatCurrency).filter(each => each.message.includes('證券交易紀錄'));
+  const line = { message: '注意：證券交易紀錄有 3 筆的手續費、稅或成交額跟報表不一樣（SMH、VWRA）。報表的寫法這裡讀不懂，請以 IBKR 的報表為準。', error: true };
+  assert.deepEqual(said({ secAmountsUnread: ['SMH', 'VWRA', 'SMH'] }), [line]);
+  assert.deepEqual(said({ secAmountsUnread: ['SMH', 'VWRA', 'SMH'], secTradesSkipped: 1, secSkippedReasons: { unsure: 1 } }), [{ message: '注意：證券交易紀錄有 1 筆未納入查帳集合（報表的寫法讀不懂 1 筆）。投組持倉與淨值不受影響。', error: true }, line]);
+  for (const none of [{}, { secAmountsUnread: [] }]) assert.deepEqual(said(none), []);
 });
 
 
