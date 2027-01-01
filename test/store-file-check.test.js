@@ -78,10 +78,11 @@ test('真檔解不到底時：一層一層走，回走得到的最後一段；�
 test('相對位置：印得出完整的位置', needsPermissions, (t) => {
   const dir = folder(t);
   const before = process.cwd();
-  fs.mkdirSync(join(dir, 'locked'));
+  fs.mkdirSync(join(dir, 'locked', 'child'), { recursive: true });
   fs.chmodSync(join(dir, 'locked'), 0o600);
   process.chdir(dir);
-  try { assert.equal(realStoreFile('locked/store.db'), join(dir, 'locked', 'store.db')); } finally { process.chdir(before); fs.chmodSync(join(dir, 'locked'), 0o700); }
+  // 後面那一個連所在的資料夾都解不出來，要靠程式自己補成完整的位置
+  try { for (const name of ['locked/store.db', 'locked/child/store.db']) assert.equal(realStoreFile(name), join(dir, name)); } finally { process.chdir(before); fs.chmodSync(join(dir, 'locked'), 0o700); }
 });
 
 test('分得出三件事：那裡沒有這個檔、進不去看不到、查不出來', needsPermissions, (t) => {
