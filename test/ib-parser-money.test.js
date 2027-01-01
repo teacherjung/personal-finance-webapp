@@ -342,7 +342,7 @@ test('整條路｜報表的匯率是換成帳戶基準幣別的，不一定是�
     for (const [name, write] of /** @type {[string, (text: string) => string][]} */ ([['直接寫', text => text], ['寫成編號', coded]])) {
       assert.deepEqual(await read(write, 'JPY', '', yen), notDollar, `${name}：帳戶資料寫著日圓`);
       assert.deepEqual(await read(write, '', 'JPY', yen), notDollar, `${name}：沒有帳戶資料，持股裡匯率是 1 的那一檔是日圓`);
-      assert.deepEqual(await read(write, 'USD', '', dollar), { ...byReport, 股息: 127.3, 損益: [100, 13, 4.9, 5.5, 3.9], 存的匯率: [1, 1.3, 0.007, 1.1, 1.3], 持股的匯率: 1 }, `${name}：基準是美元，照報表的匯率`);
+      for (const [info, own] of [['USD', ''], ['', 'usd']]) assert.deepEqual(await read(write, info, own, dollar), { ...byReport, 股息: 127.3, 損益: [100, 13, 4.9, 5.5, 3.9], 存的匯率: [1, 1.3, 0.007, 1.1, 1.3], 持股的匯率: 1 }, `${name}：基準是美元（${info}｜${own}），照報表的匯率`);
     }
     // 看不出基準的，只用 #854 以前讀得懂的匯率：那時當成換美元的。寫成編號的那時當成沒有，跟著用的話，猜錯的會更多
     assert.deepEqual(await read(text => text, '', '', dollar), { ...byReport, 股息: 127.3, 損益: [100, 13, 4.9, 5.5, 3.9], 存的匯率: [1, 1.3, 0.007, 1.1, 1.3], 持股的匯率: 1 }, '看不出基準：直接寫的');

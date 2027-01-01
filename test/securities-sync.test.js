@@ -285,6 +285,7 @@ test('IB 同步｜成交記進了查帳，可是手續費、稅或成交額的�
   await ends('手續費', [[one(seven, fee)], [unread(one(seven, fee), 'ibCommission')]], ['CSPX'], [[1200, null, 0, 1201]]);
   await ends('稅', [[one(seven, { taxes: 7 })], [unread(one(seven, { taxes: 7 }), 'taxes')]], ['CSPX'], [[1200, 1, null, 1201]]);
   await ends('成交額，還有另一欄可以用', [[unread(one(seven, { proceeds: -1177 }), 'tradeMoney')]], ['CSPX'], [[1177, 1, 0, 1201]]);
+  await ends('另一筆剛好一樣多，直接寫', [[one(seven, fee), unread(one({ transactionID: '8', symbol: 'VT' }, fee), 'ibCommission')]], ['VT'], [[1200, 1234, 0, 1201], [1200, null, 0, 1201]]);
   await ends('三格都讀不懂，還是一筆', [[unread(one(seven, fee, { taxes: 7, proceeds: -1177 }), 'ibCommission', 'taxes', 'tradeMoney')]], ['CSPX'], [[1177, null, null, 1201]]);
   await ends('兩檔、三筆', [[unread(one(seven, fee), 'ibCommission'), unread(one({ transactionID: '8', symbol: 'VT' }, fee), 'ibCommission'), unread(one({ transactionID: '9', symbol: 'VT' }, fee), 'ibCommission')]], ['CSPX', 'VT', 'VT'], Array(3).fill([1200, null, 0, 1201]));
   // 同一個編號在一份報表裡列了兩次：帳上是最後那一列，說也只說一筆
@@ -292,6 +293,8 @@ test('IB 同步｜成交記進了查帳，可是手續費、稅或成交額的�
   await ends('列了兩次，最後那一列直接寫', [[unread(one(seven, fee), 'ibCommission'), one(seven, fee)]], [], [[1200, 1234, 0, 1201]]);
   // 沒有編號的：帳上的那一筆不會被蓋掉，本來就對的不說；一筆只能抵一筆
   await ends('沒有編號，帳上已經記對', [[one(fee)], [unread(one(fee), 'ibCommission')]], [], [[1200, 1234, 0, 1201]]);
+  await ends('沒有編號，帳上已經記對，報表沒寫稅', [[one(fee, { taxes: '' })], [unread(one(fee, { taxes: '' }), 'ibCommission')]], [], [[1200, 1234, null, 1201]]);
+  await ends('沒有編號，手續費後來改過、直接寫，讀不懂的是名稱：不是讀法的關係', [[one(fee)], [unread(one({ ibCommission: -77 }), 'description')]], [], [[1200, 1234, 0, 1201]]);
   for (const rows of [[unread(one(fee), 'ibCommission'), one(fee)], [one(fee), unread(one(fee), 'ibCommission')]]) await ends('沒有編號，兩筆一樣的，只有一筆記對', [[one(fee)], rows], ['CSPX'], [[1200, 1234, 0, 1201], [1200, null, 0, 1201]]);
   // 不用說的
   await ends('直接寫的', [[one(seven, fee)]], [], [[1200, 1234, 0, 1201]]);
@@ -302,8 +305,11 @@ test('IB 同步｜成交記進了查帳，可是手續費、稅或成交額的�
   await ends('名稱、交割日讀不懂，不是錢', [[unread(one(seven), 'description', 'settleDateTarget')]], [], [[1200, 1, 0, 1201]]);
   // 有一筆沒收進去、有一筆收了但手續費空著：各說各的，不重複算
   await start();
+  /** @type {string[]} */ const said = [];
+  console.warn = line => { if (line.includes('證券交易集合')) said.push(line); };   // quiet 會放回去
   const both = await sync([unread(one(seven, fee), 'ibCommission'), unread(one({ transactionID: '8', symbol: 'VT' }, fee), 'ibCommission', 'tradePrice'), one({ transactionID: '9', symbol: 'QQQ' }, CANCELLED)]);
   assert.deepEqual([both.secAmountsUnread, both.secTradesSkipped, why(both), await shown()], [['CSPX'], 2, { unsure: 1, cancelOrUnknown: 1 }, [[1200, null, 0, 1201]]]);
+  assert.deepEqual([said.length, said[0].includes('跳過 2 筆'), said[1].includes('1 筆的金額跟報表不一樣（CSPX）')], [2, true, true], '主控台也說');
 }));
 
 // ---- 新持股缺幣別＝不建、回報（2026-07-28 修；Codex gpt-5.6-sol 重審發現）----
