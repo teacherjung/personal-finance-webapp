@@ -746,6 +746,7 @@ test('IB 同步｜數字、幣別、種類寫成編號的，數字有千分位�
     for (const space of [' ', '&#32;', '&#x20;', '&#9;', '&#10;']) assert.deepEqual(await after({ currency: `USD${space}`, type: `${space}Dividends${space}`, position: `1234${space}`, tradeMoney: `${space}8400` }), usual, `前後多了空白（${space}）`);
     const commas = { position: '1,234', amount: '1,234.5', amountHKD: '1,234.5', amountJPY: '1,234.5', settled: '2,345', fx: '1,234.5', costBasisMoney: '87,000.00', cash: '-1,234', stock: '1,045,000', tradePrice: '1,200', netCash: '8,398', tradeMoney: '8,400', proceeds: '8,400' };
     assert.deepEqual(await after(commas), unread(usual), '千分位');
+    for (const position of ['+1,234', '1,234.', '+1234', '1234.']) assert.deepEqual(await after({ position }), usual, position);
     const large = { costBasisPrice: '1234.5', markPrice: '7700', quantity: '7000', fifoPnlRealized: '-1234.5', ibCommission: '-1200', taxes: '1300' };
     assert.deepEqual(await after({ costBasisPrice: '1,234.5', markPrice: '7,700', quantity: '7,000', fifoPnlRealized: '-1,234.5', ibCommission: '-1,200', taxes: '1,300' }), unread(await after(large)), '千分位：平常不到一千的那幾格');
     // 同一筆成交再來一次、金額改過：直接寫的兩邊一起換；讀不懂的，查帳那一筆留著上一次的，說了一筆
@@ -982,7 +983,7 @@ test('IB 同步｜#854 以前會略過、現在讀得懂的列（別的格子寫
   /** @type {Record<string, string>[]} */
   const LATE_HOLD = [{ currency: 'U&#83;D' }, { position: '&#57;' }];
   /** 帳上存著的編號寫法 → 這次寫的：十進位、十六進位、大寫的十六進位；帳上只有一部分是編號、別的是字面；字面的那個 & 又寫成編號。 */
-  const SYMBOLS = /** @type {[string, string][]} */ ([['CSP&#88;', 'CSPX'], ['CSP&#x58;', 'CSPX'], ['&#x4B;WEB', 'KWEB'], ['C&#83;P&#88;', 'CSP&amp;#88;'], ['CSP&#38;#88;', 'CSP&amp;#88;']]);
+  const SYMBOLS = /** @type {[string, string][]} */ ([['CSP&#88;', 'CSPX'], ['CSP&#120;', 'CSPX'], ['CSP&#x58;', 'CSPX'], ['&#x4B;WEB', 'KWEB'], ['C&#83;P&#88;', 'CSP&amp;#88;'], ['CSP&#38;#88;', 'CSP&amp;#88;']]);
   const id = (/** @type {string} */ name, value = '7') => (name ? { [name]: value } : {});
   try {
     // 成交。帳上沒有、有同一筆、有同一天的另一筆，都一樣：不收、說一筆
@@ -1089,7 +1090,7 @@ test('IB 同步｜同一檔持股、同一種現金，同一份裡列了兩次�
     for (const hide of HIDE('CashReport', 'CashReportCurrency')) await stops(hide(cashes), `現金被蓋掉的｜${hide}`);
 
     for (const [why, rows, want] of /** @type {[string, Record<string, string>[], any[]][]} */ ([['兩列說的一樣', [{ position: '1,200' }, { position: '1200' }], [1200, 'USD', 70, 65]], ['匯率也一樣', [{ fxRateToBase: '2' }, { fxRateToBase: '&#50;' }], [9, 'USD', 70, 65]], ['不是正數的匯率跟沒寫一樣', [{}, { fxRateToBase: '&#48;' }], [9, 'USD', 70, 65]], ['零股的那一列略過', [{}, { position: '0', markPrice: '1,200' }], [9, 'USD', 70, 65]],
-      ['幣別不支援的那一列略過', [{}, { position: '1,200', currency: 'EUR' }], [9, 'USD', 70, 65]], ['另一列是別檔', [{}, { symbol: 'VT', position: '1,200' }], [9, 'USD', 70, 65]]])) {
+      ['幣別不支援的那一列略過', [{}, { position: '1,200', currency: 'EUR' }], [9, 'USD', 70, 65]], ['沒有代號的那幾列略過', [{}, { symbol: '', position: '50' }, { symbol: '', position: '1,200' }], [9, 'USD', 70, 65]], ['另一列是別檔', [{}, { symbol: 'VT', position: '1,200' }], [9, 'USD', 70, 65]]])) {
       for (const body of each(rows, holding)) assert.deepEqual(held((await takes(body, `持股：${why}`)).db), [want], why);
     }
     for (const [why, rows, want] of /** @type {[string, Record<string, string>[], any[]][]} */ ([['兩列說的一樣', [{ endingCash: '1,234' }, { endingCash: '1234' }], [['USD', 1234]]], ['沒有金額的那一列略過', [{ endingCash: '' }, { endingCash: '1,234' }], [['USD', 1234]]],

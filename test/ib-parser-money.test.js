@@ -470,7 +470,7 @@ async function fullReport() {
   return { xml, rows };
 }
 
-test('位元組上限是「從 512MB 這台機器推導出來」的，不是憑感覺——用子行程真的驗一次：剛好塞滿的讀得完，多一個位元組就停，字數沒有超過也停', async () => {
+test('位元組上限是「從 512MB 這台機器推導出來」的，不是憑感覺——用子行程真的驗一次：剛好塞滿的讀得完，裡面有中文也一樣；多一個位元組就停，字數沒有超過也停', async () => {
   // ⚠️ 這一題是整組裡最重要的：它把「40MB 是怎麼來的」從註解變成**可重跑的事實**。
   //    舊的 40MB 沒有任何量測背書，而實測它就是死亡線。這一題會在有人把上限調回去時直接紅。
   const { spawnSync } = await import('node:child_process');
@@ -479,6 +479,9 @@ test('位元組上限是「從 512MB 這台機器推導出來」的，不是憑�
   const { xml, rows } = await fullReport();
   // 一個中文字是三個位元組、一個字：位元組多一個，字數反而少一個。後面還有一道量字數的，只多一個空格的話是它擋的，看不出邊收邊數的這一道有沒有在數
   const wide = xml.replace('v00000', '元0000');
+  // 有一個不是英文的字，整份在記憶體裡就變成一個字兩個位元組；「從頭到尾都是准的字」那種比法（lib/ib.js 的 ILLEGAL 為什麼反過來寫），也只有遇到這種的才會讀到一半丟例外
+  const mixed = xml.replace('v00000', '元000');
+  assert.ok(Buffer.byteLength(mixed) === MAX_IB_XML_BYTES && mixed.includes('元'), '前提：有中文，還是剛好塞滿');
   assert.ok(Buffer.byteLength(wide) === MAX_IB_XML_BYTES + 1 && wide.length < MAX_IB_XML_CHARS, '前提：位元組超過、字數沒有');
   assert.equal(XMLValidator.validate(xml.trim()), true, '考題的排版必須是合法巢狀——閉合順序寫錯過一次，解析器不驗證照樣過，但那就不是真實 IB 排版了');
   // 走的是真的 fetchFlex（只換掉網路）：量大小、檢查標籤、讀進來、整理成成交都算在內，不是只跑一次解析器。報表從標準輸入給子行程。
@@ -487,7 +490,7 @@ test('位元組上限是「從 512MB 這台機器推導出來」的，不是憑�
     const { readFileSync } = await import('node:fs');
     const { fetchFlex } = await import(${JSON.stringify(new URL('../lib/ib.js', import.meta.url).href)});
     const xml = readFileSync(0, 'utf8');
-    for (const body of [xml, xml + ' ', xml.replace('v00000', '元0000')]) for (const told of [false, true]) {
+    for (const body of [xml, xml.replace('v00000', '元000'), xml + ' ', xml.replace('v00000', '元0000')]) for (const told of [false, true]) {
       const answers = ['<FlexStatementResponse><Status>Success</Status><ReferenceCode>1</ReferenceCode></FlexStatementResponse>', body];
       globalThis.fetch = async () => { const text = answers.shift(); return new Response(text, told ? { headers: { 'content-length': String(Buffer.byteLength(text)) } } : {}); };
       console.log(await fetchFlex('tok', 'qid', () => 1).then(r => r.trades.length, e => e.code + ' ' + answers.length));
@@ -497,7 +500,7 @@ test('位元組上限是「從 512MB 這台機器推導出來」的，不是憑�
     `一份塞滿上限（${Math.round(xml.length / 1048576)}MB）的真實排版報表，` +
     `在模擬 Render 的 400MB heap 下必須讀得完。實際 exit=${r.status} signal=${r.signal}。\n${r.stderr.slice(-300)}\n` +
     '這一題紅了代表位元組上限訂得太高——它必須從目標機器的記憶體推導，不是憑感覺。');
-  assert.deepEqual(r.stdout.trim().split('\n'), [`${rows}`, `${rows}`, ...Array(4).fill('xml_too_large 0')],
+  assert.deepEqual(r.stdout.trim().split('\n'), [...Array(4).fill(`${rows}`), ...Array(4).fill('xml_too_large 0')],
     '前兩行：塞滿的兩種都要讀到每一筆，靜默丟列也要紅。後面四行：多一個位元組的都要停');
 });
 

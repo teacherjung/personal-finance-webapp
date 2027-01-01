@@ -92,7 +92,7 @@ test('匯入紀錄＋整批刪除：台新批次可刪；IB 批次擋 400；不�
   await saveDb(db);
   const batches = listSecuritiesBatches(await getDb());
   assert.ok(batches.length >= 2);
-  await assert.rejects(() => deleteSecuritiesBatch('ib-sync-x'), { status: 400, message: 'IBKR 同步批次不可整批刪除（避免誤刪長期歷史）；重新同步同一期間，認得出是同一筆、也讀得懂的會更新。' });
+  await assert.rejects(() => deleteSecuritiesBatch('ib-sync-x'), { status: 400, message: 'IBKR 同步批次不可整批刪除（避免誤刪長期歷史）；重新同步同一期間，交易編號一樣、也讀得懂的會更新。' });
   const tsBatch = batches.find(b => b.source === 'taishin');
   const before = (await getDb()).securityTrades.length;
   const del = await deleteSecuritiesBatch(tsBatch.batchId);

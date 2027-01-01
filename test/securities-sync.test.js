@@ -286,21 +286,29 @@ test('IB 同步｜成交記進了查帳，可是手續費、稅或成交額的�
   await ends('稅', [[one(seven, { taxes: 7 })], [unread(one(seven, { taxes: 7 }), 'taxes')]], ['CSPX'], [[1200, 1, null, 1201]]);
   await ends('成交額，還有另一欄可以用', [[unread(one(seven, { proceeds: -1177 }), 'tradeMoney')]], ['CSPX'], [[1177, 1, 0, 1201]]);
   await ends('另一筆剛好一樣多，直接寫', [[one(seven, fee), unread(one({ transactionID: '8', symbol: 'VT' }, fee), 'ibCommission')]], ['VT'], [[1200, 1234, 0, 1201], [1200, null, 0, 1201]]);
+  await ends('帳上另一筆剛好一樣多，這次沒列', [[one({ transactionID: '8', symbol: 'VT' }, fee)], [unread(one(seven, fee), 'ibCommission')]], ['CSPX'], [[1200, 1234, 0, 1201], [1200, null, 0, 1201]]);
   await ends('三格都讀不懂，還是一筆', [[unread(one(seven, fee, { taxes: 7, proceeds: -1177 }), 'ibCommission', 'taxes', 'tradeMoney')]], ['CSPX'], [[1177, null, null, 1201]]);
   await ends('兩檔、三筆', [[unread(one(seven, fee), 'ibCommission'), unread(one({ transactionID: '8', symbol: 'VT' }, fee), 'ibCommission'), unread(one({ transactionID: '9', symbol: 'VT' }, fee), 'ibCommission')]], ['CSPX', 'VT', 'VT'], Array(3).fill([1200, null, 0, 1201]));
   // 同一個編號在一份報表裡列了兩次：帳上是最後那一列，說也只說一筆
   await ends('列了兩次，都讀不懂', [[unread(one(seven, fee), 'ibCommission'), unread(one(seven, fee), 'ibCommission')]], ['CSPX'], [[1200, null, 0, 1201]]);
   await ends('列了兩次，最後那一列直接寫', [[unread(one(seven, fee), 'ibCommission'), one(seven, fee)]], [], [[1200, 1234, 0, 1201]]);
+  await ends('列了兩次，最後那一列直接寫，金額、代號都不一樣：前一列沒有留在帳上', [[unread(one(seven, { symbol: 'VT' }, fee), 'ibCommission'), one(seven, { ibCommission: -5 })]], [], [[1200, 5, 0, 1201]]);
+  await ends('列了兩次，最後那一列讀不懂，金額不一樣', [[one(seven, { ibCommission: -5 }), unread(one(seven, fee), 'ibCommission')]], ['CSPX'], [[1200, null, 0, 1201]]);
   // 沒有編號的：帳上的那一筆不會被蓋掉，本來就對的不說；一筆只能抵一筆
   await ends('沒有編號，帳上已經記對', [[one(fee)], [unread(one(fee), 'ibCommission')]], [], [[1200, 1234, 0, 1201]]);
   await ends('沒有編號，帳上已經記對，報表沒寫稅', [[one(fee, { taxes: '' })], [unread(one(fee, { taxes: '' }), 'ibCommission')]], [], [[1200, 1234, null, 1201]]);
   await ends('沒有編號，手續費後來改過、直接寫，讀不懂的是名稱：不是讀法的關係', [[one(fee)], [unread(one({ ibCommission: -77 }), 'description')]], [], [[1200, 1234, 0, 1201]]);
   for (const rows of [[unread(one(fee), 'ibCommission'), one(fee)], [one(fee), unread(one(fee), 'ibCommission')]]) await ends('沒有編號，兩筆一樣的，只有一筆記對', [[one(fee)], rows], ['CSPX'], [[1200, 1234, 0, 1201], [1200, null, 0, 1201]]);
+  await ends('沒有編號，兩筆一樣的都讀不懂：說兩筆', [[unread(one(fee), 'ibCommission'), unread(one(fee), 'ibCommission')]], ['CSPX', 'CSPX'], [[1200, null, 0, 1201], [1200, null, 0, 1201]]);
   // 不用說的
   await ends('直接寫的', [[one(seven, fee)]], [], [[1200, 1234, 0, 1201]]);
   await ends('這次直接寫，改回來了', [[unread(one(seven, fee), 'ibCommission')], [one(seven, fee)]], [], [[1200, 1234, 0, 1201]]);
   await ends('報表沒寫手續費和稅，成交額本來就用另一欄', [[one(seven, { ibCommission: '', taxes: '', tradeMoney: '', proceeds: -1177 })]], [], [[1177, null, null, 1201]]);
   await ends('手續費真的是 0', [[one(seven, { ibCommission: 0 })]], [], [[1200, 0, 0, 1201]]);
+  for (const no of [seven, {}]) {
+    await ends('手續費真的是 0、寫成編號：空著，加起來一樣', [[unread(one(no, { ibCommission: 0 }), 'ibCommission')]], [], [[1200, null, 0, 1201]]);
+    await ends('稅真的是 0、寫成編號', [[unread(one(no, { taxes: 0 }), 'taxes')]], [], [[1200, 1, null, 1201]]);
+  }
   await ends('成交額用不到的那一欄讀不懂', [[unread(one(seven, { proceeds: -1177 }), 'proceeds')]], [], [[1200, 1, 0, 1201]]);
   await ends('名稱、交割日讀不懂，不是錢', [[unread(one(seven), 'description', 'settleDateTarget')]], [], [[1200, 1, 0, 1201]]);
   // 有一筆沒收進去、有一筆收了但手續費空著：各說各的，不重複算

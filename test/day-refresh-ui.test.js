@@ -1332,9 +1332,9 @@ test('證券交易的「匯入紀錄」：IBKR 那一批沒有刪除鈕，說的
   try {
     await open('#securities', () => { DB.securities = { trades: [TRADE] }; DB.batches = [batch('b1', 'taishin'), batch('b2', 'ibkr')]; });
     el('#secBatches').click(); await settle();
-    assert.equal(text('#modal-root p.muted'), '台新批次可整批刪除後重新上傳（後悔藥）；IBKR 同步批次不提供刪除，歷史不會消失。資料有誤時重新同步同一期間：認得出是同一筆、也讀得懂的會更新，其他的照舊。');
+    assert.equal(text('#modal-root p.muted'), '台新批次可整批刪除後重新上傳（後悔藥）；IBKR 同步批次不提供刪除，歷史不會消失。資料有誤時重新同步同一期間：交易編號一樣、也讀得懂的會更新，其他的照舊。');
     const last = [...el('#modal-root tbody').rows].map(row => row.cells[5]);
-    assert.deepEqual(last.map(cell => [Boolean(cell.querySelector('button')), cell.querySelector('span.muted')?.title ?? '']), [[true, ''], [false, 'IBKR 同步批次不提供整批刪除（避免誤刪長期歷史）；重新同步同一期間，認得出是同一筆、也讀得懂的會更新']]);
+    assert.deepEqual(last.map(cell => [Boolean(cell.querySelector('button')), cell.querySelector('span.muted')?.title ?? '']), [[true, ''], [false, 'IBKR 同步批次不提供整批刪除（避免誤刪長期歷史）；重新同步同一期間，交易編號一樣、也讀得懂的會更新']]);
   } finally { shut(); delete DB.securities; delete DB.batches; }
 });
 
