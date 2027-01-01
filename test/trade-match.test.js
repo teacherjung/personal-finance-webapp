@@ -56,12 +56,12 @@ test('照報表記成交｜兩筆成交、兩份報表的每一種寫法都走�
   // 後面兩格＝同一份裡，兩筆的編號可以各寫各的，是哪幾種（沒寫就是整份一樣）；走幾份（沒寫就是兩份）
   // 手續費寫 `1,010` 的，以前收得進來、讀成沒有手續費；這一種再多走一遍：第一份是以前收的
   for (const [world, cells, counts, each, steps = 2] of /** @type {[string, Record<string, Record<string, any>>, number[], string[]?, number?][]} */ ([
-    ['手續費有的直接寫、有的有逗號', { A: fee(1010), A2: comma(1010), B: fee(1020), B2: comma(1020) }, [35832, 13784]],
-    ['手續費更正過', { A: fee(10), A2: fee(11), B: fee(20), B2: fee(21) }, [17652, 6872]],
-    ['應收付也更正過，有的報表多一列收不進來的', { A: fee(10), A2: fee(11, { netCash: '1198' }), B: fee(20), B2: fee(21, { netCash: '1198' }), X: { currency: 'EUR' } }, [28288, 11040]],
-    ['一筆的應收付更正過，另一筆的手續費收英鎊', { A: fee(10), A2: fee(11, { netCash: '1198' }), B: fee(20, { ibCommissionCurrency: 'GBP' }), B2: fee(21, { ibCommissionCurrency: 'GBP' }) }, [17576, 6840]],
-    ['兩筆的應收付本來就不一樣', { A: fee(10), A2: fee(11), B: fee(20, { netCash: '1190' }), B2: fee(21, { netCash: '1190' }) }, [17588, 6808]],
-    ['兩筆一模一樣', { A: fee(10), B: fee(10) }, [1712, 548]],
+    ['手續費有的直接寫、有的有逗號', { A: fee(1010), A2: comma(1010), B: fee(1020), B2: comma(1020) }, [36232, 13480]],
+    ['手續費更正過', { A: fee(10), A2: fee(11), B: fee(20), B2: fee(21) }, [18052, 6920]],
+    ['應收付也更正過，有的報表多一列收不進來的', { A: fee(10), A2: fee(11, { netCash: '1198' }), B: fee(20), B2: fee(21, { netCash: '1198' }), X: { currency: 'EUR' } }, [28928, 11128]],
+    ['一筆的應收付更正過，另一筆的手續費收英鎊', { A: fee(10), A2: fee(11, { netCash: '1198' }), B: fee(20, { ibCommissionCurrency: 'GBP' }), B2: fee(21, { ibCommissionCurrency: 'GBP' }) }, [17976, 6904]],
+    ['兩筆的應收付本來就不一樣', { A: fee(10), A2: fee(11), B: fee(20, { netCash: '1190' }), B2: fee(21, { netCash: '1190' }) }, [17988, 6888]],
+    ['兩筆一模一樣', { A: fee(10), B: fee(10) }, [1748, 528]],
     ['更正過又改回去，有的有編號、有的沒有', { A: fee(10), A2: fee(11), B: fee(20) }, [23202, 9700], ['', 'n'], 3],
     ['兩筆一模一樣、都更正過，有的有編號、有的沒有', { A: fee(10), A2: fee(11, { netCash: '1198' }), B: fee(10), B2: fee(11, { netCash: '1198' }) }, [12568, 6280], ['', 'n']],
     ['兩筆一模一樣、更正過兩次，都沒有編號', { A: fee(10), A2: fee(11), A3: fee(11, { netCash: '1198' }), B: fee(10), B2: fee(11), B3: fee(11, { netCash: '1198' }) }, [5508, 2752], ['']],
@@ -136,7 +136,7 @@ test('照報表記成交｜兩筆成交、兩份報表的每一種寫法都走�
 });
 
 /**
- * 下面幾題用的內容。A、T 一模一樣；A1 換了名稱、T1 沒寫名稱；A2、T2 手續費 2，A3 應收付更正過，A4 沒寫手續費，A5、T5 多了交割日（T6 晚一天），A7 手續費和應收付都更正過，A8 改成隔一天。
+ * 下面幾題用的內容。A、T 一模一樣；A1 換了名稱、T1 沒寫名稱、T4 多寫了交易所；A2、T2 手續費 2，A3 應收付更正過，A4 沒寫手續費，A5、T5 多了交割日（T6 晚一天），A7 手續費和應收付都更正過，A8 改成隔一天。C 是隔一天的另一筆，C2 是它改成跟 A 同一天。
  * Y 有稅，Y2 手續費和稅都沒寫，Y3 都寫 0，Y4 只有手續費沒寫，Y5 都換成別的，Y6 只有稅沒寫，Y7 改成隔一天；U 手續費 7，B9 手續費明寫美元。
  * L、M、O 以前也收得進來，只是有一格讀成別的：L 的手續費寫 `1,777`（讀成沒有），M 的名稱、O 的交割日有一個字寫成編號（名稱照字面留著，交割日讀成沒有）。L2 是 L 直接寫的，L3 手續費更正成 2。
  * J1、J2 的 ibExecID 只差最後一段，J3 差在中間那一段，J4 是別檔；J5、J6 跟 J2、J3 一樣，只是另外帶著 transactionID，J7 跟 J2 一樣，只是代號寫成小寫、前面多一格，J8 比 J1 少一段；K1、K2 是別種編號、只差最後一段。T3 應收付更正過。
@@ -144,10 +144,10 @@ test('照報表記成交｜兩筆成交、兩份報表的每一種寫法都走�
  * X0〜X5 是現在也收不進來的；X6〜X8 是取消列，數量寫 0、空白、沒有寫。Z1〜Z9 是取消 A 的那一列（有 A 的編號）：Z1、Z2 各寫一種，Z3 賣出，Z4 是 J1 的 ibExecID，Z5 沒有日期，Z6 沒有數量，Z7、Z8 買賣別空白、看不懂（不是取消），Z9 是別的帳戶；Z0 也取消 A，可是沒寫帳戶。
  * N 的編號字面就像編號寫法；P、Q、R 是 #854 以前原樣存進帳上的：帳戶、代號、編號寫成編號的；V、W 跟 Q 同一檔。 @type {Record<string, Record<string, any>>}
  */
-const CELLS = { A: {}, T: {}, A1: { description: '別名' }, T1: { description: '' }, T5: { settleDateTarget: '20261104' }, T6: { settleDateTarget: '20261105' }, A2: { ibCommission: '2' }, T2: { ibCommission: '2' }, A3: { netCash: '1198' }, A4: { ibCommission: '' }, A5: { settleDateTarget: '20261104' }, A7: { netCash: '1198', ibCommission: '2' }, A8: { tradeDate: '20261103' }, A9: { netCash: '1190' },
+const CELLS = { A: {}, T: {}, A1: { description: '別名' }, T1: { description: '' }, T4: { listingExchange: 'LSE' }, T5: { settleDateTarget: '20261104' }, T6: { settleDateTarget: '20261105' }, A2: { ibCommission: '2' }, T2: { ibCommission: '2' }, A3: { netCash: '1198' }, A4: { ibCommission: '' }, A5: { settleDateTarget: '20261104' }, A7: { netCash: '1198', ibCommission: '2' }, A8: { tradeDate: '20261103' }, A9: { netCash: '1190' },
   B: { ibCommission: '5' }, B3: { netCash: '1190' }, B4: { netCash: '1190', transactionID: '1&#50;34' }, B6: { netCash: '1180', transactionID: '1&#50;34' }, B8: { ibCommission: '7', transactionID: '1&#50;34' }, B5: { ibCommission: '5', settleDateTarget: '20261104' }, B7: { ibCommissionCurrency: 'GBP' },
   B9: { ibCommission: '5', ibCommissionCurrency: 'USD' }, U: { ibCommission: '7' }, Y: { taxes: '3' }, Y2: { ibCommission: '' }, Y3: { ibCommission: '0', taxes: '0' }, Y4: { ibCommission: '', taxes: '3' }, Y5: { ibCommission: '2', taxes: '4' }, Y6: { ibCommission: '2' }, Y7: { tradeDate: '20261103' },
-  C: { tradeDate: '20261103' }, D: { buySell: 'SELL' }, E: { symbol: 'VT' }, F: { accountId: 'U8' }, G: { accountId: 'U8', netCash: '700' }, S: { accountId: 'U8', netCash: '700', transactionID: '7001' }, H: { netCash: '1196' }, I: { netCash: '1190', tradeID: '8001' },
+  C: { tradeDate: '20261103' }, C2: {}, D: { buySell: 'SELL' }, E: { symbol: 'VT' }, F: { accountId: 'U8' }, G: { accountId: 'U8', netCash: '700' }, S: { accountId: 'U8', netCash: '700', transactionID: '7001' }, H: { netCash: '1196' }, I: { netCash: '1190', tradeID: '8001' },
   L: { ibCommission: '1777', '&': { ibCommission: '1,777' } }, L2: { ibCommission: '1777' }, L3: { ibCommission: '2' }, M: { ibCommission: '3', description: '合成C', '&': { description: '合成&#67;' } }, O: { ibCommission: '4', settleDateTarget: '20261104', '&': { settleDateTarget: '2026110&#52;' } },
   T3: { netCash: '1198' }, J1: { ibExecID: '00c5.7.01.01' }, J2: { ibExecID: '00c5.7.01.02', netCash: '1198' }, J3: { ibExecID: '00c5.7.02.01', netCash: '1198' }, J4: { ibExecID: '00c5.7.01.02', netCash: '1198', symbol: 'VT' }, J5: { transactionID: '7099', ibExecID: '00c5.7.01.02', netCash: '1198' }, J6: { transactionID: '7099', ibExecID: '00c5.7.02.01', netCash: '1198' }, J7: { ibExecID: '00c5.7.01.02', netCash: '1198', symbol: ' cspx' }, J8: { ibExecID: '00c5.7.01', netCash: '1198' }, K1: { transactionID: '7.01' }, K2: { transactionID: '7.02', netCash: '1198' },
   X0: { currency: 'EUR' }, X1: { currency: '' }, X2: { netCash: '' }, X3: { ibCommissionCurrency: 'EUR' }, X4: { buySell: 'BUY (Ca.)' }, X5: { quantity: '0' }, X6: { buySell: 'BUY (Ca.)', quantity: '0' }, X7: { buySell: 'BUY (Ca.)', quantity: '' }, X8: { buySell: 'BUY (Ca.)', quantity: undefined },
@@ -212,6 +212,12 @@ test('照報表記成交｜沒有編號、同一個指紋，多收的跟帳上�
   for (const next of ['A,! B U', 'B U A,!']) leaves('哪一列都沒有先拿掉，可是列了三筆、帳上還是兩筆：也要說', 'A T', next);
   takes('更正過，又改回第一次的內容、換成沒有編號', ['txn 7001 1198 1', '沒有編號 1199 2'], 'An', 'A3,n T2', 'A,!');
   takes('帳上每一筆都列出來了，多的就是另一筆', ['沒有編號 1199 1', '沒有編號 1199 2,'], 'A', 'A T2,');
+  // 以前比內容，不看交易所、手續費的幣別：A 抵掉帳上的 T4（或 B7），再加一筆一樣的。要加的裡面沒有它，多收的先不收，才會跟以前一樣
+  for (const [first, next] of [['T4', 'A U,! T4'], ['B7', 'A U,! B7']]) {
+    leaves('以前會加的那一列，這次要加的裡面沒有', first, next);
+    const cells = (/** @type {any[]} */ rows) => rows.map(row => [row.commission, row.market, row.commissionCurrency]);
+    assert.deepEqual(cells(after('跟以前一樣', [first, next])), cells(before(before([], paper(first, CELLS)), paper(next, CELLS))), next);
+  }
   // 幾種原因混在一起，各算各的；一列只算一次
   assert.deepEqual(planTrades(after('', ['A', 'Bn']), paper('A2, X0 X2 B3,d X4 A5', CELLS))?.skipped, { badRow: 0, cancelOrUnknown: 1, missingAccount: 0, missingCurrency: 0, missingCore: 1, unsupportedCurrency: 1, unsupportedFeeCurrency: 0, unsure: 2 });
 });
@@ -304,6 +310,11 @@ test('照報表記成交｜認帳的那一種編號換了號碼、別種沒換�
   for (const [first, next] of [['An', 'B,nd!'], ['And', 'B,nx!'], ['And', 'B,ndx!'], ['A,nd', 'B,nx!'], ['Anx', 'B,nd!']]) leaves('有一種沒有得比', first, next);
   for (const [first, next] of [['Andx', 'B,ndx'], ['Andx', 'B,nx'], ['And', 'B,n'], ['An', 'B,n']]) takes('每一種都比過、都不一樣，就是兩筆', ['txn 7001 1199 1', 'txn 7002 1199 5,'], first, next);
   takes('列出來了，就不用比', ['txn 7001 1199 1', 'txn 7002 1199 5,'], 'And', 'And B,nx');
+  // 認帳的不是同一種，可是有一種兩筆都有、號碼不一樣，也是兩筆：在 IBKR 少勾、或多勾一種編號以後，新的一筆就長這樣
+  for (const [first, next, ...want] of [['A,nd', 'Bd', 'txn 7001 1199 1,', 'trd 8002 1199 5'], ['A,d', 'Bnd', 'trd 8001 1199 1,', 'txn 7002 1199 5'], ['And', 'B,d', 'txn 7001 1199 1', 'trd 8002 1199 5,'], ['A,nd', 'B,d', 'txn 7001 1199 1,', 'trd 8002 1199 5,']]) takes('別種有得比', want, first, next);
+  for (const reports of [['A,nd', 'Td'], ['A,nd Td'], ['Td A,nd'], ['Td', 'Td A,nd']]) takes('別種有得比，內容一模一樣也是兩筆', ['txn 7001 1199 1,', 'trd 8020 1199 1'], ...reports);
+  takes('別種有得比，改到跟它同一天、內容一模一樣，也是兩筆', ['txn 7001 1199 1,', 'trd 8003 1199 1'], 'A,nd Cd', 'C2d'); stops('沒有一種有得比', 'A,n Cd', 'C2d');
+  leaves('多收的這一列另外還有一種沒有得比', 'Ad', 'B,nd!'); stops('那裡還列了一筆沒有編號的', 'A,nd', 'Bd U'); leaves('多收的要加，那裡還列了一筆沒有編號的', 'And', 'B,d! U');
   // #854 以前存的只留認帳的那一種：這次的帶著別種編號，沒有得比；這次的也只有一種，就照號碼認
   leaves('帳上那一筆是以前存的', '[And]', 'I,n!'); leaves('帳上那一筆是以前存的，ibExecID 只差最後一段', '[J1n]', 'J5,!');
   takes('帳上那一筆是以前存的，這次的也只有一種編號', ['txn 7001 1199 1', 'txn 7002 1199 5,'], '[And]', 'B,n');
