@@ -341,12 +341,15 @@ test('他自己打的英文類別不是「現金」那一則：還偏離目標�
     const { reminders: said } = await run();
     return [said.new, said.cleared, said.ongoing].map(list => list.filter((/** @type {any} */ r) => r.key.startsWith('alloc-drift-')).map((/** @type {any} */ r) => r.title.split(' ')[0]).sort());
   };
+  const other = { id: 'other', type: 'other', class: '其他', balance: 300000 }, loan = { id: 'loan', type: 'loan', balance: 7000 };
   const half = { 現金: 50, 股票: 50 }, rest = (/** @type {any} */ over) => [cash, stock, { id: 'rest', type: 'cash', balance: 7000, ...over }];
   for (const [why, before, after, want, targets = half] of /** @type {[string, any[], any[], string[][], any?][]} */ ([
     ['沒有動', [own, cash, stock], [own, cash, stock], [[], [], ['cash', '現金']]],
     ['改成股票，「現金」還偏著', [own, cash, stock], [sold, cash, stock], [['股票'], ['cash'], ['現金']]],
     ['改成「現金」', [own, stock], [{ ...own, class: '現金' }, stock], [['現金'], ['cash'], ['股票']], { 股票: 100 }],
     ['沒填類別的是透支的帳戶，那是負債', [own, ...rest({ balance: -7000 })], [sold, ...rest({ balance: -7000 })], [['股票'], ['cash'], ['現金']]],
+    ['沒填類別的存款是 0 元，那一類不是它變多的', [own, ...rest({ balance: 0 })], [sold, ...rest({ balance: 0 })], [['股票'], ['cash'], ['現金']]],
+    ['他自己打的類別叫 loan，另外真的有一筆貸款', [{ ...own, class: 'loan' }, stock, other, loan], [sold, stock, other, loan], [['股票'], ['loan'], ['其他', '現金']]],
     ['沒填類別的是別的種類', [own, ...rest({ type: 'property' })], [sold, ...rest({ type: 'property' })], [['股票'], ['cash'], ['現金']]],
     ['還有沒填類別的存款，兩種都沒有動', [own, ...rest({})], [own, ...rest({})], [[], [], ['cash', '現金']]],
     ['還有沒填類別的存款，排在他自己打的前面，兩種都沒有動', [...rest({}), own], [...rest({}), own], [[], [], ['cash', '現金']]],

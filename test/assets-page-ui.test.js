@@ -801,8 +801,13 @@ test('改舊帳戶時這一次自己打的字，跟先填的一模一樣也不�
     await edit(old(type_, cls));
     type(field('class'), cls);
     assert.deepEqual(['investment', 'insurance-cv', 'other'].map(kind), [cls, cls, cls], `自己打「${cls}」`);
+    shut();
+  }
+  // 原本存的跟那個種類先填的不一樣，才分得出換回來是「填」還是「回到打開時的字」。
+  for (const [type_, cls, fill] of [['cash', '現金', '現金'], ['cash', '', '現金'], ['cash', '收藏', '現金'], ['property', '房產', '房產'], ['property', '', '房產'], ['property', '收藏', '房產']]) {
+    await edit(old(type_, cls));
     type(field('class'), '');
-    assert.deepEqual(['investment', 'property', 'loan'].map(kind), ['股票', '房產', ''], `清空「${cls}」`);
+    assert.deepEqual(['investment', type_, 'loan', type_].map(kind), ['股票', fill, '', fill], `清空「${cls}」，${type_}`);
     shut();
   }
 });
