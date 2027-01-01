@@ -926,7 +926,7 @@ test('編輯帳戶：存進去了、回音卻沒收到，改回原來的再存�
 
 test('編輯帳戶：備份裡壞掉的、沒寫種類的那一格，只改名稱按儲存，也照窗上顯示的補好；沒寫幣別、類別的不補，那就是台幣、空白', async () => {
   const UNIT = { type: 'cash', currency: 'TWD', balance: 1_000 };
-  for (const [bad, fixed] of /** @type {[any, any][]} */ ([[{ class: { toString: null } }, { ...UNIT, class: '' }], [{ class: { label: '現金' } }, { ...UNIT, class: '' }], [{ class: 7 }, { ...UNIT, class: '7' }], [{ currency: undefined }, {}], [{ type: undefined }, { ...UNIT, class: '現金' }], [{ balance: '1000' }, { type: 'cash', class: '現金', currency: 'TWD', balance: 1_000 }], [{}, {}], [{ class: undefined }, {}]])) {
+  for (const [bad, fixed] of /** @type {[any, any][]} */ ([[{ class: { toString: null } }, { ...UNIT, class: '' }], [{ class: { label: '現金' } }, { ...UNIT, class: '' }], [{ class: 7 }, { ...UNIT, class: '7' }], [{ class: 0 }, { ...UNIT, class: '0' }], [{ class: false }, { ...UNIT, class: 'false' }], [{ currency: undefined }, {}], [{ type: undefined }, { ...UNIT, class: '現金' }], [{ balance: '1000' }, { type: 'cash', class: '現金', currency: 'TWD', balance: 1_000 }], [{}, {}], [{ class: undefined }, {}]])) {
     await go(ledger({ accounts: [{ ...cash(1_000), currency: 'TWD', ...bad }] }));
     location.hash = '#bank'; await settle();
     one('[data-edit="a1"]').click(); type(one('#f_name'), '甲銀行活存');
