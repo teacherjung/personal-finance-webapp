@@ -468,6 +468,8 @@ test('照報表記成交｜兩個帳戶、號碼剛好一樣：以前就收得�
     assert.deepEqual([take(old, paper('A,', CELLS)), told], [old, 0], '帳上那一筆沒有另外記帳戶，鍵裡面有：同一筆再列一次，照常認得');
     const [keyed] = before([], paper('An', CELLS)); take([{ ...keyed, sourceRef: 'ib|txn|7001', sourceAccountId: none, sourceAccountLabel: none }], paper('A3,d', CELLS));
     assert.equal(told, 1, '哪裡都沒有帳戶的，說不定就是這個帳戶的：先不收');
+    const both = take([{ ...keyed, sourceRef: 'ib|txn|7001', sourceAccountId: none, sourceAccountLabel: none }], paper('B3,n', CELLS));
+    assert.deepEqual([both?.length, told], [2, 0], '哪裡都沒有帳戶的，編號還是看得出來：同一種編號、號碼不同，是兩筆');
   }
   const [apart] = before([], paper('An', CELLS)); take([{ ...apart, sourceRef: 'ib|txn|7001' }], paper('A,n X4', CELLS));
   assert.equal(told, 0, '鍵裡沒有帳戶、另外記著的，就是那個帳戶的：同一筆原樣再列一次，那一天有取消列也沒有動到它');
@@ -499,8 +501,8 @@ test('照報表記成交｜一筆牽動一筆、同一個編號列很多次、�
   /** @type {any} */ let plan; const cost = (/** @type {any[] | null} */ rows, /** @type {any[]} */ raws) => cpuMs(() => { plan = planTrades(/** @type {any[]} */ (rows), raws); });
   // 每一筆都更正到前一筆原來的地方，第一筆要去的地方有取消列：先不收第一筆，它留在原地，第二筆才變得分不清……。燒 0.6 秒；一筆一次、從頭算兩千次，要 31 秒
   const id = (/** @type {number} */ n) => ({ [n % 2 ? 'tradeID' : 'transactionID']: `k${n}` }), line = take([], some(2_000, n => ({ symbol: `S${n}`, ...id(n), ...LATE })));
-  const chain = cost(line, [{ ...USUAL, symbol: 'S-1', buySell: 'BUY (Ca.)' }, ...some(2_000, n => ({ symbol: `S${n - 1}`, ...id(n), ...LATE }))]);
-  assert.deepEqual([plan?.skipped.unsure, plan?.official.length], [2_000, 0], '一筆都沒有動，每一筆都說');
+  const chain = cost(line, [{ ...USUAL, symbol: 'S-1', buySell: 'BUY (Ca.)' }, ...some(2_000, n => ({ symbol: `S${n - 1}`, ...id(n), ...LATE })), { ...USUAL, symbol: 'VT', transactionID: '7' }]);
+  assert.deepEqual([plan?.skipped.unsure, plan?.official.length], [2_000, 1], '更正的一筆都沒有動，每一筆都說；跟它們無關、直接寫的那一筆照收');
   assert.ok(chain < 5_000, `一筆牽動一筆，燒了 ${Math.round(chain)} 毫秒`);
   // 同一個編號一模一樣列四千次。燒 0.1 秒；每一次的編號都留著、互相比，要 6 秒
   const same = cost([], some(4_000, () => ({ transactionID: '7', tradeID: '8', ibExecID: '9.7.1', ...LATE })));
