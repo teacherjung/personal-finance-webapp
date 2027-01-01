@@ -30,7 +30,7 @@ import { defaultWithTimeout, MODE_TIMEOUT_MS } from './backup-export.js';
 
 let monthFilter = monthKey();   // 要看的月份：選了當下就改；讀不到、畫面退回去的時候跟著退
 let picking = false;   // 要看的是剛選的，還沒畫出來
-let monthPicked = '';   // 他選過（從提醒按過來的也算）、也畫出來了的那個月；走進來的時候看它，沒有就照今天
+let monthPicked = '';   // 他選過（網址帶來的也算）、也畫出來了的那個月；走進來的時候看它，沒有就照今天
 let renderedNav = -1;   // 上一次畫好是哪一趟走進來的（換頁序號）：同一趟就是還在這一頁上
 let flowFilter = 'daily';   // 明細範圍：CASHFLOW_SCOPES 的值；換月回到日常
 let ledgerAccount = '';    // 帳戶篩選：空字串＝全部，其餘是 cashflowAccountKey
@@ -59,7 +59,7 @@ const cashflowDeletes = new Map();
 /** @type {Map<string, number>} */ const confirmedCashflowDeletes = new Map();
 let readRevision = 0;
 const listSort = { key: 'date', dir: 'desc' };
-/** asked＝從提醒按過來的，它講的那個月；畫出來以後清空。 @typedef {{hash: string, nav: number, host: HTMLElement, asked: string}} CashflowVisit */
+/** asked＝網址帶來的那個月（例如從提醒按過來）；畫出來以後清空。 @typedef {{hash: string, nav: number, host: HTMLElement, asked: string}} CashflowVisit */
 /** @typedef {{month: string, flow: string, sort: {key: string, dir: string}, ledger: {account: string, query: string, page: number}, nav: number, revision: number, error: string, node: HTMLElement, visit: CashflowVisit, route: number, success: boolean}} CashflowWorkspace */
 /** @type {CashflowVisit|null} */ let cashflowVisit = null;
 /** @type {CashflowWorkspace|null} */
@@ -352,7 +352,7 @@ async function renderCashflowPage(/** @type {RetryFocusJob|null} */ focusJob = n
 
 async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   if (location.hash.replace(/^#/, '').split('?')[0] !== 'cashflow') return;
-  // 提醒的按鈕把月份寫在網址上，只用一次就改回平常的網址：留著的話，他改看別的月份、去別頁再按上一頁，又會被帶回那個月
+  // 從別頁帶來的月份寫在網址上（例如提醒的按鈕），只用一次就改回平常的網址：留著的話，他改看別的月份、去別頁再按上一頁，又會被帶回那個月
   const asked = monthInHash(location.hash);
   if (asked) { history.replaceState(history.state, '', '#cashflow'); keepNav(); }
   const host = view(), hash = location.hash, nav = currentNavSeq();
@@ -434,9 +434,9 @@ async function readCashflowPage(/** @type {RetryFocusJob|null} */ focusJob) {
   const all = allRaw.filter(t => !isCardTx(t));   // 只吃現金流帳本
   const months = deriveMonths(all);
   const here = renderedNav === currentNavSeq();   // 這一趟已經畫過；沒畫過的，還沒畫出來的那個月是上一趟選的，不算
-  // 從提醒按過來的，當作他剛選了它講的那個月
+  // 網址帶月份來的，當作他剛選了那個月
   const next = followMonth(visit.asked || (here && picking ? monthFilter : monthPicked), here ? monthFilter : '', months, monthKey());
-  // 沒有人選、自己換過去的也是換月：上個月找到一半的字、選的帳戶、翻到第幾頁都不留；從提醒按過來的，同一個月也不留，不然看不到整個月
+  // 沒有人選、自己換過去的也是換月：上個月找到一半的字、選的帳戶、翻到第幾頁都不留；網址帶月份來的，同一個月也不留，不然看不到整個月
   if (visit.asked || next.month !== monthFilter) { flowFilter = 'daily'; ledgerAccount = ''; ledgerQuery = ''; ledgerPage = 0; openRow = null; }
   visit.asked = '';
   ({ month: monthFilter, picked: monthPicked } = next);
