@@ -139,6 +139,7 @@
 
 跨 PR 指示當下寫入（UTC；留痕與操作化見[協作附則](docs/project-collaboration.md#本次分工更新)）。
 
+- **2027-01-01**：「我覺得這樣子的回報方式非常好，所以我想要來更新一下我們這個七步回報的規定。」看過範例後：「照這個排法改」（節錄，Claude 轉述；做完的回報有看得到的改變時也附前後對照圖：一處一張、那一句字寫在圖上、圖放在回報前面、回報一整則，寫法見 `templates/progress-report.md`，留痕：[三處](https://github.com/teacherjung/ai-collab-kit/pull/196#issuecomment-8278392620)、[排法](https://github.com/teacherjung/ai-collab-kit/pull/197#issuecomment-8280971660)）。
 - **2026-12-30**：「我喜歡你要圖片講解，比文字清楚太多了。這個解說方法我想寫進協作套件可以嗎？」（節錄，Claude 轉述；請本人決定看得到的改變時附前後對照圖，寫法見 `templates/progress-report.md`，[留痕](https://github.com/teacherjung/ai-collab-kit/pull/195#issuecomment-8219900592)）。
 - **2026-12-24**：「個資公開、刪除：應該要問我才對」「讓檢查變鬆：改裁示者之後應該就依照設定的裁示者決定」「也就是說只有兩個角色（擁有者、裁示者）」（節錄，Claude 轉述；附則「只有擁有者、裁示者兩個角色」）。
 - **2026-12-24**：「幫我把回報的排版修改放進套件讓以後所有專案都照做：① 應該要跟bullet對齊，a)應該要跟子bullet對齊。」（節錄，Claude 轉述；寫法見 `templates/progress-report.md`）。
