@@ -150,6 +150,74 @@ test('標出來的類別跟總覽的提醒一模一樣：剛好差 5% 要標、�
   }
 });
 
+test('「差多少就提醒我」打 0：存得進去；一類都不標、標題旁不寫幾項，差多少照樣寫；說明說現在不提醒，總覽也沒有那幾則', async () => {
+  const drifts = () => buildSummary(db).reminders.filter((/** @type {any} */ each) => String(each.key).startsWith('alloc-drift-')).length;
+  await go(ledger({ accounts: [cash(50_000)], holdings: [stock(50_000)], assetTargets: goals({ 現金: 38, 股票: 62 }) }));
+  assert.deepEqual([rows().map(each => [each.gap, each.over]), say('.as-right .ov-count'), drifts()], [[['−12%', true], ['+12%', true]], '2 項差 5% 以上', 2], '前提：現在有標、有提醒');
+  one('#editTargets').click();
+  assert.match(say('.as-limit'), /總覽也會提醒。打 0＝不提醒。/);
+  for (const typed of ['', '-1', '100.1']) {
+    type(one('#tLimit'), typed);
+    assert.deepEqual([say('#tSum'), one('#saveT').disabled], ['「差多少就提醒我」要填 0 到 100。', true], typed || '空白不當成 0');
+  }
+  type(one('#tLimit'), 0);
+  assert.deepEqual([say('#tSum'), one('#saveT').disabled], ['合計 100%', false]);
+  one('#saveT').click(); await settle();
+  assert.deepEqual(writes.map(each => [each.path, each.body]), [['/api/settings', { allocationDriftPct: 0 }]], '目標沒有動過就不送');
+  assert.deepEqual([rows().map(each => [each.gap, each.over]), all('.as-right .ov-count').length, drifts()], [[['−12%', false], ['+12%', false]], 0, 0]);
+  for (const each of rows()) assert.match(String(each.el.getAttribute('aria-label')), /差距 [+−]12%$/);
+  one('#view [data-ov="check"]').click();
+  assert.match(say('#modal-root .oi'), /^最多差 12%現在不提醒，也不標橘色。.*提醒「差多少就提醒我」是 0，所以不提醒。要改，按「設定目標」。/);
+  assert.equal(all('#modal-root .oi-eq .good, #modal-root .oi-eq .warn').length, 0, '差多少不分好壞的顏色');
+  one('#modal-root .x-close').click();
+  one('#editTargets').click();
+  assert.equal(one('#tLimit').value, '0', '再打開還是他打的 0');
+  one('#modal-root .x-close').click();
+});
+
+test('門檻是 0：說明視窗的「最多差」跟旁邊那幾列對得起來，挑的是寫出來差最多的那一類；以前存進去的負數，整頁跟 0 畫得一樣', async () => {
+  const book = (/** @type {number} */ allocationDriftPct) => ledger({ settings: { usdTwd: 30, allocationDriftPct }, accounts: [cash(504), { ...cash(300), id: 'x', name: '畫', type: 'other', class: '收藏' }], holdings: [stock(196)], assetTargets: goals({ 現金: 50, 收藏: 30.2, 股票: 19.8 }) });
+  const open = () => { one('#view [data-ov="check"]').click(); const said = [say('#modal-root .oi-value'), say('#modal-root .oi-live')]; one('#modal-root .x-close').click(); return said; };
+  await go(book(0));
+  assert.deepEqual(rows().map(each => [each.name, each.gap]), [['股票', '+0.2%'], ['現金', '0%'], ['收藏', '−0.2%']], '前提：沒取整數的差最多的是現金，寫出來的不是');
+  assert.deepEqual(open(), ['最多差 0.2%', '實際20%−目標19.8%＝差距+0.2%用差最多的「股票」來算。']);
+  const page = one('#view').innerHTML;
+  await go(book(-100));
+  assert.equal(one('#view').innerHTML, page, '長條也照樣長');
+  one('#editTargets').click();
+  assert.deepEqual([one('#tLimit').value, say('#tSum'), one('#saveT').disabled], ['0', '合計 100%', false]);
+  one('#modal-root .x-close').click();
+});
+
+test('設定目標：只改門檻就只存門檻，別的分頁剛存好的目標不會被這裡看到的舊目標蓋掉；門檻沒存成，不說目標存好了', async () => {
+  await go(ledger({ accounts: [cash(100)], assetTargets: goals({ 現金: 60, 股票: 40 }) }));
+  one('#editTargets').click();
+  db.assetTargets = goals({ 現金: 70, 股票: 30 });
+  type(one('#tLimit'), 0);
+  broken.set('/api/settings', '櫃檯忙'); one('#toast-root').replaceChildren();
+  one('#saveT').click(); await settle();
+  assert.match(toasts(), /^「差多少就提醒我」沒有存成：櫃檯忙/);
+  broken.clear();
+  one('#saveT').click(); await settle();
+  assert.deepEqual(writes.map(each => [each.path, each.body]), [['/api/settings', { allocationDriftPct: 0 }], ['/api/settings', { allocationDriftPct: 0 }]]);
+  assert.deepEqual([db.assetTargets, row('現金').aim, row('股票').aim], [goals({ 現金: 70, 股票: 30 }), '70%', '30%']);
+});
+
+test('設定目標：目標沒有存成、或存好了卻沒收到回音，同一份再按一次還會送', async () => {
+  const path = '/api/assetTargets/replace', put = (/** @type {string} */ name, /** @type {number} */ pct) => type(one(`#tRows [data-name="${name}"] [data-k="targetPct"]`), pct);
+  for (const fail of [() => broken.set(path, '櫃檯忙'), () => lost.add(path)]) {
+    await go(ledger({ accounts: [cash(100)], assetTargets: goals({ 現金: 60, 股票: 40 }) }));
+    one('#editTargets').click();
+    put('現金', 40); put('股票', 60);   // 兩類對調：只看數字的話像沒動過
+    fail(); one('#saveT').click(); await settle();
+    broken.clear();
+    assert.deepEqual([all('#modal-root .modal').length, one('#saveT').disabled], [1, false], '視窗留著，可以再按一次');
+    one('#saveT').click(); await settle();
+    assert.deepEqual(writes.map(each => [each.path, each.body.targets]), [[path, goals({ 股票: 60, 現金: 40 })], [path, goals({ 股票: 60, 現金: 40 })]]);
+    assert.equal(all('#modal-root .modal').length, 0);
+  }
+});
+
 test('取整數之後也不會自相矛盾：寫「差 5%」的一定有標，沒標的一定寫不到 5%', () => {
   let seed = 20261221;
   const roll = (/** @type {number} */ n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
@@ -159,6 +227,7 @@ test('取整數之後也不會自相矛盾：寫「差 5%」的一定有標，�
     for (const each of list) {
       const text = gapText(each, limit), shown = Math.abs(Number(text.replace('−', '-').replace('%', '')));
       assert.equal(shown >= limit, each.over, `門檻 ${limit}、差 ${each.diff}：寫成 ${text}`);
+      assert.match(gapText({ ...each, over: false }, 0), /^(?:[+−]\d+(?:\.\d)?|0)%$/, '門檻是 0：沒有要跨過的那條線，不用多寫小數');
     }
   }
 });
@@ -409,8 +478,8 @@ test('設定目標：加起來剛好 100% 才能存，哪裡不對就寫哪裡�
   assert.deepEqual(state(), ['有兩個同名的類別。', true]);
   type(added.querySelector('[data-k="class"]'), 'constructor<u>');
   assert.deepEqual(state(), ['合計 100%', false]);
-  type(one('#tLimit'), 0);
-  assert.deepEqual(state(), ['「差多少就提醒我」要大於 0、不超過 100。', true]);
+  type(one('#tLimit'), 101);
+  assert.deepEqual(state(), ['「差多少就提醒我」要填 0 到 100。', true]);
   key(one('#tLimit'), 'Enter'); await settle();
   assert.deepEqual(writes, [], '不能存的時候按 Enter 也不會送出去');
   type(one('#tLimit'), 5);
@@ -419,7 +488,7 @@ test('設定目標：加起來剛好 100% 才能存，哪裡不對就寫哪裡�
   assert.deepEqual([all('#modal-root .modal').length, row('房產').aim, row('constructor<u>').aim], [0, '35.5%', '4.5%']);
   one('#editTargets').click();
   type(one('#tLimit'), 11); key(one('#tLimit'), 'Enter'); await settle();
-  assert.deepEqual(writes.slice(1).map(each => [each.path, each.body.allocationDriftPct]), [['/api/assetTargets/replace', undefined], ['/api/settings', 11]]);
+  assert.deepEqual(writes.slice(1).map(each => [each.path, each.body]), [['/api/settings', { allocationDriftPct: 11 }]], '目標沒動就不碰目標');
   assert.equal(say('.as-right .ov-count'), '2 項差 11% 以上');
 });
 
@@ -466,13 +535,13 @@ test('設定目標：原本的類別名稱前後有空白，照原字存，不�
   }
   type(one('#tRows .as-t:last-child [data-k="class"]'), ' 古董 ');
   one('#saveT').click(); await settle();
-  assert.deepEqual(writes[0].body.targets, goals({ ' 收藏 ': 60, 收藏: 40 }));
+  assert.deepEqual(writes, [], '多出來的那一列沒有填百分比，目標等於沒有動');
   assert.deepEqual(rows().map(({ name, aim, gap }) => [name, aim, gap]), before);
   one('#editTargets').click(); one('#addRow').click();
   type(all('#tRows [data-k="targetPct"]')[0], 50);
   type(one('#tRows .as-t:last-child [data-k="class"]'), ' 古董 '); type(one('#tRows .as-t:last-child [data-k="targetPct"]'), 10);
   one('#saveT').click(); await settle();
-  assert.deepEqual(writes[1].body.targets, goals({ ' 收藏 ': 50, 收藏: 40, 古董: 10 }));
+  assert.deepEqual(writes.map(each => each.body.targets), [goals({ ' 收藏 ': 50, 收藏: 40, 古董: 10 })]);
 });
 
 test('設定目標：差一點點不到 100%，寫得出差多少，不會寫成還差 0% 卻不能存', async () => {
@@ -492,7 +561,7 @@ test('設定目標：輸入法還在選字時按 Enter 不會送出；選完再�
   await go(ledger({ accounts: [cash(100)], assetTargets: goals({ 現金: 100 }) }));
   one('#editTargets').click(); one('#addRow').click();
   const box = one('#tRows .as-t:last-child [data-k="class"]');
-  type(box, 'ㄅㄠ');
+  type(one('#tLimit'), 7); type(box, 'ㄅㄠ');
   for (const init of [{ isComposing: true }, { keyCode: 229 }]) box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...init }));
   await settle();
   assert.deepEqual([writes, all('#modal-root .modal').length], [[], 1]);
@@ -516,6 +585,22 @@ test('設定目標：打成不是數字的要說出來，不會當成 0% 存掉�
   type(cell(), 100);
   one('#saveT').click(); await settle();
   assert.deepEqual(writes[0].body.targets, goals({ 現金: 100 }));
+});
+
+test('設定目標：帳本裡不合法的舊目標（沒有名稱、名稱不是文字、負的），移除或清空以後按儲存，真的從帳本拿掉，剩下的跟原本一樣也要送；窗上沒有列出來的也是', async () => {
+  const notText = [{ class: JSON.parse('{"toString":null}'), targetPct: 10 }];   // 備份還原得進來，程式一把它當文字用就丟例外
+  for (const [before, bad, left] of /** @type {[any[], string | null, Record<string, number>][]} */ ([
+    [goals({ '': 100 }), '', {}], [goals({ '': 10, 現金: 100 }), '', { 現金: 100 }], [notText.concat(goals({ 現金: 100 })), '', { 現金: 100 }], [goals({ 現金: 100, 股票: -10 }), '股票', { 現金: 100 }], [goals({ 現金: 100, 收藏: -10 }), null, { 現金: 100 }],
+  ])) {
+    await go(ledger({ accounts: [cash(100)], holdings: [stock(100)], assetTargets: before }));
+    one('#editTargets').click();
+    const line = all('#tRows .as-t').find(each => each.dataset.name === bad);
+    assert.deepEqual([Boolean(line), one('#saveT').disabled], [bad !== null, bad !== null], '前提：列出來了就不能存；負的、那一類又沒有資產，窗上沒有它');
+    line?.querySelector('[data-remove]').click();
+    assert.equal(one('#saveT').disabled, false, say('#tSum'));
+    one('#saveT').click(); await settle();
+    assert.deepEqual([writes.map(each => each.path), db.assetTargets], [['/api/assetTargets/replace'], goals(left)], JSON.stringify(before));
+  }
 });
 
 test('這一頁與它開的視窗都不放圖示', async () => {
@@ -582,6 +667,7 @@ test('設定目標：全部清掉＝不設目標；目標存好、門檻沒存�
   broken.clear();
   one('#saveT').click(); await settle();
   assert.deepEqual([all('#modal-root .modal').length, db.settings.allocationDriftPct, db.assetTargets], [0, 8, []]);
+  assert.deepEqual(writes.map(each => each.path), ['/api/assetTargets/replace', '/api/settings', '/api/settings'], '存好的目標不用再送一次');
   assert.equal(all('#rebalBtn').length, 0, '沒有目標就沒有東西可以試算');
   one('[data-goal]').click();
   assert.deepEqual([say('#tSum'), one('#saveT').disabled], ['合計 0%，還差 100%', true], '本來就沒有，不能再存一次沒有');
@@ -645,6 +731,7 @@ test('設定目標視窗：合計那一行字沒變就不重寫（讀屏才不�
 test('設定目標：只有在格子裡按 Enter 才會存；按別的鍵、或在「移除」上按 Enter 都不會', async () => {
   await go(ledger({ accounts: [cash(100)], assetTargets: goals({ 現金: 100 }) }));
   one('#editTargets').click();
+  type(one('#tLimit'), 7);
   key(one('#tRows [data-k="targetPct"]'), 'a');
   key(one('#tRows [data-remove]'), 'Enter');
   await settle();
@@ -654,10 +741,11 @@ test('設定目標：只有在格子裡按 Enter 才會存；按別的鍵、或�
 });
 
 test('設定目標：舊視窗的儲存晚回來，不會把後來存好的「差多少就提醒我」蓋回去', async () => {
-  await go(ledger({ accounts: [cash(100)], assetTargets: goals({ 現金: 100 }) }));
+  await go(ledger({ accounts: [cash(100)], assetTargets: goals({ 現金: 60, 股票: 40 }) }));
   /** @type {() => void} */ let release = () => {};
   holdWrite = new Promise(resolve => { release = () => resolve(); });
   one('#editTargets').click();
+  type(one('#tRows [data-name="現金"] [data-k="targetPct"]'), 70); type(one('#tRows [data-name="股票"] [data-k="targetPct"]'), 30);
   type(one('#tLimit'), 8); one('#saveT').click(); await settle();
   one('[data-cancel]').click();
   one('#editTargets').click();
@@ -665,7 +753,7 @@ test('設定目標：舊視窗的儲存晚回來，不會把後來存好的「�
   assert.equal(db.settings.allocationDriftPct, 11);
   release(); await settle();
   assert.deepEqual(writes.filter(each => each.path === '/api/settings').map(each => each.body.allocationDriftPct), [11], '舊的那一次只存目標，門檻不再送');
-  assert.equal(db.settings.allocationDriftPct, 11);
+  assert.deepEqual([db.settings.allocationDriftPct, db.assetTargets], [11, goals({ 股票: 30, 現金: 70 })]);
 });
 
 test('銀行帳戶頁：「清除已存的帳號」選「是」、餘額改回原本的，一次就存好（銀行收支的匯入紀錄叫人這樣改）', async () => {

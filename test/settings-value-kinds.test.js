@@ -18,6 +18,7 @@ import { SETTINGS_FIELD_TYPES, sanitizeSettings, sanitizeSettingsDeep } from '..
 const SAMPLES = {
   number: { ok: 12, bad: 'x' },
   posnum: { ok: 3.5, bad: 0 },
+  nonneg: { ok: 0, bad: -1 },               // 換匯區間：0 是「不提醒」，要存得進去
   posnumopt: { ok: null, bad: -1 },
   string: { ok: '合成字串', bad: 42 },
   bool: { ok: true, bad: 'true' },          // ★字串 'true' 必須被擋：truthy 會讓「要問」變成永遠成立

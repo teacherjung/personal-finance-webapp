@@ -32,6 +32,11 @@ export const view = () => $('#view');
 /** @param {string} id @returns {any} */
 export const byId = (id) => document.getElementById(id);
 
+/** 程式關掉了、連線斷了：瀏覽器給的是一句英文，每一家還不一樣，全站的提示都會把它接在「儲存失敗：」這類字後面，所以換成這一句。句尾不加句號：有的提示後面還接著話。 */
+export const OFFLINE = '連不到理財中心，請看看它是不是關掉了';
+/** 還是丟 TypeError：有的視窗靠它分「伺服器說沒做成」跟「沒有收到回應、可能已經做好了」。 @returns {never} */
+const offline = () => { throw new TypeError(OFFLINE); };
+
 /** 呼叫後端 API（自動帶 JSON）。 @param {string} path 例 '/transactions' @param {{method?:string, body?:any}=} opts @returns {Promise<any>} */
 /**
  * 串流版 api（2026-08-18 上傳進度）：POST 一發、回應是 NDJSON——中途的 `{t:'stage'}` 逐行交給
@@ -42,7 +47,7 @@ export const byId = (id) => document.getElementById(id);
  * @param {string} path @param {any} body @param {(f:any)=>void} onStage
  */
 export async function apiStream(path, body, onStage) {
-  const res = await fetch('/api' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const res = await fetch('/api' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(offline);
   if (!res.ok || !res.body) {   // 串流端點正常一律 200；非 200＝連 frame 都沒開始（限速/入場管制/413…）＝照 api() 的老路解讀
     let msg = res.statusText, code;
     try { const b = await res.json(); msg = b.error || msg; code = b.code; } catch { /* 非 JSON */ }
@@ -53,7 +58,7 @@ export async function apiStream(path, body, onStage) {
   const parser = makeNdjsonParser();
   /** @type {any} */ let out = null;
   for (;;) {
-    const { value, done: end } = await reader.read();
+    const { value, done: end } = await reader.read().catch(() => ({ value: undefined, done: true }));   // 讀到一半斷掉，跟沒有收到最後一行是同一件事
     if (end) break;
     out = reduceFrames(parser.push(dec.decode(value, { stream: true })), onStage) || out;
   }
@@ -95,7 +100,7 @@ async function request(path, opts) {
     headers: { 'Content-Type': 'application/json' },
     ...opts,
     body: opts.body ? JSON.stringify(opts.body) : undefined
-  });
+  }).catch(offline);
   if (!res.ok) {
     let msg = res.statusText, code;
     try { const b = await res.json(); msg = b.error || msg; code = b.code; } catch {}
@@ -748,8 +753,8 @@ $('#snapshotBtn').addEventListener('click', async () => {
     if (dayRefresh.note(true)) await dayRefresh.done;   // 沒抓到新的：別的分頁可能抓過，更新的最後一步才會讀到伺服器記的是幾點
     const late = dayRefresh.note(true);   // 抓不到新的股價照樣記，但要說是什麼時候的
     toast(`已記錄本月淨資產快照 📸${late && `（${late}）`}`);
-    if (prices) redrawPage({ newDay: false, rolled: false, asked: true });   // 等的那幾秒他可能開了表單、打了字：換數字就好，不要整頁重來
-    else router();
+    // 他可能開著表單、字打到一半：換數字就好，不要整頁重來。停在讀不到的樣子的沒有字可以留，整頁再讀一次
+    if (view().querySelector('.hint, [role="alert"]')) router(); else redrawPage({ newDay: false, rolled: false, asked: true });
   } catch (e) { toast(e.message, true); }
   finally { button.disabled = false; }
 });

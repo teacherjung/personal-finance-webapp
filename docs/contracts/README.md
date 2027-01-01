@@ -117,9 +117,11 @@
 - `public/modules/overview-info.js`（還沒換成新說明視窗的「可支應生活」）
 - `public/modules/overview-trends.js`（總覽的兩張走勢圖：畫法、選月份、滑過）
 - `public/modules/overview-windows.js`（說明視窗的開窗、上下層、拉桿、調整收支分類的草稿與存檔）
+- `public/modules/portfolio-report.js`（印出來的投資報告：換匯區間那一句照提醒門檻——**與投資多重命中**）
 - `public/modules/portfolio.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/rebalance.js`（再平衡試算的算法，純函式）
 - `public/modules/reminder-board.js`（總覽「小森森提醒」那張卡與它開的兩個視窗）
+- `public/modules/reminder-limits.js`（「設定」的五個提醒門檻：沒填用哪個數字、打 0 就不提醒）
 - `public/modules/securities.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/select-arrow.js`（單選下拉包上圖示箭頭，之後新加的下拉也包）
 - `public/modules/settings-store-rules.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
@@ -152,6 +154,7 @@
 - `test/helpers/subscriptions-form-case.js`
 - `test/hold-place.test.js`（背景重畫前後，焦點、游標與打到一半的字放回去）
 - `test/hosted-auth.test.js`
+- `test/insights.test.js`（「已解除」什麼時候寫、什麼時候不寫）
 - `test/local-index.test.js`
 - `test/manual-ui.test.js`（使用說明書：翻頁、拉桿、記得看到哪、「帶我去…」）
 - `test/manual.test.js`（使用說明書引用的字與範例提醒，跟程式對得上）
@@ -162,11 +165,13 @@
 - `test/overview-ui.test.js`（總覽說明視窗接在頁面上：開關窗、試算、標一次性）
 - `test/overview.test.js`（總覽明細對得起總數、卡片與說明視窗在各種情況的文字）
 - `test/portfolio-remote-actions.test.js`（自己按「更新報價」或同步，股價拿到了、沒拿到都要說）
+- `test/portfolio-report.test.js`（印出來的投資報告——**與投資多重命中**）
 - `test/reminder-board.test.js`（提醒卡寫哪一件、數字怎麼算、明細怎麼排、後端給的日期與占比）
+- `test/reminder-limits.test.js`（五個提醒門檻：沒填、打 0、以前存進去的負數）
 - `test/securities-states-ui.test.js`（證券交易頁的同步，同一句）
 - `test/select-arrow.test.js`（下拉包上箭頭：哪些包、包兩次不重複、焦點留著、之後加的也包）
 - `test/server.test.js`（契約點名的考題——**弱化考題也要先讀契約**）
-- `test/settings-stale-redraw.test.js`（設定頁整頁重畫讀資料的途中有設定存檔時，畫出來的等於存檔、不改字再按一次儲存也不寫回舊值；含別頁送出的、存檔失敗、回應沒回來。一直沒有結果時只守滿 5 秒就畫。兩次整頁重畫疊在一起時，較晚那次畫好之後，較早那次讀不到也不動畫面。IB Token 與證券密碼存好就照存檔換；存好之後的重畫讀不到，不說成沒存好；改店名、還原店名與體檢窗的動作，等結果時換頁、關窗、開別的窗、連按；按「儲存」只送動過的格子，存好照存檔換；一定要有數字的格子空著，整張卡不送；匯率卡超過 5 秒才有結果、等的時候「現在用」那一行又換過了，最後跟存檔一樣）
+- `test/settings-stale-redraw.test.js`（設定頁整頁重畫讀資料的途中有設定存檔時，畫出來的等於存檔、不改字再按一次儲存也不寫回舊值；含別頁送出的、存檔失敗、回應沒回來。一直沒有結果時只守滿 5 秒就畫。兩次整頁重畫疊在一起時，較晚那次畫好之後，較早那次讀不到也不動畫面。IB Token 與證券密碼存好就照存檔換；存好之後的重畫讀不到，不說成沒存好；改店名、還原店名與體檢窗的動作，等結果時換頁、關窗、開別的窗、連按；還原好了、同品牌規則沒清掉，分開說；體檢與學習規則的件數跟著窗換；按「儲存」只送動過的格子，存好照存檔換；一定要有數字的格子空著，整張卡不送；匯率卡超過 5 秒才有結果、等的時候「現在用」那一行又換過了，最後跟存檔一樣）
 - `test/snapshot-safety.test.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `test/subscriptions-form-preservation.test.js`
 - `test/subscriptions-model.test.js`（契約點名的考題——**弱化考題也要先讀契約**）

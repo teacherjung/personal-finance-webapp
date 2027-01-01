@@ -278,7 +278,7 @@ async function runCase() {
         assert.equal(failReopenRead, false, '核對必須真正讀取並失敗');
         assert.equal(reads, beforeReads + 1);
         assert.equal(document.querySelector('#modal-root .modal'), null);
-        assert.match(document.getElementById('toast-root').textContent, /本題重新核對失敗/);
+        assert.equal(document.getElementById('toast-root').textContent.endsWith('讀取內轉分類失敗：' + appModule.OFFLINE), true);
         assert.equal(requests.length, 1, '核對失敗不得再送保存');
       }
       await document.getElementById(entry).onclick();

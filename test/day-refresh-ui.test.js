@@ -1407,6 +1407,33 @@ test('等股價的時候在投資組合寫了筆記、開了表單：記好之�
   assert.match(text('#view'), /總市值 ?35 萬/);
 });
 
+test('股價一小時內抓過，按「記錄本月快照」：直接記；設定頁、投資組合、銀行收支打到一半的字都還在，開著的表單存好也看得到', async () => {
+  await open('#dashboard'); await later(1000);   // 股價剛抓過，不靠前一題留下的
+  for (const [hash, typed] of /** @type {[string, Record<string, string>][]} */ ([['#settings', { '#emergencyFundMonths': '7', '#fxLow': '27.7' }], ['#cashflow', { '#cfSearch': '薪' }], ['#ib', { '#cp_VT': '等除息後再看' }]])) {
+    await open(hash);
+    for (const [sel, value] of Object.entries(typed)) input(sel, value);
+    if (hash === '#ib') el('[data-edit-h="h1"]').click();
+    el('#snapshotBtn').click(); await settle();
+    assert.deepEqual([asked('POST /quotes/refresh-auto'), asked('POST /snapshot'), toasts()], [0, 1, ['已記錄本月淨資產快照 📸']], hash);
+    assert.deepEqual(Object.keys(typed).map(sel => el(sel)?.value), Object.values(typed), hash);
+  }
+  el('#f_quantity').value = '500';
+  send('#modalForm'); await settle();
+  assert.match(text('#view'), /總市值 ?50 萬/);
+});
+
+test('整頁停在讀不到的樣子，按「記錄本月快照」：記好了，這一頁也再讀一次', async () => {
+  const bad = '#view > .hint, #view [role="alert"]';
+  for (const [hash, call] of [['#cashflow', '/transactions'], ['#transactions', '/transactions'], ['#bank', '/db'], ['#securities', '/securities'], ['#subscriptions', '/subscriptions'], ['#cards', '/cards'], ['#insurance', '/insurance'], ['#settings', '/settings']]) {
+    await open('#manual');
+    broken.add(`GET ${call}`); await visit(hash);
+    assert.ok(el(bad), `前提：${hash} 讀不到`);
+    broken.clear();
+    el('#snapshotBtn').click(); await settle();
+    assert.deepEqual([toasts().at(-1), el(bad)], ['已記錄本月淨資產快照 📸', null], hash);
+  }
+});
+
 test('隔天直接按「記錄本月快照」：先抓股價再記；記好之前不能再按', async () => {
   await open('#dashboard');
   night(700);
@@ -1480,6 +1507,62 @@ test('總覽、資產配置、投資組合、個股研究：他剛存好、畫�
     assert.deepEqual([want.test(text('#view')), toasts()], fails ? [false, [said]] : [true, []], `${hash}${fails ? '，他的也讀不到' : ''}`);
   }
   delete DB.research;
+});
+
+test('個股研究、投資組合：改好、記好之後讀不到新的畫面就說，原來的畫面留著；那時人已經在別頁就不說，也不會把那一頁換掉', async () => {
+  for (const [hash, edit, field, value, saved, write] of [
+    ['#stock?symbol=VT', '[data-stock-edit]', '#f_thesis', '合成的新論點', '已儲存', 'PUT /research/r1'], ['#stock?symbol=VT&tab=thesis', '[data-stock-add-checkpoint]', '#f_note', '等除息後再看', '已記錄檢查點', 'PUT /research/r1'],
+    ['#ib', '[data-edit-h="h1"]', '#f_quantity', '500', '已儲存', 'PUT /holdings/h1'],
+  ]) for (const gone of [false, true]) {
+    // 還在存，人就走了：存好照樣說，別的都不動
+    await open(hash, () => { DB.research = [{ id: 'r1', symbol: 'VT', thesis: '合成', metrics: '', risks: '', checkpoints: [] }]; });
+    el(edit).click(); await settle();
+    el(field).value = value;
+    const put = hold(write);
+    send('#modalForm'); await settle();
+    await visit('#manual');
+    const other = text('#view'), reads = asked('GET /summary');
+    await put();
+    assert.deepEqual([asked(write), asked('GET /summary') - reads, text('#view') === other, toasts()], [1, 0, true, [saved]], `${hash}，還在存人就走了`);
+
+    await open(hash, () => { DB.research = [{ id: 'r1', symbol: 'VT', thesis: '合成', metrics: '', risks: '', checkpoints: [] }]; });
+    el(edit).click(); await settle();
+    el(field).value = value;
+    const page = el('#view').firstElementChild, read = hold('GET /summary');
+    broken.add('GET /summary');
+    send('#modalForm'); await settle();
+    assert.deepEqual([toasts(), asked('GET /summary')], [[saved], 1], `前提：${hash}，存好了，畫面正在讀`);
+    broken.clear();
+    if (gone) await visit('#manual');
+    await read();
+    assert.deepEqual(toasts(), gone ? [saved] : [saved, '畫面更新失敗：合成的失敗'], `${hash}${gone ? '，人已經在別頁' : ''}`);
+    if (!gone) assert.equal(el('#view').firstElementChild, page, `${hash}：原來的畫面留著`);
+  }
+  delete DB.research;
+});
+
+test('投資組合：換幣別、按表頭排序時讀不到就說，原來的畫面留著；同一顆幣別再按一次就換過去', async () => {
+  const drawn = () => [text('.fee-tog.on'), el('#view').firstElementChild];
+  await open('#ib');
+  const [, page] = drawn();
+  broken.add('GET /summary');
+  el('.fee-tog[data-cur="USD"]').click(); await settle();
+  assert.deepEqual([drawn(), toasts()], [['NT', page], ['畫面更新失敗：合成的失敗']]);
+  el('th[data-hsort="pnl"]').click(); await settle();
+  assert.deepEqual([drawn(), toasts().length], [['NT', page], 2]);
+  broken.clear();
+  try {
+    el('.fee-tog[data-cur="USD"]').click(); await settle();
+    assert.deepEqual([text('.fee-tog.on'), toasts().length], ['US', 2]);
+    calls = [];
+    el('.fee-tog[data-cur="USD"]').click(); await settle();
+    assert.deepEqual(calls, [], '已經是這個幣別：不用再讀');
+    const read = hold('GET /summary');
+    el('.fee-tog[data-cur="TWD"]').click(); await settle();
+    el('.fee-tog[data-cur="USD"]').click(); await settle();   // 還沒換好就改按原來那顆
+    await read(); await later(777);
+    assert.equal(text('.fee-tog.on'), 'US', '他最後按的那顆，之後自己重畫也不可以換掉');
+  } finally { el('.fee-tog[data-cur="TWD"]').click(); await settle(); }
 });
 
 test('他按了才有的那一次重畫，讀不到要說，原來的畫面留著：隔天按「記錄本月快照」記好了；在投資組合按「更新報價」，按鈕也可以再按。按了就走到別頁的，說在那一頁；那一頁也走了就不說，走了又回來也一樣；設定頁那一行等的時候已經換成更新的，也不說', async () => {

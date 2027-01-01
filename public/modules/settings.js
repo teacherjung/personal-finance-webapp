@@ -17,6 +17,7 @@ import { subcategoryOptionsHtml } from './form-options.js';   // 子類下拉「
 import { cashflowCategory } from './cashflow-model.js';   // 沒有分類的支出寫「繳信用卡費」，跟銀行收支同一份
 import { resolveFxTable, positiveRate } from './fx-rates.js';
 import { portfolioCaps } from './portfolio-risk.js';
+import { reminderLimits } from './reminder-limits.js';
 import { portfolioQuoteSymbols, portfolioQuoteWritePlan } from './portfolio-quotes.js';   // 「立即更新」只抓匯率，跟投資頁「更新報價」用同一套代號與寫回精度
 
 /** 店家表的排序狀態（模組級：切走再回來仍記得剛才排哪一欄）。 @type {{key:string, dir:string}} */
@@ -89,15 +90,15 @@ function showSavedUsd(saved) {
 }
 /**
  * 按「儲存」才存的格子要寫什麼：整頁畫的時候與存好之後換字，都從這裡拿。
- * 存檔裡沒有的，寫算的時候用的退回值：投資原則直接問 portfolioCaps（中國沒設就跟單一國家）；其他幾格抄自 lib/derive.js，改那邊要一起改這裡。
+ * 存檔裡沒有的，寫算的時候用的退回值：投資原則直接問 portfolioCaps（中國沒設就跟單一國家），五個提醒門檻問 reminderLimits。
  * @param {any} s @returns {Record<string, any>}
  */
 function boxTexts(s) {
   const caps = portfolioCaps(s);
   return {
-    emergencyFundMonths: s.emergencyFundMonths ?? 6, allocationDriftPct: s.allocationDriftPct ?? 5, netWorthTargetWan: netWorthTargetWanInput(s.netWorthTarget),
+    ...reminderLimits(s), netWorthTargetWan: netWorthTargetWanInput(s.netWorthTarget),
     ibConcentrationPct: caps.stock, equityCapPct: caps.equity, countryCapPct: caps.country, chinaCapPct: caps.china, levCapPct: caps.lev, ibMaintenancePct: caps.maint,
-    ibIdleCashAlert: s.ibIdleCashAlert ?? 5000, fxHigh: s.fxHigh ?? 32, fxLow: s.fxLow ?? 28, flexQueryId: s.ib?.flexQueryId || '',
+    flexQueryId: s.ib?.flexQueryId || '',
   };
 }
 /**
@@ -268,7 +269,7 @@ export async function renderSettings(canCommit = () => true) {
     <div class="card" style="margin-bottom:18px">
       <h3 style="margin-bottom:14px">緊急預備金</h3>
       <div class="form-grid">
-        <div><label>緊急預備金目標（月）——現金可支撐幾個月支出，低於此值總覽會提醒</label><input id="emergencyFundMonths" type="number" value="${esc(text.emergencyFundMonths)}" /></div>
+        <div><label>緊急預備金目標（月；打 0＝不提醒）——現金可支撐幾個月支出，低於此值總覽會提醒</label><input id="emergencyFundMonths" type="number" value="${esc(text.emergencyFundMonths)}" /></div>
       </div>
       <div class="form-actions"><button class="btn" id="saveEfund">儲存</button></div>
     </div>
@@ -325,8 +326,8 @@ export async function renderSettings(canCommit = () => true) {
     </div>
 
     <div class="card" style="margin-bottom:18px">
-      <h3 style="margin-bottom:6px">帳務體檢 ${health.items.length ? `<span class="store-rank">${health.items.length} 件待確認</span>` : '<span class="muted" style="font-size:12px">✅ 目前乾淨</span>'}</h3>
-      <p class="muted" style="font-size:12px;margin-bottom:14px">系統主動檢查可疑的店名、身分鑰匙與分類問題（同店被拆成兩把鑰匙、分期分裂、未分類累積、名字殘留雜訊…），排成清單讓你處理、複製回報或略過。每次開啟即時重算，同一狀況略過後不再出現${health.dismissed ? `（已略過 ${health.dismissed} 件）` : ''}。</p>
+      <h3 style="margin-bottom:6px">帳務體檢 <span id="healthCount">${healthCountHtml(health.items.length)}</span></h3>
+      <p class="muted" style="font-size:12px;margin-bottom:14px">系統主動檢查可疑的店名、身分鑰匙與分類問題（同店被拆成兩把鑰匙、分期分裂、未分類累積、名字殘留雜訊…），排成清單讓你處理、複製回報或略過。每次開啟即時重算，同一狀況略過後不再出現<span id="healthSkipped">${healthSkippedText(health.dismissed)}</span>。</p>
       <div><button class="btn-ghost" id="healthBtn">${icon('refresh', 16) || ''}開始體檢</button></div>
     </div>
 
@@ -334,7 +335,7 @@ export async function renderSettings(canCommit = () => true) {
       <h3 style="margin-bottom:6px">帳單說明／分類學習</h3>
       <p class="muted" style="font-size:12px;margin-bottom:14px">信用卡匯入時會自動清理店名、自動判斷分類；你改過的（店名或分類）系統會記住，下次匯入同一家店自動套用（優先於內建規則）。三欄＝店名的三層：<b>帳單原文</b>（銀行印的）→ <b>身分鑰匙</b>（辨識「同一家店」用，<b>只到品牌、不含分店</b>——所以各分店的消費會合併統計；所有加油站一律算「加油站」）→ <b>顯示名</b>（你看到的，含分店、可自訂）。<b>按列尾的編輯鈕可直接改這一列的顯示名與分類</b>——同原文的各月份記錄整批改；彈窗裡的「還原自動判斷」＝清除自訂、恢復系統判斷。共 ${storeRows.length} 種帳單原文，<b>點欄位標題可排序</b>（預設依顯示名）。</p>
       ${storeMapRows}
-      ${orphans.items.length ? `<p class="muted" style="font-size:12px;margin-top:12px">另有 <b>${orphans.items.length}</b> 條學習規則目前沒對到任何記錄（刪過那批帳單、或改過店名規則），平常看不到但下次匯入仍會生效。<button class="btn-link btn-sm" id="orphanBtn">查看／清理</button></p>` : ''}
+      ${orphans.items.length ? `<p id="orphanLine" class="muted" style="font-size:12px;margin-top:12px">另有 <b id="orphanCount">${orphans.items.length}</b> 條學習規則目前沒對到任何記錄（刪過那批帳單、或改過店名規則），平常看不到但下次匯入仍會生效。<button class="btn-link btn-sm" id="orphanBtn">查看／清理</button></p>` : ''}
     </div>
 
     <h2 class="section-title">資產配置</h2>
@@ -352,7 +353,7 @@ export async function renderSettings(canCommit = () => true) {
     <div class="card" style="margin-bottom:18px">
       <h3 style="margin-bottom:14px">配置偏離提醒</h3>
       <div class="form-grid">
-        <div><label>資產配置偏離提醒（%）——實際與目標差超過此值，總覽會提醒再平衡</label><input id="allocationDriftPct" type="number" value="${esc(text.allocationDriftPct)}" /></div>
+        <div><label>資產配置偏離提醒（%；打 0＝不提醒）——實際與目標差超過此值，總覽會提醒再平衡</label><input id="allocationDriftPct" type="number" value="${esc(text.allocationDriftPct)}" /></div>
       </div>
       <div class="form-actions"><button class="btn" id="saveAlloc">儲存</button></div>
     </div>
@@ -377,9 +378,9 @@ export async function renderSettings(canCommit = () => true) {
       <h3 style="margin-bottom:14px">匯率與現金提醒</h3>
       <div class="form-grid">
         <div><label>美元兌台幣匯率 (USD→TWD)</label>${usdTwdFieldHtml(s)}</div>
-        <div><label>IB 閒置現金提醒門檻（美元 USD）</label><input id="ibIdleCashAlert" type="number" value="${esc(text.ibIdleCashAlert)}" /></div>
-        <div><label>換匯區間：美元→台幣（≥ 此值提醒分批換台幣）</label><input id="fxHigh" type="number" step="0.1" value="${esc(text.fxHigh)}" /></div>
-        <div><label>換匯區間：台幣→美元（≤ 此值提醒分批換美元）</label><input id="fxLow" type="number" step="0.1" value="${esc(text.fxLow)}" /></div>
+        <div><label>IB 閒置現金提醒門檻（美元 USD；打 0＝不提醒）</label><input id="ibIdleCashAlert" type="number" value="${esc(text.ibIdleCashAlert)}" /></div>
+        <div><label>換匯區間：美元→台幣（≥ 此值提醒分批換台幣；打 0＝不提醒）</label><input id="fxHigh" type="number" step="0.1" value="${esc(text.fxHigh)}" /></div>
+        <div><label>換匯區間：台幣→美元（≤ 此值提醒分批換美元；打 0＝不提醒）</label><input id="fxLow" type="number" step="0.1" value="${esc(text.fxLow)}" /></div>
       </div>
       <div class="form-actions"><button class="btn" id="saveFxCash">儲存</button></div>
     </div>
@@ -526,12 +527,13 @@ export async function renderSettings(canCommit = () => true) {
     return saved;
   };
   /**
-   * 整張卡都要有數字的「儲存」。有空格就說是哪一格、整張卡都不送：空白轉成數字是 0，會真的當成 0 存進去（上限 0% 就每一檔都超過）。
+   * 整張卡都要有數字的「儲存」。有空格、有負數就說是哪一格、整張卡都不送：空白轉成數字是 0，會真的當成 0 存進去（上限 0% 就每一檔都超過，提醒的門檻 0 就不提醒了）。
    * @param {string[]} ids @param {string} okMsg @param {any} [more] 同一張卡要一起送的別的內容
    */
   const saveNumbers = async (ids, okMsg, more = {}) => {
-    const empty = ids.filter(id => val(id) === '').map(id => `「${byId(id).parentElement.querySelector('label').textContent.split('（')[0]}」`);
-    if (empty.length) { toast(empty.join('') + '沒有填數字，這次沒有存', true); return null; }
+    const wrong = (/** @type {(typed: string) => boolean} */ test) => ids.filter(id => test(val(id))).map(id => `「${byId(id).parentElement.querySelector('label').textContent.split('（')[0]}」`).join('');
+    const empty = wrong(typed => typed === ''), negative = wrong(typed => Number(typed) < 0);
+    if (empty || negative) { toast((empty ? `${empty}沒有填數字` : `${negative}不能是負數`) + '，這次沒有存', true); return null; }
     return saveTouched(ids, sent => ({ ...more, ...Object.fromEntries(Object.entries(sent).map(([id, typed]) => [id, Number(typed)])) }), okMsg);
   };
   const updateGoalPreview = () => {
@@ -748,8 +750,8 @@ export async function renderSettings(canCommit = () => true) {
             // 同品牌共用的分類規則不會被自動清（清了會誤傷其他分店），但留著代表「還原只是暫時的」：
             // 下次匯入本原文又會被套回舊分類 → 問使用者要不要一起清（Codex#4）
             if (r.brandRule && confirm(`「${r.brandRule.key}」還有同品牌共用的分類規則（另 ${r.brandRule.sharedCount} 個帳單原文在用）。\n不清除的話，下次匯入這家店會再被套回舊分類。\n\n要一併清除嗎？（會影響同品牌其他分店）`)) {
-              await api('/statement/rename-store', { method: 'POST', body: { orig, reset: true, clearBrand: true } });
-              toast('已一併清除同品牌分類規則');
+              await api('/statement/rename-store', { method: 'POST', body: { orig, reset: true, clearBrand: true } })
+                .then(() => toast('已一併清除同品牌分類規則'), e => toast('同品牌分類規則沒有清除：' + e.message, true));   // 店名已經還原了：不能說成還原失敗，畫面照樣要換
             }
             redrawSaved();
           } catch (e2) { rb.disabled = save.disabled = false; toast('還原失敗：' + e2.message, true); }
@@ -777,7 +779,7 @@ export async function renderSettings(canCommit = () => true) {
   };
   bindStoreTable();
   byId('storeRulesBtn').onclick = () => openStoreRulesEditor(myRules);
-  if (orphans.items.length) byId('orphanBtn').onclick = () => openOrphanLearned(orphans);
+  if (orphans.items.length) bindManagerEntry('orphanBtn', readOrphans, openOrphanLearned, '讀取學習規則失敗：');
   // 匯出備份：**攔下瀏覽器的直接下載**，改成 fetch → 驗狀態／驗內容 → 才落檔並出聲。
   // 舊版是純 <a download>，成功失敗都不出聲；雲端版 session 過期時瀏覽器會安靜存下一個
   // 內容是錯誤訊息（或登入頁 HTML）的 .json，而使用者以為自己有備份了。
@@ -893,10 +895,42 @@ async function redrawSaved() {
   catch (err) {
     if (nav !== currentNavSeq() || read !== settingsRead) return;   // 換頁了，或較晚還有一次在畫：由那一次負責
     const why = /** @type {any} */ (err).message || '';
-    // 畫面停在「載入中…」＝存的時候按了「記錄本月快照」，路由那次重畫已被這次取代，沒有別人會再畫：照路由讀不到的樣子寫
+    // 畫面停在「載入中…」＝存的時候開 App 那一串（抓股價、對齊帳戶名、整理店名）剛好把整頁重畫，那一次已被這次取代，沒有別人會再畫：照路由讀不到的樣子寫
     if (view().querySelector('.loading')) view().innerHTML = `<div class="hint">載入失敗：${esc(why)}</div>`;
     else toast('畫面更新失敗：' + why, true);
   }
+}
+
+/**
+ * 體檢窗、「沒對到記錄的學習規則」的窗：窗裡會寫入的動作都走這裡——送出、說結果、重讀清單、整窗重開。開好窗才叫，認的是眼前這一窗。
+ * 還沒有結果時窗裡的動作先鎖住：再按會多送一次，而且重開之後，舊窗別列的結果就沒有地方說。
+ * 等的時候窗已經關掉、換頁、開了別的窗或按了別的管理入口，就不出聲、不重開；已經送出的寫入照算。刪除是問過他才送的，結果一定要說（`tell`），只是不重開。
+ * 都從按下去那一刻算起，不從開窗算：窗會留過「上一頁」「下一頁」，那之後再按的，寫進去了也要說、也要重開。
+ * @param {string} buttons 要鎖住的那幾顆 @param {() => Promise<any>} read 重讀清單 @param {(data: any) => void} open 用重讀到的重開 @param {boolean} [tell]
+ * @returns {(path: string, body: any, done: (r: any) => string, failed: string, rereadOnFail?: boolean) => Promise<void>}
+ */
+function sendAndReopen(buttons, read, open, tell = false) {
+  const dialog = byId('modal-root').querySelector('.modal');
+  return async (path, body, done, failed, rereadOnFail = false) => {
+    // 開了別的窗或換了頁，unchanged 看得出來；網址先變、換頁還沒處理的那一刻看不出來，另外比網址。窗留過「上一頁」「下一頁」的，關掉它也看不出來（關窗不再蓋章，見 modal-ownership.js 的 release），另外看窗還在不在
+    const hash = location.hash, intent = managerEntryIntent, unchanged = watchModalRoot();
+    const eligible = () => location.hash === hash && managerEntryIntent === intent && unchanged() && dialog.isConnected;
+    const lock = (/** @type {boolean} */ on) => dialog.querySelectorAll(buttons).forEach(b => { b.disabled = on; });
+    lock(true);
+    /** @type {string} */ let msg;
+    let bad = false;
+    try { msg = done(await api(path, { method: 'POST', body })); }
+    catch (e) { bad = true; msg = failed + /** @type {any} */ (e).message; }
+    let data;
+    try {
+      const here = eligible();
+      if (here || tell) toast(msg, bad);
+      if (!here || (bad && !rereadOnFail)) return;
+      data = await read();
+    } catch (e) { if (!bad && eligible()) toast('畫面更新失敗：' + /** @type {any} */ (e).message, true); return; }   // 沒做成已經說過了，不用再說一句
+    finally { lock(false); }   // 不出聲的也要解開：窗可能還在，留過「上一頁」「下一頁」的那種
+    if (eligible()) open(data);
+  };
 }
 
 // ---------- 帳務體檢佇列（第二帖，使用者定 2026-07-19） ----------
@@ -904,6 +938,9 @@ async function redrawSaved() {
 // 分類漂移→rename-store（原文層，改成自動 or 保留現值）、鑰匙類→複製回報文字貼給 Claude。
 // 每個動作完成後整窗重新抓資料重畫（項目消失＝真的修好，不是前端假裝）。
 const readHealth = () => Promise.all([api('/statement/health'), api('/categories')]);
+/** 設定頁那張卡上的兩個件數。窗裡處理完、重讀到清單的時候一起換；只換這兩處，不重畫整頁，別的格子他可能正填到一半。 */
+const healthCountHtml = (/** @type {number} */ n) => n ? `<span class="store-rank">${n} 件待確認</span>` : '<span class="muted" style="font-size:12px">✅ 目前乾淨</span>';
+const healthSkippedText = (/** @type {number} */ n) => n ? `（已略過 ${n} 件）` : '';
 /** @param {any[]} data readHealth 讀到的那一份：待確認的項目、支出分類 */
 function openHealthCheck([health, tree]) {
   const root = byId('modal-root');
@@ -919,7 +956,8 @@ function openHealthCheck([health, tree]) {
       <div class="health-desc">${esc(it.desc)}</div>
       <div class="health-acts">${act} <button class="btn-link btn-sm" data-hskip="${i}" title="這是正常的，別再提醒">略過</button></div></div>`;
   };
-  const items = health.items || [];
+  const items = health.items || [], count = byId('healthCount');
+  if (count) { count.innerHTML = healthCountHtml(items.length); byId('healthSkipped').textContent = healthSkippedText(health.dismissed); }   // 設定頁正在重畫時沒有這兩處
   // 外殼歸戶（U3 擴大）：內容與事件照舊自理
   const { close } = openModalShell({
     title: `帳務體檢${items.length ? `（${items.length} 件待確認）` : ''}`, size: 'lg',
@@ -931,35 +969,8 @@ function openHealthCheck([health, tree]) {
         ${health.dismissed ? `<button type="button" class="btn-link" data-hreset>重新顯示已略過的 ${health.dismissed} 件</button>` : ''}
         <button type="button" class="btn" data-close>關閉</button></div>`,
   });
-  const dialog = root.querySelector('.modal');
   root.querySelector('[data-close]').onclick = close;
-  /**
-   * 窗裡會寫入的動作都走這裡：送出、說結果、重讀清單、整窗重開。
-   * 還沒有結果時窗裡的動作先鎖住：再按會多送一次，而且重開之後，舊窗別列的結果就沒有地方說。
-   * 等的時候窗已經關掉、換頁、開了別的窗或按了別的管理入口，就不出聲、不重開；已經送出的寫入照算。
-   * 都從按下去那一刻算起，不從開窗算：窗會留過「上一頁」「下一頁」，那之後再按的，寫進去了也要說、也要重開。
-   * @param {string} path @param {any} body @param {(r: any) => string} done @param {string} failed @param {boolean} [rereadOnFail]
-   */
-  const send = async (path, body, done, failed, rereadOnFail = false) => {
-    // 開了別的窗或換了頁，unchanged 看得出來；網址先變、換頁還沒處理的那一刻看不出來，另外比網址。窗留過「上一頁」「下一頁」的，關掉它也看不出來（關窗不再蓋章，見 modal-ownership.js 的 release），另外看窗還在不在
-    const hash = location.hash, intent = managerEntryIntent, unchanged = watchModalRoot();
-    const eligible = () => location.hash === hash && managerEntryIntent === intent && unchanged() && dialog.isConnected;
-    const lock = (/** @type {boolean} */ on) => dialog.querySelectorAll('[data-hreset],[data-hskip],[data-hfix],[data-hauto],[data-hkeep]').forEach(b => { b.disabled = on; });
-    lock(true);
-    /** @type {string} */ let msg;
-    let bad = false;
-    try { msg = done(await api(path, { method: 'POST', body })); }
-    catch (e) { bad = true; msg = failed + /** @type {any} */ (e).message; }
-    let data;
-    try {
-      if (!eligible()) return;
-      toast(msg, bad);
-      if (bad && !rereadOnFail) return;
-      data = await readHealth();
-    } catch (e) { if (eligible()) toast('畫面更新失敗：' + /** @type {any} */ (e).message, true); return; }
-    finally { lock(false); }   // 不出聲的也要解開：窗可能還在，留過「上一頁」「下一頁」的那種
-    if (eligible()) openHealthCheck(data);
-  };
+  const send = sendAndReopen('[data-hreset],[data-hskip],[data-hfix],[data-hauto],[data-hkeep]', readHealth, openHealthCheck);
   root.querySelector('[data-hreset]')?.addEventListener('click', () => send('/statement/health/dismiss', { clearAll: true }, () => '已重新顯示全部項目', '處理失敗：'));
   root.querySelectorAll('[data-hskip]').forEach(b => b.addEventListener('click', () => {
     const it = items[Number(/** @type {HTMLElement} */ (b).dataset.hskip)];
@@ -1413,9 +1424,11 @@ function openCashflowTextRulesManager(rules) {
 
 // 孤兒學習條目：對不上任何現存交易的學習規則——刪過整批帳單、或改規則讓鑰匙搬家後留下的。
 // 它們看不見卻仍會在「下次匯入」生效，所以要有地方看得到、刪得掉（第三帖配套）。
+const readOrphans = () => api('/statement/learned/orphans');
 /** @param {{items:{key:string,name?:string,category?:string,subcategory?:string}[], total:number}} r */
 function openOrphanLearned(r) {
-  const root = byId('modal-root');
+  const root = byId('modal-root'), line = byId('orphanLine');
+  if (line) { line.hidden = !r.items.length; byId('orphanCount').textContent = String(r.items.length); }   // 後面那一行的條數跟著換，理由同體檢那張卡
   const rows = r.items.map(it => `<tr><td>${esc(it.key)}</td><td>${esc(it.name || '—')}</td>
     <td>${esc(it.category || '—')}${it.subcategory ? ` <span class="muted">· ${esc(it.subcategory)}</span>` : ''}</td>
     <td style="width:36px"><button class="btn-link btn-sm danger" data-dellearn="${esc(it.key)}" title="刪除這條學習">✕</button></td></tr>`).join('');
@@ -1431,14 +1444,10 @@ function openOrphanLearned(r) {
       <div class="form-actions"><button type="button" class="btn-ghost" data-cancel>關閉</button></div>`,
   });
   root.querySelector('[data-cancel]').onclick = close;
-  root.querySelectorAll('[data-dellearn]').forEach(b => b.addEventListener('click', async () => {
+  const send = sendAndReopen('[data-dellearn]', readOrphans, openOrphanLearned, true);   // 重抓，確認真的消失
+  root.querySelectorAll('[data-dellearn]').forEach(b => b.addEventListener('click', () => {
     const key = /** @type {HTMLElement} */ (b).dataset.dellearn;
-    if (!confirm(`刪除「${key}」這條學習規則？下次匯入這家店會改用系統的自動判斷。`)) return;
-    try {
-      await api('/learned/delete', { method: 'POST', body: { key } });
-      toast('已刪除');
-      openOrphanLearned(await api('/statement/learned/orphans'));   // 重抓，確認真的消失
-    } catch (e) { toast('刪除失敗：' + e.message, true); }
+    if (confirm(`刪除「${key}」這條學習規則？下次匯入這家店會改用系統的自動判斷。`)) send('/learned/delete', { key }, () => '已刪除', '刪除失敗：');
   }));
 }
 

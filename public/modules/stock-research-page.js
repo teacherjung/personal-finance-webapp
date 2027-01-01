@@ -133,7 +133,7 @@ export function createStockResearchPage(deps) {
     const isShown = () => samePage() && draw.shown();
     // 只看還在不在同一頁：表單開著的時候背景可能更新過，存好的東西還是要畫出來
     const rerenderIfCurrent = () => {
-      if (samePage()) void renderStockResearch();
+      if (samePage()) renderStockResearch().catch((error) => deps.toast(`畫面更新失敗：${error.message}`, true));   // 人已經走了的，讀不到也不會丟出來
     };
 
     if (!symbol) {
