@@ -142,19 +142,19 @@ test('照報表記成交｜兩筆成交、兩份報表的每一種寫法都走�
  * J1、J2 的 ibExecID 只差最後一段，J3 差在中間那一段，J4 是別檔；J5、J6 跟 J2、J3 一樣，只是另外帶著 transactionID，J7 跟 J2 一樣，只是代號寫成小寫、前面多一格，J8 比 J1 少一段；K1、K2 是別種編號、只差最後一段。T3 應收付更正過。
  * A0、A6、B2、I2 的編號是湊起來的：A6 跟 A 同一個 transactionID、別的 tradeID（A0 寫的是 B 的），I2 反過來，I3 連方向都換了，I4 只有 I2 的 transactionID、手續費 5；B2 的 transactionID 是 B 的、tradeID 是 A 的，應收付也更正過。
  * X0〜X5 是現在也收不進來的；X6〜X8 是取消列，數量寫 0、空白、沒有寫。Z1〜Z9 是取消 A 的那一列（有 A 的編號）：Z1、Z2 各寫一種，Z3 賣出，Z4 是 J1 的 ibExecID，Z5 沒有日期，Z6 沒有數量，Z7、Z8 買賣別空白、看不懂（不是取消），Z9 是別的帳戶；Z0 也取消 A，可是沒寫帳戶。
- * N 的編號字面就像編號寫法；P、Q、R 是 #854 以前原樣存進帳上的：帳戶、代號、編號寫成編號的；V、W 跟 Q 同一檔。 @type {Record<string, Record<string, any>>}
+ * B0 應收付 1190、手續費 2；F2 是 F 手續費更正過。N 的編號字面就像編號寫法；P、Q、R 是 #854 以前原樣存進帳上的：帳戶、代號、編號寫成編號的（Q3 換出來是小寫，Q4 前面多一格）；V、W 跟 Q 同一檔。 @type {Record<string, Record<string, any>>}
  */
 const CELLS = { A: {}, T: {}, A1: { description: '別名' }, T1: { description: '' }, T4: { listingExchange: 'LSE' }, T5: { settleDateTarget: '20261104' }, T6: { settleDateTarget: '20261105' }, A2: { ibCommission: '2' }, T2: { ibCommission: '2' }, A3: { netCash: '1198' }, A4: { ibCommission: '' }, A5: { settleDateTarget: '20261104' }, A7: { netCash: '1198', ibCommission: '2' }, A8: { tradeDate: '20261103' }, A9: { netCash: '1190' },
-  B: { ibCommission: '5' }, B3: { netCash: '1190' }, B4: { netCash: '1190', transactionID: '1&#50;34' }, B6: { netCash: '1180', transactionID: '1&#50;34' }, B8: { ibCommission: '7', transactionID: '1&#50;34' }, B5: { ibCommission: '5', settleDateTarget: '20261104' }, B7: { ibCommissionCurrency: 'GBP' },
+  B: { ibCommission: '5' }, B0: { netCash: '1190', ibCommission: '2' }, B3: { netCash: '1190' }, B4: { netCash: '1190', transactionID: '1&#50;34' }, B6: { netCash: '1180', transactionID: '1&#50;34' }, B8: { ibCommission: '7', transactionID: '1&#50;34' }, B5: { ibCommission: '5', settleDateTarget: '20261104' }, B7: { ibCommissionCurrency: 'GBP' },
   B9: { ibCommission: '5', ibCommissionCurrency: 'USD' }, U: { ibCommission: '7' }, Y: { taxes: '3' }, Y2: { ibCommission: '' }, Y3: { ibCommission: '0', taxes: '0' }, Y4: { ibCommission: '', taxes: '3' }, Y5: { ibCommission: '2', taxes: '4' }, Y6: { ibCommission: '2' }, Y7: { tradeDate: '20261103' },
-  C: { tradeDate: '20261103' }, C2: {}, D: { buySell: 'SELL' }, E: { symbol: 'VT' }, F: { accountId: 'U8' }, G: { accountId: 'U8', netCash: '700' }, S: { accountId: 'U8', netCash: '700', transactionID: '7001' }, H: { netCash: '1196' }, I: { netCash: '1190', tradeID: '8001' },
+  C: { tradeDate: '20261103' }, C2: {}, D: { buySell: 'SELL' }, E: { symbol: 'VT' }, F: { accountId: 'U8' }, F2: { accountId: 'U8', ibCommission: '2' }, G: { accountId: 'U8', netCash: '700' }, S: { accountId: 'U8', netCash: '700', transactionID: '7001' }, H: { netCash: '1196' }, I: { netCash: '1190', tradeID: '8001' },
   L: { ibCommission: '1777', '&': { ibCommission: '1,777' } }, L2: { ibCommission: '1777' }, L3: { ibCommission: '2' }, M: { ibCommission: '3', description: '合成C', '&': { description: '合成&#67;' } }, O: { ibCommission: '4', settleDateTarget: '20261104', '&': { settleDateTarget: '2026110&#52;' } },
   T3: { netCash: '1198' }, J1: { ibExecID: '00c5.7.01.01' }, J2: { ibExecID: '00c5.7.01.02', netCash: '1198' }, J3: { ibExecID: '00c5.7.02.01', netCash: '1198' }, J4: { ibExecID: '00c5.7.01.02', netCash: '1198', symbol: 'VT' }, J5: { transactionID: '7099', ibExecID: '00c5.7.01.02', netCash: '1198' }, J6: { transactionID: '7099', ibExecID: '00c5.7.02.01', netCash: '1198' }, J7: { ibExecID: '00c5.7.01.02', netCash: '1198', symbol: ' cspx' }, J8: { ibExecID: '00c5.7.01', netCash: '1198' }, K1: { transactionID: '7.01' }, K2: { transactionID: '7.02', netCash: '1198' },
   X0: { currency: 'EUR' }, X1: { currency: '' }, X2: { netCash: '' }, X3: { ibCommissionCurrency: 'EUR' }, X4: { buySell: 'BUY (Ca.)' }, X5: { quantity: '0' }, X6: { buySell: 'BUY (Ca.)', quantity: '0' }, X7: { buySell: 'BUY (Ca.)', quantity: '' }, X8: { buySell: 'BUY (Ca.)', quantity: undefined },
   A0: { transactionID: '7001', tradeID: '8002' }, A6: { transactionID: '7001', tradeID: '8099' }, I4: { transactionID: '7009', ibCommission: '5' }, B2: { transactionID: '7002', tradeID: '8001', netCash: '1202' }, I2: { transactionID: '7009', tradeID: '8001' }, I3: { transactionID: '7009', tradeID: '8001', buySell: 'SELL' },
   Z1: { buySell: 'BUY (Ca.)', transactionID: '7001' }, Z2: { buySell: 'BUY (Ca.)', tradeID: '8001' }, Z3: { buySell: 'SELL (Ca.)', transactionID: '7004' }, Z4: { buySell: 'BUY (Ca.)', ibExecID: '00c5.7.01.01' }, Z5: { buySell: 'BUY (Ca.)', transactionID: '7001', tradeDate: '' },
   Z6: { buySell: 'BUY (Ca.)', transactionID: '7001', quantity: undefined }, Z7: { buySell: '', transactionID: '7001' }, Z8: { buySell: 'XYZ', transactionID: '7001' }, Z9: { buySell: 'BUY (Ca.)', accountId: 'U8', transactionID: '7001' }, Z0: { buySell: 'BUY (Ca.)', accountId: '', transactionID: '7001' },
-  N: { transactionID: '1&#50;34' }, Z: { transactionID: '1234' }, P: { accountId: 'U&#55;', tradeID: '8001' }, Q: { symbol: 'CSP&#88;' }, Q2: { symbol: 'CSP&#88;', ibCommission: '2' }, Q5: { symbol: 'CSP&#88;', ibCommission: '5' }, R: { tradeID: '800&#49;' }, V3: { symbol: 'CSP&#88;', netCash: '1198' }, W3: { symbol: 'CSP&#88;', netCash: '1190' } };
+  N: { transactionID: '1&#50;34' }, Z: { transactionID: '1234' }, P: { accountId: 'U&#55;', tradeID: '8001' }, Q: { symbol: 'CSP&#88;' }, Q3: { symbol: 'CSP&#120;' }, Q4: { symbol: '&#32;CSPX' }, Q2: { symbol: 'CSP&#88;', ibCommission: '2' }, Q5: { symbol: 'CSP&#88;', ibCommission: '5' }, R: { tradeID: '800&#49;' }, V3: { symbol: 'CSP&#88;', netCash: '1198' }, W3: { symbol: 'CSP&#88;', netCash: '1190' } };
 /** 收下寫成文字的一份。寫了 `!` 的那幾列要先不收：說的筆數剛好是那幾列，帳跟報表裡沒有它們的時候一樣。同一份再送一次，帳和說的筆數都一樣。 @param {string} why @param {any[]} rows @param {string} text */
 const sync = (why, rows, text) => {
   const raws = paper(text, CELLS), left = text.split(' ').filter(one => one.endsWith('!')).length, rest = paper(text.split(' ').filter(one => !one.endsWith('!')).join(' '), CELLS);
@@ -183,6 +183,7 @@ test('照報表記成交｜多收的那一筆，換一種編號、或變成沒�
   }
   // 一列帶著兩種編號，另一列只帶其中一種、號碼一樣
   for (const both of ['A,nd! Ad', 'Ad A,nd!', 'A,dx! Ax', 'A2,nd! Ad', 'Ad A3,nd!', 'And A,d!']) leaves('同一個號碼', both);
+  leaves('帳上那一筆三種編號都有，這次沒有編號', 'Andx', 'A,!'); leaves('帳上那一筆三種編號都有，這次沒有編號、應收付也更正過', 'Andx', 'A3,!'); stops('帳上多收的那一筆三種編號都有，這次沒有編號', 'A,ndx', 'A3');
   for (const both of ['A2,nd! A3,d!', 'A3,d! A2,nd!', 'A2,n! A3,n!']) for (const first of [[], ['An'], ['A,n']]) leaves('同一個號碼、兩種內容，都是多收的：不知道哪一種才對，帳上那一筆不換', ...first, both);
   for (const both of ['A,n A2,n!', 'A2,n! A,n']) leaves('其中一種跟帳上的一樣，不算沒收', 'An', both);
   for (const both of ['A,n A2,n! Hd', 'Hd A2,n! A,n']) leaves('其中一種跟帳上多收的那一筆一樣：只有另一種先不收，不必整份停下', 'A,n', both);
@@ -210,8 +211,10 @@ test('照報表記成交｜沒有編號、同一個指紋，多收的跟帳上�
   for (const [first, next] of [['A', 'A,! A2 X4'], ['A', 'X4 A2 A,!'], ['A Tn', 'A,! A2'], ['A Tn', 'A2 A,!']]) leaves('帳上有一樣的，可是直接寫的那一列照以前那樣按數量抵掉了它：真的少了一筆，要說', first, next);
   takes('帳上兩筆一樣，抵掉一筆還有一筆', ['沒有編號 1199 1', '沒有編號 1199 1'], 'A T', 'A, A2 X4');
   for (const next of ['A,! B U', 'B U A,!']) leaves('哪一列都沒有先拿掉，可是列了三筆、帳上還是兩筆：也要說', 'A T', next);
+  for (const next of ['A,! B U X4', 'X4 A,! B U']) leaves('先拿掉的只有多收的那一列，直接寫的照以前那樣收', 'A', next);
   takes('更正過，又改回第一次的內容、換成沒有編號', ['txn 7001 1198 1', '沒有編號 1199 2'], 'An', 'A3,n T2', 'A,!');
   takes('帳上每一筆都列出來了，多的就是另一筆', ['沒有編號 1199 1', '沒有編號 1199 2,'], 'A', 'A T2,');
+  takes('只差交易所的，以前就當成一樣：帳上兩筆都認得出來，都不用再記著，多的照加', ['沒有編號 1199 1', '沒有編號 1199 1', '沒有編號 1199 7'], 'A', 'A A,', 'T4 A U');
   // 以前比內容，不看交易所、手續費的幣別：A 抵掉帳上的 T4（或 B7），再加一筆一樣的。要加的裡面沒有它，多收的先不收，才會跟以前一樣
   for (const [first, next] of [['T4', 'A U,! T4'], ['B7', 'A U,! B7']]) {
     leaves('以前會加的那一列，這次要加的裡面沒有', first, next);
@@ -237,6 +240,7 @@ test('照報表記成交｜同一天、同一檔、同一個方向，帳上有�
   for (const [first, next] of [['A', 'A3 B3,!'], ['An', 'A3 B3,!'], ['A', 'A3n B3,!']]) leaves('多收的是這一份才來的：先不收它，平常的那一筆照收', first, next);
   takes('另一筆也列出來了，多的就是新的', ['沒有編號 1190 1,', '沒有編號 1198 1', '沒有編號 1199 1'], 'A B3,', 'A B3, A3');
   takes('有編號的看號碼', ['txn 7001 1198 1', 'txn 7002 1190 1,'], 'An B3,n', 'A3n B3,n');
+  takes('對不上的只有同一個指紋的那一組，照數量抵掉、跟以前一樣：別組多收的那一筆這次列出來了，不必停下', ['沒有編號 1190 1', '沒有編號 1190 2', '沒有編號 1199 1,'], 'B3 A,', 'B0 B0 A,');
   for (const next of ['A7 B7,', 'B7, A7']) stops('指紋一樣、內容不一樣，只靠數量抵掉，不算有列出來', 'A,', next);
   // 同一個編號列了好幾次，帳上留的是最後那一列：跟它比
   stops('最後那一列是同一天', 'A,', 'A8n A3n');
@@ -273,10 +277,13 @@ test('照報表記成交｜帳上一種編號記一個：這次寫了的換上�
   assert.deepEqual(others('Andx', 'And A6'), [['exe|9001']], '別種不受影響');
   for (const two of ['And A6,', 'A6, And']) assert.deepEqual(others(two), [['trd|8001']], `${two}：多收的那一列不算，內容一樣、本來就在帳上，也不用說沒收`);
   assert.deepEqual([others('An', 'A,nd X4'), others('An A,nd X4')], [[['trd|8001']], [['trd|8001']]], '內容沒變、或另外有直接寫的那一列：那一天有取消列，多收的那一列帶來的編號照記');
+  assert.deepEqual(others('[And In]', 'And I,n'), [['trd|8001'], undefined], '內容沒變、只多帶了編號來，可是那個編號是別筆的：不記');
+  const bare = after('', ['An']); assert.deepEqual([take(bare, paper('A2,nd A6,', CELLS)), told], [bare, 1], '兩種內容、兩個 tradeID：內容跟帳上一樣的那一列，tradeID 也看不出對不對，不記');
   leaves('兩列都是多收的，不知道哪一種才對', 'A,nd! A6,!'); leaves('兩列都是多收的，不知道哪一種才對', 'A6,! A,nd!');
 });
 
 test('照報表記成交｜同一個編號，直接寫的和多收的各列一次：內容照直接寫的，多收的那一列只多帶了編號來', () => {
+  for (const both of ['A2n A,n!', 'A,n! A2n']) leaves('跟帳上一模一樣的那一列也不留：內容要照直接寫的', 'An', both);
   // Y 有稅、手續費 1，Y6 手續費 2、沒寫稅：直接寫的那一列本來就會把稅清掉，多收的那一列也沒寫，不算它清的
   for (const both of ['Y6,dx Y6d', 'Y6d Y6,dx']) {
     assert.deepEqual(takes('多帶來的編號記下來', ['trd 8025 1199 2'], 'Yd', both).map(row => row.otherIds), [['exe|9025']]);
@@ -296,12 +303,14 @@ test('照報表記成交｜認帳的那一種編號換了號碼、別種沒換�
   takes('兩筆都列出來了，都是直接寫的，照以前那樣', ['txn 7001 1199 1', 'txn 7009 1199 1'], 'And I2');
   takes('帳上多收的那一筆，這次的那一列寫了別筆的 tradeID：先不收那一列就分得清', ['txn 7001 1199 1,', 'txn 7002 1199 5'], 'A,nd', 'A0, Bnd');
   takes('原樣再列一次的不用比：帳上它本來就跟另一筆同一個 tradeID，不影響別列', ['txn 7001 1199 1', 'txn 7009 1199 1', 'trd 8002 1190 1,'], 'And I2', 'A,n I2 B3,d');
+  takes('原樣再列一次的不用比，也不會先拿掉它：拿掉的話，帳上那一筆變成沒有列出來，別列就分不清了', ['txn 7001 1199 1', 'txn 7009 1199 1', 'exe 9002 1190 1,'], 'And I2', 'A,n I2 B3,x');
   // transactionID 是一筆的、tradeID 是另一筆的：照哪一個換都可能蓋錯
   // 代號照多收的那一列更正過、ibExecID 也換了最後一段：又改回原來的代號，還認得出來
   leaves('ibExecID 只差最後一段，代號又改回去', 'J1n', 'J4,n', 'J1,!'); stops('ibExecID 只差最後一段，代號又改回去，直接寫的', 'J1n', 'J4,n', 'J1');
   takes('帳上有一模一樣的，只是這次多勾了一種編號：不換，也不算沒收', ['trd 8001 1199 1'], 'Ad', 'A,nd'); takes('一模一樣的兩筆，多勾了一種編號', ['trd 8001 1199 1', 'trd 8020 1199 1'], 'Ad Td', 'A,nd T,nd');
   // 帳上的一筆只抵報表的一列：照自己的鍵認出來的先抵，拆開來列的另一列就不算有著落
   for (const both of ['A,n A,d!', 'A,d! A,n']) leaves('同一筆拆成兩列，帳上只有一筆', 'And', both);
+  leaves('照鍵認得出來、內容不一樣的，沒有用掉帳上那一筆：另一列還是它', 'Adx', 'A2,d! X4 A,x');
   for (const both of ['A6, A,d', 'A,d A6,']) { assert.ok(take(after('', ['And']), paper(both, CELLS))); assert.equal(told, 1, '兩列都分不清：照鍵認得出來的那一列有著落，另一列沒有'); }
   leaves('兩種編號指的不是同一筆', 'And Bnd', 'B2,!'); leaves('都列出來了也一樣', 'And Bnd', 'And B2,!'); stops('直接寫的，其中一筆是多收的', 'A,nd Bnd', 'B2');
   takes('直接寫的、帳上也沒有多收的，照以前那樣換', ['txn 7001 1199 1', 'txn 7002 1202 1'], 'And Bnd', 'B2');
@@ -376,7 +385,7 @@ test('照報表記成交｜這次的一列帶著好幾種編號，每一種都�
   leaves('帳上同一筆有兩份（以前換過編號種類）：帶著兩種編號的一列，只算列出了一份', 'An', 'Ad', 'And B3,x!');
   leaves('帳戶是編號寫法，排在第二的編號一樣', '[P]', 'A3,nd!');
   takes('帳戶是編號寫法、應收付更正過、沒有一樣的編號：分不出來，照收（守不到，FIN-269）', ['trd 8001 1199 1', 'txn 7001 1198 1,'], '[P]', 'A3,n');
-  leaves('代號是編號寫法，應收付更正過', '[Q]', 'A3,n!');
+  leaves('代號是編號寫法，應收付更正過', '[Q]', 'A3,n!'); for (const was of ['[Q3n]', '[Q4n]']) leaves('代號是編號寫法，換出來是小寫、或前面多一格，還是同一檔', was, 'A,d!');
   // 代號的字面就像編號寫法：帳上的照換好的比，這次的照字面記，兩邊看起來不一樣，還是同一個地方
   leaves('沒有編號，應收付更正過', '[Q]', 'V3,!');
   leaves('同一種編號、號碼不同，可是這次在那裡還列了一筆沒有編號的', '[Qn]', 'Qn V3,', 'V3 W3,n!');
@@ -435,6 +444,7 @@ test('照報表記成交｜照多收的那一列更正過、又改回去：以�
   for (const first of ['[Ln]', 'L2n']) stops('手續費兩種讀法，有一種跟更正前的一樣', first, 'L3,n', 'L'); for (const first of ['[Lnd]', 'L2nd']) stops('手續費兩種讀法，有一種跟更正前的一樣；換了一種編號', first, 'L3,nd', 'Ld');
   takes('內容不是更正前的', ['txn 7001 1199 2', '沒有編號 1199 1777'], 'An', 'A2,n', 'L'); takes('內容不是更正前的', ['txn 7001 1199 2', '沒有編號 1199 7'], 'An', 'A2,n', 'U'); takes('同一種編號、號碼不同，是另一筆', ['txn 7001 1199 2', 'txn 7020 1199 1'], 'An', 'A2,n', 'Tn');
   takes('排在第二的編號一樣，內容不是更正前的：照以前那樣各記一筆', ['txn 7001 1199 2', 'trd 8001 1190 1'], 'And', 'A2,nd', 'A9d'); takes('排在第二的編號一樣，內容是更正後的', ['txn 7001 1199 2', 'trd 8001 1199 2'], 'And', 'A2,nd', 'A2d');
+  takes('別的帳戶也照多收的那一列更正過：這裡列出來的不是它', ['txn 7001 1199 2', 'txn 7006 1199 2', '沒有編號 1199 1', '沒有編號 1199 2'], 'Fn', 'F2,n', 'An', 'A2,n', 'A2 A');
   takes('它照另一種編號列出來了，另一列就是另一筆', ['txn 7001 1199 2', 'trd 8001 1199 2', '沒有編號 1199 1'], 'And', 'A2,nd', 'A2d A');
   // 內容跟更正前的一樣，可是照編號是帳上別的那一筆
   takes('照它自己的編號又列出來一次', ['txn 7001 1199 2', 'trd 8020 1199 1'], 'An Td', 'A2,n Td', 'Td'); takes('照它排在第二的編號列出來，跟以前一樣各記一筆', ['txn 7001 1199 2', 'exe 9020 1199 1', 'trd 8020 1199 1'], 'An Tx', 'A2,n Tx', 'Tdx');
