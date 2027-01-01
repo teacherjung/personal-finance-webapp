@@ -207,16 +207,16 @@ export const ENTRIES = [
       {
         title: '整修房子這種支出，可以標成「一次性」',
         show: () => `<div class="mn-strips">${strip('收入', [['薪水', PAY, FILL_GOOD]], SPENT)}${strip('沒有標', [['平常的支出', SPENT - HOUSE, FILL_BAD], ['整修房子', HOUSE, FILL_BAD]], SPENT)}${strip('標了', [['平常的支出', SPENT - HOUSE, FILL_BAD], ['一次性：另外算', HOUSE, SPEND_REST]], SPENT)}</div><p class="mn-sum">標了以後：支出 ${wan(SPENT - HOUSE)}，收入 ${wan(PAY)}，<b class="pos">沒有多花</b></p>`,
-        say: () => ['在「銀行收支」找到那一筆，按最右邊的三個點，再按「編輯」。', '往下找到「一次性嗎？」，選「是」，再按「儲存」。', '標了就不算進平常的收入、支出和平均。標錯了，再選回「否」。'],
+        say: () => ['在「銀行收支」找到那一筆，按最右邊的三個點，再按「編輯」。', '往下找到「一次性嗎？」，選「是」，再按「儲存」。', '那一筆會移到上面的「一次性收支」。標錯了，到那裡選回「否」。'],
         go: { label: '帶我去找那一筆', page: 'cashflow', spot: '#cashflow-ledger-title', say: '就在這張表裡：找到那一筆，按最右邊的三個點。沒看到的話，先在上面換月份。' },
       },
       {
         title: '沒看到這個提醒，也可能是正常的',
         show: (_, { icon }) => `<div class="mn-two">
             <div class="ov-card mn-source"><h4 class="ov-h">${icon('check', 20)}那個月沒有多花</h4><p>沒有事要提醒</p><small>收入比支出多，或剛好一樣</small></div>
-            <div class="ov-card mn-source"><h4 class="ov-h">${icon('upload', 20)}那個月的對帳單還沒匯</h4><p>先不講，等你匯</p><small>平常都有匯，少了它，數字不完整</small></div></div>`,
-        say: () => ['匯了其中一家銀行，就會開始算。', '每一家都匯完，多花多少才準。', '要匯對帳單：到「銀行收支」，按「上傳對帳單」。'],
-        go: { label: '帶我去匯對帳單', page: 'cashflow', spot: '#uploadBank', say: '就是這一顆。先按「知道了」，再按它，選銀行給的對帳單。' },
+            <div class="ov-card mn-source"><h4 class="ov-h">${icon('upload', 20)}那個月的對帳單還沒匯入</h4><p>先不講，等你匯入</p><small>平常都有匯入，少了它，數字不完整</small></div></div>`,
+        say: () => ['匯入其中一家銀行的對帳單，就會開始算。', '每一家都匯入了，多花多少才準。', '要匯入：到「銀行收支」，按「上傳對帳單」。'],
+        go: { label: '帶我去上傳對帳單', page: 'cashflow', spot: '#uploadBank', say: '就是這一顆。先按「知道了」，再按它，選銀行給的對帳單。' },
       },
     ],
   },

@@ -14,7 +14,8 @@ import { ENTRIES } from '../public/modules/manual-entries.js';
 const TODAY = new Date(), LAST = new Date(TODAY.getFullYear(), TODAY.getMonth() - 1, 7), LAST_MONTH = `${LAST.getFullYear()}-${String(LAST.getMonth() + 1).padStart(2, '0')}`;
 /** @type {any} */
 const DB = { settings: { usdTwd: 32, levCapPct: 1.3 }, subscriptions: [], cards: [], insurance: [],
-  transactions: [['income', 100_000, '薪資'], ['expense', 170_000, '整修房子']].map(([type, amount, summary]) => ({ id: `t-${type}`, date: `${LAST_MONTH}-07`, type, amount, summary, category: '其他', account: '測試銀行' })),   // 上個月支出比收入多：才看得到那個提醒
+  transactions: [['income', 100_000, '薪資'], ['expense', 170_000, '整修房子']].map(([type, amount, summary]) => ({ id: `t-${type}`, date: `${LAST_MONTH}-07`, type, amount, summary, category: '其他', account: '測試銀行' }))   // 上個月支出比收入多：才看得到那個提醒
+    .concat(/** @type {any} */ ({ id: 't-once', date: `${LAST_MONTH}-07`, type: 'expense', amount: 7_000, summary: '標錯的那一筆', category: '其他', account: '測試銀行', oneOff: true })),
   snapshots: [{ month: '2026-10', date: '2026-10-07', netWorth: 700_000, assets: 700_000, liabilities: 0 }],   // 那天後來是 77 萬：有記錯的月份，才看得到「看清單」
   dailyValues: [{ date: '2026-10-07', netWorth: 770_000, assets: 770_000, liabilities: 0, pfCost: 0, pfValue: 0 }],
   holdings: [{ id: 'h1', symbol: 'TST', name: '合成持股', layer: 'core', currency: 'TWD', quantity: 100, price: 12_700, avgCost: 10_000, source: 'ib' }],
@@ -213,7 +214,7 @@ test('說明書叫他去按、去看的那幾樣，真的在它說的那一頁�
   for (const [page, press, within, words] of /** @type {[string, string, string, string[]][]} */ ([
     ['dashboard', '', '#view', ['融資槓桿', '小森森提醒', '持續追蹤', '淨資產走勢', '本月淨資產變動']],
     ['dashboard', '[data-rb-open="track"]', '.modal', ['要注意', `${LAST.getMonth() + 1} 月支出比收入多 70,000 元`, '銀行收支']],
-    ['cashflow', '', '#view', ['銀行收支', '上傳對帳單', '交易明細']],
+    ['cashflow', '', '#view', ['銀行收支', '上傳對帳單', '交易明細', '一次性收支']],
     [`cashflow?month=${LAST_MONTH}`, '[data-edit="t-expense"]', '.modal', ['一次性嗎？', '儲存']],
     ['dashboard', '.ov-hit [data-ov="leverage"]', '.modal', ['融資槓桿', '自訂上限']],
     ['dashboard', '.ov-hit [data-ov="change"]', '.modal', ['本月淨資產變動', '看清單']],
@@ -234,7 +235,7 @@ test('說明書叫他去按、去看的那幾樣，真的在它說的那一頁�
   assert.deepEqual(missing, []);
 });
 
-test('說明書教的「標成一次性」照著按走得到：最右邊的三個點打開那一筆，裡面有「編輯」，視窗裡選得到「是」和「否」；月份兩邊是箭頭', async () => {
+test('說明書教的「標成一次性」照著按走得到：最右邊的三個點打開那一筆，裡面有「編輯」，視窗裡選得到「是」和「否」；標過的在上面的「一次性收支」；月份兩邊是箭頭', async () => {
   await open(`#cashflow?month=${LAST_MONTH}`);
   assert.deepEqual([el('.cf-month').firstElementChild.id, el('.cf-month').lastElementChild.id], ['cfPrev', 'cfNext']);
   const dots = el('[data-more="t-expense"]'), inside = () => el('#cf-more-t-expense');
@@ -248,6 +249,11 @@ test('說明書教的「標成一次性」照著按走得到：最右邊的三�
   /** @type {any} */ (document.activeElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await settle();
   assert.deepEqual([el('.modal'), writes], [null, []]);
+
+  assert.equal(el('[data-more="t-once"]'), null, '標過的不在平常的清單裡');
+  el('.cf-sum [data-flow="once"]').click();
+  await until(() => el('[data-more="t-once"]'));
+  assert.equal(el('[data-more="t-expense"]'), null);
 });
 
 const under = () => [...document.querySelectorAll('.sidebar, #view')].map(each => each.hasAttribute('inert'));
