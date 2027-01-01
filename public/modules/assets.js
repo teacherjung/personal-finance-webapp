@@ -401,8 +401,9 @@ function openTargets(model, limit, saved) {
   dialog.oninput = check;
   dialog.onkeydown = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Enter' && !composing(e) && /** @type {HTMLElement} */ (e.target).matches('input')) saveBtn.click(); };
   check();
-  // 要存的跟帳本裡的一樣就不送：只想改門檻的人，不該把別的分頁剛存好的目標蓋回這裡看到的。跟帳本比，不跟窗上比：不合法的舊目標（沒有名稱、負的）窗上會濾掉、不一定列得出來，不送的話會寫著存好了、它還在
-  const told = (/** @type {{ class: string, targetPct: number }[]} */ list) => JSON.stringify(list.map(each => [each.class, each.targetPct]).sort());
+  // 要存的跟帳本裡的一樣就不送：只想改門檻的人，不該把別的分頁剛存好的目標蓋回這裡看到的。跟帳本比，不跟窗上比：不合法的舊目標（沒有名稱、名稱不是文字、負的）窗上會濾掉、不一定列得出來，不送的話會寫著存好了、它還在
+  // 一筆一筆先寫成字串再排：備份裡的名稱可能不是文字（`{"toString":null}`），直接拿去排會丟例外，「儲存」就按了沒反應
+  const told = (/** @type {{ class: string, targetPct: number }[]} */ list) => JSON.stringify(list.map(each => JSON.stringify([each.class, each.targetPct])).sort());
   let saveSeq = 0, stored = told(saved);
   saveBtn.onclick = async () => {
     if (saveBtn.disabled || !isCurrent()) return;

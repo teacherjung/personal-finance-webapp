@@ -587,11 +587,12 @@ test('設定目標：打成不是數字的要說出來，不會當成 0% 存掉�
   assert.deepEqual(writes[0].body.targets, goals({ 現金: 100 }));
 });
 
-test('設定目標：帳本裡不合法的舊目標（沒有名稱、負的），移除或清空以後按儲存，真的從帳本拿掉，剩下的跟原本一樣也要送；窗上沒有列出來的也是', async () => {
-  for (const [before, bad, left] of /** @type {[Record<string, number>, string | null, Record<string, number>][]} */ ([
-    [{ '': 100 }, '', {}], [{ '': 10, 現金: 100 }, '', { 現金: 100 }], [{ 現金: 100, 股票: -10 }, '股票', { 現金: 100 }], [{ 現金: 100, 收藏: -10 }, null, { 現金: 100 }],
+test('設定目標：帳本裡不合法的舊目標（沒有名稱、名稱不是文字、負的），移除或清空以後按儲存，真的從帳本拿掉，剩下的跟原本一樣也要送；窗上沒有列出來的也是', async () => {
+  const notText = [{ class: JSON.parse('{"toString":null}'), targetPct: 10 }];   // 備份還原得進來，程式一把它當文字用就丟例外
+  for (const [before, bad, left] of /** @type {[any[], string | null, Record<string, number>][]} */ ([
+    [goals({ '': 100 }), '', {}], [goals({ '': 10, 現金: 100 }), '', { 現金: 100 }], [notText.concat(goals({ 現金: 100 })), '', { 現金: 100 }], [goals({ 現金: 100, 股票: -10 }), '股票', { 現金: 100 }], [goals({ 現金: 100, 收藏: -10 }), null, { 現金: 100 }],
   ])) {
-    await go(ledger({ accounts: [cash(100)], holdings: [stock(100)], assetTargets: goals(before) }));
+    await go(ledger({ accounts: [cash(100)], holdings: [stock(100)], assetTargets: before }));
     one('#editTargets').click();
     const line = all('#tRows .as-t').find(each => each.dataset.name === bad);
     assert.deepEqual([Boolean(line), one('#saveT').disabled], [bad !== null, bad !== null], '前提：列出來了就不能存；負的、那一類又沒有資產，窗上沒有它');
