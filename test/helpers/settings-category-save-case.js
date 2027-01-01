@@ -308,7 +308,7 @@ async function runCase() {
         const reopen = document.getElementById(entry).onclick(); events.push(reopen);
         await wait(() => readReached); releaseRead(); await reopen;
         assert.equal(document.querySelector('#modal-root .modal'), null, '讀取失敗不能畫出空分類窗');
-        assert(document.getElementById('toast-root').textContent.includes('讀取中斷'));
+        assert(document.getElementById('toast-root').textContent.endsWith('分類失敗：' + appModule.OFFLINE), '說的是讀取那一次');
         await launch(); assert.equal(requests.length, 1, '失敗重開不能解鎖舊保存事件');
       }
       await document.getElementById(entry).onclick();

@@ -423,7 +423,8 @@ test('cashflow.js 通往 /bank-statement/preview 端點的字面只有一處、�
   assert.match(src, /apiStream\(\s*['"`]\/bank-statement\/preview['"`]/, '那唯一一處必須是 apiStream 的出口');
 });
 
-test('apiStream 行為：非 200（有沒有 body 都一樣）走 JSON 錯誤路且 code 是自有屬性；串流最後一行沒換行也要收到；error frame 保住 code（釘的是 apiStream 本人）', async () => {
+test('apiStream 行為：非 200（有沒有 body 都一樣）走 JSON 錯誤路且 code 是自有屬性；串流最後一行沒換行也要收到；error frame 保住 code；連不上、讀到一半斷掉不丟出英文（釘的是 apiStream 本人；連不上那一句也釘 api）', async () => {
+  const { TRUNCATED } = await import('../public/modules/ndjson-stream.js');
   const mk = () => new Proxy(function () {}, {
     get: (t, k) => (k === Symbol.toPrimitive || k === 'toString' || k === 'valueOf') ? () => '' : k === Symbol.iterator ? function* () {} : k === 'then' ? undefined : k === 'length' ? 0 : mk(),
     apply: () => mk(), construct: () => mk(), set: () => true, has: () => true, deleteProperty: () => true,
@@ -456,6 +457,16 @@ test('apiStream 行為：非 200（有沒有 body 都一樣）走 JSON 錯誤路
     // ③error frame：訊息與 code 都是自有屬性（密碼窗靠 e.code 才跳得出來）
     g.fetch = async () => ({ ok: true, status: 200, body: bodyOf(['{"t":"error","error":"這份 PDF 有加密","code":"pdf_password"}\n']) });
     await assert.rejects(app.apiStream('/x', {}, () => {}), (/** @type {any} */ e) => e.message === '這份 PDF 有加密' && Object.hasOwn(e, 'code') && e.code === 'pdf_password');
+    // ④連不上：瀏覽器那句英文換成全站同一句；還是 TypeError（總覽的視窗靠它分「說沒做成」跟「沒有收到回應」）
+    g.fetch = async () => { throw new TypeError('Failed to fetch'); };
+    for (const ask of [() => app.apiStream('/x', {}, () => {}), () => app.api('/x'), () => app.api('/settings', { method: 'PUT', body: {} })])
+      await assert.rejects(ask(), (/** @type {any} */ e) => e instanceof TypeError && e.message === app.OFFLINE && !/[a-z]/i.test(e.message));
+    // ⑤讀到一半斷掉：跟沒有收到最後一行同一句；最後一行已經到了的，照樣算成功
+    const cutAfter = (/** @type {string[]} */ ...chunks) => { const all = bodyOf(chunks).getReader(); return { getReader: () => ({ read: async () => { const part = await all.read(); if (part.done) throw new TypeError('network error'); return part; } }) }; };
+    g.fetch = async () => ({ ok: true, status: 200, body: cutAfter('{"t":"stage","s":"read_db"}\n') });
+    await assert.rejects(app.apiStream('/x', {}, () => {}), (/** @type {any} */ e) => e.message === TRUNCATED.error);
+    g.fetch = async () => ({ ok: true, status: 200, body: cutAfter('{"t":"done","r":{"ok":1}}\n') });
+    assert.deepEqual(await app.apiStream('/x', {}, () => {}), { ok: 1 });
     await new Promise((r) => setImmediate(r));   // 讓 app.js 開機序列對假 fetch 的鏈跑完，再拆假 DOM（否則晚到的 document 讀取會變成沒接的例外）
   } finally {
     g.fetch = realFetch;

@@ -39,7 +39,9 @@ const SETTINGS0 = () => ({
 let store = SETTINGS0();
 /** 下一次該類請求要等誰放行；照先後各扣一個。before＝寫入（或取值）之前，after＝之後、回應之前。put／get＝設定，clear＝清除密碼，auto＝開機自動更新，act＝改店名、還原店名、體檢窗裡的動作。tx＝記錄、cat＝支出分類、health＝體檢清單：這三種扣住時值已經取好，只用來讓那次讀取晚到或失敗。 */
 const hold = { putBefore: /** @type {Promise<void>[]} */ ([]), putAfter: /** @type {Promise<void>[]} */ ([]), getBefore: /** @type {Promise<void>[]} */ ([]), getAfter: /** @type {Promise<void>[]} */ ([]), clearBefore: /** @type {Promise<void>[]} */ ([]), autoBefore: /** @type {Promise<void>[]} */ ([]),
-  txBefore: /** @type {Promise<void>[]} */ ([]), catBefore: /** @type {Promise<void>[]} */ ([]), actBefore: /** @type {Promise<void>[]} */ ([]), healthBefore: /** @type {Promise<void>[]} */ ([]) };
+  txBefore: /** @type {Promise<void>[]} */ ([]), catBefore: /** @type {Promise<void>[]} */ ([]), actBefore: /** @type {Promise<void>[]} */ ([]), healthBefore: /** @type {Promise<void>[]} */ ([]), orphansBefore: /** @type {Promise<void>[]} */ ([]) };
+/** 改店名、體檢窗那幾個動作，下一次的回應另外帶什麼。 @type {any[]} */
+const actSays = [];
 /** 下一次 PUT：fail＝失敗、沒有寫入；lost＝已經寫入、回應沒回來。 @type {''|'fail'|'lost'} */
 let badPut = '';
 /** 設了就讓下一次設定讀取失敗。 */
@@ -59,7 +61,8 @@ async function boot() {
     Object.defineProperty(globalThis, k, { value: k === 'window' ? win : win[k], configurable: true, writable: true });
   }
   Object.defineProperty(globalThis, 'Chart', { configurable: true, writable: true, value: class { destroy() {} } });
-  Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (/** @type {string} */ url, /** @type {any} */ init) => {
+  /** 扣著的那幾個被拒絕時：TypeError＝連線斷了，照瀏覽器那樣往外丟；別的＝伺服器回的失敗。 @param {string} url @param {any} init */
+  const serve = async (url, init) => {
     const path = String(url).split('?')[0], method = String(init?.method || 'GET').toUpperCase();   // 轉大寫：真的 fetch 對 get、head、post、put、delete 就是這樣送
     if (path === '/api/quotes') quotes++;
     let body = method === 'GET' && Object.hasOwn(API, path) ? API[path] : {};
@@ -89,17 +92,23 @@ async function boot() {
       await hold.autoBefore.shift();
     } else if (path === '/api/statement/health' && method === 'GET') {
       await hold.healthBefore.shift();
-    } else if (['/api/statement/rename-store', '/api/statement/health/dismiss', '/api/statement/apply-category'].includes(path)) {
+    } else if (path === '/api/statement/learned/orphans') {
+      await hold.orphansBefore.shift();
+    } else if (['/api/statement/rename-store', '/api/statement/health/dismiss', '/api/statement/apply-category', '/api/learned/delete'].includes(path)) {
       acts.push([method, path, JSON.parse(String(init.body))]);
       await hold.actBefore.shift();
-      body = { changed: 1 };
+      body = { changed: 1, ...actSays.shift() };
     } else if (path === '/api/transactions') {
       await hold.txBefore.shift();
     } else if (path === '/api/categories' && method === 'GET') {
       await hold.catBefore.shift();
     }
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  } });
+  };
+  Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: (/** @type {string} */ url, /** @type {any} */ init) => serve(url, init).catch((e) => {
+    if (e instanceof TypeError) throw e;
+    return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+  }) });
   app = await import('../public/app.js');
   await app.bootSettled;
   await settle();
@@ -522,7 +531,7 @@ test('較晚那次讀到了、但照規則不畫，較早那次才失敗：錯�
     assert.equal(asked, 2, '前提：讀完又問了一次');
     assert.deepEqual([hold.getBefore.length, page.painted()], [0, false], '前提：較早那次在讀、較晚那次沒有畫');
     first.release();
-    assert.equal(await early, '合成斷線');
+    assert.equal(await early, app.OFFLINE);
   } finally { first.release(); await settle(); reset(); }
 });
 
@@ -537,9 +546,9 @@ test('兩次都是直接重畫、都讀不到：較早那次照樣把錯誤丟�
     const later = end(renderSettings()); await settle();
     assert.equal(hold.getBefore.length, 0, '前提：兩次都扣在讀取上');
     second.release();
-    assert.equal(await later, '合成斷線', '前提：較晚那次也讀不到');
+    assert.equal(await later, app.OFFLINE, '前提：較晚那次也讀不到');
     first.release();
-    assert.equal(await early, '合成斷線');
+    assert.equal(await early, app.OFFLINE);
   } finally { first.release(); second.release(); await settle(); reset(); }
 });
 
@@ -720,7 +729,7 @@ for (const write of RATE_WRITES) for (const [way, redraw] of Object.entries(REDR
 }
 
 test('匯率卡存好後要重讀、卻讀不到：那一行留著，說畫面沒有更新，不說成沒存好；有結果之前或之後換頁了、等的時候那一行換成更新的了，就不出聲；又按了一次、可是沒有換成，照樣說', async (t) => {
-  const stay = async () => {}, leave = () => go('#dashboard'), failed = '畫面更新失敗：合成斷線';
+  const stay = async () => {}, leave = () => go('#dashboard'), failed = '畫面更新失敗：連不到理財中心，請看看它是不是關掉了';
   const again = () => { type('ibIdleCashAlert', 1700); click('saveFxCash'); };
   for (const [before, after, line, says] of /** @type {[() => Promise<any>, () => Promise<any>, string|null, string[]][]} */ ([
     [stay, stay, '現在用 33.5', ['已儲存', failed]],
@@ -1225,21 +1234,21 @@ const SAVE_THEN_REDRAW = [
   ['全部清除記住的密碼', () => click('clearStmtPws'), 'clearBefore', /已清除記住的帳單密碼/],
   ['存 AI 解析鑰匙', () => { type('aiApiKey', 'synthetic-7'); click('saveAiApiKey'); }, 'putBefore', /AI 解析鑰匙已儲存/],
 ];
-for (const [name, act, queue, done] of SAVE_THEN_REDRAW) for (const snapshot of [false, true]) test(`${name}之後的重畫讀不到${snapshot ? '，等的時候按過「記錄本月快照」' : ''}：不說成沒存好，也不停在「載入中」`, async () => {
+for (const [name, act, queue, done] of SAVE_THEN_REDRAW) for (const redrawn of [false, true]) test(`${name}之後的重畫讀不到${redrawn ? '，等的時候開 App 那一串剛好把整頁重畫' : ''}：不說成沒存好，也不停在「載入中」`, async () => {
   const slow = deferred(), bad = lateFail();
   try {
     await openAt({ from: {} });
     el('toast-root').replaceChildren();
     hold[queue].push(slow.promise);
     act(); await settle();
-    if (snapshot) { app.router(); await settle(); assert.match(viewText(), /^\s*載入中/, '前提：路由那次在等存檔'); hold.getBefore.push(Promise.resolve()); }
+    if (redrawn) { app.router(); await settle(); assert.match(viewText(), /^\s*載入中/, '前提：路由那次在等存檔'); hold.getBefore.push(Promise.resolve()); }
     hold.getBefore.push(bad.gate);
     slow.release(); bad.release(); await settle();
     assert.equal(hold.getBefore.length, 0, '前提：真的讀了，而且讀不到');
     assert.match(toasts(), done);
     assert.doesNotMatch(toasts(), /清除失敗|儲存失敗/);
-    if (snapshot) assert.match(viewText(), /載入失敗：合成斷線/);
-    else { assert.ok(el('saveEfund'), '舊畫面留著'); assert.match(toasts(), /畫面更新失敗：合成斷線/); }
+    if (redrawn) assert.match(viewText(), /載入失敗：連不到理財中心/);
+    else { assert.ok(el('saveEfund'), '舊畫面留著'); assert.match(toasts(), /畫面更新失敗：連不到理財中心/); }
   } finally { slow.release(); bad.release(); await settle(); reset(); }
 });
 
@@ -1247,7 +1256,7 @@ for (const [name, act] of SAVE_THEN_REDRAW) test(`${name}真的沒成：照舊�
   try {
     await openAt({ from: {} });
     el('toast-root').replaceChildren();
-    if (name === '存 AI 解析鑰匙') badPut = 'fail'; else hold.clearBefore.push(Promise.reject(new TypeError('合成失敗')));
+    if (name === '存 AI 解析鑰匙') badPut = 'fail'; else hold.clearBefore.push(Promise.reject(new Error('合成失敗')));
     act(); await settle();
     assert.match(toasts(), /^(清除|儲存)失敗：合成失敗$/);
   } finally { await settle(); reset(); }
@@ -1353,7 +1362,7 @@ for (const [how, done, act] of /** @type {[string, RegExp, () => void][]} */ (ST
     act(); await settle();
     assert.equal(failGet, false, '前提：重畫真的讀不到');
     assert.match(toasts(), done, '前提：存好了');
-    assert.match(toasts(), /畫面更新失敗：合成斷線/);
+    assert.match(toasts(), /畫面更新失敗：連不到理財中心/);
     assert.doesNotMatch(toasts(), /還原失敗|儲存失敗/);
   });
 
@@ -1438,13 +1447,30 @@ for (const [i, [how, , act]] of STORE_ACTS.entries()) storeTest(`${how}還沒有
   other(); await settle();
   assert.equal(acts.length, 1);
   slow.release(); await settle();
-  assert.match(toasts(), /合成斷線/, '前提：沒成');
+  assert.match(toasts(), /連不到理財中心/, '前提：沒成');
   other(); await settle();
   assert.equal(acts.length, 2);
 });
 
+storeTest('還原店名做好了，同品牌規則那一次沒清掉：分開說，不說成還原失敗；窗關了，整頁照樣重畫', async () => {
+  actSays.push({ brandRule: { key: '合成品牌', sharedCount: 7 } });
+  const slow = lateFail(), before = reads;
+  hold.actBefore.push(Promise.resolve(), slow.gate);
+  modalButton('還原自動判斷').click(); await settle();
+  assert.deepEqual([acts.map(each => each[2].clearBrand), toasts(), dialog(), reads], [[undefined, true], '已還原 1 筆', null, before], '前提：第二次還沒有結果');
+  slow.release(); await settle();
+  assert.deepEqual([toasts(), reads], ['已還原 1 筆同品牌分類規則沒有清除：連不到理財中心，請看看它是不是關掉了', before + 1]);
+});
+
+storeTest('還原店名做好了，同品牌規則也清掉了：各說一句，整頁重畫', async () => {
+  actSays.push({ brandRule: { key: '合成品牌', sharedCount: 7 } });
+  const before = reads;
+  modalButton('還原自動判斷').click(); await settle();
+  assert.deepEqual([acts.length, toasts(), reads], [2, '已還原 1 筆已一併清除同品牌分類規則', before + 1]);
+});
+
 storeTest('還原店名沒成：說失敗、窗留著，可以再按一次', async () => {
-  hold.actBefore.push(Promise.reject(new TypeError('合成失敗')));
+  hold.actBefore.push(Promise.reject(new Error('合成失敗')));
   modalButton('還原自動判斷').click(); await settle();
   assert.match(toasts(), /還原失敗：合成失敗/);
   modalButton('還原自動判斷').click(); await settle();
@@ -1488,6 +1514,19 @@ for (const [name, sel, done, failed, path, body] of HEALTH_ACTS) {
     assert.match(inModal('.modal-body').textContent, /目前一切乾淨/);
   });
 
+  healthTest(`體檢窗的「${name}」做好了，後面那張卡的件數跟著換，別的格子打到一半的字留著`, async () => {
+    const card = () => el('healthBtn').closest('.card').textContent.replace(/\s+/g, ' ');
+    type('emergencyFundMonths', '7.7');
+    assert.match(card(), /帳務體檢 2 件待確認.*（已略過 7 件）。/);
+    API['/api/statement/health'] = { items: [HEALTH.items[1]], dismissed: 8 };
+    inModal(sel).click(); await settle();
+    assert.match(card(), /帳務體檢 1 件待確認.*（已略過 8 件）。/);
+    API['/api/statement/health'] = { items: [], dismissed: 0 };
+    inModal(sel === '[data-hreset]' ? sel : '[data-hkeep]').click(); await settle();
+    assert.match(card(), /帳務體檢 ✅ 目前乾淨.*同一狀況略過後不再出現。/);
+    assert.equal(look('emergencyFundMonths'), '7.7');
+  });
+
   healthTest(`體檢窗留過「上一頁」「下一頁」才按「${name}」：照樣說、照樣換上新的一窗，不可以寫進去了卻不出聲`, async () => {
     const old = dialog();
     await go('#cards'); await go('#settings');
@@ -1511,7 +1550,7 @@ for (const [name, sel, done, failed, path, body] of HEALTH_ACTS) {
   healthTest(`體檢窗的「${name}」沒做成：說失敗，${name === '略過' ? '重讀清單（多半是資料變了）' : '窗與選好的分類留著'}，可以再按`, async () => {
     const old = dialog();
     inModal('[data-hcat]').value = '其他';
-    hold.actBefore.push(Promise.reject(new TypeError('合成失敗')));
+    hold.actBefore.push(Promise.reject(new Error('合成失敗')));
     inModal(sel).click(); await settle();
     assert.match(toasts(), failed);
     assert.equal(dialog() === old, name !== '略過');
@@ -1528,7 +1567,7 @@ for (const [name, sel, done, failed, path, body] of HEALTH_ACTS) {
     hold.healthBefore.push(bad.gate);
     inModal(sel).click(); await settle();
     assert.match(toasts(), done);
-    assert.match(toasts(), /畫面更新失敗：合成斷線$/);
+    assert.match(toasts(), /畫面更新失敗：連不到理財中心，請看看它是不是關掉了$/);
     assert.doesNotMatch(toasts(), /略過失敗|套用失敗|處理失敗/);
     assert.equal(dialog(), old);
     inModal(sel).click(); await settle();
@@ -1548,8 +1587,8 @@ for (const [name, sel, done, failed, path, body] of HEALTH_ACTS) {
 }
 /** 等的時候發生這些事之後，那個體檢窗就不可以再動畫面。 @type {[string, () => any][]} */
 const HEALTH_GONE = [
-  ['關掉窗', () => inModal('[data-close]').click()],
-  ['改開別的窗、打到一半', () => { inModal('[data-close]').click(); app.openForm({ title: '合成的別窗', fields: [{ key: 'x', label: '字' }], onSubmit() {} }); type('f_x', '打到一半'); }],
+  ['關掉窗', () => inModal('.x-close').click()],
+  ['改開別的窗、打到一半', () => { inModal('.x-close').click(); app.openForm({ title: '合成的別窗', fields: [{ key: 'x', label: '字' }], onSubmit() {} }); type('f_x', '打到一半'); }],
   ['換到別頁', () => go('#cards')],
   ['網址已經變了、換頁還沒處理', () => { /** @type {any} */ (globalThis).window.history.replaceState(null, '', '#cards'); }],
   ['按了別的管理入口、還在讀', async () => { hold.catBefore.push(deferred().promise); click('manageCatsBtn'); await settle(); assert.equal(hold.catBefore.length, 0, '前提：別的入口在讀了'); }],
@@ -1563,12 +1602,14 @@ for (const [what, happen] of HEALTH_GONE) for (const stayed of what === '關掉�
   hold[queue].push('gate' in slow ? slow.gate : slow.promise);
   inModal('[data-hskip]').click(); await settle();
   assert.deepEqual([acts.length, hold[queue].length], [1, 0], '前提：寫入送出去了，扣在要扣的地方');
+  if (queue === 'actBefore') hold.healthBefore.push(deferred().promise);   // 誰再來讀清單，就會把這一個拿走
   await happen();
   const now = dialog();
   el('toast-root').replaceChildren();
   slow.release(); await settle();
   assert.equal(toasts(), '');
   assert.equal(dialog(), now);
+  assert.equal(hold.healthBefore.length, queue === 'actBefore' ? 1 : 0, '人已經走了，不必再讀清單');
   if (what.startsWith('改開別的窗')) assert.equal(el('f_x').value, '打到一半');
 });
 
@@ -1606,6 +1647,113 @@ healthTest('體檢窗等結果的時候，背景把設定頁重畫過：窗還�
   slow.release(); await settle();
   assert.match(toasts(), /^已略過/);
   assert.notEqual(dialog(), old);
+});
+
+// 「沒對到記錄的學習規則」的窗跟體檢窗走同一支 sendAndReopen：什麼時候不可以重開，上面逐種考過；這裡考刪除這一顆真的走那一條。
+const ORPHANS = { items: [{ key: '合成店甲', name: '甲的名字', category: '飲食', subcategory: '' }, { key: '合成店乙', name: '', category: '其他', subcategory: '' }], total: 2 };
+const orphanTest = (/** @type {string} */ name, /** @type {(ask: { yes: boolean, said: string[] }) => Promise<void>} */ run) => test(name, async () => {
+  const before = API['/api/statement/learned/orphans'], real = globalThis.confirm, ask = { yes: true, said: /** @type {string[]} */ ([]) };
+  API['/api/statement/learned/orphans'] = ORPHANS;
+  globalThis.confirm = (text) => { ask.said.push(String(text)); return ask.yes; };
+  try {
+    await openAt({ from: {} });
+    click('orphanBtn'); await settle();
+    assert.equal(inModal('h2').textContent, '沒對到記錄的學習規則（2）', '前提：窗開著');
+    el('toast-root').replaceChildren();
+    await run(ask);
+  } finally { for (const q of Object.values(hold)) q.length = 0; await settle(); el('modal-root').replaceChildren(); API['/api/statement/learned/orphans'] = before; globalThis.confirm = real; reset(); }
+});
+const DELETED = [['POST', '/api/learned/delete', { key: '合成店甲' }]];
+/** 開 App 那一串剛好把整頁換掉、還沒畫好：設定頁那兩張卡都不在。 */
+const redrawing = () => { el('view').innerHTML = '<div class="loading">載入中…</div>'; };
+
+healthTest('體檢窗的「略過」沒做成、清單也讀不到：只說沒做成那一句，窗留著，可以再按', async () => {
+  const old = dialog(), [act, list] = [lateFail(), lateFail()]; act.release(); list.release();
+  hold.actBefore.push(act.gate); hold.healthBefore.push(list.gate);
+  inModal('[data-hskip]').click(); await settle();
+  assert.deepEqual([toasts(), dialog() === old, hold.healthBefore.length], ['略過失敗：連不到理財中心，請看看它是不是關掉了', true, 0]);
+  inModal('[data-hskip]').click(); await settle();
+  assert.match(toasts(), /已略過/);
+});
+
+healthTest('體檢窗的動作還沒有結果，後面的整頁正在重畫：照樣說、照樣換上新的一窗', async () => {
+  const slow = deferred(), old = dialog();
+  hold.actBefore.push(slow.promise);
+  inModal('[data-hskip]').click(); await settle();
+  redrawing(); slow.release(); await settle();
+  assert.deepEqual([/^已略過/.test(toasts()), toasts().includes('失敗'), dialog() === old, inModal('h2').textContent], [true, false, false, '帳務體檢（2 件待確認）']);
+});
+
+orphanTest('刪學習規則還沒有結果，後面的整頁正在重畫：照樣說、照樣換上重讀的清單', async () => {
+  const slow = deferred(), old = dialog();
+  hold.actBefore.push(slow.promise);
+  inModal('[data-dellearn]').click(); await settle();
+  redrawing(); slow.release(); await settle();
+  assert.deepEqual([toasts(), dialog() === old, inModal('h2').textContent], ['已刪除', false, '沒對到記錄的學習規則（2）']);
+});
+
+orphanTest('刪一條沒對到記錄的學習規則：先問，按取消不送；按確定只刪那一條，說已刪除，換上重讀的清單', async (ask) => {
+  const old = dialog();
+  ask.yes = false; inModal('[data-dellearn]').click(); await settle();
+  assert.deepEqual([acts, toasts(), dialog() === old], [[], '', true]);
+  assert.match(ask.said.join(), /^刪除「合成店甲」這條學習規則？/);
+  ask.yes = true; API['/api/statement/learned/orphans'] = { items: [ORPHANS.items[1]], total: 1 };
+  inModal('[data-dellearn]').click(); await settle();
+  assert.deepEqual([acts, toasts()], [DELETED, '已刪除']);
+  assert.equal(inModal('h2').textContent, '沒對到記錄的學習規則（1）');
+  assert.match(inModal('tbody').textContent, /合成店乙/);
+  assert.deepEqual([look('orphanLine').startsWith('另有 1 條'), el('orphanLine').hidden], [true, false], '後面那一行也換');
+  API['/api/statement/learned/orphans'] = { items: [], total: 0 };
+  inModal('[data-dellearn]').click(); await settle();
+  assert.deepEqual([inModal('h2').textContent, el('orphanLine').hidden], ['沒對到記錄的學習規則（0）', true]);
+});
+
+orphanTest('刪學習規則還沒有結果，連按兩下、又按別條：只問一次、只送第一條', async (ask) => {
+  const slow = deferred();
+  hold.actBefore.push(slow.promise);
+  for (const b of [...document.querySelectorAll('#modal-root [data-dellearn]')].flatMap(x => [x, x])) /** @type {any} */ (b).click();
+  await settle(); slow.release(); await settle();
+  assert.deepEqual([acts, ask.said.length], [DELETED, 1]);
+});
+
+for (const [when, queue, bad] of /** @type {[string, 'actBefore'|'orphansBefore', boolean][]} */ ([
+  ['還沒有結果', 'actBefore', false], ['還沒有結果、後來沒刪成', 'actBefore', true], ['刪好了、清單還在讀', 'orphansBefore', false], ['刪好了、清單後來讀不到', 'orphansBefore', true],
+])) for (const [what, happen] of HEALTH_GONE.slice(0, 3)) orphanTest(`刪學習規則${when}，這時${what}：窗不可以自己跳出來，刪了沒有照樣說一次`, async () => {
+  const slow = bad ? lateFail() : deferred();
+  hold[queue].push('gate' in slow ? slow.gate : slow.promise);
+  inModal('[data-dellearn]').click(); await settle();
+  assert.deepEqual([acts, hold[queue].length], [DELETED, 0], '前提：送出去了，扣在要扣的地方');
+  await happen();
+  const now = dialog(), said = queue === 'orphansBefore' ? '已刪除' : '';
+  assert.equal(toasts(), said, '前提：刪好的先說了');
+  slow.release(); await settle();
+  assert.deepEqual([toasts(), dialog() === now], [said || (bad ? '刪除失敗：連不到理財中心，請看看它是不是關掉了' : '已刪除'), true]);
+});
+
+orphanTest('刪好一條、關掉窗，再按「查看／清理」：清單是新讀的，後面那一行的條數不跳回去；讀不到就說，不開窗', async () => {
+  API['/api/statement/learned/orphans'] = { items: [ORPHANS.items[1]], total: 1 };
+  inModal('[data-dellearn]').click(); await settle();
+  inModal('.x-close').click();
+  assert.equal(dialog(), null, '前提：窗關了');
+  click('orphanBtn'); await settle();
+  assert.deepEqual([inModal('h2').textContent, look('orphanLine').startsWith('另有 1 條')], ['沒對到記錄的學習規則（1）', true]);
+  inModal('.x-close').click(); el('toast-root').replaceChildren();
+  const bad = lateFail(); bad.release(); hold.orphansBefore.push(bad.gate);
+  click('orphanBtn'); await settle();
+  assert.deepEqual([toasts(), dialog()], ['讀取學習規則失敗：連不到理財中心，請看看它是不是關掉了', null]);
+});
+
+orphanTest('學習規則刪好了、清單讀不到：說畫面沒更新，不說成刪除失敗；真的沒刪成才說刪除失敗，窗留著、可以再按', async () => {
+  const old = dialog();
+  hold.orphansBefore.push(Promise.reject(new TypeError('合成斷線')));
+  inModal('[data-dellearn]').click(); await settle();
+  assert.deepEqual([toasts(), dialog() === old], ['已刪除畫面更新失敗：連不到理財中心，請看看它是不是關掉了', true]);
+  el('toast-root').replaceChildren();
+  hold.actBefore.push(Promise.reject(new Error('合成失敗')));
+  inModal('[data-dellearn]').click(); await settle();
+  assert.deepEqual([toasts(), dialog() === old], ['刪除失敗：合成失敗', true]);
+  inModal('[data-dellearn]').click(); await settle();
+  assert.equal(acts.length, 3);
 });
 
 // 別的瀏覽器分頁存的設定，這一頁不會知道、也不會重畫。下面直接改假存檔，當作別的分頁剛存好。
