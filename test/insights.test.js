@@ -322,7 +322,7 @@ test('沒填類別的帳戶，舊書籤拿種類的英文（只打空白的拿�
     await reset({ accounts: [{ id: 'a', name: '測試帳戶', currency: 'TWD', balance: 700000, ...account }], insightState: bmSeed({ reminders: [{ key: `alloc-drift-${was}`, title: `${was} 偏離目標 ${gap}`, module: '資產配置', level: 'info', until: null }] }) });
     const db = store.load(); db.assetTargets = targets.map((each, i) => ({ id: `t${i}`, ...each })); store.save(db);
     const { reminders: said } = await run();
-    return [said.new, said.cleared, said.ongoing].map(list => list.filter((/** @type {any} */ r) => r.key.startsWith('alloc-drift-')).map((/** @type {any} */ r) => r.title.split(' ')[0]));
+    return [said.new, said.cleared, said.ongoing].map(list => list.map((/** @type {any} */ r) => r.key.replace('alloc-drift-', '')));   // 看鑰匙：已解除的要留著原來那一把
   };
   for (const [type, now] of [['cash', '現金'], ['property', '房產'], ['investment', '其他'], ['other', '其他'], ['insurance-cv', '其他']]) {
     assert.deepEqual(await look(type, { type }, []), [[], [], [now]], type);
