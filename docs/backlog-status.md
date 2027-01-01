@@ -509,7 +509,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 ## 12/31 帳戶編輯視窗那一支複審、掃描新增（2）
 
 - **FIN-270｜沒寫種類的帳戶，總覽算進手上的現金，投資組合不算**。位置：public/modules/portfolio-model.js 的 `cashV`、`cashAccounts`（只認種類是 `cash`、或類別寫「現金」的）；lib/derive.js 的 `cashOnHand` 把沒寫種類的當成銀行帳戶。用假資料量過：沒寫種類、類別「備用金」、餘額 1,000，總覽 1,000，投資組合 0。表單、對帳單匯入、IBKR 同步新建的都會寫種類，很舊的或手改過的備份才可能沒有；在編輯視窗按一次儲存就補好。完成條件：兩邊用同一個判斷；補考題。值得做：下次動投資組合的現金時。 來源：FIN-237 那一支複審後掃，主幹本來就這樣。
-- **FIN-271｜備份裡把帳戶的類別存成 `0` 或 `false`，只改名稱、按儲存會補成文字；這兩種沒有考題守**。位置：public/modules/assets.js 的 `shownAccount`（`acc.class ?? ''`）；test/assets-page-ui.test.js 的考題只試了 `7` 和沒寫的。程式是對的。改成 `acc.class || ''` 的話，視窗上寫「0」、存回去的還是數字，考題不會發現。完成條件：同一張表補這兩種。值得做：順手，不必另開一支。 來源：[#858 第四輪複審](https://github.com/teacherjung/personal-finance-webapp/pull/858#issuecomment-8254589645) 第 2 條。 **12/31 結案**：那張表補了這兩列。
+- **FIN-271｜備份裡把帳戶的類別存成 `0` 或 `false`，只改名稱、按儲存會補成文字；這兩種沒有考題守**。位置：public/modules/assets.js 的 `shownAccount`（`acc.class ?? ''`）；test/assets-page-ui.test.js 的考題只試了 `7` 和沒寫的。程式是對的。改成 `acc.class || ''` 的話，視窗上是空白、帳本上還是數字，考題不會發現。完成條件：同一張表補這兩種。值得做：順手，不必另開一支。 來源：[#858 第四輪複審](https://github.com/teacherjung/personal-finance-webapp/pull/858#issuecomment-8254589645) 第 2 條。 **12/31 結案**：那張表補了這兩列。
 
 ## 12/28 「繳信用卡費」那一支新增（5）
 
@@ -541,8 +541,12 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 ## 01/01 「備份留最近 30 份」那一支複審後掃新增（2）
 
-- **FIN-295｜清舊備份只看檔名上的日期：日期在未來走了一個月、調回來、又跳過去，會先清掉調回來以後的；檔名不是真的日期的也占一份**。位置：lib/services/backup.js 的 `pruneOldBackups`、`listBackupDates`。在未來備份過一整個月、調回來、再跳到更後面才會遇到，#864 以前也一樣；清的只有備份資料夾，帳本不會動到，也還有 30 份在。檔名不是真的日期的（`store-2026-06-31.db`）、同名樣式的資料夾，程式自己不會寫，要有人手動放進去。完成條件：調回來以後備份的不比在未來備份的先清；不是真的日期的不占份數；補考題。值得做的時機：電腦的日期真的跑掉過一陣子，或下次改清備份的規則。 來源：[#864 掃描對帳](https://github.com/teacherjung/personal-finance-webapp/pull/864#issuecomment-8276428126)第 1、2 條。
+- **FIN-295｜清舊備份只看檔名上的日期：日期在未來備份過、調回來、又跳過去，會先清掉調回來以後的；檔名不是真的日期的也占一份**。位置：lib/services/backup.js 的 `pruneOldBackups`、`listBackupDates`。在未來備份過、調回來、再跳到更後面才會遇到：在未來備份過幾天，調回來以後的就多清幾天，滿一個月會清光。#864 以前跳過去就清光。清的只有備份資料夾，帳本不會動到，也還有 30 份在。檔名不是真的日期的（`store-2026-06-31.db`）、同名樣式的資料夾，程式自己不會寫，要有人手動放進去。完成條件：調回來以後備份的不比在未來備份的先清；不是真的日期的不占份數；補考題。值得做的時機：電腦的日期真的跑掉過一陣子，或下次改清備份的規則。 來源：[#864 掃描對帳](https://github.com/teacherjung/personal-finance-webapp/pull/864#issuecomment-8276428126)第 1、2 條。
 - **FIN-296｜文件守門挑「完成的記號」那一行時，沒有先把全形符號換成半形**。位置：test/safety-docs-freshness.test.js 的 `bulletWith`。等號寫成全形的那一行挑不到，就不檢查它有沒有「完成的記號」；份數寫錯的，同一題後面那一段照樣抓得到。完成條件：先換成半形再挑。值得做的時機：下次改這支考題。 來源：[#864 掃描對帳](https://github.com/teacherjung/personal-finance-webapp/pull/864#issuecomment-8276428126)第 3 條。
+
+## 01/01 明細視窗與考題補嚴那一支複審後掃新增（1）
+
+- **FIN-297｜總覽的明細視窗被另一個視窗直接蓋掉時，等 Esc 的監聽要到下一次按鍵才收**。位置：public/modules/overview-windows.js 的 `close`、`onEscape`：沒有經過 `close`，下一次按鍵才發現自己不在了。在那之前抓著那個視窗的資料，畫面不會錯；#866 以前也一樣。完成條件：被蓋掉的時候也一起收；補考題。值得做：下次動這支的時候順手。 來源：[#866 複審後掃](https://github.com/teacherjung/personal-finance-webapp/pull/866#issuecomment-8279232343) 第 2 條。
 
 ## 停線、封存或其他擁有線（19）
 

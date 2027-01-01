@@ -253,13 +253,14 @@ test('總覽：付款時程接在畫面上，標題點得開說明', async () =>
   } finally { delete (/** @type {any} */ (SUMMARY).upcomingPayments); }
 });
 
-test('設定頁寫的提醒天數，跟提醒真的開始的那一天一樣：寫幾天，剩那幾天就有、多一天還沒有；幾天內升級為警告也一樣', async () => {
+test('設定頁寫的提醒天數，跟提醒真的開始的那一天一樣：寫幾天，剩那幾天就有、多一天還沒有；幾天內升級為警告也一樣', async t => {
   await boot();
   await go('#settings');
   const days = (/** @type {RegExp} */ written) => { const found = text('#view').match(written); assert.ok(found, `設定頁沒有這一句：${written}`); return found.slice(1).map(Number); };
   const [subscription] = days(/續費日／停用日前 (\d+) 天內會在總覽提醒/);
   const [card, cardWarn] = days(/繳款日前 (\d+) 天內會在總覽提醒、(\d+) 天內升級為警告/);
   const [premium, premiumWarn, cover] = days(/保費繳費前 (\d+) 天內提醒（(\d+) 天內升級為警告）、保單保障到期前 (\d+) 天提醒/);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });   // 停在這一刻：算提醒的那一邊每次都重看今天，剛好跨過半夜會差一天
   const now = new Date(), on = (/** @type {number} */ ahead) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead);   // 照日曆往後加：加固定的 24 小時，換夏令時間的那幾天會差一天
   const ymd = (/** @type {number} */ ahead) => [on(ahead).getFullYear(), on(ahead).getMonth() + 1, on(ahead).getDate()].map(n => String(n).padStart(2, '0')).join('-');
   const seen = (/** @type {any} */ db) => buildSummary({ settings: { usdTwd: 32 }, accounts: [], holdings: [], transactions: [], subscriptions: [], cards: [], insurance: [], ...db }).reminders.filter((/** @type {any} */ r) => /^(sub|card|ins)-/.test(r.key)).map((/** @type {any} */ r) => [r.key, r.level, r.due.date]);
@@ -267,6 +268,7 @@ test('設定頁寫的提醒天數，跟提醒真的開始的那一天一樣：�
   for (const [what, key, first, warn, make] of /** @type {[string, string, number, number|null, (ahead: number) => any][]} */ ([
     ['訂閱續費', 'sub-charge-s', subscription, null, ahead => ({ subscriptions: [{ ...sub, nextCharge: ymd(ahead) }] })],
     ['訂閱停用', 'sub-ending-s', subscription, null, ahead => ({ subscriptions: [{ ...sub, status: 'ending', nextCharge: ymd(ahead), endsOn: ymd(ahead) }] })],
+    ['訂閱只填了停用日', 'sub-ending-s', subscription, null, ahead => ({ subscriptions: [{ ...sub, nextCharge: ymd(ahead), endsOn: ymd(ahead) }] })],
     ['信用卡繳款', 'card-due-c', card, cardWarn, ahead => ({ cards: [{ id: 'c', name: '甲卡', type: 'credit', dueDay: on(ahead).getDate() }] })],
     ['保費', 'ins-pay-p', premium, premiumWarn, ahead => ({ insurance: [{ ...policy, nextPayment: ymd(ahead) }] })],
     ['保障到期', 'ins-ending-p', cover, cover, ahead => ({ insurance: [{ ...policy, endDate: ymd(ahead) }] })],

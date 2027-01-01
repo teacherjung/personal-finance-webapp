@@ -118,7 +118,7 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
   dialog.classList.add('fd');
   // 不放圖示時，一列一列的格子少了最左邊那一格：樣式表照這個記號少排一條軌道，金額才留在最右邊（不然整排往左擠到名稱旁邊）
   if (own.plain) dialog.classList.add('fd-noglyph');
-  const close = () => { closeShell(); document.removeEventListener('keydown', onEscape, true); };   // 等 Esc 的一起收：留著的話，關了窗還抓著這個視窗的資料
+  const close = () => { closeShell(); document.removeEventListener('keydown', onEscape, true); letGo(); };   // 等 Esc、等放開的一起收：留著的話，關了窗還抓著這個視窗的資料
 
   let s = summary, busy = false, pressing = false;
   /** 後面那一頁換好的那一份，等著換進來；沒有就是 null。 @type {Summary|null} */
@@ -191,13 +191,15 @@ export function openOverviewDialog(key, summary, onLedgerChange, own = {}) {
   followPage(dialog, (fresh) => { next = fresh; if (settle()) redraw(); });
   // 放開的地方不一定在視窗裡。等一下才換：緊接著的 click 還要落在原來那一顆上。來了一種，兩種都不用再等
   const UP = ['pointerup', 'pointercancel'], down = new Set();   // 按著的是哪幾根手指：先放開一根，另一根可能還拖著拉桿
+  const letGo = () => { for (const type of UP) window.removeEventListener(type, release); };
   const release = (/** @type {any} */ e) => {
     down.delete(e.pointerId);
     if (down.size) return;
-    for (const type of UP) window.removeEventListener(type, release);
+    letGo();
     setTimeout(() => { pressing = down.size > 0; if (dialog.isConnected && settle()) redraw(); });   // 按的是 × 的話，這時候已經關了
   };
-  dialog.addEventListener('pointerdown', (e) => { down.add(e.pointerId); pressing = true; for (const type of UP) window.addEventListener(type, release); });
+  // 第一根手指按下去，前面的就都放開了：放開那一下沒有送到的，不可以一直當成還按著，不然數字會停在舊的，要關窗才會好
+  dialog.addEventListener('pointerdown', (e) => { if (e.isPrimary) down.clear(); down.add(e.pointerId); pressing = true; for (const type of UP) window.addEventListener(type, release); });
   /** 往下一層：返回時焦點回到按的那一顆。 @param {string} id @param {string} from */
   const go = (id, from) => {
     if (busy) return;
