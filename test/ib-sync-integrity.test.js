@@ -1026,6 +1026,13 @@ test('IB 同步｜#854 以前會略過、現在讀得懂的列（別的格子寫
     assert.deepEqual((await takes(paper({ hold: [holding({ symbol: 'CSP&amp;#88;', position: '&#57;', currency: '', markPrice: '', costBasisPrice: '' })] }), '字面的那一檔，只有股數')).db.holdings[0].price, 70);
     await start(paper({ hold: [before(holding({ symbol: 'CSP&#88;' }))] }));
     assert.deepEqual((await takes(paper({}), '持股每一格都直接寫')).db.holdings.map((/** @type {any} */ h) => h.symbol), ['CSP&#88;', 'MINE', 'CSPX']);
+    // 外面那幾層有別的屬性，大寫開頭的也一樣：跟裡面的標籤不同名，以前就讀得到，不算被蓋掉
+    await start(paper({ hold: [before(holding({ symbol: 'CSP&#88;' }))] }));
+    const more = paper({}).replace(/<(FlexQueryResponse|FlexStatements|FlexStatement|OpenPositions)\b/g, '$& Note="0"');
+    assert.deepEqual([more.split('Note="0"').length, (await takes(more, '外面有別的屬性')).db.holdings.map((/** @type {any} */ h) => h.symbol)], [5, ['CSP&#88;', 'MINE', 'CSPX']]);
+    // 帳上的代號寫著不存在的字（號碼太大）：還原不了就照原樣比，不可以整次出錯
+    await start(paper({ hold: [before(holding({ symbol: 'A&#9999999;' }))] }));
+    assert.deepEqual((await takes(paper({ hold: [holding(LATE_HOLD[0])] }), '帳上的代號寫著不存在的字')).db.holdings.map((/** @type {any} */ h) => h.symbol), ['A&#9999999;', 'MINE', 'CSPX']);
   } finally { close(); }
 });
 
