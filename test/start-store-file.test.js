@@ -7,7 +7,7 @@
 // 從專案資料夾外面起（跟 Finder 雙擊時工作目錄不在專案裡同型）：start.command 開頭的 cd 不見了，讀檔題就紅。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, symlinkSync, rmSync, existsSync, chmodSync, readdirSync, realpathSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, symlinkSync, rmSync, existsSync, chmodSync, readdirSync, realpathSync, lstatSync, readlinkSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -33,6 +33,16 @@ function listTree(root, rel = '') {
   return out.sort();
 }
 
+/** 每一個路徑現在的內容；連結記它寫的位置，讀不到的（那一題就是要它讀不到）看大小和改過的時間。 @param {string} root */
+function contents(root) {
+  return listTree(root).map((rel) => {
+    const at = join(root, rel), st = lstatSync(at);
+    if (st.isSymbolicLink()) return `${rel}｜${readlinkSync(at)}`;
+    if (!st.isFile()) return rel;
+    try { return `${rel}｜${readFileSync(at, 'latin1')}`; } catch { return `${rel}｜${st.size} ${st.mtimeMs}`; }
+  });
+}
+
 /** 備一個可以雙擊的假專案資料夾；回傳路徑與「跑一次 start.command」的函式。 */
 function makeEntry(t) {
   const dir = mkdtempSync(join(tmpdir(), 'finance-store-file-'));
@@ -51,9 +61,9 @@ function makeEntry(t) {
   const run = (extraEnv = {}) => {
     const env = { ...gitEnv(), PATH: bin + ':' + process.env.PATH, ...extraEnv };
     for (const name of ['STORE_FILE', 'STORE_PATH']) if (!(name in extraEnv)) delete env[name];
-    const before = listTree(dir);
+    const before = contents(dir);
     const r = spawnSync('/bin/bash', [join(project, 'start.command')], { cwd: dir, env, encoding: 'utf8' });
-    const added = listTree(dir).filter((p) => !before.includes(p));
+    const after = contents(dir), changed = [...after.filter((each) => !before.includes(each)), ...before.filter((each) => !after.includes(each))];   // 多出來、不見了、內容不一樣的
     const called = existsSync(marker);
     // 照被叫的順序列出每一次（第一次啟動會先 install 再 start）；args／storeFile 取最後那一次。
     const calls = called ? readFileSync(marker, 'utf8').split('\n').filter(Boolean).map((l) => l.split('|')) : [];
@@ -61,7 +71,7 @@ function makeEntry(t) {
     // seen＝每一次 npm 看到的 [參數, STORE_FILE, STORE_PATH]；opened＝開瀏覽器那一次看到的 [STORE_FILE, STORE_PATH]，沒被叫就是 null。
     // spawnSync 要等背景的開瀏覽器那個子殼也關掉輸出才回來，所以回來時它已經跑過了。
     const opened = existsSync(openMarker) ? readFileSync(openMarker, 'utf8').split('\n').filter(Boolean).map((l) => l.split('|')) : null;
-    return { status: r.status, out: r.stdout + r.stderr, called, calls: calls.map(([a]) => a), args, storeFile, seen: calls, opened, added };
+    return { status: r.status, out: r.stdout + r.stderr, called, calls: calls.map(([a]) => a), args, storeFile, seen: calls, opened, changed };
   };
   return {
     dir, project, run,
@@ -168,7 +178,7 @@ const REASON = {
 
 /**
  * 拒絕的共同斷言：非零、npm（連第一次安裝）沒被叫到、說明是本題那一種理由而且只說一次，本題的暫存資料夾
- * （專案複本、假資料檔所在的資料夾都在裡面）跑完沒有多出任何檔或資料夾。
+ * （專案複本、假資料檔所在的資料夾都在裡面）跑完沒有多出、少掉任何檔或資料夾，也沒有哪一個檔的內容被改過。
  * 暫存資料夾以外的地方不在本題射程。
  */
 function assertRefused(r, project, reason, extra) {
@@ -178,7 +188,7 @@ function assertRefused(r, project, reason, extra) {
   if (typeof reason === 'string') assert.ok(r.out.includes(reason), r.out); else assert.match(r.out, reason, r.out);
   assert.equal(r.out.split('無法啟動：').length, 2, `理由只說一次：說了兩種，照著看的人不知道要查哪一個。實得：${r.out}`);
   assert.equal(existsSync(join(project, 'data')), false, '不可在專案裡長出 data 資料夾');
-  assert.deepEqual(r.added, [], '拒絕時暫存資料夾裡不可多出任何檔或資料夾');
+  assert.deepEqual(r.changed, [], '拒絕時暫存資料夾裡不可多出、少掉或改到任何檔');
   if (extra) extra();
 }
 
@@ -377,6 +387,20 @@ test('連結指到的檔名最後是換行：那也是檔名的一部分，照�
   const r = run();
   assert.equal(r.status, 0, r.out);
   assert.equal(r.storeFile, link);
+});
+
+test('兩本帳本的檔名只差最後一個換行，連結指到的那一本旁邊的檔唯讀：拒絕時同一行就看得出是哪一本的，不會剛好印成另一本', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
+  const { dir, project, run, point } = makeEntry(t);
+  const other = join(realpathSync(dir), 'real.db'), link = join(dir, 'alias.db');
+  writeFileSync(other, 'another-ledger');
+  writeFileSync(other + '\n', 'fake-ledger');
+  symlinkSync('real.db\n', link);
+  point(link);
+  for (const side of ['-wal', '-shm']) {
+    writeFileSync(other + '\n' + side, 'w', { mode: 0o400 });
+    assertRefused(run(), project, `資料檔旁邊的 ${side} 檔要能讀也要能寫，現在的權限不行：${JSON.stringify(`${other}\n${side}`)}\n`);
+    rmSync(other + '\n' + side);
+  }
 });
 
 test('主檔名長到後面接不下 -wal：查不出旁邊有沒有那個檔，在 npm 之前停下、印出系統給的原因，不說成權限', skipWin, (t) => {

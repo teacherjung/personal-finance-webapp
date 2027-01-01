@@ -4,11 +4,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { realStoreFile, storeFileProblem, storeLocation } from '../lib/store-file-check.js';
 
 const skipWin = { skip: process.platform === 'win32' };
@@ -257,4 +258,22 @@ test('主檔的四種壞法各說各的；空的或只有 1 位元組的先說�
   for (const mode of [0o400, 0o200, 0o000]) { const p = put('perm' + mode, 'xx', mode); assert.deepEqual(storeFileProblem(p), { kind: 'perm', at: p }, mode.toString(8)); }
   const two = put('two.db', 'xx');
   assert.equal(storeFileProblem(two), null, '對照：2 位元組就不歸這一道管');
+});
+
+test('雙擊時印的位置：看不見的字和頭尾的空白寫得出來，都在一行裡、讀得回原本的檔；平常的名字照原樣印', skipWin, (t) => {
+  const dir = folder(t), check = fileURLToPath(new URL('../lib/store-file-check.js', import.meta.url));
+  /** @param {string} name */
+  const printed = (name) => {
+    fs.writeFileSync(join(dir, name), '');   // 空檔：拒絕的理由印的就是寫的這個位置
+    const r = spawnSync(process.execPath, [check, `${dir}/${name}`], { encoding: 'utf8' });
+    assert.equal(r.status, 3, r.stdout + r.stderr);
+    return r.stdout.split('\n')[1].split('或它是空的：')[1];
+  };
+  for (const name of ['plain.db', '我的 帳本.db', 'a b c.db', 'e\u0301.db', 'q"uote.db', 'back\\slash.db', '100%2F#?.db']) assert.equal(printed(name), `${dir}/${name}`);
+  const code = String.fromCharCode, strange = ['\n', '\r', '\t', ' ', code(27), code(127), code(133), code(160), code(0x200b), code(0x2028), code(0x202e), code(0x3000), String.fromCodePoint(0xe0001)];
+  for (const name of [...strange.map((each) => 'real.db' + each), 'two  blanks.db', `in${code(0x200b)}side.db`]) {
+    const shown = printed(name), label = JSON.stringify(name) + ' → ' + shown;
+    assert.equal(JSON.parse(shown), `${dir}/${name}`, label);
+    assert.doesNotMatch(shown, /\p{C}|(?! )\p{Z}/u, '看不見的都要寫成代號：' + label);
+  }
 });

@@ -42,15 +42,16 @@ function fixture(t, binding) {
   return { root, source, env };
 }
 
-/** 暫存資料夾底下的每一個路徑（不跟連結進 node_modules、略過 tmp/）；比對跑前跑後＝沒有多出或少掉任何檔。 @param {string} dir */
+/** 暫存資料夾底下的每一個路徑和它的內容（不跟連結進 node_modules、略過 tmp/）；比對跑前跑後＝沒有多出或少掉任何檔，也沒有哪一個的內容被改過。
+ * -shm 只記名字：它不帶資料，以 WAL 方式讀檔時 SQLite 會重建。 @param {string} dir */
 function listing(dir) {
   /** @type {string[]} */ const out = [];
   const walk = (/** @type {string} */ d) => {
     for (const name of fs.readdirSync(d)) {
       const p = join(d, name);
       if (p === join(dir, 'tmp')) continue;
-      out.push(relative(dir, p));
       const st = fs.lstatSync(p);
+      out.push(`${relative(dir, p)}｜${st.isSymbolicLink() ? fs.readlinkSync(p) : st.isFile() && !p.endsWith('-shm') ? contentOf(p, st) : ''}`);
       if (st.isDirectory() && !st.isSymbolicLink()) walk(p);
     }
   };
@@ -59,6 +60,8 @@ function listing(dir) {
 }
 
 const sha = (/** @type {string} */ p) => createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+/** 讀不到的（那一題就是要它讀不到），看大小和改過的時間。 @param {string} p @param {fs.Stats} st */
+const contentOf = (p, st) => { try { return sha(p); } catch { return `${st.size} ${st.mtimeMs}`; } };
 
 /** 主檔與旁邊三種日誌檔各自的雜湊（不存在記 null）。 @param {string} file */
 const sideHashes = (file) => Object.fromEntries(['', '-wal', '-shm', '-journal'].map((s) => [s || 'main', fs.existsSync(file + s) ? sha(file + s) : null]));
@@ -506,10 +509,10 @@ test('本機檔在、STORE_FILE 直接寫「連到別處的資料夾/../帳本�
       assert.deepEqual(stderr.match(/要查看的檔：.*/g), which === 'book.db' ? null : ['要查看的檔：' + JSON.stringify(bad)], label);
     }
     assert.ok(!o.message.includes(c.root), '公開訊息不可帶本機位置');
-    assert.deepEqual([listing(dir), fs.readFileSync(join(dir, 'book.db-wal'), 'utf8')], [before, 'only-here'], label);
+    assert.deepEqual(listing(dir), before, label);
   });
   // 走不過去、查不出來的也一樣：印的是另一個卡在哪裡。
-  const dir = folder(cases.length), text = `${dir}/hop/../book.db`, written = join(dir, 'actual', 'book.db');
+  const dir = folder(cases.length), text = `${dir}/hop/../book.db`, written = join(dir, 'actual', 'book.db'), before = listing(dir);
   const broken = await openViaRepo(withFault(c, 'statSync', 'EIO', text), text);
   assert.ok(!broken.ok && broken.stderr.includes('原因：' + JSON.stringify(`資料檔的狀況查不出來（EIO）：${written}`)), broken.stdout + broken.stderr);
   fs.chmodSync(join(dir, 'actual', 'child'), 0o600);
@@ -517,6 +520,7 @@ test('本機檔在、STORE_FILE 直接寫「連到別處的資料夾/../帳本�
   fs.chmodSync(join(dir, 'actual', 'child'), 0o700);
   assert.match(locked.message, /資料檔所在的資料夾進不去/);
   assert.ok(locked.stderr.includes('要查看的檔：' + JSON.stringify(`${dir}/actual/child/../book.db`)), locked.stderr);
+  assert.deepEqual(listing(dir), before);
 });
 
 test('STORE_FILE 直接寫「連到別處的資料夾/../帳本」：舊版 JSON 照正式版從檔案系統走到的那一個旁邊搬，動手前的備份也放那裡；打開的那一個旁邊有更新的同名 JSON 也不會換成它', { skip: process.platform === 'win32' }, async (t) => {
@@ -822,7 +826,7 @@ test('本機檔在、STORE_FILE 指到正常關閉的 WAL 模式外來 SQLite �
   for (const p of before) assert.ok(after.includes(p), '原本的檔不能少：' + p);
   // 寬限只在這一題：以 WAL 方式讀檔時 SQLite 會在旁邊新建這兩個協調檔並留著，不帶資料，本程式也不自己清。
   // 兩個都要在（有人加「確認完順手清掉」就會紅）；-shm 的內容與大小不比，-wal 必須是 0 位元組（不帶交易）。
-  assert.deepEqual(after.filter((p) => !before.includes(p)).sort(), [relative(c.root, file + '-shm'), relative(c.root, file + '-wal')].sort());
+  assert.deepEqual(after.filter((p) => !before.includes(p)).map((p) => p.split('｜')[0]).sort(), [relative(c.root, file + '-shm'), relative(c.root, file + '-wal')].sort());
   assert.equal(fs.statSync(file + '-wal').size, 0, '新建的 -wal 不能帶交易');
 });
 
