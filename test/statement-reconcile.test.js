@@ -418,6 +418,9 @@ test('四格抽取｜說明的小字搶不走任何一格：每一格都先找�
     ['paidAndRefund', '已繳款金額', '已繳款及退款'], ['newCharges', '本期新增款項', '本期消費金額']])) {
     for (const note of [`${first}為 0 元時免繳`, `${first}低於 300 元免收`]) assert.equal(extractStatementTotals(`${note}\n${field}：7,777`)[cell], 7777, note);
   }
+  // 上面那一格名稱很像、金額不同：下面這一格多幾個字、或整個包在括號裡，還是拿它
+  assert.equal(extractStatementTotals('上期已繳款金額 5,000\n(已繳款金額+本期退款) 5,161').paidAndRefund, 5161);
+  for (const label of ['本期新增消費及費用', '本期新增款項總額', '本期新增消費總額']) assert.equal(extractStatementTotals(`本期消費金額 5,000\n循環利息及費用 1,777\n${label} 6,777`).newCharges, 6777, label);
 });
 
 // ---------- ② 服務層接縫（裁決→400） ----------
