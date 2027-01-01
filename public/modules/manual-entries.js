@@ -13,7 +13,7 @@ import { ASSET_CLASSES, FILL_BAD, FILL_GOOD, SPEND_REST } from './theme.js';
 
 /** @typedef {{ icon: (name: string, size?: number) => string }} Deps */
 /** 可以拉的那一條。 @typedef {{ label: string, min: number, max: number, step: number, start: number, unit: (v: number) => string }} Pull */
-/** 「帶我去…」：按鈕上的字、開哪一頁、指哪一個東西（選擇器）、指到時說什麼。照亮的時候那個東西按不到，要他按的話，要說先關掉說明。 @typedef {{ label: string, page: string, spot: string, say: string }} Go */
+/** 「帶我去…」：按鈕上的字、開哪一頁（lastMonth＝打開上個月，他在那一頁留著的篩選也放掉：要他找某一筆的時候用）、指哪一個東西（選擇器）、指到時說什麼。照亮的時候那個東西按不到，要他按的話，要說先關掉說明。 @typedef {{ label: string, page: string, lastMonth?: boolean, spot: string, say: string }} Go */
 /** @typedef {{ title: string, say: (v: number) => string[], show: (v: number, deps: Deps) => string, pull?: Pull, go?: Go }} Step */
 /** @typedef {{ id: string, page: string, icon: string, ask: string, steps: Step[] }} Entry */
 
@@ -194,7 +194,7 @@ export const ENTRIES = [
         title: '講的是上一個過完的月份',
         pull: { label: '拉拉看：今天是哪一天', min: 1, max: 35, step: 1, start: 3, unit: v => v > 31 ? `2 月 ${v - 31} 日` : `1 月 ${v} 日` },
         show: v => `<div class="mn-two">${monthCard('12 月', '過完了', PAY, DEC, v <= 31, v > 31 ? '換下一個月了' : '提醒講這個月')}${monthCard('1 月', v > 31 ? '過完了' : `第 ${v} 天`, v < 5 ? 0 : PAY, spentBy(Math.min(v, 31)), v > 31, v > 31 ? '提醒講這個月' : '還沒過完，先不講')}</div>`,
-        say: v => [...v > 31 ? ['1 月過完了：從 2 月 1 日起，換成講 1 月。', '1 月沒有多花，或對帳單還沒匯入，就看不到這個提醒。']
+        say: v => [...v > 31 ? ['1 月過完了：從 2 月 1 日起，換成講 1 月。', '平常都有匯入對帳單的話，要等 1 月的也匯入才會講。']
           : ['1 月的數字每天在變，過完才準。', '所以整個 1 月，提醒講的都是 12 月。'], '比的是「銀行收支」：刷信用卡買的，算在扣卡費的那個月。'],
       },
       {
@@ -208,14 +208,14 @@ export const ENTRIES = [
         title: '整修房子這種支出，可以標成「一次性」',
         show: () => `<div class="mn-strips">${strip('收入', [['薪水', PAY, FILL_GOOD]], DEC)}${strip('沒有標', [['平常的支出', DEC - HOUSE, FILL_BAD], ['整修房子', HOUSE, FILL_BAD]], DEC)}${strip('標了', [['平常的支出', DEC - HOUSE, FILL_BAD], ['一次性：另外算', HOUSE, SPEND_REST]], DEC)}</div><p class="mn-sum">標了以後：支出 ${wan(DEC - HOUSE)}，收入 ${wan(PAY)}，<b class="pos">沒有多花</b></p>`,
         say: () => ['在「銀行收支」找到那一筆，按最右邊的三個點，再按「編輯」。', '往下找到「一次性嗎？」，選「是」，再按「儲存」。', '標好的會移到上面「一次性收支」。標錯了，按它找出來選回「否」。'],
-        go: { label: '帶我去找那一筆', page: 'cashflow', spot: '#cashflow-ledger-title', say: '先按「知道了」，看看上面的月份對不對。再按表格的「金額（元）」，按到大筆的排在最前面。刷信用卡付的，這裡只有整筆卡費，不能單獨標。' },
+        go: { label: '帶我去找那一筆', page: 'cashflow', lastMonth: true, spot: '#cashflow-ledger-title', say: '先按「知道了」，看看上面的月份對不對。再按表格的「金額（元）」，按到大筆的排在最前面。刷信用卡付的，這裡只有整筆卡費，不能單獨標。' },
       },
       {
         title: '沒看到這個提醒，也可能是正常的',
         show: (_, { icon }) => `<div class="mn-two">
             <div class="ov-card mn-source"><h4 class="ov-h">${icon('check', 20)}那個月沒有多花</h4><p>沒有事要提醒</p><small>收入比支出多，或剛好一樣</small></div>
             <div class="ov-card mn-source"><h4 class="ov-h">${icon('upload', 20)}那個月的對帳單還沒匯入</h4><p>先不講，等你匯入</p><small>平常都有匯入，少了它，數字不完整</small></div></div>`,
-        say: () => ['匯入其中一家銀行的對帳單，就會開始算。', '每一家都匯入了，有沒有多花、多花多少才準。', '要匯入：到「銀行收支」，按「上傳對帳單」。'],
+        say: () => ['只匯入其中一家，也可能就開始講了。', '每一家都匯入了，有沒有多花、多花多少才準。', '要匯入：到「銀行收支」，按「上傳對帳單」。'],
         go: { label: '帶我去上傳對帳單', page: 'cashflow', spot: '#uploadBank', say: '就是這一顆。先按「知道了」，再按它，選銀行給的對帳單 PDF。' },
       },
     ],

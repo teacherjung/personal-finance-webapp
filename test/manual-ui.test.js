@@ -276,7 +276,7 @@ test('說明書教的「標成一次性」照著按走得到：最右邊的三�
 
   assert.equal(el('[data-more="t-once"]'), null, '標過的不在平常的清單裡');
   el('.cf-sum [data-flow="once"]').click();
-  await until(() => el('[data-more="t-once"]'));
+  assert.ok(await until(() => el('[data-more="t-once"]')), '標過的那一筆在這裡');
   assert.equal(el('[data-more="t-expense"]'), null);
 });
 
@@ -306,6 +306,20 @@ for (const { id, steps } of ENTRIES) for (const [i, { go }] of steps.entries()) 
     assert.deepEqual(writes, [], '看說明不會觸發那一頁的動作');
   });
 }
+
+test('帶我去找那一筆：打開的是上個月，在那一頁留著的篩選也放掉，要標的那一筆看得到', async () => {
+  const choose = async (/** @type {string} */ sel, /** @type {string} */ value) => { el(sel).value = value; el(sel).dispatchEvent(new Event('change', { bubbles: true })); await settle(); };
+  for (const was of [LAST_MONTH, THIS_MONTH]) {
+    await open('#cashflow');
+    await choose('#monthPick', was);
+    await choose('#cfScope', 'income');
+    assert.deepEqual([el('#monthPick').value, el('#cfScope').value, el('[data-more="t-expense"]')], [was, 'income', null], '前提：只看收入，那一筆被篩掉了');
+    await open('#manual?q=month-reminder&step=3');
+    (await goLook()).click();
+    assert.deepEqual([el('#monthPick').value, el('#cfScope').value], [LAST_MONTH, 'daily'], `本來停在 ${was}`);
+    assert.ok(el('[data-more="t-expense"]'));
+  }
+});
 
 test('帶我去…：連按兩下，不會蓋兩層，第二下也不算是要關掉；點說明本身不會關', async () => {
   await open(TILE);
