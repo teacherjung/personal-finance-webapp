@@ -356,7 +356,7 @@ test('本機檔在、真帳本旁邊的 -wal 或 -shm 不能讀或不能寫：�
   assert.ok(absent.ok && absent.history.includes(mark), absent.stdout + absent.stderr);
 });
 
-test('本機檔在、資料檔或它旁邊的檔查不出來（讀取出錯，不是沒有也不是權限）：開始監聽前就拒絕、不猜；本機終端印出是哪一個', async (t) => {
+test('本機檔在、資料檔或它旁邊的檔查不出來（讀取出錯，不是沒有也不是權限）：開始監聽前就拒絕、不猜；是哪一個、系統給的原因都印在本機終端', async (t) => {
   const c = fixture(t, 'file');
   const file = join(c.root, 'ledger', 'store.db');
   await makeLedger(t, file, 'binding-unknown-' + process.pid + '-' + Date.now());
@@ -370,9 +370,9 @@ test('本機檔在、資料檔或它旁邊的檔查不出來（讀取出錯，�
     const o = await openViaRepo(bad, file);
     assert.equal(o.ok, false, o.stdout);
     for (const [text, stderr] of [[r.stderr, r.stderr], [o.message, o.stderr]]) {
-      assert.match(text, /資料檔不存在或讀不到/, name);
-      assert.doesNotMatch(text, /權限/, name);
-      assert.ok(stderr.includes('要查看的檔：' + JSON.stringify(at)), name + ' ' + stderr);
+      assert.match(text, /本機資料庫無法開啟/, name);
+      assert.doesNotMatch(text, /不存在|權限|桌面捷徑/, name);
+      assert.ok(stderr.includes('原因：' + JSON.stringify(`查不出這個檔的狀況（EIO）：${at}`)), name + ' ' + stderr);
     }
     assert.ok(!o.message.includes(c.root), '公開訊息不可帶本機位置');
     assert.deepEqual(sideHashes(file), hashes, name);
