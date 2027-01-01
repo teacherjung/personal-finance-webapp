@@ -316,6 +316,18 @@ test('整條路｜真 XML 經解析器讀出的金額、名稱與識別碼逐欄
   } finally { globalThis.fetch = real; }
 });
 
+test('整條路｜千分位逗號只從寫數字的格子拿掉：代號、名稱、成交編號寫著 1,234 的，原樣留著', async () => {
+  const { fetchFlex } = await import('../lib/ib.js');
+  const n = '1,234', real = globalThis.fetch;
+  globalThis.fetch = /** @type {any} */ (fakeIbFetch(`<FlexQueryResponse><FlexStatements count="1"><FlexStatement accountId="U7"><OpenPositions><OpenPosition symbol="${n}" description="${n}" currency="USD" position="${n}" costBasisPrice="${n}" markPrice="${n}"/></OpenPositions>`
+    + `<Trades><Trade accountId="U7" symbol="${n}" description="${n}" tradeDate="20261207" buySell="BUY" quantity="${n}" tradePrice="1" netCash="-${n}" currency="USD" transactionID="${n}" tradeID="${n}" ibExecID="${n}"/></Trades></FlexStatement></FlexStatements></FlexQueryResponse>`));
+  try {
+    const { positions: [held], rawTrades: [trade] } = await fetchFlex('tok', 'qid', () => null);
+    assert.deepEqual([held.symbol, held.description, held.quantity, held.avgCost, held.marketPrice], [n, n, 1234, 1234, 1234]);
+    assert.deepEqual(['symbol', 'description', 'transactionID', 'tradeID', 'ibExecID', 'quantity', 'netCash'].map(name => trade[name]), [n, n, n, n, n, '1234', '-1234']);
+  } finally { globalThis.fetch = real; }
+});
+
 /** 一個數字、一個字的最後一碼寫成編號（`150` → `15&#48;`）。 @param {string} text */
 const coded = text => text.replace(/.$/, last => `&#${last.charCodeAt(0)};`);
 
