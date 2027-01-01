@@ -354,6 +354,15 @@ test('他自己打的英文類別不是「現金」那一則：還偏離目標�
   }
 });
 
+test('有一個帳戶連種類也沒寫：別種提醒處理好了照樣寫「已解除」，不會被當成「現金」那一則', async () => {
+  await reset({ usdTwd: 33, accounts: [{ id: 'a', name: '測試帳戶', currency: 'TWD', balance: 700000 }] });
+  const keys = (/** @type {any[]} */ list) => list.map(r => r.key).sort();
+  assert.deepEqual(keys((await run()).reminders.all), ['alloc-drift-現金', 'fx-usd-high'], '前提：兩則都列著');
+  const db = store.load(); db.settings = { ...db.settings, usdTwd: 30 }; store.save(db);
+  const { all, cleared } = (await run()).reminders;
+  assert.deepEqual([keys(all), keys(cleared)], [['alloc-drift-現金'], ['fx-usd-high']]);
+});
+
 test('沒有抓到的匯率：到了換匯區間沒有，算不出來，不寫「已解除」；抓到了、真的回到範圍內才寫', async () => {
   const rateIs = async (/** @type {number|null} */ usdTwd) => {
     const db = store.load(); db.settings = { ...db.settings, usdTwd }; store.save(db);
