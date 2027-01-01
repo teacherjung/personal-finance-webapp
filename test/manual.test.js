@@ -160,13 +160,14 @@ test('「支出比收入多」：拉到哪一天，講的是哪個月、每個�
     const now = new Date(2027, 0, v, 9), day = `2027-${v > 31 ? '02' : '01'}-${String(v > 31 ? v - 31 : v).padStart(2, '0')}`, sofar = rows.filter(({ date }) => date <= day);
     t.mock.timers.setTime(now.getTime());
     const cards = picture(id, 1, v).split('<figure>').slice(1).map(card => ({ month: /<h4>(\d+) 月/.exec(card)?.[1], yes: card.includes('class="yes"'), text: plain(card) }));
-    assert.deepEqual(cards.filter(({ yes }) => yes).map(({ month }) => month), told(sofar).map((/** @type {any} */ r) => String(Number(r.month.slice(5)))), `${day}：打勾的那個月`);
+    const [asked, ...others] = told(sofar).map((/** @type {any} */ r) => String(Number(r.month.slice(5))));
+    assert.deepEqual([cards.filter(({ yes }) => yes).map(({ month }) => month), others], [[asked], []], `${day}：打勾的那個月`);
     for (const { month, text } of cards) {
       const { income, expense } = computeCashflow(db(sofar), month === '12' ? '2026-12' : '2027-01'), one = (/** @type {number} */ n) => Number((n / 10_000).toFixed(1));
       assert.ok(text.includes(`${income ? `收入 ${one(income)} 萬` : '薪水還沒進來'}，支出 ${one(expense)} 萬`), `${day}，${month} 月：${text}`);
       assert.ok(text.includes(`${expense > income ? '多花' : '還剩'} ${one(Math.abs(one(income) - one(expense)) * 10_000)} 萬`), `${day}，${month} 月：${text}`);
     }
-    assert.equal(stepOf(id, 1).say(v).join('').includes('整個 1 月'), v <= 31, day);
+    assert.match(stepOf(id, 1).say(v).join(''), v > 31 ? new RegExp(`從 ${stepOf(id, 1).pull?.unit(32)}起，換成講 ${asked} 月`) : new RegExp(`整個 1 月，提醒講的都是 ${asked} 月`), day);
   }
   t.mock.timers.setTime(new Date(2027, 0, 3, 9).getTime());
   const now = rows.filter(({ date }) => date <= '2027-01-03'), [real] = told(now), deps = /** @type {any} */ ({ esc: String, icon: () => '' });
@@ -179,9 +180,14 @@ test('「支出比收入多」：拉到哪一天，講的是哪個月、每個�
   const strips = bars(picture(id, 3)).map(each => each.map(({ name, value, color }) => [name, value, color]));
   assert.deepEqual(strips, [[['薪水', 10, FILL_GOOD]], [['平常的支出', 9, FILL_BAD], ['整修房子', 8, FILL_BAD]], [['平常的支出', 9, FILL_BAD], ['一次性：另外算', 8, SPEND_REST]]]);
   assert.deepEqual(told(now.map(each => each === HOUSE ? { ...each, oneOff: true } : each)), [], '標了一次性');
-  assert.equal(told([...now.filter(each => each !== HOUSE), row('2026-12-17', 'expense', 8, { ledger: 'card', oneOff: true }), row('2026-12-27', 'expense', 8, { category: '' })]).length, 1, '刷卡付的：銀行那邊是整筆卡費，標在刷卡那一筆沒有用');
+  assert.equal(told([...now.filter(each => each !== HOUSE), row('2026-12-17', 'expense', 8, { ledger: 'card', oneOff: true }), row('2026-12-27', 'expense', 8, { category: '' })]).length, 1, '刷信用卡付的：銀行那邊是整筆卡費，標在刷卡那一筆沒有用');
   const bank = ['07', '08', '09', '10', '11'].flatMap(m => [row(`2026-${m}-05`, 'income', 10, { source: 'bank' }), row(`2026-${m}-07`, 'expense', 9, { source: 'bank' })]);
   assert.deepEqual([told([...bank, ...now]), told([...bank, ...now.map(each => ({ ...each, source: 'bank' }))]).length], [[], 1], '平常都有匯，那個月還沒匯就先不講；匯了才講');
+  const other = { source: 'bank', account: '另一家銀行' }, two = bank.map(each => each.type === 'expense' ? { ...each, ...other } : each), spent = row('2026-12-07', 'expense', 9, other), paid = row('2026-12-05', 'income', 10, { source: 'bank' });
+  assert.deepEqual([told([...two, spent]).length, told([...two, spent, paid])], [1, []], '兩家只匯了一家就開始算；兩家都匯了，才知道其實沒有多花');
+  t.mock.timers.setTime(new Date(2027, 1, 1, 9).getTime());
+  const all = [...bank, ...rows.slice(0, 3).map(each => ({ ...each, source: 'bank' }))], january = [row('2027-01-05', 'income', 10), row('2027-01-07', 'expense', 10.7)];
+  assert.deepEqual([told([...all, ...january]), told([...all, ...january.map(each => ({ ...each, source: 'bank' }))]).length], [[], 1], '換成講 1 月了，可是 1 月的對帳單還沒匯入：看不到這個提醒');
 });
 
 test('圖上的標籤框對地方、跟著拉桿換：超過上限才標成提醒，剛好等於不算；標上限的那個框，框得到儀表上的那個數字', () => {

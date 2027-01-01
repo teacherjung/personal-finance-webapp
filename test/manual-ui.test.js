@@ -209,12 +209,12 @@ test('網址記得看到哪一則、第幾步：重新整理留在原地，從�
 
 test('說明書叫他去按、去看的那幾樣，真的在它說的那一頁（或那個視窗）上，字也一樣', async () => {
   /** 有沒有哪一個東西，寫的字就是這樣開頭（圖示與空白不算）。 @param {string} within @param {string} words */
-  const shown = (within, words) => [...document.querySelectorAll(`${within} :is(button, a, h1, h2, h3, h4, b, span, label)`)].some(each => String(each.textContent).replace(/\s+/g, ' ').trim().startsWith(words));
+  const shown = (within, words) => [...document.querySelectorAll(`${within} :is(button, a, th, h1, h2, h3, h4, b, span, label)`)].some(each => String(each.textContent).replace(/\s+/g, ' ').trim().startsWith(words));
   const missing = [];
   for (const [page, press, within, words] of /** @type {[string, string, string, string[]][]} */ ([
     ['dashboard', '', '#view', ['融資槓桿', '小森森提醒', '持續追蹤', '淨資產走勢', '本月淨資產變動']],
     ['dashboard', '[data-rb-open="track"]', '.modal', ['要注意', '銀行收支']],
-    ['cashflow', '', '#view', ['銀行收支', '上傳對帳單', '一次性收支']],
+    ['cashflow', '', '#view', ['銀行收支', '上傳對帳單', '一次性收支', '金額（元）']],
     [`cashflow?month=${LAST_MONTH}`, '[data-edit="t-expense"]', '.modal', ['一次性嗎？', '儲存']],
     ['dashboard', '.ov-hit [data-ov="leverage"]', '.modal', ['融資槓桿', '自訂上限']],
     ['dashboard', '.ov-hit [data-ov="change"]', '.modal', ['本月淨資產變動', '看清單']],
@@ -235,8 +235,22 @@ test('說明書叫他去按、去看的那幾樣，真的在它說的那一頁�
   assert.deepEqual(missing, []);
 });
 
-test('說明書教的「標成一次性」照著按走得到：最右邊的三個點打開那一筆，裡面有「編輯」，視窗裡選得到「是」和「否」；標過的在上面的「一次性收支」；月份兩邊是箭頭', async () => {
+test('說明書教的「按那一則右邊的「銀行收支」」照著按走得到：在「持續追蹤」裡找到「支出比收入多」那一則，右邊那一顆打開的是它講的那個月', async () => {
+  await open('#dashboard');
+  el('[data-rb-open="track"]').click();
+  const told = await until(() => [...document.querySelectorAll('.modal .rb-row')].find(each => each.textContent?.includes('支出比收入多')));
+  const { textContent: words, hash } = told.lastElementChild;
+  assert.deepEqual([words.trim(), hash], ['銀行收支', `#cashflow?month=${LAST_MONTH}`]);
+  await open(hash);
+  assert.equal(text('.cf-month').match(/\d+ 年 \d+ 月/)?.[0], `${LAST.getFullYear()} 年 ${LAST.getMonth() + 1} 月`);
+});
+
+test('說明書教的「標成一次性」照著按走得到：最右邊的三個點打開那一筆，裡面有「編輯」，視窗裡選得到「是」和「否」；標過的在上面的「一次性收支」；月份兩邊是箭頭；按一下「金額（元）」，大筆的在最前面', async () => {
   await open(`#cashflow?month=${LAST_MONTH}`);
+  const first = () => el('.cf-led-body [data-more]').dataset.more, before = first();
+  el('th[data-sort="amount"]').click();
+  await settle();
+  assert.deepEqual([before, first()], ['t-income', 't-expense']);
   assert.deepEqual([el('.cf-month').firstElementChild.id, el('.cf-month').lastElementChild.id], ['cfPrev', 'cfNext']);
   const dots = el('[data-more="t-expense"]'), inside = () => el('#cf-more-t-expense');
   assert.equal(dots.closest('tr').lastElementChild, dots.parentElement, '三個點在那一列的最右邊');
