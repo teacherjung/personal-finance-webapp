@@ -11,11 +11,12 @@ import { buildSummary } from '../lib/derive.js';
 import { buildOverview } from '../lib/overview.js';
 import { ENTRIES } from '../public/modules/manual-entries.js';
 
-const TODAY = new Date(), LAST = new Date(TODAY.getFullYear(), TODAY.getMonth() - 1, 7), LAST_MONTH = `${LAST.getFullYear()}-${String(LAST.getMonth() + 1).padStart(2, '0')}`;
+const TODAY = new Date(), LAST = new Date(TODAY.getFullYear(), TODAY.getMonth() - 1, 7), [THIS_MONTH, LAST_MONTH] = [TODAY, LAST].map(each => `${each.getFullYear()}-${String(each.getMonth() + 1).padStart(2, '0')}`);
 /** @type {any} */
 const DB = { settings: { usdTwd: 32, levCapPct: 1.3 }, subscriptions: [], cards: [], insurance: [],
   transactions: [['income', 100_000, '薪資'], ['expense', 170_000, '整修房子']].map(([type, amount, summary]) => ({ id: `t-${type}`, date: `${LAST_MONTH}-07`, type, amount, summary, category: '其他', account: '測試銀行' }))   // 上個月支出比收入多：才看得到那個提醒
-    .concat(/** @type {any} */ ({ id: 't-once', date: `${LAST_MONTH}-07`, type: 'expense', amount: 7_000, summary: '標錯的那一筆', category: '其他', account: '測試銀行', oneOff: true })),
+    .concat(/** @type {any} */ ({ id: 't-once', date: `${LAST_MONTH}-07`, type: 'expense', amount: 7_000, summary: '標錯的那一筆', category: '其他', account: '測試銀行', oneOff: true }))
+    .concat(/** @type {any} */ ({ id: 't-now', date: `${THIS_MONTH}-01`, type: 'expense', amount: 7_000, summary: '這個月的那一筆', category: '其他', account: '測試銀行' })),   // 這個月也有帳：「銀行收支」平常打開的是這個月，看得出網址上的月份有沒有用到
   snapshots: [{ month: '2026-10', date: '2026-10-07', netWorth: 700_000, assets: 700_000, liabilities: 0 }],   // 那天後來是 77 萬：有記錯的月份，才看得到「看清單」
   dailyValues: [{ date: '2026-10-07', netWorth: 770_000, assets: 770_000, liabilities: 0, pfCost: 0, pfValue: 0 }],
   holdings: [{ id: 'h1', symbol: 'TST', name: '合成持股', layer: 'core', currency: 'TWD', quantity: 100, price: 12_700, avgCost: 10_000, source: 'ib' }],
@@ -235,23 +236,32 @@ test('說明書叫他去按、去看的那幾樣，真的在它說的那一頁�
   assert.deepEqual(missing, []);
 });
 
-test('說明書教的「按那一則右邊的「銀行收支」」照著按走得到：在「持續追蹤」裡找到「支出比收入多」那一則，右邊那一顆打開的是它講的那個月', async () => {
+test('說明書教的「按那一則右邊的「銀行收支」」照著按走得到：在「持續追蹤」裡找到「支出比收入多」那一則，按右邊那一顆，打開的是它講的那個月；再按月份兩邊的箭頭，換得到別的月份', async () => {
+  const month = () => [el('#monthPick').value, el('#monthPick').selectedOptions[0].textContent.trim()];   // 選中的那一個；整個選單的字會把每個月都串在一起
+  await open('#cashflow');
+  el('#monthPick').value = THIS_MONTH;
+  el('#monthPick').dispatchEvent(new Event('change', { bubbles: true }));
+  await settle();
+  assert.equal(month()[0], THIS_MONTH, '先停在這個月，等一下換成上個月就是那顆按鈕帶的');
+
   await open('#dashboard');
   el('[data-rb-open="track"]').click();
   const told = await until(() => [...document.querySelectorAll('.modal .rb-row')].find(each => each.textContent?.includes('支出比收入多')));
-  const { textContent: words, hash } = told.lastElementChild;
-  assert.deepEqual([words.trim(), hash], ['銀行收支', `#cashflow?month=${LAST_MONTH}`]);
-  await open(hash);
-  assert.equal(text('.cf-month').match(/\d+ 年 \d+ 月/)?.[0], `${LAST.getFullYear()} 年 ${LAST.getMonth() + 1} 月`);
+  assert.equal(told.lastElementChild.textContent.trim(), '銀行收支');
+  told.lastElementChild.click();
+  await until(() => el('#monthPick'));
+  assert.deepEqual([...month(), el('.modal')], [LAST_MONTH, `${LAST.getFullYear()} 年 ${LAST.getMonth() + 1} 月`, null]);
+
+  const turned = [];
+  for (const arrow of ['lastElementChild', 'firstElementChild']) { el('.cf-month')[arrow].click(); await settle(); turned.push(month()[0]); }
+  assert.deepEqual(turned, [THIS_MONTH, LAST_MONTH], '先按右邊的，再按左邊的');
 });
 
-test('說明書教的「標成一次性」照著按走得到：最右邊的三個點打開那一筆，裡面有「編輯」，視窗裡選得到「是」和「否」；標過的在上面的「一次性收支」；月份兩邊是箭頭；按一下「金額（元）」，大筆的在最前面', async () => {
+test('說明書教的「標成一次性」照著按走得到：最右邊的三個點打開那一筆，裡面有「編輯」，視窗裡選得到「是」和「否」；標過的在上面的「一次性收支」；按「金額（元）」，按得到大筆的在最前面', async () => {
   await open(`#cashflow?month=${LAST_MONTH}`);
-  const first = () => el('.cf-led-body [data-more]').dataset.more, before = first();
-  el('th[data-sort="amount"]').click();
-  await settle();
-  assert.deepEqual([before, first()], ['t-income', 't-expense']);
-  assert.deepEqual([el('.cf-month').firstElementChild.id, el('.cf-month').lastElementChild.id], ['cfPrev', 'cfNext']);
+  const first = () => el('.cf-led-body [data-more]').dataset.more, seen = [first()];
+  for (let i = 0; i < 3; i++) { el('th[data-sort="amount"]').click(); await settle(); seen.push(first()); }
+  assert.deepEqual(seen, ['t-income', 't-expense', 't-income', 't-expense'], '再按一次會反過來，所以說明寫的是「按到」');
   const dots = el('[data-more="t-expense"]'), inside = () => el('#cf-more-t-expense');
   assert.equal(dots.closest('tr').lastElementChild, dots.parentElement, '三個點在那一列的最右邊');
   assert.equal(inside().hidden, true, '平常收著');

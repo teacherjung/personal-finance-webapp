@@ -208,7 +208,7 @@ export const ENTRIES = [
         title: '整修房子這種支出，可以標成「一次性」',
         show: () => `<div class="mn-strips">${strip('收入', [['薪水', PAY, FILL_GOOD]], DEC)}${strip('沒有標', [['平常的支出', DEC - HOUSE, FILL_BAD], ['整修房子', HOUSE, FILL_BAD]], DEC)}${strip('標了', [['平常的支出', DEC - HOUSE, FILL_BAD], ['一次性：另外算', HOUSE, SPEND_REST]], DEC)}</div><p class="mn-sum">標了以後：支出 ${wan(DEC - HOUSE)}，收入 ${wan(PAY)}，<b class="pos">沒有多花</b></p>`,
         say: () => ['在「銀行收支」找到那一筆，按最右邊的三個點，再按「編輯」。', '往下找到「一次性嗎？」，選「是」，再按「儲存」。', '標好的會移到上面「一次性收支」。標錯了，按它找出來選回「否」。'],
-        go: { label: '帶我去找那一筆', page: 'cashflow', spot: '#cashflow-ledger-title', say: '先按「知道了」，看看上面的月份對不對。再按一下表格的「金額（元）」，大筆的會排到最前面。刷信用卡付的，這裡只有整筆卡費，不能單獨標。' },
+        go: { label: '帶我去找那一筆', page: 'cashflow', spot: '#cashflow-ledger-title', say: '先按「知道了」，看看上面的月份對不對。再按表格的「金額（元）」，按到大筆的排在最前面。刷信用卡付的，這裡只有整筆卡費，不能單獨標。' },
       },
       {
         title: '沒看到這個提醒，也可能是正常的',
