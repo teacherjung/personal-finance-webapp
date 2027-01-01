@@ -73,12 +73,6 @@ test('樣式：說明書的樣式檔有載入；收起來的拉桿與按鈕真�
   assert.ok(css.includes('.mn-toc button[data-read] .ic { visibility: visible; }'));
 });
 
-test('「帶我去…」圍住東西的框是錢幣橘，旁邊的說明框是黑色：整理全站邊線的時候不要一起改掉', () => {
-  const css = read('public/manual.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  const borders = (/** @type {string} */ name) => css.split(`${name} {`).slice(1).flatMap(rest => rest.split('}')[0].match(/border(-color)?:[^;]+/g) ?? []);
-  assert.deepEqual([borders('.mn-spot > i'), borders('.mn-tip')], [['border: 3px solid var(--accent)'], ['border: 2px solid var(--frame)']]);
-});
-
 const stepOf = (/** @type {string} */ id, /** @type {number} */ step) => /** @type {import('../public/modules/manual-entries.js').Step} */ (ENTRIES.find(each => each.id === id)?.steps[step - 1]);
 /** 某一則的第幾步（從 1 數）、拉桿在 v 時的那張圖。 @param {string} id @param {number} step @param {number} [v] */
 const picture = (id, step, v = 0) => stepOf(id, step).show(v, { icon });

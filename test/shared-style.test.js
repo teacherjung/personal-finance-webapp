@@ -149,14 +149,14 @@ function tokens(value) {
   return out;
 }
 const CSS_WIDE = /^(inherit|initial|unset|revert)$/;
+// 四邊一起寫的縮寫，拿其中一邊：兩個值是上下、左右，三個值是上、左右、下
+const sideOf = (value, side) => { if (CSS_WIDE.test(value)) return value; const [top, right = top, bottom = top, left = right] = tokens(value); return { top, right, bottom, left }[side]; };
 // 縮寫要拆開來看：padding: 0 14px 會改到 padding-left，font: … 會改到 font-size；同一條裡後寫的蓋前寫的
 function sourcesFor(prop) {
   const [, box, side] = prop.match(/^(padding|margin)-(top|right|bottom|left)$/) ?? [];
   if (side) {
-    const at = { top: 0, right: 1, bottom: 2, left: 3 }[side];
-    const four = value => { if (CSS_WIDE.test(value)) return value; const [t, r = t, b = t, l = r] = tokens(value); return [t, r, b, l][at]; };
     const inline = value => { if (CSS_WIDE.test(value)) return value; const [start, end = start] = tokens(value); return side === 'left' ? start : side === 'right' ? end : undefined; };
-    return [[prop, value => value], [box, four], [`${box}-inline`, inline]];
+    return [[prop, value => value], [box, value => sideOf(value, side)], [`${box}-inline`, inline]];
   }
   // background 縮寫會把沒寫到的分項重設：圖拿縮寫裡的 url()／漸層，沒有就是 none；其他分項不細拆，標出來讓比對看得到。
   // background-position 縮寫同時蓋掉 -x 與 -y
@@ -170,6 +170,13 @@ function sourcesFor(prop) {
   if (prop === 'font-size') {
     const fromFont = value => (CSS_WIDE.test(value) ? value : tokens(value).map(t => t.split('/')[0]).find(t => /^(\d*\.?\d+(px|em|rem|%|pt)|(x{0,2}-)?(small|large)|medium|larger|smaller|(calc|max|min|clamp)\(.*\))$/.test(t)));
     return [[prop, value => value], ['font', fromFont]];
+  }
+  // 某一邊邊線的顏色：border-color、border-top、border 都寫得到；縮寫裡除了粗細與樣式，剩下的就是顏色
+  const edge = prop.match(/^border-(top|right|bottom|left)-color$/)?.[1];
+  if (edge) {
+    const notColor = /^(\d*\.?\d+\w*|thin|medium|thick|none|hidden|solid|dashed|dotted|double|groove|ridge|inset|outset|(calc|max|min|clamp)\(.*\))$/;
+    const fromBorder = value => (CSS_WIDE.test(value) ? value : tokens(value).find(t => !notColor.test(t)) ?? '（沒寫顏色）');
+    return [[prop, value => value], ['border-color', value => sideOf(value, edge)], [`border-${edge}`, fromBorder], ['border', fromBorder]];
   }
   return [[prop, value => value]];
 }
@@ -293,6 +300,20 @@ test('樣式解析器：縮寫寫在權重高的那條時，分項跟著縮寫�
   assert.equal(resolve(el, 'background-position-x', rulesOf('.a.b { background-position: 0 0 } .a { background-position-x: right 3px }')), '（被 background-position 縮寫蓋過）');
   assert.equal(resolve(el, 'margin-right', rules), '4px', 'margin: 0 4px 的右邊是 4px');
   assert.equal(resolve(el, 'margin-right', rulesOf('.a.b { margin-inline: 2px 8px } .a { margin-right: 6px }')), '8px', 'margin-inline 的第二個值是右邊');
+  const edges = css => ['top', 'right', 'bottom', 'left'].map(side => resolve(el, `border-${side}-color`, rulesOf(css)));
+  assert.deepEqual(edges('.a.b { border: calc(2 * var(--u)) solid var(--x) } .a { border-top-color: red }'), Array(4).fill('var(--x)'), '縮寫裡的顏色');
+  assert.deepEqual(edges('.a { border: 2px solid red; border-color: red blue; border-top: 1px solid green }'), ['green', 'blue', 'red', 'blue'], 'border-color 的第二個值是左右；後寫的那一邊贏');
+  assert.deepEqual(edges('.a { border: 2px solid red } .a.b { border: none }'), Array(4).fill('（沒寫顏色）'), '邊線拿掉了，不算還有顏色');
+});
+
+test('使用說明書的「帶我去…」：圍住東西的那一圈是錢幣橘，旁邊的說明框是黑色；整理全站邊線的時候不要一起改掉', () => {
+  const doc = new JSDOM('<div class="mn-spot"><i></i><div class="mn-tip" role="dialog" aria-modal="true"></div></div>').window.document;   // 照 public/modules/spotlight.js 的樣子；守不到：那裡直接寫在元素上的樣式
+  const sheets = [...read('public/index.html').matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(([, name]) => read(`public/${name}`));   // 照載入的先後：寫在別支、寫得比較重的，也會蓋過來
+  for (const width of [1440, 800]) {
+    const rules = sheets.flatMap(text => rulesAt(text, width));
+    const edges = sel => [...new Set(['top', 'right', 'bottom', 'left'].map(side => resolve(doc.querySelector(sel), `border-${side}-color`, rules)))];
+    assert.deepEqual([edges('.mn-spot > i'), edges('.mn-tip')], [['var(--accent)'], ['var(--frame)']], `視窗寬 ${width}`);
+  }
 });
 
 // 銀行收支頁的標記：照 public/modules/cashflow.js 的樣子挑會被共用 button .ic 影響的幾種；#icBtn 是有字的對照組
