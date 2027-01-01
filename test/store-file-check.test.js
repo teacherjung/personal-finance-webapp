@@ -103,6 +103,8 @@ test('分得出三件事：那裡沒有這個檔、進不去看不到、查不�
   assert.deepEqual(withFault(fs, 'statSync', file, 'EPERM', () => storeFileProblem(file)), { kind: 'folder', at: file });
   assert.deepEqual(withFault(fs, 'statSync', file, 'EIO', () => storeFileProblem(file)), { kind: 'unknown', at: file, code: 'EIO' });
   assert.deepEqual(withFault(fs.realpathSync, 'native', file, 'EIO', () => storeFileProblem(file)), { kind: 'unknown', at: file, code: 'EIO' });
+  assert.deepEqual(withFault(fs, 'accessSync', file, 'EIO', () => storeFileProblem(file)), { kind: 'unknown', at: file, code: 'EIO' });
+  for (const code of ['EACCES', 'EPERM', 'EROFS']) assert.deepEqual(withFault(fs, 'accessSync', file, code, () => storeFileProblem(file)), { kind: 'perm', at: file }, code);
 });
 
 test('旁邊的 -wal、-shm：不在就略過，在而不能用說是權限，查不出來的停下（含名字長到系統不收）；連結也照真檔旁邊的看', needsPermissions, (t) => {
@@ -118,9 +120,11 @@ test('旁邊的 -wal、-shm：不在就略過，在而不能用說是權限，�
     assert.equal(ask(), null, '在而且能用');
     for (const mode of [0o400, 0o200, 0o000]) { fs.chmodSync(at, mode); assert.deepEqual(ask(), { kind: 'side', at, side }, mode.toString(8)); }
     fs.rmSync(at, { force: true });
-    fs.symlinkSync('nowhere', at);
-    assert.deepEqual(ask(), { kind: 'side', at, side }, '斷掉的連結也算在');
+    fs.writeFileSync(at, 'x');
+    for (const code of ['EACCES', 'EPERM', 'EROFS']) assert.deepEqual(withFault(fs, 'accessSync', at, code, ask), { kind: 'side', at, side }, code);
+    assert.deepEqual(withFault(fs, 'accessSync', at, 'EIO', ask), { kind: 'unknown', at, side, code: 'EIO' }, '檔在，讀寫權限查不出來');
     fs.rmSync(at);
+    for (const to of ['nowhere', 'store.db' + side]) { fs.symlinkSync(to, at); assert.deepEqual(ask(), { kind: 'side', at, side }, '斷掉的、繞圈的連結也算在'); fs.rmSync(at); }
     for (const code of ['EACCES', 'EPERM']) assert.deepEqual(withFault(fs, 'lstatSync', at, code, ask), { kind: 'side', at, side }, code);
     assert.deepEqual(withFault(fs, 'lstatSync', at, 'EIO', ask), { kind: 'unknown', at, side, code: 'EIO' });
   }
