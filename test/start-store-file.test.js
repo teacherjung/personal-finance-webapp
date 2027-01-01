@@ -319,25 +319,31 @@ test('資料檔旁邊的 -wal 或 -shm 不能讀或不能寫：拒絕啟動、�
   }
 });
 
-test('檔裡直接寫「連到別處的資料夾/../帳本」：查的是網頁真的會打開的那一個，另一個帳本怎麼了都不管', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
+test('檔裡直接寫「連到別處的資料夾/../帳本」：兩種走法走到的兩個帳本都要能用，說的是出問題的那一個；旁邊的檔只看網頁真的會打開的那一個', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
   const { dir, project, run, point, forget } = makeEntry(t);
   mkdirSync(join(dir, 'actual', 'child'), { recursive: true });
   symlinkSync(join('actual', 'child'), join(dir, 'hop'));
-  const text = `${dir}/hop/../book.db`, other = join(dir, 'actual', 'book.db'), used = join(dir, 'book.db');   // text 不可以用 join 組：它會先把 `..` 消掉
-  writeFileSync(other, 'another-ledger'); writeFileSync(used, 'fake-ledger');
+  const text = `${dir}/hop/../book.db`, written = join(dir, 'actual', 'book.db'), used = join(dir, 'book.db');   // text 不可以用 join 組：它會先把 `..` 消掉
+  const reset = () => { for (const [file, name] of [[written, 'written-ledger'], [used, 'used-ledger']]) { rmSync(file, { force: true }); writeFileSync(file, name); } };
+  reset();
   point(text);
-  assert.equal(readFileSync(text, 'utf8'), 'another-ledger', '前提：檔案系統自己走，會走到另一個；網頁開的是哪一個由 test/store-binding.test.js 量');
-  writeFileSync(other + '-wal', 'w', { mode: 0o400 });
+  assert.equal(readFileSync(text, 'utf8'), 'written-ledger', '前提：檔案系統自己走，會走到 actual 裡的那一個；網頁開的是哪一個由 test/store-binding.test.js 量');
+  writeFileSync(written + '-wal', 'w', { mode: 0o400 });
   const ok = run();
   assert.equal(ok.status, 0, ok.out);
   assert.equal(ok.storeFile, text, '帶過去的還是檔裡寫的那一串');
-  chmodSync(other + '-wal', 0o600);
   writeFileSync(used + '-wal', 'w', { mode: 0o400 });
   forget();
   assertRefused(run(), project, sideLine(realpathSync(used), '-wal'));
-  rmSync(used + '-wal'); rmSync(used);
-  const gone = run();
-  assertRefused(gone, project, REASON.noData, () => assert.ok(gone.out.includes(`：${used}\n`), '印的是真的去看的那一個：' + gone.out));
+  rmSync(used + '-wal');
+  for (const [reason, harm] of /** @type {[RegExp, (file: string) => void][]} */ ([
+    [REASON.noData, file => rmSync(file)], [REASON.noData, file => writeFileSync(file, '')], [REASON.oneByte, file => writeFileSync(file, 'x')], [REASON.perm, file => chmodSync(file, 0o400)],
+  ])) for (const bad of [written, used]) {
+    const at = bad === written ? join(realpathSync(join(dir, 'actual')), 'book.db') : used;
+    reset(); harm(bad);
+    const r = run();
+    assertRefused(r, project, reason, () => assert.deepEqual(r.out.match(/：\/.*/g), ['：' + at], '印的是出問題的那一個：' + r.out));
+  }
 });
 
 test('連結裡先走進目錄連結再回上一層（`hop/../main.db`）：照檔案系統真的走到的那一個帳本查，不看連結旁邊同名的那一個', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {

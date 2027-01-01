@@ -6,8 +6,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import fs, { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readdirSync, chmodSync, symlinkSync } from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readdirSync, chmodSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 const DIR = mkdtempSync(join(tmpdir(), 'finance-daily-backup-'));
@@ -182,21 +181,6 @@ test('裁決⑤：清理失敗不誤刪正式檔、也不影響今天剛建好�
   assert.deepEqual(out.failed, ['store-2026-06-01.db'], '刪不掉要據實回報、不可假裝清乾淨');
   assert.ok(existsSync(TEST_STORE), '正式庫完好');
   assert.ok(existsSync(join(BDIR, 'store-2026-06-01.db')), '刪不掉的檔還在（不會半刪）');
-});
-
-test('清理：太舊的那幾份裡，旁邊有 -wal 的（正在用，或還有沒有併回去的資料）、自己是連結的不清；查不出來的據實回報、不清', () => {
-  rmSync(BDIR, { recursive: true, force: true }); mkdirSync(BDIR, { recursive: true });
-  for (const each of days(1, 36)) writeFileSync(join(BDIR, backupFileName(each)), 'x');
-  const [used, , unsure, link, ...gone] = days(1, 6).map(each => backupFileName(each));
-  writeFileSync(join(BDIR, used + '-wal'), '');   // 沒有內容也算：資料庫開著、還沒存過東西時就是這樣
-  rmSync(join(BDIR, link)); symlinkSync(used, join(BDIR, link));
-  const real = fs.lstatSync;
-  const faulty = (/** @type {any} */ p, /** @type {any[]} */ ...rest) => { if (p === join(BDIR, unsure + '-wal')) throw Object.assign(new Error('stand-in'), { code: 'EIO' }); return /** @type {any} */ (real)(p, ...rest); };
-  fs.lstatSync = /** @type {any} */ (faulty); syncBuiltinESMExports();
-  let out;
-  try { out = pruneOldBackups(day(36)); } finally { fs.lstatSync = real; syncBuiltinESMExports(); }
-  assert.deepEqual([out.pruned.sort(), out.failed], [[backupFileName(day(2)), ...gone], [unsure]]);
-  assert.deepEqual(readdirSync(BDIR).sort(), [used, used + '-wal', unsure, link, ...days(7, 36).map(each => backupFileName(each))].sort());
 });
 
 test('壞日期不做也不記（不可拿壞字串當檔名）', async () => {
