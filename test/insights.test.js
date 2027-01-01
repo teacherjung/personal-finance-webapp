@@ -317,7 +317,7 @@ test('多空相抵，持股總值變成負的、淨資產還是正的：超過�
   assert.deepEqual(await shortAt(170), [930, -70, ['conc-stock-ZZLONG'], []]);
 });
 
-test('沒填類別的帳戶，舊書籤拿種類的英文當類別：還偏離目標的是同一則，不寫「已解除」、也不標「新」；回到範圍內的照樣寫；他自己打的英文類別、別的類別都照原字認', async () => {
+test('沒填類別的帳戶，舊書籤拿種類的英文當類別：還偏離目標的是同一則，不寫「已解除」、也不標「新」；回到範圍內的照樣寫；別的類別照原字認', async () => {
   const look = async (/** @type {string} */ was, /** @type {any} */ account, /** @type {any[]} */ targets) => {
     await reset({ accounts: [{ id: 'a', name: '測試帳戶', currency: 'TWD', balance: 700000, ...account }], insightState: bmSeed({ reminders: [{ key: `alloc-drift-${was}`, title: was, module: '資產配置', level: 'info', until: null }] }) });
     const db = store.load(); db.assetTargets = targets.map((each, i) => ({ id: `t${i}`, ...each })); store.save(db);
@@ -328,8 +328,29 @@ test('沒填類別的帳戶，舊書籤拿種類的英文當類別：還偏離�
     assert.deepEqual(await look(type, { type }, []), [[], [], [now]], type);
     assert.deepEqual(await look(type, { type }, [{ class: now, targetPct: 100 }]), [[], [type], []], `${type}：在目標上`);
   }
-  assert.deepEqual(await look('cash', { type: 'cash', class: 'cash' }, []), [[], [], ['cash']], '他自己打的');
   assert.deepEqual(await look('收藏', { type: 'cash' }, []), [['現金'], ['收藏'], []], '別的類別');
+});
+
+test('他自己打的英文類別不是「現金」那一則：還偏離目標的照舊，改掉了寫「已解除」、換成「現金」的標「新」；同時還有沒填類別的存款，分不出來，當成同一則', async () => {
+  const own = { id: 'own', type: 'cash', class: 'cash', balance: 200000 }, stock = { id: 'stock', type: 'investment', class: '股票', balance: 500000 }, cash = { id: 'cash', type: 'cash', class: '現金', balance: 300000 }, sold = { ...own, class: '股票' };
+  /** 打開總覽一次；書籤是上一次打開時程式自己存的。 @param {any[]} accounts @param {Record<string, number>} targets */
+  const open = async (accounts, targets) => {
+    const db = store.load(); db.accounts = accounts.map(each => ({ name: '測試帳戶', currency: 'TWD', ...each })); db.assetTargets = Object.entries(targets).map(([cls, targetPct], i) => ({ id: `t${i}`, class: cls, targetPct })); store.save(db);
+    const { reminders: said } = await run();
+    return [said.new, said.cleared, said.ongoing].map(list => list.filter((/** @type {any} */ r) => r.key.startsWith('alloc-drift-')).map((/** @type {any} */ r) => r.title.split(' ')[0]).sort());
+  };
+  const half = { 現金: 50, 股票: 50 }, rest = (/** @type {any} */ over) => [cash, stock, { id: 'rest', type: 'cash', balance: 7000, ...over }];
+  for (const [why, before, after, want, targets = half] of /** @type {[string, any[], any[], string[][], any?][]} */ ([
+    ['沒有動', [own, cash, stock], [own, cash, stock], [[], [], ['cash', '現金']]],
+    ['改成股票，「現金」還偏著', [own, cash, stock], [sold, cash, stock], [['股票'], ['cash'], ['現金']]],
+    ['改成「現金」', [own, stock], [{ ...own, class: '現金' }, stock], [['現金'], ['cash'], ['股票']], { 股票: 100 }],
+    ['沒填類別的是透支的帳戶，那是負債', [own, ...rest({ balance: -7000 })], [sold, ...rest({ balance: -7000 })], [['股票'], ['cash'], ['現金']]],
+    ['沒填類別的是別的種類', [own, ...rest({ type: 'property' })], [sold, ...rest({ type: 'property' })], [['股票'], ['cash'], ['現金']]],
+    ['還有沒填類別的存款', [own, ...rest({})], [sold, ...rest({})], [['股票'], [], ['現金']]],
+  ])) {
+    await reset(); await open(before, targets);
+    assert.deepEqual(await open(after, targets), want, why);
+  }
 });
 
 test('沒有抓到的匯率：到了換匯區間沒有，算不出來，不寫「已解除」；抓到了、真的回到範圍內才寫', async () => {
