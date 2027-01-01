@@ -639,11 +639,13 @@ test('沒有本機檔、主檔不在或是空的，旁邊還有沒有併回去�
     d.prepare("UPDATE kv SET data = ? WHERE key = 'history'").run(JSON.stringify([...history, { id: ${JSON.stringify(marks.side)}, month: '2026-04', amount: 4 }]));`);
   const whole = fs.readFileSync(file), wal = fs.readFileSync(file + '-wal');
   assert.deepEqual([whole.includes(marks.side), wal.includes(marks.side)], [false, true], '前提：只在 -wal 裡');
-  const cases = ['', 'hop/../'].flatMap(way => [null, 0, 1].flatMap(size => ['-wal', '-journal'].map(side => ({ way, size, side }))));
+  // as-book.db 是指到主檔的連結：要看的是真檔旁邊，不是連結旁邊。
+  const cases = ['', 'hop/../', 'as-'].flatMap(way => [null, 0, 1].flatMap(size => ['-wal', '-journal'].map(side => ({ way, size, side }))));
   await inBatches(cases, async ({ way, size, side }, i) => {
     const dir = join(c.root, 'case' + i), book = join(dir, 'book.db'), label = `${way} ${size} ${side}`;
     fs.mkdirSync(join(dir, 'actual', 'child'), { recursive: true });
     fs.symlinkSync(join('actual', 'child'), join(dir, 'hop'));
+    fs.symlinkSync('book.db', join(dir, 'as-book.db'));
     fs.writeFileSync(join(dir, 'actual', 'book.db'), 'another-ledger');
     if (size !== null) fs.writeFileSync(book, whole.subarray(0, size));
     fs.writeFileSync(book + side, wal);
