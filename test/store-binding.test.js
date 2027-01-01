@@ -519,18 +519,22 @@ test('本機檔在、STORE_FILE 直接寫「連到別處的資料夾/../帳本�
   assert.ok(locked.stderr.includes('要查看的檔：' + JSON.stringify(`${dir}/actual/child/../book.db`)), locked.stderr);
 });
 
-test('STORE_FILE 直接寫「連到別處的資料夾/../帳本」：舊版 JSON 照正式版從檔案系統走到的那一個旁邊搬；打開的那一個旁邊有更新的同名 JSON 也不會換成它', { skip: process.platform === 'win32' }, async (t) => {
+test('STORE_FILE 直接寫「連到別處的資料夾/../帳本」：舊版 JSON 照正式版從檔案系統走到的那一個旁邊搬，動手前的備份也放那裡；打開的那一個旁邊有更新的同名 JSON 也不會換成它', { skip: process.platform === 'win32' }, async (t) => {
   const c = fixture(t, 'file'), { text, written, used } = await twoLedgers(t, c.root), tag = process.pid + '-' + Date.now();
-  const d = new DatabaseSync(used); d.prepare("DELETE FROM kv WHERE key = '__dbUpdatedAt'").run(); d.close();   // 搬家之後還沒有另外存過
+  const d = new DatabaseSync(used); d.prepare("DELETE FROM kv WHERE key IN ('__dbUpdatedAt', '__ledgerMigratedAt')").run(); d.close();   // 搬家之後還沒有另外存過；帳本歸屬也還沒補過
   const put = (/** @type {string} */ file, /** @type {string} */ mark, /** @type {number} */ later) => {
     const seed = JSON.parse(fs.readFileSync(join(c.source, 'data/seed.json'), 'utf8')), when = Date.now() / 1000 + later;
     fs.writeFileSync(file, JSON.stringify({ ...seed, history: [{ id: mark, month: '2026-01', amount: 1 }] }));
     fs.utimesSync(file, when, when);
   };
-  put(written.replace(/db$/, 'json'), 'json-written-' + tag, 1);
+  put(written.replace(/db$/, 'json'), 'json-written-' + tag, -60);   // 比搬家早：搬過一次就不再搬
   assert.deepEqual((await openViaRepo(c, text)).history, ['json-written-' + tag]);
   put(used.replace(/db$/, 'json'), 'json-used-' + tag, 60);
   for (const when of ['重開', '再開一次']) assert.deepEqual((await openViaRepo(c, text)).history, ['json-written-' + tag], when);
+  const old = new DatabaseSync(used); old.prepare("DELETE FROM kv WHERE key = '__secTradesContractAt'").run();   // 還沒清掃過，躺著一筆不合格式的舊證券交易
+  old.prepare("INSERT INTO kv(key, data) VALUES('securityTrades', ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data").run(JSON.stringify([{ id: 'old', symbol: 'DEMO', tradeDate: '2026-10-12' }])); old.close();
+  assert.deepEqual((await openViaRepo(c, text)).history, ['json-written-' + tag]);
+  assert.deepEqual(['.pre-ledger-migration.bak', '.pre-sec-contract.bak'].map(end => [written, used].map(file => fs.existsSync(file + end))), [[true, false], [true, false]], '兩種動手前的備份');
 });
 
 test('沒有本機檔、主檔不在或是空的，旁邊還有沒有併回去的資料：不建新帳本，原樣留著、說得出是哪一個檔；把主檔放回去，資料還在', { skip: process.platform === 'win32' }, async (t) => {
