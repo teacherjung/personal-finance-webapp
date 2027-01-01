@@ -413,6 +413,39 @@ test('四格抽取｜同一行版面（富邦式）各自命中；沒印的格�
     { due: null, prevDue: null, paidAndRefund: null, newCharges: null }, '什麼欄位都沒有＝全 null');
 });
 
+test('四格抽取｜說明的小字搶不走任何一格：每一格都先找金額欄的印法（FIN-254）', () => {
+  for (const [cell, first, field] of /** @type {const} */ ([['due', '本期應繳總金額', '本期帳單金額'], ['prevDue', '上期應款總額', '前期應繳金額'],
+    ['paidAndRefund', '已繳款金額', '已繳款及退款'], ['newCharges', '本期新增款項', '本期消費金額']])) {
+    for (const note of [`${first}為 0 元時免繳`, `${first}低於 300 元免收`]) assert.equal(extractStatementTotals(`${note}\n${field}：7,777`)[cell], 7777, note);
+  }
+  // 上面那一格名稱很像、金額不同：下面這一格多幾個字、或整個包在括號裡，還是拿它
+  assert.equal(extractStatementTotals('上期已繳款金額 5,000\n(已繳款金額+本期退款) 5,161').paidAndRefund, 5161);
+  for (const label of ['本期新增消費及費用', '本期新增款項總額', '本期新增消費總額']) assert.equal(extractStatementTotals(`本期消費金額 5,000\n循環利息及費用 1,777\n${label} 6,777`).newCharges, 6777, label);
+});
+
+const TAISHIN_HEAD = '上期應款總額 - (已繳款金額+本期退款) + 本期新增款項 = 本期累計應繳金額 本期最低應繳金額\n';
+test('四格抽取｜有一格讀不成數字的照樣佔一欄：只有那一格讀不到，別格不受影響（FIN-254）', () => {
+  const values = ['10,449', '2,449', '450', '8,450', '100'], whole = extractStatementTotals(TAISHIN_HEAD + values.join(' '));
+  assert.deepEqual(whole, { due: 8450, prevDue: 10449, paidAndRefund: 2449, newCharges: 450 });
+  for (const odd of ['-,', ',', '-,,', '9'.repeat(400)]) for (const [i, cell] of ['prevDue', 'paidAndRefund', 'newCharges', 'due', '最低應繳'].entries()) {
+    assert.deepEqual(extractStatementTotals(TAISHIN_HEAD + values.with(i, odd).join(' ')), cell in whole ? { ...whole, [cell]: null } : whole, `${cell} 印成「${odd.slice(0, 5)}」`);
+  }
+});
+
+test('四格抽取｜「例如：」開頭的那一列摘要是範例，從那裡起整列不看，寫在真的摘要前面、後面都一樣（FIN-254）', () => {
+  const real = TAISHIN_HEAD + '10,449 2,449 450 8,450 100', whole = extractStatementTotals(real), none = { due: null, prevDue: null, paidAndRefund: null, newCharges: null };
+  for (const word of ['例如：', '例', '範例：', '(舉例)', '假設', '若', '如：']) {
+    const sample = `${word}${TAISHIN_HEAD}10,000 10,000 1,000 1,000 100`;
+    assert.deepEqual(extractStatementTotals(sample), none, word);
+    for (const text of [`${real}\n${sample}`, `${sample}\n${real}`]) assert.deepEqual(extractStatementTotals(text), whole, word);
+    for (const text of [`本期帳單金額 7,777 元\n${word}本期應繳總金額 最低應繳金額\n10,000 1,000`, `${word}本期應繳總金額 最低應繳金額\n10,000 1,000\n本期帳單金額 7,777 元`]) assert.equal(extractStatementTotals(text).due, 7777, word);
+  }
+  for (const first of ['上期應款總額', '已繳退款金額', '本期新增款項', '本期帳單金額']) assert.equal(extractStatementTotals(`例如：${first} 本期應繳總金額\n100 10,000`).due, null, `範例從「${first}」那一欄開始`);
+  assert.deepEqual(extractStatementTotals('上期應款總額 例如：本期應繳總金額 最低應繳金額\n100 10,000 1,000'), { ...none, prevDue: 100 }, '範例寫在中間的，左邊那一格照舊讀');
+  assert.equal(extractStatementTotals('範例 本期應繳總金額\n100 7,777').due, 7777, '「範例」自成一欄的照舊讀');
+  for (const name of ['林怡如', '帳單', '比例', '您的']) assert.equal(extractStatementTotals(`${name}本期應繳總金額 最低應繳金額\n7,777 777`).due, 7777, `前面是「${name}」的不是範例`);
+});
+
 // ---------- ② 服務層接縫（裁決→400） ----------
 
 test('接縫｜assertBankReconciled：對不上＝throw status 400＋白話訊息；對得上＝回裁決', () => {
@@ -443,14 +476,14 @@ test('接縫｜assertCardReconciled：同款；訊息最多列 3 處、其餘計
 // ---------- ③ 端到端：合成 XLSX 走真解析器 → 預覽入口要真的擋 ----------
 
 /** 合成「台新官網下載」格式 XLSX＋注入郵寄版的摘要等式行（走真解析器，不是假資料注入）。
- * @param {{prev:string, paid:string, add:string, due:string}} eq 等式四格 @param {any[][]} txRows */
+ * @param {{prev:string, paid:string, add:string, due:string}|any[][]} eq 等式四格；給陣列＝摘要自己排 @param {any[][]} txRows */
 function xlsxB64(eq, txRows) {
   const aoa = [
     ['台新銀行 信用卡明細'],
     ['帳單結帳日：115/07/04'],
     ['卡號末四碼 5678'],
-    ['上期應款總額', '-', '(已繳款金額+本期退款)', '+', '本期新增款項', '=', '本期累計應繳金額', '本期最低應繳金額'],
-    [eq.prev, eq.paid, eq.add, eq.due, '100'],
+    ...(Array.isArray(eq) ? eq : [['上期應款總額', '-', '(已繳款金額+本期退款)', '+', '本期新增款項', '=', '本期累計應繳金額', '本期最低應繳金額'],
+      [eq.prev, eq.paid, eq.add, eq.due, '100']]),
     ['消費日', '入帳日', '說明', '', '金額', '', '', '外幣'],
     ...txRows,
   ];
@@ -493,6 +526,49 @@ test('端到端｜摘要等式不平（C1）：previewForCard 就地 400 擋下�
     assert.match(e.message, /差 1,549/);
     return true;
   });
+});
+
+test('端到端｜帳單印了說明的小字：應繳照摘要，整份照常匯入，不會說等式不平（FIN-254）', async () => {
+  for (const note of ['本期應繳總金額為 0 元時免繳', '最低應繳金額為本期應繳金額之10%加計各項費用', '例：本期應繳總額 10,000 元，最低應繳金額 1,000 元', '例如：本期應繳總金額 10,000 元', '自動扣繳本期應繳總金額可享回饋 500 元']) {
+    const r = await previewForCard('c1', xlsxB64({ prev: '10,449', paid: '2,449', add: '450', due: '8,450' }, [[note], ...TX_OK, [note]]));
+    assert.deepEqual([r.statementDue, r.reconcile.ok, r.reconcile.level, r.transactions.length], [8450, true, 'medium', 3], note);
+  }
+});
+
+test('端到端｜說明寫「1/12 扣款」：摘要四格都有、或只印應繳，應繳都照摘要，不會記成 1 元（FIN-254）', async () => {
+  const note = ['說明：本期應繳總金額 1/12 扣款'];
+  for (const [summary, due, level] of /** @type {[any, number, string][]} */ ([
+    [{ prev: '10,449', paid: '2,449', add: '450', due: '8,450' }, 8450, 'medium'],
+    [{ prev: '2', paid: '2', add: '2', due: '2' }, 2, 'medium'],   // 等式容許差 1 元，讀成 1 也會過，所以要看讀成多少
+    [[['本期累計應繳金額 8,450']], 8450, 'weak'],
+    [[], null, 'weak'],
+  ])) for (const rows of [[note, ...TX_OK], [...TX_OK, note]]) {
+    const r = await previewForCard('c1', xlsxB64(summary, rows));
+    assert.deepEqual([r.statementDue, r.statementTotals.due, r.reconcile.ok, r.reconcile.level], [due, due, true, level], JSON.stringify(summary));
+  }
+});
+
+test('端到端｜應繳那一格連著印繳款截止日：金額照樣讀到，等式不平照樣擋下（FIN-254）', async () => {
+  const cells = (/** @type {string} */ due) => xlsxB64([['上期應款總額 120'], ['已繳款金額 120'], ['本期新增款項 12'], [`本期應繳總金額/繳款截止日：${due}`]], TX_OK);
+  for (const due of ['NT$12 / 12/20', '12 / 12/20']) {
+    const r = await previewForCard('c1', cells(due));
+    assert.deepEqual([r.statementTotals, r.reconcile.checks.equation], [{ due: 12, prevDue: 120, paidAndRefund: 120, newCharges: 12 }, 'pass'], due);
+  }
+  for (const due of ['NT$7 / 12/20', '7 / 12/20']) await assert.rejects(previewForCard('c1', cells(due)), (/** @type {any} */ e) => {
+    assert.equal(e.status, 400); assert.match(e.message, /等式不平/); assert.match(e.message, /差 5/); return true;
+  }, due);
+});
+
+test('端到端｜摘要有一格印的不成數字、大到不能算：那一格當作讀不到，等式不驗，也不會說驗過（FIN-254）', async () => {
+  for (const due of ['-,', '9'.repeat(400)]) {
+    const r = await previewForCard('c1', xlsxB64({ prev: '10,449', paid: '2,449', add: '450', due }, TX_OK));
+    assert.deepEqual([r.statementDue, r.statementTotals.due, r.reconcile.checks.equation], [null, null, 'skip'], due.slice(0, 5));
+  }
+  // 讀不成數字的是最低應繳（不在等式裡）：四格照樣讀到，等式照樣驗，差 1,549 照樣擋下
+  const cells = (/** @type {string} */ due) => xlsxB64([['上期應款總額', '-', '(已繳款金額+本期退款)', '+', '本期新增款項', '=', '本期累計應繳金額', '本期最低應繳金額'], ['10,449', '2,449', '450', due, '-,']], TX_OK);
+  const ok = await previewForCard('c1', cells('8,450'));
+  assert.deepEqual([ok.statementTotals, ok.reconcile.checks.equation], [{ due: 8450, prevDue: 10449, paidAndRefund: 2449, newCharges: 450 }, 'pass']);
+  await assert.rejects(previewForCard('c1', cells('9,999')), (/** @type {any} */ e) => { assert.equal(e.status, 400); assert.match(e.message, /等式不平/); assert.match(e.message, /差 1,549/); return true; });
 });
 
 test('端到端｜明細與摘要對不上（影子）：放行、advisories 進回應（r1#1 合法摘要調整型不再誤擋）', async () => {

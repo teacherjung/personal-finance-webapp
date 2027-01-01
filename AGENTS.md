@@ -139,6 +139,7 @@
 
 跨 PR 指示當下寫入（UTC；留痕與操作化見[協作附則](docs/project-collaboration.md#本次分工更新)）。
 
+- **2027-01-01**：「調整為優先完成以下 12 批，完成審查、合併及驗收後就先告一段落。」「其他小地方就留在待辦清單裡，以後修改到附近的程式時順手處理即可」「往後審查或掃描發現的新問題也比照辦理。只有涉及金額計算錯誤、資料遺失或重大安全風險的問題，才另外提出來讓我知道。」（節錄，Claude 轉述；哪 12 批、哪 3 批先放著，見附則「待辦清單的停點」）。
 - **2027-01-01**：「我覺得這樣子的回報方式非常好，所以我想要來更新一下我們這個七步回報的規定。」看過範例後：「照這個排法改」（節錄，Claude 轉述；做完的回報有看得到的改變時也附前後對照圖：一處一張、那一句字寫在圖上、圖放在回報前面、回報一整則，寫法見 `templates/progress-report.md`，留痕：[第一處](https://github.com/teacherjung/ai-collab-kit/pull/196#issuecomment-8278392620)、[第二處](https://github.com/teacherjung/ai-collab-kit/pull/196#issuecomment-8278392913)、[第三處](https://github.com/teacherjung/ai-collab-kit/pull/196#issuecomment-8278393220)、[排法](https://github.com/teacherjung/ai-collab-kit/pull/197#issuecomment-8280971660)）。
 - **2026-12-30**：「我喜歡你要圖片講解，比文字清楚太多了。這個解說方法我想寫進協作套件可以嗎？」（節錄，Claude 轉述；請本人決定看得到的改變時附前後對照圖，寫法見 `templates/progress-report.md`，[留痕](https://github.com/teacherjung/ai-collab-kit/pull/195#issuecomment-8219900592)）。
 - **2026-12-24**：「個資公開、刪除：應該要問我才對」「讓檢查變鬆：改裁示者之後應該就依照設定的裁示者決定」「也就是說只有兩個角色（擁有者、裁示者）」（節錄，Claude 轉述；附則「只有擁有者、裁示者兩個角色」）。

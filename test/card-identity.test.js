@@ -194,10 +194,10 @@ test('F2 ★通用行業用語不再讓別家被告知「這期沒有交易」',
   assert.match(grab(() => parseStatementFromLines(f)).message, /讀不動/, '★必須並陳「可能讀不動」，不可以只講沒消費');
 });
 
-test('F3 ★連「條款樣板」都會被舊判準讀成金額——同樣不得說「這期沒有交易」', async () => {
+test('F3 ★連廣告裡的回饋都會讀成應繳金額——同樣不得說「這期沒有交易」', async () => {
   const { extractStatementTotals } = await import('../lib/statement.js');
-  const s = '最低應繳金額為本期應繳金額之10%加計各項費用';
-  assert.equal(extractStatementTotals(s).due, 10, '前提：這句每家都印的條款樣板確實被讀成 due=10');
+  const s = '自動扣繳本期應繳總額可享回饋 500 元';
+  assert.equal(extractStatementTotals(s).due, 500, '前提：整份沒有金額欄時，這一句確實讀成應繳');
   assert.deepEqual(run([[s]]), { code: 'card_unrecognized', status: 400, bank: '', bankEvidence: 'none', rows: 0 });
 });
 
