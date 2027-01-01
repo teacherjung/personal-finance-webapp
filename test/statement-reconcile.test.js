@@ -503,9 +503,16 @@ test('端到端｜摘要等式不平（C1）：previewForCard 就地 400 擋下�
 });
 
 test('端到端｜帳單印了說明的小字：應繳照摘要，整份照常匯入，不會說等式不平（FIN-254）', async () => {
-  for (const note of ['本期應繳總金額為 0 元時免繳', '最低應繳金額為本期應繳金額之10%加計各項費用', '例：本期應繳總額 10,000 元，最低應繳金額 1,000 元', '自動扣繳本期應繳總金額可享回饋 500 元']) {
+  for (const note of ['本期應繳總金額為 0 元時免繳', '最低應繳金額為本期應繳金額之10%加計各項費用', '例：本期應繳總額 10,000 元，最低應繳金額 1,000 元', '例如：本期應繳總金額 10,000 元', '自動扣繳本期應繳總金額可享回饋 500 元']) {
     const r = await previewForCard('c1', xlsxB64({ prev: '10,449', paid: '2,449', add: '450', due: '8,450' }, [[note], ...TX_OK, [note]]));
     assert.deepEqual([r.statementDue, r.reconcile.ok, r.reconcile.level, r.transactions.length], [8450, true, 'medium', 3], note);
+  }
+});
+
+test('端到端｜摘要有一格印的不成數字、大到不能算：那一格當作讀不到，等式不驗，也不會說驗過（FIN-254）', async () => {
+  for (const due of ['-,', '9'.repeat(400)]) {
+    const r = await previewForCard('c1', xlsxB64({ prev: '10,449', paid: '2,449', add: '450', due }, TX_OK));
+    assert.deepEqual([r.statementDue, r.statementTotals.due, r.reconcile.checks.equation], [null, null, 'skip'], due.slice(0, 5));
   }
 });
 
