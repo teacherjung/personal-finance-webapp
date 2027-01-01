@@ -401,18 +401,18 @@ function openTargets(model, limit) {
   dialog.oninput = check;
   dialog.onkeydown = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Enter' && !composing(e) && /** @type {HTMLElement} */ (e.target).matches('input')) saveBtn.click(); };
   check();
-  let saveSeq = 0;
+  let saveSeq = 0, stored = JSON.stringify(collect());   // 目標沒有動過就不送：只想改門檻的人，不該把別的分頁剛存好的目標蓋回這裡看到的
   saveBtn.onclick = async () => {
     if (saveBtn.disabled || !isCurrent()) return;
     saveBtn.disabled = saving = true;
     const seq = ++saveSeq;
     const stillCurrent = () => seq === saveSeq && isCurrent();
-    const next = collect(), near = Number(dialog.querySelector('#tLimit').value);
+    const next = collect(), moved = JSON.stringify(next) !== stored, near = Number(dialog.querySelector('#tLimit').value);
     let step = '儲存目標配置時發生錯誤';
     try {
       // 原子整批取代（護欄 G1）：一次呼叫、後端單次寫檔——不再 GET→逐筆 DELETE→逐筆 POST（中途失敗會半刪半建救不回）
-      await api('/assetTargets/replace', { method: 'POST', body: { targets: next } });
-      if (near !== limit && stillCurrent()) { step = '目標存好了，但「差多少就提醒我」沒有存成'; await api('/settings', { method: 'PUT', body: { allocationDriftPct: near } }); }
+      if (moved) { await api('/assetTargets/replace', { method: 'POST', body: { targets: next } }); stored = JSON.stringify(next); }
+      if (near !== limit && stillCurrent()) { step = `${moved ? '目標存好了，但' : ''}「差多少就提醒我」沒有存成`; await api('/settings', { method: 'PUT', body: { allocationDriftPct: near } }); }
     } catch (err) {
       if (!stillCurrent()) return;
       saving = false; check();

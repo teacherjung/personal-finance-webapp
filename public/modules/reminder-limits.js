@@ -4,17 +4,18 @@
 /** @typedef {{ emergencyFundMonths?: number|string|null, allocationDriftPct?: number|string|null, ibIdleCashAlert?: number|string|null, fxHigh?: number|string|null, fxLow?: number|string|null }} LimitSettings */
 
 /**
- * 沒有存過的用內建的數字。存的是 0 就是關掉那個提醒（本人裁示 https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8244207819），所以用 ??，不能用 ||。
- * 拿去比之前先看是不是大於 0：以前的設定頁收過負數，那也當成關掉，不然每一類都會說偏離了目標。
+ * 沒有存過的用內建的數字。存的是 0 就是關掉那個提醒（本人裁示 https://github.com/teacherjung/personal-finance-webapp/pull/828#issuecomment-8244207819），所以用 ??，不能用 ||；拿去比之前先看是不是大於 0。
+ * 以前的設定頁收過負數，那也當成關掉：讀出來就是 0，不然每一類都會說偏離了目標，長條也會照那個負數畫。
  * @param {LimitSettings} settings
  */
 export function reminderLimits(settings) {
+  const from = (/** @type {number|string|null|undefined} */ saved, /** @type {number} */ usual) => Math.max(0, Number(saved ?? usual));
   return {
-    emergencyFundMonths: Number(settings.emergencyFundMonths ?? 6),
-    allocationDriftPct: Number(settings.allocationDriftPct ?? 5),
-    ibIdleCashAlert: Number(settings.ibIdleCashAlert ?? 5000),
-    fxHigh: Number(settings.fxHigh ?? 32),
-    fxLow: Number(settings.fxLow ?? 28),
+    emergencyFundMonths: from(settings.emergencyFundMonths, 6),
+    allocationDriftPct: from(settings.allocationDriftPct, 5),
+    ibIdleCashAlert: from(settings.ibIdleCashAlert, 5000),
+    fxHigh: from(settings.fxHigh, 32),
+    fxLow: from(settings.fxLow, 28),
   };
 }
 

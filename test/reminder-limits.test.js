@@ -28,9 +28,9 @@ for (const [field, usual, usdTwd, mine] of LIMITS) test(`提醒門檻｜${field}
   assert.ok(rest.length, '前提：還有別種提醒');
   for (const same of [undefined, null, usual]) assert.deepEqual(told({ [field]: same }), all, String(same));
   for (const off of [0, -1]) assert.deepEqual(told({ [field]: off }), rest, String(off));
-  assert.equal(reminderLimits({ [field]: 0 })[/** @type {'fxHigh'} */ (field)], 0);
+  for (const off of [0, -1, -100]) assert.equal(reminderLimits({ [field]: off })[/** @type {'fxHigh'} */ (field)], 0, String(off));
   // 洞察拿這一支分「他關掉的」和「真的處理好的」：關哪一格，就只認那一種
-  assert.deepEqual(all.filter(key => turnedOff(key, reminderLimits({ [field]: 0 }))), all.filter(mine));
+  for (const off of [0, -1]) assert.deepEqual(all.filter(key => turnedOff(key, reminderLimits({ [field]: off }))), all.filter(mine), String(off));
   assert.deepEqual(all.filter(key => turnedOff(key, reminderLimits({}))), []);
 });
 

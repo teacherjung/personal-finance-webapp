@@ -181,7 +181,7 @@ const hint = (/** @type {string} */ text) => `<p class="oi-hint">${text}</p>`;
 /** 這一頁自己的三個說明；總資產、淨資產、負債、資產分布用總覽的視窗（overview-dialogs.js）。 @param {string} key @param {Model} model @param {Deps} deps @returns {import('./overview-info.js').Info|null} */
 export function assetsInfo(key, { rows, assets, limit, targets, held }, deps) {
   const { esc, wan } = deps;
-  const set = targets > 0 && assets > 0, most = set ? [...rows].sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))[0] : undefined, over = rows.filter(row => row.over).length;
+  const set = targets > 0 && assets > 0, gap = (/** @type {Row} */ row) => Math.abs(gapOf(row, limit)), most = set ? [...rows].sort((a, b) => gap(b) - gap(a))[0] : undefined, over = rows.filter(row => row.over).length;
   const move = held > 0 ? [...rows].filter(row => row.target > 0).sort((a, b) => Math.abs(b.aim - b.value) - Math.abs(a.aim - a.value))[0] : undefined, change = move ? move.aim - move.value : 0;
   const sum = move ? [move.aim, move.value].map(n => Math.round(n) ? amountText(n, deps) : '0 元') : [];
   const lack = targets > 0 ? '目標設好了，還沒有資產可以比。' : '還沒有設定目標。';
@@ -189,7 +189,7 @@ export function assetsInfo(key, { rows, assets, limit, targets, held }, deps) {
     notes: [['投資組合', '股票、債券、黃金 ETF，用最新市值。<a href="#ib">去看</a>'], ['銀行帳戶', '銀行存款和券商現金。<a href="#bank">去看</a>'], ['這一頁', '房產、實體黃金、保單現值、其他資產與負債，在最下面登記。'], ['外幣', '照匯率換算成台幣。'], ['四捨五入', '百分比只寫整數，跟實際最多差 1%。']] };
   const quiet = !(limit > 0);   // 「差多少就提醒我」是 0：只說差多少，不說多還是少才算差太多
   if (key === 'check') return { title: '配置檢查',
-    show: () => ({ value: !set || !most ? '還不能比' : quiet ? `最多差 ${limitText(Math.abs(gapOf(most, limit)))}` : over ? `${over} 項` : '都差不多', lead: !set ? lack : quiet ? '現在不提醒，也不標橘色。' : `${over ? '' : '沒有一類'}跟目標差 ${limitText(limit)} 以上${over ? '的類別' : ''}。`,
+    show: () => ({ value: !set || !most ? '還不能比' : quiet ? `最多差 ${limitText(gap(most))}` : over ? `${over} 項` : '都差不多', lead: !set ? lack : quiet ? '現在不提醒，也不標橘色。' : `${over ? '' : '沒有一類'}跟目標差 ${limitText(limit)} 以上${over ? '的類別' : ''}。`,
       live: most ? equation([['實際', actualText(most) === '—' ? '0%' : actualText(most)], ['目標', aimText(most)], ['差距', gapText(most, limit)]], '−', quiet ? '' : most.over ? 'warn' : 'good') + hint(`用差最多的「${esc(most.name)}」來算。`) : '' }),
     notes: [['差距', '加號是比目標多，減號是比目標少。'], ['提醒', quiet ? '「差多少就提醒我」是 0，所以不提醒。要改，按「設定目標」。' : `差 ${limitText(limit)} 以上就標成橘色，總覽也會提醒。要改，按「設定目標」。`], ['灰色的字', '目標是 0%，也就是沒有設目標的類別。'], ['分母', '按總資產計算，還沒扣除負債。']] };
   if (key === 'plan') return { title: '再平衡試算',
