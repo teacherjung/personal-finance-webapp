@@ -424,6 +424,7 @@ test('本機檔在、STORE_FILE 直接寫「連到別處的資料夾/../帳本�
   assert.equal(fs.realpathSync.native(text), other, '前提：檔案系統自己走，會走到另一個帳本');
   const settle = (/** @type {string} */ file) => { const d = new DatabaseSync(file); d.prepare('SELECT count(*) FROM kv').get(); d.close(); };   // 正常關掉一次，旁邊的兩個檔會收走
   settle(other); settle(used);
+  fs.rmSync(used + '.bak');   // 建假帳本時留下的那一份拿掉：下面要看的是這次啟動自己備份的
   const holds = (/** @type {string} */ file, /** @type {string} */ mark) => { const d = new DatabaseSync(file); try { return /** @type {any} */ (d.prepare("SELECT data FROM kv WHERE key = 'history'").get()).data.includes(mark); } finally { d.close(); } };   // 不可以唯讀開：那樣旁邊的兩個檔會留著
   const shelf = () => fs.readdirSync(join(c.root, 'actual')).sort().map(name => [name, name === 'child' ? '' : sha(join(c.root, 'actual', name))]);
   const kept = shelf();   // 另一個帳本的資料夾裡有什麼、各是什麼內容
@@ -433,6 +434,7 @@ test('本機檔在、STORE_FILE 直接寫「連到別處的資料夾/../帳本�
   assert.equal(r.started, true, r.stderr);
   assert.equal(r.api?.status, 200, r.api?.body);
   assert.deepEqual([marks.used, marks.other].map(m => r.api?.body.includes(m)), [true, false]);
+  assert.equal(holds(used + '.bak', marks.used), true, '啟動時備份的是要開的那一個，放在它旁邊');
   const saved = await openViaRepo(c, text, `db.history.push({ id: ${JSON.stringify(marks.later)}, month: '2026-03', amount: 3 }); await repo.saveDb(db); repo.backupNow(); db.history = (await repo.getDb()).history;`);
   assert.ok(saved.ok && saved.history.includes(marks.later), saved.stdout + saved.stderr);
   fs.rmSync(other + '-wal');
