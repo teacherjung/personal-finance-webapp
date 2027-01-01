@@ -85,6 +85,18 @@ function openControl(root, file, sides, mode = 'rw') {
   return { before, after };
 }
 
+/** 在這個位置做一個外來的 SQLite 檔，旁邊留著沒收尾的 -journal。 @param {string} file */
+function leaveHotJournal(file) {
+  const d = new DatabaseSync(file);
+  d.exec('CREATE TABLE t (x)'); d.exec('INSERT INTO t VALUES (1)'); d.close();
+  // 交易做到一半就結束行程：cache_size 1 逼 SQLite 提交前就把改過的頁寫回主檔、原頁存進 -journal，留下要回滾的熱日誌。
+  exitWithoutClose(`import { DatabaseSync } from 'node:sqlite';
+    const d = new DatabaseSync(${JSON.stringify(file)});
+    d.exec('PRAGMA cache_size = 1'); d.exec('BEGIN');
+    for (let i = 0; i < 500; i++) d.exec('INSERT INTO t VALUES (randomblob(1000))');`);
+  assert.ok(fs.statSync(file + '-journal').size > 0, '夾具要真的留下沒收尾的 -journal');
+}
+
 async function freePort() {
   const s = createServer();
   s.listen(0, '127.0.0.1');
@@ -95,7 +107,12 @@ async function freePort() {
   return port;
 }
 
-/** 直接執行 server.js：等它退出，或印出「已啟動」後打一次 /api/db 再關掉。 @param {{source:string, env:Record<string,any>}} c @param {string=} storeFile */
+/** 帶著替身的那一次，替身要真的被碰到：沒碰到的話，那一題什麼都沒測，照樣是綠的。 @param {{fault?:string}} c @param {string} stderr */
+function faultHit(c, stderr) {
+  if (c.fault) assert.ok(stderr.includes(c.fault), `${c.fault} 沒有被碰到：${stderr}`);
+}
+
+/** 直接執行 server.js：等它退出，或印出「已啟動」後打一次 /api/db 再關掉。 @param {{source:string, env:Record<string,any>, fault?:string}} c @param {string=} storeFile */
 async function startServer(c, storeFile) {
   const port = await freePort();
   const env = { ...c.env, PORT: String(port) };
@@ -117,30 +134,32 @@ async function startServer(c, storeFile) {
     child.kill();
   } else if (child.exitCode === null) child.kill();
   const [code] = await exited;
+  faultHit(c, stderr);
   return { code, started, stdout, stderr, api };
 }
 
-/** 讓子行程裡 fs 的某一支函式（連同它的 .native）碰到資料檔時丟指定的錯誤碼（預先載入的替身），別的檔照常；回傳帶著它的 c。
- * side＝改成碰到資料檔旁邊的那一個才丟；skip＝前幾次照常、之後才丟。
- * @template {{root:string, env:Record<string,any>}} C @param {C} c @param {'statSync'|'lstatSync'|'realpathSync'} name @param {string} code @param {{side?:string, skip?:number}=} when @returns {C} */
-function withFault(c, name, code, { side = '', skip = 0 } = {}) {
-  const preload = join(c.root, 'tmp', name + side + skip + '-fault.mjs');
+/** 讓子行程裡 fs 的某一支函式（連同它的 .native）碰到指定的檔時丟指定的錯誤碼（預先載入的替身），別的檔照常；回傳帶著它的 c。
+ * 碰到時在子行程的錯誤輸出留一句，startServer、openViaRepo 會核它真的被碰到過（faultHit）。
+ * @template {{root:string, env:Record<string,any>}} C @param {C} c @param {'statSync'|'lstatSync'|'accessSync'|'realpathSync'} name @param {string} code @param {string} path @returns {C & { fault: string }} */
+function withFault(c, name, code, path) {
+  const fault = `[替身] ${name} ${code}`;
+  const preload = join(c.root, 'tmp', `${name}-${code}-fault.mjs`);
   fs.writeFileSync(preload, `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
-    let left = ${skip};
     const faulty = (real) => (p, ...rest) => {
-      if (p === process.env.STORE_FILE + '${side}' && left-- <= 0) throw Object.assign(new Error('stand-in ' + p), { code: '${code}' });
-      return real(p, ...rest);
+      if (p !== ${JSON.stringify(path)}) return real(p, ...rest);
+      console.error(${JSON.stringify(fault)});
+      throw Object.assign(new Error('stand-in ' + p), { code: '${code}' });
     };
     const real = fs.${name};
     fs.${name} = faulty(real);
     if (real.native) fs.${name}.native = faulty(real.native);
     syncBuiltinESMExports();`);
-  return { ...c, env: { ...c.env, NODE_OPTIONS: '--import ' + pathToFileURL(preload).href } };
+  return { ...c, fault, env: { ...c.env, NODE_OPTIONS: '--import ' + pathToFileURL(preload).href } };
 }
 
 /** 子行程直接經櫃檯開庫（不經 server.js 的監聽前檢查），回報成功或公開錯誤訊息；回傳最後一次，每一次的結果在 all。
  * attempts > 1＝同一個行程連開幾次：開庫失敗時若沒把連線清掉，第二次會直接拿到上一次的連線、繞過檢查。
- * @param {{source:string, env:Record<string,any>}} c @param {string} storeFile @param {string=} extra @param {number=} attempts */
+ * @param {{source:string, env:Record<string,any>, fault?:string}} c @param {string} storeFile @param {string=} extra @param {number=} attempts */
 async function openViaRepo(c, storeFile, extra = '', attempts = 1) {
   const repo = JSON.stringify(pathToFileURL(join(c.source, 'lib/repo.js')).href);
   const code = `import * as repo from ${repo};
@@ -157,6 +176,7 @@ async function openViaRepo(c, storeFile, extra = '', attempts = 1) {
   // 等 close 而不是 exit：exit 時子行程的輸出可能還沒讀完，有題要核本機終端印了什麼。
   const [exit] = await once(child, 'close');
   assert.equal(exit, 0, stdout + stderr);
+  faultHit(c, stderr);
   return { ...JSON.parse(stdout.trim().split('\n').pop() || '{}'), stdout, stderr };
 }
 
@@ -292,7 +312,7 @@ test('本機檔在、資料檔所在的資料夾進不去：開始監聽前就�
   } finally { fs.chmodSync(dir, 0o700); }
   assert.equal(sha(file), hash);
   // 系統也可能回 EPERM（macOS 用 sandbox-exec 擋一個假資料夾量過）；考題用替身回這個碼。
-  const denied = await openViaRepo(withFault(c, 'statSync', 'EPERM'), file);
+  const denied = await openViaRepo(withFault(c, 'statSync', 'EPERM', file), file);
   assert.equal(denied.ok, false, denied.stdout);
   check(denied.message, 'EPERM');
 });
@@ -337,15 +357,25 @@ test('本機檔在、真帳本旁邊的 -wal 或 -shm 不能讀或不能寫：�
     assert.deepEqual(sideHashes(file), hashes, label);
     assert.deepEqual(listing(c.root), before, label);
   }
-  // 斷掉的連結也算在：只有確認真的不在才略過。
-  fs.renameSync(file + '-wal', file + '-kept');
-  fs.symlinkSync('nowhere', file + '-wal');
-  const broken = await openViaRepo(c, file);
-  assert.equal(broken.ok, false, broken.stdout);
-  check(broken.message, broken.stderr, '-wal', '斷掉的連結');
-  fs.unlinkSync(file + '-wal');
-  fs.renameSync(file + '-kept', file + '-wal');
-  assert.deepEqual(sideHashes(file), hashes);
+  // 壞掉的連結也算在：只有確認真的不在才略過。那不是權限，說成權限會叫人查錯地方：公開訊息說無法開啟，本機終端說是哪一種壞法。
+  for (const [side, to, why] of [['-wal', 'nowhere', '是一個連結，指到的檔不在（ENOENT）'], ['-shm', 'store.db-shm', '是一個連結，一直繞圈，走不到真的檔（ELOOP）']]) {
+    fs.renameSync(file + side, file + '-kept');
+    fs.symlinkSync(to, file + side);
+    const r = await startServer(c, link);
+    const o = await openViaRepo(c, file);
+    fs.unlinkSync(file + side);
+    fs.renameSync(file + '-kept', file + side);
+    assert.equal(r.started, false, side + ' ' + r.stdout);
+    assert.equal(r.code, 1, side + ' ' + r.stderr);
+    assert.equal(o.ok, false, side + ' ' + o.stdout);
+    for (const [text, stderr] of [[r.stderr, r.stderr], [o.message, o.stderr]]) {
+      assert.match(text, /本機資料庫無法開啟/, side);
+      assert.doesNotMatch(text, /權限|桌面捷徑/, side);
+      assert.ok(stderr.includes('原因：' + JSON.stringify(`資料檔旁邊的 ${side} 檔${why}：${file}${side}`)), side + ' ' + stderr);
+    }
+    assert.ok(!o.message.includes(c.root), '公開訊息不可帶本機位置');
+    assert.deepEqual(sideHashes(file), hashes, side);
+  }
   const back = await openViaRepo(c, link);
   assert.ok(back.ok && back.history.includes(mark), back.stdout + back.stderr);
   // 正常關掉一次，SQLite 會把兩個都收走。
@@ -362,8 +392,8 @@ test('本機檔在、資料檔或它旁邊的檔查不出來（讀取出錯，�
   await makeLedger(t, file, 'binding-unknown-' + process.pid + '-' + Date.now());
   const hashes = sideHashes(file);
   const before = listing(c.root);
-  for (const [name, when, at] of /** @type {const} */ ([['statSync', {}, file], ['realpathSync', {}, file], ['lstatSync', { side: '-wal' }, file + '-wal']])) {
-    const bad = withFault(c, name, 'EIO', when);
+  for (const [name, at, which] of /** @type {const} */ ([['statSync', file, '資料檔'], ['accessSync', file, '資料檔'], ['realpathSync', file, '資料檔'], ['lstatSync', file + '-wal', '資料檔旁邊的 -wal 檔']])) {
+    const bad = withFault(c, name, 'EIO', at);
     const r = await startServer(bad, file);
     assert.equal(r.started, false, name + ' ' + r.stdout);
     assert.equal(r.code, 1, r.stderr);
@@ -372,7 +402,7 @@ test('本機檔在、資料檔或它旁邊的檔查不出來（讀取出錯，�
     for (const [text, stderr] of [[r.stderr, r.stderr], [o.message, o.stderr]]) {
       assert.match(text, /本機資料庫無法開啟/, name);
       assert.doesNotMatch(text, /不存在|權限|桌面捷徑/, name);
-      assert.ok(stderr.includes('原因：' + JSON.stringify(`查不出這個檔的狀況（EIO）：${at}`)), name + ' ' + stderr);
+      assert.ok(stderr.includes('原因：' + JSON.stringify(`${which}的狀況查不出來（EIO）：${at}`)), name + ' ' + stderr);
     }
     assert.ok(!o.message.includes(c.root), '公開訊息不可帶本機位置');
     assert.deepEqual(sideHashes(file), hashes, name);
@@ -380,6 +410,59 @@ test('本機檔在、資料檔或它旁邊的檔查不出來（讀取出錯，�
   assert.deepEqual(listing(c.root), before);
   const ok = await openViaRepo(c, file);
   assert.equal(ok.ok, true, '對照：拿掉替身就開得起來 ' + ok.stdout);
+});
+
+test('本機檔在、STORE_FILE 直接寫「連到別處的資料夾/../帳本」：檢查、讀寫、說日誌在哪裡，三件都是同一個檔；另一個帳本怎麼了都不影響，也不會被改到', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {
+  const c = fixture(t, 'file');
+  fs.mkdirSync(join(c.root, 'actual', 'child'), { recursive: true });
+  fs.symlinkSync(join('actual', 'child'), join(c.root, 'hop'));
+  const text = `${c.root}/hop/../book.db`;   // 不可以用 join 組：它會先把 `..` 消掉
+  const other = join(c.root, 'actual', 'book.db'), used = join(c.root, 'book.db');
+  const tag = process.pid + '-' + Date.now(), marks = { other: 'hop-other-' + tag, used: 'hop-used-' + tag, later: 'hop-later-' + tag };
+  await makeLedger(t, other, marks.other);
+  await makeLedger(t, used, marks.used);
+  assert.equal(fs.realpathSync.native(text), other, '前提：檔案系統自己走，會走到另一個帳本');
+  const settle = (/** @type {string} */ file) => { const d = new DatabaseSync(file); d.prepare('SELECT count(*) FROM kv').get(); d.close(); };   // 正常關掉一次，旁邊的兩個檔會收走
+  settle(other); settle(used);
+  const kept = sideHashes(other);
+  // 另一個帳本旁邊的檔唯讀，跟這次要開的沒有關係：照常啟動，讀到的、存進去的都是要開的那一個。
+  fs.writeFileSync(other + '-wal', '', { mode: 0o400 });
+  const r = await startServer(c, text);
+  assert.equal(r.started, true, r.stderr);
+  assert.equal(r.api?.status, 200, r.api?.body);
+  assert.deepEqual([marks.used, marks.other].map(m => r.api?.body.includes(m)), [true, false]);
+  const saved = await openViaRepo(c, text, `db.history.push({ id: ${JSON.stringify(marks.later)}, month: '2026-03', amount: 3 }); await repo.saveDb(db); db.history = (await repo.getDb()).history;`);
+  assert.ok(saved.ok && saved.history.includes(marks.later), saved.stdout + saved.stderr);
+  fs.rmSync(other + '-wal');
+  assert.deepEqual(sideHashes(other), kept, '另一個帳本沒有被改到');
+  settle(used);
+  assert.ok(fs.readFileSync(used).includes(marks.later), '存進去的在要開的那一個');
+  // 換成要開的那一個旁邊的檔唯讀：拒絕，說的是它旁邊的那一個。
+  fs.writeFileSync(used + '-shm', 's', { mode: 0o400 });
+  const refused = await startServer(c, text), asked = await openViaRepo(c, text);
+  assert.equal(refused.started, false, refused.stdout);
+  assert.equal(asked.ok, false, asked.stdout);
+  for (const [said, stderr] of [[refused.stderr, refused.stderr], [asked.message, asked.stderr]]) {
+    assert.match(said, /資料檔旁邊的 -shm 檔讀寫權限不對/);
+    assert.ok(stderr.includes('要查看的檔：' + JSON.stringify(used + '-shm')), stderr);
+  }
+  fs.rmSync(used + '-shm');
+  // 要開的那一個是空的或只有 1 位元組：在 SQLite 開檔之前就停下，不然它會把旁邊的 -wal 刪掉。
+  const whole = fs.readFileSync(used);
+  for (const [size, reason] of /** @type {const} */ ([[0, /資料檔是空的/], [1, /資料檔只有 1 個位元組/]])) {
+    fs.writeFileSync(used, whole.subarray(0, size));
+    fs.writeFileSync(used + '-wal', 'only-here');
+    const o = await openViaRepo(c, text);
+    assert.match(o.message, reason);
+    assert.equal(fs.readFileSync(used + '-wal', 'utf8'), 'only-here', '旁邊的 -wal 還在');
+  }
+  fs.rmSync(used); fs.rmSync(used + '-wal');
+  // 要開的那一個旁邊有沒收尾的日誌：印的是它旁邊的那一個，不是另一個帳本旁邊（那裡沒有日誌）。
+  leaveHotJournal(used);
+  const hot = await openViaRepo(c, text);
+  assert.match(hot.message, /沒收尾的日誌/);
+  assert.ok(hot.stderr.includes('日誌：' + JSON.stringify(used + '-journal')), hot.stderr);
+  assert.deepEqual(sideHashes(other), kept, '從頭到尾，另一個帳本都沒有被改到');
 });
 
 test('本機檔在、STORE_FILE 是先走進目錄連結再回上一層的連結（`hop/../store.db`）：看的是真的會開的那一個帳本旁邊，不是連結旁邊同名的那一個', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {
@@ -448,14 +531,7 @@ test('本機檔在、STORE_FILE 指到不是這個網頁帳本的 SQLite 檔：�
 test('本機檔在、STORE_FILE 指到旁邊帶沒收尾 -journal 的外來 SQLite 檔：唯讀確認時就拒絕、理由說是日誌，主檔與 -journal 位元組不變、沒多出檔', async (t) => {
   const c = fixture(t, 'file');
   const file = join(c.root, 'hot.db');
-  const d = new DatabaseSync(file);
-  d.exec('CREATE TABLE t (x)'); d.exec('INSERT INTO t VALUES (1)'); d.close();
-  // 交易做到一半就結束行程：cache_size 1 逼 SQLite 提交前就把改過的頁寫回主檔、原頁存進 -journal，留下要回滾的熱日誌。
-  exitWithoutClose(`import { DatabaseSync } from 'node:sqlite';
-    const d = new DatabaseSync(${JSON.stringify(file)});
-    d.exec('PRAGMA cache_size = 1'); d.exec('BEGIN');
-    for (let i = 0; i < 500; i++) d.exec('INSERT INTO t VALUES (randomblob(1000))');`);
-  assert.ok(fs.statSync(file + '-journal').size > 0, '夾具要真的留下沒收尾的 -journal');
+  leaveHotJournal(file);
   const control = openControl(c.root, file, ['-journal']);
   assert.notEqual(control.after.main, control.before.main, '對照：讀寫連線會回滾日誌、改到主檔');
   assert.equal(control.after['-journal'], null, '對照：讀寫連線會把 -journal 收掉');
@@ -488,8 +564,8 @@ test('本機檔在、STORE_FILE 指到旁邊帶沒收尾 -journal 的外來 SQLi
   assert.equal(viaLink.ok, false, viaLink.stdout);
   assert.match(viaLink.message, /沒收尾的日誌/);
   assert.ok(viaLink.stderr.includes('日誌：' + JSON.stringify(file + '-journal')), '要印真檔旁邊的那一個：' + viaLink.stderr);
-  // 開檔前查得到真檔、說日誌時卻查不到了：低階錯誤的原文帶著本機位置，不可取代這則拒絕跑到公開訊息裡；位置也還是要印得對。
-  const unresolved = await openViaRepo(withFault(c, 'realpathSync', 'EIO', { skip: 1 }), file);
+  // 開檔前查得到真檔、說日誌時卻查不出它的資料夾（realStoreFile 只在說日誌時問）：低階錯誤的原文帶著本機位置，不可取代這則拒絕跑到公開訊息裡；位置也還是要印得對。
+  const unresolved = await openViaRepo(withFault(c, 'realpathSync', 'EIO', c.root), file);
   assert.match(unresolved.message, /沒收尾的日誌/);
   assert.ok(unresolved.stderr.includes('日誌：' + JSON.stringify(file + '-journal')), unresolved.stderr);
   assert.deepEqual(sideHashes(file), hashes);

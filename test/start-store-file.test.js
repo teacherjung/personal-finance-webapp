@@ -73,17 +73,23 @@ function makeEntry(t) {
 /** 旁邊那個檔的拒絕要在同一行說出是哪一個、在哪裡：名稱說錯而位置對，照著看的人會去查錯的檔。 */
 const sideLine = (/** @type {string} */ real, /** @type {string} */ side) => `資料檔旁邊的 ${side} 檔要能讀也要能寫，現在的權限不行：${real}${side}\n`;
 
-/** 讓 start.command 叫起來的 node 碰到指定的檔時丟指定的錯誤碼（預先載入的替身），別的檔照常；回傳要帶給 run 的環境變數。
- * @param {string} dir @param {string} name @param {string} path @param {string} code */
-function withFault(dir, name, path, code) {
+/** 跑一次 start.command，讓它叫起來的 node 碰到指定的檔時丟指定的錯誤碼（預先載入的替身），別的檔照常；替身一次都沒碰到就紅（沒碰到＝那一題什麼都沒測）。
+ * @param {{ dir: string, run: (env?: Record<string, string>) => any }} entry @param {string} name @param {string} path @param {string} code */
+function runWithFault({ dir, run }, name, path, code) {
   const preload = join(dir, `${name}-${code}.mjs`);
   writeFileSync(preload, `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
-    const faulty = (real) => (p, ...rest) => { if (p === ${JSON.stringify(path)}) throw Object.assign(new Error('stand-in'), { code: '${code}' }); return real(p, ...rest); };
+    const faulty = (real) => (p, ...rest) => {
+      if (p !== ${JSON.stringify(path)}) return real(p, ...rest);
+      console.error('替身碰到了');
+      throw Object.assign(new Error('stand-in'), { code: '${code}' });
+    };
     const real = fs.${name};
     fs.${name} = faulty(real);
     if (real.native) fs.${name}.native = faulty(real.native);
     syncBuiltinESMExports();`);
-  return { NODE_OPTIONS: '--import ' + pathToFileURL(preload).href };
+  const r = run({ NODE_OPTIONS: '--import ' + pathToFileURL(preload).href });
+  assert.ok(r.out.includes('替身碰到了'), `${name} ${path} 沒有被碰到：${r.out}`);
+  return r;
 }
 
 /** 在暫存資料夾外層放一個假的資料檔（路徑含空白，跟常見的使用者資料夾名稱同型）。 */
@@ -156,7 +162,7 @@ const REASON = {
   noData: /找不到 \.store-file\.local 指的資料檔，或它是空的/,
   perm: /資料檔要能讀也要能寫/,
   oneByte: /資料檔只有 1 個位元組，跟空檔一樣不能開/,
-  size: /量不到資料檔的大小（node 指令失敗）/,
+  broken: /資料檔的狀況查不出來（node 指令失敗）/,
   folder: /資料檔所在的資料夾進不去/,
 };
 
@@ -254,20 +260,24 @@ test('檔指到的資料檔所在的資料夾進不去、再上一層進不去�
   }
   assert.equal(readFileSync(data, 'utf8'), 'fake-ledger');
   // 系統也可能回 EPERM（macOS 用 sandbox-exec 擋一個假資料夾量過）；考題用替身回這個碼。
-  const { dir, project, run, point } = makeEntry(t);
-  point(data);
-  assertRefused(run(withFault(dir, 'statSync', data, 'EPERM')), project, REASON.folder);
+  const entry = makeEntry(t);
+  entry.point(data);
+  assertRefused(runWithFault(entry, 'statSync', data, 'EPERM'), entry.project, REASON.folder);
 });
 
-test('資料檔或它旁邊的檔查不出來（讀取出錯，不是沒有也不是權限）：拒絕啟動，把系統給的原因印出來，不說成找不到、不說成權限', skipWin, (t) => {
-  const { dir, project, run, point } = makeEntry(t);
+test('資料檔或它旁邊的檔查不出來（讀取出錯，不是沒有也不是權限）：拒絕啟動，把系統給的原因印出來，不說成找不到、不說成權限、不說成量不到大小', skipWin, (t) => {
+  const entry = makeEntry(t), { dir, project, point } = entry;
   const data = makeDataFile(dir), real = realpathSync(data);
   point(data);
-  for (const [name, path, said] of [
-    ['statSync', data, `量不到資料檔的大小（EIO）：${real}\n`],
-    ['realpathSync', data, `量不到資料檔的大小（EIO）：${real}\n`],
-    ['lstatSync', real + '-shm', `量不到資料檔旁邊 -shm 檔的大小（EIO）：${real}-shm\n`],
-  ]) assertRefused(run(withFault(dir, name, path, 'EIO')), project, said);
+  for (const side of ['-wal', '-shm']) writeFileSync(data + side, 'x');
+  for (const [name, path, which] of [
+    ['statSync', data, '資料檔'], ['accessSync', data, '資料檔'], ['realpathSync', data, '資料檔'],
+    ...['-wal', '-shm'].flatMap((side) => ['lstatSync', 'accessSync'].map((name) => [name, real + side, `資料檔旁邊的 ${side} 檔`])),
+  ]) {
+    const r = runWithFault(entry, name, path, 'EIO');
+    assertRefused(r, project, `無法啟動：${which}的狀況查不出來（EIO）：${path === data ? real : path}\n`);
+    assert.doesNotMatch(r.out, /找不到|權限|大小/, name + ' ' + path);
+  }
 });
 
 test('資料檔旁邊的 -wal 或 -shm 不能讀或不能寫：拒絕啟動、說出是哪一個，檔案都不動；權限正常或兩個都不在就照常啟動', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
@@ -298,10 +308,36 @@ test('資料檔旁邊的 -wal 或 -shm 不能讀或不能寫：拒絕啟動、�
   }
   rmSync(files[1]); rmSync(files[2]);
   assert.equal(run().status, 0, '兩個都不在是正常的');
-  // 斷掉的連結也算在：只有確認真的不在才略過。
-  symlinkSync('nowhere', files[1]);
+  // 壞掉的連結也算在：只有確認真的不在才略過。那不是權限，說成權限會叫人查錯地方。
+  for (const [side, to, why] of [['-wal', 'nowhere', '是一個連結，指到的檔不在（ENOENT）'], ['-shm', 'store.db-shm', '是一個連結，一直繞圈，走不到真的檔（ELOOP）']]) {
+    symlinkSync(to, data + side);
+    forget();
+    const r = run();
+    rmSync(data + side);
+    assertRefused(r, project, `無法啟動：資料檔旁邊的 ${side} 檔${why}：${real}${side}\n`);
+    assert.doesNotMatch(r.out, /權限/, side);
+  }
+});
+
+test('檔裡直接寫「連到別處的資料夾/../帳本」：查的是網頁真的會打開的那一個，另一個帳本怎麼了都不管', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
+  const { dir, project, run, point, forget } = makeEntry(t);
+  mkdirSync(join(dir, 'actual', 'child'), { recursive: true });
+  symlinkSync(join('actual', 'child'), join(dir, 'hop'));
+  const text = `${dir}/hop/../book.db`, other = join(dir, 'actual', 'book.db'), used = join(dir, 'book.db');   // text 不可以用 join 組：它會先把 `..` 消掉
+  writeFileSync(other, 'another-ledger'); writeFileSync(used, 'fake-ledger');
+  point(text);
+  assert.equal(readFileSync(text, 'utf8'), 'another-ledger', '前提：檔案系統自己走，會走到另一個；網頁開的是哪一個由 test/store-binding.test.js 量');
+  writeFileSync(other + '-wal', 'w', { mode: 0o400 });
+  const ok = run();
+  assert.equal(ok.status, 0, ok.out);
+  assert.equal(ok.storeFile, text, '帶過去的還是檔裡寫的那一串');
+  chmodSync(other + '-wal', 0o600);
+  writeFileSync(used + '-wal', 'w', { mode: 0o400 });
   forget();
-  assertRefused(run(), project, sideLine(real, '-wal'));
+  assertRefused(run(), project, sideLine(realpathSync(used), '-wal'));
+  rmSync(used + '-wal'); rmSync(used);
+  const gone = run();
+  assertRefused(gone, project, REASON.noData, () => assert.ok(gone.out.includes(`：${used}\n`), '印的是真的去看的那一個：' + gone.out));
 });
 
 test('連結裡先走進目錄連結再回上一層（`hop/../main.db`）：照檔案系統真的走到的那一個帳本查，不看連結旁邊同名的那一個', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
@@ -342,7 +378,7 @@ test('主檔名長到後面接不下 -wal：查不出旁邊有沒有那個檔，
   const long = join(realpathSync(dir), 'x'.repeat(253));
   writeFileSync(long, 'fake-ledger');
   point(long);
-  assertRefused(run(), project, `量不到資料檔旁邊 -wal 檔的大小（ENAMETOOLONG）：${long}-wal\n`);
+  assertRefused(run(), project, `無法啟動：資料檔旁邊的 -wal 檔的狀況查不出來（ENAMETOOLONG）：${long}-wal\n`);
 });
 
 test('呼叫端的 SHELLOPTS 開著 errexit：找不到、資料夾進不去、旁邊的檔唯讀，三種都照樣把理由說出來', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
@@ -373,7 +409,7 @@ test('看資料檔狀況的那一支自己壞掉：在 npm 之前停下；先印
     const data = makeDataFile(dir);
     point(data);
     writeFileSync(join(dir, 'bin', 'node'), `#!/bin/sh\nif [ "$1" = lib/store-file-check.js ]; then ${body}; fi\nexec ${quote(process.execPath)} "$@"\n`, { mode: 0o700 });
-    assertRefused(run(), project, REASON.size, () => assert.equal(readFileSync(data, 'utf8'), 'fake-ledger'));
+    assertRefused(run(), project, REASON.broken, () => assert.equal(readFileSync(data, 'utf8'), 'fake-ledger'));
   }
 });
 

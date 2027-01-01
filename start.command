@@ -50,7 +50,7 @@ if [ -e .store-file.local ] || [ -L .store-file.local ]; then
   CHECKED=0
   node lib/store-file-check.js "$STORE_PATH" || CHECKED=$?
   [ "$CHECKED" -ne 3 ] || { pause_if_interactive; exit 1; }
-  [ "$CHECKED" -eq 0 ] || fail_start "量不到資料檔的大小（node 指令失敗）：$STORE_PATH
+  [ "$CHECKED" -eq 0 ] || fail_start "資料檔的狀況查不出來（node 指令失敗）：$STORE_PATH
 這次不啟動。請把這段訊息交給協作者檢查。"
 else
   # 帶空字串當作沒帶，跟 lib/store.js 的判法一樣。

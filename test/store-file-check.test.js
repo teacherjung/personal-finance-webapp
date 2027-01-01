@@ -8,6 +8,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
 import { realStoreFile, storeFileProblem } from '../lib/store-file-check.js';
 
 const skipWin = { skip: process.platform === 'win32' };
@@ -20,41 +21,74 @@ function folder(t) {
   return dir;
 }
 
-/** 讓 fs 的某一支函式碰到指定的檔時丟指定的錯誤碼，跑完 work 就還原。
+/** 照正式開庫的開法（lib/store.js：file: URI、先唯讀）開一次，回 SQLite 自己說的真檔位置。 @param {string} path @returns {string} */
+function opened(path) {
+  const location = pathToFileURL(path);
+  location.searchParams.set('mode', 'ro');
+  const d = new DatabaseSync(location.href);
+  try { return /** @type {any} */ (d.prepare('PRAGMA database_list').get()).file; } finally { d.close(); }
+}
+
+/** 讓 fs 的某一支函式碰到指定的檔時丟指定的錯誤碼，跑完 work 就還原；一次都沒碰到就紅（沒碰到＝那一題什麼都沒測）。
  * @template T @param {any} holder @param {string} name @param {string} path @param {string} code @param {() => T} work @returns {T} */
 function withFault(holder, name, path, code, work) {
   const real = holder[name];
+  let hits = 0;
   const faulty = (/** @type {string} */ p, /** @type {any[]} */ ...rest) => {
-    if (p === path) throw Object.assign(new Error('stand-in'), { code });
+    if (p === path) { hits++; throw Object.assign(new Error('stand-in'), { code }); }
     return real(p, ...rest);
   };
   holder[name] = Object.assign(faulty, real);
   syncBuiltinESMExports();
-  try { return work(); } finally { holder[name] = real; syncBuiltinESMExports(); }
+  try {
+    const said = work();
+    assert.ok(hits, `替身要真的被碰到：${name} ${path}`);
+    return said;
+  } finally { holder[name] = real; syncBuiltinESMExports(); }
 }
 
-test('真檔在哪裡：跟 SQLite 開同一個位置時自己說的一樣（相對與絕對的連結、兩層連結、走進目錄連結再回上一層、檔名最後是換行）', skipWin, (t) => {
+test('真檔在哪裡：跟正式開庫時 SQLite 自己說的一樣（相對與絕對的連結、兩層連結、走進目錄連結再回上一層、檔名最後是換行）', skipWin, (t) => {
   const dir = folder(t);
   fs.mkdirSync(join(dir, 'actual', 'child'), { recursive: true });
   fs.symlinkSync(join('actual', 'child'), join(dir, 'hop'));
   const ledger = (/** @type {string} */ name) => { const d = new DatabaseSync(join(dir, name)); d.exec('CREATE TABLE t (x)'); d.close(); return name; };
   const link = (/** @type {string} */ to, /** @type {string} */ name) => { fs.symlinkSync(to, join(dir, name)); return name; };
-  const shapes = [
+  const shapes = [   // 最後一行是設定裡直接寫 `..`、`.`、兩條斜線的，其他的 `..` 在連結指到的位置裡
     ledger('plain.db'), ledger('帳 本.db'), ledger('actual/inner.db'), ledger('actual/main.db'),
     link('actual/inner.db', 'relative.db'), link(join(dir, 'actual/inner.db'), 'absolute.db'), link('relative.db', 'twice.db'),
-    link('hop/../main.db', 'up.db'), link('up.db', 'up-twice.db'), link('hop/../../plain.db', 'up-up.db'), 'hop/../main.db',
-    link(ledger('newline.db\n'), 'to-newline.db'),
+    link('hop/../main.db', 'up.db'), link('up.db', 'up-twice.db'), link('hop/../../plain.db', 'up-up.db'),
+    link(ledger('newline.db\n'), 'to-newline.db'), ledger('100%2F#?.db'),
+    'hop/../main.db', 'hop/../hop/../up.db', './/actual/./child/../main.db',
   ];
   // 連結旁邊也有同名的檔時，用字面消掉 `..` 會走到它那裡去。
   ledger('main.db');
   for (const shape of shapes) {
     const path = `${dir}/${shape}`;   // 不可以用 join 組：它會先把 `..` 消掉
-    const d = new DatabaseSync(path);
-    const said = /** @type {any} */ (d.prepare('PRAGMA database_list').get()).file;
-    d.close();
-    assert.equal(realStoreFile(path), said, JSON.stringify(shape));
+    assert.equal(realStoreFile(path), opened(path), JSON.stringify(shape));
   }
-  assert.notEqual(realStoreFile(`${dir}/up.db`), join(dir, 'main.db'), '前提：旁邊同名的那一個是另一個檔');
+  assert.equal(realStoreFile(`${dir}/up.db`), join(dir, 'actual', 'main.db'), '前提：連結指到的 `..` 照檔案系統走，是 actual 裡的那一個');
+  assert.equal(realStoreFile(`${dir}/hop/../main.db`), join(dir, 'main.db'), '前提：設定裡直接寫的 `..` 先消掉，是旁邊同名的那一個');
+});
+
+test('設定裡直接寫「連到別處的資料夾/../帳本」：看的是開庫真的會打開的那一個，另一個怎麼了都不管', needsPermissions, (t) => {
+  /** @type {Record<string, (p: string) => void>} */ const spoil = {
+    perm: p => fs.chmodSync(p, 0o400), empty: p => fs.writeFileSync(p, ''), oneByte: p => fs.writeFileSync(p, 'x'), missing: p => fs.rmSync(p),
+    notFile: p => { fs.rmSync(p); fs.mkdirSync(p); }, side: p => fs.writeFileSync(p + '-wal', 'w', { mode: 0o400 }),
+  };
+  for (const [kind, harm] of Object.entries(spoil)) for (const which of ['另一個', '要開的']) {
+    const dir = folder(t);
+    fs.mkdirSync(join(dir, 'actual', 'child'), { recursive: true });
+    fs.symlinkSync(join('actual', 'child'), join(dir, 'hop'));
+    const text = `${dir}/hop/../book.db`, other = join(dir, 'actual', 'book.db'), used = join(dir, 'book.db');
+    for (const p of [other, used]) { const d = new DatabaseSync(p); d.exec('CREATE TABLE t (x)'); d.close(); }
+    assert.equal(opened(text), used, '前提：正式開庫打開的是這一個');
+    assert.equal(fs.realpathSync.native(text), other, '前提：檔案系統自己走，會走到另一個');
+    assert.equal(storeFileProblem(text), null, '對照：兩個都好好的');
+    harm(which === '另一個' ? other : used);
+    const said = storeFileProblem(text);
+    if (which === '另一個') assert.equal(said, null, kind);
+    else assert.deepEqual([said?.kind, said?.at], [kind, kind === 'side' ? used + '-wal' : used]);
+  }
 });
 
 test('真檔解不到底時：一層一層走，回走得到的最後一段；路徑裡的 `..` 不自己消掉，連結繞圈也停得下來', needsPermissions, (t) => {
@@ -70,7 +104,7 @@ test('真檔解不到底時：一層一層走，回走得到的最後一段；�
   fs.chmodSync(locked, 0o600);
   try {
     for (const name of ['locked/store.db', 'once.db', 'twice.db']) assert.equal(realStoreFile(join(dir, name)), join(locked, 'store.db'), name);
-    assert.equal(realStoreFile(join(dir, 'up.db')), `${dir}/locked/child/../store.db`, '進不去，就不知道 `..` 會回到哪裡');
+    assert.equal(realStoreFile(join(dir, 'up.db')), `${dir}/locked/child/../store.db`, '進不去，就不知道連結裡的 `..` 會回到哪裡');
   } finally { fs.chmodSync(locked, 0o700); }
   assert.ok([join(dir, 'a.db'), join(dir, 'b.db')].includes(realStoreFile(join(dir, 'a.db'))));
 });
@@ -81,8 +115,8 @@ test('相對位置：印得出完整的位置', needsPermissions, (t) => {
   fs.mkdirSync(join(dir, 'locked', 'child'), { recursive: true });
   fs.chmodSync(join(dir, 'locked'), 0o600);
   process.chdir(dir);
-  // 後面那一個連所在的資料夾都解不出來，要靠程式自己補成完整的位置
-  try { for (const name of ['locked/store.db', 'locked/child/store.db']) assert.equal(realStoreFile(name), join(dir, name)); } finally { process.chdir(before); fs.chmodSync(join(dir, 'locked'), 0o700); }
+  // 第二個連所在的資料夾都解不出來，要靠程式自己補成完整的位置
+  try { for (const name of ['locked/store.db', 'locked/child/store.db', 'locked/../locked/store.db']) assert.equal(realStoreFile(name), join(dir, name)); } finally { process.chdir(before); fs.chmodSync(join(dir, 'locked'), 0o700); }
 });
 
 test('分得出三件事：那裡沒有這個檔、進不去看不到、查不出來', needsPermissions, (t) => {
@@ -100,14 +134,19 @@ test('分得出三件事：那裡沒有這個檔、進不去看不到、查不�
   }
   fs.chmodSync(join(dir, 'ledger'), 0o600);
   try { assert.deepEqual(storeFileProblem(file), { kind: 'folder', at: file }); } finally { fs.chmodSync(join(dir, 'ledger'), 0o700); }
-  assert.deepEqual(withFault(fs, 'statSync', file, 'EPERM', () => storeFileProblem(file)), { kind: 'folder', at: file });
-  assert.deepEqual(withFault(fs, 'statSync', file, 'EIO', () => storeFileProblem(file)), { kind: 'unknown', at: file, code: 'EIO' });
-  assert.deepEqual(withFault(fs.realpathSync, 'native', file, 'EIO', () => storeFileProblem(file)), { kind: 'unknown', at: file, code: 'EIO' });
-  assert.deepEqual(withFault(fs, 'accessSync', file, 'EIO', () => storeFileProblem(file)), { kind: 'unknown', at: file, code: 'EIO' });
-  for (const code of ['EACCES', 'EPERM', 'EROFS']) assert.deepEqual(withFault(fs, 'accessSync', file, code, () => storeFileProblem(file)), { kind: 'perm', at: file }, code);
+  // 三個步驟各丟每一種碼：只有系統說是權限的才說成權限；說不準的把系統給的碼留著。
+  const unsure = (/** @type {string} */ code, why = '的狀況查不出來') => ({ kind: 'unknown', at: file, why: '資料檔' + why, code });
+  const codes = ['EACCES', 'EPERM', 'ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP', 'EROFS', 'EIO', 'EMFILE'];
+  for (const code of codes) {
+    const denied = code === 'EACCES' || code === 'EPERM', disk = code === 'EROFS' ? '在唯讀的磁碟上' : undefined;
+    const ask = (/** @type {any} */ holder, /** @type {string} */ name) => withFault(holder, name, file, code, () => storeFileProblem(file));
+    assert.deepEqual(ask(fs, 'statSync'), denied ? { kind: 'folder', at: file } : code in missing ? { kind: 'missing', at: file } : unsure(code, disk), 'statSync ' + code);
+    assert.deepEqual(ask(fs, 'accessSync'), denied ? { kind: 'perm', at: file } : unsure(code, disk), 'accessSync ' + code);
+    assert.deepEqual(ask(fs.realpathSync, 'native'), unsure(code, disk), 'realpathSync.native ' + code);
+  }
 });
 
-test('旁邊的 -wal、-shm：不在就略過，在而不能用說是權限，查不出來的停下（含名字長到系統不收）；連結也照真檔旁邊的看', needsPermissions, (t) => {
+test('旁邊的 -wal、-shm：不在就略過；系統說是權限的才說是權限，壞掉的連結說是連結，其他的說查不出來；帳本是連結時照真檔旁邊的看', needsPermissions, (t) => {
   const dir = folder(t);
   const file = join(dir, 'store.db'), link = join(dir, 'alias.db');
   fs.writeFileSync(file, 'fake-ledger');
@@ -120,13 +159,28 @@ test('旁邊的 -wal、-shm：不在就略過，在而不能用說是權限，�
     assert.equal(ask(), null, '在而且能用');
     for (const mode of [0o400, 0o200, 0o000]) { fs.chmodSync(at, mode); assert.deepEqual(ask(), { kind: 'side', at, side }, mode.toString(8)); }
     fs.rmSync(at, { force: true });
-    fs.writeFileSync(at, 'x');
-    for (const code of ['EACCES', 'EPERM', 'EROFS']) assert.deepEqual(withFault(fs, 'accessSync', at, code, ask), { kind: 'side', at, side }, code);
-    assert.deepEqual(withFault(fs, 'accessSync', at, 'EIO', ask), { kind: 'unknown', at, side, code: 'EIO' }, '檔在，讀寫權限查不出來');
-    fs.rmSync(at);
-    for (const to of ['nowhere', 'store.db' + side]) { fs.symlinkSync(to, at); assert.deepEqual(ask(), { kind: 'side', at, side }, '斷掉的、繞圈的連結也算在'); fs.rmSync(at); }
-    for (const code of ['EACCES', 'EPERM']) assert.deepEqual(withFault(fs, 'lstatSync', at, code, ask), { kind: 'side', at, side }, code);
-    assert.deepEqual(withFault(fs, 'lstatSync', at, 'EIO', ask), { kind: 'unknown', at, side, code: 'EIO' });
+    /** @param {string} code @param {string} why */
+    const unsure = (code, why) => ({ kind: 'unknown', at, side, why: `資料檔旁邊的 ${side} 檔${why}`, code });
+    const gone = '是一個連結，指到的檔不在', loop = '是一個連結，一直繞圈，走不到真的檔', dunno = '的狀況查不出來';
+    // 真的壞連結：指到不在的、中間不是資料夾的、名字長到系統不收的、指回自己的
+    for (const [to, code, why] of [['nowhere', 'ENOENT', gone], ['store.db/x', 'ENOTDIR', gone], ['x'.repeat(300), 'ENAMETOOLONG', gone], ['store.db' + side, 'ELOOP', loop]]) {
+      fs.symlinkSync(to, at);
+      assert.throws(() => fs.accessSync(at), { code }, '前提：系統真的回這個碼');
+      assert.deepEqual(ask(), unsure(code, why), code);
+      fs.rmSync(at);
+    }
+    // 兩個步驟各丟每一種碼，旁邊那個是一般檔、是連結各一次
+    for (const code of ['EACCES', 'EPERM', 'ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP', 'EROFS', 'EIO', 'EMFILE']) for (const isLink of [false, true]) {
+      if (isLink) fs.symlinkSync('store.db', at); else fs.writeFileSync(at, 'x');
+      const denied = code === 'EACCES' || code === 'EPERM', label = `${code} ${isLink ? '連結' : '一般檔'}`;
+      const why = code === 'EROFS' ? '在唯讀的磁碟上' : !isLink ? dunno : code === 'ELOOP' ? loop : ['ENOENT', 'ENOTDIR', 'ENAMETOOLONG'].includes(code) ? gone : dunno;
+      // 一般檔看的時候剛好不見了＝正在關的程式把它收走，照常往下
+      const want = denied ? { kind: 'side', at, side } : code === 'ENOENT' && !isLink ? null : unsure(code, why);
+      assert.deepEqual(withFault(fs, 'accessSync', at, code, ask), want, 'accessSync ' + label);
+      const asked = denied ? { kind: 'side', at, side } : code === 'ENOENT' ? null : unsure(code, code === 'EROFS' ? '在唯讀的磁碟上' : dunno);
+      assert.deepEqual(withFault(fs, 'lstatSync', at, code, ask), asked, 'lstatSync ' + label);
+      fs.rmSync(at);
+    }
   }
 });
 
@@ -137,7 +191,7 @@ test('名字長到系統不收旁邊那兩個檔：停下。這不會擋到用�
   write(short, 'CREATE TABLE t (x)');
   fs.copyFileSync(short, long);
   assert.throws(() => fs.lstatSync(long + '-wal'), { code: 'ENAMETOOLONG' }, '前提：系統真的不收這麼長的名字');
-  assert.deepEqual(storeFileProblem(long), { kind: 'unknown', at: long + '-wal', side: '-wal', code: 'ENAMETOOLONG' });
+  assert.deepEqual(storeFileProblem(long), { kind: 'unknown', at: long + '-wal', side: '-wal', why: '資料檔旁邊的 -wal 檔的狀況查不出來', code: 'ENAMETOOLONG' });
   write(short, 'INSERT INTO t VALUES (7)');
   assert.throws(() => write(long, 'INSERT INTO t VALUES (7)'), { code: 'ERR_SQLITE_ERROR' });
 });
