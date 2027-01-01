@@ -1,7 +1,7 @@
 // @ts-check
 // 使用說明書的內容：一則＝一個被問過的問題，一步講一件事。要加一則，在 ENTRIES 加一個物件就好，畫面在 manual.js。
 // 純字串、零 DOM。範例圖的儀表、超過上限的那行小字，直接叫總覽在用的函式（gauge、leverageNote）；
-// 卡片其他的字、「持續追蹤」那一條、設定與跳窗那兩格、記錯的月份那張清單是照抄的，那幾處改了樣子要回來改。
+// 卡片其他的字、「持續追蹤」那幾條、設定與跳窗那兩格、記錯的月份那張清單、銀行收支的頁首是照抄的，那幾處改了樣子要回來改。
 // 引用畫面上的字用「」：考題會去程式裡找那幾個字（test/manual.test.js），別處也有同樣的字時，改了名字它看不出來。
 // 所以叫他去按、去看的那幾樣，要再加進 test/manual-ui.test.js 的清單：會打開那一頁，看是不是真的在那裡。
 // 寫法：一句一件事、三十個字上下；有例外就寫出來，不要讓人放心得太早（例如哪一種股票的股價不會自己更新）。
@@ -9,7 +9,7 @@
 import { gauge } from './overview-cards.js';
 import { leverageNote } from './dashboard-forest.js';
 import { LOAN_LATER } from './ib-leverage.js';
-import { ASSET_CLASSES, FILL_BAD, FILL_GOOD } from './theme.js';
+import { ASSET_CLASSES, FILL_BAD, FILL_GOOD, SPEND_REST } from './theme.js';
 
 /** @typedef {{ icon: (name: string, size?: number) => string }} Deps */
 /** 可以拉的那一條。 @typedef {{ label: string, min: number, max: number, step: number, start: number, unit: (v: number) => string }} Pull */
@@ -27,6 +27,11 @@ const times = (/** @type {number} */ n) => n.toFixed(2);
 
 /** 「以前記錯的月份」那一則從頭到尾是同一個例子，萬：11/27 早上先記下的、當天後來又多的、12 月現在的。 */
 const FIRST = 70, MORE = 7, NOW = 87;
+
+/** 「支出比收入多」那一則從頭到尾是同一個例子，萬：薪水每個月 5 日進來；12 月的支出裡有一筆整修房子；1 月的房租月初就付，到月底一共花多少。 */
+const PAY = 10, SPENT = 17, HOUSE = 8, RENT = 2.7, NEXT = 10.7;
+/** 1 月第幾天，已經花了多少：房租之後，一天比一天多。 @param {number} day */
+const spentBy = (day) => Number((day <= 3 ? RENT : RENT + (NEXT - RENT) * (day - 3) / 28).toFixed(1));
 
 /**
  * 一條長條：一段一段接起來，寬度照 scale 萬算。不到 7% 的那一段放不下字，就不寫：只看得到半個字，比沒有字還難懂。數字在底下那一行，滑鼠移過去也看得到。
@@ -58,6 +63,12 @@ const tile = (lev, cap, { icon }, notes) => {
 
 /** 「持續追蹤」清單裡的那一條；字跟後端 lib/derive.js 產生的一樣，由考題對照。 @param {number} lev @param {number} cap */
 export const sampleReminder = (lev, cap) => ({ key: 'ib-leverage', level: lev > cap ? 'warn' : 'info', title: `IB 融資槓桿 ${times(lev)}x（${lev > cap ? `超過上限 ${cap}x，停借新錢` : `借款 ${Math.round((lev - 1) * OWN * 10000).toLocaleString('en-US')} 元`}）` });
+
+/** 「持續追蹤」清單裡，講 12 月多花的那一條；字跟後端 lib/derive.js 產生的一樣，由考題對照。 */
+export const SAMPLE_OVERSPEND = { level: 'warn', title: `12 月支出比收入多 ${((SPENT - PAY) * 10000).toLocaleString('en-US')} 元`, detail: '看看錢花在哪。整修房子這種支出，標成「一次性」就不算進來。' };
+
+/** 一個月的收支，和提醒講不講這個月。 @param {string} name @param {string} tag 過到哪了 @param {number} income @param {number} expense @param {boolean} told @param {string} why */
+const monthCard = (name, tag, income, expense, told, why) => `<figure><div class="ov-card mn-source"><h4>${name} <span class="tag">${tag}</span></h4><p>${expense > income ? '多花' : '還剩'} <b class="${expense > income ? 'neg' : 'pos'}">${wan(Math.abs(income - expense))}</b></p><small>${income ? `收入 ${wan(income)}` : '薪水還沒進來'}，支出 ${wan(expense)}</small></div><figcaption><b class="${told ? 'yes">✓' : 'no">×'}</b>${why}</figcaption></figure>`;
 
 /** @type {Entry[]} */
 export const ENTRIES = [
@@ -173,6 +184,39 @@ export const ENTRIES = [
             <tbody><tr><th><b>2026 年 11 月</b> <small>11/27 淨資產</small></th><td>${FIRST} 萬</td><td>${FIRST + MORE} 萬</td><td>+${MORE.toFixed(1)} 萬</td></tr></tbody></table><div><span>先不改</span> <i class="btn" aria-hidden="true">照清單改正</i></div></div>`,
         say: () => ['點「本月淨資產變動」，有記錯的月份才會出現「看清單」。', '對的數字來自每天的紀錄。2026 年 7 月以前還沒有，看不出對錯。', '按「照清單改正」才會改，改了不能復原。帳戶、持股不會動。'],
         go: { label: '帶我去看那一格', page: 'dashboard', spot: '.ov-hit:has([data-ov="change"])', say: '就是這一格。先按「知道了」，再點它。有記錯的月份，視窗最下面才會出現「看清單」。' },
+      },
+    ],
+  },
+  {
+    id: 'month-reminder', page: '總覽', icon: 'dashboard', ask: '提醒「支出比收入多」，講的是哪個月？',
+    steps: [
+      {
+        title: '講的是上一個過完的月份',
+        pull: { label: '拉拉看：今天是哪一天', min: 1, max: 35, step: 1, start: 3, unit: v => v > 31 ? `2 月 ${v - 31} 日` : `1 月 ${v} 日` },
+        show: v => `<div class="mn-two">${monthCard('12 月', '過完了', PAY, SPENT, v <= 31, v > 31 ? '換下一個月了' : '提醒講這個月')}${monthCard('1 月', v > 31 ? '過完了' : `第 ${v} 天`, v < 5 ? 0 : PAY, spentBy(Math.min(v, 31)), v > 31, v > 31 ? '提醒講這個月' : '還沒過完，先不講')}</div>`,
+        say: v => [...v > 31 ? ['1 月過完了：從 2 月 1 日起，換成講 1 月。', '1 月要是沒有多花，這個提醒就不見了。']
+          : ['1 月的數字每天在變，過完才準。', '所以整個 1 月，提醒講的都是 12 月。'], '比的是「銀行收支」：刷卡買的，算在扣卡費的那個月。'],
+      },
+      {
+        title: '按提醒右邊的按鈕，直接打開那個月',
+        show: (_, { icon }) => `<div class="mn-marked mn-jump"><div class="ov-card rb-row"><span class="rb-pill ${SAMPLE_OVERSPEND.level}">要注意</span><div><b>${SAMPLE_OVERSPEND.title}</b><p>${SAMPLE_OVERSPEND.detail}</p></div>${point(`<i class="btn-ghost rb-go" aria-hidden="true">銀行收支${icon('arrow-right', 16)}</i>`, ['blue', '按這裡'])}</div>
+            <div class="ov-card mn-page"><b>銀行收支</b>${point(`<span class="mn-month">${icon('chevron-left', 18)}2026 年 12 月${icon('chevron-right', 18)}</span>`, ['blue', '打開的就是 12 月'])}</div></div>`,
+        say: () => ['清單在「小森森提醒」那張卡：按「持續追蹤」就會打開。', '按「銀行收支」，打開的就是提醒講的那個月。', '想看別的月份，按月份兩邊的箭頭。'],
+        go: { label: '帶我去看小森森', page: 'dashboard', spot: '.ov-guide', say: '清單在這張卡：先按「知道了」，再按「持續追蹤」。沒看到「持續追蹤」，就是現在沒有要追蹤的。' },
+      },
+      {
+        title: '整修房子這種支出，可以標成「一次性」',
+        show: () => `<div class="mn-strips">${strip('收入', [['薪水', PAY, FILL_GOOD]], SPENT)}${strip('沒有標', [['平常的支出', SPENT - HOUSE, FILL_BAD], ['整修房子', HOUSE, FILL_BAD]], SPENT)}${strip('標了', [['平常的支出', SPENT - HOUSE, FILL_BAD], ['一次性：另外算', HOUSE, SPEND_REST]], SPENT)}</div><p class="mn-sum">標了以後：支出 ${wan(SPENT - HOUSE)}，收入 ${wan(PAY)}，<b class="pos">沒有多花</b></p>`,
+        say: () => ['在「銀行收支」找到那一筆，按最右邊的三個點，再按「編輯」。', '往下找到「一次性嗎？」，選「是」，再按「儲存」。', '標了就不算進平常的收入、支出和平均。標錯了，再選回「否」。'],
+        go: { label: '帶我去找那一筆', page: 'cashflow', spot: '#cashflow-ledger-title', say: '就在這張表裡：找到那一筆，按最右邊的三個點。沒看到的話，先在上面換月份。' },
+      },
+      {
+        title: '沒看到這個提醒，也可能是正常的',
+        show: (_, { icon }) => `<div class="mn-two">
+            <div class="ov-card mn-source"><h4 class="ov-h">${icon('check', 20)}那個月沒有多花</h4><p>沒有事要提醒</p><small>收入比支出多，或剛好一樣</small></div>
+            <div class="ov-card mn-source"><h4 class="ov-h">${icon('upload', 20)}那個月的對帳單還沒匯</h4><p>先不講，等你匯</p><small>平常都有匯，少了它，數字不完整</small></div></div>`,
+        say: () => ['匯了其中一家銀行，就會開始算。', '每一家都匯完，多花多少才準。', '要匯對帳單：到「銀行收支」，按「上傳對帳單」。'],
+        go: { label: '帶我去匯對帳單', page: 'cashflow', spot: '#uploadBank', say: '就是這一顆。先按「知道了」，再按它，選銀行給的對帳單。' },
       },
     ],
   },

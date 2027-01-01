@@ -11,8 +11,10 @@ import { buildSummary } from '../lib/derive.js';
 import { buildOverview } from '../lib/overview.js';
 import { ENTRIES } from '../public/modules/manual-entries.js';
 
+const TODAY = new Date(), LAST = new Date(TODAY.getFullYear(), TODAY.getMonth() - 1, 7), LAST_MONTH = `${LAST.getFullYear()}-${String(LAST.getMonth() + 1).padStart(2, '0')}`;
 /** @type {any} */
-const DB = { settings: { usdTwd: 32, levCapPct: 1.3 }, transactions: [], subscriptions: [], cards: [], insurance: [],
+const DB = { settings: { usdTwd: 32, levCapPct: 1.3 }, subscriptions: [], cards: [], insurance: [],
+  transactions: [['income', 100_000, '薪資'], ['expense', 170_000, '整修房子']].map(([type, amount, summary]) => ({ id: `t-${type}`, date: `${LAST_MONTH}-07`, type, amount, summary, category: '其他', account: '測試銀行' })),   // 上個月支出比收入多：才看得到那個提醒
   snapshots: [{ month: '2026-10', date: '2026-10-07', netWorth: 700_000, assets: 700_000, liabilities: 0 }],   // 那天後來是 77 萬：有記錯的月份，才看得到「看清單」
   dailyValues: [{ date: '2026-10-07', netWorth: 770_000, assets: 770_000, liabilities: 0, pfCost: 0, pfValue: 0 }],
   holdings: [{ id: 'h1', symbol: 'TST', name: '合成持股', layer: 'core', currency: 'TWD', quantity: 100, price: 12_700, avgCost: 10_000, source: 'ib' }],
@@ -60,7 +62,7 @@ async function open(hash = '#manual') {
       if (path === '/summary' && holdSummary) await holdSummary;
       const s = path === '/summary' ? buildSummary(DB) : null;
       const body = s ? { ...s, overview: buildOverview(DB, s.reminders) } : path === '/settings' ? DB.settings
-        : ({ '/holdings': DB.holdings, '/accounts': DB.accounts, '/categories': {}, '/statement/rules': { rules: null }, '/statement/health': { items: [], dismissed: 0 }, '/statement/learned/orphans': { items: [], total: 0 }, '/quotes': {}, '/monthly-review': {}, '/insights': { calm: true, reminders: { new: [], ongoing: [], cleared: [] }, tierChanges: [], windows: {} } })[path]
+        : ({ '/holdings': DB.holdings, '/accounts': DB.accounts, '/transactions': DB.transactions, '/categories': {}, '/statement/rules': { rules: null }, '/statement/health': { items: [], dismissed: 0 }, '/statement/learned/orphans': { items: [], total: 0 }, '/quotes': {}, '/monthly-review': {}, '/insights': { calm: true, reminders: { new: [], ongoing: [], cleared: [] }, tierChanges: [], windows: {} } })[path]
         ?? (/^\/(settings|ib|ai)/.test(path) ? {} : []);
       return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
     } });
@@ -206,10 +208,13 @@ test('網址記得看到哪一則、第幾步：重新整理留在原地，從�
 
 test('說明書叫他去按、去看的那幾樣，真的在它說的那一頁（或那個視窗）上，字也一樣', async () => {
   /** 有沒有哪一個東西，寫的字就是這樣開頭（圖示與空白不算）。 @param {string} within @param {string} words */
-  const shown = (within, words) => [...document.querySelectorAll(`${within} :is(button, h1, h2, h3, h4, b, span, label)`)].some(each => String(each.textContent).replace(/\s+/g, ' ').trim().startsWith(words));
+  const shown = (within, words) => [...document.querySelectorAll(`${within} :is(button, a, h1, h2, h3, h4, b, span, label)`)].some(each => String(each.textContent).replace(/\s+/g, ' ').trim().startsWith(words));
   const missing = [];
   for (const [page, press, within, words] of /** @type {[string, string, string, string[]][]} */ ([
     ['dashboard', '', '#view', ['融資槓桿', '小森森提醒', '持續追蹤', '淨資產走勢', '本月淨資產變動']],
+    ['dashboard', '[data-rb-open="track"]', '.modal', ['要注意', `${LAST.getMonth() + 1} 月支出比收入多 70,000 元`, '銀行收支']],
+    ['cashflow', '', '#view', ['銀行收支', '上傳對帳單', '交易明細']],
+    [`cashflow?month=${LAST_MONTH}`, '[data-edit="t-expense"]', '.modal', ['一次性嗎？', '儲存']],
     ['dashboard', '.ov-hit [data-ov="leverage"]', '.modal', ['融資槓桿', '自訂上限']],
     ['dashboard', '.ov-hit [data-ov="change"]', '.modal', ['本月淨資產變動', '看清單']],
     ['dashboard', '.ov-hit [data-ov="change"] → [data-go="fixes"]', '.modal', ['以前記錯的月份', '照清單改正', '先不改']],
@@ -229,9 +234,25 @@ test('說明書叫他去按、去看的那幾樣，真的在它說的那一頁�
   assert.deepEqual(missing, []);
 });
 
+test('說明書教的「標成一次性」照著按走得到：最右邊的三個點打開那一筆，裡面有「編輯」，視窗裡選得到「是」和「否」；月份兩邊是箭頭', async () => {
+  await open(`#cashflow?month=${LAST_MONTH}`);
+  assert.deepEqual([el('.cf-month').firstElementChild.id, el('.cf-month').lastElementChild.id], ['cfPrev', 'cfNext']);
+  const dots = el('[data-more="t-expense"]'), inside = () => el('#cf-more-t-expense');
+  assert.equal(dots.closest('tr').lastElementChild, dots.parentElement, '三個點在那一列的最右邊');
+  assert.equal(inside().hidden, true, '平常收著');
+  dots.click();
+  assert.equal(inside().hidden, false);
+  [...inside().querySelectorAll('button')].find(each => each.textContent.trim() === '編輯').click();
+  await until(() => el('.modal #f_oneOff'));
+  assert.deepEqual([...el('#f_oneOff').options].map(each => each.textContent), ['是', '否']);
+  /** @type {any} */ (document.activeElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await settle();
+  assert.deepEqual([el('.modal'), writes], [null, []]);
+});
+
 const under = () => [...document.querySelectorAll('.sidebar, #view')].map(each => each.hasAttribute('inert'));
 /** 亮著的那個東西上，看得到哪幾個字（空白不算）。指到隔壁那一格，畫面照樣會亮，只有這個分得出來。 @type {Record<string, string>} */
-const SIGN = { 'wrong-months 4': '本月淨資產變動', 'leverage-card 1': '融資槓桿', 'leverage-limit 2': '小森森提醒', 'leverage-limit 3': '融資槓桿上限', 'leverage-price 3': '持股明細', 'leverage-price 4': 'IBKR同步' };
+const SIGN = { 'month-reminder 2': '小森森提醒', 'month-reminder 3': '交易明細', 'month-reminder 4': '上傳對帳單', 'wrong-months 4': '本月淨資產變動', 'leverage-card 1': '融資槓桿', 'leverage-limit 2': '小森森提醒', 'leverage-limit 3': '融資槓桿上限', 'leverage-price 3': '持股明細', 'leverage-price 4': 'IBKR同步' };
 
 for (const { id, steps } of ENTRIES) for (const [i, { go }] of steps.entries()) if (go) {
   test(`帶我去…：${id} 第 ${i + 1} 步，換到 #${go.page}、指得到那個東西；照亮的時候底下整頁不能操作，點了只會關掉`, async () => {
