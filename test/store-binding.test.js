@@ -594,18 +594,20 @@ test('備份不寫到帳本旁邊的 -wal、-shm、-journal：資料檔是連結
   assert.ok(again.ok && again.history.includes(mark + '-2'), again.stdout + again.stderr);
 });
 
-test('備份前查不出資料檔在哪裡（讀連結時出錯）：不備份、不清那個暫存檔，說得出原因；網頁照常能用', { skip: process.platform === 'win32' }, async (t) => {
-  const c = fixture(t, 'file'), real = join(c.root, 'ledger', 'store.db'), link = join(c.root, 'book.db'), mark = 'no-place-' + process.pid + '-' + Date.now();
-  await makeLedger(t, real, mark);
-  fs.symlinkSync(real, link);
-  fs.writeFileSync(link + '.bak.tmp', 'left-over');
-  const r = await openViaRepo(withFault(c, 'readlinkSync', 'EIO', link), link);
-  assert.ok(r.ok && r.history.includes(mark), r.stdout + r.stderr);
-  assert.match(r.stderr, /啟動備份 \.bak 失敗.*資料檔的位置查不出來（EIO）/);
-  assert.deepEqual([fs.existsSync(link + '.bak'), fs.readFileSync(link + '.bak.tmp', 'utf8')], [false, 'left-over']);
-  // 查得到了：照常備份，留下來的暫存檔也收掉。
-  assert.ok((await openViaRepo(c, link)).ok);
-  assert.deepEqual([fs.existsSync(link + '.bak'), fs.existsSync(link + '.bak.tmp')], [true, false]);
+test('備份前查不出資料檔在哪裡（讀連結時出錯）：不備份、不清那個暫存檔，說得出原因；網頁照常能用，有沒有本機檔都一樣', { skip: process.platform === 'win32' }, async (t) => {
+  for (const binding of /** @type {const} */ (['file', null])) {
+    const c = fixture(t, binding), real = join(c.root, 'ledger', 'store.db'), link = join(c.root, 'book.db'), mark = `no-place-${binding}-${process.pid}-${Date.now()}`;
+    await makeLedger(t, real, mark);
+    fs.symlinkSync(real, link);
+    fs.writeFileSync(link + '.bak.tmp', 'left-over');
+    const r = await openViaRepo(withFault(c, 'readlinkSync', 'EIO', link), link);
+    assert.ok(r.ok && r.history.includes(mark), binding + r.stdout + r.stderr);
+    assert.match(r.stderr, /啟動備份 \.bak 失敗.*資料檔的位置查不出來（EIO）/);
+    assert.deepEqual([fs.existsSync(link + '.bak'), fs.readFileSync(link + '.bak.tmp', 'utf8')], [false, 'left-over']);
+    // 查得到了：照常備份，留下來的暫存檔也收掉。
+    assert.ok((await openViaRepo(c, link)).ok);
+    assert.deepEqual([fs.existsSync(link + '.bak'), fs.existsSync(link + '.bak.tmp')], [true, false]);
+  }
 });
 
 test('資料檔是連結、真檔是 backups/ 裡很舊的一份：清掉太舊的每日備份時，不清它，也不清連結；一樣舊的、沒在用的照清', { skip: process.platform === 'win32' }, async (t) => {
@@ -678,7 +680,7 @@ test('沒有本機檔、主檔不在，旁邊的 -wal、-journal 也不在或是
     assert.match(r.stdout, /這是新的資料庫：已放入示範資料/);
   }
   const file = join(c.root, 'unsure.db');
-  for (const [name, path, why] of /** @type {const} */ ([['lstatSync', file + '-wal', 'stand-in ' + file + '-wal'], ['lstatSync', file, 'stand-in ' + file], ['readlinkSync', c.root, '資料檔的位置查不出來（EIO）']])) {
+  for (const [name, path, why] of /** @type {const} */ ([['lstatSync', file + '-wal', 'stand-in ' + file + '-wal'], ['statSync', file, 'stand-in ' + file], ['readlinkSync', c.root, '資料檔的位置查不出來（EIO）']])) {
     const r = await openViaRepo(withFault(c, name, 'EIO', path), file);
     assert.equal(r.ok, false, path + r.stdout);
     assert.match(r.message, /本機資料庫安全建立失敗/);
