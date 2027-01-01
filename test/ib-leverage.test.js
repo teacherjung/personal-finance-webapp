@@ -138,6 +138,21 @@ test('帳戶的基準幣別不是美元：報表的總額、借款、起點都�
   }
 });
 
+test('這一份才讀得懂的幣別把一檔從美元換成英鎊，卻沒寫新的市價或均價：整次停下，兩頁的槓桿停在上一次同步的樣子，不可以把美元的舊價當成英鎊；都寫了才換過去', async () => {
+  const pounds = (over = {}) => report({ positions: [{ ...CSPX, currency: 'GBP', '&': { currency: 'G&#66;P' }, ...over }, QQQM], equity: null });   // 沒有淨值那一段：股票照每一檔現在值多少加總，換錯幣別就看得到
+  await synced(report({ equity: null }));
+  await edit(db => { db.accounts.push({ id: 'a', name: 'IB 美元', type: 'cash', currency: 'USD', balance: -LOAN, ibCashCur: 'USD' }); });
+  const held = async () => (await getDb()).holdings.map(({ symbol, currency, price, avgCost }) => [symbol, currency, price, avgCost]), before = [await shown(), await held()];
+  near(before[0].lev, times(100000), '對照：兩檔都是美元');
+  for (const [why, over] of /** @type {[string, any][]} */ ([['市價沒寫', { marketPrice: 0 }], ['均價沒寫', { avgCost: 0 }], ['兩個都沒寫', { marketPrice: 0, avgCost: 0 }]])) {
+    await assert.rejects(press(pounds(over)), { status: 400 }, why);
+    assert.deepEqual([await shown(), await held()], before, why);
+  }
+  await press(pounds({ marketPrice: 560, avgCost: 400 }));   // 560 英鎊＝728 美元
+  assert.deepEqual((await held())[0], ['CSPX', 'GBP', 560, 400]);
+  near((await shown()).lev, times(102800), '照新的市價、英鎊算');
+});
+
 test('系統換算不了帳戶的基準幣別、或看不出是哪一種：倍數照報表那天的，不可以拿別種錢的漲跌加減', async () => {
   const cases = /** @type {[string, string, number, any?][]} */ ([
     ['歐元', 'EUR', 0.9], ['歐元，報表沒附匯率', 'EUR', 0.9, {}], ['韓元：金額大上千倍', 'KRW', 1400], ['報表沒寫、每一檔的換算匯率又都不是 1', '', 0.9],

@@ -316,6 +316,40 @@ test('整條路｜真 XML 經解析器讀出的金額、名稱與識別碼逐欄
   } finally { globalThis.fetch = real; }
 });
 
+/** 一個數字、一個字的最後一碼寫成編號（`150` → `15&#48;`）。 @param {string} text */
+const coded = text => text.replace(/.$/, last => `&#${last.charCodeAt(0)};`);
+
+test('整條路｜報表的匯率是換成帳戶基準幣別的，不一定是換美元的：基準不是美元，股息、成交損益不可以照它乘。美元照原額，其他幣別照設定的匯率估，不支援的說換不了；持股的匯率照留。匯率、基準幣別寫成編號也一樣', async () => {
+  const { fetchFlex } = await import('../lib/ib.js');
+  const real = globalThis.fetch, mine = { GBP: 1.25, JPY: 0.01 }, rows = [['USD', '100'], ['GBP', '10'], ['JPY', '700'], ['CHF', '5'], ['', '3']];
+  /** 同樣五筆，股息和賣出各一份。 @param {(text: string) => string} write @param {string} info @param {string} own @param {string[]} rates */
+  const read = async (write, info, own, rates) => {
+    const cells = rows.map(([currency, amount], i) => ({ currency, amount, rate: write(rates[i]) }));
+    const xml = `<FlexQueryResponse><FlexStatements><FlexStatement accountId="U7" fromDate="20261101" toDate="20261130">${info && `<AccountInformation currency="${write(info)}"/>`}
+      <OpenPositions><OpenPosition symbol="CSPX" currency="USD" position="7" costBasisPrice="65" markPrice="70" fxRateToBase="${write(rates[0])}"/>${own && `<OpenPosition symbol="OWN" currency="${own}" position="7" costBasisPrice="65" markPrice="70" fxRateToBase="1"/>`}</OpenPositions>
+      <CashTransactions>${cells.map(({ currency, amount, rate }) => `<CashTransaction type="Dividends" currency="${currency}" amount="${amount}" fxRateToBase="${rate}"/>`).join('')}</CashTransactions>
+      <Trades>${cells.map(({ currency, amount, rate }) => `<Trade symbol="CSPX" tradeDate="20261102" buySell="SELL" quantity="-1" currency="${currency}" fifoPnlRealized="${amount}" fxRateToBase="${rate}"/>`).join('')}</Trades>
+    </FlexStatement></FlexStatements></FlexQueryResponse>`;
+    globalThis.fetch = /** @type {any} */ (fakeIbFetch(xml));
+    const { income, trades, positions } = await fetchFlex('tok', 'qid', cur => mine[/** @type {'GBP'|'JPY'} */ (cur)] ?? null);
+    return { 股息: Number(income.dividends.toFixed(6)), 估的: [income.estimatedNoFx, ...(income.estimatedCurrencies || [])], 換不了: income.skippedNoFx, 沒幣別: income.skippedNoCurrency,
+      損益: trades.map(each => (each.pnlBase === null ? null : Number(each.pnlBase.toFixed(6)))), 存的匯率: trades.map(each => each.fxRateToBase), 持股的匯率: positions[0].fxRateToBase };
+  };
+  const yen = ['150', '190', '1', '170', '150'], dollar = ['1', '1.3', '0.007', '1.1', '1.3'], none = [null, null, null, null, null];
+  const notDollar = { 股息: 119.5, 估的: [2, 'GBP', 'JPY'], 換不了: 1, 沒幣別: 1, 損益: [100, null, null, null, null], 存的匯率: none, 持股的匯率: 150 };   // 100 ＋ 10 × 1.25 ＋ 700 × 0.01
+  const byReport = { 估的: [0], 換不了: 0, 沒幣別: 0 };
+  try {
+    for (const [name, write] of /** @type {[string, (text: string) => string][]} */ ([['直接寫', text => text], ['寫成編號', coded]])) {
+      assert.deepEqual(await read(write, 'JPY', '', yen), notDollar, `${name}：帳戶資料寫著日圓`);
+      assert.deepEqual(await read(write, '', 'JPY', yen), notDollar, `${name}：沒有帳戶資料，持股裡匯率是 1 的那一檔是日圓`);
+      assert.deepEqual(await read(write, 'USD', '', dollar), { ...byReport, 股息: 127.3, 損益: [100, 13, 4.9, 5.5, 3.9], 存的匯率: [1, 1.3, 0.007, 1.1, 1.3], 持股的匯率: 1 }, `${name}：基準是美元，照報表的匯率`);
+    }
+    // 看不出基準的，只用 #854 以前讀得懂的匯率：那時當成換美元的。寫成編號的那時當成沒有，跟著用的話，猜錯的會更多
+    assert.deepEqual(await read(text => text, '', '', dollar), { ...byReport, 股息: 127.3, 損益: [100, 13, 4.9, 5.5, 3.9], 存的匯率: [1, 1.3, 0.007, 1.1, 1.3], 持股的匯率: 1 }, '看不出基準：直接寫的');
+    assert.deepEqual(await read(coded, '', '', yen), notDollar, '看不出基準：寫成編號的');
+  } finally { globalThis.fetch = real; }
+});
+
 // ============================================================================
 // 元素總數上限（Codex 收官審查 #1，2026-07-28）
 // ============================================================================

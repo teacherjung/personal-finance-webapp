@@ -342,7 +342,6 @@
 - `lib/services/securities-import.js`（台新證券匯入）〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
 - `lib/services/security-trades.js`（`reconcileFingerprintRows` 指紋對帳）〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
 - `lib/services/stock-fundamentals.js`（SEC 服務／佇列護欄）
-- `lib/services/trade-match.js`（IBKR 的成交怎麼認帳：哪幾筆加、哪幾筆換、哪幾筆分不清就整份停）
 - `lib/stock-fundamentals.js`（SEC 純解析器）
 - `lib/store.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔securityTrades 的 API／UI／資料形狀與直接考題〕
 - `lib/taishin-securities.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔securityTrades 的 API／UI／資料形狀與直接考題〕
@@ -459,7 +458,6 @@
 - `test/stock-research-score.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔模組分工節點名的 17 支同名考題〕
 - `test/stock-research-view.test.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔模組分工節點名的 17 支同名考題〕
 - `test/taishin-securities.test.js`（types/store/taishin/server 類＝**多領域多重命中**）〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕〔securityTrades 的 API／UI／資料形狀與直接考題〕
-- `test/trade-match.test.js`
 
 備註（原表格同一格裡、不屬於任何單一檔案的句子，逐字）：
 

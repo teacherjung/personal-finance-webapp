@@ -93,6 +93,24 @@ test('投資計算｜組合 XIRR 依快照投入、賣出損益與今日市值�
   assert.equal(result.estimated, true);
 });
 
+test('投資計算｜組合 XIRR：賣出後來取消的兩筆互抵，哪一筆在前、幣別是什麼、隔著別筆都一樣；只有賣出的才算賺到；取消買進的不算', () => {
+  const rate = (/** @type {any[]} */ trades) => {
+    const result = portfolioXirr([{ month: '2025-01', value: 100_000, cost: 100_000 }], 100_000, 100_000, trades, parseLocalDateForTest, { usdTwd: 32, fxTwd: { GBP: 40 } }, new Date(2026, 0, 15));
+    assert.ok(result.ok); return result.rate;
+  };
+  const sell = { symbol: 'CSPX', buySell: 'SELL', pnl: 100, pnlBase: 100, currency: 'USD', date: '20251015' }, pounds = { ...sell, pnlBase: null, currency: 'GBP' }, other = { ...sell, symbol: 'VUSA', pnl: 7, pnlBase: 7 };
+  const undo = (/** @type {any} */ t) => ({ ...t, buySell: 'SELL (Ca.)', pnl: -t.pnl, pnlBase: t.pnlBase && -t.pnlBase });
+  const none = rate([]), near = (/** @type {number} */ got, /** @type {number} */ want, /** @type {string} */ why) => assert.ok(Math.abs(got - want) < 1e-6, `${why}：${got}，應該是 ${want}`);
+  assert.ok(Math.abs(none) < 1e-6 && rate([sell]) > 3 && rate([pounds]) > 3, '對照：沒有成交是 0，賣出賺的算進去');
+  for (const [name, one] of /** @type {[string, any][]} */ ([['美元', sell], ['英鎊，照設定的匯率估', pounds]])) {
+    near(rate([one, undo(one)]), none, `${name}：先賣出、再取消`);
+    near(rate([undo(one), one]), none, `${name}：取消的排在前面`);
+    near(rate([one, other, undo(one)]), rate([other]), `${name}：中間隔著別筆`);
+    near(rate([one, undo(one), one]), rate([one]), `${name}：取消以後又成交一次`);
+  }
+  near(rate([{ ...undo(sell), buySell: 'BUY (Ca.)' }, { ...sell, buySell: 'BUY' }]), none, '買進、取消買進的損益不算');
+});
+
 test('投資計算｜組合 XIRR 缺快照或未滿兩個月時不顯示', () => {
   assert.deepEqual(
     portfolioXirr([], 0, 100, [], parseLocalDateForTest, {}, new Date(2026, 0, 15)),

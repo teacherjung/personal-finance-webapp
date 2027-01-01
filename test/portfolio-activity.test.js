@@ -74,6 +74,30 @@ test('投資活動｜交易摘要維持多幣別損益優先序、排名與匯�
   assert.match(html, /提醒：EUR 是系統不支援的幣別/);   // 丙-2
 });
 
+test('投資活動｜從報表的字到交易摘要：帳戶基準是哪一種錢、匯率怎麼寫，美元賺的都是同一個數字；賣出後來取消的互抵，哪一筆在前、編號一不一樣都是 0', async () => {
+  const { fetchFlex } = await import('../lib/ib.js');
+  const real = globalThis.fetch, coded = (/** @type {string} */ text) => text.replace(/.$/, last => `&#${last.charCodeAt(0)};`);
+  /** 交易摘要那張卡的字。 @param {string} info 帳戶的基準幣別 @param {string[]} rows */
+  const card = async (info, rows) => {
+    const answers = ['<FlexStatementResponse><Status>Success</Status><ReferenceCode>1</ReferenceCode></FlexStatementResponse>',
+      `<FlexQueryResponse><FlexStatements><FlexStatement accountId="U7" fromDate="20261101" toDate="20261130"><AccountInformation currency="${info}"/><Trades>${rows.join('')}</Trades></FlexStatement></FlexStatements></FlexQueryResponse>`];
+    globalThis.fetch = /** @type {any} */ (async () => new Response(answers.shift()));
+    return tradesActivityHtml((await fetchFlex('tok', 'qid', () => null)).trades, { usdTwd: 32 }, usd);
+  };
+  const row = (/** @type {Record<string, string>} */ over) => `<Trade ${Object.entries({ symbol: 'CSPX', tradeDate: '20261102', buySell: 'SELL', quantity: '-7', fifoPnlRealized: '7000', currency: 'USD', fxRateToBase: '1', transactionID: '71', ...over }).map(([name, value]) => `${name}="${value}"`).join(' ')}/>`;
+  const undo = { buySell: 'SELL (Ca.)', quantity: '7', fifoPnlRealized: '-7000' };
+  try {
+    const want = await card('USD', [row({})]), nothing = await card('USD', [row({ fifoPnlRealized: '0' })]);
+    assert.match(want, /\+7\.0 K USD/); assert.match(nothing, /0\.0 K USD/);
+    for (const [info, rate] of [['JPY', '150'], ['EUR', '0.9'], ['GBP', '0.8']]) for (const write of [(/** @type {string} */ text) => text, coded])
+      assert.equal(await card(write(info), [row({ fxRateToBase: write(rate) })]), want, `${write(info)} ${write(rate)}`);
+    for (const sold of ['SELL', 'S&#69;LL']) for (const id of ['71', '77']) for (const back of [false, true]) {
+      const rows = [row({ buySell: sold }), row({ ...undo, transactionID: id })];
+      assert.equal(await card('USD', back ? rows.reverse() : rows), nothing, `${sold}　取消的編號 ${id}　倒著排：${back}`);
+    }
+  } finally { globalThis.fetch = real; }
+});
+
 test('投資活動｜無資料不渲染卡片，交易代號與幣別不會成為 HTML', () => {
   assert.equal(incomeActivityHtml({ ib: {} }, twd), '');
   assert.equal(tradesActivityHtml([], { ib: {} }, twd), '');
