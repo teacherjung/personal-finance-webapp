@@ -103,7 +103,7 @@ test('什麼都沒動，每天打開一次：日子過了會自己不見的每�
     for (const key of before) if (!now.has(key)) gone.add(key);
     before = now; t.mock.timers.setTime(Date.now() + 86400000);
   }
-  assert.deepEqual([...gone].sort(), ['card-due-c', 'cashflow-negative', 'emergency-fund-low', 'emergency-fund-optimistic', 'sub-charge-s1', 'sub-ending-s2'], '會自己不見的都不見過');
+  assert.deepEqual([...gone].sort(), ['card-due-c', 'cashflow-negative-2026-11', 'cashflow-negative-2026-12', 'emergency-fund-low', 'emergency-fund-optimistic', 'sub-charge-s1', 'sub-ending-s2'], '會自己不見的都不見過');
   assert.ok(overdue, '也遇過續費日已過、還沒推的那一天');
   assert.ok(before.has('ins-pay-i1') && before.has('ins-ending-i2'), '保單沒有人處理，不可以自己安靜下來');
 });
@@ -223,7 +223,7 @@ test('最後還在的那一天：當天早上處理好的要寫「已解除」�
       ['card-due-c', '2026-12-28', '2026-12-29', { cards: [{ id: 'c', name: '測試卡', type: 'credit', dueDay: 28 }] }, { cards: [] }],
       ['sub-charge-s', '2026-12-28', '2026-12-29', { subscriptions: [{ ...sub, nextCharge: '2026-12-28' }] }, { subscriptions: [] }],
       ['sub-ending-s', '2026-12-28', '2026-12-29', { subscriptions: [{ ...sub, status: 'ending', nextCharge: '2026-12-29', endsOn: '2026-12-29' }] }, { subscriptions: [] }],
-      ['cashflow-negative', '2026-12-31', '2027-01-01', { transactions: [spent] }, { transactions: [spent, { ...spent, id: 'u', type: 'income', amount: 7000 }] }],
+      ['cashflow-negative-2026-12', '2027-01-31', '2027-02-01', { transactions: [spent] }, { transactions: [spent, { ...spent, id: 'u', type: 'income', amount: 7000 }] }],
       ['emergency-fund-low', '2026-12-31', '2027-01-01', { accounts: cash(2700), transactions: [old] }, { accounts: cash(7000) }],
       ['emergency-fund-optimistic', '2026-12-31', '2027-01-01', { transactions: [{ ...old, ledger: 'card' }] }, { transactions: [{ ...old, ledger: 'card' }, { ...old, id: 'u' }] }],
     ])) {
@@ -234,6 +234,43 @@ test('最後還在的那一天：當天早上處理好的要寫「已解除」�
       assert.deepEqual(of(await open(next, {})), [false, false], `${key}　隔天`);
     }
   });
+});
+
+test('支出比收入多的那一則：下一個月又是，要標「新」，不可以當成還是上次那一件；以前存的那一則看的是還沒過完的月份，不見了不寫「已解除」', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 0 });
+  const spent = (/** @type {string} */ date) => ({ id: date, date, amount: 700, type: 'expense', category: '其他', account: '測試銀行', ledger: 'cashflow' });
+  const open = async (/** @type {string} */ day, /** @type {string[]} */ ...dates) => {
+    t.mock.timers.setTime(new Date(`${day}T09:00:00`).getTime());
+    const db = store.load(); db.transactions = dates.map(spent); store.save(db);
+    const { reminders } = await getInsights({ fetchImpl: failFetch });
+    return [reminders.new, reminders.ongoing, reminders.cleared].map((list) => list.map((/** @type {any} */ r) => r.key).filter((/** @type {string} */ key) => key.startsWith('cashflow-negative')));
+  };
+  await reset();
+  assert.deepEqual(await open('2027-01-17', '2026-12-17'), [[], ['cashflow-negative-2026-12'], []], '前提：第一次打開');
+  assert.deepEqual(await open('2027-01-27', '2026-12-17'), [[], ['cashflow-negative-2026-12'], []]);
+  assert.deepEqual(await open('2027-02-03', '2026-12-17', '2027-01-17'), [['cashflow-negative-2027-01'], [], []]);
+  await reset({ insightState: bmSeed({ lastSeenAt: '2027-01-17T01:00:00.000Z', reminders: [{ key: 'cashflow-negative', title: '本月現金流為負', module: '收支', level: 'warn', until: '2027-01-31' }] }) });
+  assert.deepEqual(await open('2027-01-17', '2027-01-07'), [[], [], []]);
+});
+
+test('支出比收入多的那一則：平常都有匯、那個月的銀行對帳單現在沒有，是先收起來、不是好了，不寫「已解除」；同一類的別則處理好了照樣寫', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 0 });
+  const row = (/** @type {string} */ date, /** @type {string} */ type, /** @type {number} */ amount, more = {}) => ({ id: `${date}${type}`, date, type, amount, category: '其他', account: '測試銀行', ledger: 'cashflow', ...more });
+  const bank = (/** @type {string} */ month, /** @type {number} */ spent) => [row(`${month}-05`, 'income', 70000, { source: 'bank' }), row(`${month}-07`, 'expense', spent, { source: 'bank' })];
+  const cash = row('2026-12-27', 'expense', 700), others = [...bank('2026-10', 27000), ...bank('2026-11', 27000)], key = 'cashflow-negative-2026-12';
+  const open = async (/** @type {string} */ day, /** @type {number} */ balance, /** @type {any[]} */ ...transactions) => {
+    t.mock.timers.setTime(new Date(`${day}T09:00:00`).getTime());
+    const db = store.load(); Object.assign(db, { transactions, accounts: [{ id: 'a', name: '測試銀行', type: 'cash', class: '現金', currency: 'TWD', balance }] }); store.save(db);
+    const { all, cleared } = (await getInsights({ fetchImpl: failFetch })).reminders;
+    return [all, cleared].map((list) => list.map((/** @type {any} */ r) => r.key).filter((/** @type {string} */ k) => /^(cashflow-negative|emergency-fund-low)/.test(k)).sort());
+  };
+  await reset();
+  assert.deepEqual(await open('2027-01-03', 700, cash), [[key, 'emergency-fund-low'], []], '前提：只有自己記的一筆');
+  assert.deepEqual(await open('2027-01-04', 7000000, cash, ...others), [[], ['emergency-fund-low']], '補匯 10、11 月，才看得出平常有匯');
+  assert.deepEqual(await open('2027-01-05', 7000000, cash, ...others, ...bank('2026-12', 77000)), [[key], []], '12 月匯進來還是多花');
+  assert.deepEqual(await open('2027-01-06', 7000000, cash, ...others), [[], []], '12 月整批刪掉');
+  assert.deepEqual(await open('2027-01-07', 7000000, cash, ...others, ...bank('2026-12', 77000)), [[key], []]);
+  assert.deepEqual(await open('2027-01-08', 7000000, cash, ...others, ...bank('2026-12', 27000)), [[], [key]], '真的不再多花才寫');
 });
 
 test('借款超過持股市值：槓桿、佔比都算不出來才不見的，不寫「已解除」，別的處理好了照樣寫；漲回來，淨值不再是負的才寫', async () => {

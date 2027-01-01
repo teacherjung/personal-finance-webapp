@@ -29,6 +29,12 @@ export function monthNumbersForYear(months, year) {
     .map(month => month.slice(5, 7));
 }
 
+/** 網址要看的那個月（`#cashflow?month=2026-12`，提醒的按鈕帶來的）；沒寫、寫的不是月份就是空字串。 @param {string} hash */
+export function monthInHash(hash) {
+  const month = String(new URLSearchParams(hash.split('?')[1]).get('month'));
+  return MONTH_KEY_RE.test(month) ? month : '';
+}
+
 /** 目前選的月份不在清單時回退最新月；清單空＝保留原值（畫面顯示唯一選項）。 @param {string} cur @param {string[]} months */
 export function fallbackMonth(cur, months) {
   return (!months.includes(cur) && months.length) ? months[0] : cur;
@@ -38,7 +44,7 @@ export function fallbackMonth(cur, months) {
  * 現在看哪個月。走進這一頁、又沒有自己選過的，照今天走：分頁會一直開著，不可以在打開網頁的那一刻就定下來。
  * 還在這一頁上的，留在他正在看的那個月：篩選、排序、改一筆都會重讀，不可以他按一下就被帶去別的月份。
  * 今天那個月還沒有資料，就看已經到了的裡面最新的；記了未來日期的帳不算，只有未來的才看它。他選的剛好是會自己走到的那一個，當成沒選過，之後照樣跟著走。一筆資料都沒有的時候，他選的、正在看的都留著。
- * @param {string} picked 他自己選的，空字串＝沒有 @param {string} shown 還在這一頁上、要看的那個月，剛走進來＝空字串 @param {string[]} months @param {string} now 今天是哪個月
+ * @param {string} picked 他自己選的（從提醒按過來的也算），空字串＝沒有 @param {string} shown 還在這一頁上、要看的那個月，剛走進來＝空字串 @param {string[]} months @param {string} now 今天是哪個月
  * @returns {{month: string, picked: string}}
  */
 export function followMonth(picked, shown, months, now) {
