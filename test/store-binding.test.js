@@ -1,4 +1,5 @@
 // FIN-054：樹根有 .store-file.local 時，資料檔沒帶到、不在、不是這個網頁的帳本就拒絕，永不建新帳本。
+// 也守開庫之後的備份與清理、建新帳本，不會動到正在用的帳本或還沒併回去的資料（樹根有沒有那個檔都一樣）。
 // 每題自己複製一份來源到暫存資料夾、自己決定樹根有沒有那個檔，不碰正式樹、不開任何真帳本。
 // 本題不守：HOSTED（isHosted() 時直接跳過這道檢查，這裡沒起 HOSTED）；啟動器那一層由 test/start-store-file.test.js 守。
 import { test } from 'node:test';
@@ -12,6 +13,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
+import ts from 'typescript';
 import { gitEnv } from '../lib/git-env.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -140,7 +142,7 @@ async function startServer(c, storeFile) {
 
 /** 讓子行程裡 fs 的某一支函式（連同它的 .native）碰到指定的檔時丟指定的錯誤碼（預先載入的替身），別的檔照常；回傳帶著它的 c。
  * 碰到時在子行程的錯誤輸出留一句，startServer、openViaRepo 會核它真的被碰到過（faultHit）。
- * @template {{root:string, env:Record<string,any>}} C @param {C} c @param {'statSync'|'lstatSync'|'accessSync'|'realpathSync'} name @param {string} code @param {string} path @returns {C & { fault: string }} */
+ * @template {{root:string, env:Record<string,any>}} C @param {C} c @param {'statSync'|'lstatSync'|'accessSync'|'realpathSync'|'readlinkSync'} name @param {string} code @param {string} path @returns {C & { fault: string }} */
 function withFault(c, name, code, path) {
   const fault = `[替身] ${name} ${code}`;
   const preload = join(c.root, 'tmp', `${name}-${code}-fault.mjs`);
@@ -185,6 +187,14 @@ async function makeLedger(t, file, mark) {
   const plain = fixture(t, null);
   const r = await openViaRepo(plain, file, `db.history.push({ id: ${JSON.stringify(mark)}, month: '2026-01', amount: 1 }); await repo.saveDb(db); db.history = (await repo.getDb()).history;`);
   assert.ok(r.ok && r.history.includes(mark), JSON.stringify(r));
+}
+
+/** 一批最多 6 個一起跑：每一個都要開好幾個行程，全部同時開會把機器塞滿。有一個錯了，也等同一批的都結束才丟出去，不然收資料夾時還有行程在寫。
+ * @template T @param {T[]} list @param {(each: T, i: number) => Promise<void>} work */
+async function inBatches(list, work) {
+  for (let i = 0; i < list.length; i += 6) {
+    for (const done of await Promise.allSettled(list.slice(i, i + 6).map((each, j) => work(each, i + j)))) if (done.status === 'rejected') throw done.reason;
+  }
 }
 
 const REFUSED = /樹根有 \.store-file\.local/;
@@ -358,7 +368,7 @@ test('本機檔在、真帳本旁邊的 -wal 或 -shm 不能讀或不能寫：�
     assert.deepEqual(listing(c.root), before, label);
   }
   // 壞掉的連結也算在：只有確認真的不在才略過。那不是權限，說成權限會叫人查錯地方：公開訊息說無法開啟，本機終端說是哪一種壞法。
-  for (const [side, to, why] of [['-wal', 'nowhere', '是一個連結，指到的檔不在（ENOENT）'], ['-shm', 'store.db-shm', '是一個連結，一直繞圈，走不到真的檔（ELOOP）']]) {
+  for (const [side, to, why] of [['-wal', 'nowhere', '是一個連結，指到的檔不在（ENOENT）'], ['-shm', 'store.db-shm', '是一個連結，層數太多或繞圈，走不到真的檔（ELOOP）']]) {
     fs.renameSync(file + side, file + '-kept');
     fs.symlinkSync(to, file + side);
     const r = await startServer(c, link);
@@ -468,6 +478,212 @@ test('本機檔在、STORE_FILE 直接寫「連到別處的資料夾/../帳本�
   assert.deepEqual(shelf(), kept, '從頭到尾，另一個帳本都沒有被改到');
 });
 
+test('lib 與 server.js 裡會建立、改名、刪除檔案的呼叫就這幾個，動到帳本那個資料夾的都先問過；多出一個沒列進來的會紅', () => {
+  // 只守「有沒有先問」。問了之後真的有擋住，由題名關鍵字「某一種備份的檔名」、題名關鍵字「很舊的一份」、題名關鍵字「沒有併回去的資料」守。
+  // 看不到的：不用 import 拿 fs 的、交給別的程式做的；SQLite 自己寫的（VACUUM INTO 只寫得進空檔，蓋不掉帳本）。
+  const looks = ['accessSync', 'closeSync', 'existsSync', 'lstatSync', 'readdirSync', 'readFileSync', 'readlinkSync', 'realpathSync', 'statSync'];   // 這以外的都算會動到檔
+  const asks = ['inUse', 'isLedgerFile', 'reservePrivateSnapshot', 'strandedSide'];
+  const files = ['server.js', ...fs.readdirSync(join(ROOT, 'lib'), { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.js')).map(name => 'lib/' + name)].sort();
+  /** @type {string[][]} */
+  const found = [];
+  for (const file of files) {
+    const text = fs.readFileSync(join(ROOT, file), 'utf8');
+    if (!/['"](?:node:)?fs(?:\/promises)?['"]/.test(text)) continue;
+    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    const names = source.statements.filter(ts.isImportDeclaration).filter(each => /^(?:node:)?fs(?:\/|$)/.test(/** @type {any} */ (each.moduleSpecifier).text)).flatMap(each => {
+      const { name, namedBindings } = each.importClause || {};
+      assert.ok(!name && namedBindings && ts.isNamedImports(namedBindings) && namedBindings.elements.every(one => !one.propertyName), `${file}：fs 的函式要照原名一個一個拿進來，這一題才認得出來`);
+      return namedBindings.elements.map(one => one.name.text);
+    });
+    assert.ok(names.length, `${file}：有寫到 fs，卻不是用 import 拿的`);
+    const moves = names.filter(name => !looks.includes(name));
+    /** @type {{ where: ts.Node, pos: number, name: string, text: string }[]} */
+    const calls = [];
+    const walk = (/** @type {ts.Node} */ node) => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+        /** @type {ts.Node} */
+        let where = node;
+        while (!ts.isSourceFile(where) && !ts.isFunctionDeclaration(where)) where = where.parent;
+        calls.push({ where, pos: node.pos, name: node.expression.text, text: node.getText() });
+      }
+      ts.forEachChild(node, walk);
+    };
+    walk(source);
+    for (const each of calls) {
+      if (moves.includes(each.name)) found.push([file, each.text, ...calls.filter(one => asks.includes(one.name) && one.where === each.where && one.pos < each.pos).map(one => one.text)]);
+    }
+  }
+  assert.deepEqual(found, [
+    ['lib/local-index.js', "mkdtempSync(join(tmpdir(), 'finance-local-index-'))"],   // 這三個只動自己剛建的暫存資料夾
+    ['lib/local-index.js', 'rmSync(owned, { recursive: true, force: true })'],
+    ['lib/local-index.js', "writeFileSync(join(owned, 'index.html'), projected, { flag: 'wx', mode: 0o600 })"],
+    ['lib/services/backup.js', 'rmSync(join(dir, name))', 'inUse(join(dir, name))'],
+    ['lib/services/backup.js', 'mkdirSync(dir, { recursive: true, mode: 0o700 })'],   // 只建資料夾
+    ['lib/store.js', 'rmSync(tmp)', 'isLedgerFile(bak)', 'isLedgerFile(tmp)'],
+    ['lib/store.js', "openSync(tmp, 'wx', 0o600)", 'isLedgerFile(bak)', 'isLedgerFile(tmp)'],
+    ['lib/store.js', 'rmSync(tmp)', 'isLedgerFile(tmp)'],
+    ['lib/store.js', 'mkdirSync(dir, { recursive: true, mode: 0o700 })'],
+    ['lib/store.js', "openSync(FILE, 'wx', 0o600)", 'strandedSide()'],
+    ['lib/store.js', 'renameSync(tmp, bak)', 'reservePrivateSnapshot(tmp, bak)'],   // 兩次搬家、啟動備份
+    ['lib/store.js', 'renameSync(tmp, bak)', 'reservePrivateSnapshot(tmp, bak)'],
+    ['lib/store.js', 'renameSync(tmp, bak)', 'reservePrivateSnapshot(tmp, bak)'],
+    ['lib/store.js', 'renameSync(tmp, dest)', 'reservePrivateSnapshot(tmp, dest)'],
+  ]);
+});
+
+const IN_USE = '備份要寫的位置就是正在用的資料檔，這次不備份';
+
+test('資料檔是連結、真檔的名字剛好是某一種備份的檔名（或備份的暫存檔、或中間那一段資料夾連結）：那一種不備份，帳本沒有被換掉也沒有被刪；存進去的，重開還在', { skip: process.platform === 'win32' }, async (t) => {
+  const c = fixture(t, null), service = JSON.stringify(pathToFileURL(join(c.source, 'lib/services/backup.js')).href);
+  const pattern = join(c.root, 'pattern.db');
+  await makeLedger(t, pattern, 'backup-clash-' + process.pid + '-' + Date.now());
+  // 搬家前的樣子：兩次搬家都會在這次開庫時跑，各備份一次。
+  const d = new DatabaseSync(pattern);
+  d.exec("DELETE FROM kv WHERE key IN ('__ledgerMigratedAt', '__secTradesContractAt')");
+  d.prepare("UPDATE kv SET data = ? WHERE key = 'transactions'").run(JSON.stringify([{ id: 'old', date: '2026-10-12', type: 'expense', category: '其他', subcategory: '未分類', amount: 77, note: '合成', source: 'bank' }]));
+  d.prepare("UPDATE kv SET data = ? WHERE key = 'securityTrades'").run(JSON.stringify([{ id: 'old', symbol: 'DEMO', tradeDate: '2026-10-12' }]));
+  d.close();
+  /** @type {Record<string, string>} */
+  const kinds = { '.bak': '啟動備份', '.pre-ledger-migration.bak': 'pre-ledger-migration', '.pre-sec-contract.bak': 'pre-sec-contract', '.manual.bak': '操作前備份' };
+  /** 真檔放哪裡（從放連結的資料夾算）、資料檔叫什麼、它指到哪裡、中間還有沒有別的連結（名字、指到哪裡）、STORE_FILE 走哪裡到它、哪一種備份會撞到。
+   * @type {{ real: string, book?: string, to?: string, mid?: [string, string], way?: string, clash: string }[]} */
+  const cases = [
+    ...Object.keys(kinds).flatMap(kind => [kind, kind + '.tmp'].map(name => ({ real: 'book.db' + name, clash: kind }))),
+    ...['hop/../', 'here/'].flatMap(way => ['.bak', '.bak.tmp'].map(name => ({ real: 'book.db' + name, way, clash: '.bak' }))),   // here 是指回這個資料夾的連結：同一個資料夾的另一種寫法
+    ...['.bak', '.bak.tmp'].map(name => ({ real: 'elsewhere/real.db', to: `book.db${name}/real.db`, mid: /** @type {[string, string]} */ (['book.db' + name, 'elsewhere']), clash: '.bak' })),
+    ...['.bak', '.bak.tmp'].map(name => ({ real: 'elsewhere/real.db', to: 'book.db' + name, mid: /** @type {[string, string]} */ (['book.db' + name, 'elsewhere/real.db']), clash: '.bak' })),
+    // 大小寫不一樣、é 的兩種存法不一樣：Mac 的磁碟上是同一個檔。分得開的磁碟上是兩個檔，不備份也沒有損失。
+    { real: 'BOOK.DB.BAK', clash: '.bak' },
+    { real: 'caf\u0065\u0301.db.bak', book: 'caf\u00e9.db', clash: '.bak' },
+    { real: 'backups/store-2027-01-02.db.tmp', clash: 'daily' },
+  ];
+  await inBatches(cases, async ({ real, book = 'book.db', to = real, mid, way = '', clash }, i) => {
+    const dir = join(c.root, 'case' + i), label = `${real} ← ${to}（${way}${book}）`, mark = `kept-${i}-${Date.now()}`;
+    for (const each of ['actual/child', 'elsewhere', 'backups']) fs.mkdirSync(join(dir, each), { recursive: true });
+    fs.symlinkSync('actual/child', join(dir, 'hop')); fs.symlinkSync('.', join(dir, 'here'));
+    fs.copyFileSync(pattern, join(dir, real));
+    if (mid) fs.symlinkSync(mid[1], join(dir, mid[0]));
+    fs.symlinkSync(to, join(dir, book));
+    const id = () => fs.statSync(join(dir, real), { bigint: true }).ino, before = id();
+    const first = await openViaRepo(c, `${dir}/${way}${book}`, `db.history.push({ id: ${JSON.stringify(mark)}, month: '2026-03', amount: 3 }); await repo.saveDb(db); repo.backupNow();
+      const day = await (await import(${service})).dailyBackupIfDue('2027-01-02'); db.history = [...(await repo.getDb()).history, { id: 'daily-' + day.created }];`);
+    assert.ok(first.ok && first.history.includes(mark), label + first.stdout + first.stderr);
+    assert.equal(id(), before, label + '：還是原來那一個檔');
+    assert.deepEqual([fs.readlinkSync(join(dir, book)), mid && fs.readlinkSync(join(dir, mid[0]))], [to, mid?.[1]], label);
+    // 撞到的那一種說清楚，其他的照常備份，也沒有留下暫存檔。
+    const warned = first.stderr.split('\n').filter((/** @type {string} */ line) => line.includes(IN_USE));
+    assert.deepEqual([warned.length, warned[0]?.includes(clash === 'daily' ? '每日備份' : kinds[clash])], [1, true], label + first.stderr);
+    for (const kind of Object.keys(kinds)) if (kind !== clash) assert.ok(fs.lstatSync(join(dir, book + kind)).isFile(), `${label} ${kind}`);
+    assert.equal(first.history.includes('daily-true'), clash !== 'daily', label);
+    assert.deepEqual([...fs.readdirSync(dir), ...fs.readdirSync(join(dir, 'backups')).map(name => 'backups/' + name)].filter(name => name.endsWith('.tmp')), [to.split('/real')[0]].filter(name => name.endsWith('.tmp')), label);
+    const again = await openViaRepo(c, `${dir}/${way}${book}`);
+    assert.ok(again.ok && again.history.includes(mark), label + again.stdout + again.stderr);
+  });
+});
+
+test('備份不寫到帳本旁邊的 -wal、-shm、-journal：資料檔是連結時，是真檔旁邊的那幾個', { skip: process.platform === 'win32' }, async (t) => {
+  const c = fixture(t, null), real = join(c.root, 'ledger', 'store.db'), link = join(c.root, 'book.db'), mark = 'beside-' + process.pid + '-' + Date.now();
+  await makeLedger(t, real, mark);
+  fs.symlinkSync(real, link);
+  const r = await openViaRepo(c, link, `db.history.push({ id: ${JSON.stringify(mark + '-2')}, month: '2026-03', amount: 3 }); await repo.saveDb(db);
+    const said = ['-wal', '-shm', '-journal'].map(side => { try { return 'done ' + repo.snapshotTo(${JSON.stringify(real)} + side); } catch (e) { return e.message; } });
+    db.history = [...(await repo.getDb()).history, ...said.map(id => ({ id }))];`);
+  assert.deepEqual(r.history?.slice(-4), [mark + '-2', IN_USE, IN_USE, IN_USE], r.stdout + r.stderr);
+  const again = await openViaRepo(c, link);
+  assert.ok(again.ok && again.history.includes(mark + '-2'), again.stdout + again.stderr);
+});
+
+test('備份前查不出資料檔在哪裡（讀連結時出錯）：不備份、不清那個暫存檔，說得出原因；網頁照常能用', { skip: process.platform === 'win32' }, async (t) => {
+  const c = fixture(t, 'file'), real = join(c.root, 'ledger', 'store.db'), link = join(c.root, 'book.db'), mark = 'no-place-' + process.pid + '-' + Date.now();
+  await makeLedger(t, real, mark);
+  fs.symlinkSync(real, link);
+  fs.writeFileSync(link + '.bak.tmp', 'left-over');
+  const r = await openViaRepo(withFault(c, 'readlinkSync', 'EIO', link), link);
+  assert.ok(r.ok && r.history.includes(mark), r.stdout + r.stderr);
+  assert.match(r.stderr, /啟動備份 \.bak 失敗.*資料檔的位置查不出來（EIO）/);
+  assert.deepEqual([fs.existsSync(link + '.bak'), fs.readFileSync(link + '.bak.tmp', 'utf8')], [false, 'left-over']);
+  // 查得到了：照常備份，留下來的暫存檔也收掉。
+  assert.ok((await openViaRepo(c, link)).ok);
+  assert.deepEqual([fs.existsSync(link + '.bak'), fs.existsSync(link + '.bak.tmp')], [true, false]);
+});
+
+test('資料檔是連結、真檔是 backups/ 裡很舊的一份：清掉太舊的每日備份時，不清它，也不清連結；一樣舊的、沒在用的照清', { skip: process.platform === 'win32' }, async (t) => {
+  const c = fixture(t, null), file = join(c.root, 'book.db'), shelf = join(c.root, 'backups'), mark = 'old-backup-' + process.pid + '-' + Date.now();
+  const service = JSON.stringify(pathToFileURL(join(c.source, 'lib/services/backup.js')).href);
+  await makeLedger(t, join(shelf, 'store-2026-01-01.db'), mark);
+  const day = (/** @type {number} */ n) => new Date(Date.UTC(2026, 10, n)).toISOString().slice(0, 10);
+  for (let i = 1; i <= 35; i++) fs.writeFileSync(join(shelf, `store-${day(i)}.db`), 'x');
+  fs.writeFileSync(join(shelf, 'store-2026-01-02.db'), 'x');
+  fs.symlinkSync('store-2026-01-01.db', join(shelf, 'store-2026-01-03.db'));
+  const want = ['store-2026-01-01.db', 'store-2026-01-03.db', ...Array.from({ length: 29 }, (_, i) => `store-${day(i + 7)}.db`), 'store-2027-01-02.db'].sort();
+  for (const to of ['backups/store-2026-01-01.db', 'backups/store-2026-01-03.db']) {   // 直接指到它；中間再經過一個也在那裡的連結
+    fs.rmSync(file, { force: true });
+    fs.symlinkSync(to, file);
+    const r = await openViaRepo(c, file, `db.settings.lastBackupDate = ''; await repo.saveDb(db); await (await import(${service})).dailyBackupIfDue('2027-01-02');`);
+    assert.ok(r.ok && r.history.includes(mark), r.stdout + r.stderr);
+    assert.deepEqual(fs.readdirSync(shelf).filter(name => /^store-\d{4}-\d\d-\d\d\.db$/.test(name)).sort(), want, to);
+    const again = await openViaRepo(c, file);
+    assert.ok(again.ok && again.history.includes(mark), again.stdout + again.stderr);
+  }
+});
+
+test('沒有本機檔、主檔不在或是空的，旁邊還有沒有併回去的資料：不建新帳本，原樣留著、說得出是哪一個檔；把主檔放回去，資料還在', { skip: process.platform === 'win32' }, async (t) => {
+  const c = fixture(t, null), file = join(c.root, 'book.db');
+  const marks = { main: 'stranded-main-' + process.pid + '-' + Date.now(), side: 'stranded-side-' + process.pid + '-' + Date.now() };
+  await makeLedger(t, file, marks.main);
+  // 存進去還沒併回主檔就結束：這一筆只在 -wal 裡。
+  exitWithoutClose(`import { DatabaseSync } from 'node:sqlite';
+    const d = new DatabaseSync(${JSON.stringify(file)}); d.exec('PRAGMA wal_autocheckpoint = 0');
+    const history = JSON.parse(d.prepare("SELECT data FROM kv WHERE key = 'history'").get().data);
+    d.prepare("UPDATE kv SET data = ? WHERE key = 'history'").run(JSON.stringify([...history, { id: ${JSON.stringify(marks.side)}, month: '2026-04', amount: 4 }]));`);
+  const whole = fs.readFileSync(file), wal = fs.readFileSync(file + '-wal');
+  assert.deepEqual([whole.includes(marks.side), wal.includes(marks.side)], [false, true], '前提：只在 -wal 裡');
+  const cases = ['', 'hop/../'].flatMap(way => [null, 0, 1].flatMap(size => ['-wal', '-journal'].map(side => ({ way, size, side }))));
+  await inBatches(cases, async ({ way, size, side }, i) => {
+    const dir = join(c.root, 'case' + i), book = join(dir, 'book.db'), label = `${way} ${size} ${side}`;
+    fs.mkdirSync(join(dir, 'actual', 'child'), { recursive: true });
+    fs.symlinkSync(join('actual', 'child'), join(dir, 'hop'));
+    fs.writeFileSync(join(dir, 'actual', 'book.db'), 'another-ledger');
+    if (size !== null) fs.writeFileSync(book, whole.subarray(0, size));
+    fs.writeFileSync(book + side, wal);
+    const before = listing(dir), hashes = sideHashes(book);
+    const r = await openViaRepo(c, `${dir}/${way}book.db`, '', 2);
+    assert.deepEqual(r.all.map((/** @type {any} */ x) => x.ok), [false, false], label + r.stdout);
+    assert.match(r.message, /本機資料庫安全建立失敗/, label);
+    assert.ok(!r.message.includes(c.root), '公開訊息不可帶本機位置');
+    assert.ok(r.stderr.includes('原因：' + JSON.stringify(`資料檔不在或是空的，旁邊卻還有 ${book}${side}，裡面可能有只存在那裡的資料。建新的帳本會蓋掉它，這次不建。`)), label + r.stderr);
+    assert.deepEqual([sideHashes(book), listing(dir)], [hashes, before], label);
+  });
+  // 從網頁來的第一次讀取也一樣，不會回一本示範帳本。
+  fs.rmSync(file); fs.rmSync(file + '-shm');
+  const r = await startServer(c, file);
+  assert.deepEqual([r.started, r.api?.status, sideHashes(file).main, fs.readFileSync(file + '-wal').equals(wal)], [true, 500, null, true], r.stderr);
+  assert.match(r.api?.body || '', /本機資料庫安全建立失敗/);
+  fs.writeFileSync(file, whole);
+  const back = await openViaRepo(c, file);
+  assert.ok(back.ok && [marks.main, marks.side].every(mark => back.history.includes(mark)), back.stdout + back.stderr);
+});
+
+test('沒有本機檔、主檔不在，旁邊的 -wal、-journal 也不在或是空的：照舊建新帳本；查不出來的停下', { skip: process.platform === 'win32' }, async (t) => {
+  const c = fixture(t, null);
+  for (const [i, sides] of [[], ['-wal'], ['-journal'], ['-shm']].entries()) {
+    const file = join(c.root, `new${i}`, 'store.db');
+    fs.mkdirSync(join(c.root, `new${i}`));
+    for (const side of sides) fs.writeFileSync(file + side, side === '-shm' ? 'left-over' : '');   // -shm 不帶資料，有內容也不擋
+    const r = await openViaRepo(c, file);
+    assert.equal(r.ok, true, sides + r.stdout + r.stderr);
+    assert.match(r.stdout, /這是新的資料庫：已放入示範資料/);
+  }
+  const file = join(c.root, 'unsure.db');
+  for (const [name, path, why] of /** @type {const} */ ([['lstatSync', file + '-wal', 'stand-in ' + file + '-wal'], ['lstatSync', file, 'stand-in ' + file], ['readlinkSync', c.root, '資料檔的位置查不出來（EIO）']])) {
+    const r = await openViaRepo(withFault(c, name, 'EIO', path), file);
+    assert.equal(r.ok, false, path + r.stdout);
+    assert.match(r.message, /本機資料庫安全建立失敗/);
+    assert.ok(r.stderr.includes('原因：' + JSON.stringify(why)), r.stderr);
+    assert.equal(fs.existsSync(file), false, path);
+  }
+});
+
 test('本機檔在、STORE_FILE 是先走進目錄連結再回上一層的連結（`hop/../store.db`）：看的是真的會開的那一個帳本旁邊，不是連結旁邊同名的那一個', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {
   const c = fixture(t, 'file');
   const file = join(c.root, 'actual', 'store.db'), beside = join(c.root, 'store.db'), link = join(c.root, 'link.db');
@@ -567,10 +783,14 @@ test('本機檔在、STORE_FILE 指到旁邊帶沒收尾 -journal 的外來 SQLi
   assert.equal(viaLink.ok, false, viaLink.stdout);
   assert.match(viaLink.message, /沒收尾的日誌/);
   assert.ok(viaLink.stderr.includes('日誌：' + JSON.stringify(file + '-journal')), '要印真檔旁邊的那一個：' + viaLink.stderr);
-  // 開檔前查得到真檔、說日誌時卻查不出它的資料夾（realStoreFile 只在說日誌時問）：低階錯誤的原文帶著本機位置，不可取代這則拒絕跑到公開訊息裡；位置也還是要印得對。
-  const unresolved = await openViaRepo(withFault(c, 'realpathSync', 'EIO', c.root), file);
-  assert.match(unresolved.message, /沒收尾的日誌/);
-  assert.ok(unresolved.stderr.includes('日誌：' + JSON.stringify(file + '-journal')), unresolved.stderr);
+  // 開檔前查得到真檔、說日誌時卻查不出來（realStoreFile 只在說日誌時問；連結自己、真檔的資料夾各一次）：說沒查到、查到哪裡，不拿半路的位置拼一個日誌出來——人會照著去保留一個不存在的檔。
+  // 低階錯誤的原文帶著本機位置，也不可取代這則拒絕跑到公開訊息裡。
+  for (const [stuck, seen] of [[link, link], [c.root + '/elsewhere', link], [file, file]]) {
+    const unresolved = await openViaRepo(withFault(c, 'readlinkSync', 'EIO', stuck), link);
+    assert.match(unresolved.message, /沒收尾的日誌/);
+    assert.ok(unresolved.stderr.includes('日誌的位置查不出來（EIO），只查到：' + JSON.stringify(seen)), unresolved.stderr);
+    assert.ok(!unresolved.stderr.includes('-journal"'), '沒有印出任何一個日誌的位置：' + unresolved.stderr);
+  }
   assert.deepEqual(sideHashes(file), hashes);
 });
 

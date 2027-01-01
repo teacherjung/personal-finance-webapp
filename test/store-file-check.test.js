@@ -64,10 +64,15 @@ test('真檔在哪裡：跟正式開庫時 SQLite 自己說的一樣（相對與
   ledger('main.db');
   for (const shape of shapes) {
     const path = `${dir}/${shape}`;   // 不可以用 join 組：它會先把 `..` 消掉
-    assert.equal(realStoreFile(path), opened(path), JSON.stringify(shape));
+    const { at, code } = realStoreFile(path);
+    assert.deepEqual([at, code], [opened(path), ''], JSON.stringify(shape));
   }
-  assert.equal(realStoreFile(`${dir}/up.db`), join(dir, 'actual', 'main.db'), '前提：連結指到的 `..` 照檔案系統走，是 actual 裡的那一個');
-  assert.equal(realStoreFile(`${dir}/hop/../main.db`), join(dir, 'main.db'), '前提：設定裡直接寫的 `..` 先消掉，是旁邊同名的那一個');
+  assert.equal(realStoreFile(`${dir}/up.db`).at, join(dir, 'actual', 'main.db'), '前提：連結指到的 `..` 照檔案系統走，是 actual 裡的那一個');
+  assert.equal(realStoreFile(`${dir}/hop/../main.db`).at, join(dir, 'main.db'), '前提：設定裡直接寫的 `..` 先消掉，是旁邊同名的那一個');
+  // 一路經過的每一個名字都交出來，資料夾是連結的也算：要靠它認出「這個位置是不是帳本正在用的」。
+  const passed = realStoreFile(`${dir}/up-twice.db`).passed;
+  assert.deepEqual(passed.filter(p => p.startsWith(dir + '/')).map(p => p.slice(dir.length + 1)), ['up-twice.db', 'up.db', 'hop', 'actual', 'actual/child', 'actual/main.db']);
+  assert.deepEqual(passed.filter(p => !p.startsWith(dir + '/')), dir.split('/').slice(1).map((_, i, all) => '/' + all.slice(0, i + 1).join('/')), '前面的資料夾也在');
 });
 
 test('設定裡直接寫「連到別處的資料夾/../帳本」：看的是開庫真的會打開的那一個，另一個怎麼了都不管', needsPermissions, (t) => {
@@ -91,8 +96,8 @@ test('設定裡直接寫「連到別處的資料夾/../帳本」：看的是開�
   }
 });
 
-test('真檔解不到底時：一層一層走，回走得到的最後一段；路徑裡的 `..` 不自己消掉，連結繞圈也停得下來', needsPermissions, (t) => {
-  const dir = folder(t);
+test('真檔走不到底時：說得出是什麼原因、卡在哪裡，路徑裡的 `..` 不自己消掉；連結繞圈也停得下來；真檔不在的，是它該在的位置', needsPermissions, (t) => {
+  const dir = folder(t), stuck = (/** @type {string} */ name) => { const { at, code } = realStoreFile(join(dir, name)); return [at, code]; };
   const locked = join(dir, 'locked');
   fs.mkdirSync(join(locked, 'child'), { recursive: true });
   fs.writeFileSync(join(locked, 'store.db'), 'fake-ledger');
@@ -103,10 +108,25 @@ test('真檔解不到底時：一層一層走，回走得到的最後一段；�
   fs.symlinkSync('a.db', join(dir, 'b.db'));
   fs.chmodSync(locked, 0o600);
   try {
-    for (const name of ['locked/store.db', 'once.db', 'twice.db']) assert.equal(realStoreFile(join(dir, name)), join(locked, 'store.db'), name);
-    assert.equal(realStoreFile(join(dir, 'up.db')), `${dir}/locked/child/../store.db`, '進不去，就不知道連結裡的 `..` 會回到哪裡');
+    for (const name of ['locked/store.db', 'once.db', 'twice.db']) assert.deepEqual(stuck(name), [join(locked, 'store.db'), 'EACCES'], name);
+    assert.deepEqual(stuck('up.db'), [`${dir}/locked/child/../store.db`, 'EACCES'], '進不去，就不知道連結裡的 `..` 會回到哪裡');
   } finally { fs.chmodSync(locked, 0o700); }
-  assert.ok([join(dir, 'a.db'), join(dir, 'b.db')].includes(realStoreFile(join(dir, 'a.db'))));
+  const loop = stuck('a.db');
+  assert.ok([join(dir, 'a.db'), join(dir, 'b.db')].includes(loop[0]), loop[0]);
+  assert.equal(loop[1], 'ELOOP');
+  // 沒有繞圈、只是一層接一層：40 層以內走得到，再多就停
+  for (let i = 1; i <= 41; i++) fs.symlinkSync(i === 1 ? 'locked/store.db' : `n${i - 1}`, join(dir, `n${i}`));
+  assert.deepEqual([stuck('n40'), stuck('n41')[1]], [[join(locked, 'store.db'), ''], 'ELOOP']);
+  const long = 'x'.repeat(300);
+  for (const [to, at, code] of [['gone.db', `${dir}/gone.db`, ''], [long, `${dir}/${long}`, 'ENAMETOOLONG'], ['gone/store.db', `${dir}/gone/store.db`, 'ENOENT'], ['locked/store.db/x', `${locked}/store.db/x`, 'ENOTDIR'], [`${long}/x`, `${dir}/${long}/x`, 'ENAMETOOLONG']]) {
+    fs.symlinkSync(to, join(dir, 'odd.db'));
+    assert.deepEqual(stuck('odd.db'), [at, code], to);
+    fs.rmSync(join(dir, 'odd.db'));
+  }
+  // 讀連結時出錯：停在那裡，不可以當成「不是連結」往下走
+  for (const [name, path, at] of [['once.db', join(dir, 'once.db'), join(dir, 'once.db')], ['once.db', locked, join(locked, 'store.db')], ['once.db', join(locked, 'store.db'), join(locked, 'store.db')]]) {
+    assert.deepEqual(withFault(fs, 'readlinkSync', path, 'EIO', () => stuck(name)), [at, 'EIO'], path);
+  }
 });
 
 test('相對位置：印得出完整的位置', needsPermissions, (t) => {
@@ -116,7 +136,7 @@ test('相對位置：印得出完整的位置', needsPermissions, (t) => {
   fs.chmodSync(join(dir, 'locked'), 0o600);
   process.chdir(dir);
   // 第二個連所在的資料夾都解不出來，要靠程式自己補成完整的位置
-  try { for (const name of ['locked/store.db', 'locked/child/store.db', 'locked/../locked/store.db']) assert.equal(realStoreFile(name), join(dir, name)); } finally { process.chdir(before); fs.chmodSync(join(dir, 'locked'), 0o700); }
+  try { for (const name of ['locked/store.db', 'locked/child/store.db', 'locked/../locked/store.db']) assert.equal(realStoreFile(name).at, join(dir, name)); } finally { process.chdir(before); fs.chmodSync(join(dir, 'locked'), 0o700); }
 });
 
 test('分得出三件事：那裡沒有這個檔、進不去看不到、查不出來', needsPermissions, (t) => {
@@ -161,19 +181,21 @@ test('旁邊的 -wal、-shm：不在就略過；系統說是權限的才說是�
     fs.rmSync(at, { force: true });
     /** @param {string} code @param {string} why */
     const unsure = (code, why) => ({ kind: 'unknown', at, side, why: `資料檔旁邊的 ${side} 檔${why}`, code });
-    const gone = '是一個連結，指到的檔不在', loop = '是一個連結，一直繞圈，走不到真的檔', dunno = '的狀況查不出來';
-    // 真的壞連結：指到不在的、中間不是資料夾的、名字長到系統不收的、指回自己的
-    for (const [to, code, why] of [['nowhere', 'ENOENT', gone], ['store.db/x', 'ENOTDIR', gone], ['x'.repeat(300), 'ENAMETOOLONG', gone], ['store.db' + side, 'ELOOP', loop]]) {
+    const gone = '是一個連結，指到的檔不在', loop = '是一個連結，層數太多或繞圈，走不到真的檔', long = '是一個連結，寫的位置太長，查不到指到的檔', dunno = '的狀況查不出來';
+    // 真的壞連結：指到不在的、中間不是資料夾的、名字長到系統不收的、指回自己的；沒有繞圈也走得到檔，只是層數太多的
+    for (let i = 1; i <= 60; i++) fs.symlinkSync(i === 1 ? 'store.db' : `n${i - 1}${side}`, join(dir, `n${i}${side}`));
+    for (const [to, code, why] of [['nowhere', 'ENOENT', gone], ['store.db/x', 'ENOTDIR', gone], ['x'.repeat(300), 'ENAMETOOLONG', long], ['store.db' + side, 'ELOOP', loop], ['n60' + side, 'ELOOP', loop]]) {
       fs.symlinkSync(to, at);
       assert.throws(() => fs.accessSync(at), { code }, '前提：系統真的回這個碼');
       assert.deepEqual(ask(), unsure(code, why), code);
       fs.rmSync(at);
     }
+    for (let i = 1; i <= 60; i++) fs.rmSync(join(dir, `n${i}${side}`));
     // 兩個步驟各丟每一種碼，旁邊那個是一般檔、是連結各一次
     for (const code of ['EACCES', 'EPERM', 'ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP', 'EROFS', 'EIO', 'EMFILE']) for (const isLink of [false, true]) {
       if (isLink) fs.symlinkSync('store.db', at); else fs.writeFileSync(at, 'x');
       const denied = code === 'EACCES' || code === 'EPERM', label = `${code} ${isLink ? '連結' : '一般檔'}`;
-      const why = code === 'EROFS' ? '在唯讀的磁碟上' : !isLink ? dunno : code === 'ELOOP' ? loop : ['ENOENT', 'ENOTDIR', 'ENAMETOOLONG'].includes(code) ? gone : dunno;
+      const why = code === 'EROFS' ? '在唯讀的磁碟上' : !isLink ? dunno : code === 'ELOOP' ? loop : code === 'ENAMETOOLONG' ? long : ['ENOENT', 'ENOTDIR'].includes(code) ? gone : dunno;
       // 一般檔看的時候剛好不見了＝正在關的程式把它收走，照常往下
       const want = denied ? { kind: 'side', at, side } : code === 'ENOENT' && !isLink ? null : unsure(code, why);
       assert.deepEqual(withFault(fs, 'accessSync', at, code, ask), want, 'accessSync ' + label);

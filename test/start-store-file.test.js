@@ -309,7 +309,7 @@ test('資料檔旁邊的 -wal 或 -shm 不能讀或不能寫：拒絕啟動、�
   rmSync(files[1]); rmSync(files[2]);
   assert.equal(run().status, 0, '兩個都不在是正常的');
   // 壞掉的連結也算在：只有確認真的不在才略過。那不是權限，說成權限會叫人查錯地方。
-  for (const [side, to, why] of [['-wal', 'nowhere', '是一個連結，指到的檔不在（ENOENT）'], ['-shm', 'store.db-shm', '是一個連結，一直繞圈，走不到真的檔（ELOOP）']]) {
+  for (const [side, to, why] of [['-wal', 'nowhere', '是一個連結，指到的檔不在（ENOENT）'], ['-shm', 'store.db-shm', '是一個連結，層數太多或繞圈，走不到真的檔（ELOOP）']]) {
     symlinkSync(to, data + side);
     forget();
     const r = run();
