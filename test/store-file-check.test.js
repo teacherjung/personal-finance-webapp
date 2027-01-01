@@ -104,7 +104,7 @@ test('分得出三件事：那裡沒有這個檔、進不去看不到、查不�
   assert.deepEqual(withFault(fs.realpathSync, 'native', file, 'EIO', () => storeFileProblem(file)), { kind: 'unknown', at: file, code: 'EIO' });
 });
 
-test('旁邊的 -wal、-shm：不在就略過，在而不能用說是權限，查不出來的停下；連結也照真檔旁邊的看', needsPermissions, (t) => {
+test('旁邊的 -wal、-shm：不在就略過，在而不能用說是權限，查不出來的停下（含名字長到系統不收）；連結也照真檔旁邊的看', needsPermissions, (t) => {
   const dir = folder(t);
   const file = join(dir, 'store.db'), link = join(dir, 'alias.db');
   fs.writeFileSync(file, 'fake-ledger');
@@ -123,10 +123,18 @@ test('旁邊的 -wal、-shm：不在就略過，在而不能用說是權限，�
     for (const code of ['EACCES', 'EPERM']) assert.deepEqual(withFault(fs, 'lstatSync', at, code, ask), { kind: 'side', at, side }, code);
     assert.deepEqual(withFault(fs, 'lstatSync', at, 'EIO', ask), { kind: 'unknown', at, side, code: 'EIO' });
   }
-  const long = join(dir, 'x'.repeat(253));
-  fs.writeFileSync(long, 'fake-ledger');
+});
+
+test('名字長到系統不收旁邊那兩個檔：停下。這不會擋到用得了的帳本：同一本帳換成這麼長的名字，SQLite 也寫不進去', skipWin, (t) => {
+  const dir = folder(t);
+  const short = join(dir, 'short.db'), long = join(dir, 'x'.repeat(252));
+  const write = (/** @type {string} */ p, /** @type {string} */ sql) => { const d = new DatabaseSync(p); try { d.exec(sql); } finally { d.close(); } };
+  write(short, 'CREATE TABLE t (x)');
+  fs.copyFileSync(short, long);
   assert.throws(() => fs.lstatSync(long + '-wal'), { code: 'ENAMETOOLONG' }, '前提：系統真的不收這麼長的名字');
-  assert.equal(storeFileProblem(long), null, '名字長到系統不收，就不可能有那個檔');
+  assert.deepEqual(storeFileProblem(long), { kind: 'unknown', at: long + '-wal', side: '-wal', code: 'ENAMETOOLONG' });
+  write(short, 'INSERT INTO t VALUES (7)');
+  assert.throws(() => write(long, 'INSERT INTO t VALUES (7)'), { code: 'ERR_SQLITE_ERROR' });
 });
 
 test('主檔的四種壞法各說各的；空的或只有 1 位元組的先說，不說成權限', needsPermissions, (t) => {

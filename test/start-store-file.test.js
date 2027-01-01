@@ -336,14 +336,12 @@ test('連結指到的檔名最後是換行：那也是檔名的一部分，照�
   assert.equal(r.storeFile, link);
 });
 
-test('主檔名長到後面接不下 -wal：不可能有那個檔，照常往下走，不說成權限', skipWin, (t) => {
-  const { dir, run, point } = makeEntry(t);
-  const long = join(dir, 'x'.repeat(253));
+test('主檔名長到後面接不下 -wal：查不出旁邊有沒有那個檔，在 npm 之前停下、印出系統給的原因，不說成權限', skipWin, (t) => {
+  const { dir, project, run, point } = makeEntry(t);
+  const long = join(realpathSync(dir), 'x'.repeat(253));
   writeFileSync(long, 'fake-ledger');
   point(long);
-  assert.throws(() => readFileSync(long + '-wal'), { code: 'ENAMETOOLONG' }, '前提：系統真的不收這麼長的名字');
-  const r = run();
-  assert.equal(r.status, 0, r.out);
+  assertRefused(run(), project, `量不到資料檔旁邊 -wal 檔的大小（ENAMETOOLONG）：${long}-wal\n`);
 });
 
 test('呼叫端的 SHELLOPTS 開著 errexit：找不到、資料夾進不去、旁邊的檔唯讀，三種都照樣把理由說出來', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
