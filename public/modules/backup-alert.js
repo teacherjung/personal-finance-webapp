@@ -31,7 +31,7 @@ export function backupAlertView(status) {
 }
 
 /**
- * 把警告畫進頁首那一格，沒有事就藏起來。打開 App 那一次、分頁開過夜那一次共用。
+ * 把警告畫進 `#backup-alert`（固定貼在內容區最下面），沒有事就藏起來。打開 App 那一次、分頁開過夜那一次共用。
  * @param {HTMLElement|null} box @param {Parameters<typeof backupAlertView>[0]} status
  * @param {(s: string) => string} esc @param {(name: string, size?: number) => string} icon
  */
