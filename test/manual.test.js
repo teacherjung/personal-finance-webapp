@@ -179,6 +179,7 @@ test('「支出比收入多」：拉到哪一天，講的是哪個月、每個�
   const strips = bars(picture(id, 3)).map(each => each.map(({ name, value, color }) => [name, value, color]));
   assert.deepEqual(strips, [[['薪水', 10, FILL_GOOD]], [['平常的支出', 9, FILL_BAD], ['整修房子', 8, FILL_BAD]], [['平常的支出', 9, FILL_BAD], ['一次性：另外算', 8, SPEND_REST]]]);
   assert.deepEqual(told(now.map(each => each === HOUSE ? { ...each, oneOff: true } : each)), [], '標了一次性');
+  assert.equal(told([...now.filter(each => each !== HOUSE), row('2026-12-17', 'expense', 8, { ledger: 'card', oneOff: true }), row('2026-12-27', 'expense', 8, { category: '' })]).length, 1, '刷卡付的：銀行那邊是整筆卡費，標在刷卡那一筆沒有用');
   const bank = ['07', '08', '09', '10', '11'].flatMap(m => [row(`2026-${m}-05`, 'income', 10, { source: 'bank' }), row(`2026-${m}-07`, 'expense', 9, { source: 'bank' })]);
   assert.deepEqual([told([...bank, ...now]), told([...bank, ...now.map(each => ({ ...each, source: 'bank' }))]).length], [[], 1], '平常都有匯，那個月還沒匯就先不講；匯了才講');
 });

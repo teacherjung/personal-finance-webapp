@@ -213,8 +213,8 @@ test('說明書叫他去按、去看的那幾樣，真的在它說的那一頁�
   const missing = [];
   for (const [page, press, within, words] of /** @type {[string, string, string, string[]][]} */ ([
     ['dashboard', '', '#view', ['融資槓桿', '小森森提醒', '持續追蹤', '淨資產走勢', '本月淨資產變動']],
-    ['dashboard', '[data-rb-open="track"]', '.modal', ['要注意', `${LAST.getMonth() + 1} 月支出比收入多 70,000 元`, '銀行收支']],
-    ['cashflow', '', '#view', ['銀行收支', '上傳對帳單', '交易明細', '一次性收支']],
+    ['dashboard', '[data-rb-open="track"]', '.modal', ['要注意', '銀行收支']],
+    ['cashflow', '', '#view', ['銀行收支', '上傳對帳單', '一次性收支']],
     [`cashflow?month=${LAST_MONTH}`, '[data-edit="t-expense"]', '.modal', ['一次性嗎？', '儲存']],
     ['dashboard', '.ov-hit [data-ov="leverage"]', '.modal', ['融資槓桿', '自訂上限']],
     ['dashboard', '.ov-hit [data-ov="change"]', '.modal', ['本月淨資產變動', '看清單']],

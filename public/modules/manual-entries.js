@@ -29,9 +29,9 @@ const times = (/** @type {number} */ n) => n.toFixed(2);
 const FIRST = 70, MORE = 7, NOW = 87;
 
 /** 「支出比收入多」那一則從頭到尾是同一個例子，萬：薪水每個月 5 日進來；12 月的支出裡有一筆整修房子；1 月的房租月初就付，到月底一共花多少。 */
-const PAY = 10, SPENT = 17, HOUSE = 8, RENT = 2.7, NEXT = 10.7;
+const PAY = 10, DEC = 17, HOUSE = 8, RENT = 2.7, JAN = 10.7;
 /** 1 月第幾天，已經花了多少：房租之後，一天比一天多。 @param {number} day */
-const spentBy = (day) => Number((day <= 3 ? RENT : RENT + (NEXT - RENT) * (day - 3) / 28).toFixed(1));
+const spentBy = (day) => Number((day <= 3 ? RENT : RENT + (JAN - RENT) * (day - 3) / 28).toFixed(1));
 
 /**
  * 一條長條：一段一段接起來，寬度照 scale 萬算。不到 7% 的那一段放不下字，就不寫：只看得到半個字，比沒有字還難懂。數字在底下那一行，滑鼠移過去也看得到。
@@ -65,10 +65,10 @@ const tile = (lev, cap, { icon }, notes) => {
 export const sampleReminder = (lev, cap) => ({ key: 'ib-leverage', level: lev > cap ? 'warn' : 'info', title: `IB 融資槓桿 ${times(lev)}x（${lev > cap ? `超過上限 ${cap}x，停借新錢` : `借款 ${Math.round((lev - 1) * OWN * 10000).toLocaleString('en-US')} 元`}）` });
 
 /** 「持續追蹤」清單裡，講 12 月多花的那一條；字跟後端 lib/derive.js 產生的一樣，由考題對照。 */
-export const SAMPLE_OVERSPEND = { level: 'warn', title: `12 月支出比收入多 ${((SPENT - PAY) * 10000).toLocaleString('en-US')} 元`, detail: '看看錢花在哪。整修房子這種支出，標成「一次性」就不算進來。' };
+export const SAMPLE_OVERSPEND = { level: 'warn', title: `12 月支出比收入多 ${((DEC - PAY) * 10000).toLocaleString('en-US')} 元`, detail: '看看錢花在哪。整修房子這種支出，標成「一次性」就不算進來。' };
 
-/** 一個月的收支，和提醒講不講這個月。 @param {string} name @param {string} tag 過到哪了 @param {number} income @param {number} expense @param {boolean} told @param {string} why */
-const monthCard = (name, tag, income, expense, told, why) => `<figure><div class="ov-card mn-source"><h4>${name} <span class="tag">${tag}</span></h4><p>${expense > income ? '多花' : '還剩'} <b class="${expense > income ? 'neg' : 'pos'}">${wan(Math.abs(income - expense))}</b></p><small>${income ? `收入 ${wan(income)}` : '薪水還沒進來'}，支出 ${wan(expense)}</small></div><figcaption><b class="${told ? 'yes">✓' : 'no">×'}</b>${why}</figcaption></figure>`;
+/** 一個月的收支，和提醒講不講這個月。「過完了」「第 3 天」是圖自己寫的，不是畫面上的標籤：類別把 mn-day 放最前面，找照抄的標籤時才分得開。 @param {string} name @param {string} tag 過到哪了 @param {number} income @param {number} expense @param {boolean} told @param {string} why */
+const monthCard = (name, tag, income, expense, told, why) => `<figure><div class="ov-card mn-source"><h4>${name} <span class="mn-day tag">${tag}</span></h4><p>${expense > income ? '多花' : '還剩'} <b class="${expense > income ? 'neg' : 'pos'}">${wan(Math.abs(income - expense))}</b></p><small>${income ? `收入 ${wan(income)}` : '薪水還沒進來'}，支出 ${wan(expense)}</small></div><figcaption><b class="${told ? 'yes">✓' : 'no">×'}</b>${why}</figcaption></figure>`;
 
 /** @type {Entry[]} */
 export const ENTRIES = [
@@ -193,7 +193,7 @@ export const ENTRIES = [
       {
         title: '講的是上一個過完的月份',
         pull: { label: '拉拉看：今天是哪一天', min: 1, max: 35, step: 1, start: 3, unit: v => v > 31 ? `2 月 ${v - 31} 日` : `1 月 ${v} 日` },
-        show: v => `<div class="mn-two">${monthCard('12 月', '過完了', PAY, SPENT, v <= 31, v > 31 ? '換下一個月了' : '提醒講這個月')}${monthCard('1 月', v > 31 ? '過完了' : `第 ${v} 天`, v < 5 ? 0 : PAY, spentBy(Math.min(v, 31)), v > 31, v > 31 ? '提醒講這個月' : '還沒過完，先不講')}</div>`,
+        show: v => `<div class="mn-two">${monthCard('12 月', '過完了', PAY, DEC, v <= 31, v > 31 ? '換下一個月了' : '提醒講這個月')}${monthCard('1 月', v > 31 ? '過完了' : `第 ${v} 天`, v < 5 ? 0 : PAY, spentBy(Math.min(v, 31)), v > 31, v > 31 ? '提醒講這個月' : '還沒過完，先不講')}</div>`,
         say: v => [...v > 31 ? ['1 月過完了：從 2 月 1 日起，換成講 1 月。', '1 月要是沒有多花，這個提醒就不見了。']
           : ['1 月的數字每天在變，過完才準。', '所以整個 1 月，提醒講的都是 12 月。'], '比的是「銀行收支」：刷卡買的，算在扣卡費的那個月。'],
       },
@@ -206,9 +206,9 @@ export const ENTRIES = [
       },
       {
         title: '整修房子這種支出，可以標成「一次性」',
-        show: () => `<div class="mn-strips">${strip('收入', [['薪水', PAY, FILL_GOOD]], SPENT)}${strip('沒有標', [['平常的支出', SPENT - HOUSE, FILL_BAD], ['整修房子', HOUSE, FILL_BAD]], SPENT)}${strip('標了', [['平常的支出', SPENT - HOUSE, FILL_BAD], ['一次性：另外算', HOUSE, SPEND_REST]], SPENT)}</div><p class="mn-sum">標了以後：支出 ${wan(SPENT - HOUSE)}，收入 ${wan(PAY)}，<b class="pos">沒有多花</b></p>`,
+        show: () => `<div class="mn-strips">${strip('收入', [['薪水', PAY, FILL_GOOD]], DEC)}${strip('沒有標', [['平常的支出', DEC - HOUSE, FILL_BAD], ['整修房子', HOUSE, FILL_BAD]], DEC)}${strip('標了', [['平常的支出', DEC - HOUSE, FILL_BAD], ['一次性：另外算', HOUSE, SPEND_REST]], DEC)}</div><p class="mn-sum">標了以後：支出 ${wan(DEC - HOUSE)}，收入 ${wan(PAY)}，<b class="pos">沒有多花</b></p>`,
         say: () => ['在「銀行收支」找到那一筆，按最右邊的三個點，再按「編輯」。', '往下找到「一次性嗎？」，選「是」，再按「儲存」。', '那一筆會移到上面的「一次性收支」。標錯了，到那裡選回「否」。'],
-        go: { label: '帶我去找那一筆', page: 'cashflow', spot: '#cashflow-ledger-title', say: '就在這張表裡：找到那一筆，按最右邊的三個點。沒看到的話，先在上面換月份。' },
+        go: { label: '帶我去找那一筆', page: 'cashflow', spot: '#cashflow-ledger-title', say: '先按「知道了」，再從這張表找到那一筆。沒看到的話，先在上面換月份。刷卡付的，這裡只有整筆卡費，不能單獨標。' },
       },
       {
         title: '沒看到這個提醒，也可能是正常的',
