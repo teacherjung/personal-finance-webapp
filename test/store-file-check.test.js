@@ -260,7 +260,7 @@ test('主檔的四種壞法各說各的；空的或只有 1 位元組的先說�
   assert.equal(storeFileProblem(two), null, '對照：2 位元組就不歸這一道管');
 });
 
-test('雙擊時印的位置：看不見的字和頭尾的空白寫得出來，都在一行裡、讀得回原本的檔；平常的名字照原樣印', skipWin, (t) => {
+test('雙擊時印的位置：看不見的字和最後的空白寫得出來，都在一行裡、讀得回原本的檔；平常的名字照原樣印', skipWin, (t) => {
   const dir = folder(t), check = fileURLToPath(new URL('../lib/store-file-check.js', import.meta.url));
   /** @param {string} name */
   const printed = (name) => {
@@ -270,10 +270,12 @@ test('雙擊時印的位置：看不見的字和頭尾的空白寫得出來，�
     return r.stdout.split('\n')[1].split('或它是空的：')[1];
   };
   for (const name of ['plain.db', '我的 帳本.db', 'a b c.db', 'e\u0301.db', 'q"uote.db', 'back\\slash.db', '100%2F#?.db']) assert.equal(printed(name), `${dir}/${name}`);
-  const code = String.fromCharCode, strange = ['\n', '\r', '\t', ' ', code(27), code(127), code(133), code(160), code(0x200b), code(0x2028), code(0x202e), code(0x3000), String.fromCodePoint(0xe0001)];
-  for (const name of [...strange.map((each) => 'real.db' + each), 'two  blanks.db', `in${code(0x200b)}side.db`]) {
+  const code = String.fromCharCode, strange = ['\n', '\r', '\t', ' ', code(27), code(127), code(133), code(160), code(0x200b), code(0x2028), code(0x202e), code(0x3000), String.fromCodePoint(0xe0001), code(0xfe0f), code(0x3164), code(0x2800)];
+  for (const name of [...strange.map((each) => 'real.db' + each), 'two  blanks.db', `in${code(0x200b)}side.db`, `${code(0x3164)} ${code(0x3164)}.db`]) {
     const shown = printed(name), label = JSON.stringify(name) + ' → ' + shown;
+    assert.match(shown, /^".*"$/, '要加引號：' + label);
     assert.equal(JSON.parse(shown), `${dir}/${name}`, label);
-    assert.doesNotMatch(shown, /\p{C}|(?! )\p{Z}/u, '看不見的都要寫成代號：' + label);
+    assert.doesNotMatch(shown, /(?! )[\p{C}\p{Z}\p{DI}\u2800]/u, '看不見的都要寫成代號：' + label);
   }
+  assert.equal(printed('two  blanks.db'), JSON.stringify(`${dir}/two  blanks.db`), '一般的空白留著，只加引號');
 });
