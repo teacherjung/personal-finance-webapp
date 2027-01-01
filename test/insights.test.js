@@ -346,6 +346,7 @@ test('他自己打的英文類別不是「現金」那一則：還偏離目標�
     ['改成「現金」', [own, stock], [{ ...own, class: '現金' }, stock], [['現金'], ['cash'], ['股票']], { 股票: 100 }],
     ['沒填類別的是透支的帳戶，那是負債', [own, ...rest({ balance: -7000 })], [sold, ...rest({ balance: -7000 })], [['股票'], ['cash'], ['現金']]],
     ['沒填類別的是別的種類', [own, ...rest({ type: 'property' })], [sold, ...rest({ type: 'property' })], [['股票'], ['cash'], ['現金']]],
+    ['還有沒填類別的存款，兩種都沒有動', [own, ...rest({})], [own, ...rest({})], [[], [], ['cash', '現金']]],
     ['還有沒填類別的存款', [own, ...rest({})], [sold, ...rest({})], [['股票'], [], ['現金']]],
   ])) {
     await reset(); await open(before, targets);
