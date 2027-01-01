@@ -33,16 +33,25 @@ test('提醒｜過完的那個月支出比收入多：寫是哪個月、多幾�
 test('提醒｜平常都有匯銀行對帳單、那個月還沒匯，只有自己記的幾筆：先不提醒，匯了才寫；本來就不匯的照樣寫。跟消費回顧說的「銀行對帳單還沒匯」同一個答案', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date(2027, 0, 3, 9) });
   const bank = { source: 'bank' }, cash = row('2026-12-27', 'expense', 700), arrived = [row('2026-12-05', 'income', 70000, bank), row('2026-12-17', 'expense', 77000, bank)];
-  /** 7 月到 11 月，每個月有剩；from 那個字是 b 的月份是匯進來的，m 是自己記的，空白是沒有紀錄。 */
-  const past = (/** @type {string} */ from) => [...from].flatMap((kind, i) => kind === ' ' ? [] : [row(`2026-${String(7 + i).padStart(2, '0')}-05`, 'income', 77000, kind === 'b' ? bank : {}), row(`2026-${String(7 + i).padStart(2, '0')}-07`, 'expense', 57000, kind === 'b' ? bank : {})]);
+  /** 7 月到 11 月，每個月有剩；b 是匯進來的，m 是自己記的，c 是信用卡明細，o 是一次性的，空白是沒有紀錄。 */
+  const kinds = /** @type {Record<string, any>} */ ({ b: bank, m: {}, c: { ledger: 'card' }, o: { oneOff: true } });
+  const past = (/** @type {string} */ from) => [...from].flatMap((kind, i) => kind === ' ' ? [] : [row(`2026-${String(7 + i).padStart(2, '0')}-05`, 'income', 77000, kinds[kind]), row(`2026-${String(7 + i).padStart(2, '0')}-07`, 'expense', 57000, kinds[kind])]);
   for (const [why, transactions, want] of /** @type {[string, any[], string[]][]} */ ([
     ['每個月都有匯', [...past('bbbbb'), cash], []], ['匯進來了', [...past('bbbbb'), cash, ...arrived], ['12 月支出比收入多 7,700 元']], ['剛用兩個月，都有匯', [...past('   bb'), cash], []], ['漏匯過一個月', [...past('bbbbm'), cash], []],
+    ['缺的是別的月份，12 月匯了', [...past('bbbbm'), cash, ...arrived], ['12 月支出比收入多 7,700 元']],
     ['開始記帳以前，只有轉帳和外幣的月份不算', [row('2026-07-07', 'transfer', 700, bank), row('2026-08-07', 'expense', 700, { currency: 'USD' }), ...past('   bb'), cash], []],
     ['半年裡只匯過一半', [...past('bbbmm'), cash], ['12 月支出比收入多 700 元']], ['從來不匯', [...past('mmmmm'), cash], ['12 月支出比收入多 700 元']], ['第一個月，自己記的', [cash], ['12 月支出比收入多 700 元']],
+    ['10 月才開始匯：以前是自己記的', [...past('mmmbb'), cash], ['12 月支出比收入多 700 元']], ['10 月才開始匯：以前只有信用卡明細', [...past('cccbb'), cash], ['12 月支出比收入多 700 元']], ['10 月才開始匯：以前只有一次性的', [...past('ooobb'), cash], ['12 月支出比收入多 700 元']],
   ])) {
     assert.deepEqual(flowSays(transactions).map(r => r.title), want, why);
     assert.equal(Boolean(buildMonthlyReview({ ...base, transactions }).months.find(m => m.month === '2026-12')?.lacking?.bank), !want.length, `${why}：消費回顧`);
   }
+  // 缺的是信用卡帳單（月初都還沒結帳）：卡費照扣款那天算進現金流，差多少不受影響
+  const bills = ['08', '09', '10', '11', '12'].map(month => row(`2026-${month}-03`, 'expense', 700, { ledger: 'card', source: 'stmt', account: '測試卡', stmtRef: `c|2026-${month}-03|700|測試店`, stmtMonth: `2026-${month}`, stmtDue: 700 }));
+  const db = { cards: [{ id: 'c', name: '測試卡', issuer: '測試銀行', type: 'credit', statementDay: 5 }], transactions: [...past('bbbbb'), ...arrived, ...bills] };
+  const { lacking } = /** @type {any} */ (buildMonthlyReview({ ...base, ...db }).months.find(m => m.month === '2026-12'));
+  assert.deepEqual([lacking.cards.length, lacking.bank], [1, false], '前提：只缺信用卡的');
+  assert.deepEqual(remind(db).filter(r => r.key.startsWith('cashflow-negative')).map(r => r.title), ['12 月支出比收入多 7,000 元']);
 });
 
 test('提醒｜緊急預備金不足（現金撐不到目標月數）', () => {

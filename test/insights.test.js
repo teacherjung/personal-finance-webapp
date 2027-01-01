@@ -253,6 +253,26 @@ test('支出比收入多的那一則：下一個月又是，要標「新」，�
   assert.deepEqual(await open('2027-01-17', '2027-01-07'), [[], [], []]);
 });
 
+test('支出比收入多的那一則：平常都有匯、那個月的銀行對帳單現在沒有，是先收起來、不是好了，不寫「已解除」；同一類的別則處理好了照樣寫', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 0 });
+  const row = (/** @type {string} */ date, /** @type {string} */ type, /** @type {number} */ amount, more = {}) => ({ id: `${date}${type}`, date, type, amount, category: '其他', account: '測試銀行', ledger: 'cashflow', ...more });
+  const bank = (/** @type {string} */ month, /** @type {number} */ spent) => [row(`${month}-05`, 'income', 70000, { source: 'bank' }), row(`${month}-07`, 'expense', spent, { source: 'bank' })];
+  const cash = row('2026-12-27', 'expense', 700), others = [...bank('2026-10', 27000), ...bank('2026-11', 27000)], key = 'cashflow-negative-2026-12';
+  const open = async (/** @type {string} */ day, /** @type {number} */ balance, /** @type {any[]} */ ...transactions) => {
+    t.mock.timers.setTime(new Date(`${day}T09:00:00`).getTime());
+    const db = store.load(); Object.assign(db, { transactions, accounts: [{ id: 'a', name: '測試銀行', type: 'cash', class: '現金', currency: 'TWD', balance }] }); store.save(db);
+    const { all, cleared } = (await getInsights({ fetchImpl: failFetch })).reminders;
+    return [all, cleared].map((list) => list.map((/** @type {any} */ r) => r.key).filter((/** @type {string} */ k) => /^(cashflow-negative|emergency-fund-low)/.test(k)).sort());
+  };
+  await reset();
+  assert.deepEqual(await open('2027-01-03', 700, cash), [[key, 'emergency-fund-low'], []], '前提：只有自己記的一筆');
+  assert.deepEqual(await open('2027-01-04', 7000000, cash, ...others), [[], ['emergency-fund-low']], '補匯 10、11 月，才看得出平常有匯');
+  assert.deepEqual(await open('2027-01-05', 7000000, cash, ...others, ...bank('2026-12', 77000)), [[key], []], '12 月匯進來還是多花');
+  assert.deepEqual(await open('2027-01-06', 7000000, cash, ...others), [[], []], '12 月整批刪掉');
+  assert.deepEqual(await open('2027-01-07', 7000000, cash, ...others, ...bank('2026-12', 77000)), [[key], []]);
+  assert.deepEqual(await open('2027-01-08', 7000000, cash, ...others, ...bank('2026-12', 27000)), [[], [key]], '真的不再多花才寫');
+});
+
 test('借款超過持股市值：槓桿、佔比都算不出來才不見的，不寫「已解除」，別的處理好了照樣寫；漲回來，淨值不再是負的才寫', async () => {
   const priceIs = async (/** @type {number} */ price, /** @type {number} */ paidTo) => {
     const db = store.load(); db.insurance = [{ id: 'i', policyName: '測試保單', premium: 7000, premiumCycle: 'yearly', nextPayment: dayFromNow(paidTo) }];
