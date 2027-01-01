@@ -566,6 +566,12 @@ test('沒有本機檔、主檔不在或是空的，旁邊還有沒有併回去�
     assert.ok(r.stderr.includes('原因：' + JSON.stringify(`資料檔不在或是空的，旁邊卻還有 ${book}${side}，裡面可能有只存在那裡的資料。建新的帳本會蓋掉它，這次不建。`)), label + r.stderr);
     assert.deepEqual([sideHashes(book), listing(dir)], [hashes, before], label);
   });
+  // 寫的是相對位置、開庫之前換過工作資料夾：看的是那時候真的會打開的那一個旁邊。
+  const moved = join(c.root, 'moved');
+  fs.mkdirSync(moved); fs.writeFileSync(join(moved, 'later.db-wal'), wal);
+  exitWithoutClose(`import assert from 'node:assert/strict'; import { getDb } from ${JSON.stringify(pathToFileURL(join(c.source, 'lib/repo.js')).href)};
+    process.chdir(${JSON.stringify(moved)}); await assert.rejects(getDb(), /本機資料庫安全建立失敗/);`, { cwd: c.root, env: { ...c.env, STORE_FILE: 'later.db' } });
+  assert.deepEqual([fs.readdirSync(moved), fs.readFileSync(join(moved, 'later.db-wal')).equals(wal)], [['later.db-wal'], true]);
   // 從網頁來的第一次讀取也一樣，不會回一本示範帳本。
   fs.rmSync(file); fs.rmSync(file + '-shm');
   const r = await startServer(c, file);
