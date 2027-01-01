@@ -153,10 +153,12 @@ test('每日滾動備份：文件抄的份數＝lib/services/backup.js 的 KEEP_
       `${MAP} 的白話說明沒跟著 KEEP_COPIES=${KEEP_COPIES} 一起改：${line.slice(0, 100)}`);
     assertDone(line, `${MAP}（每日滾動備份 #295）`);
   }
-  for (const p of [PLAN, 'docs/contracts/data-storage.md']) {
-    const said = [...read(p).matchAll(/滾動備份[^。；\n]{0,12}?(\d+)\s*([天份])/g)].map((m) => `${m[1]} ${m[2]}`);
-    assert.ok(said.length, `${p} 沒有寫每日滾動備份留幾份了 ⇒ 這一題要跟著改`);
-    assert.deepEqual([...new Set(said)], [`${KEEP_COPIES} 份`], `${p} 寫的不是留最近 ${KEEP_COPIES} 份`);
+  // 同一份文件可能寫了不只一處（契約寫兩處：主段、另一段的三層清單），所以連有幾處一起對：只找得到一部分的話，別處寫錯了也看不出來
+  for (const [p, places] of /** @type {[string, number][]} */ ([[MAP, 2], [PLAN, 1], ['docs/contracts/data-storage.md', 2]])) {
+    const said = [...fold(read(p)).replaceAll('*', '').matchAll(/(?:留|滾動備份[^。;\n]{0,12}?)(?:最近)?\s*(\d+)\s*([天份])/g)].map((m) => `${m[1]} ${m[2]}`);
+    assert.deepEqual(said, Array(places).fill(`${KEEP_COPIES} 份`),
+      `${p} 寫備份留多久的有 ${places} 處，每一處都要是「${KEEP_COPIES} 份」（lib/services/backup.js 的 KEEP_COPIES）。\n`
+      + '改好文件；真的多寫、少寫了一處，就改這一題的處數。再跑 npm test -- test/safety-docs-freshness.test.js');
   }
 });
 
