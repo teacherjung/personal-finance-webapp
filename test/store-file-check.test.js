@@ -191,6 +191,14 @@ test('旁邊的 -wal、-shm：不在就略過；系統說是權限的才說是�
       fs.rmSync(at);
     }
     for (let i = 1; i <= 60; i++) fs.rmSync(join(dir, `n${i}${side}`));
+    // 檔在、也讀得到，只是連結寫得太長：Mac 把連結接起來算長度，說太長；走得到的系統就沒有問題。不可以說成指到的檔不在。
+    const slow = './'.repeat(300), here = join(dir, 'here');
+    fs.symlinkSync(slow + '.', here); fs.symlinkSync(`here/${slow}store.db`, at);
+    assert.equal(fs.readFileSync(join(here, 'store.db'), 'utf8'), 'fake-ledger', '前提：一段一段走，真的有檔');
+    let system = '';
+    try { fs.accessSync(at); } catch (e) { system = /** @type {any} */ (e).code; }
+    assert.deepEqual(ask(), system ? unsure('ENAMETOOLONG', long) : null);
+    fs.rmSync(at); fs.rmSync(here);
     // 兩個步驟各丟每一種碼，旁邊那個是一般檔、是連結各一次
     for (const code of ['EACCES', 'EPERM', 'ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP', 'EROFS', 'EIO', 'EMFILE']) for (const isLink of [false, true]) {
       if (isLink) fs.symlinkSync('store.db', at); else fs.writeFileSync(at, 'x');

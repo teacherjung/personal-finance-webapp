@@ -519,8 +519,8 @@ test('lib 與 server.js 裡會建立、改名、刪除檔案的呼叫就這幾�
     ['lib/local-index.js', "writeFileSync(join(owned, 'index.html'), projected, { flag: 'wx', mode: 0o600 })"],
     ['lib/services/backup.js', 'rmSync(join(dir, name))', 'inUse(join(dir, name))'],
     ['lib/services/backup.js', 'mkdirSync(dir, { recursive: true, mode: 0o700 })'],   // 只建資料夾
-    ['lib/store.js', 'rmSync(tmp)', 'isLedgerFile(bak)', 'isLedgerFile(tmp)'],
-    ['lib/store.js', "openSync(tmp, 'wx', 0o600)", 'isLedgerFile(bak)', 'isLedgerFile(tmp)'],
+    ['lib/store.js', 'rmSync(tmp)', 'isLedgerFile(bak)', 'isLedgerFile(tmp)', "isLedgerFile(tmp + '-journal')", "isLedgerFile(tmp + '-wal')"],
+    ['lib/store.js', "openSync(tmp, 'wx', 0o600)", 'isLedgerFile(bak)', 'isLedgerFile(tmp)', "isLedgerFile(tmp + '-journal')", "isLedgerFile(tmp + '-wal')"],
     ['lib/store.js', 'rmSync(tmp)', 'isLedgerFile(tmp)'],
     ['lib/store.js', 'mkdirSync(dir, { recursive: true, mode: 0o700 })'],
     ['lib/store.js', "openSync(FILE, 'wx', 0o600)", 'strandedSide()'],
@@ -531,7 +531,7 @@ test('lib 與 server.js 裡會建立、改名、刪除檔案的呼叫就這幾�
   ]);
 });
 
-const IN_USE = '備份要寫的位置就是正在用的資料檔，這次不備份';
+const IN_USE = '備份會動到正在用的資料檔，這次不備份';
 
 test('資料檔是連結、真檔的名字剛好是某一種備份的檔名（或備份的暫存檔、或中間那一段資料夾連結）：那一種不備份，帳本沒有被換掉也沒有被刪；存進去的，重開還在', { skip: process.platform === 'win32' }, async (t) => {
   const c = fixture(t, null), service = JSON.stringify(pathToFileURL(join(c.source, 'lib/services/backup.js')).href);
@@ -549,6 +549,7 @@ test('資料檔是連結、真檔的名字剛好是某一種備份的檔名（�
    * @type {{ real: string, book?: string, to?: string, mid?: [string, string], way?: string, clash: string }[]} */
   const cases = [
     ...Object.keys(kinds).flatMap(kind => [kind, kind + '.tmp'].map(name => ({ real: 'book.db' + name, clash: kind }))),
+    ...['-journal', '-wal'].map(side => ({ real: 'book.db.bak.tmp' + side, clash: '.bak' })),   // SQLite 寫快照時會清掉這兩個
     ...['hop/../', 'here/'].flatMap(way => ['.bak', '.bak.tmp'].map(name => ({ real: 'book.db' + name, way, clash: '.bak' }))),   // here 是指回這個資料夾的連結：同一個資料夾的另一種寫法
     ...['.bak', '.bak.tmp'].map(name => ({ real: 'elsewhere/real.db', to: `book.db${name}/real.db`, mid: /** @type {[string, string]} */ (['book.db' + name, 'elsewhere']), clash: '.bak' })),
     ...['.bak', '.bak.tmp'].map(name => ({ real: 'elsewhere/real.db', to: 'book.db' + name, mid: /** @type {[string, string]} */ (['book.db' + name, 'elsewhere/real.db']), clash: '.bak' })),
