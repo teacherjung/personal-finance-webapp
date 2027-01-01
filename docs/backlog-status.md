@@ -510,12 +510,13 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 
 - **FIN-270｜沒寫種類的帳戶，總覽算進手上的現金，投資組合不算**。位置：public/modules/portfolio-model.js 的 `cashV`、`cashAccounts`（只認種類是 `cash`、或類別寫「現金」的）；lib/derive.js 的 `cashOnHand` 把沒寫種類的當成銀行帳戶。用假資料量過：沒寫種類、類別「備用金」、餘額 1,000，總覽 1,000，投資組合 0。表單、對帳單匯入、IBKR 同步新建的都會寫種類，很舊的或手改過的備份才可能沒有；在編輯視窗按一次儲存就補好。完成條件：兩邊用同一個判斷；補考題。值得做：下次動投資組合的現金時。 來源：FIN-237 那一支複審後掃，主幹本來就這樣。
 
-## 12/28 「繳信用卡費」那一支新增（4）
+## 12/28 「繳信用卡費」那一支新增（5）
 
 - **FIN-253｜同一天、同一家店、同樣金額刷兩次金融卡，剛好印在兩份帳單：第二筆兩邊都沒算到**。位置：lib/services/statement-import.js 的 `importRowsToDb` 拿「消費日、金額、店名」當成同一筆，第二份帳單的那一筆刷卡明細就跳過；lib/services/bank-import.js 的 `debitCardPlan` 照樣把帳戶那一列留空。月底刷、一筆當月入帳、一筆下個月入帳才會碰到，主幹就這樣。打開那一筆，分類下面會提醒他，選一個分類就算得到。完成條件：明細沒有記進去的，帳戶那一列要給分類。值得做的時機：下次改金融卡帳單的匯入。 來源：查錯清單第 11 件的自查。
 - **FIN-278｜自動建的簽帳金融卡刪掉了、或改過末四碼，再匯一次同一份帳單，刷卡明細會多記一次**。位置：lib/services/bank-import.js 的 `planDebitCardLedger`（照末四碼找卡，找不到就另外建一張）；lib/services/statement-import.js 的 `stmtDupFlag`、`importRowsToDb`（認重複的 `stmtRef` 開頭是卡片的代號，換一張卡就認不出來）。用假資料量過，主幹就這樣：五月刷 1,000，刪掉那張卡再匯一次，消費變成 2,000；帳戶那一邊認得出是重複的，不會多。完成條件：同一份銀行帳單的同一筆，卡片不在了、改過末四碼，也認得出記過了；補考題。值得做的時機：下次改金融卡帳單的匯入，跟 FIN-253 一起。 來源：查錯清單第 11 件的自查。
 - **FIN-279｜銀行帳單的摘要裡有「|」、前面那一段剛好是「刷卡消費」那幾種：編輯視窗當成一般的支出，記規則、一起改的時候當成刷金融卡**。位置：public/modules/cashflow-model.js 的 `printedSummary`（看整格摘要）；lib/services/bank-import.js 的 `byDebitCard`（只看學習鑰匙第一個「|」前面那一段）。用假資料量過，摘要是「刷卡消費|補扣」：視窗選「繳信用卡費」只改到那一筆，不會記起來，同類的也不跟著改，存好那一句還說它們「沒有刷卡明細」。目前沒看過銀行這樣印。完成條件：兩邊用同一個判斷；補考題。值得做的時機：看到有銀行的摘要印「|」。 來源：那一支複審後掃第 7 點。
 - **FIN-280｜改過金額或日期的那一筆，再匯另一種版面的對帳單，「疑似重複」不會提醒，同一筆多記一次**。位置：lib/services/bank-import.js 的 `similarTxIndex`（拿現在的日期、金額去比，他改得到）。用假資料量過，主幹就這樣：同一筆 500 元，先匯的那一份他改成 250 元（跟別人分攤），或改了日期，再匯摘要、備註印得不一樣的那一份，預覽沒有標「疑似重複」；沒改過的有標。完成條件：改看 `bankRef` 上帳單印的日期、方向、金額（`debitCardPlan` 就是這樣認）；補考題。值得做的時機：下次動這個提醒，或他同一個月真的匯了兩種版面。 來源：查錯清單第 11 件的自查。
+- **FIN-281｜帳單印的金額是空白、0 或 Infinity，「有沒有刷卡明細」會寫錯，不會寫「分不出來」；學到的分類只有空白的，還算有分類**。位置：public/modules/cashflow-model.js 的 `hasCardDetail`、`printedAmount`（只把空的當成沒有印；`' '`、`'0'`、`'Infinity'` 換得成數字，就拿去比）；lib/services/bank-import.js 的 `isRule`（用 `Boolean`，別處都用 `filed`，它會先去掉空白）。匯入寫的都是正常的數字和分類，只有手改壞的備份才會這樣。完成條件：這三種都當成讀不出來；`isRule` 改用 `filed`；補考題。值得做的時機：下次改這兩處。 來源：[#860 第二輪複審][r860-r2] 低①②。
 
 ## 01/01 存檔、刪除的結果那一支複審後掃新增（5）
 
@@ -531,6 +532,11 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 - **FIN-288｜換匯區間的下限跟上限一樣、或比上限高時，只說上限那一邊，下限那一則被寫成「已解除」**。位置：lib/derive.js 第 8 條的 `else if`；設定頁不看這兩格誰大。讀程式看到的，#862 以前也這樣。完成條件：設定頁擋下來，或兩邊都寫；新的字先給本人看；補考題。值得做的時機：下次動換匯區間的提醒時。 來源：#862 的掃描。
 - **FIN-289｜「配置檢查」的說明開著時，別的分頁改了門檻，最下面那句還是舊的**。位置：public/modules/overview-windows.js 的 `fillPlainInfo`：頁面在後面更新時只換數字、說明與算式，不換下面的註解。「資料來源」那一份的註解裡有連結，換掉的話要重新接上「按了就關窗」。讀程式看到的，#862 以前把 5% 改成 8% 也一樣；關掉再打開就對。完成條件：註解跟著換；補考題。值得做的時機：下次動說明視窗時。 來源：#862 的掃描。
 - **FIN-290｜兩句字跟算法差一點點**。①「設定」的「實際與目標差超過此值」，剛好等於也會提醒、標橘色。②「可支應生活」把收入拉到跟支出一樣多，寫「收入比支出多，現金不會變少」。位置：public/modules/settings.js 的配置偏離那一格；public/modules/overview-info.js 的 `months`。#862 以前就這樣寫。完成條件：改字，先給本人看。值得做的時機：下次請本人看字的時候一起。 來源：#862 的掃描。
+
+## 01/01 「過完的那個月支出比收入多」那一支複審、掃描新增（2）
+
+- **FIN-291｜早上寫過「已解除」的收支提醒，同一天把那個月的銀行對帳單整批刪掉，當天還寫著「已解除」**。位置：public/modules/reminder-board.js 的 `changesOf`：洞察一天看一次，畫面只拿現在的提醒去對；「那個月的對帳單現在沒有」只有後端知道（lib/derive.js `lastMonthFlow` 的 `waiting`）。早上寫的時候是真的處理好了；隔天就不寫，重新匯入以後還是超支的，提醒會回來。完成條件：`/api/summary` 帶出先收起來的是哪幾則，`changesOf` 一起濾掉；補考題。值得做的時機：下次有別的提醒也會先收起來，或動到 `changesOf` 時。 來源：[#863 複審後掃][r863-scan] 1。
+- **FIN-292｜收支提醒的三個小地方**。①月份和 `until` 各讀一次時間：位置在 lib/derive.js 的 `lastMonthFlow`、`monthEnd`；剛好在月底半夜那一下算，會拿到下個月底，換月以後可能寫成「已解除」。②手改的備份把信用卡明細標成 `ledger: 'card'`、`source: 'bank'`，會被當成那個月匯過銀行對帳單：位置在 lib/bills-in.js 的 `bankMissing`；匯入寫的不會這樣。③提醒的按鈕網址有跳脫，沒有考題守：位置在 public/modules/reminder-board.js 的 `goHtml`；`month` 只從後端算出來，不是使用者打的。完成條件：①同一個時間算兩格 ②信用卡明細不算 ③考題種一則壞的 `month`；各補考題。值得做的時機：下次動這幾支時。 來源：[#863 第一輪複審][r863-r1] 低②、[複審後掃][r863-scan] 2、4。
 
 ## 停線、封存或其他擁有線（19）
 
@@ -705,3 +711,6 @@ GS-F01／F02 已由 [#741][pr741]、F03 由 [#740][pr740]、F05 由 [#739][pr739
 [r778-r3]: https://github.com/teacherjung/personal-finance-webapp/pull/778#issuecomment-7767457214
 [r778-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/778#issuecomment-7767790026
 [r779-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/779#issuecomment-7776668065
+[r860-r2]: https://github.com/teacherjung/personal-finance-webapp/pull/860#issuecomment-8267149326
+[r863-r1]: https://github.com/teacherjung/personal-finance-webapp/pull/863#issuecomment-8274362217
+[r863-scan]: https://github.com/teacherjung/personal-finance-webapp/pull/863#issuecomment-8274450624
