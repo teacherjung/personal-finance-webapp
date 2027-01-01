@@ -73,7 +73,7 @@ export async function renderAssets(canCommit = () => true, beforeDraw) {
   };
   for (const each of /** @type {HTMLElement[]} */ ([...page.querySelectorAll('[data-ov]')])) each.onclick = () => info(String(each.dataset.ov));
   wireFxInfo();
-  const editGoal = () => openTargets(model, limit), plan = byId('rebalBtn');
+  const editGoal = () => openTargets(model, limit, db.assetTargets || []), plan = byId('rebalBtn');
   byId('editTargets').onclick = editGoal;
   const main = mountMain(/** @type {HTMLElement} */ (page.querySelector('.as-main')), model, kept, cards, { onInfo: info, onGoal: editGoal, onView: () => label() });
   const label = () => { if (plan) plan.textContent = kept.view === 'plan' ? '回到配置檢查' : '再平衡試算'; };
@@ -344,8 +344,8 @@ function bankAccRow(x) {
 }
 
 /** 設定目標：列出有資產或有目標的類別，直接填百分比，加起來剛好 100 才能存；還沒設過就先把總覽的五類都列出來。
- *  「移除」＝不設目標：已經沒有資產的整列拿掉，還有資產的留著變灰字，因為它還在總資產裡。 @param {import('./assets-cards.js').Model} model @param {number} limit */
-function openTargets(model, limit) {
+ *  「移除」＝不設目標：已經沒有資產的整列拿掉，還有資產的留著變灰字，因為它還在總資產裡。 @param {import('./assets-cards.js').Model} model @param {number} limit @param {{ class: string, targetPct: number }[]} saved 帳本裡現在的目標，原樣 */
+function openTargets(model, limit, saved) {
   const originalHash = location.hash, had = model.targets > 0, colors = new Map(ASSET_CLASSES.map(([name, color]) => [String(name), String(color)])), listed = new Map(model.rows.map(row => [row.name, row]));
   const rows = had ? model.rows : [...[...colors].map(([name, color]) => listed.get(name) ?? { name, color, value: 0, actual: 0, target: 0 }), ...model.rows.filter(row => !colors.has(row.name))];
   const remove = (/** @type {string} */ name) => `<button type="button" class="as-do" data-remove aria-label="移除${name}">移除</button>`;
@@ -401,17 +401,19 @@ function openTargets(model, limit) {
   dialog.oninput = check;
   dialog.onkeydown = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Enter' && !composing(e) && /** @type {HTMLElement} */ (e.target).matches('input')) saveBtn.click(); };
   check();
-  let saveSeq = 0, stored = JSON.stringify(collect());   // 目標沒有動過就不送：只想改門檻的人，不該把別的分頁剛存好的目標蓋回這裡看到的
+  // 要存的跟帳本裡的一樣就不送：只想改門檻的人，不該把別的分頁剛存好的目標蓋回這裡看到的。跟帳本比，不跟窗上比：不合法的舊目標（沒有名稱、負的）窗上會濾掉、不一定列得出來，不送的話會寫著存好了、它還在
+  const told = (/** @type {{ class: string, targetPct: number }[]} */ list) => JSON.stringify(list.map(each => [each.class, each.targetPct]).sort());
+  let saveSeq = 0, stored = told(saved);
   saveBtn.onclick = async () => {
     if (saveBtn.disabled || !isCurrent()) return;
     saveBtn.disabled = saving = true;
     const seq = ++saveSeq;
     const stillCurrent = () => seq === saveSeq && isCurrent();
-    const next = collect(), moved = JSON.stringify(next) !== stored, near = Number(dialog.querySelector('#tLimit').value);
+    const next = collect(), moved = told(next) !== stored, near = Number(dialog.querySelector('#tLimit').value);
     let step = '儲存目標配置時發生錯誤';
     try {
       // 原子整批取代（護欄 G1）：一次呼叫、後端單次寫檔——不再 GET→逐筆 DELETE→逐筆 POST（中途失敗會半刪半建救不回）
-      if (moved) { await api('/assetTargets/replace', { method: 'POST', body: { targets: next } }); stored = JSON.stringify(next); }
+      if (moved) { await api('/assetTargets/replace', { method: 'POST', body: { targets: next } }); stored = told(next); }
       if (near !== limit && stillCurrent()) { step = `${moved ? '目標存好了，但' : ''}「差多少就提醒我」沒有存成`; await api('/settings', { method: 'PUT', body: { allocationDriftPct: near } }); }
     } catch (err) {
       if (!stillCurrent()) return;

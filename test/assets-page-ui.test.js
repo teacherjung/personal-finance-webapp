@@ -208,12 +208,12 @@ test('設定目標：目標沒有存成、或存好了卻沒收到回音，同�
   for (const fail of [() => broken.set(path, '櫃檯忙'), () => lost.add(path)]) {
     await go(ledger({ accounts: [cash(100)], assetTargets: goals({ 現金: 60, 股票: 40 }) }));
     one('#editTargets').click();
-    put('現金', 70); put('股票', 30);
+    put('現金', 40); put('股票', 60);   // 兩類對調：只看數字的話像沒動過
     fail(); one('#saveT').click(); await settle();
     broken.clear();
     assert.deepEqual([all('#modal-root .modal').length, one('#saveT').disabled], [1, false], '視窗留著，可以再按一次');
     one('#saveT').click(); await settle();
-    assert.deepEqual(writes.map(each => [each.path, each.body.targets]), [[path, goals({ 股票: 30, 現金: 70 })], [path, goals({ 股票: 30, 現金: 70 })]]);
+    assert.deepEqual(writes.map(each => [each.path, each.body.targets]), [[path, goals({ 股票: 60, 現金: 40 })], [path, goals({ 股票: 60, 現金: 40 })]]);
     assert.equal(all('#modal-root .modal').length, 0);
   }
 });
@@ -585,6 +585,21 @@ test('設定目標：打成不是數字的要說出來，不會當成 0% 存掉�
   type(cell(), 100);
   one('#saveT').click(); await settle();
   assert.deepEqual(writes[0].body.targets, goals({ 現金: 100 }));
+});
+
+test('設定目標：帳本裡不合法的舊目標（沒有名稱、負的），移除或清空以後按儲存，真的從帳本拿掉，剩下的跟原本一樣也要送；窗上沒有列出來的也是', async () => {
+  for (const [before, bad, left] of /** @type {[Record<string, number>, string | null, Record<string, number>][]} */ ([
+    [{ '': 100 }, '', {}], [{ '': 10, 現金: 100 }, '', { 現金: 100 }], [{ 現金: 100, 股票: -10 }, '股票', { 現金: 100 }], [{ 現金: 100, 收藏: -10 }, null, { 現金: 100 }],
+  ])) {
+    await go(ledger({ accounts: [cash(100)], holdings: [stock(100)], assetTargets: goals(before) }));
+    one('#editTargets').click();
+    const line = all('#tRows .as-t').find(each => each.dataset.name === bad);
+    assert.deepEqual([Boolean(line), one('#saveT').disabled], [bad !== null, bad !== null], '前提：列出來了就不能存；負的、那一類又沒有資產，窗上沒有它');
+    line?.querySelector('[data-remove]').click();
+    assert.equal(one('#saveT').disabled, false, say('#tSum'));
+    one('#saveT').click(); await settle();
+    assert.deepEqual([writes.map(each => each.path), db.assetTargets], [['/api/assetTargets/replace'], goals(left)], JSON.stringify(before));
+  }
 });
 
 test('這一頁與它開的視窗都不放圖示', async () => {
