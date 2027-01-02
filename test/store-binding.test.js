@@ -150,7 +150,7 @@ function withFault(c, name, code, path) {
   const preload = join(c.root, 'tmp', `${name}-${code}-fault.mjs`);
   fs.writeFileSync(preload, `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
     const faulty = (real) => (p, ...rest) => {
-      if (!${JSON.stringify([path].flat())}.includes(p)) return real(p, ...rest);
+      if (!${JSON.stringify([path].flat())}.includes(String(p))) return real(p, ...rest);
       console.error(${JSON.stringify(fault)});
       throw Object.assign(new Error('stand-in ' + p), { code: '${code}' });
     };
@@ -369,8 +369,8 @@ test('本機檔在、真帳本旁邊的 -wal 或 -shm 不能讀或不能寫：�
     assert.deepEqual(sideHashes(file), hashes, label);
     assert.deepEqual(listing(c.root), before, label);
   }
-  // 壞掉的連結也算在：只有確認真的不在才略過。那不是權限，說成權限會叫人查錯地方：公開訊息說無法開啟，本機終端說是哪一種壞法。
-  for (const [side, to, why] of [['-wal', 'nowhere', '是一個連結，指到的檔不在（ENOENT）'], ['-shm', 'store.db-shm', '是一個連結，層數太多或繞圈，走不到真的檔（ELOOP）']]) {
+  // 連結也算在（連到好好的檔也一樣，SQLite 不跟著走）：只有確認真的不在才略過。那不是權限，說成權限會叫人查錯地方：公開訊息說無法開啟，本機終端說它是什麼。
+  for (const [side, to] of [['-wal', 'nowhere'], ['-wal', 'store.db-kept'], ['-shm', 'store.db-shm']]) {
     fs.renameSync(file + side, file + '-kept');
     fs.symlinkSync(to, file + side);
     const r = await startServer(c, link);
@@ -383,7 +383,7 @@ test('本機檔在、真帳本旁邊的 -wal 或 -shm 不能讀或不能寫：�
     for (const [text, stderr] of [[r.stderr, r.stderr], [o.message, o.stderr]]) {
       assert.match(text, /本機資料庫無法開啟/, side);
       assert.doesNotMatch(text, /權限|桌面捷徑/, side);
-      assert.ok(stderr.includes('原因：' + JSON.stringify(`資料檔旁邊的 ${side} 檔${why}：${file}${side}`)), side + ' ' + stderr);
+      assert.ok(stderr.includes('原因：' + JSON.stringify(`資料檔旁邊的 ${side} 不是一般檔案（是連結）：${file}${side}`)), side + ' ' + stderr);
     }
     assert.ok(!o.message.includes(c.root), '公開訊息不可帶本機位置');
     assert.deepEqual(sideHashes(file), hashes, side);
@@ -612,6 +612,28 @@ test('沒有本機檔、主檔不在，旁邊的 -wal、-journal 也不在或是
   assert.equal((await openViaRepo(c, file)).ok, true);
   const open = await openViaRepo({ ...withFault(c, 'readlinkSync', 'EIO', c.root), fault: '' }, file);
   assert.deepEqual([open.ok, open.stderr.includes('[替身]')], [true, false], open.stderr);
+});
+
+test('沒有本機檔、STORE_FILE 是連結而指到的檔名不是 UTF-8，主檔是空的、旁邊還有沒有併回去的資料：不建新帳本，原樣留著；主檔好好的，照樣打得開', { skip: process.platform === 'win32' }, async (t) => {
+  const c = fixture(t, null), dir = join(c.root, 'raw'), link = join(dir, 'book.db'), raw = Buffer.concat([Buffer.from('real'), Buffer.from([0xff]), Buffer.from('.db')]);
+  fs.mkdirSync(dir); fs.symlinkSync(raw, link);
+  const real = Buffer.concat([Buffer.from(dir + '/'), raw]), wal = Buffer.concat([real, Buffer.from('-wal')]);
+  // Mac 平常的磁碟（APFS）不收這種檔名：那裡連結指到的檔一定不在，只驗它停下、沒有多出檔。Linux 與 HFS+ 收
+  let kept = true;
+  try { fs.writeFileSync(real, ''); fs.writeFileSync(wal, 'only-copy'); } catch (e) { kept = false; assert.equal(/** @type {any} */ (e).code, 'EILSEQ'); }
+  const names = () => fs.readdirSync(dir, 'buffer').map(n => n.toString('latin1')).sort(), before = names();
+  const r = await openViaRepo(c, link);
+  assert.equal(r.ok, false, r.stdout);
+  assert.match(r.message, /本機資料庫安全建立失敗/);
+  assert.ok(r.stderr.includes('資料檔的位置查不出來（EILSEQ）'), r.stderr);
+  assert.deepEqual(names(), before, '沒有多出檔，也沒有少');
+  if (!kept) return;
+  assert.deepEqual([fs.statSync(real).size, fs.readFileSync(wal, 'utf8')], [0, 'only-copy']);
+  fs.unlinkSync(wal);
+  await makeLedger(t, join(c.root, 'plain.db'), 'raw-name-mark');
+  fs.copyFileSync(join(c.root, 'plain.db'), real);
+  const ok = await openViaRepo(c, link);
+  assert.ok(ok.ok && ok.history.includes('raw-name-mark'), ok.stdout + ok.stderr);
 });
 
 test('本機檔在、STORE_FILE 是先走進目錄連結再回上一層的連結（`hop/../store.db`）：看的是真的會開的那一個帳本旁邊，不是連結旁邊同名的那一個', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async (t) => {

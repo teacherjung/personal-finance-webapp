@@ -35,8 +35,8 @@ function opened(path) {
 function withFault(holder, name, path, code, work) {
   const real = holder[name];
   let hits = 0;
-  const faulty = (/** @type {string} */ p, /** @type {any[]} */ ...rest) => {
-    if ([path].flat().includes(p)) { hits++; throw Object.assign(new Error('stand-in'), { code }); }
+  const faulty = (/** @type {string | Buffer} */ p, /** @type {any[]} */ ...rest) => {
+    if ([path].flat().includes(String(p))) { hits++; throw Object.assign(new Error('stand-in'), { code }); }
     return real(p, ...rest);
   };
   holder[name] = Object.assign(faulty, real);
@@ -221,51 +221,73 @@ test('分得出三件事：走不到那個檔、進不去看不到、查不出�
   }
 });
 
-test('旁邊的 -wal、-shm：不在就略過；系統說是權限的才說是權限，壞掉的連結說是連結，其他的說查不出來；帳本是連結時照真檔旁邊的看', needsPermissions, (t) => {
+test('旁邊的 -wal、-shm：不在就略過；連結（連到好好的檔也算）、資料夾、特殊檔說它不是一般檔案，SQLite 也真的打不開；系統說是權限的才說是權限，其他的說查不出來；帳本是連結時照真檔旁邊的看', needsPermissions, (t) => {
   const dir = folder(t);
-  const file = join(dir, 'store.db'), link = join(dir, 'alias.db');
-  fs.writeFileSync(file, 'fake-ledger');
+  const file = join(dir, 'store.db'), link = join(dir, 'alias.db'), away = join(dir, 'away');
+  const d = new DatabaseSync(file); d.exec('PRAGMA journal_mode=WAL; CREATE TABLE t (x)'); d.close();
   fs.symlinkSync('store.db', link);
+  /** 這個帳本現在讀得到、寫得進去嗎 */
+  const works = () => { try { const d = new DatabaseSync(file); try { d.exec('INSERT INTO t VALUES (7)'); return true; } finally { d.close(); } } catch (e) { assert.equal(/** @type {any} */ (e).code, 'ERR_SQLITE_ERROR'); return false; } };
   for (const side of ['-wal', '-shm']) for (const from of [file, link]) {
     const at = file + side;
     const ask = () => storeFileProblem(from);
     assert.equal(ask(), null, '不在');
-    fs.writeFileSync(at, 'x');
+    fs.writeFileSync(at, '');
     assert.equal(ask(), null, '在而且能用');
-    for (const mode of [0o400, 0o200, 0o000]) { fs.chmodSync(at, mode); assert.deepEqual(ask(), { kind: 'side', at, side }, mode.toString(8)); }
+    assert.equal(works(), true, '對照：一般檔就打得開');
     fs.rmSync(at, { force: true });
-    /** @param {string} code @param {string} why */
-    const unsure = (code, why) => ({ kind: 'unknown', at, side, why: `資料檔旁邊的 ${side} 檔${why}`, code });
-    const gone = '是一個連結，指到的檔不在', loop = '是一個連結，層數太多或繞圈，走不到真的檔', long = '是一個連結，寫的位置太長，查不到指到的檔', dunno = '的狀況查不出來';
-    // 真的壞連結：指到不在的、中間不是資料夾的、名字長到系統不收的、指回自己的；沒有繞圈也走得到檔，只是層數太多的
-    for (let i = 1; i <= 60; i++) fs.symlinkSync(i === 1 ? 'store.db' : `n${i - 1}${side}`, join(dir, `n${i}${side}`));
-    for (const [to, code, why] of [['nowhere', 'ENOENT', gone], ['store.db/x', 'ENOTDIR', gone], ['x'.repeat(300), 'ENAMETOOLONG', long], ['store.db' + side, 'ELOOP', loop], ['n60' + side, 'ELOOP', loop]]) {
-      fs.symlinkSync(to, at);
-      assert.throws(() => fs.accessSync(at), { code }, '前提：系統真的回這個碼');
-      assert.deepEqual(ask(), unsure(code, why), code);
+    fs.writeFileSync(away, '');
+    for (const [what, make] of /** @type {[string, () => unknown][]} */ ([
+      ['是連結', () => fs.symlinkSync(away, at)], ['是連結', () => fs.symlinkSync('nowhere', at)], ['是連結', () => fs.symlinkSync('store.db' + side, at)], ['是連結', () => fs.symlinkSync('.', at)],
+      ['是資料夾', () => fs.mkdirSync(at)], ['是資料夾', () => fs.mkdirSync(at, 0o500)], ['是特殊檔', () => spawnSync('mkfifo', [at])],
+    ])) {
+      make();
+      assert.deepEqual(ask(), { kind: 'unknown', at, side, why: `資料檔旁邊的 ${side} 不是一般檔案`, code: what });
+      assert.equal(works(), false, '前提：SQLite 真的打不開：' + what);
+      fs.rmSync(file + '-wal', { recursive: true, force: true }); fs.rmSync(file + '-shm', { recursive: true, force: true });   // SQLite 試著開的時候會留下或收走旁邊的檔
+    }
+    for (const mode of [0o400, 0o200, 0o000]) { fs.writeFileSync(at, 'x'); fs.chmodSync(at, mode); assert.deepEqual(ask(), { kind: 'side', at, side }, mode.toString(8)); fs.rmSync(at, { force: true }); }
+    // 兩個步驟各丟每一種碼
+    for (const code of ['EACCES', 'EPERM', 'ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP', 'EROFS', 'EIO', 'EMFILE']) {
+      fs.writeFileSync(at, 'x');
+      const want = code === 'EACCES' || code === 'EPERM' ? { kind: 'side', at, side }
+        : code === 'ENOENT' ? null   // 看的時候剛好不見了＝正在關的程式把它收走，照常往下
+        : { kind: 'unknown', at, side, why: `資料檔旁邊的 ${side} 檔${code === 'EROFS' ? '在唯讀的磁碟上' : '的狀況查不出來'}`, code };
+      for (const step of ['lstatSync', 'accessSync']) assert.deepEqual(withFault(fs, step, at, code, ask), want, step + ' ' + code);
       fs.rmSync(at);
     }
-    for (let i = 1; i <= 60; i++) fs.rmSync(join(dir, `n${i}${side}`));
-    // 檔在、也讀得到，只是連結寫得太長：Mac 把連結接起來算長度，說太長；走得到的系統就沒有問題。不可以說成指到的檔不在。
-    const slow = './'.repeat(300), here = join(dir, 'here');
-    fs.symlinkSync(slow + '.', here); fs.symlinkSync(`here/${slow}store.db`, at);
-    assert.equal(fs.readFileSync(join(here, 'store.db'), 'utf8'), 'fake-ledger', '前提：一段一段走，真的有檔');
-    let system = '';
-    try { fs.accessSync(at); } catch (e) { system = /** @type {any} */ (e).code; }
-    assert.deepEqual(ask(), system ? unsure('ENAMETOOLONG', long) : null);
-    fs.rmSync(at); fs.rmSync(here);
-    // 兩個步驟各丟每一種碼，旁邊那個是一般檔、是連結各一次
-    for (const code of ['EACCES', 'EPERM', 'ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP', 'EROFS', 'EIO', 'EMFILE']) for (const isLink of [false, true]) {
-      if (isLink) fs.symlinkSync('store.db', at); else fs.writeFileSync(at, 'x');
-      const denied = code === 'EACCES' || code === 'EPERM', label = `${code} ${isLink ? '連結' : '一般檔'}`;
-      const why = code === 'EROFS' ? '在唯讀的磁碟上' : !isLink ? dunno : code === 'ELOOP' ? loop : code === 'ENAMETOOLONG' ? long : ['ENOENT', 'ENOTDIR'].includes(code) ? gone : dunno;
-      // 一般檔看的時候剛好不見了＝正在關的程式把它收走，照常往下
-      const want = denied ? { kind: 'side', at, side } : code === 'ENOENT' && !isLink ? null : unsure(code, why);
-      assert.deepEqual(withFault(fs, 'accessSync', at, code, ask), want, 'accessSync ' + label);
-      const asked = denied ? { kind: 'side', at, side } : code === 'ENOENT' ? null : unsure(code, code === 'EROFS' ? '在唯讀的磁碟上' : dunno);
-      assert.deepEqual(withFault(fs, 'lstatSync', at, code, ask), asked, 'lstatSync ' + label);
-      fs.rmSync(at);
-    }
+  }
+});
+
+test('連結指到的檔名不是 UTF-8：停在那個連結，不去看換過字的那個名字；真檔在的話，旁邊的檔照原本的位元組看，印的是 file: 網址', needsPermissions, (t) => {
+  const dir = folder(t), link = join(dir, 'book.db'), plain = join(dir, 'plain.db'), raw = Buffer.concat([Buffer.from('a b%'), Buffer.from([0xff]), Buffer.from('.db')]);
+  fs.symlinkSync(raw, link);
+  assert.ok(raw.equals(fs.readlinkSync(link, 'buffer')), '前提：連結裡真的是那幾個位元組');
+  const other = join(dir, raw.toString()), real = Buffer.concat([Buffer.from(dir + '/'), raw]);
+  fs.writeFileSync(other, 'another-ledger'); fs.writeFileSync(other + '-wal', 'x', { mode: 0o400 });
+  assert.deepEqual(realStoreFile(link), { at: link, code: 'EILSEQ' });
+  // Mac 平常的磁碟不收這種檔名，所以讓系統說真檔在那裡、說旁邊的檔沒有權限：問的要是原本的位元組。
+  fs.writeFileSync(plain, 'fake-ledger');
+  const { native } = fs.realpathSync, { lstatSync, accessSync } = fs;
+  for (const side of ['-wal', '-shm']) {
+    /** @type {string[]} */ const asked = [], path = Buffer.concat([real, Buffer.from(side)]), same = (/** @type {any} */ p) => Buffer.isBuffer(p) && p.equals(path);
+    fs.realpathSync.native = /** @type {any} */ ((/** @type {string} */ p, /** @type {any} */ how) => p !== plain ? native(p, how) : how === 'buffer' ? real : real.toString());
+    fs.lstatSync = /** @type {any} */ ((/** @type {any} */ p, /** @type {any[]} */ ...rest) => { if (!same(p)) return lstatSync(p, ...rest); asked.push('在不在'); return lstatSync(plain); });
+    fs.accessSync = (p, mode) => { if (!same(p)) return accessSync(p, mode); asked.push('權限'); throw Object.assign(new Error('stand-in'), { code: 'EACCES' }); };
+    syncBuiltinESMExports();
+    let said;
+    try { said = storeFileProblem(plain); } finally { fs.realpathSync.native = native; Object.assign(fs, { lstatSync, accessSync }); syncBuiltinESMExports(); }
+    assert.deepEqual([said, asked], [{ kind: 'side', at: `file://${encodeURI(dir)}/a%20b%25%FF.db${side}`, side }, ['在不在', '權限']]);
+  }
+  // 收這種檔名的磁碟（Linux、HFS+）：用真的檔再看一次
+  try { fs.writeFileSync(real, 'fake-ledger'); } catch (e) { assert.equal(/** @type {any} */ (e).code, 'EILSEQ'); return assert.deepEqual(storeFileProblem(link), { kind: 'missing', at: link }); }
+  assert.equal(storeFileProblem(link), null, '好好的帳本照樣打得開，不看另一個檔旁邊的');
+  for (const side of ['-wal', '-shm']) {
+    const beside = Buffer.concat([real, Buffer.from(side)]);
+    fs.writeFileSync(beside, 'x', { mode: 0o400 });
+    const said = storeFileProblem(link);
+    assert.ok(said?.kind === 'side' && said.side === side && !said.at.includes('\ufffd'), JSON.stringify(said));
+    fs.unlinkSync(beside);
   }
 });
 

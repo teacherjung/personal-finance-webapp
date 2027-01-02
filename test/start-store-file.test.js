@@ -89,7 +89,7 @@ function runWithFault({ dir, run }, name, path, code) {
   const preload = join(dir, `${name}-${code}.mjs`);
   writeFileSync(preload, `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
     const faulty = (real) => (p, ...rest) => {
-      if (p !== ${JSON.stringify(path)}) return real(p, ...rest);
+      if (String(p) !== ${JSON.stringify(path)}) return real(p, ...rest);
       console.error('替身碰到了');
       throw Object.assign(new Error('stand-in'), { code: '${code}' });
     };
@@ -319,13 +319,14 @@ test('資料檔旁邊的 -wal 或 -shm 不能讀或不能寫：拒絕啟動、�
   }
   rmSync(files[1]); rmSync(files[2]);
   assert.equal(run().status, 0, '兩個都不在是正常的');
-  // 壞掉的連結也算在：只有確認真的不在才略過。那不是權限，說成權限會叫人查錯地方。
-  for (const [side, to, why] of [['-wal', 'nowhere', '是一個連結，指到的檔不在（ENOENT）'], ['-shm', 'store.db-shm', '是一個連結，層數太多或繞圈，走不到真的檔（ELOOP）']]) {
-    symlinkSync(to, data + side);
+  // 連結（壞掉的也是）和資料夾也算在：只有確認真的不在才略過。那不是權限，說成權限會叫人查錯地方。
+  for (const side of ['-wal', '-shm']) for (const [what, make] of /** @type {[string, () => void][]} */ ([
+    ['是連結', () => symlinkSync('nowhere', data + side)], ['是連結', () => symlinkSync('store.db' + side, data + side)], ['是資料夾', () => mkdirSync(data + side, 0o500)]])) {
+    make();
     forget();
     const r = run();
-    rmSync(data + side);
-    assertRefused(r, project, `無法啟動：資料檔旁邊的 ${side} 檔${why}：${real}${side}\n`);
+    rmSync(data + side, { recursive: true });
+    assertRefused(r, project, `無法啟動：資料檔旁邊的 ${side} 不是一般檔案（${what}）：${real}${side}\n`);
     assert.doesNotMatch(r.out, /權限/, side);
   }
 });
@@ -489,8 +490,9 @@ test('讀到的位置不是 UTF-8：在 npm 之前停下、說是那一行的字
     if (there) writeFileSync(front, 'fake-ledger');
     forget();
     const r = run();
+    // 前面那一段有檔的，不可以說找不到：不是照它開，就是說那一行的字讀不懂。
     if (there && r.called) assert.deepEqual([r.status, r.storeFile], [0, front], r.out);
-    else assertRefused(r, project, r.out.includes('UTF-8') ? REASON.notText : REASON.noData);
+    else assertRefused(r, project, there || r.out.includes('UTF-8') ? REASON.notText : REASON.noData);
   }
 });
 
