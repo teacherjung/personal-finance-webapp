@@ -42,6 +42,8 @@ IB 收入的可選 `periodBasis` 與同筆 `from`／`to` 一起驗證：封閉�
 
 **記得同步這裡**：三個強制點——CRUD 新增回乾淨 400、匯入逐筆列 errors→整份 400、櫃檯 throw 模式當場 throw。**strip 模式（舊 JSON 搬家專用）對必填欄位「缺席／空值／格式錯／數字型」一律整筆濾除，不可只刪欄位**（只刪欄位會留下缺主鍵的殘骸，讓讀取端 `.slice`/`.split` 崩，Codex#12）；PUT 部分更新天然安全（合併保留舊值）。新增「不可缺的主鍵欄」時補進 `REQUIRED_FIELDS`。
 
+還原備份時，編號（`id`）是物件、清單或是非值的，整份退回並點名是哪一筆；沒有編號、`null` 與數字的照收，數字不轉成文字（轉了會跟同號的文字編號變成同一筆，見 `lib/routes/core.js` 的 `keepableByPath`）。判準在 `validateImportItem`；自己在 `FIELD_SCHEMA` 列了 `id` 的集合照那裡的規格。不要把 `id` 補進每個集合的 `FIELD_SCHEMA`：平常存檔也驗那張表，帳本裡已經有數字編號的會整份存不進去。
+
 ## HOSTED 並行安全 CAS
 
 **改這裡**：**HOSTED 的並行安全＝compare-and-swap（C4b，契約 P1-5）**

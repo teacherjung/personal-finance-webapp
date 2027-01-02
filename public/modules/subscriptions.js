@@ -102,9 +102,11 @@ const listSorts = {
   }
 };
 function getListSort(listKey) { return listSorts[listKey] || listSorts.active; }
+/** 每張表選過幾次排序：點欄名，或拖完切成手動。拖曳要等存檔，用它看等的時候有沒有又選過。 @type {Record<string, number>} */
+const sortPicks = {};
 function setListSort(listKey, k, d) {
   const s = getListSort(listKey);
-  s.key = normalizeSortKey(k); s.dir = d;
+  s.key = normalizeSortKey(k); s.dir = d; sortPicks[listKey] = (sortPicks[listKey] || 0) + 1;
   try {
     localStorage.setItem(`sub_${listKey}SortKey`, s.key);
     localStorage.setItem(`sub_${listKey}SortDir`, s.dir);
@@ -874,7 +876,7 @@ async function renderSubscriptionsPage({ showLoading = true, formReload = null, 
     deleteSubscription(s, b);
   });
   view().querySelectorAll('[data-flag]').forEach(b => b.onclick = () => toggleCancel(subs.find(s => s.id === b.dataset.flag), b));
-  wireDragAndDrop();
+  wireDragAndDrop(subs, { active: mainSubs, ending: endingSubs, ended: endedSubs });
   syncSubscriptionColumnWidths();
 
   drawBreakdown(activeThis, curMk);
@@ -951,31 +953,56 @@ function subscriptionsTableHtml(rows, validSet, opts = {}) {
 
 // 拖曳排序：放開後依新順序寫回每筆的 order，並切換成手動排序
 let draggedId = null;
+/** 有一次拖曳還在存。存完、換好畫面以前，三張表都拖不起來：收下的話，要嘛兩次一起寫、順序混在一起，要嘛排著等，輪到它的時候帳本可能已經換過（還原了備份、那一筆改成已停用）。 */
+let savingOrder = false;
+/** 存成沒有，只看後端當下的回答，不重讀清單來比：重讀又多一段要等的時間，讀回來的也是另一個時間點的帳本。代價是寫完才斷線的也說「儲存失敗」，跟全站別的存檔一樣；再拖一次會把整份順序重寫。
+ * @param {any[]} ids 照新順序排好的編號，型別照帳本裡的 @param {string} listKey */
 async function applyOrder(ids, listKey) {
-  const seq = currentRouteSeq();
-  await Promise.all(ids.map((id, i) => api('/subscriptions/' + id, { method: 'PUT', body: { order: i } })));
-  setListSort(listKey, 'manual', 'asc');
-  if (seq !== currentRouteSeq()) return;
-  renderSubscriptions({ showLoading: false });
+  const seq = currentRouteSeq(), nav = currentNavSeq(), picks = sortPicks[listKey];
+  /** @type {[any, any][]} */
+  const failed = [];
+  savingOrder = true;
+  try {
+    // 編號先編碼再放進網址：含 # 或 ? 的照原樣放，後端只收到前半段，回的「找不到」就不是別處刪掉了
+    await Promise.all(ids.map(async (id, order) => { try { await api('/subscriptions/' + encodeURIComponent(asText(id)), { method: 'PUT', body: { order } }); } catch (e) { failed.push([id, e]); } }));
+    // 頁面開著時在別處刪掉的那一筆不用存，其他的照換。編號不是文字的（早先還原進來的）後端也說找不到，那一筆卻還在：算沒存成
+    const stuck = failed.find(([id, e]) => e.code !== 'not_found' || typeof id !== 'string');
+    if (stuck) {
+      // 不說的話，拖了沒有換過去也不知道為什麼。已經換了頁的不說：講的不是眼前這一頁。「找不到」那句照抄是假話，只說儲存失敗
+      if (nav === currentNavSeq()) toast('儲存失敗' + (stuck[1].code === 'not_found' ? '' : '：' + stuck[1].message), true);
+      return;
+    }
+    // 等的時候點了欄名的，照點的排，不切成手動
+    if (picks === sortPicks[listKey]) setListSort(listKey, 'manual', 'asc');
+    if (seq !== currentRouteSeq()) return;
+    await renderSubscriptions({ showLoading: false }).catch(e => console.error(e));   // 都存好了，畫到一半出錯不是沒存成：不說儲存失敗，錯誤留在瀏覽器的主控台
+  } finally { savingOrder = false; }
 }
-function onDrop(dragId, targetRow, placeAfter = false) {
+/** @param {string|null} dragId @param {any} targetRow @param {boolean} placeAfter @param {any[]} subs 這一頁現有的訂閱 @param {Record<string, any[]>} lists 每張表畫出來的那幾筆，照畫面上的先後 */
+function onDrop(dragId, targetRow, placeAfter, subs, lists) {
   const targetId = targetRow?.dataset.id;
-  if (!dragId || dragId === targetId) return;
-  const ids = [...targetRow.closest('tbody').querySelectorAll('tr')].map(tr => tr.dataset.id).filter(Boolean);
-  const from = ids.indexOf(dragId);
+  // 還在存的時候也不收：從別處拖進來的一段字、一個檔，不經過下面的 dragstart，認的會是上一次拖的那一筆
+  if (!dragId || dragId === targetId || savingOrder) return;
+  const listKey = targetRow.closest('.tbl-wrap')?.dataset.listKey || 'active';
+  // 編號從資料拿，不從畫面上印的字拿：印出來都是文字，分不出「別處刪掉了」和「型別不對、後端找不到」。這一頁剛刪掉、原地拿掉的那一筆（syncPresentedDelete）不再送
+  const ids = lists[listKey].filter(s => subs.includes(s)).map(s => s.id).filter(id => asText(id)), at = (/** @type {string} */ text) => ids.findIndex(id => asText(id) === text);
+  const from = at(dragId);
   if (from < 0) return;
-  ids.splice(from, 1);
-  const to = ids.indexOf(targetId);
-  ids.splice(to < 0 ? ids.length : to + (placeAfter ? 1 : 0), 0, dragId);
-  applyOrder(ids, targetRow.closest('.tbl-wrap')?.dataset.listKey || 'active');
+  const [moved] = ids.splice(from, 1), to = at(targetId);
+  ids.splice(to < 0 ? ids.length : to + (placeAfter ? 1 : 0), 0, moved);
+  applyOrder(ids, listKey);
 }
-function wireDragAndDrop() {
+/** @param {any[]} subs @param {Record<string, any[]>} lists */
+function wireDragAndDrop(subs, lists) {
   view().querySelectorAll('.subs-table .drag-handle').forEach(h => {
     h.addEventListener('mousedown', () => h.closest('tr').setAttribute('draggable', 'true'));
     h.addEventListener('mouseup', () => h.closest('tr').removeAttribute('draggable'));
   });
   view().querySelectorAll('.subs-table tbody tr').forEach(tr => {
-    tr.addEventListener('dragstart', () => { draggedId = tr.dataset.id; tr.classList.add('dragging'); });
+    tr.addEventListener('dragstart', (e) => {
+      if (savingOrder) { e.preventDefault(); tr.removeAttribute('draggable'); return; }   // 沒有拖起來就沒有 dragend，按把手時加的記號在這裡拿掉
+      draggedId = tr.dataset.id; tr.classList.add('dragging');
+    });
     tr.addEventListener('dragend', () => {
       tr.removeAttribute('draggable'); tr.classList.remove('dragging');
       view().querySelectorAll('.drag-before,.drag-after').forEach(x => x.classList.remove('drag-before', 'drag-after'));
@@ -990,7 +1017,7 @@ function wireDragAndDrop() {
     tr.addEventListener('drop', (e) => {
       e.preventDefault();
       const r = tr.getBoundingClientRect();
-      onDrop(draggedId, tr, e.clientY > r.top + r.height / 2);
+      onDrop(draggedId, tr, e.clientY > r.top + r.height / 2, subs, lists);
     });
   });
 }

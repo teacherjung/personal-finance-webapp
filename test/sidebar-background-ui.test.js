@@ -51,6 +51,12 @@ test('視窗高度不到 780 時，選單每一列少 4px，最下面的快照�
   assert.equal(2 * (normal - short), 4, `平常上下各 ${normal}、矮視窗 ${short}`);
 });
 
+test('視窗高度不到 780、側欄還是放不下時，側欄自己捲得動；夠高的視窗與手機版照舊', () => {
+  // 不守「真的捲得到底」：考題沒有真瀏覽器，這裡只守那一條還在，條件跟每列少 4px 的那一條一樣
+  assert.match(css, /@media \(min-width: 821px\) and \(max-height: 779px\) \{ \.sidebar \{ overflow-y: auto; \} \}/);
+  assert.equal(ruleBodies('.sidebar').filter(body => /overflow/.test(body)).length, 1, '別處再寫一次，夠高的視窗也會變成捲得動');
+});
+
 test('側邊導覽選取標籤維持原有卡片樣式', () => {
   assert.ok(ruleBodies('#nav a').some(body => /text-decoration:\s*none/.test(body)),
     '真正的導覽連結仍要維持原本無底線的側欄樣式');

@@ -164,7 +164,7 @@ function assertStateWiring(source) {
   const deletion = namedFunction(source, 'deleteSubscription');
   assert.match(deletion, /if \(!window\.confirm\(`確定要刪除「\$\{asText\(s\.name\)\}」嗎？此動作無法復原。`\)\) return;/);
   assert.match(deletion, /await api\('\/subscriptions\/' \+ s\.id, \{ method: 'DELETE' \}\);\s*confirmSubscriptionDelete\(operation\);\s*if \(flagPresentationCurrent\(operation\)\) \{\s*subscriptionNotice = '訂閱已刪除';\s*await renderSubscriptionsPage\(\{ showLoading: false \}, null, null, operation, focusJob\);/);
-  assert.match(source, /async function applyOrder\(ids, listKey\) \{\s*const seq = currentRouteSeq\(\);\s*await Promise\.all[\s\S]*?setListSort\(listKey, 'manual', 'asc'\);\s*if \(seq !== currentRouteSeq\(\)\) return;\s*renderSubscriptions\(\{ showLoading: false \}\);\s*\}/,
+  assert.match(source, /async function applyOrder\(ids, listKey\) \{\s*const seq = currentRouteSeq\(\), [^;]*;\s*const failed = \[\];\s*savingOrder = true;\s*try \{\s*await Promise\.all[\s\S]*?setListSort\(listKey, 'manual', 'asc'\);\s*if \(seq !== currentRouteSeq\(\)\) return;\s*await renderSubscriptions\(\{ showLoading: false \}\)\.catch\([^;]*\);\s*\} finally \{ savingOrder = false; \}\s*\}/,
     '拖曳排序必須保留手動排序偏好，並且只在原路由原地更新');
   assert.match(toggle, /const message = operation\.target \? '已標記為考慮停用' : '已取消「考慮停用」標記';\s*await rerenderSubscriptionsAfterAction\(seq, message, focusJob, operation\);/);
   assert.doesNotMatch(toggle, /toast\(message\)/, '標記成功不可同時顯示 toast 與頁內通知');
@@ -253,12 +253,12 @@ test('訂閱追蹤狀態：破壞消毒、重試、空白接線、路由守衛�
   assert.throws(() => assertStateWiring(source.replace(sortRefresh,
     "renderSubscriptions();\n  });\n  view().querySelectorAll('[data-edit]')")));
 
-  const orderRefresh = 'if (seq !== currentRouteSeq()) return;\n  renderSubscriptions({ showLoading: false });\n}';
+  const orderRefresh = 'if (seq !== currentRouteSeq()) return;\n    await renderSubscriptions({ showLoading: false })';
   assert.ok(source.includes(orderRefresh), '突變目標必須存在：拖曳排序原地更新');
   assert.throws(() => assertStateWiring(source.replace(orderRefresh,
-    'if (seq !== currentRouteSeq()) return;\n  renderSubscriptions();\n}')));
+    'if (seq !== currentRouteSeq()) return;\n    await renderSubscriptions()')));
 
-  const orderGuard = "setListSort(listKey, 'manual', 'asc');\n  if (seq !== currentRouteSeq()) return;";
+  const orderGuard = "setListSort(listKey, 'manual', 'asc');\n    if (seq !== currentRouteSeq()) return;";
   assert.ok(source.includes(orderGuard), '突變目標必須存在：拖曳排序路由守衛');
   assert.throws(() => assertStateWiring(source.replace(orderGuard,
     "setListSort(listKey, 'manual', 'asc');")));
