@@ -60,8 +60,16 @@ test('交易 CRUD：新增→讀回→修改→刪除', async () => {
   await DELETE_(`/transactions/${created.id}`);
   const list2 = await GET('/transactions');
   assert.ok(!list2.some((t) => t.id === created.id), '刪除後列表不該再有');
-  // 例：頁面還開著，那一筆已經在別的視窗刪掉了。訂閱頁拖曳換順序時靠這個代號分辨
-  const gone = await PUT(`/transactions/${created.id}`, { amount: 1 });
+});
+
+// 例：頁面還開著，那一筆已經在別的視窗刪掉了。訂閱頁換順序時靠這個代號分辨，不靠那句字
+for (const [col, row, edit] of /** @type {[string, any, any][]} */ ([
+  ['subscriptions', { name: '測試訂閱', amount: 7, cycle: 'monthly' }, { order: 0 }], ['transactions', { date: '2026-07-07', type: 'expense', amount: 7 }, { amount: 1 }],
+])) test(`存一筆已經刪掉的：回 404，附代號 not_found（${col}）`, async () => {
+  const { id } = await (await POST(`/${col}`, row)).json();
+  assert.equal((await PUT(`/${col}/${id}`, edit)).status, 200, '前置條件：還在的時候存得進去');
+  await DELETE_(`/${col}/${id}`);
+  const gone = await PUT(`/${col}/${id}`, edit);
   assert.deepEqual([gone.status, await gone.json()], [404, { error: 'not found', code: 'not_found' }]);
 });
 

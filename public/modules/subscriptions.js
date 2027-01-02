@@ -951,13 +951,31 @@ function subscriptionsTableHtml(rows, validSet, opts = {}) {
 
 // 拖曳排序：放開後依新順序寫回每筆的 order，並切換成手動排序
 let draggedId = null;
-// 頁面開著時在別處刪掉的那一筆存不進去，略過就好：不略過的話，其他筆都存好了，畫面卻停在舊的順序。
-// 是不是刪掉了，重讀一次清單才算數：編號存成數字的（舊備份），那一筆還在，後端也說找不到。照抄那句是假話，只說儲存失敗。
-const saveOrder = (id, order) => api('/subscriptions/' + id, { method: 'PUT', body: { order } })
-  .catch(async e => { if ((await api('/subscriptions')).some(s => String(s.id) === id)) throw e.code === 'not_found' ? new Error('') : e; });
+/** 每張表最近一次拖曳是第幾次。 @type {Record<string, number>} */
+const orderTurns = {};
+/** 順序沒有存成時要說的話；存成了回空字串。
+ * 沒有回「存好了」的不一定沒存：寫完才斷線的已經存好了，頁面開著時在別處刪掉的也不用存。等每一筆都結束，重讀一次，看帳本裡的順序才算數。
+ * @param {string[]} ids @param {Map<number, any>} failed 第幾筆、為什麼 @returns {Promise<string>} */
+async function orderProblem(ids, failed) {
+  if (!failed.size) return '';
+  const told = (/** @type {string} */ what, /** @type {string} */ why) => what + (why && '：' + why);
+  let saved;
+  try { saved = await api('/subscriptions'); } catch (e) { return told('儲存結果尚未確認', e.message); }
+  const stuck = [...failed].find(([order]) => saved.some(s => String(s.id) === ids[order] && s.order !== order));
+  // 編號存成數字的（舊備份），那一筆還在，後端也說找不到。照抄那句是假話，只說儲存失敗
+  return stuck ? told('儲存失敗', stuck[1].code === 'not_found' ? '' : stuck[1].message) : '';
+}
 async function applyOrder(ids, listKey) {
-  const seq = currentRouteSeq();
-  await Promise.all(ids.map(saveOrder));
+  const seq = currentRouteSeq(), nav = currentNavSeq(), turn = orderTurns[listKey] = (orderTurns[listKey] || 0) + 1;
+  /** @type {Map<number, any>} */
+  const failed = new Map();
+  await Promise.all(ids.map((id, order) => api('/subscriptions/' + id, { method: 'PUT', body: { order } }).catch(e => { failed.set(order, e); })));
+  const problem = await orderProblem(ids, failed);
+  if (problem) {
+    // 不說的話，拖了沒有換過去也不知道為什麼；再拖一次會把整份順序重寫。已經換了頁、或同一張表又拖過的不說：講的不是眼前這一次
+    if (nav === currentNavSeq() && turn === orderTurns[listKey]) toast(problem, true);
+    return;
+  }
   setListSort(listKey, 'manual', 'asc');
   if (seq !== currentRouteSeq()) return;
   renderSubscriptions({ showLoading: false });
@@ -971,8 +989,7 @@ function onDrop(dragId, targetRow, placeAfter = false) {
   ids.splice(from, 1);
   const to = ids.indexOf(targetId);
   ids.splice(to < 0 ? ids.length : to + (placeAfter ? 1 : 0), 0, dragId);
-  applyOrder(ids, targetRow.closest('.tbl-wrap')?.dataset.listKey || 'active')
-    .catch(e => toast('儲存失敗' + (e.message && '：' + e.message), true));   // 不說的話，拖了沒有換過去也不知道為什麼；再拖一次會把整份順序重寫
+  applyOrder(ids, targetRow.closest('.tbl-wrap')?.dataset.listKey || 'active');
 }
 function wireDragAndDrop() {
   view().querySelectorAll('.subs-table .drag-handle').forEach(h => {

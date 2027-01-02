@@ -489,31 +489,38 @@ test('自主體檢｜匯入備份 fail-closed：自訂分類樹/店名規則型�
 test('匯入備份｜編號是物件、清單或是非值的整份退回、點名是哪一筆，原本的資料都不動；數字、null 與沒有編號的照收，數字還是數字', async () => {
   const restore = (/** @type {any} */ db) => fetch(base + '/api/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings: {}, ...db }) });
   const saved = async () => (await fetch(base + '/api/export')).json();
-  /** @type {Record<string, any>} */
+  /** 帳本裡原本的、備份裡的。編號和內容都不一樣：退回的時候，有一個清單先換過去了也看得出來。 @type {Record<string, any[]>} */
   const rows = {
-    accounts: { name: '甲戶', type: 'cash', balance: 1 }, transactions: { date: '2026-12-01', type: 'expense', amount: 1 }, subscriptions: { name: '甲訂閱', amount: 1 },
-    insurance: { policyName: '甲保單' }, cards: { name: '甲卡' }, holdings: { symbol: 'VT', quantity: 1, price: 1 }, watchlist: { symbol: 'VT' },
+    accounts: [{ name: '甲戶', type: 'cash', balance: 16 }, { name: '乙戶', type: 'cash', balance: 89 }],
+    transactions: [{ date: '2026-12-01', type: 'expense', amount: 1 }, { date: '2026-12-07', type: 'expense', amount: 7 }],
+    subscriptions: [{ name: '甲訂閱', amount: 1 }, { name: '乙訂閱', amount: 7 }], insurance: [{ policyName: '甲保單' }, { policyName: '乙保單' }],
+    cards: [{ name: '甲卡' }, { name: '乙卡' }], holdings: [{ symbol: 'VT', quantity: 1, price: 1 }, { symbol: 'VOO', quantity: 7, price: 7 }], watchlist: [{ symbol: 'VT' }, { symbol: 'VOO' }],
   };
-  const good = Object.fromEntries(Object.entries(rows).map(([col, row]) => [col, [{ id: 'x1', ...row }]]));
-  assert.equal((await restore(good)).status, 200, '前置條件：先放一份好的');
+  /** @type {any[]} */
+  const [mine, backup] = [0, 1].map(i => ({ settings: { usdTwd: 31 + i }, ...Object.fromEntries(Object.entries(rows).map(([col, two]) => [col, [{ id: 'x' + i, ...two[i] }]])) }));
+  assert.equal((await restore(mine)).status, 200, '前置條件：先放一份好的');
   const before = await saved();
-  for (const [col, row] of Object.entries(rows)) {
-    assert.deepEqual(before[col].map((/** @type {any} */ x) => x.id), ['x1'], `前置條件：${col} 真的放進去了`);
+  assert.equal(before.settings.usdTwd, 31);
+  for (const [col, [, row]] of Object.entries(rows)) {
+    assert.deepEqual(before[col].map((/** @type {any} */ x) => x.id), ['x0'], `前置條件：${col} 真的放進去了`);
     // 第一個是轉不成文字的物件：「信用卡費」有一筆這樣的，整頁就打不開
-    for (const id of [JSON.parse('{"toString":null}'), ['x1'], true, false]) {
-      const r = await restore({ ...good, [col]: [...good[col], { ...row, id }] });
-      assert.equal(r.status, 400, `${col} ${JSON.stringify(id)}`);
-      assert.match((await r.json()).error, new RegExp(`：${col}\\[1\\]: id$`), '要說得出是哪個清單的哪一筆、哪一欄');
+    for (const id of [JSON.parse('{"toString":null}'), {}, ['x1'], [], true, false]) for (const at of [0, 1]) {
+      const r = await restore({ ...backup, [col]: backup[col].toSpliced(at, 0, { ...row, id }) });
+      assert.equal(r.status, 400, `${col}[${at}] ${JSON.stringify(id)}`);
+      assert.match((await r.json()).error, new RegExp(`：${col}\\[${at}\\]: id$`), '要說得出是哪個清單的哪一筆、哪一欄');
       assert.deepEqual(await saved(), before, '退回就什麼都不動');
     }
   }
-  const own = await restore({ ...good, philosophy: [{ id: {}, title: '題目', versions: [] }] });
+  const own = await restore({ ...backup, philosophy: [{ id: {}, title: '題目', versions: [] }] });
   assert.match((await own.json()).error, /：philosophy\[0\]: id\/沒有想法的內容\//, '自己有編號規格的清單照它的規格講，不多報一次');
-  const odd = Object.fromEntries(Object.entries(rows).map(([col, row]) => [col, [{ ...row, id: 7 }, { ...row, id: null }, row]]));
+  const odd = Object.fromEntries(Object.entries(rows).map(([col, [row]]) => [col, [{ ...row, id: 7 }, { ...row, id: null }, row]]));
   assert.equal((await restore(odd)).status, 200);
   const after = await saved();
   const ids = (/** @type {string} */ col) => after[col].map((/** @type {any} */ x) => x.id);
   for (const col of Object.keys(rows)) assert.deepEqual(ids(col), [7, null, undefined], col);
+  // 網址只放得下文字，數字編號的那一筆存不進去：訂閱頁換順序要知道是這一種，靠的是代號
+  const lost = await fetch(base + '/api/subscriptions/7', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order: 0 }) });
+  assert.deepEqual([lost.status, (await lost.json()).code, ids('subscriptions')[0]], [404, 'not_found', 7]);
 });
 
 test('自主體檢｜dismissHealthItem(clearAll)：pruned 回真實清除數（不是恆 0）', async () => {
