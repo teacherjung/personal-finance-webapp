@@ -876,7 +876,7 @@ async function renderSubscriptionsPage({ showLoading = true, formReload = null, 
     deleteSubscription(s, b);
   });
   view().querySelectorAll('[data-flag]').forEach(b => b.onclick = () => toggleCancel(subs.find(s => s.id === b.dataset.flag), b));
-  wireDragAndDrop();
+  wireDragAndDrop(subs, { active: mainSubs, ending: endingSubs, ended: endedSubs });
   syncSubscriptionColumnWidths();
 
   drawBreakdown(activeThis, curMk);
@@ -953,54 +953,48 @@ function subscriptionsTableHtml(rows, validSet, opts = {}) {
 
 // 拖曳排序：放開後依新順序寫回每筆的 order，並切換成手動排序
 let draggedId = null;
-/** 每張表最近一次拖曳是第幾次。 @type {Record<string, number>} */
-const orderTurns = {};
-/** 每張表最近存好的是第幾次拖曳。 @type {Record<string, number>} */
-const orderSaved = {};
-/** 順序存成了沒有。
- * 沒有回「存好了」的不一定沒存：寫完才斷線的已經存好了，頁面開著時在別處刪掉的也不用存。等每一筆都結束，重讀一次，看帳本裡的順序才算數。
- * 連清單也讀不到（程式關掉了）就看不出存到沒有：跟全站別的存檔說同一句話，再拖一次會整份重寫。
- * @param {string[]} ids @param {Map<number, any>} failed 第幾筆、為什麼
- * @returns {Promise<{ problem: string, read: boolean }>} problem＝沒存成時要說的話（存成了是空字串）；read＝清單讀得到 */
-async function orderResult(ids, failed) {
-  const told = (/** @type {string} */ why, read = true) => ({ problem: '儲存失敗' + (why && '：' + why), read });
-  if (!failed.size) return { problem: '', read: true };
-  let saved;
-  try { saved = await api('/subscriptions'); } catch (e) { return told(e.message, false); }
-  // 編號要過 asText：早先還原進來的壞編號轉不成文字，直接轉會在這裡拋錯，存好了也不換、沒存成也不說
-  const stuck = [...failed].find(([order]) => saved.some(s => asText(s.id) === ids[order] && s.order !== order));
-  // 編號存成數字的（舊備份），那一筆還在，後端也說找不到。照抄那句是假話，只說儲存失敗
-  return stuck ? told(stuck[1].code === 'not_found' ? '' : stuck[1].message) : { problem: '', read: true };
+/** 每張表最後一次拖曳的存檔；下一次接在它後面。 @type {Record<string, Promise<void>>} */
+const orderQueue = {};
+/** 同一張表一次只存一次：前一次存完、換好畫面，才送下一次。
+ * 一起送的話，帳本裡會混著兩次的順序；前一次晚一步讀回來的清單，也會把後一次的畫面換掉。
+ * 存成沒有，只看後端當下的回答，不重讀清單來比：重讀又多一段要等的時間，讀回來的也是另一個時間點的帳本。代價是寫完才斷線的也說「儲存失敗」，跟全站別的存檔一樣；再拖一次會把整份順序重寫。
+ * @param {any[]} ids 照新順序排好的編號，型別照帳本裡的 @param {string} listKey */
+function applyOrder(ids, listKey) {
+  const seq = currentRouteSeq(), nav = currentNavSeq(), picks = sortPicks[listKey];
+  const save = async () => {
+    /** @type {[any, any][]} */
+    const failed = [];
+    await Promise.all(ids.map((id, order) => api('/subscriptions/' + asText(id), { method: 'PUT', body: { order } }).catch(e => { failed.push([id, e]); })));
+    // 頁面開著時在別處刪掉的那一筆不用存，其他的照換。編號不是文字的（早先還原進來的）後端也說找不到，那一筆卻還在：算沒存成
+    const stuck = failed.find(([id, e]) => e.code !== 'not_found' || typeof id !== 'string');
+    if (stuck) {
+      // 不說的話，拖了沒有換過去也不知道為什麼。已經換了頁、或同一張表後面又拖了一次的不說：講的不是眼前這一次，後一次會把整份重寫。「找不到」那句照抄是假話，只說儲存失敗
+      if (mine === orderQueue[listKey] && nav === currentNavSeq()) toast('儲存失敗' + (stuck[1].code === 'not_found' ? '' : '：' + stuck[1].message), true);
+      return;
+    }
+    // 等的時候點了欄名的，照點的排，不切成手動
+    if (picks === sortPicks[listKey]) setListSort(listKey, 'manual', 'asc');
+    if (seq !== currentRouteSeq()) return;
+    await renderSubscriptions({ showLoading: false });
+  };
+  // 前一次畫到一半出錯，下一次照樣要存：兩種結果都接著做
+  const mine = orderQueue[listKey] = (orderQueue[listKey] || Promise.resolve()).then(save, save);
 }
-async function applyOrder(ids, listKey) {
-  const seq = currentRouteSeq(), nav = currentNavSeq(), turn = orderTurns[listKey] = (orderTurns[listKey] || 0) + 1, picks = sortPicks[listKey];
-  /** @type {Map<number, any>} */
-  const failed = new Map();
-  await Promise.all(ids.map((id, order) => api('/subscriptions/' + id, { method: 'PUT', body: { order } }).catch(e => { failed.set(order, e); })));
-  const { problem, read } = await orderResult(ids, failed), last = turn === orderTurns[listKey];
-  // 不說的話，拖了沒有換過去也不知道為什麼；再拖一次會把整份順序重寫。已經換了頁、或同一張表又拖過的不說：講的不是眼前這一次
-  if (problem && last && nav === currentNavSeq()) toast(problem, true);
-  if (!problem && last) orderSaved[listKey] = turn;
-  // 畫面看最晚拖的那一次。它還在存、或沒存成，清單就照舊：先前那一次存好了也不換，這時換出來的可能混著兩次的順序。
-  // 它存好了，先前那一次收尾時照樣重畫：可能有一筆比它還晚寫進帳本。清單讀不到就不重畫，不然整張清單會換成「載入失敗」
-  if (orderSaved[listKey] !== orderTurns[listKey] || !read) return;
-  // 等的時候點了欄名的，照點的排，不切成手動
-  if (picks === sortPicks[listKey]) setListSort(listKey, 'manual', 'asc');
-  if (seq !== currentRouteSeq()) return;
-  renderSubscriptions({ showLoading: false });
-}
-function onDrop(dragId, targetRow, placeAfter = false) {
+/** @param {string|null} dragId @param {any} targetRow @param {boolean} placeAfter @param {any[]} subs 這一頁現有的訂閱 @param {Record<string, any[]>} lists 每張表畫出來的那幾筆，照畫面上的先後 */
+function onDrop(dragId, targetRow, placeAfter, subs, lists) {
   const targetId = targetRow?.dataset.id;
   if (!dragId || dragId === targetId) return;
-  const ids = [...targetRow.closest('tbody').querySelectorAll('tr')].map(tr => tr.dataset.id).filter(Boolean);
-  const from = ids.indexOf(dragId);
+  const listKey = targetRow.closest('.tbl-wrap')?.dataset.listKey || 'active';
+  // 編號從資料拿，不從畫面上印的字拿：印出來都是文字，分不出「別處刪掉了」和「型別不對、後端找不到」。這一頁剛刪掉、原地拿掉的那一筆（syncPresentedDelete）不再送
+  const ids = lists[listKey].filter(s => subs.includes(s)).map(s => s.id).filter(id => asText(id)), at = (/** @type {string} */ text) => ids.findIndex(id => asText(id) === text);
+  const from = at(dragId);
   if (from < 0) return;
-  ids.splice(from, 1);
-  const to = ids.indexOf(targetId);
-  ids.splice(to < 0 ? ids.length : to + (placeAfter ? 1 : 0), 0, dragId);
-  applyOrder(ids, targetRow.closest('.tbl-wrap')?.dataset.listKey || 'active');
+  const [moved] = ids.splice(from, 1), to = at(targetId);
+  ids.splice(to < 0 ? ids.length : to + (placeAfter ? 1 : 0), 0, moved);
+  applyOrder(ids, listKey);
 }
-function wireDragAndDrop() {
+/** @param {any[]} subs @param {Record<string, any[]>} lists */
+function wireDragAndDrop(subs, lists) {
   view().querySelectorAll('.subs-table .drag-handle').forEach(h => {
     h.addEventListener('mousedown', () => h.closest('tr').setAttribute('draggable', 'true'));
     h.addEventListener('mouseup', () => h.closest('tr').removeAttribute('draggable'));
@@ -1021,7 +1015,7 @@ function wireDragAndDrop() {
     tr.addEventListener('drop', (e) => {
       e.preventDefault();
       const r = tr.getBoundingClientRect();
-      onDrop(draggedId, tr, e.clientY > r.top + r.height / 2);
+      onDrop(draggedId, tr, e.clientY > r.top + r.height / 2, subs, lists);
     });
   });
 }
