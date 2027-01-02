@@ -5,6 +5,7 @@ import { resolveFxTable, fxFor, fxUsageTracker, holdingCost } from './portfolio-
 import { compOf, regionSources, regionTotals } from './portfolio-exposure.js';
 import { ibLeverage } from './ib-leverage.js';   // 融資槓桿的算法，前後端同一份
 import { LIABILITY_TYPES, accountClass } from './accounts-model.js';   // 負債型帳戶白名單（缺匯率的負債要另計：方向最危險）；帳戶算在哪一類
+import { addUp, cents } from './cents.js';   // 金額記到分：跟總覽的現金、黃金同一種加法
 
 /** @typedef {{ symbol?: string, layer?: string, currency?: string, country?: string, price?: number|string, quantity?: number|string, avgCost?: number|string, cost?: number|string, source?: string }} ModelHolding */
 /** @typedef {{ name?: string, type?: string, class?: string, currency?: string, balance?: number|string, ibCashCur?: string }} ModelAccount */
@@ -41,7 +42,7 @@ export function buildPortfolioModel(holdings, accounts, settings) {
     const f = fxFor(table, account.currency); const bal = Number(account.balance || 0);
     if (bal !== 0) usage.note(f, LIABILITY_TYPES.has(account.type || '') || bal < 0);   // 零餘額不算曝險；負債另計
   }
-  const accTwd = (account) => { const f = fxFor(table, account.currency); return f.missing ? 0 : Number(account.balance || 0) * f.rate; };
+  const accTwd = (account) => { const f = fxFor(table, account.currency); return f.missing ? 0 : cents(Number(account.balance || 0) * f.rate); };
 
   const { stock: ibValTwd, loan: loanTwd, net: netEquity, leverage, basis: ibBasis } = ibLeverage(settings, rows, accountRows, table);
 
@@ -54,8 +55,8 @@ export function buildPortfolioModel(holdings, accounts, settings) {
     .map(account => ({ ...account, valueTwd: accTwd(account) }));
   const goldAccounts = owned.filter(account => accountClass(account) === '黃金');
   const cashAccounts = owned.filter(account => accountClass(account) === '現金');
-  const goldAll = goldV + goldAccounts.reduce((sum, account) => sum + account.valueTwd, 0);
-  const cashV = cashAccounts.reduce((sum, account) => sum + account.valueTwd, 0);
+  const goldAll = addUp([...goldRows, ...goldAccounts].map(each => each.valueTwd));
+  const cashV = addUp(cashAccounts.map(account => account.valueTwd));
   const allBase = eqV + bondV + cashV + goldAll;
 
   const regions = regionSources(rows);

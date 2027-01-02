@@ -128,7 +128,7 @@ test('數字：占比加起來剛好 100%、跟總覽同一種取法；太小的
     [['股票', '18%', '30%', '−12%', true], ['債券', '—', '10%', '−10%', true], ['現金', '21%', '20%', '+1%', false], ['房產', '51%', '0%', '+51%', true], ['黃金', '<1%', '0%', '0%', false]]);
 });
 
-test('標出來的類別跟總覽的提醒一模一樣：剛好差 5% 要標、差 4.9% 不標，少的、一張都沒買的也要標，門檻讀設定；畫完之後也不會自己消失', async () => {
+test('標出來的類別跟總覽的提醒一模一樣：剛好差 5% 要標、差 4.9% 不標，少的、一張都沒買的也要標，門檻讀設定，舊帳本裡有負的目標也一樣；畫完之後也不會自己消失', async () => {
   const half = (/** @type {Record<string, number>} */ targets, allocationDriftPct = 5) => ledger({ settings: { usdTwd: 30, allocationDriftPct }, accounts: [cash(50_000)], holdings: [stock(50_000)], assetTargets: goals(targets) });
   for (const [book, expected] of /** @type {[any, Record<string, string>][]} */ ([
     [half({ 現金: 45, 股票: 55, 債券: 20 }), { 現金: '+5%', 股票: '−5%', 債券: '−20%' }],
@@ -136,6 +136,8 @@ test('標出來的類別跟總覽的提醒一模一樣：剛好差 5% 要標、�
     [half({ 現金: 45, 股票: 55 }, 6), {}],
     [half({ 現金: 45, 現金等價物: 10, 股票: 45 }), { 現金: '+5%', 股票: '+5%', 現金等價物: '−10%' }],
     [FULL(), { 股票: '−12%', 債券: '−10%', 房產: '+51%', '<i>保單</i>': '+9%' }],
+    [ledger({ accounts: [{ ...cash(100_000), class: '定存' }], assetTargets: goals({ 現金: 100, 定存: -10 }) }), {}],
+    [half({ 現金: 110, 股票: -10 }), { 現金: '−60%', 股票: '+60%' }],
   ])) {
     await go(book);
     const marked = () => Object.fromEntries(rows().filter(each => each.over).map(each => [each.name, each.gap])), told = buildSummary(db).reminders.map((/** @type {any} */ each) => String(each.key)).filter(each => each.startsWith('alloc-drift-')).map(each => each.slice('alloc-drift-'.length));
@@ -597,10 +599,53 @@ test('設定目標：存款全都自己打「定存」、又有設目標時，�
   assert.deepEqual([now(), say('.as-goal .oi-hint')], [['股票 現在 80%', '房產 現在 10%', ' 字畫  現在 10%'], '灰色是 0%，不設目標。還有資產的類別移除後，會變灰色留著。'], '只有房子寫著「現金」：不能說現金算進房產；「字畫」只是前後多了空白，沒有算進別類');
 });
 
+test('設定目標：拿掉目標以後，錢算回帳戶上原本打的字；窗上沒有那個字（只差前後的空白），就補一列灰的寫現在多少。目標填回去，那一列就收掉；在那一列按移除，只清掉目標', async () => {
+  const book = () => ledger({ accounts: [{ id: 'p', name: '畫', type: 'other', class: ' 收藏 ', balance: 60_000 }, cash(40_000)], assetTargets: goals({ 收藏: 60, 現金: 40 }) });
+  const line = (/** @type {string} */ name) => one(`#tRows .as-t[data-name="${name}"]`), cell = (/** @type {string} */ name) => line(name).querySelector('[data-k="targetPct"]');
+  const now = () => all('#tRows .as-t').map(el => [el.dataset.name, words(el.querySelector('span')), el.classList.contains('off')]), rest = [['現金', '現在 40%', false]];
+  await go(book());
+  one('#editTargets').click();
+  assert.deepEqual(now(), [...rest, ['收藏', '現在 60%', false]], '錢在「收藏」那裡，不先列出另一個看起來同名的');
+  type(cell('收藏'), '');
+  assert.deepEqual(now(), [...rest, ['收藏', '現在 —', true], [' 收藏 ', '現在 60%', true]], '清空');
+  type(cell('收藏'), 60);
+  assert.deepEqual(now(), [...rest, ['收藏', '現在 60%', false]], '填回去');
+  line('收藏').querySelector('[data-remove]').click();
+  const gone = [...rest, [' 收藏 ', '現在 60%', true]];
+  assert.deepEqual(now(), gone, '按移除');
+  const kept = line(' 收藏 ');
+  type(cell('現金'), 41);
+  assert.equal(line(' 收藏 '), kept, '別列打字的時候不重畫');
+  type(cell('現金'), 40); type(cell(' 收藏 '), 7);
+  assert.deepEqual([now()[1][2], say('#tSum')], [false, '合計 47%，還差 53%'], '補的那一列也填得進目標');
+  line(' 收藏 ').querySelector('[data-remove]').click();
+  assert.deepEqual([now(), cell(' 收藏 ').value], [gone, '']);
+  type(cell('現金'), 100);
+  one('#saveT').click(); await settle();
+  assert.deepEqual([writes.at(-1)?.body.targets, rows().map(each => [each.name, each.now])], [goals({ 現金: 100 }), [['現金', '40%'], ['收藏', '60%']]], '存好之後，跟窗上寫的一樣');
+  await go(book());
+  one('#editTargets').click();
+  type(cell('收藏'), 0);
+  type(cell(' 收藏 '), 10); type(cell('收藏'), 50);
+  const both = () => now().slice(1).map(each => each.slice(0, 2)), two = [['收藏', '現在 —'], [' 收藏 ', '現在 60%']];
+  assert.deepEqual(both(), two, '補的那一列有填目標，錢就在那裡');
+  const away = [['收藏', '現在 60%'], [' 收藏 ', '現在 —']];
+  type(cell(' 收藏 '), -5);
+  assert.deepEqual([both(), say('#tSum')], [away, '每一格要填 0 到 100。'], '填錯的不收掉，才看得到錯在哪');
+  cell(' 收藏 ').focus();
+  type(cell(' 收藏 '), '');
+  assert.deepEqual(both(), away, '刪掉數字要重打，那一列還在');
+  cell('收藏').focus();
+  type(cell('收藏'), 60);
+  assert.deepEqual(both(), away.slice(0, 1), '去打別的了，才收掉');
+});
+
 test('一樣多的類別照名稱排，加起來的尾數不同也算一樣多', () => {
   const at = (/** @type {string} */ id, /** @type {string} */ cls, /** @type {number} */ balance) => ({ id, name: id, type: 'other', class: cls, balance }), one = at('a', '收藏', 300_000.3), two = [at('b', '車位', 100_000.1), at('c', '車位', 200_000.2)];
   assert.ok(two[0].balance + two[1].balance > one.balance);
   for (const accounts of [[one, ...two], [...two, one]]) assert.deepEqual(assetsModel(buildSummary(ledger({ accounts })).allocation, 5).rows.map(row => row.name), ['收藏', '車位']);
+  const { allocation } = buildSummary(ledger({ accounts: [one, ...two.map(each => ({ ...each, type: 'property' }))] }));
+  assert.deepEqual(afterSaving(assetsModel(allocation, 5), allocation.accounts, goals({ 車位: 100 })).rows.map(({ name, value, actual }) => [name, value, actual]), [['收藏', 300_000.3, 50], ['車位', 300_000.3, 50]], '設定目標的視窗把錢搬過去之後也一樣；搬空的房產不留著');
 });
 
 test('設定目標視窗裡的「現在」就是存好之後這一頁的數字：帳戶怎麼打、金額一樣多、原本與新的目標怎麼配都一樣', () => {
@@ -622,10 +667,10 @@ test('設定目標視窗裡的「現在」就是存好之後這一頁的數字�
 });
 
 test('設定目標：不到 1% 的類別，視窗寫的跟圖例一樣是「<1%」', async () => {
-  await go(ledger({ accounts: [cash(1_000_000), { id: 'g', name: '金飾', type: 'other', class: '黃金', balance: 5_000 }], assetTargets: goals({ 現金: 100 }) }));
-  assert.deepEqual(legend(), [['現金', '100%'], ['黃金', '<1%']]);
+  await go(ledger({ accounts: [cash(1_000_000), { id: 'g', name: '金飾', type: 'other', class: '黃金', balance: 5_000 }, { id: 'z', name: '零錢', type: 'other', class: '零錢', balance: .005 }], assetTargets: goals({ 現金: 100 }) }));
+  assert.deepEqual(legend(), [['現金', '100%'], ['黃金', '<1%'], ['零錢', '<1%']]);
   one('#editTargets').click();
-  assert.deepEqual(all('#tRows .as-t').map(el => [el.dataset.name, words(el.querySelector('span'))]), [['現金', '現在 100%'], ['黃金', '現在 <1%']]);
+  assert.deepEqual(all('#tRows .as-t').map(el => [el.dataset.name, words(el.querySelector('span'))]), [['現金', '現在 100%'], ['黃金', '現在 <1%'], ['零錢', '現在 <1%']]);
 });
 
 test('設定目標：差一點點不到 100%，寫得出差多少，不會寫成還差 0% 卻不能存', async () => {
@@ -835,6 +880,37 @@ test('資產配置頁的帳戶視窗提醒家裡的現金要填現金：新增�
   type(field('name'), '家裡的現金'); kind('other'); type(field('class'), '現金'); type(field('balance'), 20_000);
   await store();
   assert.equal(cashOnHand(db).total, 100_000);
+});
+
+test('資產配置頁的帳戶視窗：種類先填好的是房產，照提示把類別打成「現金」，離開那一格種類就換成「其他資產」，存好算進現金餘額。打到一半不換；別的字、別的種類不換；換了還可以自己選回房產', async () => {
+  const leave = () => field('class').dispatchEvent(new Event('change', { bubbles: true })), at = () => [field('type').value, field('class').value];
+  for (const said of ['現金', ' 現金　']) {
+    await go(ledger({ accounts: [cash(80_000)] }));
+    one('#addAcc').click();
+    type(field('name'), '家裡的現金'); type(field('class'), said);
+    assert.deepEqual(at(), ['property', said], '還在打');
+    leave();
+    assert.deepEqual(at(), ['other', said], '打完');
+    type(field('balance'), 20_000);
+    await store();
+    assert.deepEqual([sent(), cashOnHand(db).total, db.accounts.at(-1).type], [[['POST', '/api/accounts', 'other', said, 20_000]], 100_000, 'other']);
+  }
+  one('#addAcc').click();
+  for (const [kindOf, said] of [['property', '現金存摺'], ['property', '車位'], ['investment', '現金'], ['insurance-cv', '現金']]) {
+    kind(kindOf); type(field('class'), said); leave();
+    assert.deepEqual(at(), [kindOf, said]);
+  }
+  kind('property'); type(field('class'), '現金'); leave(); kind('property');
+  assert.deepEqual(at(), ['property', '現金'], '自己選回房產，照他的');
+  shut();
+  await edit(old('property', '房產'));
+  type(field('class'), '現金'); leave();
+  await store();
+  assert.deepEqual([sent(), cashOnHand(db).total], [[['PUT', '/api/accounts/x', 'other', '現金', 500]], 80_500], '改舊帳戶也一樣');
+  await edit(old('property', '現金'));
+  type(field('balance'), 700);
+  await store();
+  assert.equal(db.accounts[1].type, 'property', '原本就這樣存的，沒有動類別就照舊');
 });
 
 test('新增帳戶的兩個視窗：先填好的類別跟著種類換；自己打的不動，打的跟先填好的一模一樣也不動；清空或只剩空白，換種類會再填', async () => {

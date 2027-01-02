@@ -152,6 +152,9 @@ function openOtherForm(acc) {
       const fit = () => { cls.parentElement.hidden = isLiabilityAccount({ type: type.value }); };
       followType(root, acc);
       type.onchange = fit;
+      // 新增時種類先填好房產，而房產寫「現金」還是算房產（accounts-model.js 的 accountClass）：只照類別下面那行字填，錢不會進現金餘額。
+      // 打完離開那一格才換，打到一半不動；換了在窗上看得到，再選回房產也可以。
+      cls.onchange = () => { if (type.value === 'property' && cls.value.trim() === '現金') type.value = 'other'; };
       fit();
     },
     onSubmit: async (data) => {
@@ -361,7 +364,7 @@ function bankAccRow(x) {
 
 /** 設定目標：列出有資產或有目標的類別，直接填百分比，加起來剛好 100 才能存；還沒設過就先把總覽的五類都列出來。
  *  「移除」＝不設目標：已經沒有資產的整列拿掉，還有資產的留著變灰字，因為它還在總資產裡。自己打的「定存」這種，不設目標就算進現金，所以也是整列拿掉；
- *  錢會搬過去的那一類（homes）一定列出來，才看得到它變多。 @param {import('./assets-cards.js').Model} model @param {number} limit @param {{ class: string, targetPct: number }[]} saved 帳本裡現在的目標，原樣 @param {import('./assets-cards.js').Counted[]} accounts */
+ *  錢會搬過去的那一類（homes）一定列出來，才看得到它變多；搬過去的是窗上沒有的名稱（例如只差前後空白），等錢真的過去了才補一列（spare），先列出來會像兩個同名的。 @param {import('./assets-cards.js').Model} model @param {number} limit @param {{ class: string, targetPct: number }[]} saved 帳本裡現在的目標，原樣 @param {import('./assets-cards.js').Counted[]} accounts */
 function openTargets(model, limit, saved, accounts) {
   const originalHash = location.hash, had = model.targets > 0, colors = new Map(ASSET_CLASSES.map(([name, color]) => [String(name), String(color)])), listed = new Map(model.rows.map(row => [row.name, row]));
   const homes = new Set(accounts.map(accountClass)), held = new Set(afterSaving(model, accounts, []).rows.map(row => row.name));
@@ -370,10 +373,10 @@ function openTargets(model, limit, saved, accounts) {
   const rows = [...[...colors].filter(([name]) => !had || listed.has(name) || homes.has(name)).map(([name, color]) => listed.get(name) ?? { name, color, target: 0 }), ...model.rows.filter(row => !colors.has(row.name))];
   const folds = [...new Set(words.map(([, into]) => into))].map(into => `${[...new Set(words.filter(each => each[1] === into).map(([name]) => `「${esc(name)}」`))].join('')}算進${into}`).join('，');
   const remove = (/** @type {string} */ name) => `<button type="button" class="as-do" data-remove aria-label="移除${name}">移除</button>`;
-  const row = (/** @type {any} */ { name, color, target }) => `<div class="as-t${held.has(name) ? ' held' : ''}" data-name="${esc(name)}" style="--c:${color}"><i></i><b>${esc(name) || '（沒有名稱）'}</b><span></span><label><input data-k="targetPct" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="0" value="${target ? Number(target) : ''}" aria-label="${esc(name)}的目標百分比">%</label>${remove(esc(name))}</div>`;
+  const row = (/** @type {any} */ { name, color, target }, spare = '') => `<div class="as-t${held.has(name) ? ' held' : ''}"${spare} data-name="${esc(name)}" style="--c:${color}"><i></i><b>${esc(name) || '（沒有名稱）'}</b><span></span><label><input data-k="targetPct" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="0" value="${target ? Number(target) : ''}" aria-label="${esc(name)}的目標百分比">%</label>${remove(esc(name))}</div>`;
   const { root, close } = openModalShell({ title: '設定目標', backdrop: false, bodyHtml: `<div class="oi as-goal">
       <p class="oi-say">每一類想占總資產的多少？加起來要剛好 100%。</p>
-      <div id="tRows">${rows.map(row).join('')}</div>
+      <div id="tRows">${rows.map(each => row(each)).join('')}</div>
       <button type="button" class="oi-more" id="addRow">加一個類別</button><datalist id="tNames"></datalist>
       <p class="oi-hint">灰色是 0%，不設目標。還有資產的類別移除後，會變灰色留著。${folds ? `有些自己打的類別不設目標，就不分開算：${folds}。` : ''}</p>
       <div class="as-sum"><div aria-hidden="true"></div><p id="tSum" aria-live="polite"></p></div>
@@ -390,13 +393,17 @@ function openTargets(model, limit, saved, accounts) {
   let saving = false;
   /** 邊填邊看：長條有多滿、還差多少、能不能存。 */
   const check = () => {
+    const after = afterSaving(model, accounts, collect()).rows, now = new Map(after.map(each => [each.name, actualText(each)]));
+    // 目標拿掉，錢就算回帳戶上原本打的字。窗上不一定有那個字（例如只比拿掉的名稱多了前後空白），錢會從「現在」裡不見，所以補一列灰的；錢又走了、也沒有填目標，就收掉。正在打的那一列不收，刪掉數字要重打的時候，它不可以不見
+    for (const each of inputs()) if (each.el.dataset.spare !== undefined && !each.pct && !now.has(each.name) && !each.el.contains(document.activeElement)) each.el.remove();
+    const names = inputs().map(each => each.name);
+    dialog.querySelector('#tRows').insertAdjacentHTML('beforeend', after.filter(each => !names.includes(each.name)).map(each => row(each, ' data-spare')).join(''));
     const list = inputs(), sum = list.reduce((total, each) => total + each.pct, 0), near = dialog.querySelector('#tLimit').value;
     const wrong = list.some(each => !(each.pct >= 0 && each.pct <= 100)) ? '每一格要填 0 到 100。' : list.some(each => each.added && !each.name && each.pct) ? '自己加的類別要有名稱。' : list.some(each => !each.name && each.pct) ? '有一個類別沒有名稱，請移除它。' : list.some(each => each.added && each.name && list.some(other => other !== each && other.name.trim() === each.name)) ? '有兩個同名的類別。' : !(near !== '' && Number(near) >= 0 && Number(near) <= 100) ? '「差多少就提醒我」要填 0 到 100。' : '';   // 空白不當成 0：0 是關掉提醒，要他自己打
     const full = Math.abs(sum - 100) < .005, none = !sum && had;
     const words = wrong || (full ? '合計 100%' : none ? '合計 0%，存了就是不設目標' : `合計 ${goal(sum, 3)}，${sum < 100 ? `還差 ${goal(100 - sum, 3)}` : `多了 ${goal(sum - 100, 3)}`}`), say = dialog.querySelector('#tSum');
     if (say.textContent !== words) say.textContent = words;
     say.className = wrong || !full ? 'warn' : 'good';
-    const now = new Map(afterSaving(model, accounts, collect()).rows.map(each => [each.name, actualText(each)]));
     for (const each of list) {
       each.el.querySelector('span').innerHTML = each.added && !each.name ? '' : `現在 ${now.get(each.name) ?? '—'}`;   // actualText 給的是寫進 HTML 的字（&lt;1%）
       each.el.classList.toggle('off', !each.pct);

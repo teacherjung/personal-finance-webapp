@@ -4,6 +4,7 @@
 // 有 data-ov 的字可以點，視窗內容在 overview-dialogs.js（可支應生活在 overview-info.js）。
 
 import { literalDay } from './calendar-date.js';
+import { cents, monthsOf } from './cents.js';
 import { dashboardMonthLabel, leverageNote } from './dashboard-forest.js';
 import { loanDay } from './ib-leverage.js';
 import { ASSET_CLASSES as CLASSES, FILL_BAD as NEG, FILL_GOOD as POS, GRID, TRACK } from './theme.js';
@@ -21,11 +22,12 @@ export const term = (key, text) => `<button type="button" class="ov-term" data-o
 export const signed = (/** @type {number} */ n, /** @type {Deps['wan']} */ wan) => `${n > 0 ? '+' : ''}${wan(n)}`;
 const whole = (/** @type {number} */ n) => `${Math.round(n)}%`;
 
-/** 整數百分比，加起來剛好 100：各自四捨五入會變成 101。 @param {number[]} values @param {number} total */
+/** 整數百分比，加起來剛好 100：各自四捨五入會變成 101。多出來的先給小數最大的；小數一樣大就給金額大的，金額也一樣才照原本的先後，
+ * 因為總覽照金額排、資產配置頁照固定的類別順序排，只照先後給的話，同一類在兩頁會差 1%。 @param {number[]} values @param {number} total */
 export function shares(values, total) {
   const exact = values.map(v => v / total * 100), out = exact.map(Math.floor);
-  const order = exact.map((v, i) => [v - out[i], i]).sort((x, y) => Math.round(y[0] * 1e9) - Math.round(x[0] * 1e9));   // 同一筆錢先加後加，最後幾位小數會不同：一樣多的照原本的先後，不讓那一點點尾數決定
-  for (let left = Math.round(exact.reduce((x, y) => x + y, 0)) - out.reduce((x, y) => x + y, 0), i = 0; i < left; i++) out[order[i][1]] += 1;
+  const order = exact.map((v, i) => [Math.round((v - out[i]) * 1e9), cents(values[i]), i]).sort((x, y) => y[0] - x[0] || y[1] - x[1]);   // 除出來的尾數先收掉：14.5 和 85.5 的小數要算一樣大
+  for (let left = Math.round(exact.reduce((x, y) => x + y, 0)) - out.reduce((x, y) => x + y, 0), i = 0; i < left; i++) out[order[i][2]] += 1;
   return out;
 }
 
@@ -67,7 +69,7 @@ export const head = (/** @type {string} */ ic, /** @type {string} */ title, /** 
 /** @typedef {ReturnType<BuildSummary> & { overview: ReturnType<typeof import('../../lib/overview.js').buildOverview>, change: ReturnType<typeof import('./dashboard-forest.js').dashboardNetWorthChange>, today: string, quoted?: string }} Summary /api/summary 加上前端算的本月變動、今天的日期（YYYY-MM-DD），與股價不是今天的時候要寫的那幾個字（day-refresh.js 的 note） */
 
 /** 可支應幾個月；沒有支出紀錄就除不出來。 @param {Summary['overview']} overview */
-const livingMonths = ({ cash, living }) => living.spend > 0 ? Math.floor(cash.total / living.spend) : null;
+const livingMonths = ({ cash, living }) => living.spend > 0 ? Math.floor(monthsOf(cash.total, living.spend)) : null;
 
 /** 幾個月寫成幾年幾個月：37 個月一眼看不出是三年多。卡片與說明視窗共用，兩邊才會寫成同一個字。 @param {number} months 整數 */
 export const monthsLabel = (months) => months < 12 ? `${months} 個月` : `${Math.floor(months / 12)} 年${months % 12 ? ` ${months % 12} 個月` : ''}`;

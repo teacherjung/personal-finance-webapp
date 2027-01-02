@@ -3,6 +3,7 @@
 // 數字都是算好的（lib/derive.js computeAllocation、modules/rebalance.js），這裡只排版。esc、wan 由呼叫端注入（鐵則 2）。
 
 import { aimedClasses, aimsOf, allocationClass } from './accounts-model.js';
+import { cents } from './cents.js';
 import { ring, shares, signed, term } from './overview-cards.js';
 import { rebalancePlan } from './rebalance.js';
 import { ASSET_CLASSES, SPEND_COLORS, SPEND_REST } from './theme.js';
@@ -17,7 +18,7 @@ const ORDER = ASSET_CLASSES.map(([name]) => String(name)), COLORS = new Map(ASSE
 
 /** 五類照總覽的順序與顏色；自己打的類別排在後面，依序用後面幾色。一樣多的照名稱排：取整數時多出來的 1%，在設定目標的視窗跟存好之後才會給同一類。 @param {{ rows: { class: string, value: number, actualPct: number, targetPct: number, diff: number, inside?: [string, number][] }[], total: number }} allocation @param {number} limit @returns {Model} */
 export function assetsModel({ rows, total }, limit) {
-  const rank = (/** @type {string} */ name) => ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length, shown = rows.filter(each => each.value || each.targetPct > 0).sort((a, b) => rank(a.class) - rank(b.class) || Math.round(b.value * 1e4) - Math.round(a.value * 1e4) || (a.class < b.class ? -1 : 1));
+  const rank = (/** @type {string} */ name) => ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length, shown = rows.filter(each => each.value || each.targetPct > 0).sort((a, b) => rank(a.class) - rank(b.class) || b.value - a.value || (a.class < b.class ? -1 : 1));
   const aims = new Map(rebalancePlan(shown, { buyOnly: false }).rows.map(each => [each.class, each.after])), part = total > 0 ? shares(shown.map(each => each.value), total) : [], own = shown.map(each => each.class).filter(name => !COLORS.has(name));
   return { assets: total, limit, targets: shown.reduce((sum, each) => sum + each.targetPct, 0), held: shown.reduce((sum, each) => sum + (each.targetPct > 0 ? each.value : 0), 0),
     rows: shown.map((each, i) => ({ name: each.class, value: each.value, inside: each.inside, actual: part[i] ?? 0, target: each.targetPct, aim: aims.get(each.class) ?? 0, diff: each.diff, over: limit > 0 && Math.abs(each.diff) >= limit,   // 跟總覽的提醒同一個判準（lib/derive.js alloc-drift）；門檻是 0 就一類都不標
@@ -27,17 +28,17 @@ export function assetsModel({ rows, total }, limit) {
 /**
  * 照這組目標存下去，這一頁每一類會是多少：錢從現在算在的那一類，搬到新目標之下會算在的那一類（accounts-model.js 的 allocationClass()，伺服器也用它）。
  * 設定目標的視窗邊填邊問，那裡寫的「現在」才會是存好之後看到的數字，不會照著舊的占比填。
+ * 搬的時候也記到分，跟伺服器一樣：搬空的那一類要剛好是 0，剩一點點尾數就會當成還有錢。
  * @param {Model} model @param {Counted[]} accounts @param {{ class: string, targetPct: number }[]} targets @returns {Model}
  */
 export function afterSaving(model, accounts, targets) {
   const aims = aimsOf(targets), before = aimedClasses(model.rows.map(row => ({ class: row.name, targetPct: row.target }))), after = aimedClasses(targets), values = new Map(model.rows.map(row => [row.name, row.value]));
   for (const each of accounts) {
     const from = allocationClass(each, before), to = allocationClass(each, after);
-    if (from !== to) values.set(from, (values.get(from) ?? 0) - each.value).set(to, (values.get(to) ?? 0) + each.value);
+    if (from !== to) values.set(from, cents((values.get(from) ?? 0) - each.value)).set(to, cents((values.get(to) ?? 0) + each.value));
   }
   const rows = [...new Set([...values.keys(), ...aims.keys()])].map(name => {
-    const left = values.get(name) ?? 0, value = Math.abs(left) < .01 ? 0 : left;   // 換過匯率的金額加了再減，會剩一點點尾數；不當成還有錢
-    const targetPct = aims.get(name) ?? 0, actualPct = model.assets > 0 ? value / model.assets * 100 : 0;
+    const value = values.get(name) ?? 0, targetPct = aims.get(name) ?? 0, actualPct = model.assets > 0 ? value / model.assets * 100 : 0;
     return { class: name, value, actualPct, targetPct, diff: actualPct - targetPct };
   });
   return assetsModel({ rows, total: model.assets }, model.limit);

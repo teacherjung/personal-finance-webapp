@@ -136,6 +136,12 @@ test('森林總覽月差額：上月為零保留金額，但不捏造百分比',
   assert.equal(change.pct, null);
 });
 
+test('森林總覽月差額：上個月那一筆帶著分以下的小數，什麼都沒變就是 0，不寫成多了或少了一點點', () => {
+  const since = (/** @type {number} */ before, /** @type {number} */ now) => { const { amount, pct } = dashboardNetWorthChange([{ month: '2026-05', netWorth: before }, { month: '2026-06', netWorth: now }], '2026-06'); return [amount, pct]; };
+  assert.deepEqual([since(77_777.7049, 77_777.7), since(77_777.6951, 77_777.7), since(-77.7049, -77.7)], [[0, 0], [0, 0], [0, 0]]);
+  assert.deepEqual(since(77_777.7, 77_777.77)[0], .07, '差幾分錢照樣算');
+});
+
 test('森林總覽月差額：淨資產減少保留負號與負百分比', () => {
   const change = dashboardNetWorthChange([
     { month: '2026-05', netWorth: 200 },

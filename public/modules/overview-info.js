@@ -3,6 +3,7 @@
 // 大數字、一句話、用他自己的數字把算式畫出來、再列要知道的事；可以拉著試，只是試算。
 // 純字串、零 DOM；算法照 lib/derive.js，那邊改了這裡要跟著改。資產配置頁也借 Info 這個形狀開自己的說明（openPlainInfo）。
 
+import { monthsOf } from './cents.js';
 import { big, monthsLabel } from './overview-cards.js';
 
 /** @typedef {import('./overview-cards.js').Deps} Deps */
@@ -32,8 +33,8 @@ export function overviewInfo(key, s, { wan }) {
       return { title: '可支應生活', icon: 'clock', art: 'months', start: { income: 0, foreign: true },
         controls: `${slider('spend', '每月支出', 1, top, .5, Math.max(1, Math.round(usual * 2) / 2))}${slider('income', '如果每月還有收入', 0, top, .5, 0)}${cash.total > cash.twd ? toggle('foreign', '外幣也算', true) : ''}`,
         show: (v) => {
-          // 都用元來除，跟卡片（overview-cards.js livingMonths）同一個算式：先除成萬再除，剛好整除的會少一個月
-          const { income, foreign } = v, spend = v.spend === undefined ? living.spend : v.spend * M, have = foreign ? cash.total : cash.twd, gap = spend - income * M, months = gap > 0 ? have / gap : Infinity, cells = Math.min(36, Math.floor(months)), aimed = goal > 0, short = months < goal;   // 目標月數設成 0：沒有夠不夠，只說能撐多久
+          // 除法用 cents.js 的 monthsOf()，跟卡片（overview-cards.js livingMonths）同一個算式：自己除，剛好整除的會少一個月
+          const { income, foreign } = v, spend = v.spend === undefined ? living.spend : v.spend * M, have = foreign ? cash.total : cash.twd, gap = spend - income * M, months = gap > 0 ? monthsOf(have, gap) : Infinity, cells = Math.min(36, Math.floor(months)), aimed = goal > 0, short = months < goal;   // 目標月數設成 0：沒有夠不夠，只說能撐多久
           const outs = out('spend', monthly(spend)) + out('income', income ? `${income} 萬` : '沒有收入');
           if (!(spend > 0)) return { value: '—', lead: '還沒有銀行支出紀錄，算不出來。', live: hint('先拉下面的「每月支出」試算看看。') + outs };
           return { value: mark(months), lead: income ? `每月收入 ${income} 萬、支出 ${monthly(spend)}。` : `假設從今天起沒有收入，每月仍支出 ${monthly(spend).replace('萬', '萬元')}。`,

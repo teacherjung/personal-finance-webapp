@@ -5,6 +5,7 @@
 // 純字串、不碰 document（applyPatch 只動呼叫端交進來的那一塊）：開窗、返回、存檔在 overview-windows.js。
 // 可支應生活（months）參考包沒有，還是 overview-info.js 那一套。
 
+import { addUp } from './cents.js';
 import { dashboardMonthLabel, isMonthEnd } from './dashboard-forest.js';
 import { LOAN_LATER, loanDay, loanNote, stockNote } from './ib-leverage.js';
 import { colorOf, shares } from './overview-cards.js';
@@ -293,7 +294,7 @@ const SCREENS = {
     const { esc, icon } = deps, { cash } = s.overview;
     const group = (/** @type {'local'|'foreign'} */ key, /** @type {string} */ name, /** @type {string} */ symbol, /** @type {string} */ hue) => {
       const items = cash.accounts.filter(each => (each.currency === 'TWD') === (key === 'local')), open = Boolean(state[key]) && items.length > 0;
-      return `<button type="button" class="fd-source fd-expand" data-act="open" data-open="${key}" data-focus="open-${key}" aria-controls="fd-${key}-detail" aria-expanded="${open}"${items.length ? '' : ' disabled'}>${glyph(symbol, hue, icon)}<span>${name}</span><strong>${sized(items.reduce((sum, each) => sum + each.value, 0), deps)}</strong>${icon('chevron-down', 18)}</button>
+      return `<button type="button" class="fd-source fd-expand" data-act="open" data-open="${key}" data-focus="open-${key}" aria-controls="fd-${key}-detail" aria-expanded="${open}"${items.length ? '' : ' disabled'}>${glyph(symbol, hue, icon)}<span>${name}</span><strong>${sized(addUp(items.map(each => each.value)), deps)}</strong>${icon('chevron-down', 18)}</button>
         <div class="fd-detail" id="fd-${key}-detail"${open ? '' : ' hidden'}><div class="fd-detailhead">${key === 'local' ? '帳戶明細' : '帳戶明細 · 已折合台幣'}</div>${items.map(each => `<div class="fd-line"><span>${esc(each.name || '（未命名）')}${key === 'foreign' ? ` <small>${esc(each.currency)}</small>` : ''}</span><b>${flat(each.value, deps)}</b></div>`).join('')}</div>`;
     };
     return { title: '現金餘額', icon: 'lucide-wallet',

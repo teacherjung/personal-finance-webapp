@@ -462,13 +462,13 @@ test('分法換過以前存的書籤：只是換了名字的那一則「偏離�
   assert.deepEqual(await seen([' 定存 ', '股票'], [{ class: ' 定存 ' }, stock], { 股票: 90, 定存: 10 }), [[], ['定存', '股票'], []], '前後多打了空白，現在跟目標對得上');
   assert.deepEqual(await seen(['備用', '股票'], [{ class: '備用' }, { ...house, class: '備用' }, stock], { 股票: 100 }), [[], ['房產', '現金', '股票'], []], '同一個字打在存款和房子上，現在分成兩則，都看過了');
   assert.deepEqual(await seen(['現金', '股票'], [{}, { ...house, class: '現金' }, stock], { 股票: 100 }), [[], ['房產', '現金', '股票'], []], '房子以前寫現金就算現金，現在自己一則；現金那一則也還在');
-  assert.deepEqual(await seen(['定存', '現金'], [{ class: '定存' }], { 現金: 50, 定存: -10 }), [[], ['定存', '現金'], []], '舊帳本裡有負的目標：錢算回現金，定存那一則也還在');
+  assert.deepEqual(await seen(['定存', '現金'], [{ class: '定存' }], { 現金: 50, 定存: -10 }), [[], ['現金'], []], '舊帳本裡有負的目標：錢算回現金，定存沒有自己的一列，也就沒有那一則');
   assert.deepEqual(await seen(['股票'], [{}, stock], { 股票: 100 }), [['現金'], ['股票'], []], '上次沒有這一則');
   assert.deepEqual(await seen(['定存'], [{ class: '定存' }, house, stock], { 股票: 100 }), [['房產', '股票'], ['現金'], []], '別的類別不能跟著說看過了');
   assert.deepEqual(await seen(['定存', '股票'], [{ class: '定存', balance: 0 }, {}, stock], { 股票: 100 }), [['現金'], ['股票'], ['定存']], '定存的錢沒了，現金是另一筆');
 });
 
-test('平常照名字比「偏離目標」：他自己加目標、拿掉目標，舊的那一列寫「已解除」、新的那一列標「新」；什麼都沒動的，每天打開都一樣', async () => {
+test('平常照名字比「偏離目標」：他自己加目標、拿掉目標，舊的那一列寫「已解除」、新的那一列標「新」；什麼都沒動的，再打開一次還是一樣', async () => {
   const stock = { type: 'investment', class: '股票', balance: 500_000 }, save = { class: '定存', balance: 500_000 }, own = { class: ' 股票 ', balance: 500_000 }, bond = { ...stock, class: '債券' };
   const house = (/** @type {string} */ cls) => ({ type: 'property', class: cls, balance: 500_000 });
   /** @type {[string, any[], Record<string, number>, Record<string, number>, string[], string[], string[]][]} 帳戶、上次的目標、這次的目標 → 新、已解除、還在 */
@@ -478,7 +478,7 @@ test('平常照名字比「偏離目標」：他自己加目標、拿掉目標�
     ['替房子加目標', [house('自住'), stock], { 股票: 100 }, { 股票: 90, 自住: 10 }, ['自住'], ['房產'], ['股票']],
     ['拿掉現金的目標，那一列本來就沒有錢，房子寫著現金不算數', [house('現金'), stock], { 房產: 50, 股票: 30, 現金: 20 }, { 股票: 100 }, ['房產'], ['現金'], ['股票']],
     ['拿掉股票的目標，存款上寫著「 股票 」的有自己的目標', [own, bond], { ' 股票 ': 10, 債券: 70, 股票: 20 }, { ' 股票 ': 10, 債券: 90 }, [], ['股票'], [' 股票 ', '債券']],
-    ['什麼都沒動，舊帳本裡有一個負的目標', [save], { 現金: 50, 定存: -10 }, { 現金: 50, 定存: -10 }, [], [], ['定存', '現金']],
+    ['什麼都沒動，舊帳本裡有一個負的目標', [save], { 現金: 50, 定存: -10 }, { 現金: 50, 定存: -10 }, [], [], ['現金']],
   ];
   for (const [why, accounts, before, after, ...want] of flows) {
     await reset({ accounts: accounts.map((each, i) => ({ id: `a${i}`, name: '帳戶', type: 'cash', ...each })) });
@@ -488,7 +488,7 @@ test('平常照名字比「偏離目標」：他自己加目標、拿掉目標�
     };
     await open(before);
     assert.deepEqual(await open(after), want, why);
-    assert.deepEqual(await open(after), [[], [], [...want[0], ...want[2]].sort()], `${why}，隔天再打開`);
+    assert.deepEqual(await open(after), [[], [], [...want[0], ...want[2]].sort()], `${why}，再打開一次`);
   }
 });
 

@@ -697,6 +697,7 @@ const MANIFEST = {
       'public/modules/cards.js',
       'public/modules/cashflow-model.js',
       'public/modules/cashflow.js',
+      'public/modules/cents.js',
       'public/modules/dashboard-forest.js',
       'public/modules/dashboard.js',
       'public/modules/day-refresh.js',
@@ -1012,6 +1013,7 @@ const MANIFEST = {
       'public/app.js',
       'public/modules/accounts-model.js',   // #409 補宣告
       'public/modules/categories.js',
+      'public/modules/cents.js',
       'public/modules/etf-weight-check.js',
       'public/modules/fx-rates.js',   // 匯率表唯一實作（丙；前後端共用）
       'public/modules/ib-income-period.js',
