@@ -102,9 +102,11 @@ const listSorts = {
   }
 };
 function getListSort(listKey) { return listSorts[listKey] || listSorts.active; }
+/** 每張表選過幾次排序：點欄名，或拖完切成手動。拖曳要等存檔，用它看等的時候有沒有又選過。 @type {Record<string, number>} */
+const sortPicks = {};
 function setListSort(listKey, k, d) {
   const s = getListSort(listKey);
-  s.key = normalizeSortKey(k); s.dir = d;
+  s.key = normalizeSortKey(k); s.dir = d; sortPicks[listKey] = (sortPicks[listKey] || 0) + 1;
   try {
     localStorage.setItem(`sub_${listKey}SortKey`, s.key);
     localStorage.setItem(`sub_${listKey}SortDir`, s.dir);
@@ -953,30 +955,37 @@ function subscriptionsTableHtml(rows, validSet, opts = {}) {
 let draggedId = null;
 /** 每張表最近一次拖曳是第幾次。 @type {Record<string, number>} */
 const orderTurns = {};
-/** 順序沒有存成時要說的話；存成了回空字串。
+/** 每張表最近存好的是第幾次拖曳。 @type {Record<string, number>} */
+const orderSaved = {};
+/** 順序存成了沒有。
  * 沒有回「存好了」的不一定沒存：寫完才斷線的已經存好了，頁面開著時在別處刪掉的也不用存。等每一筆都結束，重讀一次，看帳本裡的順序才算數。
- * @param {string[]} ids @param {Map<number, any>} failed 第幾筆、為什麼 @returns {Promise<string>} */
-async function orderProblem(ids, failed) {
-  if (!failed.size) return '';
-  const told = (/** @type {string} */ what, /** @type {string} */ why) => what + (why && '：' + why);
+ * 連清單也讀不到（程式關掉了）就看不出存到沒有：跟全站別的存檔說同一句話，再拖一次會整份重寫。
+ * @param {string[]} ids @param {Map<number, any>} failed 第幾筆、為什麼
+ * @returns {Promise<{ problem: string, read: boolean }>} problem＝沒存成時要說的話（存成了是空字串）；read＝清單讀得到 */
+async function orderResult(ids, failed) {
+  const told = (/** @type {string} */ why, read = true) => ({ problem: '儲存失敗' + (why && '：' + why), read });
+  if (!failed.size) return { problem: '', read: true };
   let saved;
-  try { saved = await api('/subscriptions'); } catch (e) { return told('儲存結果尚未確認', e.message); }
-  const stuck = [...failed].find(([order]) => saved.some(s => String(s.id) === ids[order] && s.order !== order));
+  try { saved = await api('/subscriptions'); } catch (e) { return told(e.message, false); }
+  // 編號要過 asText：早先還原進來的壞編號轉不成文字，直接轉會在這裡拋錯，存好了也不換、沒存成也不說
+  const stuck = [...failed].find(([order]) => saved.some(s => asText(s.id) === ids[order] && s.order !== order));
   // 編號存成數字的（舊備份），那一筆還在，後端也說找不到。照抄那句是假話，只說儲存失敗
-  return stuck ? told('儲存失敗', stuck[1].code === 'not_found' ? '' : stuck[1].message) : '';
+  return stuck ? told(stuck[1].code === 'not_found' ? '' : stuck[1].message) : { problem: '', read: true };
 }
 async function applyOrder(ids, listKey) {
-  const seq = currentRouteSeq(), nav = currentNavSeq(), turn = orderTurns[listKey] = (orderTurns[listKey] || 0) + 1;
+  const seq = currentRouteSeq(), nav = currentNavSeq(), turn = orderTurns[listKey] = (orderTurns[listKey] || 0) + 1, picks = sortPicks[listKey];
   /** @type {Map<number, any>} */
   const failed = new Map();
   await Promise.all(ids.map((id, order) => api('/subscriptions/' + id, { method: 'PUT', body: { order } }).catch(e => { failed.set(order, e); })));
-  const problem = await orderProblem(ids, failed);
-  if (problem) {
-    // 不說的話，拖了沒有換過去也不知道為什麼；再拖一次會把整份順序重寫。已經換了頁、或同一張表又拖過的不說：講的不是眼前這一次
-    if (nav === currentNavSeq() && turn === orderTurns[listKey]) toast(problem, true);
-    return;
-  }
-  setListSort(listKey, 'manual', 'asc');
+  const { problem, read } = await orderResult(ids, failed), last = turn === orderTurns[listKey];
+  // 不說的話，拖了沒有換過去也不知道為什麼；再拖一次會把整份順序重寫。已經換了頁、或同一張表又拖過的不說：講的不是眼前這一次
+  if (problem && last && nav === currentNavSeq()) toast(problem, true);
+  if (!problem && last) orderSaved[listKey] = turn;
+  // 畫面看最晚拖的那一次。它還在存、或沒存成，清單就照舊：先前那一次存好了也不換，這時換出來的可能混著兩次的順序。
+  // 它存好了，先前那一次收尾時照樣重畫：可能有一筆比它還晚寫進帳本。清單讀不到就不重畫，不然整張清單會換成「載入失敗」
+  if (orderSaved[listKey] !== orderTurns[listKey] || !read) return;
+  // 等的時候點了欄名的，照點的排，不切成手動
+  if (picks === sortPicks[listKey]) setListSort(listKey, 'manual', 'asc');
   if (seq !== currentRouteSeq()) return;
   renderSubscriptions({ showLoading: false });
 }

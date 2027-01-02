@@ -520,7 +520,8 @@ test('匯入備份｜編號是物件、清單或是非值的整份退回、點�
   for (const col of Object.keys(rows)) assert.deepEqual(ids(col), [7, null, undefined], col);
   // 網址只放得下文字，數字編號的那一筆存不進去：訂閱頁換順序要知道是這一種，靠的是代號
   const lost = await fetch(base + '/api/subscriptions/7', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order: 0 }) });
-  assert.deepEqual([lost.status, (await lost.json()).code, ids('subscriptions')[0]], [404, 'not_found', 7]);
+  assert.deepEqual([lost.status, (await lost.json()).code], [404, 'not_found']);
+  assert.deepEqual(await saved(), after, '說找不到，不可以順手動到那一筆');
 });
 
 test('自主體檢｜dismissHealthItem(clearAll)：pruned 回真實清除數（不是恆 0）', async () => {

@@ -896,6 +896,8 @@ const byDate = async () => {
   assert.equal(el('[data-list-key="active"] th[data-sort="when"] .sort-tri').textContent, '▲', '前提：照續費日排');
   calls = [];
 };
+/** 現在照哪一欄排；手動排的時候沒有。 */
+const sorted = () => el('[data-list-key="active"] th .sort-tri.active')?.closest('th').dataset.sort;
 /** 送出去的每一筆：編號、第幾個、回了什麼（斷線的沒有）。 */
 const sent = () => puts().map(c => [c.path.split('/').at(-1), c.body.order, c.status]);
 /** 右下角的話，和是不是紅色的。 */
@@ -910,14 +912,15 @@ test('拖曳排序：有一筆沒存成要說儲存失敗、清單照舊；再�
   // 照續費日排的時候試：手動排的話，重畫就照帳本裡存到一半的排
   await byDate();
   const [a, b] = rows.map(r => r.id);
+  rows.forEach((r, i) => { r.order = 3 + i; });   // 以前排過：沒存成的那一筆，帳本裡有順序，只是舊的
   assert.deepEqual(shown(), [a, b]);
   putPlans = [saveRow, refuse];
   await drag(a, b, true);
-  assert.deepEqual(sent(), [[b, 0, 200], [a, 1, 503]], '前提：前一筆存好了、後一筆沒有');
+  assert.deepEqual([sent(), rows.map(r => r.order)], [[[b, 0, 200], [a, 1, 503]], [3, 0]], '前提：前一筆存好了、後一筆還是舊的順序');
   assert.deepEqual(told(), [['儲存失敗：合成寫入失敗', true]]);
   assert.deepEqual(shown(), [a, b], '沒存成，畫面不可以裝成已經換好');
   await renderSubscriptions({ showLoading: false }); await settle();
-  assert.deepEqual(shown(), [a, b], '之後重畫也不可以換成存到一半的順序');
+  assert.deepEqual([shown(), sorted()], [[a, b], 'when'], '之後重畫也不可以換成存到一半的順序');
   rows.find(r => r.id === b).order = 7;   // 上次存好的那一筆，這中間在別處又改過：不重送的話順序就錯了
   calls = []; putPlans = [saveRow, saveRow];
   await drag(a, b, true);
@@ -951,7 +954,7 @@ test('拖曳排序：存的時候找不到、但清單裡還在的那一筆（�
 for (const [when, plan, read, say, moved] of [
   ['寫進帳本之後才斷線：順序已經存好，畫面換過去，不可以說成儲存失敗', cutAfterSaving, null, [], true],
   ['還沒寫進帳本就斷線：說儲存失敗，清單照舊', cut, null, [['儲存失敗：' + OFF, true]], false],
-  ['斷線之後連清單也讀不到：不知道存了沒有，就說還沒確認，清單照舊', cutAfterSaving, cut, [['儲存結果尚未確認：' + OFF, true]], false],
+  ['斷線之後連清單也讀不到（程式關掉了）：跟別的存檔說同一句話，清單照舊', cutAfterSaving, cut, [['儲存失敗：' + OFF, true]], false],
 ]) test(`拖曳排序：${when}`, async () => {
   await byDate();
   const [a, b] = rows.map(r => r.id);
@@ -970,7 +973,7 @@ test('拖曳排序：一筆寫好才斷線、另一筆慢慢才被退回，等�
   d.resolve(); await settle();
   assert.deepEqual([sent(), told(), shown()], [[[b, 0, undefined], [a, 1, 503]], [['儲存失敗：合成寫入失敗', true]], [a, b]]);
 });
-for (const [when, meanwhile, say] of [
+for (const step of ['還在存', '還在重讀清單']) for (const [when, meanwhile, say] of [
   ['同一張表又拖了一次、存好了：上一次的失敗不再說', async ([a, b]) => {
     putPlans = [saveRow, saveRow]; await drag(a, b, true);
     assert.deepEqual([shown(), told()], [[b, a], []], '前提：後一次真的存好、畫面已經換過去');
@@ -980,16 +983,129 @@ for (const [when, meanwhile, say] of [
     putPlans = [saveRow, saveRow]; await drag(c, d, true, 'ended');
     assert.deepEqual([shown('ended'), told()], [[d, c], []], '前提：另一張表真的存好了');
   }, true],
+  ['點了「費用（月）」：照說，拖的那一次還是沒有存好', async () => {
+    el('[data-list-key="active"] th[data-sort="feeMonth"]').click(); await settle(); assert.equal(sorted(), 'feeMonth');
+  }, true],
   ['同一頁在背後重畫過：照說', async () => { await app.router(); await settle(); assert.ok(el('.subs-table')); }, true],
-]) test(`拖曳排序：有一筆沒存成，還在重讀清單的時候${when}`, async () => {
+]) test(`拖曳排序：有一筆沒存成，${step}的時候${when}`, async () => {
   const gone = ['c', 'd'].map(x => `${serial}-${x}`), ids = rows.map(r => r.id), d = defer();
   for (const id of gone) rows.push({ ...rows[0], id, name: '本題停用' + id, status: 'ended', active: false, endsOn: '2026-07-07' });
   await renderSubscriptions({ showLoading: false }); await settle(); await byDate();
   assert.deepEqual([shown(), shown('ended')], [ids, gone]);
-  putPlans = [refuse, saveRow]; reads = [async snap => { await d.promise; return json(snap); }];
+  const saving = step === '還在存';
+  putPlans = [async () => { if (saving) await d.promise; return refuse(); }, saveRow]; if (!saving) reads = [async snap => { await d.promise; return json(snap); }];
   await drag(ids[0], ids[1], true);
-  assert.deepEqual([sent(), reads, told()], [[[ids[1], 0, 503], [ids[0], 1, 200]], [], []], '前提：真的有一筆沒存成、真的還在等清單');
+  assert.deepEqual([sent(), reads, told()], [[[ids[1], 0, saving ? undefined : 503], [ids[0], 1, 200]], [], []], '前提：真的送出去了、真的還在等');
   await meanwhile(ids, gone);
   d.resolve(); await settle();
   assert.deepEqual(told(), say ? [['儲存失敗：合成寫入失敗', true]] : []);
+});
+/** 多一筆 c，照續費日排：a、b、c。 */
+const three = async () => {
+  const c = `${serial}-c`, [a, b] = rows.map(r => r.id);
+  rows.push({ ...rows[0], id: c, name: '本題合成c' });
+  await renderSubscriptions({ showLoading: false }); await settle(); await byDate();
+  assert.deepEqual(shown(), [a, b, c]);
+  return [a, b, c];
+};
+/** 拖的那一次卡在哪一步；放行之後，那一次的每一筆都存好了。 @type {[string, (d: any) => void][]} */
+const waits = [
+  ['還在存', d => { putPlans = [async (row, body) => { await d.promise; return saveRow(row, body); }, saveRow, saveRow]; }],
+  ['有一筆寫好才斷線、還在重讀清單', d => { putPlans = [cutAfterSaving, saveRow, saveRow]; reads = [async snap => { await d.promise; return json(snap); }]; }],
+];
+for (const [step, hold] of waits) for (const [later, act, looks] of [
+  ['點了「費用（月）」', async () => { el('[data-list-key="active"] th[data-sort="feeMonth"]').click(); await settle(); }, ([a, b, c]) => [[a, c, b], 'feeMonth', []]],
+  ['同一張表又拖了一次、那一次沒存成', async ([a, b]) => { putPlans = [refuse, saveRow, saveRow]; await drag(b, a, false); }, ids => [ids, 'when', [['儲存失敗：合成寫入失敗', true]]]],
+]) test(`拖曳排序：${step}的時候${later}：後來選的算數，先前那一次存好了也不可以蓋掉`, async () => {
+  const ids = await three(), [a, b, c] = ids, d = defer(), now = () => [shown(), sorted(), told()];   // c 的費用跟 a 一樣：照費用排是 a、c、b，照拖的是 c、a、b
+  hold(d); await drag(c, a, false);
+  assert.deepEqual([puts().map(x => [x.path.split('/').at(-1), x.body.order]), reads, now()], [[[c, 0], [a, 1], [b, 2]], [], [ids, 'when', []]], '前提：送出去了、還在等');
+  await act(ids);
+  assert.deepEqual(now(), looks(ids), '前提：後來那一次做完了');
+  d.resolve(); await settle();
+  assert.deepEqual(now(), looks(ids));
+  await renderSubscriptions({ showLoading: false }); await settle();
+  assert.deepEqual(now(), looks(ids), '之後重畫也還是後來選的');
+});
+for (const [step, hold] of waits) for (const whole of [true, false]) test(`拖曳排序：${step}的時候又拖了一次、那一次還在存，先前那一次先存好：清單先不換；後一次${whole ? '存好了才換' : '沒存成就說，清單照舊'}`, async () => {
+  const [a, b, c] = await three(), d = defer(), e = defer(), now = () => [shown(), sorted(), told()];
+  hold(d); await drag(c, a, false);   // 要的是 c、a、b
+  putPlans = [async (row, body) => { await e.promise; return whole ? saveRow(row, body) : refuse(); }, saveRow, saveRow]; await drag(a, c, true);   // 要的是 b、c、a；b 那一筆還在路上
+  assert.deepEqual([now(), puts().length, reads], [[[a, b, c], 'when', []], 6, []], '前提：兩次都送出去了、都還在等');
+  d.resolve(); await settle();
+  assert.deepEqual(now(), [[a, b, c], 'when', []], '後一次才存到一半，這時換出來的會混著兩次');
+  e.resolve(); await settle();
+  const ledger = [...rows].sort((x, y) => x.order - y.order).map(r => r.id);
+  assert.deepEqual([ledger, now()], whole ? [[b, c, a], [[b, c, a], undefined, []]] : [[c, a, b], [[a, b, c], 'when', [['儲存失敗：合成寫入失敗', true]]]]);
+});
+/** 前一次的三筆：第二筆卡在路上，比後來拖的還晚寫進帳本。 @type {[string, (d: any) => any[]][]} */
+const lates = [
+  ['每一筆都回「存好了」', d => [saveRow, async (row, body) => { await d.promise; return saveRow(row, body); }, saveRow]],
+  ['那一筆寫好才斷線', d => [saveRow, async (row, body) => { await d.promise; return cutAfterSaving(row, body); }, saveRow]],
+  ['另外有一筆沒存成', d => [refuse, async (row, body) => { await d.promise; return saveRow(row, body); }, saveRow]],
+];
+for (const [how, plan] of lates) for (const also of ['', '；中間還有一次沒存成', '；另一張表也拖過、存好了']) test(`拖曳排序：前一次有一筆比最後一次還晚寫進帳本（${how}${also}），畫面要照帳本裡真正的順序`, async () => {
+  const [a, b, c] = await three(), [x, y] = ['x', 'y'].map(k => `${serial}-${k}`), d = defer(), failed = also.includes('沒存成'), said = failed ? [['儲存失敗：合成寫入失敗', true]] : [];
+  for (const id of [x, y]) rows.push({ ...rows[0], id, name: '本題停用' + id, status: 'ended', active: false, endsOn: '2026-07-07' });
+  await renderSubscriptions({ showLoading: false }); await settle();
+  putPlans = plan(d); await drag(c, a, false);   // 要的是 c、a、b；a 那一筆卡在路上
+  if (failed) { putPlans = Array(3).fill(refuse); await drag(b, a, false); }
+  putPlans = Array(3).fill(saveRow); await drag(a, c, true);   // 要的是 b、c、a
+  if (also.includes('另一張表')) { putPlans = Array(2).fill(saveRow); await drag(x, y, true, 'ended'); assert.deepEqual(shown('ended'), [y, x], '前提：另一張表真的存好了'); }
+  assert.deepEqual([shown(), told()], [[b, c, a], said], '前提：最後一次先存好、畫面換過去了');
+  d.resolve(); await settle();
+  assert.deepEqual(rows.slice(0, 3).map(r => [r.id, r.order]), [[a, 1], [b, 0], [c, 1]], '前提：帳本裡混著兩次的順序');
+  assert.deepEqual([shown(), told()], [[b, a, c], said]);
+});
+test('拖曳排序：後一次存好了，前一次這時才斷線、清單也讀不到（程式關掉了）：留著看得到的清單，不可以整張換成「載入失敗」', async () => {
+  const [a, b, c] = await three(), d = defer();
+  putPlans = [saveRow, async () => { await d.promise; return cut(); }, saveRow]; await drag(c, a, false);
+  putPlans = Array(3).fill(saveRow); await drag(a, c, true);
+  assert.deepEqual([shown(), told()], [[b, c, a], []], '前提：後一次存好、畫面換過去了');
+  reads = [cut, cut]; d.resolve(); await settle();
+  assert.deepEqual([shown(), told(), reads.length], [[b, c, a], [], 1], '只重讀那一次，讀不到就不再碰畫面');
+});
+for (const [step, hold] of waits) test(`拖曳排序：本來就手動排，${step}的時候又拖了一次、那一次沒存成，清單照舊；前一次這時才收尾，也不可以把存到一半的順序畫出來`, async () => {
+  const [a, b, c] = await three(), d = defer(), failed = [[c, a, b], undefined, [['儲存失敗：合成寫入失敗', true]]], now = () => [shown(), sorted(), told()];
+  putPlans = Array(3).fill(saveRow); await drag(c, a, false);
+  assert.deepEqual(now(), [[c, a, b], undefined, []], '前提：已經是手動排');
+  hold(d); await drag(a, c, false);   // 要的是 a、c、b
+  putPlans = [saveRow, saveRow, refuse]; await drag(b, c, false);   // 要的是 b、c、a
+  assert.deepEqual([now(), reads], [failed, []], '前提：後一次說了失敗、清單照舊');
+  d.resolve(); await settle();
+  assert.deepEqual(rows.map(r => r.order), [0, 0, 1], '前提：前一次的每一筆都寫進去了，帳本裡是 a、b、c，兩次要的都不是這個');
+  assert.deepEqual(now(), failed);
+});
+test('拖曳排序：兩張表各拖一次，先拖的那一張比較晚存好，也要換成自己的新順序', async () => {
+  const [a, b] = rows.map(r => r.id), [x, y] = ['x', 'y'].map(k => `${serial}-${k}`), d = defer();
+  for (const id of [x, y]) rows.push({ ...rows[0], id, name: '本題停用' + id, status: 'ended', active: false, endsOn: '2026-07-07' });
+  await renderSubscriptions({ showLoading: false }); await settle(); await byDate();
+  putPlans = [async (row, body) => { await d.promise; return saveRow(row, body); }, saveRow]; await drag(a, b, true);
+  putPlans = [saveRow, saveRow]; await drag(x, y, true, 'ended');
+  assert.deepEqual([shown(), shown('ended')], [[a, b], [y, x]], '前提：後拖的那一張先換好');
+  d.resolve(); await settle();
+  assert.deepEqual([shown(), sorted(), shown('ended'), told()], [[b, a], undefined, [y, x], []]);
+});
+test('拖曳排序：兩張表各自拖，後拖的那一張沒存成，先拖的那一張存好了照樣換', async () => {
+  const [a, b] = rows.map(r => r.id), [x, y] = ['x', 'y'].map(k => `${serial}-${k}`), d = defer(), now = () => [shown(), shown('ended'), told()];
+  for (const id of [x, y]) rows.push({ ...rows[0], id, name: '本題停用' + id, status: 'ended', active: false, endsOn: '2026-07-07' });
+  await renderSubscriptions({ showLoading: false }); await settle(); await byDate();
+  putPlans = [async (row, body) => { await d.promise; return saveRow(row, body); }, saveRow]; await drag(x, y, true, 'ended');
+  putPlans = [saveRow, saveRow]; await drag(a, b, true);   // 上面那張多拖一次：兩張表拖過的次數不一樣
+  putPlans = [saveRow, refuse]; await drag(b, a, true);
+  assert.deepEqual(now(), [[b, a], [x, y], [['儲存失敗：合成寫入失敗', true]]], '前提：上面那張說了失敗，下面那張還在等');
+  d.resolve(); await settle();
+  assert.deepEqual(shown('ended'), [y, x]);
+});
+for (const gone of [true, false]) test(`拖曳排序：別張表有一筆編號壞掉（轉不成文字）的舊資料，${gone ? '別處刪掉一筆的照樣換過去' : '沒存成的照樣說'}`, async () => {
+  const c = `${serial}-c`, [a, b] = rows.map(r => r.id);
+  rows.push({ ...rows[0], id: c, name: '本題合成c' });
+  rows.unshift({ ...rows[0], id: JSON.parse('{"toString":null}'), name: '本題停用', status: 'ended', active: false, endsOn: '2026-07-07' });   // 早先的備份收得進這種；排第一筆，比對別筆以前就會碰到它
+  await renderSubscriptions({ showLoading: false }); await settle(); await byDate();
+  assert.deepEqual([shown(), trs('ended').length], [[a, b, c], 1]);
+  if (gone) rows.splice(2, 1);
+  putPlans = gone ? [saveRow, saveRow, saveRow] : [saveRow, saveRow, refuse];
+  await drag(c, a, false);
+  assert.deepEqual(sent(), [[c, 0, 200], [a, 1, 200], [b, 2, gone ? 404 : 503]], '前提：b 沒有存進去');
+  assert.deepEqual([shown(), told()], gone ? [[c, a], []] : [[a, b, c], [['儲存失敗：合成寫入失敗', true]]]);
 });
