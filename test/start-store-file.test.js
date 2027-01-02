@@ -173,6 +173,7 @@ const REASON = {
   perm: /資料檔要能讀也要能寫/,
   oneByte: /資料檔只有 1 個位元組，跟空檔一樣不能開/,
   broken: /資料檔的狀況查不出來（node 指令失敗）/,
+  notText: /第一行有讀不懂的字（不是 UTF-8），不知道指的是哪一個檔/,
   folder: /資料檔所在的資料夾進不去/,
 };
 
@@ -434,12 +435,14 @@ test('呼叫端的 SHELLOPTS 開著 errexit：找不到、資料夾進不去、�
 
 test('看資料檔狀況的那一支自己壞掉：在 npm 之前停下；先印了像樣的位置再失敗也一樣，不拿它印的東西往下走', skipWin, (t) => {
   // 假 node 只在看資料檔那一次失敗，檢查版本的那次照常。
-  for (const body of ['exit 1', 'exit 4', `printf '%s\\n' "$2"; exit 1`, 'kill -9 $$']) {
+  for (const body of ['exit 1', 'exit 4', 'cat; echo; exit 1', 'kill -9 $$']) {
     const { dir, project, run, point } = makeEntry(t);
     const data = makeDataFile(dir);
     point(data);
     writeFileSync(join(dir, 'bin', 'node'), `#!/bin/sh\nif [ "$1" = lib/store-file-check.js ]; then ${body}; fi\nexec ${quote(process.execPath)} "$@"\n`, { mode: 0o700 });
-    assertRefused(run(), project, REASON.broken, () => assert.equal(readFileSync(data, 'utf8'), 'fake-ledger'));
+    const r = run();
+    assertRefused(r, project, REASON.broken, () => assert.equal(readFileSync(data, 'utf8'), 'fake-ledger'));
+    assert.equal(r.out.startsWith(data + '\n'), body.startsWith('cat'), '對照：只有那一種先印了位置：' + r.out);
   }
 });
 
@@ -454,6 +457,25 @@ test('檔是空的：拒絕啟動', skipWin, (t) => {
   const { project, run } = makeEntry(t);
   writeFileSync(join(project, '.store-file.local'), '');
   assertRefused(run(), project, REASON.notAbsolute);
+});
+
+test('檔寫的位置不是 UTF-8：在 npm 之前停下、說是那一行的字讀不懂，不管換成 U+FFFD（�）之後的名字有沒有帳本；真的叫那個名字的照常啟動', skipWin, (t) => {
+  const { dir, project, run, point, forget } = makeEntry(t);
+  // 單獨一個 FF、只剩半個的中文字、多餘長度的寫法、單獨的代理對：Node 收到時換成一到三個 U+FFFD。
+  for (const [name, bytes] of /** @type {[string, number[]][]} */ ([['a', [0xff]], ['b', [0xe5, 0xb8]], ['c', [0xc0, 0xaf]], ['d', [0xed, 0xa0, 0x80]]])) {
+    const line = Buffer.concat([Buffer.from(`${dir}/${name}`), Buffer.from(bytes), Buffer.from('.db')]), other = line.toString();
+    writeFileSync(join(project, '.store-file.local'), Buffer.concat([line, Buffer.from('\n')]));
+    for (const there of [false, true]) {
+      if (there) writeFileSync(other, 'another-ledger');
+      forget();
+      const r = run();
+      assertRefused(r, project, REASON.notText, () => assert.ok(!r.out.includes('\ufffd'), '不可以印換過的名字，那是另一本：' + r.out));
+    }
+    point(other);
+    const ok = run();
+    assert.equal(ok.status, 0, '對照：真的叫這個名字的（合法的 UTF-8）要能開：' + ok.out);
+    assert.equal(ok.storeFile, other);
+  }
 });
 
 test('檔寫的是相對路徑：拒絕啟動', skipWin, (t) => {

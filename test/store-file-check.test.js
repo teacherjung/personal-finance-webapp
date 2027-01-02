@@ -265,7 +265,7 @@ test('雙擊時印的位置：看不見的字和最後的空白寫得出來，�
   /** @param {string} name */
   const printed = (name) => {
     fs.writeFileSync(join(dir, name), '');   // 空檔：拒絕的理由印的就是寫的這個位置
-    const r = spawnSync(process.execPath, [check, `${dir}/${name}`], { encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [check], { input: `${dir}/${name}`, encoding: 'utf8' });
     assert.equal(r.status, 3, r.stdout + r.stderr);
     return r.stdout.split('\n')[1].split('或它是空的：')[1];
   };

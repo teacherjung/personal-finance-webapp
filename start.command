@@ -45,10 +45,11 @@ if [ -e .store-file.local ] || [ -L .store-file.local ]; then
   esac
   # 資料檔的狀況交給 node 看，跟網頁（lib/store.js）問同一支：找不到、資料夾進不去（FIN-083）、是空的或只有 1 位元組、讀寫權限不對（FIN-061）、
   # 旁邊已有的 -wal、-shm 讀寫權限不對（FIN-084）。資料夾能不能寫不在這一道。位置整串交給它、不經過 shell 接回來：檔名最後是換行的，接回來會少一截。
+  # 從標準輸入原樣給，不當參數：不是 UTF-8 的位元組，當參數到它手上已經換成 U+FFFD（�），看的是另一個檔名（#869 第六輪複審）。
   # 結束碼 3＝有問題，它已經說完了；其他的非零＝它自己壞掉，也不可以放行（FIN-085）。
   # 用 || 接住結束碼：呼叫端帶著 errexit 時，單獨一行失敗會整支直接結束、什麼都沒說。
   CHECKED=0
-  node lib/store-file-check.js "$STORE_PATH" || CHECKED=$?
+  printf '%s' "$STORE_PATH" | node lib/store-file-check.js || CHECKED=$?
   [ "$CHECKED" -ne 3 ] || { pause_if_interactive; exit 1; }
   [ "$CHECKED" -eq 0 ] || fail_start "資料檔的狀況查不出來（node 指令失敗）：$STORE_PATH
 這次不啟動。請把這段訊息交給協作者檢查。"
