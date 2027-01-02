@@ -32,13 +32,15 @@ export function assetsModel({ rows, total }, limit) {
  * @param {Model} model @param {Counted[]} accounts @param {{ class: string, targetPct: number }[]} targets @returns {Model}
  */
 export function afterSaving(model, accounts, targets) {
-  const aims = aimsOf(targets), before = aimedClasses(model.rows.map(row => ({ class: row.name, targetPct: row.target }))), after = aimedClasses(targets), values = new Map(model.rows.map(row => [row.name, row.value]));
+  const aims = aimsOf(targets), before = aimedClasses(model.rows.map(row => ({ class: row.name, targetPct: row.target }))), after = aimedClasses(targets);
+  /** 每一類要加減的錢，收齊了才一次加完。 @type {Map<string, number[]>} */
+  const values = new Map(model.rows.map(row => [row.name, [row.value]])), move = (/** @type {string} */ name, /** @type {number} */ value) => { values.set(name, [...(values.get(name) ?? []), value]); };
   for (const each of accounts) {
     const from = allocationClass(each, before), to = allocationClass(each, after);
-    if (from !== to) values.set(from, addUp([values.get(from) ?? 0, -each.value])).set(to, addUp([values.get(to) ?? 0, each.value]));
+    if (from !== to) { move(from, -each.value); move(to, each.value); }
   }
   const rows = [...new Set([...values.keys(), ...aims.keys()])].map(name => {
-    const value = values.get(name) ?? 0, targetPct = aims.get(name) ?? 0, actualPct = model.assets > 0 ? value / model.assets * 100 : 0;
+    const value = addUp(values.get(name) ?? []), targetPct = aims.get(name) ?? 0, actualPct = model.assets > 0 ? value / model.assets * 100 : 0;
     return { class: name, value, actualPct, targetPct, diff: actualPct - targetPct };
   });
   return assetsModel({ rows, total: model.assets }, model.limit);

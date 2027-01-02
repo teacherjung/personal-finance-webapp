@@ -30,7 +30,7 @@ function exact(terms) {
 const sound = (...numbers) => numbers.every(Number.isFinite);
 const plain = (/** @type {number[][]} */ terms) => terms.reduce((sum, term) => sum + term.reduce((a, b) => a * b), 0);
 
-/** 把金額加起來：每一筆先取六位再加，先加後加都是同一個數字。 @param {number[]} values */
+/** 把金額加起來：每一筆先取六位再加，先加後加都是同一個數字。要加的一次給齊：加好一筆換回一般的數字、再拿去加下一筆，合計很大時會丟掉尾數。 @param {number[]} values */
 export const addUp = values => sound(...values) ? Number(`${values.reduce((sum, value) => sum + units(value), 0n)}e-6`) : values.reduce((sum, value) => sum + value, 0);
 
 /** 一筆金額取六位小數。美元記到分、匯率四位小數，乘起來剛好六位，金額不變；匯率或股數的小數更多的，差不到百萬分之一元。
@@ -48,7 +48,7 @@ export function fraction(top, bottom) {
   const [a, p] = exact(top), [b, q] = exact(bottom), sign = b < 0n ? -1n : 1n, over = sign * a * 10n ** q, under = sign * b * 10n ** p;
   if (!under) return Number(over) / 0;   // 整數除以 0 會讓整頁讀不到；照一般的算，是無限大
   const shift = String(under).length + 40, near = Number(`${over * 10n ** BigInt(shift) / under}e-${shift}`);   // 多除 40 位，換回一般的數字時才會是最接近的那一個
-  if (Number(near.toPrecision(15)) !== near) return near;
+  if (!Number.isFinite(near) || Number(near.toPrecision(15)) !== near) return near;   // 大到一般的數字裝不下的是無限大，換不成整數
   const [all, places] = digits(near), off = over * 10n ** places - all * under;   // 大於 0＝真正的答案比 near 大
   return off ? near + (off > 0n ? 1 : -1) * Math.abs(near) * Number.EPSILON : near;
 }
@@ -65,10 +65,11 @@ export function overPct(part, whole, pct) {
 
 /** 這些錢，照每個月花這麼多，最多夠付幾個月，到小數第九位；滿幾個月、有沒有到目標，都拿這個數字去比。
  * 夠不夠，比的是「這幾個月總共要多少錢」跟手上的錢，兩邊都取六位小數：直接除的話，剛好 6 個月的會變成 5.999999999999999，四捨五入又會把還差一點點的補成滿 6 個月。
- * 比總共的錢，是因為每月平均可能除不盡：三個月花 10 萬，手上 20 萬就是 6 個月。 @param {number} money @param {number} monthly */
+ * 比總共的錢，是因為每月平均可能除不盡：三個月花 10 萬，手上 20 萬就是 6 個月。手上沒有錢就是 0 個月。 @param {number} money @param {number} monthly */
 export function monthsOf(money, monthly) {
-  if (!sound(money, monthly) || !(monthly > 0)) return money / monthly;
-  const [all, places] = digits(monthly), whole = 10n ** (places + 9n);
-  // 最大的 m，讓 divide(m × 每月, 10⁹) 不超過手上的錢；四捨五入後還等於手上的錢的，也算夠
-  return Number(`${(units(money) * whole + whole / 2n - 1n) / (all * 1000000n)}e-9`);
+  if (!sound(money, monthly) || !(monthly > 0 && money > 0)) return money / monthly;
+  const [all, places] = digits(monthly), whole = 10n ** (places + 9n), have = units(money) * whole, half = whole / 2n - 1n, part = have / 1000000n;
+  // 最大的 m，讓 divide(m × 每月, 10⁹) 不超過手上的錢；四捨五入後還等於手上的錢的，也算夠。
+  // 這樣多放寬了半個百萬分之一元：手上只有一點點、每月也只花一點點時，它抵得上好幾個月，所以最多放寬手上的錢的百萬分之一
+  return Number(`${(have + (part < half ? part : half)) / (all * 1000000n)}e-9`);
 }

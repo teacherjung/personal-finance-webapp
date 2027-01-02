@@ -174,16 +174,19 @@ export const regionTotals = (sources) => Object.fromEntries(Object.entries(sourc
 /** @param {ExposureRow[]} rows @returns {Record<string, number>} */
 export const regionExposure = (rows) => regionTotals(regionSources(rows));
 
+/** 每一堆各自加起來；收齊了才一次加完，先加後加才會是同一個數字。 @param {Record<string, number[]>} values @returns {Record<string, number>} */
+function addUpEach(values) {
+  const sums = Object.create(null);
+  for (const key of Object.keys(values)) sums[key] = addUp(values[key]);
+  return sums;
+}
+
 /** 股票部位裡每一檔各多少錢，分批買的併成一檔。 @param {ExposureRow[]} rows @returns {Record<string, number>} */
 export function equitySources(rows) {
-  /** @type {Record<string, number>} */
-  const src = Object.create(null);
-  for (const row of rows) {
-    if (compOf(row).type !== 'equity') continue;
-    const symbol = companyKey(row);
-    src[symbol] = addUp([src[symbol] ?? 0, row.valueTwd]);
-  }
-  return src;
+  /** @type {Record<string, number[]>} */
+  const values = Object.create(null);
+  for (const row of rows) if (compOf(row).type === 'equity') (values[companyKey(row)] ??= []).push(row.valueTwd);
+  return addUpEach(values);
 }
 
 /** 明細的列法：金額大的在前，沒有金額的不列。 @param {Record<string, number>|[string, number][]} src @returns {[string, number][]} */
@@ -235,15 +238,14 @@ export function fxExposure(rows, accounts, fx) {
     if (sym === '00719B' || sym === '00720B') return 'USD';   // 台幣交易的美元債 ETF，曝險歸美元
     return r.currency || 'TWD';   // 缺幣別預設台幣（與 derive/上面 rows 同口徑，自主體檢）
   };
-  /** @type {Record<string, CurrencyExposure>} */
+  /** @type {Record<string, { stock: number[], bond: number[], gold: number[], holdings: Record<string, number[]>, accounts: [string, number][] }>} */
   const byCur = Object.create(null);
-  const bucket = (cur) => byCur[cur] = byCur[cur] || /** @type {CurrencyExposure} */ ({ stockTwd: 0, bondTwd: 0, goldTwd: 0, cashTwd: 0, netTwd: 0, holdings: Object.create(null), accounts: [] });
+  const bucket = (cur) => byCur[cur] ??= { stock: [], bond: [], gold: [], holdings: Object.create(null), accounts: [] };
   for (const r of rows) {
     const c = bucket(exposureCurrency(r));
-    const { type } = compOf(r), kind = type === 'bond' ? 'bondTwd' : type === 'gold' ? 'goldTwd' : 'stockTwd';
-    c[kind] = addUp([c[kind], r.valueTwd]);
-    const symbol = companyKey(r);
-    c.holdings[symbol] = addUp([c.holdings[symbol] ?? 0, r.valueTwd]);
+    const { type } = compOf(r);
+    c[type === 'bond' || type === 'gold' ? type : 'stock'].push(r.valueTwd);
+    (c.holdings[companyKey(r)] ??= []).push(r.valueTwd);
   }
   for (const a of accounts || []) {
     let bal = Number(a.balance || 0);
@@ -254,12 +256,15 @@ export function fxExposure(rows, accounts, fx) {
     const cur = a.currency || 'TWD';
     const rate = cur === 'TWD' ? 1 : (Object.hasOwn(fx, cur) ? fx[cur] : null);   // 台幣不需要匯率
     if (!(typeof rate === 'number' && rate > 0)) continue;   // 不支援的幣別＝不計入（丙③）；預設匯率已在表裡、照算
-    const c = bucket(cur), value = tidy(bal * rate);
-    c.cashTwd = addUp([c.cashTwd, value]);
-    c.accounts.push([a.name || '沒有名稱的帳戶', value]);
+    bucket(cur).accounts.push([a.name || '沒有名稱的帳戶', tidy(bal * rate)]);
   }
-  for (const c of Object.values(byCur)) c.netTwd = addUp([c.stockTwd, c.bondTwd, c.goldTwd, c.cashTwd]);
-  return byCur;
+  /** @type {Record<string, CurrencyExposure>} */
+  const sums = Object.create(null);
+  for (const [cur, { stock, bond, gold, holdings, accounts: own }] of Object.entries(byCur)) {
+    const cash = own.map(([, value]) => value);
+    sums[cur] = { stockTwd: addUp(stock), bondTwd: addUp(bond), goldTwd: addUp(gold), cashTwd: addUp(cash), netTwd: addUp([...stock, ...bond, ...gold, ...cash]), holdings: addUpEach(holdings), accounts: own };
+  }
+  return sums;
 }
 
 /**

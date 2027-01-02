@@ -166,6 +166,7 @@ test('兩串相除：剛好的就是剛好，差一點點的一定在該在的�
   assert.deepEqual([fraction([[less[0]]], [[less[1]]]) < 1.3, fraction([[more[0]]], [[more[1]]]) > 1.3, fraction([[-more[0]]], [[more[1]]]) < -1.3, fraction([[-more[0]]], [[-more[1]]]) > 1.3], Array(4).fill(true));
   assert.deepEqual([[4, 3], [-7, 3], [22, 7], [1, 7_000_000_000]].map(([a, b]) => fraction([[a]], [[b]])), [4 / 3, -7 / 3, 22 / 7, 1 / 7_000_000_000]);
   assert.deepEqual([fraction([[3]], [[0]]), fraction([[-3]], [[0]]), fraction([[7]], [[Infinity]]), fraction([[NaN]], [[7]]), amountOf([[NaN, 1]])], [Infinity, -Infinity, 0, NaN, NaN]);
+  assert.deepEqual([fraction([[1e308]], [[.1]]), fraction([[-1e308]], [[.1]]), fraction([[7]], [[5e-324]])], [Infinity, -Infinity, Infinity], '除出來大到裝不下的是無限大，不可以出錯');
   for (const order of ORDERS) assert.equal(amountOf(order.map(i => [[3_680.16, 31.25], [-8.125, 230.01, 31.25], [-7.875, 230.01, 31.25]][i])), 0, `先扣再乘匯率，剛好扣完就是 0：${order}`);
 });
 
@@ -175,6 +176,9 @@ test('餘額存成壞掉的數字、大得離譜的數字：總覽照樣讀得�
     const s = read(balance);
     assert.deepEqual([s.assets, s.liabilities], [assets, liabilities], String(balance));
   }
+  const owes = summaryOf(ledger({ settings: { ib: { lastEquity: { stock: .1, cash: -1e306, currency: 'USD', date: '2026-12-19' } } } }));
+  assert.deepEqual([owes.ib.leverage, owes.ib.mcDist, screen('leverage', owes).said.includes('無法計算槓桿')], [null, 0, true], '欠款大得離譜：斷頭距離是 0，視窗照樣打得開');
+  assert.equal(stress({ market: 1e308, equity: .00001, cap: 1.3 }, 0).before, Infinity);
   assert.deepEqual([addUp([NaN, 1]), addUp([Infinity, 1]), changeOf(NaN, 1), monthsOf(NaN, 7), monthsOf(7, Infinity), monthsOf(7, 0)], [NaN, Infinity, NaN, NaN, 0, Infinity]);
 });
 
@@ -235,12 +239,14 @@ test('能撐幾個月、夠不夠目標：卡片、說明視窗、預備金提�
   const six = (/** @type {number} */ each) => Array(6).fill(each), third = [33_333, 33_333, 33_334];
   assert.ok(105_002.4 / 17_500.4 < 6, '前提：直接除，會比 6 少一點點');
   assert.deepEqual([monthsOf(200_000, 100_000 / 3) >= 6, monthsOf(199_999.999999, 100_000 / 3) >= 6, monthsOf(2, 1.00000025) >= 2], [true, false, false], '三個月花 10 萬，20 萬剛好是 6 個月');
+  assert.deepEqual([monthsOf(0, 499), monthsOf(0, .0000001), monthsOf(.0000004, 1) > 0, monthsOf(-700, 100)], [0, 0, false, -7], '沒有錢就是 0 個月，每個月花得再少也一樣');
   for (const [cash, spent, goal, months, rest, enough] of /** @type {[number, number[], number, string, string, boolean][]} */ ([
     [105_002.4, [17_500, 17_500, 17_500, 17_500, 17_502], 6, '6 個月', '比目標多 0 個月', true], [105_000, six(17_500), 6, '6 個月', '比目標多 0 個月', true],
     [104_999.999999, six(17_500), 6, '5 個月', '還差 1 個月', false], [104_999.99, six(17_500), 6, '5 個月', '還差 1 個月', false],
     [200_000, third, 6, '6 個月', '比目標多 0 個月', true], [199_999.99, third, 6, '5 個月', '還差 1 個月', false],
     [52_500, six(10_000), 5.25, '5 個月', '比目標多 0 個月', true], [55_000, six(10_000), 5.5, '5 個月', '比目標多 0 個月', true], [54_999.99, six(10_000), 5.5, '5 個月', '還差 1 個月', false],
     [70_000, six(10_000), 5.3, '7 個月', '比目標多 1.7 個月', true], [34_000, six(10_000), 4.4, '3 個月', '還差 1 個月', false],
+    [0, six(7), 6, '0 個月', '還差 6 個月', false], [0, six(.0000001), 4, '0 個月', '還差 4 個月', false], [.000001, six(.0000001), 12, '10 個月', '還差 2 個月', false],
   ])) assert.deepEqual(read(cash, spent, goal), [`可支應生活： ${months}`, months, rest, enough], `${cash} ÷ ${spent}，目標 ${goal}`);
 });
 
@@ -719,9 +725,14 @@ test('投資組合的兩個視窗：前 3 檔、累計占比、「其餘幾檔�
   assert.ok(sum(three.ib.items.map((/** @type {any} */ each) => each.value).sort((/** @type {number} */ a, /** @type {number} */ b) => b - a)) < three.ib.totalValue, '前提：直接加會少一點點');
   assert.match(screen('holdings', three).said, / 共 3 檔，前 3 檔合計占 100% 。/);
   assert.equal(last(three, 'detail', '<tr>(.*?)</tr>'), 'QQQM 10 萬 5.2% 100%');
-  const values = [40_191.8, 30_211.3, 27_082.4, 24_684.8, 7_788.5, 5_448.5], six = summaryOf(ledger({ holdings: values.map((price, i) => ({ symbol: `甲${i}`, layer: 'core', currency: 'TWD', price, quantity: 1, avgCost: 1 })) }));
+  const hold = (/** @type {number[]} */ values) => summaryOf(ledger({ holdings: values.map((price, i) => ({ symbol: `甲${i}`, layer: 'core', currency: 'TWD', price, quantity: 1, avgCost: 1 })) }));
+  const values = [40_191.8, 30_211.3, 27_082.4, 24_684.8, 7_788.5, 5_448.5], six = hold(values);
   assert.ok(six.ib.totalValue - sum(values.slice(0, 5)) < 5_448.5 && six.ib.totalValue - addUp(values.slice(0, 5)) < 5_448.5, '前提：總市值直接減前 5 檔會少一點點');
   assert.deepEqual([last(six, 'holdings', '<tr(?: class="fd-pf-group")?>(.*?)</tr>'), last(six, 'detail', '<tr>(.*?)</tr>')], ['其餘 1 檔 4% 5,449 元', '甲5 5,449 元 4.0% 100%']);
+  const more = hold([8_700_000_000.00007, 70_000_000.000068, 6_999_999.999862]), small = [2_700.1, 2_385.7, 2_362.7], rest = hold([7_700_000_000, 770_000_000.000742, 70_000_000.00099, 42_929_999.998612, 7_000_000, ...small]);
+  assert.ok(more.ib.items.reduce((/** @type {number} */ total, /** @type {any} */ each) => addUp([total, each.value]), 0) < 8_777_000_000 && addUp([rest.ib.totalValue, -addUp(rest.ib.items.slice(0, 5).map((/** @type {any} */ each) => each.value))]) < 7_448.5 && sum(small) < 7_448.5, '前提：超過 85 億元時，一檔一檔加、或拿兩個合計相減，會少一點點；直接加也會');
+  assert.equal(last(more, 'detail', '<tr>(.*?)</tr>'), '甲2 700 萬 0.1% 100%');
+  assert.match(String(last(rest, 'holdings', '<tr(?: class="fd-pf-group")?>(.*?)</tr>')), /^其餘 3 檔 .*7,449 元$/);
 });
 
 test('這個月才停用、停用前幾天還攤到錢的訂閱：合計照算，清單也列出來並標「這個月停用」，清單加起來等於合計；項數只算還在用的；只剩它時底下那一列照樣放', async () => {
@@ -947,20 +958,24 @@ test('還款試算的純函式：拉桿一格多少錢、最後一格剛好落�
   assert.deepEqual(range(1_700_000), [170, 10_000, 1_700_000]);
   assert.equal(paymentRange(77_000).at(9999), 77_000, '超過格數也不會還超過上限');
   const pick = (/** @type {ReturnType<typeof repay>} */ x) => [x.assets, x.debt, x.net, x.debtText, x.netText];
-  assert.deepEqual(pick(repay({ assets: 500_000, debt: 200_000 }, 0)), [500_000, 200_000, 300_000, '40%', '60%']);
-  assert.deepEqual(pick(repay({ assets: 500_000, debt: 200_000 }, 200_000)), [300_000, 0, 300_000, '0%', '100%'], '還清後');
-  assert.deepEqual(pick(repay({ assets: 7_000_000, debt: 7_000 }, 0)).slice(3), ['<1%', '>99%'], '有一點點負債不寫 0%');
-  assert.deepEqual(pick(repay({ assets: 7_000_000, debt: 6_997_000 }, 0)).slice(3), ['>99%', '<1%']);
-  assert.deepEqual(pick(repay({ assets: 100_000, debt: 250_000 }, 0)).slice(3), ['—', '—'], '欠得比有的多');
-  assert.deepEqual(pick(repay({ assets: 77_000, debt: 77_000 }, 77_000)), [0, 0, 0, '—', '—'], '還完什麼都不剩');
+  assert.deepEqual(pick(repay({ debt: 200_000, net: 300_000 }, 0)), [500_000, 200_000, 300_000, '40%', '60%']);
+  assert.deepEqual(pick(repay({ debt: 200_000, net: 300_000 }, 200_000)), [300_000, 0, 300_000, '0%', '100%'], '還清後');
+  assert.deepEqual(pick(repay({ debt: 7_000, net: 6_993_000 }, 0)).slice(3), ['<1%', '>99%'], '有一點點負債不寫 0%');
+  assert.deepEqual(pick(repay({ debt: 6_997_000, net: 3_000 }, 0)).slice(3), ['>99%', '<1%']);
+  assert.deepEqual(pick(repay({ debt: 250_000, net: -150_000 }, 0)).slice(3), ['—', '—'], '欠得比有的多');
+  assert.deepEqual(pick(repay({ debt: 77_000, net: 0 }, 77_000)), [0, 0, 0, '—', '—'], '還完什麼都不剩');
+  assert.deepEqual([7_701.4 + .7 < 7_702.1, 7_000.7 - 7_000 < .7], [true, true], '前提：直接加、直接減都會少一點點');
+  assert.deepEqual(pick(repay({ debt: 7_000.7, net: 7_701.4 }, 7_000)).slice(0, 3), [7_702.1, .7, 7_701.4], '資產剛好是淨資產加上還沒還的');
 });
 
 test('淨資產的視窗：還多少，「還款後」的淨資產都跟「現在」、跟最上面那個大數字一樣，剛好在四捨五入的邊上也是；還到底，剩下的資產或負債也是同一個數字', () => {
-  for (const [cash, loan, want, left] of /** @type {[number, number, string, string[]][]} */ ([[177_678.8, 72_678.8, '11 萬', ['11 萬', '0 元']], [2_157_678.8, 72_678.8, '209 萬', ['209 萬', '0 元']], [72_678.8, 177_678.8, '−11 萬', ['0 元', '11 萬']]])) {
-    assert.notEqual(cash - loan, Math.round(cash - loan), '前提：直接減會差一點點');
-    const net = screen('net', summaryOf(ledger({ accounts: [{ name: '活存', type: 'cash', class: '現金', balance: cash }, { name: '房貸', type: 'mortgage', class: '房貸', balance: loan }] }))), { steps } = paymentRange(Math.min(cash, loan));
+  const at = (/** @type {number[]} */ list, /** @type {string} */ name, /** @type {string} */ type) => list.map((balance, i) => ({ name: `${name}${i}`, type, class: name, balance }));
+  for (const [cash, loans, want, left] of /** @type {[number[], number[], string, string[]][]} */ ([[[177_678.8], [72_678.8], '11 萬', ['11 萬', '0 元']], [[2_157_678.8], [72_678.8], '209 萬', ['209 萬', '0 元']], [[72_678.8], [177_678.8], '−11 萬', ['0 元', '11 萬']],
+    [[8_590_007_000, .427102], [8_589_902_000, .427102], '11 萬', ['11 萬', '0 元']]])) {
+    const s = summaryOf(ledger({ accounts: [...at(cash, '現金', 'cash'), ...at(loans, '房貸', 'mortgage')] })), net = screen('net', s), { steps } = paymentRange(Math.min(s.assets, s.liabilities)), stops = [0, ...Array.from({ length: Math.min(steps, 777) }, (_, i) => steps - i)];
+    assert.notEqual(s.assets - s.liabilities, s.netWorth, '前提：拿兩個總數直接減會差一點點');
     assert.deepEqual([net.said.slice(0, want.length), /淨資產<\/th><td[^>]*>([^<]+)</.exec(net.html)?.[1]], [want, want]);
-    assert.deepEqual([...new Set(Array.from({ length: steps + 1 }, (_, pay) => JSON.stringify(net.patch({ pay })['net-after'])))], [JSON.stringify({ text: want, attr: { title: look.money(Math.round(cash - loan)) } })], `${steps} 格都一樣`);
+    assert.deepEqual([...new Set(stops.map(pay => JSON.stringify(net.patch({ pay })['net-after'])))], [JSON.stringify({ text: want, attr: { title: look.money(s.netWorth) } })], `${stops.length} 格都一樣`);
     assert.deepEqual(['assets-after', 'debt-after'].map(key => net.patch({ pay: steps })[key].text), left, '還到底');
   }
 });

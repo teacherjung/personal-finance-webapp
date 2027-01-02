@@ -13,6 +13,7 @@ import { ownTransfers } from '../lib/own-transfers.js';
 import { projectAccount } from '../lib/secret-fields.js';
 import { ASSET_CLASSES, SPEND_COLORS } from '../public/modules/theme.js';
 import { afterSaving, assetsModel, gapText } from '../public/modules/assets-cards.js';
+import { addUp } from '../public/modules/money-math.js';
 
 /** @param {any} over @returns {any} */
 const ledger = over => structuredClone({ settings: { usdTwd: 30, allocationDriftPct: 5 }, accounts: [], holdings: [], transactions: [], cards: [], insurance: [], subscriptions: [], snapshots: [], assetTargets: [], ...over });
@@ -661,6 +662,12 @@ test('設定目標的視窗把錢搬過去，搬空的那一類剛好是 0：幾
   const six = (/** @type {number} */ n) => Math.round(n * 1e6) / 1e6, [first, second] = allocation.accounts.map(each => each.value);
   assert.notEqual(six(six(allocation.total - first) - second), 0, '前提：每減一次取一次六位，會剩一點點');
   assert.deepEqual(afterSaving(assetsModel(allocation, 5), allocation.accounts, goals({ 現金: 100 })).rows.map(({ name, value }) => [name, value]), [['現金', 6_166_965_099.909246]]);
+  const big = [8_700_000_000.00007, 70_000_000.000068, 6_999_999.999862];   // 合計超過 85 億元：加減一筆就換回一般的數字，第六位小數會掉
+  assert.ok(big.reduce((sum, value) => addUp([sum, value]), 0) < 8_777_000_000, '前提：一筆一筆加會少一點點');
+  for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+    const { allocation: book } = buildSummary(ledger({ accounts: order.map(i => ({ id: `b${i}`, name: `乙${i}`, type: 'cash', class: '定存', balance: big[i] })), assetTargets: goals({ 定存: 100 }) }));
+    assert.deepEqual(afterSaving(assetsModel(book, 5), book.accounts, goals({ 現金: 100 })).rows.map(({ name, value }) => [name, value]), [['現金', 8_777_000_000]], `先後 ${order}`);
+  }
 });
 
 test('設定目標視窗裡的「現在」就是存好之後這一頁的數字：帳戶怎麼打、金額一樣多、原本與新的目標怎麼配都一樣', () => {

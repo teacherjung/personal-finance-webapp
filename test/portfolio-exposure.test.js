@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { COMPOSITION, COMPOSITION_AS_OF, compOf, equitySources, heldEtfSplits, regionDisplayRows, regionExposure, regionSources, companyExposure, companyRegionOf, fxExposure } from '../public/modules/portfolio-exposure.js';
 import { knownCompany } from '../public/modules/portfolio-companies.js';
 import { buildPortfolioModel } from '../public/modules/portfolio-model.js';
+import { addUp } from '../public/modules/money-math.js';
 
 test('幣別曝險｜原型名稱聚合保留金額且不改共用原型或輸入', () => {
   const currencies = ['__proto__', 'constructor', 'toString'];
@@ -186,7 +187,16 @@ test('投資曝險｜幣別曝險、紀律檢查的「股票來自」跟同一�
     const stock = lots('TSLA', 'theme', values), exposure = fxExposure([...stock, ...lots('BND', 'bond', values), ...lots('GLD', 'gold', values)], [], {});
     assert.deepEqual([equitySources(stock).TSLA, exposure.USD.stockTwd, exposure.USD.holdings.TSLA, exposure.USD.bondTwd, exposure.黃金.goldTwd], Array(5).fill(141.400001), `${values}`);
   }
+  // 合計超過 85 億元：加好一筆就換回一般的數字，第六位小數會掉，又變成跟著先後變
+  const [a, b, c] = [8_700_000_000.00007, 70_000_000.000068, 6_999_999.999862];
+  assert.ok(addUp([addUp([a, b]), c]) < 8_777_000_000, '前提：一筆一筆加會少一點點');
+  for (const values of [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]]) {
+    const stock = lots('TSLA', 'theme', values), exposure = fxExposure([...stock, ...lots('BND', 'bond', values), ...lots('GLD', 'gold', values)], values.map(balance => ({ type: 'cash', balance })), {});
+    assert.deepEqual([equitySources(stock).TSLA, exposure.USD.stockTwd, exposure.USD.holdings.TSLA, exposure.USD.bondTwd, exposure.黃金.goldTwd, exposure.TWD.cashTwd], Array(6).fill(8_777_000_000), `${values}`);
+  }
+  assert.equal(fxExposure([a, b].map(valueTwd => ({ symbol: 'TSLA', layer: 'theme', currency: 'TWD', valueTwd })), [{ type: 'cash', balance: c }], {}).TWD.netTwd, 8_777_000_000, '合計也是一次加完');
   assert.equal(fxExposure([...lots('TSLA', 'theme', [.1]), ...lots('BND', 'bond', [.2])], [], {}).USD.netTwd, .3);
+  assert.deepEqual({ ...fxExposure([...lots('TSLA', 'theme', [7]), ...lots(' tsla ', 'theme', [70])], [], {}).USD.holdings }, { TSLA: 77 }, '代號寫法不同，也是同一檔');
 });
 
 test('丙｜fxExposure：表上有的幣別（含預設值）照算；表上沒有的幣別（EUR）不計入、不可當台幣', async () => {

@@ -69,10 +69,10 @@ export function samePayment(pay, was, now) {
   return pay >= before.steps ? after.steps : Math.min(Math.round(before.at(pay) / after.step), after.steps);
 }
 
-/** 用現金還掉 paid：資產、負債一起變少，淨資產不變。還款後資產是零或淨資產是負的，比例沒有意義，回 null。
- * @param {{ assets: number, debt: number }} now @param {number} paid */
-export function repay({ assets, debt }, paid) {
-  const after = addUp([assets, -paid]), rest = addUp([debt, -paid]), net = addUp([after, -rest]), share = after > 0 && net >= 0 ? rest / after : null;
+/** 用現金還掉 paid：負債變少，淨資產不變，資產就是這兩個加起來。淨資產照拿帳本上那一個，不拿總資產、總負債再減一次。還款後資產是零或淨資產是負的，比例沒有意義，回 null。
+ * @param {{ debt: number, net: number }} now @param {number} paid */
+export function repay({ debt, net }, paid) {
+  const rest = addUp([debt, -paid]), after = addUp([net, rest]), share = after > 0 && net >= 0 ? rest / after : null;
   let debtText = '—', netText = '—';
   if (share !== null) {
     const p = Math.round(share * 100);
@@ -199,7 +199,7 @@ const SCREENS = {
           <tbody>${row('總資產', assets, 'assets-after')}${row('負債', debt, 'debt-after')}${row('淨資產', netWorth, 'net-after')}</tbody></table></div>`
         + note('<b>只還本金，淨資產不變。</b>現金與負債同時減少，利息和手續費另計。'),
       live: ({ pay = 0 }) => {
-        const x = repay({ assets, debt }, range.at(Number(pay))), shown = x.share !== null, words = `淨資產 ${x.netText}，負債 ${x.debtText}`;
+        const x = repay({ debt, net: netWorth }, range.at(Number(pay))), shown = x.share !== null, words = `淨資產 ${x.netText}，負債 ${x.debtText}`;
         /** @type {Patch} */
         const patch = { paid: { text: exact(x.paid, money) }, graph: { hidden: !shown, attr: { 'aria-label': `${x.paid ? '還款後' : '目前'}${words}` } }, legend: { hidden: !shown },
           unavailable: { hidden: shown, text: x.assets <= 0 ? '總資產為零，無法計算占比。' : '負債高於總資產，請看下方金額。' },
@@ -455,26 +455,24 @@ const SCREENS = {
   },
 
   holdings: ({ s, deps }) => {
-    const { icon } = deps, { list, total, count, top3, top5 } = holdingList(s);
+    const { icon } = deps, { list, total, count, top, rest } = holdingList(s);
     if (!count) return { title: '投資組合', icon: 'chart-line', html: hero('portfolio', '0 <small>元</small>', '目前沒有持股。') };
-    const shown = [...list.slice(0, TOP).map(each => ({ ...each, group: false })), ...(count > TOP ? [{ symbol: `其餘 ${count - TOP} 檔`, name: '', value: addUp([total, -top5]), group: true }] : [])];
+    const shown = [...list.slice(0, TOP).map(each => ({ ...each, group: false })), ...(count > TOP ? [{ symbol: `其餘 ${count - TOP} 檔`, name: '', value: rest, group: true }] : [])];
     const max = Math.max(1, ...shown.map(each => each.value));
     const rows = shown.map(each => `<tr${each.group ? ' class="fd-pf-group"' : ''}>${position(each, deps)}<td><div class="fd-pf-weight"><span class="fd-pf-track" aria-hidden="true"><i style="width:${(100 * Math.max(0, each.value) / max).toFixed(2)}%"></i></span><span>${percentText(each.value, total)}</span></div></td><td>${sized(each.value, deps)}</td></tr>`).join('');
     return { title: '投資組合', icon: 'chart-line',
-      html: hero('portfolio', sized(total, deps), `共 ${count} 檔${count >= 3 && total > 0 ? `，前 3 檔合計占 <b class="fd-top-share">${percentText(top3, total)}</b>` : ''}。`)
+      html: hero('portfolio', sized(total, deps), `共 ${count} 檔${count >= 3 && total > 0 ? `，前 3 檔合計占 <b class="fd-top-share">${percentText(top(3), total)}</b>` : ''}。`)
         + `<table class="fd-fees fd-holdings" aria-label="依市值排列，顯示前五大持股及其餘合計"><colgroup><col><col class="fd-pf-share-col"><col class="fd-pf-value-col"></colgroup><thead><tr><th scope="col">投資標的</th><th scope="col">占比</th><th scope="col">市值</th></tr></thead><tbody>${rows}</tbody></table>`
         + `<div class="fd-footer fd-sub-footer"><p>占比以投資組合的總市值計算。</p>${jump('detail', '查看持股明細', icon)}</div>` };
   },
 
   detail: ({ s, deps }) => {
-    const { icon } = deps, { list, total, count, top3, top5 } = holdingList(s);
-    let running = 0;
-    const rows = list.map(each => {
-      running = addUp([running, each.value]);
+    const { icon } = deps, { list, total, count, top } = holdingList(s);
+    const rows = list.map((each, i) => {
       const ratio = total > 0 ? 100 * each.value / total : 0;
-      return `<tr>${position({ ...each, group: false }, deps)}<td>${flat(each.value, deps)}</td><td>${!(total > 0) ? '—' : ratio > 0 && ratio < .05 ? '<0.1%' : `${ratio.toFixed(1)}%`}</td><td>${percentText(running, total)}</td></tr>`;
+      return `<tr>${position({ ...each, group: false }, deps)}<td>${flat(each.value, deps)}</td><td>${!(total > 0) ? '—' : ratio > 0 && ratio < .05 ? '<0.1%' : `${ratio.toFixed(1)}%`}</td><td>${percentText(top(i + 1), total)}</td></tr>`;
     }).join('');
-    const figures = [...(count > 3 ? [figure('前 3 檔', flat(top3, deps))] : []), ...(count > TOP ? [figure('前 5 檔', flat(top5, deps))] : []), figure(`全部 ${count} 檔`, flat(total, deps))];
+    const figures = [...(count > 3 ? [figure('前 3 檔', flat(top(3), deps))] : []), ...(count > TOP ? [figure('前 5 檔', flat(top(TOP), deps))] : []), figure(`全部 ${count} 檔`, flat(total, deps))];
     return { title: '持股明細',
       html: `<div class="fd-figures fd-pf-figures" style="grid-template-columns:repeat(${figures.length},minmax(0,1fr))">${figures.join('')}</div>`
         + (count ? `<table class="fd-pf-data" aria-label="持股明細與累計占比"><colgroup><col><col class="fd-pf-money"><col class="fd-pf-single"><col class="fd-pf-sum"></colgroup><thead><tr><th scope="col">投資標的</th><th scope="col">市值</th><th scope="col">占比</th><th scope="col">累計占比</th></tr></thead><tbody>${rows}</tbody></table>` : empty('目前沒有持股。'))
@@ -506,10 +504,10 @@ function caption(income, expense, count) {
   return `日常收入可支付 ${pct < 1 ? '不到 1' : pct >= 99.5 ? '超過 99' : Math.round(pct)}% 的支出。`;
 }
 
-/** 持股照市值由大到小；前 3、前 5 用原始市值加，不拿四捨五入過的回算。跟總市值用同一種加法，不然只有三檔的時候，前 3 檔會寫成 >99%。 @param {Summary} s */
+/** 持股照市值由大到小；最大的幾檔（top）、第五檔以後的（rest）用原始市值加，不拿四捨五入過的回算。跟總市值用同一種加法，不然只有三檔的時候，前 3 檔會寫成 >99%。 @param {Summary} s */
 function holdingList(s) {
   const list = [...(s.ib?.items ?? [])].sort((a, b) => b.value - a.value), top = (/** @type {number} */ n) => addUp(list.slice(0, n).map(each => each.value));
-  return { list, total: Number(s.ib?.totalValue || 0), count: Number(s.ib?.count || 0), top3: top(3), top5: top(TOP) };
+  return { list, total: Number(s.ib?.totalValue || 0), count: Number(s.ib?.count || 0), top, rest: addUp(list.slice(TOP).map(each => each.value)) };
 }
 /** 代號、名字；「其餘幾檔」那列只有一行粗字。 @param {{ symbol: string, name: string, group: boolean }} each @param {Deps} deps */
 const position = ({ symbol, name, group }, { esc }) => `<th scope="row">${group ? `<b>${esc(symbol)}</b>` : `<div class="fd-identity"><b>${esc(symbol)}</b><small>${name && name !== symbol ? esc(name) : ''}</small></div>`}</th>`;
