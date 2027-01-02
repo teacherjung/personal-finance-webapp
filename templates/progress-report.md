@@ -35,9 +35,13 @@
 
 畫成圖的時候：
 
-- 抄最下面的底稿改，不另外設計：每張 16:10、深灰底、淺灰字，字同一種字體、同一種大小；標籤用粗體，每一處那一句不用；截圖外面一圈細黑線
+- 抄最下面的底稿改，不另外設計：每張 16:10（截圖單獨一張的那種例外）、深灰底、淺灰字，字同一種字體、同一種大小；標籤用粗體，每一處那一句不用；截圖外面一圈細黑線
 - `有什麼改變` 一處一句，寫成 `[第一處] …`、`[第二處] …`；沒有圖的改變也編號，同一份回報裡號碼不重複；有圖的那一處，前後對照接在那一句下面
-- 一張放不下就多一張，不縮小字；同一處的字和圖放在同一張；同一段接到下一張時，標籤後面加「（續）」
+- 一張放不下就多一張，不縮小字；同一處的字和圖放在同一張（截圖放不下的那一處照下一條）；同一段接到下一張時，標籤後面加「（續）」
+- 截圖也不縮小（**擁有者** 2027-01-02）。先裁到只剩要看的那一塊；裁完放進去還是放不下、或會變小的（例如整個手機畫面、寬的電腦畫面），前後對照單獨一張，照閱讀順序接在後面：
+  - 那一處（或那一題）的字寫完，最後一條寫「圖示在下一張」，就換張；下一張就是它的前後對照
+  - 單獨那張多高多寬照截圖；上面只寫 `[第一處]` 與左右兩邊的標籤，不重複那一句
+  - 其餘的字從再下一張接著寫
 - 題目與選項也在圖裡；圖裡的連結點不開，題目留痕的連結放 `附件`
 - 圖和圖中間不夾字，也不另外加說明字；圖只在對話裡給，不貼到PR
 - 傳之前，在同一步把整份圖全部打開看過：字有沒有被切掉、內容對不對。在Claude的桌面程式裡，這些圖會排成一排，他點開能用鍵盤左右換張（他 2027-01-02 試過）。傳的時候也一次一起傳
@@ -46,6 +50,7 @@
 
 - 都用最下面那一份底稿；左邊「現在」、右邊「改成」：同一個畫面、同一份假資料，不放真資料（畫法是實作者整理的，不是原話）
 - 「改成」那邊，新的地方用框圈起來；每一處上面一句短標題（`[第一處] …`、`[第二處] …`）
+- 截圖不縮小，放不下就單獨一張（寫法在上面「畫成圖的時候」）。前面沒有寫那一處的圖時（例如題目用字寫、只附對照圖），那一句短標題直接寫在單獨那張上面（這一句是實作者補的，不是原話）
 - 請 **擁有者** 決定看得到的改變時（畫面、字、操作步驟），題目附前後對照圖（**擁有者** 2026-12-30）：圖跟題目同一次給；題目用字寫，照圖的順序一處一處問，每一處寫現在怎樣、改成怎樣、選項、好處與代價；圖只在對話裡給，貼在PR上的「待裁」留言只寫字。跟畫成圖的完工回報在同一則時，這一題的題目、選項與對照圖也照前六段畫進圖裡（這一句是實作者補的，不是原話）
 - 做完的回報：「改成」那邊拍做好的畫面（合併的那一版、假資料），不拿示意圖代替
 - 他看過圖之後才改的那一處：左邊改放他上次看的、標「你上次看的」（不標「現在」），右邊放做好的、標「做好的」，不一樣的地方用綠色虛線框標出來；`要你注意的` 寫是第幾處
@@ -89,10 +94,11 @@
 
 1. 把下面整塊抄到倉庫外的暫存資料夾，存成一個網頁檔，再改字；不要直接改這一份
 2. 一個 `<section>` 就是一張圖；放不下就多開一個 `<section>`
-3. 截圖：刪掉 `.shot` 裡編的字，換成 `<img src="截圖檔">`。只裁要看的那一塊，左右兩張裁一樣的範圍；不改截圖的顏色。太高的（例如整個手機畫面）自己占一張 `<section>`，底稿會把截圖等比例縮到剛好放得下；縮完會矮過 300 像素就不縮、亮紅條：把字寫短，或把「量到的」「推論的」移到下一張
-4. 框用 `<i>`，四個數字是它在那張截圖裡的位置（從左、從上、寬、高，都用百分比）：`new` 是橘框（新的地方），`later` 是綠色虛線框（他看過圖之後才改的地方）
-5. 一張一張拍，網址最後的 `#p1`、`#p2` 是第幾張：`<Chrome 的執行檔> --headless=new --hide-scrollbars --window-size=1280,800 --force-device-scale-factor=2 --screenshot=1.png 'file:///<暫存資料夾>/report.html#p1'`
-6. 拍出來最上面有紅條＝放不下、字超出去，或截圖沒讀到：修好再拍，不要傳出去。紅條看不出內容寫錯，圖還是要自己看過
+3. 截圖：刪掉 `.shot` 裡編的字，換成 `<img srcset="截圖檔 2x">`。`2x` 是拍截圖時的放大倍數（手機畫面常是 `3x`），要照實寫，底稿靠它看截圖有沒有變小；檔名不要有空格。只裁要看的那一塊，左右兩張裁一樣的範圍；不改截圖的顏色
+4. 單獨一張的用 `<section class="solo">`，照下面第三處的排法
+5. 框用 `<i>`，四個數字是它在那張截圖裡的位置（從左、從上、寬、高，都用百分比）：`new` 是橘框（新的地方），`later` 是綠色虛線框（他看過圖之後才改的地方）
+6. 一張一張拍，網址最後的 `#p1`、`#p2` 是第幾張：`<Chrome 的執行檔> --headless=new --hide-scrollbars --window-size=1280,800 --force-device-scale-factor=2 --screenshot=1.png 'file:///<暫存資料夾>/report.html#p1'`。單獨那張先照樣拍，紅條會寫視窗要多大，改 `--window-size` 再拍一次
+7. 拍出來最上面有紅條＝放不下、截圖變小、字超出去、截圖沒讀到或還沒換上、網址的張數不存在，或視窗大小不對（紅條會寫要多大）：修好再拍，不要傳出去。紅條看不出內容寫錯，圖還是要自己看過
 
 ```html
 <!doctype html>
@@ -122,7 +128,12 @@ figure+figure figcaption{font-weight:600}
 .shot i{position:absolute;border-radius:10px}
 .new{border:4px solid #e0561b}
 .later{border:4px dashed #3f8a37}
+.solo{width:max-content;min-width:1280px;height:auto;padding:26px 40px 64px}
+.solo p{margin:0;padding:0}
+.solo p::before{display:none}
+.solo .pair{grid-template-columns:repeat(2,minmax(max-content,1fr));margin:12px 0 0}
 footer{position:absolute;left:52px;right:52px;bottom:14px;display:flex;justify-content:space-between;color:#b4b4b4}
+.solo footer{left:40px;right:40px}
 .bad::after{content:attr(data-bad);position:absolute;inset:0 0 auto;padding:8px 52px;background:#c00;color:#fff}
 </style>
 
@@ -148,10 +159,21 @@ footer{position:absolute;left:52px;right:52px;bottom:14px;display:flex;justify-c
     <figure><figcaption>你上次看的</figcaption><div class="shot">（上次給他看的圖）</div></figure>
     <figure><figcaption>做好的</figcaption><div class="shot">（做好的截圖）<i class="later" style="left:4%;top:45%;width:92%;height:45%"></i></div></figure>
   </div>
-  <p>[第三處] 提醒每天早上重算一次。</p>
+  <p>[第三處] 手機的總覽也多這張小卡。</p>
+  <p class="sub">圖示在下一張。</p>
+</section>
+
+<section class="solo">
+  <p>[第三處]</p>
+  <div class="pair">
+    <figure><figcaption>現在</figcaption><div class="shot">（合併前的手機畫面）</div></figure>
+    <figure><figcaption>改成</figcaption><div class="shot">（做好的手機畫面）<i class="new" style="left:3%;top:45%;width:94%;height:14%"></i></div></figure>
+  </div>
 </section>
 
 <section>
+  <h2>【有什麼改變】（續）</h2>
+  <p>[第四處] 提醒每天早上重算一次。</p>
   <h2>【要你注意的】</h2>
   <p>第二處的提醒，字跟你上次看的不一樣（圖上綠框）。</p>
   <h2>【要你動手的】</h2>
@@ -165,29 +187,33 @@ footer{position:absolute;left:52px;right:52px;bottom:14px;display:flex;justify-c
 </section>
 
 <script>
-// 補每張的編號與頁尾；放不下或截圖沒讀到就在最上面印紅條
+// 補每張的編號與頁尾；拍壞了就在最上面印紅條
 document.querySelectorAll("section").forEach((s, i, all) => {
   s.id = `p${i + 1}`;
   s.insertAdjacentHTML("beforeend", `<footer><span>畫面裡都是假資料</span><span>${i + 1} / ${all.length}</span></footer>`);
 });
 if (location.hash) location.replace(location.hash);
-addEventListener("load", () => document.querySelectorAll("section").forEach((s) => {
+const check = () => document.querySelectorAll("section").forEach((s) => {
   if (!s.offsetParent) return;
+  const box = (e) => e.getBoundingClientRect();
   const foot = s.querySelector("footer");
-  const over = () => Math.max(...[...s.children].filter((e) => e !== foot).map((e) => e.getBoundingClientRect().bottom)) - foot.getBoundingClientRect().top;
-  const high = (e) => e.getBoundingClientRect().height;
   const imgs = [...s.querySelectorAll("img")];
-  // 這一張只有一段、一組對照還放不下：截圖等比例縮到剩下的高度，框跟著縮（8 是跟頁尾的間隔、3 是左右黑框）；會矮過 300 就不縮
-  if (over() > 0 && s.querySelectorAll("h2").length < 2 && s.querySelectorAll(".pair").length === 1) {
-    const fit = Math.floor(Math.max(...imgs.map(high)) - over() - 8);
-    if (fit >= 300) imgs.filter((e) => high(e) > fit).forEach((e) => { e.parentElement.style.width = `${(fit * e.naturalWidth) / e.naturalHeight + 3}px`; });
-  }
   const bad = [];
-  if (over() > 0) bad.push("放不下，多開一張");
+  if (location.hash && !document.querySelector(":target")) bad.push("網址寫的這一張不存在");
+  if ([...s.querySelectorAll(".shot")].some((e) => !e.querySelector("img") || e.textContent.trim())) bad.push("編的字還沒換成截圖");
+  if ([...s.children].some((e) => e !== foot && box(e).bottom > box(foot).top)) bad.push("放不下：多開一張，截圖太高就單獨一張");
+  // 有寫 srcset 的倍數，naturalWidth 就是原本畫面上的寬
+  if (imgs.some((e) => box(e).width + 1 < e.naturalWidth)) bad.push("截圖變小了：裁小一點，或單獨一張");
   if ([...s.querySelectorAll("p,h2,figcaption,.shot")].some((e) => e.scrollWidth > e.clientWidth + 1)) bad.push("有字或截圖超出去");
   if (imgs.some((e) => !e.naturalWidth)) bad.push("截圖沒讀到");
-  if (bad.length) { s.classList.add("bad"); s.dataset.bad = bad.join("；"); }
-}));
+  const [w, h] = [Math.ceil(box(s).width), Math.ceil(box(s).height)];
+  if (innerWidth !== w || innerHeight !== h) bad.push(`視窗改成 ${w},${h} 再拍`);
+  s.classList.toggle("bad", bad.length > 0);
+  s.dataset.bad = bad.join("；");
+});
+// Chrome 拍之前會再調一次視窗大小，所以大小變了要重算
+addEventListener("load", check);
+addEventListener("resize", check);
 </script>
 </html>
 ```
