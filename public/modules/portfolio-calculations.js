@@ -6,6 +6,7 @@ export { resolveFxTable, fxFor, fxUsageTracker, FX_DEFAULT_TWD } from './fx-rate
 /** 既有呼叫端只要匯率值：`{TWD:1, USD, GBP, JPY}`（沒抓到的幣別已填預設值）。 @param {any} settings */
 export const fxTable = (settings) => resolveFxTable(settings).rates;
 import { resolveFxTable, fxFor } from './fx-rates.js';
+import { fraction } from './money-math.js';
 
 // 成本＝均價 × 股數（舊資料退回總成本欄位）
 export const holdingCost = (h) => (h.avgCost != null && h.avgCost !== '')
@@ -13,10 +14,10 @@ export const holdingCost = (h) => (h.avgCost != null && h.avgCost !== '')
   : Number(h.cost || 0);
 
 // 斷頭距離：市場再跌 x% 觸及 IB 強平線（借款固定、資產縮水；假設全部持倉維持率一致的近似值）
-// x = 1 − 借款 ÷ ((1 − 維持率) × 持倉市值)
+// x = 1 − 借款 ÷ ((1 − 維持率) × 持倉市值)。維持率與 x 都寫成 %，所以下面多乘了 100；用整數相除，剛好 40%、剛好在線上的才不會差一點點
 export function marginCallDistance(ibValTwd, loanTwd, maintPct) {
   if (!(loanTwd > 0) || !(ibValTwd > 0)) return null;
-  return Math.max(0, 1 - loanTwd / ((1 - maintPct / 100) * ibValTwd)) * 100;
+  return Math.max(0, fraction([[ibValTwd, 100, 100], [ibValTwd, maintPct, -100], [loanTwd, 100, -100]], [[ibValTwd, 100], [ibValTwd, maintPct, -1]]));
 }
 
 // 交易已實現損益 → 基準幣別（USD）。優先序（docs/contracts/investment-sec.md「多幣別損益」）：

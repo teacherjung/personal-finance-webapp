@@ -8,6 +8,7 @@
 // 槓桿因此偏低，是最危險的那個方向。持股表收不進來的那幾檔（系統不支援的幣別）也只有總額裡才有。
 import { dateText, isRealDate, literalDay, whenText } from './calendar-date.js';
 import { fxFor } from './fx-rates.js';
+import { addUp, amountOf, fraction, tidy } from './money-math.js';
 import { normalizePortfolioSymbol as keyOf } from './portfolio-symbol.js';
 
 /** @typedef {import('./fx-rates.js').FxTable} FxTable */
@@ -73,7 +74,7 @@ export function ibMarks(reported, table, base) {
 }
 
 /** @param {IbHolding[]} holdings @param {FxTable} table */
-const tableSum = (holdings, table) => holdings.reduce((sum, each) => sum + (worth(each, Number(each.quantity || 0), table) ?? 0), 0);
+const tableSum = (holdings, table) => addUp(holdings.map(each => worth(each, Number(each.quantity || 0), table) ?? 0));
 
 /**
  * 算進去的那幾檔，股價是哪一刻的、哪幾檔沒有跟上最新的那一檔。沒有 priceAt 的當成報表那天的：是報表的收盤價，或換過報價代號、還沒重抓。
@@ -97,7 +98,7 @@ function priceAge(counted, reported) {
 /**
  * @param {{ ib?: { lastEquity?: any, lastSync?: string|null } }} settings
  * @param {IbHolding[]} holdings @param {IbAccount[]} accounts @param {FxTable} table
- * @returns {{ stock: number, loan: number, net: number, leverage: number, basis: IbBasis }} 台幣；有借款而淨值不是正的，leverage＝Infinity
+ * @returns {{ stock: number, loan: number, net: number, leverage: number, basis: IbBasis }} 台幣，都取到第六位小數，跟總資產、總負債裡的同一筆錢才會寫得一樣；有借款而淨值不是正的，leverage＝Infinity
  */
 export function ibLeverage(settings, holdings, accounts, table) {
   const equity = settings.ib?.lastEquity, mine = holdings.filter(each => each.source === 'ib'), found = bySymbol(holdings);
@@ -109,21 +110,26 @@ export function ibLeverage(settings, holdings, accounts, table) {
   const base = fxFor(table, equity?.currency || 'USD'), rate = base.rate ?? table.rates.USD;
   /** 報表上的每一檔，加上它現在值多少（now；持股表上找不到、或沒有現價可用是 null）。 @type {(IbMark & { now: number|null })[]} */
   const marks = !official || base.missing || !Array.isArray(equity.positions) ? [] : equity.positions.map((/** @type {IbMark} */ each) => ({ ...each, now: worth(found.get(each.symbol), each.quantity, table) }));
-  const total = official ? (Number(equity.stock) || 0) * rate : 0;
-  const stock = !official ? tableSum(mine, table)
+  const priced = mine.filter(each => worth(each, Number(each.quantity || 0), table));   // 表上算得進去的：有現價、股數不是 0
+  const total = official ? tidy((Number(equity.stock) || 0) * rate) : 0;
+  const stock = !official ? tableSum(priced, table)
     // 沒有逐檔紀錄時，持股表加總跟報表總額取小的。加總看得到下跌，但表上可能還留著已經出清的，只用它會把本來該有的警告關掉
-    // ——全部被平倉、只剩欠款時最嚴重（總額是 0，表上卻還有）。表上一檔都沒有，就只剩報表總額可用。
-    : !marks.length ? (base.missing ? total : Math.min(tableSum(mine, table) || total, total))
-      : marks.reduce((sum, { value, now }) => (now === null ? sum : sum + now - value * rate), total);   // now 是 null 的那一檔，停在報表那天的值
-  const loan = official ? Math.max(0, -(Number(equity.cash) || 0)) * rate
-    : accounts.reduce((sum, each) => { const f = fxFor(table, each.currency); return !each.ibCashCur || f.missing ? sum : sum + Math.max(0, -(Number(each.balance) || 0)) * f.rate; }, 0);
-  const net = stock - loan, reported = official ? reportDay(equity) : null;   // 沒採用的那份報表，日子也不可以拿來比股價新舊
+    // ——全部被平倉、只剩欠款時最嚴重（總額是 0，表上卻還有）。表上一檔都沒有，就只剩報表總額可用；有幾檔、
+    // 買的跟放空的剛好相抵是 0，不是一檔都沒有。
+    : !marks.length ? (base.missing || !priced.length ? total : Math.min(tableSum(priced, table), total))
+      // 現在有現價的那幾檔，先用報表的幣別扣掉當時的值，剩下的（now 是 null，停在報表那天的）換成台幣，再一檔一檔加現在的值。
+      // 每一檔先換成台幣再扣的話，匯率會把尾數放大，全部都有現價時也跟投資組合的合計差一點
+      : addUp([amountOf([[Number(equity.stock) || 0, rate], ...marks.map(({ value, now }) => [now === null ? 0 : -value, rate])]), ...marks.map(({ now }) => now ?? 0)]);
+  const debts = (official ? [-(Number(equity.cash) || 0) * rate]
+    : accounts.flatMap(each => { const f = fxFor(table, each.currency); return !each.ibCashCur || f.missing ? [] : [-(Number(each.balance) || 0) * f.rate]; })).filter(each => each > 0);
+  const loan = debts.length ? Math.max(addUp(debts), 1e-6) : 0;   // 再少也是欠款：收成 0 的話，股票歸零時的「淨值為負」會變成「沒有借款」
+  const net = addUp([stock, -loan]), reported = official ? reportDay(equity) : null;   // 沒採用的那份報表，日子也不可以拿來比股價新舊
   const stockBy = !official ? 'table' : marks.length ? 'marks' : !total ? 'empty' : Array.isArray(equity.positions) ? 'unpriced' : 'old';
-  return { stock, loan, net, leverage: loan > 0 ? (net > 0 ? stock / net : Infinity) : 1, basis: {
+  return { stock, loan, net, leverage: loan > 0 ? (net > 0 ? fraction([[stock]], [[net]]) : Infinity) : 1, basis: {
     syncedAt: official ? settings.ib?.lastSync ?? null : null,
     reportDay: reported,
     stockBy,
-    ...priceAge(marks.length ? marks.flatMap(({ symbol, now }) => (now === null ? [] : found.get(symbol) ?? [])) : mine.filter(each => worth(each, Number(each.quantity), table)), reported),   // 沒有現價、股數是 0 的沒算進去，它的時間不可以拿來講別檔
+    ...priceAge(marks.length ? marks.flatMap(({ symbol, now }) => (now === null ? [] : found.get(symbol) ?? [])) : priced, reported),   // 沒有現價、股數是 0 的沒算進去，它的時間不可以拿來講別檔
     unmarked: stockBy === 'marks' ? [...new Set([...(equity.unmarked ?? []), ...marks.filter(each => each.now === null).map(each => each.symbol)])] : [],
   } };
 }

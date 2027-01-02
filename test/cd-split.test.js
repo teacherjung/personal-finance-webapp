@@ -61,7 +61,7 @@ test('套用｜每筆定存各自建帳戶：同值兩筆＝第1筆/第2筆；�
   assert.ok(names.includes('台新 定存 2026/01/10〜2026/07/10・$20000'), '台幣定存也分開列管');
   const cdAccs = db.accounts.filter((a) => a.cdKey);
   assert.equal(cdAccs.length, 4);
-  assert.ok(cdAccs.every((a) => a.type === 'cash' && a.balanceAsOf === '2026-01-31'), '定存＝cash 型（緊急預備金分子「活存定存都算」＝derive 既有語意）');
+  assert.ok(cdAccs.every((a) => a.type === 'cash' && a.class === '現金' && a.balanceAsOf === '2026-01-31'), '定存＝cash 型、類別現金（活存定存都算進現金餘額與緊急預備金）');
 });
 
 test('套用｜次月同帳單重匯＝精確更新既有定存帳戶、不重複建；到期（列消失＋過迄日）＝歸零加註「已到期」（William 2026-08-18 裁示 b 改版）', () => {

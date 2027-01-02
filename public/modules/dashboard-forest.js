@@ -1,4 +1,5 @@
 // @ts-check
+import { changeOf } from './money-math.js';
 import { US_RATIO } from './signal-tiers.js';
 
 /** @typedef {{ month: string, date?: string, netWorth: number }} DashboardSnapshot */
@@ -106,7 +107,7 @@ export function dashboardNetWorthChange(snapshots, currentMonth) {
   const previousMonth = offsetMonth(currentMonth, -1);
   const current = byMonth.get(currentMonth) || null;
   const previous = byMonth.get(previousMonth) || null;
-  const amount = current && previous ? current.netWorth - previous.netWorth : null;
+  const amount = current && previous ? changeOf(current.netWorth, previous.netWorth) : null;
   return {
     currentMonth, previousMonth, current, previous, amount,
     pct: amount === null || !previous?.netWorth ? null : amount / Math.abs(previous.netWorth) * 100,

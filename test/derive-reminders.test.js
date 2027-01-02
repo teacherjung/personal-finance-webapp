@@ -90,6 +90,29 @@ test('提醒｜融資槓桿跟著自己訂的上限：超過就出聲，上限�
   assert.equal(row(0, 1), undefined, '沒有借款就沒有這則');
 });
 
+test('提醒｜融資倍數、斷頭距離剛好在門檻上的，照那個分數判斷，帳戶放大縮小都一樣：剛好 1.1 倍要列、剛好等於上限不警告、剛好 40% 不是危險、剛好在強平線上的說已經低於', () => {
+  const USD = 31.17, KS = [3, 5, 6, 10, 11, 12, 20, 22, 44, 53], six = (/** @type {number} */ n) => Number(n.toFixed(6));
+  /** 股票、借款各幾美元 → 提醒的等級、倍數、斷頭距離、有沒有說已經低於強平線。 @param {number} stock @param {number} loan */
+  const at = (stock, loan) => {
+    const s = buildSummary({ settings: { usdTwd: USD, levCapPct: 1.3, ibMaintenancePct: 25, ib: { lastEquity: { stock, cash: -loan } } }, accounts: [], holdings: [], transactions: [], subscriptions: [] }), said = s.reminders.find(r => r.key === 'ib-leverage');
+    return { level: said?.level, lev: s.ib.leverage, far: s.ib.mcDist, below: /已經低於 IB 強平線/.test(said?.detail ?? '') };
+  };
+  const times = (/** @type {number} */ stock, /** @type {number} */ loan) => stock / six(stock - loan), far = (/** @type {number} */ stock, /** @type {number} */ loan) => Math.max(0, 1 - loan / (.75 * stock)) * 100;
+  for (const [why, a, b, cent, want, next, slips] of /** @type {[string, number, number, number, Record<string, any>, Record<string, any>, (stock: number, loan: number) => boolean][]} */ ([
+    ['1.1 倍', 11, 1, -.01, { level: 'info', lev: 1.1 }, { level: undefined }, (s, l) => times(s, l) < 1.1],
+    ['剛好等於上限', 13, 3, .01, { level: 'info', lev: 1.3 }, { level: 'warn' }, (s, l) => times(s, l) > 1.3],
+    ['40%', 20, 9, .01, { level: 'warn', far: 40 }, { level: 'danger' }, (s, l) => far(s, l) < 40],
+    ['在強平線上', 4, 3, -.01, { level: 'danger', far: 0, below: true }, { below: false }, (s, l) => far(s, l) > 0],
+  ])) {
+    assert.ok(KS.some(k => slips(six(a * k * USD), six(b * k * USD))), `前提：直接除，這幾組裡有說錯的（${why}）`);
+    const pick = (/** @type {ReturnType<typeof at>} */ got, /** @type {Record<string, any>} */ like) => Object.fromEntries(Object.keys(like).map(key => [key, /** @type {any} */ (got)[key]]));
+    for (const k of KS) {
+      assert.deepEqual(pick(at(a * k, b * k), want), want, `${why} × ${k}`);
+      assert.deepEqual(pick(at(a * k, b * k + cent), next), next, `${why} × ${k}，借款${cent > 0 ? '多' : '少'}一分`);
+    }
+  }
+});
+
 test('提醒｜匯率進入分批區（高/低各一）', () => {
   assert.ok(hasTitle({ settings: { usdTwd: 33, fxHigh: 32, fxLow: 28 } }, /美元\/台幣.*已達/));
   assert.ok(hasTitle({ settings: { usdTwd: 27, fxHigh: 32, fxLow: 28 } }, /美元\/台幣.*已到 28 以下/));
@@ -170,6 +193,14 @@ test('computeAssets｜沒填資產類別的照種類歸：存款與沒有種類�
   assert.deepEqual(sum({ class: '收藏' }).total, r.total, '類別怎麼寫，總資產、總負債、淨資產都一樣');
 });
 
+test('computeAssets｜給別處再分類的帳戶清單，只有算進資產、還有錢的：0 元、沒有餘額、負債、變成欠款、換不了匯率的都不在裡面；類別和種類照原本存的給', () => {
+  const left = [{ type: 'cash', class: '黃金存摺', balance: 0 }, { type: 'cash', class: '定存' }, { type: 'loan', class: '定存', balance: 500 }, { type: 'cash', class: '定存', balance: -5 }, { type: 'cash', class: '定存', currency: 'EUR', balance: 1000 }];
+  const counted = [{ type: 'cash', class: ' 定存 ', balance: 100 }, { balance: 20 }, { type: 'property', class: '', currency: 'USD', balance: 1 }];
+  const r = computeAssets({ settings: { usdTwd: 32 }, accounts: [...left, ...counted].map((each, i) => ({ id: `a${i}`, name: `第${i}個`, ...each })), holdings: [] });
+  assert.deepEqual(r.accounts, [{ class: ' 定存 ', type: 'cash', value: 100 }, { class: undefined, type: undefined, value: 20 }, { class: '', type: 'property', value: 32 }]);
+  assert.equal(r.assets, 152, '加起來就是總資產');
+});
+
 test('提醒｜銀行帳戶沒填資產類別：八萬現金再加兩萬，現金就是十萬、占 100%、裡面兩筆，不會多一類，也不會說偏離目標', () => {
   const book = (own) => buildSummary({ ...base, assetTargets: [{ class: '現金', targetPct: 100 }], accounts: [
     { id: 'a', name: '甲銀行', type: 'cash', class: '現金', currency: 'TWD', balance: 80_000 }, { id: 'b', name: '乙銀行', type: 'cash', currency: 'TWD', balance: 20_000, ...own }] });
@@ -179,7 +210,18 @@ test('提醒｜銀行帳戶沒填資產類別：八萬現金再加兩萬，現�
     assert.deepEqual(s.allocation.rows, [{ class: '現金', value: 100_000, actualPct: 100, targetPct: 100, diff: 0, inside: [['甲銀行', 80_000], ['乙銀行', 20_000]] }], said);
     assert.deepEqual([drift(s), s.assets, s.netWorth], [[], 100_000, 100_000], said);
   }
-  assert.deepEqual(drift(book({ class: 'cash' })), ['現金 偏離目標 -20.0%', 'cash 偏離目標 +20.0%'], '自己打 cash 的是另一類：照樣分開、照樣提醒');
+  for (const own of ['cash', '定存', '美元']) assert.deepEqual(drift(book({ class: own })), [], `自己打「${own}」的存款也是現金`);
+  assert.deepEqual(drift(book({ class: '黃金' })), ['現金 偏離目標 -20.0%', '黃金 偏離目標 +20.0%'], '打的是五類之一就照它：真的偏離，照樣提醒');
+});
+
+test('提醒｜一個配置目標都沒設、或還沒有資產，就沒有東西可以比，不說「偏離目標」；設了一類，每一類都照樣比', () => {
+  const cash = { id: 'a', name: '甲銀行', type: 'cash', class: '現金', currency: 'TWD', balance: 80_000 }, home = { id: 'b', name: '自住', type: 'property', class: '房產', currency: 'TWD', balance: 20_000 };
+  const drift = (assetTargets, accounts = [cash, home]) => buildSummary({ ...base, assetTargets, accounts })
+    .reminders.filter(r => r.key.startsWith('alloc-drift-')).map(r => r.title);
+  for (const none of [undefined, [], [{ class: '現金', targetPct: 0 }], [{ class: '現金', targetPct: null }, { class: '房產' }]]) assert.deepEqual(drift(none), [], String(JSON.stringify(none)));
+  assert.deepEqual(drift([{ class: '現金', targetPct: 70 }]), ['現金 偏離目標 +10.0%', '房產 偏離目標 +20.0%']);
+  for (const none of [[], [{ ...cash, balance: 0 }], [{ ...home, type: 'mortgage' }]]) assert.deepEqual(drift([{ class: '現金', targetPct: 70 }], none), [], '資產配置頁這時寫「還沒有資產可以比」');
+  assert.deepEqual(drift([{ class: '現金', targetPct: 70 }], [cash]), ['現金 偏離目標 +30.0%']);
 });
 
 test('提醒｜銀行帳戶改成房產、類別也跟著換之後：現金 100 萬、房產 400 萬，配置 20% 和 80%，總資產還是 500 萬，沒有偏離', () => {
@@ -190,7 +232,7 @@ test('提醒｜銀行帳戶改成房產、類別也跟著換之後：現金 100 
   assert.deepEqual(seen(book({ type: 'property', class: '房產' })), [[['房產', 4_000_000, 80], ['現金', 1_000_000, 20]], 5_000_000, 0]);
 });
 
-test('自己打的資產類別照原字，前後的空白也留著；同名的舊目標不合併、不刪，差多少照樣列出來；算的時候不改帳本', () => {
+test('自己打的類別有設目標、或是別的資產，資產配置頁照原字自成一類，前後的空白也留著；同名的舊目標不合併、不刪，差多少照樣列出來；算的時候不改帳本', () => {
   const db = { ...base, assetTargets: [{ class: 'cash', targetPct: 30 }, { class: ' 收藏 ', targetPct: 70 }], accounts: [
     { id: 'a', name: '自己打的', type: 'cash', class: 'cash', balance: 100 }, { id: 'b', name: '沒填的', type: 'cash', balance: 200 },
     { id: 'c', name: '花瓶', type: 'other', class: ' 收藏 ', balance: 300 }, { id: 'd', name: '畫', type: 'other', class: '收藏', balance: 400 }] };

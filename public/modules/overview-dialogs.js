@@ -5,6 +5,7 @@
 // 純字串、不碰 document（applyPatch 只動呼叫端交進來的那一塊）：開窗、返回、存檔在 overview-windows.js。
 // 可支應生活（months）參考包沒有，還是 overview-info.js 那一套。
 
+import { addUp, fraction } from './money-math.js';
 import { dashboardMonthLabel, isMonthEnd } from './dashboard-forest.js';
 import { LOAN_LATER, loanDay, loanNote, stockNote } from './ib-leverage.js';
 import { colorOf, shares } from './overview-cards.js';
@@ -68,10 +69,10 @@ export function samePayment(pay, was, now) {
   return pay >= before.steps ? after.steps : Math.min(Math.round(before.at(pay) / after.step), after.steps);
 }
 
-/** 用現金還掉 paid：資產、負債一起變少，淨資產不變。還款後資產是零或淨資產是負的，比例沒有意義，回 null。
- * @param {{ assets: number, debt: number }} now @param {number} paid */
-export function repay({ assets, debt }, paid) {
-  const after = assets - paid, rest = debt - paid, net = after - rest, share = after > 0 && net >= 0 ? rest / after : null;
+/** 用現金還掉 paid：負債變少，淨資產不變，資產就是這兩個加起來。淨資產照拿帳本上那一個，不拿總資產、總負債再減一次。還款後資產是零或淨資產是負的，比例沒有意義，回 null。
+ * @param {{ debt: number, net: number }} now @param {number} paid */
+export function repay({ debt, net }, paid) {
+  const rest = addUp([debt, -paid]), after = addUp([net, rest]), share = after > 0 && net >= 0 ? rest / after : null;
   let debtText = '—', netText = '—';
   if (share !== null) {
     const p = Math.round(share * 100);
@@ -82,13 +83,14 @@ export function repay({ assets, debt }, paid) {
 }
 
 /** 股價跌 drop%、借款不變時的槓桿；threshold＝跌多少剛好碰到上限（0＝現在就到了、null＝跌光也碰不到）。
+ * 都用整數相除：跌 0% 的要跟現在的槓桿是同一個數字，剛好碰到上限的也才認得出來。
  * @param {{ market: number, equity: number, cap: number }} account @param {number} drop */
 export function stress({ market, equity, cap }, drop) {
-  const remaining = equity - market * drop / 100;
-  const before = equity > 0 && market > 0 ? market / equity : null;
-  const ratio = remaining > 0 && market > 0 ? market * (100 - drop) / 100 / remaining : null;
-  const threshold = before === null ? null : cap <= before ? 0 : equity >= market ? null : 100 * (cap * equity - market) / (market * (cap - 1));
-  const state = ratio === null ? 'missing' : Math.abs(ratio - cap) < 1e-9 ? 'near' : ratio > cap ? 'over' : 'under';
+  const own = [[equity, 100], [market, drop, -1]];   // 跌了以後剩下的自有資金，乘 100
+  const before = equity > 0 && market > 0 ? fraction([[market]], [[equity]]) : null;
+  const ratio = market > 0 && fraction(own, [[1]]) > 0 ? fraction([[market, 100], [market, drop, -1]], own) : null;
+  const threshold = before === null ? null : cap <= before ? 0 : equity >= market ? null : fraction([[cap, equity, 100], [market, -100]], [[market, cap], [market, -1]]);
+  const state = ratio === null ? 'missing' : ratio === cap ? 'near' : ratio > cap ? 'over' : 'under';
   return { before, ratio, threshold, state };
 }
 
@@ -174,7 +176,7 @@ const SCREENS = {
   assets: ({ s, deps, own }) => {
     const { esc, icon } = deps, loaned = s.overview.broker.loan > 0, groups = classList(s, own).filter(each => each.value > 0);
     /** @type {Record<string, string>} */
-    const about = { 股票: loaned ? '含用借款買入的股票' : '', 現金: '銀行與券商帳戶的現金' };
+    const about = { 股票: loaned ? '含用借款買入的股票' : '', 現金: '銀行、券商和手邊的現金' };
     const rows = groups.map(each => {
       const [name, hue] = kindOf(each.name), sub = Object.hasOwn(about, each.name) ? about[each.name] : '';
       return `<div class="fd-source">${glyph(name, hue, icon)}<div><b>${esc(each.name)}</b>${sub ? `<small>${sub}</small>` : ''}</div><strong>${sized(each.value, deps)}</strong></div>`;
@@ -197,7 +199,7 @@ const SCREENS = {
           <tbody>${row('總資產', assets, 'assets-after')}${row('負債', debt, 'debt-after')}${row('淨資產', netWorth, 'net-after')}</tbody></table></div>`
         + note('<b>只還本金，淨資產不變。</b>現金與負債同時減少，利息和手續費另計。'),
       live: ({ pay = 0 }) => {
-        const x = repay({ assets, debt }, range.at(Number(pay))), shown = x.share !== null, words = `淨資產 ${x.netText}，負債 ${x.debtText}`;
+        const x = repay({ debt, net: netWorth }, range.at(Number(pay))), shown = x.share !== null, words = `淨資產 ${x.netText}，負債 ${x.debtText}`;
         /** @type {Patch} */
         const patch = { paid: { text: exact(x.paid, money) }, graph: { hidden: !shown, attr: { 'aria-label': `${x.paid ? '還款後' : '目前'}${words}` } }, legend: { hidden: !shown },
           unavailable: { hidden: shown, text: x.assets <= 0 ? '總資產為零，無法計算占比。' : '負債高於總資產，請看下方金額。' },
@@ -293,17 +295,17 @@ const SCREENS = {
     const { esc, icon } = deps, { cash } = s.overview;
     const group = (/** @type {'local'|'foreign'} */ key, /** @type {string} */ name, /** @type {string} */ symbol, /** @type {string} */ hue) => {
       const items = cash.accounts.filter(each => (each.currency === 'TWD') === (key === 'local')), open = Boolean(state[key]) && items.length > 0;
-      return `<button type="button" class="fd-source fd-expand" data-act="open" data-open="${key}" data-focus="open-${key}" aria-controls="fd-${key}-detail" aria-expanded="${open}"${items.length ? '' : ' disabled'}>${glyph(symbol, hue, icon)}<span>${name}</span><strong>${sized(items.reduce((sum, each) => sum + each.value, 0), deps)}</strong>${icon('chevron-down', 18)}</button>
+      return `<button type="button" class="fd-source fd-expand" data-act="open" data-open="${key}" data-focus="open-${key}" aria-controls="fd-${key}-detail" aria-expanded="${open}"${items.length ? '' : ' disabled'}>${glyph(symbol, hue, icon)}<span>${name}</span><strong>${sized(addUp(items.map(each => each.value)), deps)}</strong>${icon('chevron-down', 18)}</button>
         <div class="fd-detail" id="fd-${key}-detail"${open ? '' : ' hidden'}><div class="fd-detailhead">${key === 'local' ? '帳戶明細' : '帳戶明細 · 已折合台幣'}</div>${items.map(each => `<div class="fd-line"><span>${esc(each.name || '（未命名）')}${key === 'foreign' ? ` <small>${esc(each.currency)}</small>` : ''}</span><b>${flat(each.value, deps)}</b></div>`).join('')}</div>`;
     };
     return { title: '現金餘額', icon: 'lucide-wallet',
-      html: hero('cash', sized(cash.total, deps), '銀行和券商帳戶裡的現金，已換算成台幣。')
+      html: hero('cash', sized(cash.total, deps), '銀行、券商和手邊的現金，已換算成台幣。')
         + `<div class="fd-rowlist">${group('local', '台幣現金', 'banknote', 'green')}${group('foreign', '外幣折合台幣', 'arrow-left-right', 'blue')}</div>`
-        + note('總額以未取整的金額加總。券商帳戶裡的負餘額列入負債。') };
+        + note('總額以未取整的金額加總。券商帳戶裡的負餘額列入負債。黃金存摺的資產類別填「黃金」，就不算在這裡；家裡的現金填「現金」，就算在這裡。') };
   },
 
   leverage: ({ s, state, deps }) => {
-    const { icon, esc } = deps, { value: market, loan, basis } = s.overview.broker, equity = market - loan, cap = Number(state.cap ?? s.overview.broker.cap);
+    const { icon, esc } = deps, { value: market, loan, basis } = s.overview.broker, equity = addUp([market, -loan]), cap = Number(state.cap ?? s.overview.broker.cap);
     const base = stress({ market, equity, cap }, 0), day = loan > 0 ? loanDay(basis) : null, date = `IBKR 帳戶${day ? `・借款 ${day} 同步` : ''}`;
     if (base.before === null) return { title: '融資槓桿', icon: 'seesaw', date, html: empty('目前沒有股票市值，或自有資金不足，無法計算槓桿。') };
     const limit = base.threshold, marked = limit !== null && limit > 0 && limit <= 50, at = marked ? limit / 50 : 0;
@@ -453,26 +455,24 @@ const SCREENS = {
   },
 
   holdings: ({ s, deps }) => {
-    const { icon } = deps, { list, total, count, top3, top5 } = holdingList(s);
+    const { icon } = deps, { list, total, count, top, rest } = holdingList(s);
     if (!count) return { title: '投資組合', icon: 'chart-line', html: hero('portfolio', '0 <small>元</small>', '目前沒有持股。') };
-    const shown = [...list.slice(0, TOP).map(each => ({ ...each, group: false })), ...(count > TOP ? [{ symbol: `其餘 ${count - TOP} 檔`, name: '', value: total - top5, group: true }] : [])];
+    const shown = [...list.slice(0, TOP).map(each => ({ ...each, group: false })), ...(count > TOP ? [{ symbol: `其餘 ${count - TOP} 檔`, name: '', value: rest, group: true }] : [])];
     const max = Math.max(1, ...shown.map(each => each.value));
     const rows = shown.map(each => `<tr${each.group ? ' class="fd-pf-group"' : ''}>${position(each, deps)}<td><div class="fd-pf-weight"><span class="fd-pf-track" aria-hidden="true"><i style="width:${(100 * Math.max(0, each.value) / max).toFixed(2)}%"></i></span><span>${percentText(each.value, total)}</span></div></td><td>${sized(each.value, deps)}</td></tr>`).join('');
     return { title: '投資組合', icon: 'chart-line',
-      html: hero('portfolio', sized(total, deps), `共 ${count} 檔${count >= 3 && total > 0 ? `，前 3 檔合計占 <b class="fd-top-share">${percentText(top3, total)}</b>` : ''}。`)
+      html: hero('portfolio', sized(total, deps), `共 ${count} 檔${count >= 3 && total > 0 ? `，前 3 檔合計占 <b class="fd-top-share">${percentText(top(3), total)}</b>` : ''}。`)
         + `<table class="fd-fees fd-holdings" aria-label="依市值排列，顯示前五大持股及其餘合計"><colgroup><col><col class="fd-pf-share-col"><col class="fd-pf-value-col"></colgroup><thead><tr><th scope="col">投資標的</th><th scope="col">占比</th><th scope="col">市值</th></tr></thead><tbody>${rows}</tbody></table>`
         + `<div class="fd-footer fd-sub-footer"><p>占比以投資組合的總市值計算。</p>${jump('detail', '查看持股明細', icon)}</div>` };
   },
 
   detail: ({ s, deps }) => {
-    const { icon } = deps, { list, total, count, top3, top5 } = holdingList(s);
-    let running = 0;
-    const rows = list.map(each => {
-      running += each.value;
+    const { icon } = deps, { list, total, count, top } = holdingList(s);
+    const rows = list.map((each, i) => {
       const ratio = total > 0 ? 100 * each.value / total : 0;
-      return `<tr>${position({ ...each, group: false }, deps)}<td>${flat(each.value, deps)}</td><td>${!(total > 0) ? '—' : ratio > 0 && ratio < .05 ? '<0.1%' : `${ratio.toFixed(1)}%`}</td><td>${percentText(running, total)}</td></tr>`;
+      return `<tr>${position({ ...each, group: false }, deps)}<td>${flat(each.value, deps)}</td><td>${!(total > 0) ? '—' : ratio > 0 && ratio < .05 ? '<0.1%' : `${ratio.toFixed(1)}%`}</td><td>${percentText(top(i + 1), total)}</td></tr>`;
     }).join('');
-    const figures = [...(count > 3 ? [figure('前 3 檔', flat(top3, deps))] : []), ...(count > TOP ? [figure('前 5 檔', flat(top5, deps))] : []), figure(`全部 ${count} 檔`, flat(total, deps))];
+    const figures = [...(count > 3 ? [figure('前 3 檔', flat(top(3), deps))] : []), ...(count > TOP ? [figure('前 5 檔', flat(top(TOP), deps))] : []), figure(`全部 ${count} 檔`, flat(total, deps))];
     return { title: '持股明細',
       html: `<div class="fd-figures fd-pf-figures" style="grid-template-columns:repeat(${figures.length},minmax(0,1fr))">${figures.join('')}</div>`
         + (count ? `<table class="fd-pf-data" aria-label="持股明細與累計占比"><colgroup><col><col class="fd-pf-money"><col class="fd-pf-single"><col class="fd-pf-sum"></colgroup><thead><tr><th scope="col">投資標的</th><th scope="col">市值</th><th scope="col">占比</th><th scope="col">累計占比</th></tr></thead><tbody>${rows}</tbody></table>` : empty('目前沒有持股。'))
@@ -504,10 +504,10 @@ function caption(income, expense, count) {
   return `日常收入可支付 ${pct < 1 ? '不到 1' : pct >= 99.5 ? '超過 99' : Math.round(pct)}% 的支出。`;
 }
 
-/** 持股照市值由大到小；前 3、前 5 用原始市值加，不拿四捨五入過的回算。 @param {Summary} s */
+/** 持股照市值由大到小；最大的幾檔（top）、第五檔以後的（rest）用原始市值加，不拿四捨五入過的回算。跟總市值用同一種加法，不然只有三檔的時候，前 3 檔會寫成 >99%。 @param {Summary} s */
 function holdingList(s) {
-  const list = [...(s.ib?.items ?? [])].sort((a, b) => b.value - a.value), top = (/** @type {number} */ n) => list.slice(0, n).reduce((sum, each) => sum + each.value, 0);
-  return { list, total: Number(s.ib?.totalValue || 0), count: Number(s.ib?.count || 0), top3: top(3), top5: top(TOP) };
+  const list = [...(s.ib?.items ?? [])].sort((a, b) => b.value - a.value), top = (/** @type {number} */ n) => addUp(list.slice(0, n).map(each => each.value));
+  return { list, total: Number(s.ib?.totalValue || 0), count: Number(s.ib?.count || 0), top, rest: addUp(list.slice(TOP).map(each => each.value)) };
 }
 /** 代號、名字；「其餘幾檔」那列只有一行粗字。 @param {{ symbol: string, name: string, group: boolean }} each @param {Deps} deps */
 const position = ({ symbol, name, group }, { esc }) => `<th scope="row">${group ? `<b>${esc(symbol)}</b>` : `<div class="fd-identity"><b>${esc(symbol)}</b><small>${name && name !== symbol ? esc(name) : ''}</small></div>`}</th>`;

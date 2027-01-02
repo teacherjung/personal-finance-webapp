@@ -112,6 +112,7 @@
 - `public/modules/manual.js`（使用說明書那一頁：目錄、翻頁、拉桿、看完打勾）
 - `public/modules/modal-ownership.js`（#modal-root 世代擁有權純邏輯——r6）〔籃C 補搬點名檔〕
 - `public/modules/modal-shell.js`（共用彈窗邊界）〔籃C 補搬點名檔〕
+- `public/modules/money-math.js`（金額怎麼加、怎麼減、怎麼除、能撐幾個月怎麼算——**與投資多重命中**）
 - `public/modules/monthly-review-card.js`（重繪／`parseLocalDate`）
 - `public/modules/overview-cards.js`（總覽上半部的卡片、圓環、儀表）
 - `public/modules/overview-dialogs.js`（總覽、資產配置頁、銀行收支頁說明視窗的畫面與試算，照參考包 finance-dialogs）
@@ -356,6 +357,7 @@
 - `public/modules/ib-income-period.js`
 - `public/modules/ib-leverage.js`（融資槓桿的算法，前後端同一份）
 - `public/modules/investment-philosophy.js`（投資哲學怎麼畫）
+- `public/modules/money-math.js`（股票、現金、黃金的合計怎麼加，融資槓桿怎麼除，有沒有超過上限怎麼比——**與前端多重命中**）
 - `public/modules/philosophy-actions.js`（投資哲學的按鈕與存檔）
 - `public/modules/portfolio-activity.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
 - `public/modules/portfolio-calculations.js`

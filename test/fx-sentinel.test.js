@@ -9,12 +9,12 @@
 // 任何把匯率夾在預設值一側的寫法，兩組至少一組會紅；低組同時走到換匯區間的「已低於」分支。
 //
 // 覆蓋的換算點（逐點突變過：每一處換成 `* 31`／`: 31`／`÷ 31`／`Math.max(…, 31)`／`Math.min(…, 31)` 本檔都轉紅）：
-//   derive.js          computeAssets 帳戶×匯率、持股×匯率；computeIb 市值／成本×匯率；cashOnHand 帳戶×匯率；提醒：融資利息×USD、閒置現金（×匯率、÷USD）、換匯區間的 usdTwd
+//   derive.js          computeAssets 帳戶×匯率（cashOnHand 從這裡拿）、持股×匯率；computeIb 市值／成本×匯率；提醒：融資利息×USD、閒置現金（×匯率、÷USD）、換匯區間的 usdTwd
 //   today-record.js    日線的 usdTwd／gbpTwd／jpyTwd（pfValue／netWorth 經 derive）
 //   portfolio-model.js 持股×匯率、帳戶×匯率（accTwd）
 //   ib-leverage.js     持股現值×匯率、起點換成基準幣別（÷它的匯率）、報表的股票／起點／借款×基準幣別的匯率（換算不了的×USD）、本機 ibCashCur 帳戶×匯率
 // ⚠️ 絆線（最後一題）：釘住這幾個檔「用到匯率的地方」各有幾處——新增一處那題會紅，提醒來這裡補哨兵斷言；
-//    這是列舉不是通則：新寫法若不長 `f.rate`／`rates.USD`／`fx.USD`／`fxTable.rates.`／`* rate`／`/ rate` 這幾種樣子，絆線看不到。
+//    這是列舉不是通則：新寫法若不長 `f.rate`／`rates.USD`／`fx.USD`／`fxTable.rates.`／`* rate`／`/ rate`／`, rate]` 這幾種樣子，絆線看不到。
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
@@ -163,8 +163,8 @@ test('哨兵｜絆線：每個檔「用到匯率的地方」各有幾處——�
   const root = new URL('../', import.meta.url);
   const count = (/** @type {string} */ f, /** @type {RegExp} */ re) => (readFileSync(new URL(f, root), 'utf8').match(re) || []).length;
   const msg = '換算點數目變了：去本檔頭的清單對一下，新增的那一處要有哨兵斷言（並逐點突變證明它會紅）';
-  assert.equal(count('lib/derive.js', /\bf\.rate\b|rates\.USD\b/g), 8, msg);
-  assert.equal(count('public/modules/ib-leverage.js', /\bf\.rate\b|rates\.USD\b|[*/] rate\b/g), 7, msg);
+  assert.equal(count('lib/derive.js', /\bf\.rate\b|rates\.USD\b/g), 7, msg);
+  assert.equal(count('public/modules/ib-leverage.js', /\bf\.rate\b|rates\.USD\b|[*/] rate\b|, rate\]/g), 8, msg);
   assert.equal(count('lib/today-record.js', /\brates\.(USD|GBP|JPY)\b/g), 3, msg);
   assert.equal(count('public/modules/portfolio-model.js', /\bf\.rate\b|\bfx\.USD\b/g), 2, msg);
 });

@@ -25,6 +25,8 @@
 //    「是不是還有第六份藏在別的檔案」不靠人記：`test/exposure-sync-integrity.test.js` 有一題
 //    全站掃描，只准上面三個檔案出現這些型別字串（該題自己寫了擋不住什麼）。
 
+import { ASSET_CLASSES } from './theme.js';
+
 /**
  * 負債型帳戶白名單（前端）。與 `lib/derive.js` 的同名複本是刻意同步點——
  * 兩份走散＝淨資產與幣別曝險方向相反而沒有紅燈（考題：`test/exposure-sync-integrity.test.js`）。
@@ -84,20 +86,45 @@ export const isLiabilityAccount = (x) => LIABILITY_TYPES.has(x?.type || '') || N
 
 /**
  * 資產類別寫成文字。不用 `lib/derive.js` 的 textOf：手改過的備份存成清單（['房產']）或數字 0 的，寫得成文字，歸類不可以因此換地方；
- * 一轉字串就拋錯的才用 blank 代替。 @param {unknown} v @param {string} blank
+ * 一轉字串就拋錯的才用 blank 代替。 @template {string|null} B @param {unknown} v @param {B} blank @returns {string|B}
  */
 export const classText = (v, blank) => { try { return String(v); } catch { return blank; } };
 
+const KNOWN = new Set(ASSET_CLASSES.map(([name]) => String(name)));
+/** 使用者自己打的字；沒填、空字串、只有空白的都是空的。 @param {unknown} own */
+export const ownText = (own) => { const text = own ? classText(own, '') : ''; return text.trim() ? text : ''; };
+
 /**
- * 這個帳戶算在哪一類資產。填了就照原字，英文的 cash、前後的空白都不動；沒填、空字串、只有空白的才看種類：
- * 存款算現金，房產算房產，別的資產都算其他。連種類都沒有的當存款：現金餘額也是這樣算，兩邊要對得起來。
- * 要在加總之前問：加總之後，使用者自己打的 cash 跟沒填的就分不出來了。
- * 放在前端這一側，是因為 `lib/` 讀得到 `public/`、反過來不行；總覽跟資產配置頁讀同一份，才不會各算各的。
+ * 這個帳戶算在哪一類資產。總覽、現金餘額、可支應生活、資產配置頁、配置提醒，還有投資組合頁的現金與黃金，都問這一份：同一筆錢在兩個地方算成兩種東西，數字就對不起來。
+ * 寫的是固定五類之一就照它，前後多打的空白不算。只有房產寫成現金的還是房產：存款改登記成房產時，類別不一定跟著換，房子不是能花的錢。其他的字看種類：房產算房產；字裡有「黃金」的（黃金存摺）算黃金，不可以因為多打兩個字
+ * 就變成能花的錢，房產先判是因為地名也會有這兩個字；存款算現金，別的資產照他打的字，沒打就算「其他」。連種類都沒有的當存款。
+ * 要在加總之前問：加總之後，使用者自己打的字跟沒填的就分不出來了。
+ * 改了這裡或 allocationClass() 的分法，lib/services/insights.js 的 CLASS_RULE 要加一：洞察的書籤拿類別的名字認「偏離目標」那幾則。
+ * 放在前端這一側，是因為 `lib/` 讀得到 `public/`、反過來不行。
  * @param {{ class?: unknown, type?: unknown }} account @returns {string}
  */
 export function accountClass({ class: own, type }) {
-  const byType = !type || type === 'cash' ? '現金' : type === 'property' ? '房產' : '其他';
-  return !own || (typeof own === 'string' && !own.trim()) ? byType : classText(own, byType);
+  const text = ownText(own), name = text.trim(), house = type === 'property';
+  if (KNOWN.has(name) && !(house && name === '現金')) return name;
+  if (house) return '房產';
+  if (name.includes('黃金')) return '黃金';
+  return !type || type === 'cash' ? '現金' : text || '其他';
+}
+
+/** 每一類的目標；帳本裡可能有兩筆同名的（以前的視窗不擋，手改過的備份也會有），以後面那筆為準。 @param {{ class?: unknown, targetPct?: unknown }[]|undefined} targets @returns {Map<string, number>} */
+export const aimsOf = (targets) => new Map((targets || []).map(each => [classText(each.class, ''), Number(each.targetPct || 0)]));
+/** 有設目標的類別名稱。 @param {{ class?: unknown, targetPct?: unknown }[]|undefined} targets @returns {Set<string>} */
+export const aimedClasses = (targets) => new Set([...aimsOf(targets)].filter(([, pct]) => pct > 0).map(([name]) => name));
+/**
+ * 資產配置頁與配置提醒的分法：自己打的字有設目標，就自成一類，才比得出差多少；沒設的、打的就是五類之一的，照 accountClass()。
+ * 不把目標併進五類：那是他自己訂的，改了他也看不到是誰改的。先比原字、再比去掉前後空白的：設定目標那個視窗存新名稱時會去掉空白。
+ * 手改過的備份把類別存成空的清單時，字是空的、目標也對得上，所以比原字時不挑空的。
+ * @param {{ class?: unknown, type?: unknown }} account @param {Set<string>} aimed aimedClasses() 給的 @returns {string}
+ */
+export function allocationClass(account, aimed) {
+  const own = account.class ? classText(account.class, null) : null, name = own?.trim();
+  if (own !== null && !KNOWN.has(own) && aimed.has(own)) return own;
+  return name && !KNOWN.has(name) && aimed.has(name) ? name : accountClass(account);
 }
 
 /**

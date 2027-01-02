@@ -195,6 +195,43 @@ test('用舊版程式同步過、還沒有逐檔紀錄的帳本：跌了看得�
   near((await shown()).lev, times(100000), '表上一檔都沒有');
 });
 
+test('還沒有逐檔紀錄的舊報表：買的跟放空的剛好相抵，股票就是 0、要說淨值為負；0 股、沒有股價的不算，一檔都沒有才用報表的總額', async () => {
+  const pair = (/** @type {number} */ up, /** @type {number} */ bought, /** @type {number} */ down, /** @type {number} */ sold) => [{ symbol: 'GOOGL', quantity: bought, price: up }, { symbol: 'TSLA', quantity: -sold, price: down }];
+  const sum = (/** @type {{ quantity: number, price: number }[]} */ rows) => rows.reduce((all, each) => all + each.quantity * each.price * 31.25, 0);
+  assert.deepEqual([sum(pair(100.01, 3, 300.03, 1)) !== 0, sum(pair(147.2, 25, 147.2, 25))], [true, 0], '前提：直接加，一組剛好是 0，一組會留一點尾數');
+  for (const rows of [pair(100.01, 3, 300.03, 1), pair(147.2, 25, 147.2, 25)]) {
+    await synced(report({ positions: [], equity: { stock: 10000, cash: -500, date: '2026-11-19' } }), rows);
+    await edit(db => { delete db.settings.ib.lastEquity.positions; db.settings.usdTwd = 31.25; });
+    const now = await shown();
+    assert.deepEqual([now.stockBy, now.lev, now.distance, now.reminder.key], ['old', Infinity, 0, 'ib-underwater']);
+    for (const empty of [{ quantity: 0 }, { price: 0 }]) {
+      await edit(db => { for (const each of db.holdings) Object.assign(each, empty); });
+      near((await shown()).lev, times(10000, 500), `表上的都算不進去（${JSON.stringify(empty)}）：照報表的總額`);
+    }
+  }
+});
+
+test('報表上每一檔都有現價：報表的總額要剛好扣乾淨，股票跟投資組合的合計是同一個數字', async () => {
+  const rows = [['CSPX', 8.125], ['QQQM', 7.875]].map(([symbol, quantity]) => ({ symbol, currency: 'USD', quantity, marketPrice: 230.01, avgCost: 200 }));
+  await synced(report({ positions: rows, equity: { stock: 3680.16, cash: -500, date: '2026-11-19' } }));
+  await edit(db => { db.settings.usdTwd = 31.25; });
+  await setPrices({ CSPX: 230, QQQM: 230 });
+  assert.equal((await shown()).stockBy, 'marks');
+  const six = (/** @type {number} */ n) => Number(n.toFixed(6));
+  assert.ok(six(six(3680.16 * 31.25) - six(8.125 * 230.01 * 31.25) - six(7.875 * 230.01 * 31.25) + 16 * 230 * 31.25) < 115_000, '前提：每一檔先換成台幣再扣，會差一點點');
+  const { holdings, accounts, settings } = await getDb(), page = buildPortfolioModel(holdings, accounts, settings);
+  assert.deepEqual([page.ibValTwd, page.total], [115_000, 115_000]);
+});
+
+test('欠款再少也是欠款：股票歸零、只欠不到百萬分之一元，也要說淨值為負，不可以變成沒有借款', async () => {
+  await synced(report({ positions: [], equity: { stock: 0, cash: -1e-8, date: '2026-11-19' } }));
+  const byReport = await shown();
+  await synced(report({ positions: [], equity: null, cashByCurrency: { USD: -LOAN }, hasCashReport: true }));
+  await edit(db => { db.accounts.find(each => each.ibCashCur === 'USD').balance = -1e-8; });
+  const byCash = await shown();
+  assert.deepEqual([byReport, byCash].map(each => [each.stockBy, each.lev, each.reminder?.key]), [['empty', Infinity, 'ib-underwater'], ['table', Infinity, 'ib-underwater']]);
+});
+
 test('報表沒有淨值那一段：股票只加總 IBKR 的持股，別家券商的不算；借款照 IBKR 現金帳戶的負餘額，別種外幣的正餘額不抵', async () => {
   await synced(report({ equity: null, cashByCurrency: { USD: -LOAN, GBP: 10000 }, hasCashReport: true }), [{ symbol: '2330', quantity: 700, price: 1077, currency: 'TWD', source: 'manual' }]);
   const now = await shown();
