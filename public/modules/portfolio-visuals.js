@@ -51,7 +51,7 @@ const barFill = (value, maxValue, color) => Math.round(Math.abs(value)) > 0
 /** @param {number} value @param {number} cap @param {boolean} over */
 function capBar(value, cap, over) {
   const CAP_X = 70;
-  if (!(cap > 0) && value > 0) {
+  if (!(cap > 0) && over) {
     return `<div class="cap-bar"><div class="cb-over tip-fill" style="width:${100 - CAP_X}%;margin-left:${CAP_X}%"></div><div class="cb-mark" style="left:${CAP_X}%"></div></div>`;
   }
   const ratio = cap > 0 ? value / cap : 0;

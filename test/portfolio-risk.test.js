@@ -75,8 +75,10 @@ test('投資風險｜剛好等於上限不算超過、多一分就算：後端�
     ['股票總額 90%', ['conc-equity-total', '股票總曝險', '股票總曝險'], {}, { balance: 16.52 }, [{ symbol: 'CSPX', layer: 'core', price: 71.61 }, { symbol: 'SPY', layer: 'core', price: 77.07 }]],
     ['直接持有的國家 15%', ['conc-country-台灣', '台灣', '台灣（穿透）'], {}, { balance: 3_967.29 }, [{ symbol: '0050', layer: 'satellite', price: 700.11 }]],
     ['中國自己的上限', ['conc-country-中國', '中國', '中國（穿透）'], { chinaCapPct: 7.7 }, { balance: 28_732.99 }, [{ symbol: 'MCHI', layer: 'satellite', price: 2_397.01 }]],
+    ['上限 0、買的跟放空的剛好抵掉', ['conc-country-中國', '中國', '中國（穿透）'], { chinaCapPct: 0 }, { balance: 100_000 }, [{ symbol: 'KWEB', layer: 'satellite', price: 104.4 }, { symbol: 'KWEB', layer: 'satellite', price: 202.8 }, { symbol: 'KWEB', layer: 'satellite', price: 307.2, quantity: -1 }]],
     ['ETF 裡的日本 6%', ['conc-country-日本', '日本', '日本（穿透）'], { countryCapPct: 6, equityCapPct: 100 }, { balance: 0 }, [{ symbol: 'VT', layer: 'core', price: 700.07 }], { countryCapPct: 5.99 }],
   ];
+  assert.ok(104.4 + 202.8 - 307.2 > 0, '前提：直接加，抵掉之後還剩一點點');
   for (const [why, [key, name, label], settings, cash, holdings, lower] of cases) {
     const places = key.startsWith('conc-stock-') ? 5 : 4, [first, ...rest] = holdings;
     assert.deepEqual(says(key, name, label, settings, cash, holdings), Array(places).fill(false), `${why}：剛好等於`);

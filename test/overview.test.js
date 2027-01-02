@@ -261,7 +261,7 @@ test('比小數第六位還小的先取掉再加：總資產、總負債、每�
   assert.deepEqual([model.cashAccounts[0].valueTwd, model.rows[0].valueTwd, summarizeStockPosition('TSLA', model.rows).valueTwd], [5_448.5, 5_448.5, 5_448.5]);
 });
 
-test('同一類資產的百分比，總覽的卡片、視窗跟資產配置頁寫的一樣；小數一樣大、多出來的 1% 給誰都行的時候也是', () => {
+test('同一類資產的百分比，滿 1% 的，總覽的卡片、視窗跟資產配置頁寫的一樣；小數一樣大、多出來的 1% 給誰都行的時候也是', () => {
   const names = ['股票', '現金', '債券', '房產', '黃金'], type = /** @type {Record<string, string>} */ ({ 現金: 'cash', 房產: 'property' });
   for (const values of [[14_500, 85_500], [12_500, 37_500, 50_000], [10_500, 20_500, 30_500, 38_500], [15_500, 16_500, 17_500, 21_500, 29_000]]) for (const turn of names.keys()) for (const list of [values, values.toReversed()]) {
     const accounts = list.map((balance, i) => names[(i + turn) % 5]).map((name, i) => ({ name, type: type[name] ?? 'investment', class: name, balance: list[i] })), s = summaryOf(ledger({ accounts })), want = Object.fromEntries(assetsModel(s.allocation, 5).rows.map(row => [row.name, actualText(row)]));
@@ -713,6 +713,17 @@ test('資產配置底下一列：投資組合幾檔可以點開、未實現損�
   assert.equal(s.ib.items.length, s.ib.count);
 });
 
+test('投資組合的兩個視窗：前 3 檔、累計占比、「其餘幾檔」跟總市值用同一種加法，全部加完是 100%，最後一檔寫的金額也一樣', () => {
+  const sum = (/** @type {number[]} */ list) => list.reduce((a, b) => a + b, 0), last = (/** @type {any} */ s, /** @type {string} */ key, /** @type {string} */ pattern) => rowsOf(screen(key, s).html, pattern).at(-1);
+  const three = summaryOf(ledger({ settings: { usdTwd: 31.1759 }, holdings: [['VOO', 29.45, 136], ['QQQM', 552.67, 6], ['VT', 363.88, 154]].map(([symbol, price, quantity]) => ({ symbol, layer: 'core', currency: 'USD', price, quantity, avgCost: 1 })) }));
+  assert.ok(sum(three.ib.items.map((/** @type {any} */ each) => each.value).sort((/** @type {number} */ a, /** @type {number} */ b) => b - a)) < three.ib.totalValue, '前提：直接加會少一點點');
+  assert.match(screen('holdings', three).said, / 共 3 檔，前 3 檔合計占 100% 。/);
+  assert.equal(last(three, 'detail', '<tr>(.*?)</tr>'), 'QQQM 10 萬 5.2% 100%');
+  const values = [40_191.8, 30_211.3, 27_082.4, 24_684.8, 7_788.5, 5_448.5], six = summaryOf(ledger({ holdings: values.map((price, i) => ({ symbol: `甲${i}`, layer: 'core', currency: 'TWD', price, quantity: 1, avgCost: 1 })) }));
+  assert.ok(six.ib.totalValue - sum(values.slice(0, 5)) < 5_448.5 && six.ib.totalValue - addUp(values.slice(0, 5)) < 5_448.5, '前提：總市值直接減前 5 檔會少一點點');
+  assert.deepEqual([last(six, 'holdings', '<tr(?: class="fd-pf-group")?>(.*?)</tr>'), last(six, 'detail', '<tr>(.*?)</tr>')], ['其餘 1 檔 4% 5,449 元', '甲5 5,449 元 4.0% 100%']);
+});
+
 test('這個月才停用、停用前幾天還攤到錢的訂閱：合計照算，清單也列出來並標「這個月停用」，清單加起來等於合計；項數只算還在用的；只剩它時底下那一列照樣放', async () => {
   const { upcomingPaymentsHtml } = await import('../public/modules/upcoming-payments.js');
   // 停用日放在這個月 1 號：今天不管是幾號都已經停了，攤提照天數算還有 1 天的錢
@@ -942,6 +953,16 @@ test('還款試算的純函式：拉桿一格多少錢、最後一格剛好落�
   assert.deepEqual(pick(repay({ assets: 7_000_000, debt: 6_997_000 }, 0)).slice(3), ['>99%', '<1%']);
   assert.deepEqual(pick(repay({ assets: 100_000, debt: 250_000 }, 0)).slice(3), ['—', '—'], '欠得比有的多');
   assert.deepEqual(pick(repay({ assets: 77_000, debt: 77_000 }, 77_000)), [0, 0, 0, '—', '—'], '還完什麼都不剩');
+});
+
+test('淨資產的視窗：還多少，「還款後」的淨資產都跟「現在」、跟最上面那個大數字一樣，剛好在四捨五入的邊上也是；還到底，剩下的資產或負債也是同一個數字', () => {
+  for (const [cash, loan, want, left] of /** @type {[number, number, string, string[]][]} */ ([[177_678.8, 72_678.8, '11 萬', ['11 萬', '0 元']], [2_157_678.8, 72_678.8, '209 萬', ['209 萬', '0 元']], [72_678.8, 177_678.8, '−11 萬', ['0 元', '11 萬']]])) {
+    assert.notEqual(cash - loan, Math.round(cash - loan), '前提：直接減會差一點點');
+    const net = screen('net', summaryOf(ledger({ accounts: [{ name: '活存', type: 'cash', class: '現金', balance: cash }, { name: '房貸', type: 'mortgage', class: '房貸', balance: loan }] }))), { steps } = paymentRange(Math.min(cash, loan));
+    assert.deepEqual([net.said.slice(0, want.length), /淨資產<\/th><td[^>]*>([^<]+)</.exec(net.html)?.[1]], [want, want]);
+    assert.deepEqual([...new Set(Array.from({ length: steps + 1 }, (_, pay) => JSON.stringify(net.patch({ pay })['net-after'])))], [JSON.stringify({ text: want, attr: { title: look.money(Math.round(cash - loan)) } })], `${steps} 格都一樣`);
+    assert.deepEqual(['assets-after', 'debt-after'].map(key => net.patch({ pay: steps })[key].text), left, '還到底');
+  }
 });
 
 test('融資槓桿的純函式：跌多少剛好碰到上限、現在就超過、沒借錢跌光也碰不到、自有資金賠光', () => {

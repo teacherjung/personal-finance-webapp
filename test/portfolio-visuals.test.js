@@ -124,6 +124,16 @@ test('投資視覺｜紀律檢查鎖住上限、斷頭距離、零上限與文�
   assert.equal(disciplineSection(rows, {}, 80, 0, 1, caps, 0, 0, formatters), '');
 });
 
+test('投資視覺｜紀律檢查：上限設成 0 的時候，長條紅不紅跟標籤一樣；淨值為負的槓桿寫停借，也是紅的', () => {
+  const caps = { equity: 90, stock: 5, china: 0, country: 15, lev: 0, maint: 25 };
+  const read = (/** @type {number} */ china, /** @type {number} */ leverage) => {
+    const { document } = new JSDOM(disciplineSection([], sourcesOf({ 中國: china }), 0, 100_000, leverage, caps, 0, 30, formatters)).window;
+    return ['中國（穿透）', 'IB 融資槓桿'].map(name => { const row = document.querySelector(`.rrow[data-bar="${name}"]`); return [row?.querySelector('.rv-val')?.textContent, row?.querySelector('.rv-tag')?.textContent, Boolean(row?.querySelector('.cb-over'))]; });
+  };
+  assert.deepEqual(read(104.4 + 202.8 - 307.2, Infinity), [['0.0%', '✓', false], ['∞', '停借', true]]);
+  assert.deepEqual(read(7_000, 1), [['7.0%', '凍結', true], ['1.00x', '停借', true]]);
+});
+
 test('投資視覺｜斷頭距離旁邊寫明股票與借款各是哪天的；沒有借款就沒有這一句', () => {
   const caps = { equity: 90, stock: 5, china: 0, country: 15, lev: 1.3, maint: 25 }, basis = '股票照最近一次抓到的股價算，借款是 11/20 同步的。';
   const said = loan => disciplineSection([], {}, 80, 100, 1.4, caps, 100, loan, formatters, basis);
