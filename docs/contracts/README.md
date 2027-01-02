@@ -478,6 +478,7 @@
 - `lib/services/snapshot.js`
 - `lib/services/statement-import.js`（importRows／setBatchMonth 的日期判準，以及 normalizeBranches **刻意沒有**操作前備份這條裁決——**與收支多重命中**）
 - `lib/services/store-rules.js`
+- `lib/store-file-check.js`
 - `lib/store-pg.js`
 - `lib/store-rules.js`
 - `lib/store.js`
@@ -501,7 +502,9 @@
 - `test/server.test.js`
 - `test/settings-roundtrip.test.js`
 - `test/settings-value-kinds.test.js`
+- `test/start-store-file.test.js`
 - `test/store-binding.test.js`
+- `test/store-file-check.test.js`
 - `test/store-file-permissions.test.js`
 - `test/store-guidance.test.js`
 - `test/vault-and-backup-integrity.test.js`（寫入櫃檯 fail-loud／備份的原子替換與殘骸清理／**「不得再長出操作前自動備份」的裁決題**／損毀 fail-closed）
