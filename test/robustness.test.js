@@ -524,6 +524,19 @@ test('匯入備份｜編號是物件、清單或是非值的整份退回、點�
   assert.deepEqual(await saved(), after, '說找不到，不可以順手動到那一筆');
 });
 
+// 訂閱頁換順序這樣送。少了編碼，# 和 ? 後面的到不了後端，存到的會是 x 那一筆
+test('編號含 #、?、/、%、空白的訂閱：網址編碼過，存到的就是那一筆', async () => {
+  const send = (/** @type {string} */ method, /** @type {string} */ path, /** @type {any} */ body) => fetch(base + '/api' + path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const ids = ['x', 'x#7', 'x?7', 'x/7', 'x%7', 'x 7'];
+  assert.equal((await send('POST', '/import', { settings: {}, subscriptions: ids.map((id, order) => ({ id, name: '測試訂閱' + order, amount: 7, order })) })).status, 200);
+  for (const [i, id] of ids.entries()) if (i) {
+    const r = await send('PUT', '/subscriptions/' + encodeURIComponent(id), { order: 70 + i });
+    assert.deepEqual([r.status, (await r.json()).id], [200, id]);
+  }
+  const { subscriptions } = await (await fetch(base + '/api/export')).json();
+  assert.deepEqual(subscriptions.map((/** @type {any} */ s) => [s.id, s.order]), ids.map((id, i) => [id, i && 70 + i]));
+});
+
 test('自主體檢｜dismissHealthItem(clearAll)：pruned 回真實清除數（不是恆 0）', async () => {
   const { dismissHealthItem } = await import('../lib/services/health-check.js');
   store.save({ ...store.emptyDb(), settings: { ...store.emptyDb().settings, healthDismissed: { a: '2026-07-01', b: '2026-07-02', c: '2026-07-03' } } });
