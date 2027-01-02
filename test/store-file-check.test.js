@@ -30,13 +30,13 @@ function opened(path) {
   try { return /** @type {any} */ (d.prepare('PRAGMA database_list').get()).file; } finally { d.close(); }
 }
 
-/** 讓 fs 的某一支函式碰到指定的檔時丟指定的錯誤碼，跑完 work 就還原；一次都沒碰到就紅（沒碰到＝那一題什麼都沒測）。
- * @template T @param {any} holder @param {string} name @param {string} path @param {string} code @param {() => T} work @returns {T} */
+/** 讓 fs 的某一支函式碰到指定的檔時丟指定的錯誤碼，跑完 work 就還原；一次都沒碰到就紅（沒碰到＝那一題什麼都沒測）。同一個檔有兩種寫法時，兩種都要給。
+ * @template T @param {any} holder @param {string} name @param {string | string[]} path @param {string} code @param {() => T} work @returns {T} */
 function withFault(holder, name, path, code, work) {
   const real = holder[name];
   let hits = 0;
   const faulty = (/** @type {string} */ p, /** @type {any[]} */ ...rest) => {
-    if (p === path) { hits++; throw Object.assign(new Error('stand-in'), { code }); }
+    if ([path].flat().includes(p)) { hits++; throw Object.assign(new Error('stand-in'), { code }); }
     return real(p, ...rest);
   };
   holder[name] = Object.assign(faulty, real);
@@ -100,7 +100,8 @@ test('設定裡直接寫「連到別處的資料夾/../帳本」：兩種走法�
   }
   // 走不過去、查不出來的，印的也是出問題的那一個卡在哪裡。
   const { dir, text, written, used } = place(), dunno = { kind: 'unknown', why: '資料檔的狀況查不出來', code: 'EIO' };
-  for (const name of ['statSync', 'accessSync']) for (const [path, at] of [[text, written], [used, used]]) assert.deepEqual(withFault(fs, name, path, 'EIO', () => storeFileProblem(text)), { ...dunno, at }, name + ' ' + at);
+  // 只有照寫的那一串查不出來、真正的位置問得到的，照寫的印：那一個是好好的帳本。
+  for (const name of ['statSync', 'accessSync']) for (const [path, at] of /** @type {[string | string[], string][]} */ ([[[text, written], written], [text, text], [used, used]])) assert.deepEqual(withFault(fs, name, path, 'EIO', () => storeFileProblem(text)), { ...dunno, at }, name + ' ' + at);
   assert.deepEqual(withFault(fs.realpathSync, 'native', used, 'EIO', () => storeFileProblem(text)), { ...dunno, at: used });
   fs.chmodSync(join(dir, 'actual', 'child'), 0o600);
   try { assert.deepEqual(storeFileProblem(text), { kind: 'folder', at: `${dir}/actual/child/../book.db` }); } finally { fs.chmodSync(join(dir, 'actual', 'child'), 0o700); }
@@ -110,6 +111,41 @@ test('設定裡直接寫「連到別處的資料夾/../帳本」：兩種走法�
     assert.throws(() => fs.statSync(path), { code: 'ENOTDIR' }, '前提：系統真的走不過去');
     assert.deepEqual(storeFileProblem(path), { kind: 'missing', at: stuck }, odd);
   }
+});
+
+test('擋下來時說的位置，再問一次系統，理由要對它成立：寫得太長、連結層數太多時，不可以指著一個好好的帳本說找不到', needsPermissions, (t) => {
+  const answer = (/** @type {() => void} */ ask) => { try { ask(); return ''; } catch (e) { return String(/** @type {any} */ (e).code); } };
+  const size = (/** @type {string} */ p) => fs.statSync(p, { throwIfNoEntry: false })?.size, rw = (/** @type {string} */ p) => answer(() => fs.accessSync(p, fs.constants.R_OK | fs.constants.W_OK));
+  /** 這個理由對這個位置成不成立，只問系統 @type {Record<string, (p: string) => boolean>} */ const holds = {
+    missing: p => ['ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP'].includes(answer(() => fs.statSync(p))), folder: p => answer(() => fs.statSync(p)) === 'EACCES',
+    notFile: p => !fs.statSync(p).isFile(), empty: p => size(p) === 0, oneByte: p => size(p) === 1, perm: p => rw(p) === 'EACCES', side: p => rw(p) === 'EACCES',
+  };
+  /** @type {Record<string, (p: string) => void>} */ const states = {
+    good: () => {}, missing: p => fs.rmSync(p), empty: p => fs.writeFileSync(p, ''), oneByte: p => fs.writeFileSync(p, 'x'), perm: p => fs.chmodSync(p, 0o400),
+    notFile: p => { fs.rmSync(p); fs.mkdirSync(p); }, side: p => fs.writeFileSync(p + '-wal', 'w', { mode: 0o400 }),
+  };
+  // 一層連一層的連結：36 層，Mac 不收、Linux 收（40 層以內）。很多個 /.：4,200 個字，兩邊都不收。
+  const long = '/.'.repeat(2100), shapes = ['in/book.db', 'in/./book.db', 'in//book.db', 'in/../in/book.db', 'hop/../book.db', 'n36/./book.db', 'n36/../in/book.db', `in${long}/book.db`, `hop/..${long}/book.db`, 'locked/./book.db', 'in/book.db/', 'gone/../in/book.db', './link.db'];
+  const refused = new Set(), tooFar = new Set();
+  for (const [state, harm] of Object.entries(states)) for (const shape of shapes) {
+    const dir = folder(t), text = `${dir}/${shape}`;
+    for (const each of ['in', 'actual/child', 'locked']) fs.mkdirSync(join(dir, each), { recursive: true });
+    for (const each of ['in', 'actual', 'locked', '.']) fs.writeFileSync(join(dir, each, 'book.db'), 'fake-ledger');
+    fs.symlinkSync('actual/child', join(dir, 'hop')); fs.symlinkSync('in/book.db', join(dir, 'link.db'));
+    for (let i = 1; i <= 36; i++) fs.symlinkSync(i === 1 ? 'in' : `n${i - 1}`, join(dir, `n${i}`));
+    harm(join(dir, shape.startsWith('hop') ? 'actual' : shape.startsWith('locked') ? 'locked' : 'in', 'book.db'));
+    fs.chmodSync(join(dir, 'locked'), 0o600);
+    try {
+      const problem = storeFileProblem(text), system = answer(() => fs.statSync(text)), label = `${state} ${shape.slice(0, 30)}`;
+      if (problem) { refused.add(problem.kind); assert.ok(holds[problem.kind](problem.at), `${label}：說 ${problem.kind}，印 ${problem.at.slice(0, 200)}`); }
+      if (!['ENAMETOOLONG', 'ELOOP'].includes(system)) continue;
+      tooFar.add(system);
+      assert.deepEqual(problem, { kind: 'missing', at: state === 'missing' ? realStoreFile(text).at : text }, label);   // 真的沒有檔的，印它該在的位置
+      if (state === 'good') assert.equal(storeFileProblem(realStoreFile(text).at), null, '前提：一段一段走得到，而且是一個好好的帳本');
+    } finally { fs.chmodSync(join(dir, 'locked'), 0o700); }
+  }
+  assert.deepEqual([...refused].sort(), Object.keys(holds).sort(), '前提：每一種理由都真的出現過');
+  assert.ok(tooFar.has('ENAMETOOLONG'), '前提：真的有系統嫌太長的');
 });
 
 test('真檔走不到底時：說得出是什麼原因、卡在哪裡，路徑裡的 `..` 不自己消掉；連結繞圈也停得下來；真檔不在的，是它該在的位置', needsPermissions, (t) => {

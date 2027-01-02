@@ -142,15 +142,15 @@ async function startServer(c, storeFile) {
   return { code, started, stdout, stderr, api };
 }
 
-/** 讓子行程裡 fs 的某一支函式（連同它的 .native）碰到指定的檔時丟指定的錯誤碼（預先載入的替身），別的檔照常；回傳帶著它的 c。
+/** 讓子行程裡 fs 的某一支函式（連同它的 .native）碰到指定的檔時丟指定的錯誤碼（預先載入的替身），別的檔照常；回傳帶著它的 c。同一個檔有兩種寫法時，兩種都要給。
  * 碰到時在子行程的錯誤輸出留一句，startServer、openViaRepo 會核它真的被碰到過（faultHit）。
- * @template {{root:string, env:Record<string,any>}} C @param {C} c @param {'statSync'|'lstatSync'|'accessSync'|'realpathSync'|'readlinkSync'} name @param {string} code @param {string} path @returns {C & { fault: string }} */
+ * @template {{root:string, env:Record<string,any>}} C @param {C} c @param {'statSync'|'lstatSync'|'accessSync'|'realpathSync'|'readlinkSync'} name @param {string} code @param {string | string[]} path @returns {C & { fault: string }} */
 function withFault(c, name, code, path) {
   const fault = `[替身] ${name} ${code}`;
   const preload = join(c.root, 'tmp', `${name}-${code}-fault.mjs`);
   fs.writeFileSync(preload, `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
     const faulty = (real) => (p, ...rest) => {
-      if (p !== ${JSON.stringify(path)}) return real(p, ...rest);
+      if (!${JSON.stringify([path].flat())}.includes(p)) return real(p, ...rest);
       console.error(${JSON.stringify(fault)});
       throw Object.assign(new Error('stand-in ' + p), { code: '${code}' });
     };
@@ -513,8 +513,12 @@ test('本機檔在、STORE_FILE 直接寫「連到別處的資料夾/../帳本�
   });
   // 走不過去、查不出來的也一樣：印的是另一個卡在哪裡。
   const dir = folder(cases.length), text = `${dir}/hop/../book.db`, written = join(dir, 'actual', 'book.db'), before = listing(dir);
-  const broken = await openViaRepo(withFault(c, 'statSync', 'EIO', text), text);
+  const broken = await openViaRepo(withFault(c, 'statSync', 'EIO', [text, written]), text);
   assert.ok(!broken.ok && broken.stderr.includes('原因：' + JSON.stringify(`資料檔的狀況查不出來（EIO）：${written}`)), broken.stdout + broken.stderr);
+  // 寫得太長，系統走不到；自己一段一段走會走到 actual 裡那個好好的帳本：要查看的是設定寫的那一串，不可以指著它說不在。
+  const long = `${dir}/hop/..${'/.'.repeat(2100)}/book.db`, far = await openViaRepo(c, long);
+  assert.match(far.message, /資料檔不存在或讀不到/);
+  assert.deepEqual(far.stderr.match(/要查看的檔：.*/g), ['要查看的檔：' + JSON.stringify(long.slice(0, 2048) + '…（已截短）')]);
   fs.chmodSync(join(dir, 'actual', 'child'), 0o600);
   const locked = await openViaRepo(c, text);
   fs.chmodSync(join(dir, 'actual', 'child'), 0o700);

@@ -355,6 +355,12 @@ test('檔裡直接寫「連到別處的資料夾/../帳本」：兩種走法走�
     const r = run();
     assertRefused(r, project, reason, () => assert.deepEqual(r.out.match(/：\/.*/g), ['：' + at], '印的是出問題的那一個：' + r.out));
   }
+  // 寫得太長，系統走不到；自己一段一段走會走到 actual 裡那個好好的帳本，不可以指著它說找不到。
+  reset();
+  const long = `${dir}/hop/..${'/.'.repeat(2100)}/book.db`;
+  point(long);
+  const far = run();
+  assertRefused(far, project, REASON.noData, () => assert.deepEqual(far.out.match(/：\/.*/g), ['：' + long], '照設定寫的印：' + far.out));
 });
 
 test('連結裡先走進目錄連結再回上一層（`hop/../main.db`）：照檔案系統真的走到的那一個帳本查，不看連結旁邊同名的那一個', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
@@ -459,7 +465,7 @@ test('檔是空的：拒絕啟動', skipWin, (t) => {
   assertRefused(run(), project, REASON.notAbsolute);
 });
 
-test('檔寫的位置不是 UTF-8：在 npm 之前停下、說是那一行的字讀不懂，不管換成 U+FFFD（�）之後的名字有沒有帳本；真的叫那個名字的照常啟動', skipWin, (t) => {
+test('讀到的位置不是 UTF-8：在 npm 之前停下、說是那一行的字讀不懂，不管換成 U+FFFD（�）之後的名字有沒有帳本；真的叫那個名字的照常啟動；中間有空字元的，網頁拿到的就是檢查過的那一段', skipWin, (t) => {
   const { dir, project, run, point, forget } = makeEntry(t);
   // 單獨一個 FF、只剩半個的中文字、多餘長度的寫法、單獨的代理對：Node 收到時換成一到三個 U+FFFD。
   for (const [name, bytes] of /** @type {[string, number[]][]} */ ([['a', [0xff]], ['b', [0xe5, 0xb8]], ['c', [0xc0, 0xaf]], ['d', [0xed, 0xa0, 0x80]]])) {
@@ -475,6 +481,16 @@ test('檔寫的位置不是 UTF-8：在 npm 之前停下、說是那一行的字
     const ok = run();
     assert.equal(ok.status, 0, '對照：真的叫這個名字的（合法的 UTF-8）要能開：' + ok.out);
     assert.equal(ok.storeFile, other);
+  }
+  // 空字元：Mac 的殼層只讀到它前面那一段；會跳過它、把後面接上去的殼層，接出來的不是 UTF-8。
+  const front = join(dir, 'front.db');
+  writeFileSync(join(project, '.store-file.local'), Buffer.concat([Buffer.from(front), Buffer.from([0, 0xff]), Buffer.from('.db\n')]));
+  for (const there of [false, true]) {
+    if (there) writeFileSync(front, 'fake-ledger');
+    forget();
+    const r = run();
+    if (there && r.called) assert.deepEqual([r.status, r.storeFile], [0, front], r.out);
+    else assertRefused(r, project, r.out.includes('UTF-8') ? REASON.notText : REASON.noData);
   }
 });
 
