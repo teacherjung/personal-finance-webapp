@@ -115,8 +115,14 @@ test('個股研究模型｜占比分子與凍結判斷沿用投資風險規則�
     netWorth: 1000,
     pct: 50,
     capPct: 0,
-    frozen: true
+    frozen: true,
+    others: []
   });
+});
+
+test('個股研究模型｜剛好等於個股上限不凍結，多一分錢就凍結', () => {
+  const frozen = (/** @type {number} */ valueTwd) => stockAllocationForSymbol('TSLA', [{ symbol: 'TSLA', layer: 'stock', valueTwd }], 100, { ibConcentrationPct: 7 }).frozen;
+  assert.deepEqual([frozen(7), frozen(7.01)], [false, true]);
 });
 
 test('個股研究模型｜淨資產不是正數時不捏造占比或凍結結論', () => {
@@ -174,6 +180,25 @@ test('個股研究模型｜情境估值固定用 valuationScenarios，不暴露�
 
   assert.equal(model.valuationScenarios, scenarios);
   assert.equal(Object.hasOwn(model, 'valuation'), false);
+});
+
+test('個股研究模型｜看得出是不是撞名的那一家，交易要對哪幾種幣別也講得出來', () => {
+  const row = (/** @type {string} */ symbol, /** @type {string} */ currency) => ({ symbol, currency, layer: 'stock', quantity: 1, valueTwd: 100 });
+  const says = (/** @type {string} */ symbol, /** @type {string} */ currency, /** @type {any[]=} */ rows) => {
+    const model = buildStockResearchModel({ symbol, currency, rows, research: [{ symbol }], netWorth: 1000 });
+    return [model.otherCompany?.company, model.tradeCurrencies];
+  };
+  const both = (/** @type {string} */ symbol) => [row(symbol, 'USD'), row(symbol, 'GBP')];
+  assert.deepEqual(says('COST', '', both('COST')), [undefined, ['USD']], '名單上的那一家照名單的幣別');
+  assert.deepEqual(says('cost', 'gbp', both('COST')), ['Costco', ['GBP']], '網址寫了幣別的那一家');
+  assert.deepEqual(says('COST', '', [row('COST', 'GBP')]), ['Costco', ['GBP']], '舊書籤沒寫幣別，手上只有撞名的那一家');
+  assert.deepEqual(says('COST', '', []), [undefined, ['USD']], '賣光了，網址也沒寫：照名單');
+  assert.deepEqual(says('COST', 'GBP', []), ['Costco', ['GBP']], '賣光了，網址寫了幣別：還是撞名的那一家');
+  assert.deepEqual(says('AAPL', '', [row('AAPL', 'GBP')]), [undefined, null], '名單上不看幣別的公司，哪一種都是它');
+  assert.deepEqual(says('ZZZ', 'GBP', both('ZZZ')), [undefined, ['GBP']], '沒登記的公司也要聽網址的');
+  assert.deepEqual(says('ZZZ', '', [row('ZZZ', 'GBP'), row('ZZZ', '')]), [undefined, ['GBP']], '沒登記、網址沒寫：照手上那幾筆');
+  assert.deepEqual(says('ZZZ', '', both('ZZZ')), [undefined, ['USD', 'GBP']]);
+  assert.deepEqual([says('ZZZ', '', []), says('ZZZ', '')], [[undefined, []], [undefined, []]], '什麼都沒有、連清單都沒給：不知道');
 });
 
 test('個股研究模型｜所有純函式都不修改輸入資料', () => {

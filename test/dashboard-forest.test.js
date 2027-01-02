@@ -14,15 +14,29 @@ import {
 } from '../public/modules/dashboard-forest.js';
 import { addUp, tidy } from '../public/modules/money-math.js';
 import { US_RATIO } from '../public/modules/signal-tiers.js';
+import { buildSummary } from '../lib/derive.js';
 
 test('總覽融資槓桿格：只有提醒標題說超過上限時才寫「超過上限」，距離太近的警告改報剩下的距離', () => {
   const title = { over: 'IB 融資槓桿 1.50x（超過上限 1.3x，停借新錢）', under: 'IB 融資槓桿 1.89x（借款 1,000 元）' };
   const key = 'ib-leverage';
   assert.equal(leverageNote([{ key, title: title.over, level: 'warn' }], 45.2), '超過上限，停借新錢');
   assert.equal(leverageNote([{ key, title: title.over, level: 'danger' }], 20), '超過上限，停借新錢');
+  assert.equal(leverageNote([{ key, title: 'IB 融資槓桿 1.30x（剛超過上限 1.3x，停借新錢）', level: 'warn' }], 69), '剛超過上限，停借新錢', '兩個數字印得一樣時，要說是剛超過');
   assert.equal(leverageNote([{ key, title: title.under, level: 'danger' }], 37.4), '斷頭距離只剩約 37%');
   assert.equal(leverageNote([{ key, title: title.under, level: 'info' }], 60.1), '斷頭距離約 60%');
   assert.equal(leverageNote([], 80), '斷頭距離約 80%');
+});
+
+test('總覽融資槓桿格：借得少、離強平線卻不到 40% 時也寫「只剩」；剛好 40% 照平常寫', () => {
+  /** 用後端真的算出來的提醒與距離。 @param {number} stock @param {number} loan @param {number} maint 維持率（%） */
+  const note = (stock, loan, maint) => {
+    const { reminders, ib } = buildSummary({ settings: { usdTwd: 1, ibMaintenancePct: maint, ib: { lastEquity: { stock, cash: -loan } } }, accounts: [], holdings: [], transactions: [], subscriptions: [] });
+    assert.ok(ib.leverage < 1.1, '對照：真的借得少');
+    return leverageNote(reminders, ib.mcDist);
+  };
+  assert.equal(note(107, 7, 90), '斷頭距離只剩約 35%');
+  assert.equal(note(100, 6, 90), '斷頭距離約 40%');
+  assert.equal(note(107, 7, 89), '斷頭距離約 41%');
 });
 
 test('總覽跳檔說明：美股加碼講股債比，其他市場加碼講衛星部位', () => {

@@ -116,26 +116,24 @@ export function holdingSubmission(holding, data, freeze, holdings = []) {
   const freezeReasons = [];
 
   const country = countryToSave(holding, data, symbol, holdings);
-  const composition = compOf({ symbol, layer: data.layer, currency: data.currency, country });
-  const oldSymbol = normalizePortfolioSymbol(holding?.symbol);
-  // 原本沒選國家、這次第一次補上，不是換了資產：拿補上的國家當舊值比，否則那一國凍結時會跳「凍結加碼」、按取消就沒存到分類。
-  const oldComposition = holding ? compOf({ symbol: oldSymbol, layer: holding.layer, currency: holding.currency, country: holding.country || country }) : null;
   const saved = { symbol, layer: data.layer, currency: data.currency };
-  const identityChanged = Boolean(holding) && (
-    companyKey(saved) !== companyKey({ symbol: oldSymbol, currency: holding.currency })   // 只改幣別也可能換成撞名的另一家
-    || data.layer !== holding.layer
-    || composition.type !== oldComposition?.type
-    || JSON.stringify(composition.regions) !== JSON.stringify(oldComposition?.regions)
-  );
+  const before = holding ? { symbol: normalizePortfolioSymbol(holding.symbol), layer: holding.layer, currency: holding.currency } : null;
+  const sameHolding = before !== null && companyKey(saved) === companyKey(before);   // 只改幣別也可能換成撞名的另一家
+  // 原本沒選國家、這次第一次補上，不是換了資產：拿補上的國家當舊值比，否則那一國凍結時會跳「凍結加碼」、按取消就沒存到分類。
+  // 同時也改了層的不算：那次存檔做了兩件事，要拿真的舊值比，才不會只問其中一件。
+  const onlyFirstCountry = sameHolding && saved.layer === before.layer && !holding.country;
+  const composition = compOf({ ...saved, country });
+  const oldComposition = before && compOf({ ...before, country: onlyFirstCountry ? country : holding.country });
+  // 三種上限各自比存檔前後：同一檔又沒有多買時，原本就算在裡面的不重問，只問這次才算進去的。
+  const asks = (/** @type {boolean} */ counted, /** @type {boolean} */ countedBefore) => newQty > 0 && counted
+    && (newQty > oldQty || !sameHolding || !countedBefore);
 
-  if (newQty > 0 && (newQty > oldQty || identityChanged)) {
-    // 存檔後這筆若不算個股（例如 ETF 改回正確的層），就跟個股凍結無關。
-    if (freeze.symbols.has(companyKey(saved)) && isSingleCompany(saved)) freezeReasons.push('單一個股上限');
-    for (const region of Object.keys(composition.regions || {})) {
-      if (freeze.regions.has(region)) freezeReasons.push(`${region}上限`);
-    }
-    if (composition.type === 'equity' && freeze.equity) freezeReasons.push('股票總曝險上限');
+  // 存檔後這筆若不算個股（例如 ETF 改回正確的層），就跟個股凍結無關。
+  if (freeze.symbols.has(companyKey(saved)) && asks(isSingleCompany(saved), before !== null && isSingleCompany(before))) freezeReasons.push('單一個股上限');
+  for (const region of Object.keys(composition.regions || {})) {
+    if (freeze.regions.has(region) && asks(true, Object.hasOwn(oldComposition?.regions || {}, region))) freezeReasons.push(`${region}上限`);
   }
+  if (freeze.equity && asks(composition.type === 'equity', oldComposition?.type === 'equity')) freezeReasons.push('股票總曝險上限');
 
   const body = { ...data };
   body.symbol = symbol;

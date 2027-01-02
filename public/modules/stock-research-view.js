@@ -5,6 +5,7 @@
 import { icon } from './icons.js';
 import { formatPortfolioMoney } from './portfolio-format.js';
 import { stockPageHash } from './portfolio-companies.js';
+import { digitsOverCap } from './portfolio-risk.js';
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
 import { rowFees, rowNetSigned } from './securities-view.js';
 import { scorecardResult } from './stock-research-score.js';
@@ -28,7 +29,7 @@ export const STOCK_RESEARCH_INFO = Object.freeze({
   }),
   cap: Object.freeze({
     title: '個股上限怎麼看？',
-    html: '<p>這是以<b>淨資產</b>為分母的軟上限，和投資組合頁使用同一套規則。超過時只會提醒<b>凍結加碼</b>，不會叫你賣，也不會自動賣出持股。</p><p>上限設為 0 代表你對個股採取零容忍：只要有部位就會提醒凍結加碼；這不是設定損壞。</p>'
+    html: '<p>這是以<b>淨資產</b>為分母的軟上限，和投資組合頁使用同一套規則。超過時只會提醒<b>凍結加碼</b>，不會叫你賣，也不會自動賣出持股。</p><p>上限設為 0 代表你對個股採取零容忍：只要有部位就會提醒凍結加碼；這不是設定損壞。</p><p>系統認得是同一家公司的兩個代號（例如 GOOG 和 GOOGL），合起來算，所以「占淨資產」可能比這一頁的市值算出來的大。</p>'
   })
 });
 
@@ -93,10 +94,10 @@ function plainNumber(value, maximumFractionDigits = 2) {
   });
 }
 
-/** @param {unknown} value */
-function percent(value) {
+/** @param {unknown} value @param {number} maximumFractionDigits */
+function percent(value, maximumFractionDigits) {
   const number = finiteOrNull(value);
-  return number == null ? '—' : `${plainNumber(number, 1)}%`;
+  return number == null ? '—' : `${plainNumber(number, maximumFractionDigits)}%`;
 }
 
 /**
@@ -115,17 +116,23 @@ export function safeResearchUrl(value) {
   }
 }
 
+/** @param {any} trade */
+const tradeCurrency = trade => text(trade.currency).toUpperCase();
+
 /**
  * 只取同代號交易並固定成交日新→舊；回傳新陣列，不改原資料。
+ * 有給幣別就連幣別一起對：同一個代號用別的幣別買賣，可能是另一家公司。
  * @param {unknown} symbol
  * @param {unknown} trades
+ * @param {string[]|null} [currencies] 這一家用哪幾種幣別買賣；沒給或空的就只看代號
  */
-export function stockResearchTrades(symbol, trades) {
+export function stockResearchTrades(symbol, trades, currencies = null) {
   const key = normalizePortfolioSymbol(symbol);
   if (!key || !Array.isArray(trades)) return [];
   return trades
     .filter(trade => trade && typeof trade === 'object'
-      && normalizePortfolioSymbol(trade.symbol) === key)
+      && normalizePortfolioSymbol(trade.symbol) === key
+      && (!currencies?.length || currencies.includes(tradeCurrency(trade))))
     .slice()
     .sort((left, right) => (
       String(right.tradeDate || '').localeCompare(String(left.tradeDate || ''))
@@ -176,10 +183,12 @@ export function buildStockResearchViewModel(input = {}) {
     String(right?.date || '').localeCompare(String(left?.date || ''))
   ));
   const usdRate = finiteOrNull(input.usdRate);
+  const trades = stockResearchTrades(model.symbol, input.trades, model.tradeCurrencies);
 
   return {
     symbol: normalizePortfolioSymbol(model.symbol),
     currency: text(model.currency),
+    otherCompany: model.otherCompany,
     name: text(model.name),
     status: objectOrEmpty(model.status),
     availability: objectOrEmpty(model.availability),
@@ -200,7 +209,10 @@ export function buildStockResearchViewModel(input = {}) {
     sources: arrayOrEmpty(research?.sources),
     checkpoints,
     scoreHistory,
-    trades: stockResearchTrades(model.symbol, input.trades),
+    trades,
+    // 分不清是哪一家的交易不可以靜靜混進來，也不可以靜靜少掉：沒列的有哪些、列出來的是不是混了幾種幣別，都交給畫面說。
+    otherTrades: stockResearchTrades(model.symbol, input.trades).filter(trade => !trades.includes(trade)),
+    mixedTrades: Boolean(model.tradeCurrencies) && new Set(trades.map(tradeCurrency)).size > 1,
     fundamentals: input.fundamentals,
     activeTab: normalizeStockResearchTab(input.activeTab),
     // 美元檢視沒有有效匯率時退回台幣，絕不拿 1:1 捏造美元金額。
@@ -271,10 +283,16 @@ function positionHtml(view, h) {
   const allocation = view.allocation;
   const moneyOptions = { viewCurrency: view.viewCurrency, usdRate: view.usdRate };
   const pnl = finiteOrNull(position.pnlTwd) ?? 0;
+  const pct = finiteOrNull(allocation.pct);
   const cap = finiteOrNull(allocation.capPct);
-  const capLabel = cap == null ? '—' : `${plainNumber(cap, 1)}%`;
+  const capLabel = cap == null ? '—' : `${plainNumber(cap, 6)}%`;
+  // 只超過一點點時，占比會跟上限印成同一個數字，標籤寫「剛超過」才看得懂為什麼凍結；印出來反而比上限小就多印幾位。凍結的就是超過的，兩個數都有。
+  const pctDigits = allocation.frozen ? digitsOverCap(Number(pct), Number(cap)) : 1;
+  const justOver = Number(Number(pct).toFixed(pctDigits)) <= Number(cap);
   const capInfo = ` ${h.info('cap', '怎麼看？')}`;
   const heldLabel = position.held ? '' : '<span class="tag">目前未持有</span>';
+  // 市值只算這個代號，占比算整家公司：不寫出還含了誰，兩格會像是對不起來。
+  const others = arrayOrEmpty(allocation.others).map(h.e).join('、');
 
   const item = (/** @type {string} */ label, /** @type {string} */ value, /** @type {string} */ extra = '') => (
     `<div class="stock-position-item"><span>${label}</span><strong class="${extra}">${value}</strong></div>`
@@ -283,14 +301,14 @@ function positionHtml(view, h) {
   return `<section class="stock-position" aria-label="持股摘要">
     <div class="stock-section-heading">
       <div><span class="stock-eyebrow">目前部位</span>${heldLabel}</div>
-      ${allocation.frozen ? '<span class="tag amber">凍結加碼</span>' : ''}
+      ${allocation.frozen ? `<span class="tag amber">${justOver ? '剛超過上限，' : ''}凍結加碼</span>` : ''}
     </div>
     <div class="stock-position-grid">
       ${item('股數', plainNumber(position.quantity, 6))}
       ${item('成本', formatPortfolioMoney(position.costTwd, moneyOptions))}
       ${item('市值', formatPortfolioMoney(position.valueTwd, moneyOptions))}
       ${item('未實現損益', formatPortfolioMoney(pnl, moneyOptions), pnl > 0 ? 'pos' : pnl < 0 ? 'neg' : '')}
-      ${item('占淨資產', percent(allocation.pct))}
+      ${item(others ? `占淨資產（含 ${others}）` : '占淨資產', percent(pct, pctDigits))}
       ${item(`個股上限${capInfo}`, capLabel)}
     </div>
   </section>`;
@@ -481,11 +499,17 @@ function tradesHtml(view, h) {
   const rows = view.trades.length
     ? view.trades.map(trade => tradeRowHtml(trade, h)).join('')
     : '<tr><td colspan="8" class="empty">尚無這檔個股的交易紀錄</td></tr>';
+  const currencies = (/** @type {any[]} */ trades) => [...new Set(trades.map(trade => h.e(tradeCurrency(trade) || '沒寫')))].sort().join('、');
+  const notes = [
+    view.mixedTrades ? `這些交易的幣別不一樣（${currencies(view.trades)}），分不出是不是同一家公司的。` : '',
+    view.otherTrades.length ? `還有 ${view.otherTrades.length} 筆 ${h.e(view.symbol)} 的交易沒列在這裡（幣別：${currencies(view.otherTrades)}）：可能不是同一家公司的，所以不混在一起。到「證券交易」可以看全部。` : ''
+  ].filter(Boolean).map(note => `<p class="stock-trades-note">${note}</p>`).join('');
   return `<section class="stock-section">
     <div class="stock-section-heading">
       <div><h2>我的交易紀錄</h2><span>共 ${view.trades.length} 筆</span></div>
       <span class="muted">每筆依來源原幣顯示，不跨幣別加總</span>
     </div>
+    ${notes}
     <div class="tbl-wrap stock-table-wrap">
       <table class="stock-trades-table">
         <thead><tr><th>成交日</th><th>買賣</th><th class="num">數量</th><th class="num">價格</th><th class="num">費稅</th><th class="num">淨應收付</th><th>幣別</th><th>來源</th></tr></thead>
@@ -514,6 +538,9 @@ function activeTabHtml(view, h) {
   if (view.activeTab === 'fundamentals') {
     return stockFundamentalsHtml({
       cache: view.fundamentals,
+      symbol: view.symbol,
+      currency: view.currency,
+      otherCompany: view.otherCompany,
       watchMetrics: view.watchMetrics,
       legacyMetrics: view.research?.metrics
     }, { esc: h.e });

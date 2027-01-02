@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
 import {
   createStockResearchPage,
   revealActiveStockTab,
@@ -360,6 +361,75 @@ test('個股研究頁控制器｜同代號的兩家公司照網址的幣別各�
   releaseFirst(data.holdings);
   await oldRender;
   assert.match(root.innerHTML, /Costain/, '先按的那一家晚回來，不能蓋掉現在看的這一家');
+});
+
+/** 同代號的兩家：名單上的 Costco（美元）與倫敦的 Costain（英鎊）。 */
+const COSTCO = { id: 'us', symbol: 'COST', name: 'Costco', layer: 'stock', currency: 'USD', quantity: 40, price: 987, avgCost: 800 };
+const COSTAIN = { id: 'uk', symbol: 'COST', name: 'Costain', layer: 'stock', currency: 'GBP', country: '英國', quantity: 400, price: 123, avgCost: 90 };
+
+test('個股研究頁基本面｜撞名的那一家不查、不顯示官方財報；從名單上的那一家切過來，晚回來的也不收', async () => {
+  const official = baseData('COST').fundamentals, missing = { symbol: 'COST', freshness: 'missing', fresh: false, stale: false, fetchedAt: null, data: null };
+  const uk = '#stock?symbol=COST&currency=GBP&tab=fundamentals', us = '#stock?symbol=COST&tab=fundamentals', notice = /系統認得的 COST 是用 USD 買賣的「Costco」；這一檔用 GBP 買賣，當成另一家公司，所以不查、也不顯示/;
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  for (const late of ['讀快取', '背景更新']) for (const arrives of ['新的一頁畫好之後', '網址換了、還沒重畫']) {
+    const where = `${late}在${arrives}才回來`, mount = { innerHTML: '', querySelectorAll: () => [] };
+    /** @type {(value: any) => void} */
+    let release = () => {};
+    const waiting = new Promise(resolve => { release = resolve; });
+    const data = { ...baseData('COST'), holdings: /** @type {any} */ ([COSTCO, COSTAIN]), fundamentals: /** @type {any} */ (late === '讀快取' ? waiting : missing), fundamentalsRefresh: waiting };
+    const page = pageHarness(data, { '[data-stock-fundamentals-root]': mount });
+    const asked = () => page.calls.filter(call => call.path.startsWith('/stock-fundamentals')).length;
+
+    page.setHash(us);
+    const first = page.render();
+    await settle();
+    assert.equal(asked(), late === '讀快取' ? 1 : 2, `${where}：對照，名單上的那一家真的去查了`);
+    const before = [asked(), mount.innerHTML];
+
+    page.setHash(uk);
+    const second = arrives === '新的一頁畫好之後' ? page.render() : null;
+    await settle();
+    if (second) assert.match(page.root.innerHTML, notice, `${where}：對照，新的一頁不必等官方財報就畫好了`);
+    release(official);
+    await first; await settle();
+    await (second || page.render());
+    assert.deepEqual([asked(), mount.innerHTML], before, `${where}：沒有再查，也沒有寫進畫面`);
+    assert.match(page.root.innerHTML, notice, where);
+    assert.doesNotMatch(page.root.innerHTML, /COST Official|data-stock-fundamentals-refresh/, where);
+  }
+
+  const data = { ...baseData('COST'), holdings: /** @type {any} */ ([COSTAIN]) }, page = pageHarness(data);
+  page.setHash(us);
+  await page.render();
+  assert.match(page.root.innerHTML, notice, '舊書籤沒寫幣別，手上只有撞名的那一家');
+  assert.equal(page.calls.some(call => call.path.startsWith('/stock-fundamentals')), false);
+  data.holdings = /** @type {any} */ ([COSTCO, COSTAIN]);
+  await page.render();
+  assert.match(page.root.innerHTML, /COST Official/, '同一個網址，看的是名單上的那一家時照常顯示');
+  assert.doesNotMatch(page.root.innerHTML, notice);
+});
+
+test('個股研究頁控制器｜交易紀錄連幣別一起對：同代號的兩家互切、舊書籤、沒寫幣別、沒登記的公司都不混', async () => {
+  const data = baseData('COST'), trade = (/** @type {string} */ symbol, /** @type {string} */ currency, /** @type {number} */ price) => ({ ...data.securities.trades[0], id: `${symbol}${currency}`, symbol, currency, price });
+  data.securities.trades = [trade('COST', 'USD', 987), trade('cost', 'GBP', 0.91), trade('COST', '', 55), trade('ZZZ', 'USD', 11), trade('ZZZ', 'GBP', 22)];
+  data.research = [...data.research, { ...data.research[0], id: 'r2', symbol: 'ZZZ' }];
+  const page = pageHarness(data), zzz = (/** @type {string} */ currency) => ({ ...COSTCO, id: `z${currency}`, symbol: 'ZZZ', name: 'Zed', currency });
+  const open = async (/** @type {string} */ query, /** @type {any[]} */ holdings) => {
+    data.holdings = holdings;
+    page.setHash(`#stock?${query}&tab=trades`);
+    await page.render();
+    const { document } = new JSDOM(page.root.innerHTML).window;
+    return [[...document.querySelectorAll('.stock-trades-table tbody tr')].map(tr => tr.children[3]?.textContent).join(), ...[...document.querySelectorAll('.stock-trades-note')].map(note => (/（(.*?)）/.exec(note.textContent) || [])[1])];
+  };
+  assert.deepEqual(await open('symbol=COST', [COSTCO, COSTAIN]), ['987', '幣別：GBP、沒寫']);
+  assert.deepEqual(await open('symbol=COST&currency=GBP', [COSTCO, COSTAIN]), ['0.91', '幣別：USD、沒寫']);
+  assert.deepEqual(await open('symbol=COST', [COSTCO, COSTAIN]), ['987', '幣別：GBP、沒寫'], '切回來');
+  assert.deepEqual(await open('symbol=COST', [COSTAIN]), ['0.91', '幣別：USD、沒寫'], '舊書籤沒寫幣別，手上只有撞名的那一家');
+  assert.deepEqual(await open('symbol=COST', []), ['987', '幣別：GBP、沒寫'], '賣光了：照名單');
+  assert.deepEqual(await open('symbol=ZZZ', [zzz('GBP')]), ['22', '幣別：USD'], '沒登記的公司照手上那一筆');
+  assert.deepEqual(await open('symbol=ZZZ&currency=GBP', [zzz('USD'), zzz('GBP')]), ['22', '幣別：USD'], '網址寫了就聽網址的');
+  assert.deepEqual(await open('symbol=ZZZ', [zzz('USD'), zzz('GBP')]), ['22,11', 'GBP、USD'], '兩種都有持股：都列，並說分不出來');
+  assert.deepEqual(await open('symbol=ZZZ', []), ['22,11', 'GBP、USD'], '賣光了、什麼線索都沒有：都列，並說分不出來');
 });
 
 test('個股研究頁控制器｜同代號快速切頁籤時，舊頁晚回來不能蓋掉新頁籤', async () => {

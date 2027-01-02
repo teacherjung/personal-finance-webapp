@@ -215,6 +215,47 @@ test('同代號的兩家公司｜上限、點名、Top 20、研究頁、現價�
   assert.match(researchSectionHtml([uk], [], formatters), /#stock\?symbol=COST&amp;currency=GBP"/);
 });
 
+test('同一家公司的兩個代號｜提醒、凍結名單、研究頁都合起來算：各 4% 就超過 5%；還沒買的那個代號也要問；撞名的不算同一家', () => {
+  const stocks = (/** @type {any[]} */ holdings, /** @type {any} */ settings = {}) => remindersOf(holdings, settings).filter(r => r.key.startsWith('conc-stock-'));
+  const buys = (/** @type {any[]} */ held, /** @type {any} */ more) => holdingSubmission(null, { layer: 'stock', quantity: 1, ...more }, { ...freezeOf(held), regions: new Set(), equity: false }).freezeReasons;
+  for (const [first, currency, second] of [['GOOGL', 'USD', 'GOOG'], ['2330', 'TWD', 'TSM']]) {
+    const held = (/** @type {number} */ price) => [{ symbol: second, layer: 'stock', price }, { symbol: first, currency, layer: 'core', price }];
+    assert.deepEqual([stocks(held(25_000)), [...freezeOf(held(25_000)).symbols]], [[], []], '各 2.5%：剛好等於上限，不算超過');
+    assert.deepEqual(stocks(held(40_000)).map(r => [r.key, r.title, r.limit.name]), [[`conc-stock-${first}`, `${first}＋${second} 8.0%（超過個股上限 5%，凍結加碼）`, `${first}＋${second}`]], '各 4%：只出一則');
+    assert.equal(stocks(held(100), { ibConcentrationPct: 0 }).length, 1, '上限 0：有一點點就算');
+
+    const only = [{ symbol: second, layer: 'stock', price: 60_000 }];
+    assert.deepEqual(stocks(only).map(r => [r.key, r.limit.name]), [[`conc-stock-${first}`, second]], '只持有一個代號：稱呼照舊；key 跟兩個都有的時候一樣，多買一個不會變成「已解除」');
+    assert.deepEqual(buys(only, { symbol: first, currency }), ['單一個股上限'], '換個代號買同一家');
+    assert.deepEqual(buys(only, { symbol: 'COST', currency: 'USD' }), [], '對照：別家不受影響');
+
+    const page = (/** @type {string} */ symbol, /** @type {any[]} */ holdings) => buildStockResearchModel({ symbol, netWorth: 1_000_000, settings: {}, research: [], rows: holdings.map(h => ({ ...h, quantity: 1, valueTwd: h.price })) });
+    const { position, allocation } = page(second, held(40_000));
+    assert.deepEqual([position.valueTwd, allocation.valueTwd, allocation.pct, allocation.frozen, allocation.others], [40_000, 80_000, 8, true, [first]], '市值是這個代號的，占比是整家公司的');
+    assert.deepEqual(page(second, only).allocation.others, [], '手上只有自己這個代號：不可以寫成含了另一個');
+    const sold = [...only, { symbol: first, currency, layer: 'stock', price: 0 }];   // 賣光、還留著那一列（股數 0）
+    assert.deepEqual([stocks(sold).map(r => r.limit.name), page(second, sold).allocation.others], [[second], []], '賣光的那個代號不算在手上');
+    assert.deepEqual(stocks([sold[1]], { ibConcentrationPct: 0 }), [], '整家都賣光：沒有東西可以提醒');
+    const none = [{ symbol: second, layer: 'stock', price: 0 }, sold[1]];
+    assert.deepEqual([page(first, none), page(second, none), page(second, [sold[1]])].map(each => each.allocation.others), [[], [], []], '每一個代號都賣光、或只剩賣光的另一個：沒有東西算在一起，不可以寫「含」');
+    const notHeld = page(first, only);
+    assert.deepEqual([notHeld.position.held, notHeld.allocation.valueTwd, notHeld.allocation.frozen, notHeld.allocation.others], [false, 60_000, true, [second]], '沒持有的那個代號，占比講的也是整家公司');
+  }
+  const twins = [{ symbol: 'TSM', currency: 'GBP', layer: 'stock', price: 40_000 }, { symbol: '2330', currency: 'TWD', layer: 'stock', price: 40_000 }];
+  assert.deepEqual(stocks(twins, { fxTwd: { USD: 1, GBP: 1 } }), [], '英鎊買賣的 TSM 不是台積電：各 4%，不可加成 8%');
+  assert.deepEqual(buys([{ symbol: '2330', currency: 'TWD', layer: 'stock', price: 60_000 }], { symbol: 'TSM', currency: 'GBP' }), []);
+});
+
+test('同一家公司的兩個代號｜代號打得跟稱呼一模一樣的是另一家，不可以蓋掉真的合計', () => {
+  const real = [{ symbol: 'GOOGL', layer: 'stock', price: 40_000 }, { symbol: 'GOOG', layer: 'stock', price: 40_000 }], typed = { symbol: 'GOOGL＋GOOG', layer: 'stock', price: 1_000, country: '美國' };
+  for (const holdings of [[...real, typed], [typed, ...real]]) {
+    assert.deepEqual(remindersOf(holdings).filter(r => r.key.startsWith('conc-stock-')).map(r => [r.key, r.limit.pct]), [['conc-stock-GOOGL', 8]]);
+    assert.deepEqual([...freezeOf(holdings).symbols].sort(), ['GOOG', 'GOOGL']);
+    const share = (/** @type {string} */ symbol) => buildStockResearchModel({ symbol, netWorth: 1_000_000, settings: {}, research: [], rows: holdings.map(h => ({ ...h, quantity: 1, valueTwd: h.price })) }).allocation.valueTwd;
+    assert.deepEqual([share('GOOGL'), share('GOOG'), share('GOOGL＋GOOG')], [80_000, 80_000, 1_000]);
+  }
+});
+
 test('還沒選國家｜撞名的那一家點名時帶幣別，看得出是哪一家', () => {
   const uk = { id: 'uk', symbol: 'COST', layer: 'stock', currency: 'GBP', price: 30_000, valueTwd: 30_000 };
   const hit = remindersOf([uk], { fxTwd: { USD: 1, GBP: 1 } }).find(r => r.key === 'holding-no-country');

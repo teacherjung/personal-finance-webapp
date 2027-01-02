@@ -448,7 +448,7 @@ Yahoo 現階段只負責報價。它不是本功能的財報單一真相，也�
 持股摘要的資料流要明確分工：
 
 - 占比的分母 `netWorth` 取自 `GET /api/summary`。
-- 分子不是 `/api/summary` 直接提供；由 holdings 經 `portfolio-risk.js` 的 `stockExposureBySymbol` 彙總；是否超標則沿用 `portfolioFreeze` 的結果。
+- 分子不是 `/api/summary` 直接提供；由 holdings 經 `portfolio-risk.js` 的 `stockExposureByCompany` 彙總；是否超標則沿用 `portfolioFreeze` 的結果。
 - 同代號股數與成本合併由 P1 的 `stock-research-model.js` 新純函式負責，不另抄投資頁的上限或曝險公式。
 
 ### 第二級：美股官方財報（建議 v2）

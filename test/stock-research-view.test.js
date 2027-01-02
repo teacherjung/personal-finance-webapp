@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { icon } from '../public/modules/icons.js';
 import {
+  STOCK_RESEARCH_INFO,
   STOCK_RESEARCH_TABS,
   buildStockResearchViewModel,
   normalizeStockResearchTab,
@@ -379,6 +380,50 @@ test('個股研究畫面｜交易排序、代號比對與 view model 都不修�
   assert.deepEqual(view.trades.map(trade => trade.id), ['t2', 't1']);
   assert.deepEqual(trades, frozenTrades);
   assert.deepEqual(frozenModel, beforeModel);
+});
+
+test('個股研究畫面｜交易連幣別一起對：對不上、沒寫幣別的不列，但要說出來；列出來的分不出是不是同一家，也要說', () => {
+  const trade = (/** @type {string} */ id, /** @type {string} */ currency, symbol = 'ZZZ') => ({ ...trades[0], id, symbol, currency });
+  const all = [trade('1', 'USD'), trade('2', 'gbp', ' zzz '), trade('3', ''), trade('4', 'USD', 'AAPL')];
+  const shows = (/** @type {string[]|null} */ tradeCurrencies) => {
+    const input = { model: syncedModel({ symbol: 'ZZZ', tradeCurrencies }), trades: all, activeTab: 'trades' };
+    const html = stockResearchViewHtml(input, { esc });
+    assert.match(html, new RegExp(`共 ${buildStockResearchViewModel(input).trades.length} 筆`));
+    return [buildStockResearchViewModel(input).trades.map(each => each.id).join(), ...[...html.matchAll(/stock-trades-note">([^<]*)</g)].map(m => m[1])];
+  };
+  const left = (/** @type {number} */ n, /** @type {string} */ names) => `還有 ${n} 筆 ZZZ 的交易沒列在這裡（幣別：${names}）：可能不是同一家公司的，所以不混在一起。到「證券交易」可以看全部。`;
+  const mixed = (/** @type {string} */ names) => `這些交易的幣別不一樣（${names}），分不出是不是同一家公司的。`;
+
+  assert.deepEqual(shows(['GBP']), ['2', left(2, 'USD、沒寫')]);
+  assert.deepEqual(shows(['USD', 'GBP']), ['1,2', mixed('GBP、USD'), left(1, '沒寫')]);
+  assert.deepEqual(shows([]), ['1,2,3', mixed('GBP、USD、沒寫')], '不知道這一家用什麼幣別：全部列，並說分不出來');
+  assert.deepEqual(shows(null), ['1,2,3'], '名單上不看幣別的公司：全部都是它，不必多說');
+  assert.deepEqual(shows(['JPY']), ['', left(3, 'GBP、USD、沒寫')], '一筆都對不上，也不可以靜靜變成沒有交易');
+
+  const odd = stockResearchViewHtml({ model: syncedModel({ symbol: 'ZZZ', tradeCurrencies: ['GBP'] }), trades: [trade('5', '<b>')], activeTab: 'trades' }, { esc });
+  assert.match(odd, /幣別：&lt;B&gt;/, '幣別可能來自匯入的檔案，一樣要跳脫');
+});
+
+test('個股研究畫面｜占比算進同一家公司的另一個代號時，那一格寫出含了誰；沒有另一個就照舊', () => {
+  const label = (/** @type {string[]|undefined} */ others) => {
+    const model = syncedModel();
+    const html = stockResearchViewHtml({ model: { ...model, allocation: { ...model.allocation, others } }, activeTab: 'overview' }, { esc });
+    return /<span>(占淨資產[^<]*)<\/span>/.exec(html)?.[1];
+  };
+  assert.deepEqual([label(['GOOG']), label(['A<b', 'B']), label([]), label(undefined)], ['占淨資產（含 GOOG）', '占淨資產（含 A&lt;b、B）', '占淨資產', '占淨資產']);
+  assert.match(STOCK_RESEARCH_INFO.cap.html, /系統認得是同一家公司的兩個代號（例如 GOOG 和 GOOGL），合起來算/);
+});
+
+test('個股研究畫面｜只超過上限一點點、占比跟上限印成同一個數字時，標籤寫「剛超過上限」；印出來會比上限小就多印幾位；沒凍結的不寫', () => {
+  /** 標籤、占比、上限各印什麼。 @param {number|null} pct @param {number} capPct @param {boolean} frozen */
+  const shown = (pct, capPct, frozen) => {
+    const html = stockResearchViewHtml({ model: syncedModel({ allocation: { pct, capPct, frozen } }), activeTab: 'overview' }, { esc });
+    return [html.match(/<span class="tag amber">([^<]*凍結加碼)<\/span>/)?.[1], html.match(/<span>占淨資產<\/span><strong class="">([^<]+)/)?.[1], html.match(/怎麼看？[\s\S]*?<strong class="">([^<]+)/)?.[1]];
+  };
+  assert.deepEqual(shown(5.04, 5, true), ['剛超過上限，凍結加碼', '5%', '5%']);
+  assert.deepEqual(shown(5.04, 5.03, true), ['凍結加碼', '5.04%', '5.03%'], '不可以寫成 5% 超過 5%');
+  assert.deepEqual(shown(5.3, 5, true), ['凍結加碼', '5.3%', '5%'], '看得出差別的，照舊');
+  assert.deepEqual([shown(5, 5, false), shown(4.24, 5, false), shown(null, 5, false)], [[undefined, '5%', '5%'], [undefined, '4.2%', '5%'], [undefined, '—', '5%']]);
 });
 
 test('個股研究畫面｜缺美元匯率時留在台幣，不用 1 比 1 捏造美元金額', () => {
