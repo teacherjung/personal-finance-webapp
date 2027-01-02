@@ -12,6 +12,7 @@ import {
   tierZoneHtml,
   withThisMonth,
 } from '../public/modules/dashboard-forest.js';
+import { addUp, tidy } from '../public/modules/money-math.js';
 import { US_RATIO } from '../public/modules/signal-tiers.js';
 
 test('總覽融資槓桿格：只有提醒標題說超過上限時才寫「超過上限」，距離太近的警告改報剩下的距離', () => {
@@ -136,9 +137,11 @@ test('森林總覽月差額：上月為零保留金額，但不捏造百分比',
   assert.equal(change.pct, null);
 });
 
-test('森林總覽月差額：上個月那一筆帶著分以下的小數，什麼都沒變就是 0，不寫成多了或少了一點點', () => {
+test('森林總覽月差額：上個月那一筆帶著算出來的尾數，什麼都沒變就是 0，不寫成多了或少了一點點', () => {
   const since = (/** @type {number} */ before, /** @type {number} */ now) => { const { amount, pct } = dashboardNetWorthChange([{ month: '2026-05', netWorth: before }, { month: '2026-06', netWorth: now }], '2026-06'); return [amount, pct]; };
-  assert.deepEqual([since(77_777.7049, 77_777.7), since(77_777.6951, 77_777.7), since(-77.7049, -77.7)], [[0, 0], [0, 0], [0, 0]]);
+  const less = 700_000.7 + 7_000.7, more = 1_000.1 + 700.7, usd = [70.07, 70.07, 70.07].map(n => n * 31.985123), long = usd.reduce((sum, n) => sum + n, 0);
+  assert.ok(less < 707_001.4 && more > 1_700.8 && tidy(addUp(usd) - long) > 0, '前提：直接加，一個少一點點、一個多一點點；匯率有六位小數的，差到小數第六位');
+  assert.deepEqual([since(less, 707_001.4), since(more, 1_700.8), since(-less, -707_001.4), since(long, addUp(usd))], [[0, 0], [0, 0], [0, 0], [0, 0]]);
   assert.deepEqual(since(77_777.7, 77_777.77)[0], .07, '差幾分錢照樣算');
 });
 

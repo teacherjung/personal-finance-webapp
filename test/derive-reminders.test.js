@@ -90,6 +90,29 @@ test('提醒｜融資槓桿跟著自己訂的上限：超過就出聲，上限�
   assert.equal(row(0, 1), undefined, '沒有借款就沒有這則');
 });
 
+test('提醒｜融資倍數、斷頭距離剛好在門檻上的，照那個分數判斷，帳戶放大縮小都一樣：剛好 1.1 倍要列、剛好等於上限不警告、剛好 40% 不是危險、剛好在強平線上的說已經低於', () => {
+  const USD = 31.17, KS = [3, 5, 6, 10, 11, 12, 20, 22, 44, 53], six = (/** @type {number} */ n) => Number(n.toFixed(6));
+  /** 股票、借款各幾美元 → 提醒的等級、倍數、斷頭距離、有沒有說已經低於強平線。 @param {number} stock @param {number} loan */
+  const at = (stock, loan) => {
+    const s = buildSummary({ settings: { usdTwd: USD, levCapPct: 1.3, ibMaintenancePct: 25, ib: { lastEquity: { stock, cash: -loan } } }, accounts: [], holdings: [], transactions: [], subscriptions: [] }), said = s.reminders.find(r => r.key === 'ib-leverage');
+    return { level: said?.level, lev: s.ib.leverage, far: s.ib.mcDist, below: /已經低於 IB 強平線/.test(said?.detail ?? '') };
+  };
+  const times = (/** @type {number} */ stock, /** @type {number} */ loan) => stock / six(stock - loan), far = (/** @type {number} */ stock, /** @type {number} */ loan) => Math.max(0, 1 - loan / (.75 * stock)) * 100;
+  for (const [why, a, b, cent, want, next, slips] of /** @type {[string, number, number, number, Record<string, any>, Record<string, any>, (stock: number, loan: number) => boolean][]} */ ([
+    ['1.1 倍', 11, 1, -.01, { level: 'info', lev: 1.1 }, { level: undefined }, (s, l) => times(s, l) < 1.1],
+    ['剛好等於上限', 13, 3, .01, { level: 'info', lev: 1.3 }, { level: 'warn' }, (s, l) => times(s, l) > 1.3],
+    ['40%', 20, 9, .01, { level: 'warn', far: 40 }, { level: 'danger' }, (s, l) => far(s, l) < 40],
+    ['在強平線上', 4, 3, -.01, { level: 'danger', far: 0, below: true }, { below: false }, (s, l) => far(s, l) > 0],
+  ])) {
+    assert.ok(KS.some(k => slips(six(a * k * USD), six(b * k * USD))), `前提：直接除，這幾組裡有說錯的（${why}）`);
+    const pick = (/** @type {ReturnType<typeof at>} */ got, /** @type {Record<string, any>} */ like) => Object.fromEntries(Object.keys(like).map(key => [key, /** @type {any} */ (got)[key]]));
+    for (const k of KS) {
+      assert.deepEqual(pick(at(a * k, b * k), want), want, `${why} × ${k}`);
+      assert.deepEqual(pick(at(a * k, b * k + cent), next), next, `${why} × ${k}，借款${cent > 0 ? '多' : '少'}一分`);
+    }
+  }
+});
+
 test('提醒｜匯率進入分批區（高/低各一）', () => {
   assert.ok(hasTitle({ settings: { usdTwd: 33, fxHigh: 32, fxLow: 28 } }, /美元\/台幣.*已達/));
   assert.ok(hasTitle({ settings: { usdTwd: 27, fxHigh: 32, fxLow: 28 } }, /美元\/台幣.*已到 28 以下/));

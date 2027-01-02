@@ -99,7 +99,6 @@
 - `public/modules/cards.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
 - `public/modules/cashflow-model.js`（銀行收支明細的範圍、搜尋、合計與分頁）
 - `public/modules/cashflow.js`〔籃C 補搬點名檔〕〔async guard 管的九個頁面模組＋彈窗呼叫端＋淨值目標／時鐘倒退承重〕
-- `public/modules/cents.js`（金額記到分再加、能撐幾個月怎麼除——**與投資多重命中**）
 - `public/modules/dashboard-forest.js`（總覽的 12 個月視窗與較上月的口徑）
 - `public/modules/dashboard.js`（重繪／`parseLocalDate`）
 - `public/modules/day-refresh.js`（分頁一直開著：隔天、或隔一小時以上再回來，再更新一次股價與今天的數字，然後請目前這一頁重畫）
@@ -113,6 +112,7 @@
 - `public/modules/manual.js`（使用說明書那一頁：目錄、翻頁、拉桿、看完打勾）
 - `public/modules/modal-ownership.js`（#modal-root 世代擁有權純邏輯——r6）〔籃C 補搬點名檔〕
 - `public/modules/modal-shell.js`（共用彈窗邊界）〔籃C 補搬點名檔〕
+- `public/modules/money-math.js`（金額怎麼加、怎麼減、怎麼除、能撐幾個月怎麼算——**與投資多重命中**）
 - `public/modules/monthly-review-card.js`（重繪／`parseLocalDate`）
 - `public/modules/overview-cards.js`（總覽上半部的卡片、圓環、儀表）
 - `public/modules/overview-dialogs.js`（總覽、資產配置頁、銀行收支頁說明視窗的畫面與試算，照參考包 finance-dialogs）
@@ -352,12 +352,12 @@
 - `public/app.js`（`router()` query 路由與開機序列——**與前端、收支多重命中**）〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
 - `public/modules/accounts-model.js`（`portfolio-exposure.js` 的 `fxExposure` 讀它的 `LIABILITY_TYPES` 把負債帳戶翻成負的現金曝險——收支那一列早就明寫「與投資多重命中」，硬規則②要求投資這一列也要點名它，否則只讀投資契約的人不會被導過去）〔#409 補宣告〕
 - `public/modules/categories.js`（僅作為「後端 import public/modules」前例被點名）
-- `public/modules/cents.js`（現金與黃金的合計記到分，跟總覽同一種加法——**與前端多重命中**）
 - `public/modules/etf-weight-check.js`（ETF 比重待確認的卡與核對視窗）
 - `public/modules/fx-rates.js`
 - `public/modules/ib-income-period.js`
 - `public/modules/ib-leverage.js`（融資槓桿的算法，前後端同一份）
 - `public/modules/investment-philosophy.js`（投資哲學怎麼畫）
+- `public/modules/money-math.js`（股票、現金、黃金的合計怎麼加，融資槓桿怎麼除，有沒有超過上限怎麼比——**與前端多重命中**）
 - `public/modules/philosophy-actions.js`（投資哲學的按鈕與存檔）
 - `public/modules/portfolio-activity.js`〔籃C 補搬點名檔（投資頁前端模組分工座位表＋securityTrades）〕
 - `public/modules/portfolio-calculations.js`

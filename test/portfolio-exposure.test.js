@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COMPOSITION, COMPOSITION_AS_OF, compOf, heldEtfSplits, regionDisplayRows, regionExposure, regionSources, companyExposure, companyRegionOf, fxExposure } from '../public/modules/portfolio-exposure.js';
+import { COMPOSITION, COMPOSITION_AS_OF, compOf, equitySources, heldEtfSplits, regionDisplayRows, regionExposure, regionSources, companyExposure, companyRegionOf, fxExposure } from '../public/modules/portfolio-exposure.js';
 import { knownCompany } from '../public/modules/portfolio-companies.js';
+import { buildPortfolioModel } from '../public/modules/portfolio-model.js';
 
 test('幣別曝險｜原型名稱聚合保留金額且不改共用原型或輸入', () => {
   const currencies = ['__proto__', 'constructor', 'toString'];
@@ -170,6 +171,22 @@ test('投資曝險｜現金依匯率換算且正數負債反向計入', () => {
     GBP: { stockTwd: 0, bondTwd: 0, goldTwd: 0, cashTwd: 400, netTwd: 400, holdings: src(), accounts: [['沒有名稱的帳戶', 400]] },
     USD: { stockTwd: 0, bondTwd: 0, goldTwd: 0, cashTwd: -640, netTwd: -640, holdings: src(), accounts: [['沒有名稱的帳戶', -640]] }
   }));
+});
+
+test('投資曝險｜幣別曝險、紀律檢查的「股票來自」跟同一頁的現金、股票是同一筆錢：換算的尾數收掉，分幾筆、哪一筆在前都是同一個數字', () => {
+  const settings = { usdTwd: 32.05 }, cash = (/** @type {number[]} */ ...usd) => usd.map(balance => ({ name: '外幣', type: 'cash', class: '現金', currency: 'USD', balance }));
+  const lots = (/** @type {string} */ symbol, /** @type {string} */ layer, /** @type {number[]} */ values) => values.map(valueTwd => ({ symbol, layer, currency: 'USD', valueTwd }));
+  for (const [raw, whole] of [[170 * 32.05, 5_448.5], [246.785 + 2_265.935 + 226.5935, 2_739.3135]]) assert.ok(raw < whole, `前提：直接乘、直接加，會比 ${whole} 少一點點`);
+  for (const [usd, twd] of /** @type {[number[], number][]} */ ([[[170], 5_448.5], [[99.9, 70.1], 5_448.5], [[7.7, 70.7, 7.07], 2_739.3135], [[7.07, 70.7, 7.7], 2_739.3135]])) {
+    const accounts = cash(...usd), model = buildPortfolioModel([], accounts, settings), { USD } = fxExposure([], accounts, model.fx);
+    assert.deepEqual([model.cashV, USD.cashTwd, USD.netTwd], [twd, twd, twd], `分成 ${usd}`);
+    assert.deepEqual(USD.accounts.map(([, value]) => value), model.cashAccounts.map(each => each.valueTwd));
+  }
+  for (const values of [[70, .7000005, 70.7], [70.7, 70, .7000005], [.7000005, 70.7, 70]]) {
+    const stock = lots('TSLA', 'theme', values), exposure = fxExposure([...stock, ...lots('BND', 'bond', values), ...lots('GLD', 'gold', values)], [], {});
+    assert.deepEqual([equitySources(stock).TSLA, exposure.USD.stockTwd, exposure.USD.holdings.TSLA, exposure.USD.bondTwd, exposure.黃金.goldTwd], Array(5).fill(141.400001), `${values}`);
+  }
+  assert.equal(fxExposure([...lots('TSLA', 'theme', [.1]), ...lots('BND', 'bond', [.2])], [], {}).USD.netTwd, .3);
 });
 
 test('丙｜fxExposure：表上有的幣別（含預設值）照算；表上沒有的幣別（EUR）不計入、不可當台幣', async () => {

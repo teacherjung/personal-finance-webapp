@@ -6,6 +6,7 @@ import { once } from 'node:events';
 import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { addUp } from '../public/modules/money-math.js';
 
 // store.js 載入時就決定路徑，所以所有 app/repo import 都必須放在這行之後。
 const TEST_STORE = join(tmpdir(), `finance-goal-test-${process.pid}.db`);
@@ -131,6 +132,16 @@ test('速度不為正：樣本足夠也不輸出負月份或 Infinity', () => {
   assert.equal(result.monthsSavings, null);
   assert.equal(result.monthsNetWorth, null);
   assert.equal(result.insufficient, false, '這是近期沒有正成長，不是資料不足');
+});
+
+test('整體淨值速度：前兩個月的紀錄帶著算出來的尾數、第三個月沒有，淨資產沒動過就是沒有成長，不寫成幾兆個月以後才到', () => {
+  const usd = [70.07, 70.07, 70.07].map(n => n * 31.985123);
+  for (const [was, now] of [[700_000.7 + 7_000.7, 707_001.4], [usd.reduce((sum, n) => sum + n, 0), addUp(usd)]]) {
+    assert.ok(was < now, '前提：直接加會少一點點');
+    const snapshots = [['2026-04', was], ['2026-05', was], ['2026-06', now]].map(([month, netWorth]) => ({ month, date: `${month}-28`, netWorth }));
+    const { netWorthSamples, netWorthSpeed, monthsNetWorth } = computeGoalTracking(makeDb({ target: 1_000_000, current: now, snapshots }), NOW);
+    assert.deepEqual([netWorthSamples, netWorthSpeed, monthsNetWorth], [3, null, null], String(now));
+  }
 });
 
 test('達標：進度封頂、不出負差距；🎉 報喜進提醒牆一次（使用者 2026-07-23 拍板，推翻 P1 原決定）', () => {

@@ -1,5 +1,5 @@
 // @ts-check
-import { cents } from './cents.js';
+import { changeOf } from './money-math.js';
 import { US_RATIO } from './signal-tiers.js';
 
 /** @typedef {{ month: string, date?: string, netWorth: number }} DashboardSnapshot */
@@ -107,7 +107,7 @@ export function dashboardNetWorthChange(snapshots, currentMonth) {
   const previousMonth = offsetMonth(currentMonth, -1);
   const current = byMonth.get(currentMonth) || null;
   const previous = byMonth.get(previousMonth) || null;
-  const amount = current && previous ? cents(current.netWorth - previous.netWorth) : null;   // 存下來的那一筆可能帶著更多位小數：什麼都沒變的時候要剛好是 0，不可以寫「+0.0 萬」
+  const amount = current && previous ? changeOf(current.netWorth, previous.netWorth) : null;
   return {
     currentMonth, previousMonth, current, previous, amount,
     pct: amount === null || !previous?.netWorth ? null : amount / Math.abs(previous.netWorth) * 100,

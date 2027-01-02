@@ -3,7 +3,7 @@
 // 數字都是算好的（lib/derive.js computeAllocation、modules/rebalance.js），這裡只排版。esc、wan 由呼叫端注入（鐵則 2）。
 
 import { aimedClasses, aimsOf, allocationClass } from './accounts-model.js';
-import { cents } from './cents.js';
+import { addUp } from './money-math.js';
 import { ring, shares, signed, term } from './overview-cards.js';
 import { rebalancePlan } from './rebalance.js';
 import { ASSET_CLASSES, SPEND_COLORS, SPEND_REST } from './theme.js';
@@ -28,14 +28,14 @@ export function assetsModel({ rows, total }, limit) {
 /**
  * 照這組目標存下去，這一頁每一類會是多少：錢從現在算在的那一類，搬到新目標之下會算在的那一類（accounts-model.js 的 allocationClass()，伺服器也用它）。
  * 設定目標的視窗邊填邊問，那裡寫的「現在」才會是存好之後看到的數字，不會照著舊的占比填。
- * 搬的時候也記到分，跟伺服器一樣：搬空的那一類要剛好是 0，剩一點點尾數就會當成還有錢。
+ * 加減也用伺服器那一種算法：搬空的那一類要剛好是 0，剩一點點就會當成還有錢。
  * @param {Model} model @param {Counted[]} accounts @param {{ class: string, targetPct: number }[]} targets @returns {Model}
  */
 export function afterSaving(model, accounts, targets) {
   const aims = aimsOf(targets), before = aimedClasses(model.rows.map(row => ({ class: row.name, targetPct: row.target }))), after = aimedClasses(targets), values = new Map(model.rows.map(row => [row.name, row.value]));
   for (const each of accounts) {
     const from = allocationClass(each, before), to = allocationClass(each, after);
-    if (from !== to) values.set(from, cents((values.get(from) ?? 0) - each.value)).set(to, cents((values.get(to) ?? 0) + each.value));
+    if (from !== to) values.set(from, addUp([values.get(from) ?? 0, -each.value])).set(to, addUp([values.get(to) ?? 0, each.value]));
   }
   const rows = [...new Set([...values.keys(), ...aims.keys()])].map(name => {
     const value = values.get(name) ?? 0, targetPct = aims.get(name) ?? 0, actualPct = model.assets > 0 ? value / model.assets * 100 : 0;

@@ -4,7 +4,7 @@
 // 有 data-ov 的字可以點，視窗內容在 overview-dialogs.js（可支應生活在 overview-info.js）。
 
 import { literalDay } from './calendar-date.js';
-import { cents, monthsOf } from './cents.js';
+import { monthsOf, tidy } from './money-math.js';
 import { dashboardMonthLabel, leverageNote } from './dashboard-forest.js';
 import { loanDay } from './ib-leverage.js';
 import { ASSET_CLASSES as CLASSES, FILL_BAD as NEG, FILL_GOOD as POS, GRID, TRACK } from './theme.js';
@@ -26,7 +26,7 @@ const whole = (/** @type {number} */ n) => `${Math.round(n)}%`;
  * 因為總覽照金額排、資產配置頁照固定的類別順序排，只照先後給的話，同一類在兩頁會差 1%。 @param {number[]} values @param {number} total */
 export function shares(values, total) {
   const exact = values.map(v => v / total * 100), out = exact.map(Math.floor);
-  const order = exact.map((v, i) => [Math.round((v - out[i]) * 1e9), cents(values[i]), i]).sort((x, y) => y[0] - x[0] || y[1] - x[1]);   // 除出來的尾數先收掉：14.5 和 85.5 的小數要算一樣大
+  const order = exact.map((v, i) => [Math.round((v - out[i]) * 1e9), tidy(values[i]), i]).sort((x, y) => y[0] - x[0] || y[1] - x[1]);   // 除出來的尾數先收掉：14.5 和 85.5 的小數要算一樣大
   for (let left = Math.round(exact.reduce((x, y) => x + y, 0)) - out.reduce((x, y) => x + y, 0), i = 0; i < left; i++) out[order[i][2]] += 1;
   return out;
 }
@@ -68,8 +68,8 @@ export const head = (/** @type {string} */ ic, /** @type {string} */ title, /** 
 /** @typedef {import('../../lib/derive.js').buildSummary} BuildSummary */
 /** @typedef {ReturnType<BuildSummary> & { overview: ReturnType<typeof import('../../lib/overview.js').buildOverview>, change: ReturnType<typeof import('./dashboard-forest.js').dashboardNetWorthChange>, today: string, quoted?: string }} Summary /api/summary 加上前端算的本月變動、今天的日期（YYYY-MM-DD），與股價不是今天的時候要寫的那幾個字（day-refresh.js 的 note） */
 
-/** 可支應幾個月；沒有支出紀錄就除不出來。 @param {Summary['overview']} overview */
-const livingMonths = ({ cash, living }) => living.spend > 0 ? Math.floor(monthsOf(cash.total, living.spend)) : null;
+/** 可支應幾個月，連小數；沒有支出紀錄就除不出來。要寫出來時才取整數：先取的話，目標 5.5 個月、剛好撐 5.5 個月的會說不足。 @param {Summary['overview']} overview */
+const livingMonths = ({ cash, living }) => living.spend > 0 ? monthsOf(cash.total, living.spend) : null;
 
 /** 幾個月寫成幾年幾個月：37 個月一眼看不出是三年多。卡片與說明視窗共用，兩邊才會寫成同一個字。 @param {number} months 整數 */
 export const monthsLabel = (months) => months < 12 ? `${months} 個月` : `${Math.floor(months / 12)} 年${months % 12 ? ` ${months % 12} 個月` : ''}`;
@@ -112,7 +112,7 @@ export function overviewTopHtml(s, deps) {
       <section class="ov-card ov-hit"><h2 class="ov-lab">${term('change', '本月淨資產變動')}</h2>${changeHtml(s.change, deps)}</section>
     </div>
     <section class="ov-card ov-three">
-      <div class="ov-hit"><div>${head('lucide-wallet', term('cash', '現金餘額'), icon)}<p class="ov-v mid">${big(wan(cash.total))}</p><p class="ov-sub">${term('months', `可支應生活：<b${months !== null && months < living.goal ? ' class="neg"' : ''}>${months === null ? '—' : monthsLabel(months)}</b>`)}</p></div>
+      <div class="ov-hit"><div>${head('lucide-wallet', term('cash', '現金餘額'), icon)}<p class="ov-v mid">${big(wan(cash.total))}</p><p class="ov-sub">${term('months', `可支應生活：<b${months !== null && months < living.goal ? ' class="neg"' : ''}>${months === null ? '—' : monthsLabel(Math.floor(months))}</b>`)}</p></div>
         ${fundBadge(months, living.goal)}</div>
       <div class="ov-hit"><div>${head('seesaw', term('leverage', '融資槓桿'), icon)}<p class="ov-v mid${lev === Infinity || !ib.hasLoan ? ' words' : ''}${lev > broker.cap ? ' neg' : ''}">${!ib.hasLoan ? '無融資' : lev === Infinity ? '淨值為負' : `${lev.toFixed(2)}×`}</p><p class="ov-sub${alarm ? ' neg' : ''}">${lev === Infinity ? '借款比股票還多，請確認 IBKR' : alarm ? leverageNote(s.reminders, ib.mcDist) : ib.hasLoan && day ? `借款是 ${day} 同步的` : `自訂上限：<b>${broker.cap.toFixed(2)}×</b>`}</p></div>
         ${gauge(lev, broker.cap)}</div>

@@ -5,7 +5,7 @@ import { resolveFxTable, fxFor, fxUsageTracker, holdingCost } from './portfolio-
 import { compOf, regionSources, regionTotals } from './portfolio-exposure.js';
 import { ibLeverage } from './ib-leverage.js';   // 融資槓桿的算法，前後端同一份
 import { LIABILITY_TYPES, accountClass } from './accounts-model.js';   // 負債型帳戶白名單（缺匯率的負債要另計：方向最危險）；帳戶算在哪一類
-import { addUp, cents } from './cents.js';   // 金額記到分：跟總覽的現金、黃金同一種加法
+import { addUp, tidy } from './money-math.js';   // 先取六位小數再加：總覽與提醒也是這樣加，兩頁才會寫出同一個數字
 
 /** @typedef {{ symbol?: string, layer?: string, currency?: string, country?: string, price?: number|string, quantity?: number|string, avgCost?: number|string, cost?: number|string, source?: string }} ModelHolding */
 /** @typedef {{ name?: string, type?: string, class?: string, currency?: string, balance?: number|string, ibCashCur?: string }} ModelAccount */
@@ -27,36 +27,36 @@ export function buildPortfolioModel(holdings, accounts, settings) {
     const f = fxFor(table, h.currency);
     if (Number(h.quantity || 0) !== 0) usage.note(f);   // 零股數不算曝險
     const rate = f.missing ? 0 : f.rate;
-    const valueTwd = Number(h.price || 0) * Number(h.quantity || 0) * rate;
+    const valueTwd = tidy(Number(h.price || 0) * Number(h.quantity || 0) * rate);
     const costTwd = holdingCost(h) * rate;
     return { ...h, valueTwd, costTwd, pnlTwd: valueTwd - costTwd, fxMissing: f.missing, fxSource: f.source };
   });
-  const total = rows.reduce((sum, row) => sum + row.valueTwd, 0);
+  const worth = (/** @type {{ valueTwd: number }[]} */ list) => addUp(list.map(each => each.valueTwd));
+  const total = worth(rows);
   const totalCost = rows.reduce((sum, row) => sum + row.costTwd, 0);
   const totalPnl = total - totalCost;
-
-  const bondV = rows.filter(row => compOf(row).type === 'bond').reduce((sum, row) => sum + row.valueTwd, 0);
-  const goldV = rows.filter(row => compOf(row).type === 'gold').reduce((sum, row) => sum + row.valueTwd, 0);
-  const eqV = total - bondV - goldV;
-  for (const account of accountRows) {
-    const f = fxFor(table, account.currency); const bal = Number(account.balance || 0);
-    if (bal !== 0) usage.note(f, LIABILITY_TYPES.has(account.type || '') || bal < 0);   // 零餘額不算曝險；負債另計
-  }
-  const accTwd = (account) => { const f = fxFor(table, account.currency); return f.missing ? 0 : cents(Number(account.balance || 0) * f.rate); };
-
-  const { stock: ibValTwd, loan: loanTwd, net: netEquity, leverage, basis: ibBasis } = ibLeverage(settings, rows, accountRows, table);
 
   const stockRows = rows.filter(row => compOf(row).type === 'equity');
   const bondRows = rows.filter(row => compOf(row).type === 'bond');
   const goldRows = rows.filter(row => compOf(row).type === 'gold');
+  // 股票也是一檔一檔加，跟後端的提醒一樣：拿總額去扣債券與黃金會留下尾數，一股都沒有也算成有一點點，上限設 0 時就凍結了
+  const eqV = worth(stockRows), bondV = worth(bondRows), goldV = worth(goldRows);
+  for (const account of accountRows) {
+    const f = fxFor(table, account.currency); const bal = Number(account.balance || 0);
+    if (bal !== 0) usage.note(f, LIABILITY_TYPES.has(account.type || '') || bal < 0);   // 零餘額不算曝險；負債另計
+  }
+  const accTwd = (account) => { const f = fxFor(table, account.currency); return f.missing ? 0 : tidy(Number(account.balance || 0) * f.rate); };
+
+  const { stock: ibValTwd, loan: loanTwd, net: netEquity, leverage, basis: ibBasis } = ibLeverage(settings, rows, accountRows, table);
+
   // 負債不是現金也不是黃金：貸款帳戶存著「現金」、欠款又填成正數時，照樣不算。只在這裡排除，因為缺匯率的提醒、融資槓桿與幣別曝險要看整份帳戶。
   // 合計從同一份清單加，點開看到的明細才對得起來。
   const owned = accountRows.filter(account => Number(account.balance) > 0 && !LIABILITY_TYPES.has(account.type || ''))
     .map(account => ({ ...account, valueTwd: accTwd(account) }));
   const goldAccounts = owned.filter(account => accountClass(account) === '黃金');
   const cashAccounts = owned.filter(account => accountClass(account) === '現金');
-  const goldAll = addUp([...goldRows, ...goldAccounts].map(each => each.valueTwd));
-  const cashV = addUp(cashAccounts.map(account => account.valueTwd));
+  const goldAll = worth([...goldRows, ...goldAccounts]);
+  const cashV = worth(cashAccounts);
   const allBase = eqV + bondV + cashV + goldAll;
 
   const regions = regionSources(rows);

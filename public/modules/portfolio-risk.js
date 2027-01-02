@@ -1,6 +1,7 @@
 // @ts-check
-// 投資原則的純風險規則：前端凍結加碼與後端提醒共用同一組上限口徑。
+// 投資原則的純風險規則：前端凍結加碼與後端提醒共用同一組上限口徑，也共用「有沒有超過」的判斷。
 
+import { addUp, overPct } from './money-math.js';
 import { companyKey, isSingleCompany } from './portfolio-companies.js';
 
 /** @typedef {{ ibConcentrationPct?: number|string, equityCapPct?: number|string, countryCapPct?: number|string, chinaCapPct?: number|string, levCapPct?: number|string, ibMaintenancePct?: number|string }} RiskSettings */
@@ -21,20 +22,26 @@ export function portfolioCaps(settings) {
   };
 }
 
+/** 這筆錢有沒有超過淨資產的 cap%；剛好等於不算超過，上限 0 時有一點點就算。 @param {number} value @param {number} netWorth @param {number} cap 佔淨資產的 % */
+export const isOverCap = (value, netWorth, cap) => netWorth > 0 && overPct(value, netWorth, cap);
+
 /**
  * 個股部位依標準化代號彙總；紀律顯示、凍結判斷與後端提醒必須共用，不能讓拆單看起來各自安全。
  * 什麼算個股＝isSingleCompany（層是個股，或代號是登記過的單一公司）；同代號的另一家公司用 companyKey 分開。
  * @param {RiskHolding[]} rows
  */
 export function stockExposureBySymbol(rows) {
-  /** @type {Record<string, number>} */
-  const totals = Object.create(null);
+  /** @type {Record<string, number[]>} */
+  const values = Object.create(null);
   for (const row of rows) {
     if (!isSingleCompany(row)) continue;
     const symbol = companyKey(row);
     if (!symbol) continue;
-    totals[symbol] = (totals[symbol] || 0) + Number(row.valueTwd || 0);
+    (values[symbol] ??= []).push(Number(row.valueTwd || 0));
   }
+  /** @type {Record<string, number>} */
+  const totals = Object.create(null);
+  for (const symbol of Object.keys(values)) totals[symbol] = addUp(values[symbol]);
   return totals;
 }
 
@@ -51,14 +58,14 @@ export function portfolioFreeze(rows, regionMap, equityValue, netWorth, caps) {
   if (!(netWorth > 0)) return freeze;
 
   for (const [symbol, value] of Object.entries(stockExposureBySymbol(rows))) {
-    if (value / netWorth * 100 > caps.stock) freeze.symbols.add(symbol);
+    if (isOverCap(value, netWorth, caps.stock)) freeze.symbols.add(symbol);
   }
 
   for (const [region, value] of Object.entries(regionMap)) {
     if (region === '美國' || region === '其他') continue;
     const cap = region === '中國' ? caps.china : caps.country;
-    if (value / netWorth * 100 > cap) freeze.regions.add(region);
+    if (isOverCap(value, netWorth, cap)) freeze.regions.add(region);
   }
-  freeze.equity = equityValue / netWorth * 100 > caps.equity;
+  freeze.equity = isOverCap(equityValue, netWorth, caps.equity);
   return freeze;
 }

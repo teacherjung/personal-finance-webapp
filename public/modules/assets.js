@@ -151,10 +151,15 @@ function openOtherForm(acc) {
       const type = /** @type {any} */ (root.querySelector('#f_type')), cls = /** @type {any} */ (root.querySelector('#f_class'));
       const fit = () => { cls.parentElement.hidden = isLiabilityAccount({ type: type.value }); };
       followType(root, acc);
-      type.onchange = fit;
       // 新增時種類先填好房產，而房產寫「現金」還是算房產（accounts-model.js 的 accountClass）：只照類別下面那行字填，錢不會進現金餘額。
-      // 打完離開那一格才換，打到一半不動；換了在窗上看得到，再選回房產也可以。
-      cls.onchange = () => { if (type.value === 'property' && cls.value.trim() === '現金') type.value = 'other'; };
+      // 打完離開那一格才換，打到一半不動；換了在窗上看得到，再選回房產也可以。類別又改成別的字，就換回房產：種類不是他選的，不換回去，改一改又改回原樣的房子，會變成別的資產存進去。
+      let moved = false;
+      type.onchange = () => { moved = false; fit(); };
+      cls.onchange = () => {
+        const cash = cls.value.trim() === '現金';
+        if (cash && type.value === 'property') { type.value = 'other'; moved = true; }
+        else if (!cash && moved) type.value = 'property';
+      };
       fit();
     },
     onSubmit: async (data) => {
@@ -395,7 +400,7 @@ function openTargets(model, limit, saved, accounts) {
   const check = () => {
     const after = afterSaving(model, accounts, collect()).rows, now = new Map(after.map(each => [each.name, actualText(each)]));
     // 目標拿掉，錢就算回帳戶上原本打的字。窗上不一定有那個字（例如只比拿掉的名稱多了前後空白），錢會從「現在」裡不見，所以補一列灰的；錢又走了、也沒有填目標，就收掉。正在打的那一列不收，刪掉數字要重打的時候，它不可以不見
-    for (const each of inputs()) if (each.el.dataset.spare !== undefined && !each.pct && !now.has(each.name) && !each.el.contains(document.activeElement)) each.el.remove();
+    for (const each of inputs()) if (each.el.dataset.spare !== undefined && each.pct === 0 && !now.has(each.name) && !each.el.contains(document.activeElement)) each.el.remove();
     const names = inputs().map(each => each.name);
     dialog.querySelector('#tRows').insertAdjacentHTML('beforeend', after.filter(each => !names.includes(each.name)).map(each => row(each, ' data-spare')).join(''));
     const list = inputs(), sum = list.reduce((total, each) => total + each.pct, 0), near = dialog.querySelector('#tLimit').value;
@@ -423,7 +428,7 @@ function openTargets(model, limit, saved, accounts) {
   dialog.querySelector('#tRows').onclick = (/** @type {MouseEvent} */ e) => {
     const line = /** @type {any} */ (/** @type {HTMLElement} */ (e.target).closest('[data-remove]')?.closest('.as-t'));
     if (!line) return;
-    const held = line.classList.contains('held'), next = held ? line : line.nextElementSibling ?? line.previousElementSibling;
+    const held = line.classList.contains('held'), next = held && line.dataset.spare === undefined ? line : line.nextElementSibling ?? line.previousElementSibling;   // 補的那一列要把游標放到別列：錢不在那裡了，check() 才會收掉它
     if (held) line.querySelector('[data-k="targetPct"]').value = ''; else line.remove();
     (next?.querySelector('input') ?? dialog.querySelector('#addRow')).focus();   // 按的那一顆不見了，鍵盤要有地方接著走
     check();

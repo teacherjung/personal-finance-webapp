@@ -4,6 +4,7 @@
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
 import { COMPANY_REGION, MULTI_COUNTRY, companyKey, compositionOutsideTable, knownCompany, needsCountry } from './portfolio-companies.js';
 import { LIABILITY_TYPES } from './accounts-model.js';   // 負債型帳戶白名單的單一真相（見下方 fxExposure 上面那段）
+import { addUp, tidy } from './money-math.js';
 
 /** @typedef {{ type: 'equity'|'bond'|'gold', regions: Record<string, number> }} Composition */
 /** @typedef {{ id?: string, symbol?: string, layer?: string, currency?: string, country?: string, valueTwd: number }} ExposureRow */
@@ -180,7 +181,7 @@ export function equitySources(rows) {
   for (const row of rows) {
     if (compOf(row).type !== 'equity') continue;
     const symbol = companyKey(row);
-    src[symbol] = (src[symbol] || 0) + row.valueTwd;
+    src[symbol] = addUp([src[symbol] ?? 0, row.valueTwd]);
   }
   return src;
 }
@@ -239,12 +240,10 @@ export function fxExposure(rows, accounts, fx) {
   const bucket = (cur) => byCur[cur] = byCur[cur] || /** @type {CurrencyExposure} */ ({ stockTwd: 0, bondTwd: 0, goldTwd: 0, cashTwd: 0, netTwd: 0, holdings: Object.create(null), accounts: [] });
   for (const r of rows) {
     const c = bucket(exposureCurrency(r));
-    const type = compOf(r).type;
-    if (type === 'bond') c.bondTwd += r.valueTwd;
-    else if (type === 'gold') c.goldTwd += r.valueTwd;
-    else c.stockTwd += r.valueTwd;
+    const { type } = compOf(r), kind = type === 'bond' ? 'bondTwd' : type === 'gold' ? 'goldTwd' : 'stockTwd';
+    c[kind] = addUp([c[kind], r.valueTwd]);
     const symbol = companyKey(r);
-    c.holdings[symbol] = (c.holdings[symbol] || 0) + r.valueTwd;
+    c.holdings[symbol] = addUp([c.holdings[symbol] ?? 0, r.valueTwd]);
   }
   for (const a of accounts || []) {
     let bal = Number(a.balance || 0);
@@ -255,11 +254,11 @@ export function fxExposure(rows, accounts, fx) {
     const cur = a.currency || 'TWD';
     const rate = cur === 'TWD' ? 1 : (Object.hasOwn(fx, cur) ? fx[cur] : null);   // 台幣不需要匯率
     if (!(typeof rate === 'number' && rate > 0)) continue;   // 不支援的幣別＝不計入（丙③）；預設匯率已在表裡、照算
-    const c = bucket(cur);
-    c.cashTwd += bal * rate;
-    c.accounts.push([a.name || '沒有名稱的帳戶', bal * rate]);
+    const c = bucket(cur), value = tidy(bal * rate);
+    c.cashTwd = addUp([c.cashTwd, value]);
+    c.accounts.push([a.name || '沒有名稱的帳戶', value]);
   }
-  for (const c of Object.values(byCur)) c.netTwd = c.stockTwd + c.bondTwd + c.goldTwd + c.cashTwd;
+  for (const c of Object.values(byCur)) c.netTwd = addUp([c.stockTwd, c.bondTwd, c.goldTwd, c.cashTwd]);
   return byCur;
 }
 

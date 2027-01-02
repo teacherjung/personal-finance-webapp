@@ -5,7 +5,7 @@
 // 純字串、不碰 document（applyPatch 只動呼叫端交進來的那一塊）：開窗、返回、存檔在 overview-windows.js。
 // 可支應生活（months）參考包沒有，還是 overview-info.js 那一套。
 
-import { addUp } from './cents.js';
+import { addUp, fraction } from './money-math.js';
 import { dashboardMonthLabel, isMonthEnd } from './dashboard-forest.js';
 import { LOAN_LATER, loanDay, loanNote, stockNote } from './ib-leverage.js';
 import { colorOf, shares } from './overview-cards.js';
@@ -83,13 +83,14 @@ export function repay({ assets, debt }, paid) {
 }
 
 /** 股價跌 drop%、借款不變時的槓桿；threshold＝跌多少剛好碰到上限（0＝現在就到了、null＝跌光也碰不到）。
+ * 都用整數相除：跌 0% 的要跟現在的槓桿是同一個數字，剛好碰到上限的也才認得出來。
  * @param {{ market: number, equity: number, cap: number }} account @param {number} drop */
 export function stress({ market, equity, cap }, drop) {
-  const remaining = equity - market * drop / 100;
-  const before = equity > 0 && market > 0 ? market / equity : null;
-  const ratio = remaining > 0 && market > 0 ? market * (100 - drop) / 100 / remaining : null;
-  const threshold = before === null ? null : cap <= before ? 0 : equity >= market ? null : 100 * (cap * equity - market) / (market * (cap - 1));
-  const state = ratio === null ? 'missing' : Math.abs(ratio - cap) < 1e-9 ? 'near' : ratio > cap ? 'over' : 'under';
+  const own = [[equity, 100], [market, drop, -1]];   // 跌了以後剩下的自有資金，乘 100
+  const before = equity > 0 && market > 0 ? fraction([[market]], [[equity]]) : null;
+  const ratio = market > 0 && fraction(own, [[1]]) > 0 ? fraction([[market, 100], [market, drop, -1]], own) : null;
+  const threshold = before === null ? null : cap <= before ? 0 : equity >= market ? null : fraction([[cap, equity, 100], [market, -100]], [[market, cap], [market, -1]]);
+  const state = ratio === null ? 'missing' : ratio === cap ? 'near' : ratio > cap ? 'over' : 'under';
   return { before, ratio, threshold, state };
 }
 
@@ -304,7 +305,7 @@ const SCREENS = {
   },
 
   leverage: ({ s, state, deps }) => {
-    const { icon, esc } = deps, { value: market, loan, basis } = s.overview.broker, equity = market - loan, cap = Number(state.cap ?? s.overview.broker.cap);
+    const { icon, esc } = deps, { value: market, loan, basis } = s.overview.broker, equity = addUp([market, -loan]), cap = Number(state.cap ?? s.overview.broker.cap);
     const base = stress({ market, equity, cap }, 0), day = loan > 0 ? loanDay(basis) : null, date = `IBKR 帳戶${day ? `・借款 ${day} 同步` : ''}`;
     if (base.before === null) return { title: '融資槓桿', icon: 'seesaw', date, html: empty('目前沒有股票市值，或自有資金不足，無法計算槓桿。') };
     const limit = base.threshold, marked = limit !== null && limit > 0 && limit <= 50, at = marked ? limit / 50 : 0;

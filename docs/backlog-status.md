@@ -595,7 +595,7 @@ FIN-057 後半把 `PROJECT.md`「待辦」節搬到[待辦沿革歸檔][p]時逐
 ## 01/02 現金只有一個數字那一支新增（2）
 
 - **FIN-256｜投資組合頁的「幣別曝險」把房子、黃金存摺都寫成現金**。位置：public/modules/portfolio-exposure.js 的 `fxExposure`（每一個帳戶都加進 `cashTwd`）；畫面在 public/modules/portfolio-visuals.js 的 `fxParts`，列印報表在 public/modules/portfolio-report.js 的同名那一段。用假資料量過：活存 70 萬、自住 700 萬、黃金存摺 30 萬、花瓶 7 萬，台幣那一列寫「現金 807 萬」；同一頁的現金占比只算 70 萬。每一種幣別的合計沒有錯，滑過去列的帳戶也對，錯的是拆開來的那個字。完成條件：照 `accountClass` 拆，房產與別的資產有自己的字，列印報表一起；畫面會多一種字，先給本人看過；補考題。值得做的時機：下次動投資組合頁的幣別曝險。 來源：這一支送審前自己量到。
-- **FIN-305｜投資組合頁的股票、債券合計沒有記到分，剛好在四捨五入的邊上時，跟總覽差 1 萬**。位置：public/modules/portfolio-model.js 的 `valueTwd`、`total`、`bondV`、`eqV`；lib/derive.js 的 `computeIb`（總覽的投資組合視窗）。總覽的 `computeAssets` 用 public/modules/cents.js 記到分再加，這兩處直接加，最後幾位小數會跟著持股的先後變。用假資料量過：2,099 美元、11,400 台幣、901 美元三檔照這個先後，匯率 31.2，合計剛好 105,000 元，總覽的股票寫 11 萬，投資組合頁寫 10 萬；換個先後就都是 11 萬。完成條件：兩處改用同一支，成本與損益一起看過；補考題。值得做的時機：下次動投資組合頁的合計。 來源：這一支修掃描的現金那一條時量到，這一支以前就有。
+- **FIN-305｜投資組合頁的成本、損益直接加，剛好在四捨五入的邊上時，持股換個先後就差 1 萬**。位置：public/modules/portfolio-model.js 的 `totalCost`、`totalPnl`；lib/derive.js `computeIb` 的 `totalCost`、`totalPnl`；public/modules/stock-research-model.js 的 `summarizeStockPosition`；public/modules/portfolio-state.js 的 `layerValues`。總資產、市值與現金用 public/modules/money-math.js 加，這幾處直接加，最後幾位小數會跟著持股的先後變。用假資料量過：三檔的成本照 2,099 美元、11,400 台幣、901 美元這個先後，匯率 31.2，合計剛好 105,000 元，投資組合頁的成本寫 10 萬；換個先後，有的寫 11 萬。完成條件：改用同一支，投資組合頁、總覽與研究頁的成本與損益一起看過；補考題。值得做的時機：下次動投資組合頁的合計。 來源：這一支修掃描的現金那一條時量到，這一支以前就有。
 
 ## 停線、封存或其他擁有線（19）
 

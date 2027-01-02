@@ -3,7 +3,7 @@
 // 大數字、一句話、用他自己的數字把算式畫出來、再列要知道的事；可以拉著試，只是試算。
 // 純字串、零 DOM；算法照 lib/derive.js，那邊改了這裡要跟著改。資產配置頁也借 Info 這個形狀開自己的說明（openPlainInfo）。
 
-import { monthsOf } from './cents.js';
+import { monthsOf, tidy } from './money-math.js';
 import { big, monthsLabel } from './overview-cards.js';
 
 /** @typedef {import('./overview-cards.js').Deps} Deps */
@@ -33,14 +33,14 @@ export function overviewInfo(key, s, { wan }) {
       return { title: '可支應生活', icon: 'clock', art: 'months', start: { income: 0, foreign: true },
         controls: `${slider('spend', '每月支出', 1, top, .5, Math.max(1, Math.round(usual * 2) / 2))}${slider('income', '如果每月還有收入', 0, top, .5, 0)}${cash.total > cash.twd ? toggle('foreign', '外幣也算', true) : ''}`,
         show: (v) => {
-          // 除法用 cents.js 的 monthsOf()，跟卡片（overview-cards.js livingMonths）同一個算式：自己除，剛好整除的會少一個月
+          // 用 money-math.js 的 monthsOf()，跟卡片（overview-cards.js livingMonths）同一個算式：自己除，剛好整除的會少一個月
           const { income, foreign } = v, spend = v.spend === undefined ? living.spend : v.spend * M, have = foreign ? cash.total : cash.twd, gap = spend - income * M, months = gap > 0 ? monthsOf(have, gap) : Infinity, cells = Math.min(36, Math.floor(months)), aimed = goal > 0, short = months < goal;   // 目標月數設成 0：沒有夠不夠，只說能撐多久
           const outs = out('spend', monthly(spend)) + out('income', income ? `${income} 萬` : '沒有收入');
           if (!(spend > 0)) return { value: '—', lead: '還沒有銀行支出紀錄，算不出來。', live: hint('先拉下面的「每月支出」試算看看。') + outs };
           return { value: mark(months), lead: income ? `每月收入 ${income} 萬、支出 ${monthly(spend)}。` : `假設從今天起沒有收入，每月仍支出 ${monthly(spend).replace('萬', '萬元')}。`,
             live: equation([[foreign ? '所有現金' : '台幣現金', wan(have)], '÷', [income ? '每月不夠的' : '平均每月支出', gap > 0 ? monthly(gap) : '沒有不夠'], '＝', ['可支應時間', mark(months)]], !aimed ? '' : short ? 'bad' : 'good')
               + `<div class="oi-months" aria-hidden="true">${Array.from({ length: Math.max(goal, cells) }, (_, i) => `<i class="${i >= cells ? 'lack' : i < goal ? 'goal' : ''}"></i>`).join('')}</div>
-            ${aimed ? `<p class="oi-cap"><span><i class="goal"></i>目標 <b>${goal} 個月</b></span><span><i class="${short ? 'lack' : ''}"></i>${months === Infinity ? '收入比支出多，現金不會變少' : short ? `還差 <b>${Math.ceil(goal - months)} 個月</b>` : `比目標多 <b>${Math.floor(months) - goal} 個月</b>`}</span></p>` : months === Infinity ? '<p class="oi-cap"><span><i></i>收入比支出多，現金不會變少</span></p>' : ''}${outs}` };
+            ${aimed ? `<p class="oi-cap"><span><i class="goal"></i>目標 <b>${goal} 個月</b></span><span><i class="${short ? 'lack' : ''}"></i>${months === Infinity ? '收入比支出多，現金不會變少' : short ? `還差 <b>${Math.ceil(Number((goal - months).toFixed(9)))} 個月</b>` : `比目標多 <b>${Math.max(0, tidy(Math.floor(months) - goal))} 個月</b>`}</span></p>` : months === Infinity ? '<p class="oi-cap"><span><i></i>收入比支出多，現金不會變少</span></p>' : ''}${outs}` };
         },
         notes: [['支出基準', '過去 6 個月有紀錄的月份，銀行支出的平均。'], ...(living.unsure ? [/** @type {[string, string]} */ (['可能偏高', '信用卡花的比銀行支出還多，多半是銀行對帳單還沒匯入；補匯之後會比較準。'])] : []),
           ['排除轉帳', '在自己的帳戶之間轉帳，不算支出。沒登記帳號的帳戶多半認不出來，會算成支出。'], ['一次性', '標成「一次性」的收支，這裡也不算。']], go: ['#cashflow', '查看銀行收支'] };

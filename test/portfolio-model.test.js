@@ -86,6 +86,16 @@ test('投資模型｜負債不算進現金與黃金：存著「現金」或「�
   assert.deepEqual(model.missingFx, [{ currency: 'EUR', count: 1, liabilities: 1 }], '不算進現金，缺匯率的提醒還是要說到這筆負債');
 });
 
+test('投資模型｜股票總額直接加：持股換個先後都一樣；只有債券和黃金就是 0，不留下一點點', () => {
+  const at = (/** @type {string} */ symbol, /** @type {string} */ layer, /** @type {number} */ price, currency = 'TWD') => ({ symbol, layer, currency, price, quantity: 1, avgCost: 1 });
+  const three = [at('CSPX', 'core', 547, 'USD'), at('VT', 'core', 2_362, 'USD'), at('QQQM', 'core', 3_341, 'USD')], stocks = (/** @type {any[]} */ rows) => buildPortfolioModel(rows, [], { usdTwd: 31.2, ib: {} }).eqV;
+  const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].map(order => order.map(i => three[i]));
+  assert.equal(new Set(orders.map(rows => rows.reduce((sum, row) => sum + Number((row.price * 31.2).toFixed(6)), 0))).size, 2, '前提：每一檔先取過六位，直接加還是會跟著先後變');
+  assert.deepEqual([...new Set(orders.map(stocks))], [195_000]);
+  assert.ok(1_000.7 + 2_000.77 - 1_000.7 - 2_000.77 > 0, '前提：拿總額去扣，會留下一點點');
+  assert.equal(stocks([at('00719B', 'bond', 1_000.7), at('IAU', 'gold', 2_000.77)]), 0);
+});
+
 test('投資模型｜缺官方淨值時用 IB 持股與負現金算槓桿', () => {
   const model = buildPortfolioModel(holdings, accounts, {
     usdTwd: 32,

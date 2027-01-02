@@ -26,6 +26,7 @@ test('投資計算｜斷頭距離維持既有公式與無融資退路', () => {
   assert.equal(marginCallDistance(1_000_000, 400_000, 25), 46.666666666666664);
   assert.equal(marginCallDistance(1_000_000, 800_000, 25), 0);
   assert.equal(marginCallDistance(1_000_000, 0, 25), null);
+  assert.deepEqual([100, 130].map(maint => marginCallDistance(1_000_000, 300_000, maint)), [0, 200], '維持率打成 100% 以上，照公式算出來是多少就是多少，不可以整頁讀不到');
 });
 
 test('投資計算｜交易損益換匯依 pnlBase、IBKR 匯率、USD、設定匯率排序', () => {

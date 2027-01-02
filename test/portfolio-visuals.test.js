@@ -243,6 +243,8 @@ test('投資視覺｜紀律檢查：小國收成一句；超過上限的再小�
   const tight = disciplineSection([], sourcesOf(map), 1000, 1000, 1, { ...caps, country: 2 }, 0, 0, formatters);
   assert.deepEqual(labels(tight).map(t => t.split('（')[0]), ['日本', '英國', '中國'], '2.2% 超過 2% 的上限，不可以收進「都在上限內」');
   assert.doesNotMatch(disciplineSection([], sourcesOf({ 美國: 900, 日本: 60 }), 960, 1000, 1, caps, 0, 0, formatters), /都在上限內/);
+  assert.ok(20.79 / 630 * 100 > 3.3, '前提：直接除成百分比，剛好 3.3% 的會多一點點');
+  assert.match(disciplineSection([], sourcesOf({ 美國: 600, 英國: 20.79 }), 620.79, 630, 1, { ...caps, country: 3.3 }, 0, 0, formatters), /英國 3\.3%：佔比小，都在上限內。/, '剛好等於上限的，也還在上限內');
 });
 
 test('投資視覺｜公司穿透維持來源、排行、涵蓋率與空狀態', () => {
@@ -317,4 +319,6 @@ test('紀律檢查：逐列判讀——在上限內顯示 ✓、剛好等於上�
   assert.equal(tag2('中國（穿透）'), '凍結', '10% > 5% 要凍結');
   assert.equal(tag2('IB 融資槓桿'), '停借', '1.4x > 1.3x 要停借');
   assert.equal(tag2('股票總曝險'), '✓', '沒動到的列不受影響');
+  const even = tagsOf(disciplineSection(rows, sourcesOf({ 美國: 120, 中國: 20 }), 174, NET, 1.3, caps, 200, 60, formatters));
+  assert.equal(even('IB 融資槓桿'), '✓', '剛好 1.3x 不算超過');
 });
