@@ -12,16 +12,31 @@ import {
   tierZoneHtml,
   withThisMonth,
 } from '../public/modules/dashboard-forest.js';
+import { addUp, tidy } from '../public/modules/money-math.js';
 import { US_RATIO } from '../public/modules/signal-tiers.js';
+import { buildSummary } from '../lib/derive.js';
 
 test('總覽融資槓桿格：只有提醒標題說超過上限時才寫「超過上限」，距離太近的警告改報剩下的距離', () => {
   const title = { over: 'IB 融資槓桿 1.50x（超過上限 1.3x，停借新錢）', under: 'IB 融資槓桿 1.89x（借款 1,000 元）' };
   const key = 'ib-leverage';
   assert.equal(leverageNote([{ key, title: title.over, level: 'warn' }], 45.2), '超過上限，停借新錢');
   assert.equal(leverageNote([{ key, title: title.over, level: 'danger' }], 20), '超過上限，停借新錢');
+  assert.equal(leverageNote([{ key, title: 'IB 融資槓桿 1.30x（剛超過上限 1.3x，停借新錢）', level: 'warn' }], 69), '剛超過上限，停借新錢', '兩個數字印得一樣時，要說是剛超過');
   assert.equal(leverageNote([{ key, title: title.under, level: 'danger' }], 37.4), '斷頭距離只剩約 37%');
   assert.equal(leverageNote([{ key, title: title.under, level: 'info' }], 60.1), '斷頭距離約 60%');
   assert.equal(leverageNote([], 80), '斷頭距離約 80%');
+});
+
+test('總覽融資槓桿格：借得少、離強平線卻不到 40% 時也寫「只剩」；剛好 40% 照平常寫', () => {
+  /** 用後端真的算出來的提醒與距離。 @param {number} stock @param {number} loan @param {number} maint 維持率（%） */
+  const note = (stock, loan, maint) => {
+    const { reminders, ib } = buildSummary({ settings: { usdTwd: 1, ibMaintenancePct: maint, ib: { lastEquity: { stock, cash: -loan } } }, accounts: [], holdings: [], transactions: [], subscriptions: [] });
+    assert.ok(ib.leverage < 1.1, '對照：真的借得少');
+    return leverageNote(reminders, ib.mcDist);
+  };
+  assert.equal(note(107, 7, 90), '斷頭距離只剩約 35%');
+  assert.equal(note(100, 6, 90), '斷頭距離約 40%');
+  assert.equal(note(107, 7, 89), '斷頭距離約 41%');
 });
 
 test('總覽跳檔說明：美股加碼講股債比，其他市場加碼講衛星部位', () => {
@@ -134,6 +149,14 @@ test('森林總覽月差額：上月為零保留金額，但不捏造百分比',
   ], '2026-06');
   assert.equal(change.amount, 80);
   assert.equal(change.pct, null);
+});
+
+test('森林總覽月差額：上個月那一筆帶著算出來的尾數，什麼都沒變就是 0，不寫成多了或少了一點點', () => {
+  const since = (/** @type {number} */ before, /** @type {number} */ now) => { const { amount, pct } = dashboardNetWorthChange([{ month: '2026-05', netWorth: before }, { month: '2026-06', netWorth: now }], '2026-06'); return [amount, pct]; };
+  const less = 700_000.7 + 7_000.7, more = 1_000.1 + 700.7, usd = [70.07, 70.07, 70.07].map(n => n * 31.985123), long = usd.reduce((sum, n) => sum + n, 0);
+  assert.ok(less < 707_001.4 && more > 1_700.8 && tidy(addUp(usd) - long) > 0, '前提：直接加，一個少一點點、一個多一點點；匯率有六位小數的，差到小數第六位');
+  assert.deepEqual([since(less, 707_001.4), since(more, 1_700.8), since(-less, -707_001.4), since(long, addUp(usd))], [[0, 0], [0, 0], [0, 0], [0, 0]]);
+  assert.deepEqual(since(77_777.7, 77_777.77)[0], .07, '差幾分錢照樣算');
 });
 
 test('森林總覽月差額：淨資產減少保留負號與負百分比', () => {

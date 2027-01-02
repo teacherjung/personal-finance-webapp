@@ -1,5 +1,5 @@
 // 總覽定案的樣式（字體、顏色、積木）給其他分頁照著用：名字對得上、值只寫一份。
-// 守不到：畫面好不好看、別的分頁有沒有照著用；styles.css 自己讀的變數；變數在那個位置讀不讀得到（例如 --u 只在 .ov-board 裡面有）；
+// 守不到：畫面好不好看、別的分頁有沒有照著用；變數在那個位置讀不讀得到（例如 --u 只在 .ov-board 裡面有）；
 // 可支應生活視窗自己的月數格（.oi-months、.oi-cap）跟資產類別同色，意思不同，各寫各的。
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,6 +23,14 @@ test('總覽的樣式檔（overview.css）讀的變數都有人定義：名字�
   const used = names(overview, /var\((--[a-z0-9-]+)\)/g);
   assert.ok(used.size > 20, '沒有抓到總覽用的變數，這一題等於沒比');
   assert.deepEqual([...used].filter(name => !defined.has(name)), [], '這些變數沒有定義：去 public/styles.css 的 :root 補，或改對名字');
+});
+
+test('public/styles.css 自己讀的變數也都有人定義：沒有定義的灰字會靜靜照外層的深色字顯示', () => {
+  const text = noComment(styles);
+  const inline = readdirSync(new URL('../public/modules/', import.meta.url)).filter(file => file.endsWith('.js')).flatMap(file => [...names(read(`public/modules/${file}`), /[";\s](--[a-z0-9-]+):/g)]);
+  const defined = new Set([...names(text, /(--[a-z0-9-]+)\s*:/g), ...inline]), used = names(text, /var\((--[a-z0-9-]+)\)/g);
+  assert.ok(used.size > 20, '沒有抓到變數，這一題等於沒比');
+  assert.deepEqual([...used].filter(name => !defined.has(name)), []);
 });
 
 test('共用的值只寫一份：總覽的樣式檔、卡片與走勢圖的程式都讀共用的，不另外手寫；數字的圓體有宣告', () => {

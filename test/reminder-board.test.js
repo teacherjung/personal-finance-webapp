@@ -142,6 +142,16 @@ test('明細分三張卡，最急的那一類排最前面；占比與上限用�
   assert.doesNotMatch(detailOf([insurance]), /信用卡/, '沒有卡費那一列就不講它');
 });
 
+test('個股剛好在上限邊上：等於上限就沒有「投資上限」那張卡；超過不到 0.1 照樣講得出來，兩個數字不會看起來反而比上限小；解除之後那一句寫「剛超過」', () => {
+  /** 淨資產 100 元、只有一檔 TSLA 時後端給的提醒。 @param {number} price @param {number} cap */
+  const from = (price, cap) => buildSummary(/** @type {any} */ ({ settings: { usdTwd: 31, ibConcentrationPct: cap }, transactions: [], subscriptions: [],
+    accounts: [{ id: 'c', type: 'cash', class: '現金', currency: 'TWD', balance: 100 - price }], holdings: [{ id: 'h', symbol: 'TSLA', layer: 'stock', price, quantity: 1 }] })).reminders;
+  assert.doesNotMatch(detailOf(from(7, 7)), /投資上限|TSLA/);
+  for (const cap of [5, 5.03]) assert.match(words(detailOf(from(5.04, cap))), /1 項凍結加碼 .*個股 TSLA 5\.0% 5\.0% 不到 0\.1 凍結加碼＝/, `上限 ${cap}%`);
+  const cleared = from(5.04, 5).filter(r => r.key === 'conc-stock-TSLA');
+  assert.match(words(detailOf(from(5, 5), { ...seen, reminders: { ...seen.reminders, cleared } })), /已解除：TSLA 5\.0%（剛超過個股上限 5%，凍結加碼）/);
+});
+
 test('各種到期的說法：續費、停用、今天、逾期；名字空白也讀得通；名字裡有「卡」就不再寫信用卡', () => {
   const said = (/** @type {any} */ d, /** @type {Partial<Reminder>} */ more = {}) => rowsOf(detailOf([make('k', 'warn', '訂閱', { due: due(d), ...more })]))[0];
   assert.equal(said({ kind: 'subscription', name: 'Netflix' }), '2 天後 12/21（一） Netflix 續費 訂閱追蹤');

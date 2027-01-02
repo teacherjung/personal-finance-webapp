@@ -1,8 +1,9 @@
 // @ts-check
 // 個股研究頁的純資料模型：組持股、研究、占比與顯示狀態，不碰 DOM、API 或資料庫。
 
-import { companyKey, rowsOfCompany } from './portfolio-companies.js';
-import { portfolioCaps, portfolioFreeze, stockExposureBySymbol } from './portfolio-risk.js';
+import { addUp } from './money-math.js';
+import { companyKey, knownCompany, rowsOfCompany } from './portfolio-companies.js';
+import { portfolioCaps, portfolioFreeze, stockExposureByCompany } from './portfolio-risk.js';
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
 
 /** @typedef {{ symbol?: unknown, name?: unknown, currency?: unknown, layer?: unknown, quantity?: unknown, costTwd?: unknown, valueTwd?: unknown, pnlTwd?: unknown }} StockRow */
@@ -79,12 +80,13 @@ export function summarizeStockPosition(symbol, rows, currency = '') {
   };
   if (!key || !Array.isArray(rows)) return summary;
 
-  for (const row of /** @type {StockRow[]} */ (rowsOfCompany({ symbol: key, currency: usefulText(currency) }, rows))) {
+  const held = /** @type {StockRow[]} */ (rowsOfCompany({ symbol: key, currency: usefulText(currency) }, rows));
+  summary.costTwd = addUp(held.map(row => finiteNumber(row.costTwd)));
+  summary.valueTwd = addUp(held.map(row => finiteNumber(row.valueTwd)));
+  summary.pnlTwd = addUp(held.map(row => finiteNumber(row.pnlTwd)));
+  for (const row of held) {
     summary.positionCount += 1;
     summary.quantity += finiteNumber(row.quantity);
-    summary.costTwd += finiteNumber(row.costTwd);
-    summary.valueTwd += finiteNumber(row.valueTwd);
-    summary.pnlTwd += finiteNumber(row.pnlTwd);
     if (!summary.name) summary.name = usefulText(row.name);
     if (!summary.currency) summary.currency = usefulText(row.currency).toUpperCase();
   }
@@ -93,7 +95,7 @@ export function summarizeStockPosition(symbol, rows, currency = '') {
 }
 
 /**
- * 個股占比分子沿用 stockExposureBySymbol，凍結判斷沿用 portfolioFreeze；
+ * 個股占比分子沿用 stockExposureByCompany（同一家公司的另一個代號也算在內，others 講得出是哪幾個），凍結判斷沿用 portfolioFreeze；
  * 分母由未來 P4 從 /api/summary 傳入。
  * @param {unknown} symbol
  * @param {unknown} rows
@@ -114,15 +116,16 @@ export function stockAllocationForSymbol(symbol, rows, netWorth, settings = {}, 
   const safeSettings = settings && typeof settings === 'object' ? settings : {};
   const caps = portfolioCaps(/** @type {any} */ (safeSettings));
   const denominator = finiteNumber(netWorth);
-  const exposures = stockExposureBySymbol(safeRows);
-  const valueTwd = key ? finiteNumber(exposures[key]) : 0;
+  const company = stockExposureByCompany(safeRows).find(({ symbols }) => symbols.includes(key));
+  const valueTwd = company ? company.value : 0;
   const freeze = portfolioFreeze(safeRows, {}, 0, denominator, caps);
   return {
     valueTwd,
     netWorth: denominator,
     pct: denominator > 0 ? valueTwd / denominator * 100 : null,
     capPct: caps.stock,
-    frozen: key ? freeze.symbols.has(key) : false
+    frozen: key ? freeze.symbols.has(key) : false,
+    others: company ? company.held.filter(([held, value]) => value && held !== key).map(([held]) => held) : []   // 每個代號都賣光時 held 照舊全列（要有名字），這裡不能跟著寫「含」
   };
 }
 
@@ -188,9 +191,18 @@ export function buildStockResearchModel(input = {}) {
   const research = findStockResearch(symbol, input.research);
   const status = researchStatusOf(research?.status);
   const availability = stockResearchAvailability(position.held, Boolean(research), Boolean(symbol));
+  const asked = usefulText(input.currency).toUpperCase(), currency = asked || position.currency;
+  const known = knownCompany({ symbol, currency });
+  const held = /** @type {StockRow[]} */ (Array.isArray(input.rows) ? rowsOfCompany({ symbol }, input.rows) : []);
   return {
     symbol,
-    currency: usefulText(input.currency) || position.currency,
+    currency,
+    // 名單上用這個代號的是哪一家：官方財報照代號查會查到那一家。null＝沒有撞名。
+    otherCompany: known ? null : knownCompany({ symbol }),
+    // 這一家用哪幾種幣別買賣，交易紀錄照這個對：名單上的公司照名單，其他的照網址，網址沒寫就照手上那幾筆。
+    // null＝名單上不看幣別的公司，哪一種幣別都是它；空的＝不知道。
+    tradeCurrencies: known ? (known.currency === 'ANY' ? null : [known.currency])
+      : asked ? [asked] : [...new Set(held.map(row => usefulText(row.currency).toUpperCase()).filter(Boolean))],
     name: position.name,
     position,
     research,

@@ -2,6 +2,7 @@
 // 個股研究卡：把研究內容與表單規格整理成純資料／HTML，不碰 DOM、API 或頁面狀態。
 
 import { icon } from './icons.js';
+import { addUp } from './money-math.js';
 import { stockPageHash } from './portfolio-companies.js';
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
 
@@ -21,12 +22,12 @@ function researchHoldings(rows) {
     if (row.layer !== 'stock') continue;
     const symbol = normalizePortfolioSymbol(row.symbol);
     if (!symbol) continue;
-    if (!grouped[symbol]) grouped[symbol] = { ...row, symbol, costTwd: 0, pnlTwd: 0 };
-    grouped[symbol].costTwd += Number(row.costTwd || 0);
-    grouped[symbol].pnlTwd += Number(row.pnlTwd || 0);
+    if (!grouped[symbol]) grouped[symbol] = { ...row, symbol, costs: [], pnls: [] };
+    grouped[symbol].costs.push(Number(row.costTwd || 0));
+    grouped[symbol].pnls.push(Number(row.pnlTwd || 0));
     if (!grouped[symbol].name && row.name) grouped[symbol].name = row.name;
   }
-  return Object.values(grouped);
+  return Object.values(grouped).map(({ costs, pnls, ...holding }) => ({ ...holding, costTwd: addUp(costs), pnlTwd: addUp(pnls) }));
 }
 
 /** @param {any} holding @param {(value:any)=>string} esc */

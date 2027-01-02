@@ -5,7 +5,8 @@ import { ACCENT, CHART, PALETTE } from './theme.js';
 import { marginCallDistance } from './portfolio-calculations.js';
 import { bySize, companyExposure, companyRegionOf, equitySources, fxExposure, REGION_MIN_PCT, regionDisplayRows, showsRegionAlone, unclassifiedRows } from './portfolio-exposure.js';
 import { ETF_COUNTRIES, MULTI_COUNTRY, companyKey } from './portfolio-companies.js';
-import { stockExposureBySymbol } from './portfolio-risk.js';
+import { digitsOverCap, isOverCap, stockExposureByCompany } from './portfolio-risk.js';
+import { addUp } from './money-math.js';
 
 /** @typedef {{ id?: string, symbol?: string, layer?: string, currency?: string, country?: string, valueTwd: number }} VisualRow */
 /** @typedef {{ name?: string, type?: string, currency?: string, balance?: number }} VisualAccount */
@@ -46,16 +47,16 @@ const barFill = (value, maxValue, color) => Math.round(Math.abs(value)) > 0
   ? `<div class="tip-fill" style="width:${(Math.abs(value) / maxValue * 100).toFixed(1)}%;background:${color}"></div>` : '';
 
 // 上限黑線固定在每條 bar 的同一位置（CAP_X%），讓各列黑線上下對齊；
-// 綠/紅長度照「值 ÷ 上限」等比縮放，超過的部分往右畫紅。
-/** @param {number} value @param {number} cap */
-function capBar(value, cap) {
+// 綠/紅長度照「值 ÷ 上限」等比縮放，超過的部分往右畫紅。有沒有超過由呼叫的人判斷：剛好等於上限的，這裡除出來可能多一點點。
+/** @param {number} value @param {number} cap @param {boolean} over */
+function capBar(value, cap, over) {
   const CAP_X = 70;
-  if (!(cap > 0) && value > 0) {
+  if (!(cap > 0) && over) {
     return `<div class="cap-bar"><div class="cb-over tip-fill" style="width:${100 - CAP_X}%;margin-left:${CAP_X}%"></div><div class="cb-mark" style="left:${CAP_X}%"></div></div>`;
   }
   const ratio = cap > 0 ? value / cap : 0;
   const okW = Math.max(0, Math.min(ratio, 1)) * CAP_X;
-  const overW = ratio > 1 ? Math.min((ratio - 1) * CAP_X, 100 - CAP_X) : 0;
+  const overW = over ? Math.min((ratio - 1) * CAP_X, 100 - CAP_X) : 0;
   // okW 是長度（%），不是金額；跟 1e-6 比只為了擋掉正負相抵後的浮點尾差，免得零被最短寬度撐成一點。
   return `<div class="cap-bar">${okW > 1e-6 ? `<div class="cb-ok tip-fill" style="width:${okW.toFixed(1)}%"></div>` : ''}${overW > 0 ? `<div class="cb-over tip-fill" style="width:${overW.toFixed(1)}%"></div>` : ''}<div class="cb-mark" style="left:${CAP_X}%"></div></div>`;
 }
@@ -93,33 +94,36 @@ export function disciplineSection(rows, regionSources, equityValue, netWorth, le
   if (!(netWorth > 0)) return '';
   const { escapeHtml: esc, formatPercent: fmtPct } = formatters;
   const percentOfNetWorth = (value) => value / netWorth * 100;
-  const row = (label, value, cap, tip, unit = '%', overLabel = '凍結') => {
-    const over = value > cap;
+  const row = (label, value, cap, over, tip, unit = '%', overLabel = '凍結') => {
     const finite = isFinite(value);
-    const valueText = unit === 'x' ? (finite ? value.toFixed(2) + 'x' : '∞') : fmtPct(value);
+    const digits = unit === 'x' ? 2 : over ? digitsOverCap(value, cap) : 1;
+    const valueText = unit === 'x' ? (finite ? value.toFixed(digits) + 'x' : '∞') : fmtPct(value, digits);
     const capText = unit === 'x' ? cap + 'x' : cap + '%';
-    const tag = over ? `<b class="neg rv-tag">${overLabel}</b>` : '<span class="pos rv-tag">✓</span>';
+    // 只超過一點點、印出來跟上限同一個數字時，標「剛超過」才看得懂為什麼是紅的。
+    const word = Number(value.toFixed(digits)) <= cap ? '剛超過' : overLabel;
+    const tag = over ? `<b class="neg rv-tag">${word}</b>` : '<span class="pos rv-tag">✓</span>';
     return `<div class="rrow cap-row tip-row" tabindex="0" data-bar="${label}">
       <span class="nowrap">${label}</span>
-      ${capBar(finite ? value : cap * 2, cap)}
+      ${capBar(finite ? value : cap * 2, cap, over)}
       <span class="rval"><span class="rv-val">${valueText}</span><span class="rv-sep">/</span><span class="rv-cap">${capText}</span>${tag}</span>
       ${barTip(tip, formatters)}
     </div>`;
   };
+  const shareRow = (label, value, cap, tip) => row(label, percentOfNetWorth(value), cap, isOverCap(value, netWorth, cap), tip);
   const items = [];
-  items.push(row('股票總曝險', percentOfNetWorth(equityValue), caps.equity, [['股票來自', bySize(equitySources(rows))]]));
-  Object.entries(stockExposureBySymbol(rows)).sort((a, b) => b[1] - a[1])
-    .forEach(([symbol, value]) => items.push(row(esc(symbol), percentOfNetWorth(value), caps.stock, [['直接持有', [[symbol, value]]]])));
+  items.push(shareRow('股票總曝險', equityValue, caps.equity, [['股票來自', bySize(equitySources(rows))]]));
+  stockExposureByCompany(rows).sort((a, b) => b.value - a.value)
+    .forEach(({ name, held, value }) => items.push(shareRow(esc(name), value, caps.stock, [['直接持有', bySize(held)]])));
   const capOf = (/** @type {string} */ region) => region === '中國' ? caps.china : caps.country;
   const capped = bySize(Object.entries(regionSources).filter(([region]) => region !== '美國' && region !== '其他').map(([region, item]) => /** @type {[string, number]} */ ([region, item.v])));
   // 佔比小的國家收成一句，免得這張卡變成一長串；超過上限的再小也要列（上限可以設成 0）。
-  const listed = capped.filter(([region, value]) => showsRegionAlone(region, value, equityValue) || percentOfNetWorth(value) > capOf(region));
+  const listed = capped.filter(([region, value]) => showsRegionAlone(region, value, equityValue) || isOverCap(value, netWorth, capOf(region)));
   const quiet = capped.filter(entry => !listed.includes(entry));
-  listed.forEach(([region, value]) => items.push(row(`${esc(region)}（${ETF_COUNTRIES.includes(region) ? '穿透' : '直接持有'}）`, percentOfNetWorth(value), capOf(region), [[`${region}來自`, bySize(regionSources[region].src)]])));
-  items.push(row('IB 融資槓桿', leverage, caps.lev, [['IB 帳戶', bySize([['持股', ibValueTwd], ['借款', loanTwd]])]], 'x', '停借'));
+  listed.forEach(([region, value]) => items.push(shareRow(`${esc(region)}（${ETF_COUNTRIES.includes(region) ? '穿透' : '直接持有'}）`, value, capOf(region), [[`${region}來自`, bySize(regionSources[region].src)]])));
+  items.push(row('IB 融資槓桿', leverage, caps.lev, leverage > caps.lev, [['IB 帳戶', bySize([['持股', ibValueTwd], ['借款', loanTwd]])]], 'x', '停借'));
   const unclassified = unclassifiedRows(rows);
   // data-edit-h：與持股表的編輯鈕同一個入口，點代號直接開那一筆的編輯窗。
-  const unclassifiedHtml = unclassified.length ? `<p class="cap-unclassified"><b>${new Set(unclassified.map(companyKey)).size} 檔還沒選國家</b>（佔淨資產 ${fmtPct(percentOfNetWorth(unclassified.reduce((sum, item) => sum + item.valueTwd, 0)))}，沒算進國家上限）：${unclassified
+  const unclassifiedHtml = unclassified.length ? `<p class="cap-unclassified"><b>${new Set(unclassified.map(companyKey)).size} 檔還沒選國家</b>（佔淨資產 ${fmtPct(percentOfNetWorth(addUp(unclassified.map(item => item.valueTwd))))}，沒算進國家上限）：${unclassified
     .map(item => `<button type="button" class="btn-link btn-sm" data-edit-h="${esc(item.id)}">${esc(companyKey(item))}</button>`).join('')}</p>` : '';
   return `<div class="chart-card" style="margin-bottom:16px">
     <h3><button type="button" class="info-link" id="disciplineInfo">紀律檢查</button></h3>

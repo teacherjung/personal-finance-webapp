@@ -700,8 +700,8 @@ th.sortable:hover .sort-tri { color: var(--text-dim); }
 /* 紀律檢查右側：值｜/｜上限｜狀態 各占固定欄位，右對齊 → 上下對齊 */
 .cap-row .rval { display: grid; grid-template-columns: 52px 8px 40px 40px; gap: 4px; align-items: baseline; justify-self: end; }
 .cap-row .rv-val { text-align: right; }
-.cap-row .rv-sep { text-align: center; color: var(--muted); }
-.cap-row .rv-cap { text-align: right; color: var(--muted); }
+.cap-row .rv-sep { text-align: center; color: var(--text-dim); }
+.cap-row .rv-cap { text-align: right; color: var(--text-dim); }
 .cap-row .rv-tag { text-align: right; }
 /* 紀律檢查卡：現值 vs 上限 進度條（黑刻度＝上限、紅＝超標溢出） */
 .cap-row { grid-template-columns: 140px 1fr 190px; --tip-left: 152px; }

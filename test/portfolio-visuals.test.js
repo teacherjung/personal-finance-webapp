@@ -124,6 +124,16 @@ test('投資視覺｜紀律檢查鎖住上限、斷頭距離、零上限與文�
   assert.equal(disciplineSection(rows, {}, 80, 0, 1, caps, 0, 0, formatters), '');
 });
 
+test('投資視覺｜紀律檢查：上限設成 0 的時候，長條紅不紅跟標籤一樣；淨值為負的槓桿寫停借，也是紅的', () => {
+  const caps = { equity: 90, stock: 5, china: 0, country: 15, lev: 0, maint: 25 };
+  const read = (/** @type {number} */ china, /** @type {number} */ leverage) => {
+    const { document } = new JSDOM(disciplineSection([], sourcesOf({ 中國: china }), 0, 100_000, leverage, caps, 0, 30, formatters)).window;
+    return ['中國（穿透）', 'IB 融資槓桿'].map(name => { const row = document.querySelector(`.rrow[data-bar="${name}"]`); return [row?.querySelector('.rv-val')?.textContent, row?.querySelector('.rv-tag')?.textContent, Boolean(row?.querySelector('.cb-over'))]; });
+  };
+  assert.deepEqual(read(104.4 + 202.8 - 307.2, Infinity), [['0.0%', '✓', false], ['∞', '停借', true]]);
+  assert.deepEqual(read(7_000, 1), [['7.0%', '凍結', true], ['1.00x', '停借', true]]);
+});
+
 test('投資視覺｜斷頭距離旁邊寫明股票與借款各是哪天的；沒有借款就沒有這一句', () => {
   const caps = { equity: 90, stock: 5, china: 0, country: 15, lev: 1.3, maint: 25 }, basis = '股票照最近一次抓到的股價算，借款是 11/20 同步的。';
   const said = loan => disciplineSection([], {}, 80, 100, 1.4, caps, 100, loan, formatters, basis);
@@ -159,6 +169,22 @@ test('投資視覺｜同一個股拆成多列時只顯示一列合計曝險，�
   assert.deepEqual(tipsOf(html).AAPL, ['直接持有', 'AAPL＝6 元']);
   assert.equal([...new JSDOM(html).window.document.querySelectorAll('.cap-row > .nowrap')].filter(n => n.textContent === 'AAPL').length, 1);
   assert.match(html, /AAPL[\s\S]*6\.0%[\s\S]*5%[\s\S]*凍結/);
+});
+
+test('投資視覺｜紀律檢查把同一家公司的兩個代號合成一列，滑過看得到各多少錢；打得跟稱呼一樣的代號、撞名的另一家都自己一列', () => {
+  const html = (/** @type {any[]} */ rows, stock = 5) => disciplineSection(rows, {}, 0, 100, 1, { equity: 90, stock, china: 15, country: 15, lev: 1.3, maint: 25 }, 0, 0, formatters);
+  /** 每一列：[稱呼, 佔比, 標籤, 滑過看到的]。 */
+  const stocksIn = (/** @type {string} */ card) => card.split('<div class="rrow cap-row ').slice(2, -1).map(cell => [
+    /<span class="nowrap">([^<]*)</.exec(cell)?.[1], /rv-val">([^<]*)</.exec(cell)?.[1], /rv-tag">([^<]*)</.exec(cell)?.[1],
+    [...cell.matchAll(/bar-tip-line"><span>([^<]*)<\/span><span class="nowrap">([^<]*)</g)].map(m => `${m[1]} ${m[2]}`).join('、')]);
+  const own = (/** @type {string} */ symbol, /** @type {number} */ valueTwd, over = {}) => ({ symbol, layer: 'stock', currency: 'USD', valueTwd, ...over });
+  assert.deepEqual(stocksIn(html([own('GOOG', 3), own('GOOGL', 5), own('GOOGL＋GOOG', 1), own('TSM', 2.5), own('2330', 2.5, { currency: 'TWD' }), own('TSM', 0.5, { currency: 'GBP' })])), [
+    ['GOOGL＋GOOG', '8.0%', '凍結', 'GOOGL 5 元、GOOG 3 元'],
+    ['2330＋TSM', '5.0%', '✓', 'TSM 3 元、2330 3 元'],
+    ['GOOGL＋GOOG', '1.0%', '✓', 'GOOGL＋GOOG 1 元'],
+    ['TSM（GBP）', '0.5%', '✓', 'TSM（GBP） 1 元']
+  ]);
+  assert.deepEqual(stocksIn(html([own('GOOG', 1), own('GOOGL', 1)], 0)).map(row => row[2]), ['凍結'], '上限 0：有部位就算');
 });
 
 test('投資視覺｜幣別曝險維持底層資產拆解、負債方向與排序', () => {
@@ -243,6 +269,55 @@ test('投資視覺｜紀律檢查：小國收成一句；超過上限的再小�
   const tight = disciplineSection([], sourcesOf(map), 1000, 1000, 1, { ...caps, country: 2 }, 0, 0, formatters);
   assert.deepEqual(labels(tight).map(t => t.split('（')[0]), ['日本', '英國', '中國'], '2.2% 超過 2% 的上限，不可以收進「都在上限內」');
   assert.doesNotMatch(disciplineSection([], sourcesOf({ 美國: 900, 日本: 60 }), 960, 1000, 1, caps, 0, 0, formatters), /都在上限內/);
+  assert.ok(20.79 / 630 * 100 > 3.3, '前提：直接除成百分比，剛好 3.3% 的會多一點點');
+  assert.match(disciplineSection([], sourcesOf({ 美國: 600, 英國: 20.79 }), 620.79, 630, 1, { ...caps, country: 3.3 }, 0, 0, formatters), /英國 3\.3%：佔比小，都在上限內。/, '剛好等於上限的，也還在上限內');
+});
+
+/** 紀律檢查的每一列：列名 → [占比/上限, 標籤, 有沒有紅色那一段]。 @param {string} html */
+const capRows = (html) => Object.fromEntries([...new JSDOM(html).window.document.querySelectorAll('.cap-row')].map(row => {
+  const text = (/** @type {string} */ selector) => row.querySelector(selector).textContent.trim();
+  return [text('.nowrap').split('（')[0], [`${text('.rv-val')}/${text('.rv-cap')}`, text('.rv-tag'), Boolean(row.querySelector('.cb-over'))]];
+}));
+
+test('投資視覺｜紀律檢查：剛好等於上限是 ✓、沒有紅色那一段；多一點點、印出來是同一個數字就標「剛超過」、有紅色', () => {
+  /** 淨資產 100 元；四種上限都剛好用滿，再多 extra 元；槓桿一直剛好在上限。 @param {number} extra */
+  const card = (extra) => {
+    const { 'IB 融資槓桿': leverage, ...rows } = capRows(disciplineSection([{ symbol: 'TSLA', layer: 'stock', valueTwd: 7 + extra }], sourcesOf({ 美國: 7, 台灣: 14 + extra, 中國: 28 + extra }), 55 + extra, 100, 1,
+      { equity: 55, stock: 7, china: 28, country: 14, lev: 1, maint: 25 }, 0, 0, formatters));
+    assert.deepEqual(leverage, ['1.00x/1x', '✓', false]);
+    return rows;
+  };
+  assert.deepEqual(card(0), { 股票總曝險: ['55.0%/55%', '✓', false], TSLA: ['7.0%/7%', '✓', false], 中國: ['28.0%/28%', '✓', false], 台灣: ['14.0%/14%', '✓', false] });
+  assert.deepEqual(card(0.04), { 股票總曝險: ['55.0%/55%', '剛超過', true], TSLA: ['7.0%/7%', '剛超過', true], 中國: ['28.0%/28%', '剛超過', true], 台灣: ['14.0%/14%', '剛超過', true] });
+  assert.deepEqual(card(0.07), { 股票總曝險: ['55.1%/55%', '凍結', true], TSLA: ['7.1%/7%', '凍結', true], 中國: ['28.1%/28%', '凍結', true], 台灣: ['14.1%/14%', '凍結', true] }, '看得出差別的照舊');
+});
+
+test('投資視覺｜紀律檢查：印一位小數會比上限小就多印幾位；沒超過的照印一位；上限 0 時一分錢也標「剛超過」', () => {
+  const tsla = (/** @type {number} */ valueTwd, /** @type {number} */ stock, netWorth = 100) => capRows(disciplineSection([{ symbol: 'TSLA', layer: 'stock', valueTwd }], {}, 0, netWorth, 1,
+    { equity: 90, stock, china: 15, country: 15, lev: 1.3, maint: 25 }, 0, 0, formatters)).TSLA;
+  assert.deepEqual(tsla(5.04, 5.03), ['5.04%/5.03%', '凍結', true], '不可以寫成 5.0% 超過 5.03%');
+  assert.deepEqual(tsla(5.0349, 5.03), ['5.03%/5.03%', '剛超過', true]);
+  assert.deepEqual(tsla(5.02, 5.03), ['5.0%/5.03%', '✓', false]);
+  assert.deepEqual(tsla(500_000.01, 5, 10_000_000), ['5.0%/5%', '剛超過', true], '一千萬裡多一分錢也是超過');
+  assert.deepEqual([tsla(0.01, 0, 10_000_000), tsla(0, 0, 10_000_000)], [['0.0%/0%', '剛超過', true], ['0.0%/0%', '✓', false]]);
+});
+
+test('投資視覺｜紀律檢查：超過的那一段紅色照超過幾成畫，最多畫到底', () => {
+  const red = (/** @type {number} */ valueTwd) => /class="cb-over tip-fill" style="width:([\d.]+)%"/.exec(disciplineSection([{ symbol: 'TSLA', layer: 'stock', valueTwd }], {}, 0, 100, 1,
+    { equity: 90, stock: 10, china: 15, country: 15, lev: 1.3, maint: 25 }, 0, 0, formatters))?.[1];
+  assert.deepEqual([red(10), red(11), red(14), red(70)], [undefined, '7.0', '28.0', '30.0']);
+  const borrowed = disciplineSection([], {}, 0, 100, Infinity, { equity: 90, stock: 10, china: 15, country: 15, lev: 1.3, maint: 25 }, 100, 100, formatters);
+  assert.equal(/class="cb-over tip-fill" style="width:([\d.]+)%"/.exec(borrowed)?.[1], '30.0', '借款跟市值一樣多、算不出倍數：也畫到底');
+});
+
+test('投資視覺｜紀律檢查：小國剛好等於上限，照樣收進「都在上限內」那一句；多一分錢就自己一行', () => {
+  /** 淨資產 1,000 元，丹麥的上限 1.4%。 @param {number} value */
+  const denmark = (value) => {
+    const html = disciplineSection([], sourcesOf({ 美國: 900, 丹麥: value }), 1000, 1000, 1, { equity: 100, stock: 5, china: 15, country: 1.4, lev: 1.3, maint: 25 }, 0, 0, formatters);
+    return [capRows(html).丹麥, /<p class="muted small"[^>]*>([^<]*都在上限內。)/.exec(html)?.[1]];
+  };
+  assert.deepEqual(denmark(14), [undefined, '丹麥 1.4%：佔比小，都在上限內。']);
+  assert.deepEqual(denmark(14.01), [['1.4%/1.4%', '剛超過', true], undefined]);
 });
 
 test('投資視覺｜公司穿透維持來源、排行、涵蓋率與空狀態', () => {
@@ -317,4 +392,7 @@ test('紀律檢查：逐列判讀——在上限內顯示 ✓、剛好等於上�
   assert.equal(tag2('中國（穿透）'), '凍結', '10% > 5% 要凍結');
   assert.equal(tag2('IB 融資槓桿'), '停借', '1.4x > 1.3x 要停借');
   assert.equal(tag2('股票總曝險'), '✓', '沒動到的列不受影響');
+  const near = (/** @type {number} */ leverage) => tagsOf(disciplineSection(rows, sourcesOf({ 美國: 120, 中國: 20 }), 174, NET, leverage, caps, 200, 60, formatters))('IB 融資槓桿');
+  assert.deepEqual([near(1.2999), near(1.3), near(1.3003), near(1.31), near(Infinity)], ['✓', '✓', '剛超過', '停借', '停借'], '剛好 1.3x 不算超過；印出來跟上限同一個數字、實際超過一點點的，標「剛超過」');
+  assert.match(disciplineSection(rows, sourcesOf({ 美國: 120, 中國: 20 }), 174, NET, Infinity, caps, 200, 200, formatters), /<span class="rv-val">∞<\/span>/, '借款跟市值一樣多：不可以印成 Infinityx');
 });

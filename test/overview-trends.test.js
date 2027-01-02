@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { dashboardNetWorthChange, withThisMonth } from '../public/modules/dashboard-forest.js';
 import { axisTicks, flowRows, mountTrends, optionsHtml, rangeStart, startAt, statsHtml, trendSvg, trendsHtml, worthRanges, worthRows } from '../public/modules/overview-trends.js';
 
 const wan = n => { const w = Math.abs(n) / 10000; return `${n < 0 ? '−' : ''}${w >= 10 ? Math.round(w).toLocaleString('en-US') : w.toFixed(1)} 萬`; };
@@ -153,6 +154,26 @@ test('本月、今年的第一筆用上個月、去年 12 月的每月紀錄（�
     if (range !== '1w') assert.deepEqual(rows(range, [last('2026-02-25', 77)], [start, 99])[0], [start, 99], range);
   }
   assert.deepEqual(rowsOf([last('2026-02-25', 77)], [], '2026-03', '2026-03-20', 120).mtd, [], '沒有每天的紀錄時，不可以只剩上個月那一點');
+});
+
+test('本月、今年：錢沒有動過就寫 0.0 萬，不帶加減號；上一期那一筆帶著算出來的尾數、每天的只記到元，都不算有動。差一元以上的照算', () => {
+  for (const [was, now] of [[700_000.7 + 7_000.7, 707_001.4], [1_000.1 + 700.7, 1_700.8]]) {
+    assert.notEqual(was, now, '前提：直接加會差一點點');
+    const at = (/** @type {number[]} */ ...days) => worthRanges({ snapshots: [['2025-12', 31], ['2026-02', 28]].map(([month, day]) => ({ month, date: `${month}-${day}`, netWorth: was })), netWorth: now }, days.map((netWorth, i) => ({ date: `2026-03-1${i}`, netWorth })), '2026-03', '2026-03-20');
+    for (const range of ['mtd', 'ytd']) {
+      assert.deepEqual(at(Math.round(now))[range].rows?.slice(1).map(row => texts(statsHtml('worth', row, deps)).slice(1)), Array(2).fill([['0.0萬', ''], ['0.0%', '']]), `${range} ${now}`);
+      assert.deepEqual(at(Math.round(now) + 7)[range].rows?.map(row => row.amount && Math.round(row.amount * 10) / 10), [null, Math.round((Math.round(now) + 7 - now) * 10) / 10, 0], `${range} ${now}`);
+    }
+  }
+});
+
+test('走勢圖「本月」的今天那一點，跟上面的「本月淨資產變動」同一個數字，差不到一元、差半分也一樣；跟每天那筆只記到元的比，不到一元才當成沒有動', () => {
+  for (const [was, now, want] of [[10_000, 10_000.5, .5], [10_000, 10_000.005, .01], [20_000, 20_000.005, .01], [10_000.005, 10_000, -.01], [20_000.005, 20_000, -.01], [20_000.5, 20_000.5, 0], [10_000, 17_000.5, 7_000.5]]) {
+    const snapshots = [{ month: '2026-02', date: '2026-02-28', netWorth: was }], days = ['2026-03-15', '2026-03-17'].map(date => ({ date, netWorth: Math.round(now) }));
+    const card = dashboardNetWorthChange(withThisMonth(snapshots, { month: '2026-03', date: '2026-03-20', netWorth: now }), '2026-03').amount, { mtd, '1w': week } = worthRanges({ snapshots, netWorth: now }, days, '2026-03', '2026-03-20');
+    const amounts = (/** @type {any} */ range) => range.rows.map((/** @type {any} */ row) => row.amount), day = Math.abs(Math.round(now) - was) < 1 ? 0 : want + (Math.round(now) - now);
+    assert.deepEqual([card, amounts(mtd), amounts(week)], [want, [null, day, day, want], [null, 0, 0]], `${was} → ${now}`);
+  }
 });
 
 test('今天那一點用總覽上面的淨資產，不用早先讀到的；沒有任何每天的紀錄就不無中生有；讀不到跟沒有紀錄分開', () => {

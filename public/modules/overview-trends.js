@@ -3,6 +3,7 @@
 // 數字照 /api/summary 與 /api/dailyValues 給的畫，收支不在這裡重算。wan、icon 由呼叫端注入（鐵則 2）；插進畫面的文字只有月份與金額，沒有使用者打的字。
 
 import { dashboardCashflowSeries, dashboardMonthLabel, dashboardNetWorthChange, dashboardSnapshotSeries, isDashboardDate, isDashboardMonth } from './dashboard-forest.js';
+import { changeOf } from './money-math.js';
 import { big, signed } from './overview-cards.js';
 import { FILL_BAD, FILL_GOOD, LINE_NET } from './theme.js';
 
@@ -45,12 +46,13 @@ export function rangeStart(range, today) {
   return new Map([['1w', iso(y, m - 1, d - 7)], ['mtd', iso(y, m - 1, 0)], ['1m', back(1)], ['3m', back(3)], ['ytd', iso(y - 1, 11, 31)]]).get(range);
 }
 
-/** 一天一列，跟這段期間的第一筆比。 @param {any[]} days @returns {Row[]} */
+/** 一天一列，跟這段期間的第一筆比。每天的紀錄只記到元，跟它比的時候，差不到一元的是取整數差出來的，不是多了或少了：不收掉，沒動過的日子會寫「+0.0 萬」「−0.0 萬」。
+ * exact＝每月的那一筆、今天現在的淨資產：這兩種互比就照實寫，今天那一點才會跟上面的「本月淨資產變動」一樣。 @param {any[]} days @returns {Row[]} */
 function dayRows(days) {
-  const rows = [...days].sort((a, b) => a.date < b.date ? -1 : 1);
-  return rows.map(({ date, netWorth }, i) => {
-    const base = rows[0].netWorth, amount = i ? netWorth - base : null;
-    return { month: date.slice(0, 7), date, from: rows[0].date, line: netWorth, amount, pct: amount === null || !base ? null : amount / Math.abs(base) * 100 };
+  const rows = [...days].sort((a, b) => a.date < b.date ? -1 : 1), [first] = rows;
+  return rows.map(({ date, netWorth, exact }, i) => {
+    const base = first.netWorth, moved = changeOf(netWorth, base), amount = i ? (Math.abs(moved) < 1 && !(exact && first.exact) ? 0 : moved) : null;
+    return { month: date.slice(0, 7), date, from: first.date, line: netWorth, amount, pct: amount === null || !base ? null : amount / Math.abs(base) * 100 };
   });
 }
 
@@ -61,7 +63,7 @@ function dayRows(days) {
  */
 export function worthRanges({ snapshots, netWorth }, daily, now, today) {
   const days = new Map(list(daily).filter(row => isDashboardDate(row?.date) && Number.isFinite(row.netWorth)).map(row => [row.date, row]));   // 一天只留一筆：匯入的備份可能重複
-  const live = days.size ? [...days.set(today, { date: today, netWorth }).values()] : [];
+  const live = days.size ? [...days.set(today, { date: today, netWorth, exact: true }).values()] : [];
   const first = list(snapshots).map(row => row?.month).filter(isDashboardMonth).sort()[0] ?? now;
   const all = (Number(now.slice(0, 4)) - Number(first.slice(0, 4))) * 12 + Number(now.slice(5)) - Number(first.slice(5)) + 1;
   return Object.fromEntries(RANGES.map(([range]) => {
@@ -70,7 +72,7 @@ export function worthRanges({ snapshots, netWorth }, daily, now, today) {
       const rows = live.filter(row => row.date >= start && row.date <= today), month = start.slice(0, 7);
       // 本月、今年的第一筆用上個月、去年 12 月的每月紀錄：上面「本月淨資產變動」比的就是上個月那一筆，每天的紀錄可能沒有那一天，或同一天記的是別的數字
       const [base] = range === 'mtd' || range === 'ytd' ? dashboardSnapshotSeries(snapshots, month, 1) : [];
-      const from = rows.length && base?.date.startsWith(month) ? [base, ...rows.filter(row => row.date > start)] : rows;
+      const from = rows.length && base?.date.startsWith(month) ? [{ ...base, exact: true }, ...rows.filter(row => row.date > start)] : rows;
       return [range, { daily: true, rows: daily === null ? null : dayRows(from) }];
     }
     return [range, { daily: false, rows: worthRows(snapshots, now, range === 'all' ? all : range === 'ytd' ? Number(now.slice(5)) : 12) }];

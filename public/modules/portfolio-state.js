@@ -1,6 +1,7 @@
 // @ts-check
 // 投資頁衍生狀態：把已算好的持股模型整理成畫面與事件共用的純資料。
 
+import { addUp } from './money-math.js';
 import { portfolioXirr } from './portfolio-calculations.js';
 import { portfolioCaps, portfolioFreeze } from './portfolio-risk.js';
 import { normalizePortfolioSymbol } from './portfolio-symbol.js';
@@ -19,12 +20,15 @@ import { normalizePortfolioSymbol } from './portfolio-symbol.js';
  * }} input
  */
 export function buildPortfolioPageState(input) {
-  /** @type {Record<string, number>} */
-  const layerValues = Object.create(null);
+  /** @type {Map<string, number[]>} */
+  const layers = new Map();
   for (const row of input.rows) {
     const layer = row.layer && Object.hasOwn(input.layers, row.layer) && input.layers[row.layer] ? row.layer : 'satellite';
-    layerValues[layer] = (layerValues[layer] || 0) + Number(row.valueTwd || 0);
+    layers.set(layer, [...layers.get(layer) || [], Number(row.valueTwd || 0)]);
   }
+  /** @type {Record<string, number>} */
+  const layerValues = Object.create(null);
+  for (const [layer, values] of layers) layerValues[layer] = addUp(values);
 
   const valueOf = (symbol) => input.rows
     .filter(row => normalizePortfolioSymbol(row.symbol) === symbol)

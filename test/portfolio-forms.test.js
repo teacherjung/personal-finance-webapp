@@ -8,6 +8,7 @@ import {
   signalsFormModel,
   watchFormModel
 } from '../public/modules/portfolio-forms.js';
+import { portfolioCaps, portfolioFreeze } from '../public/modules/portfolio-risk.js';
 
 const LAYERS = { core: { label: '核心' }, stock: { label: '個股' } };
 const ORDER = ['core', 'stock'];
@@ -49,6 +50,9 @@ test('投資表單｜只有加碼才列凍結原因，且依單一個股、區�
   const added = holdingSubmission({ symbol: 'AAPL', layer: 'stock', quantity: 1 }, { symbol: 'aapl', layer: 'stock', quantity: 2 }, freeze);
   assert.deepEqual(added.freezeReasons, ['單一個股上限', '美國上限', '股票總曝險上限']);
 
+  const bought = holdingSubmission(null, { symbol: 'aapl', layer: 'stock', quantity: 1 }, freeze);
+  assert.deepEqual(bought.freezeReasons, ['單一個股上限', '美國上限', '股票總曝險上限'], '新增的一檔也要問');
+
   const reduced = holdingSubmission({ symbol: 'AAPL', layer: 'stock', quantity: 2 }, { symbol: 'aapl', layer: 'stock', quantity: 1 }, freeze);
   assert.deepEqual(reduced.freezeReasons, []);
 });
@@ -65,15 +69,50 @@ test('投資表單｜股數不變但改成已凍結標的仍要警告，不能�
   assert.deepEqual(changed.freezeReasons, ['單一個股上限', '美國上限', '股票總曝險上限']);
 });
 
-test('投資表單｜股數不變但改進個股層仍要重新檢查凍結上限', () => {
-  const freeze = { symbols: new Set(['AAPL']), regions: new Set(), equity: false };
-  const changed = holdingSubmission(
-    { symbol: 'AAPL', layer: 'core', quantity: 2 },
-    { symbol: 'AAPL', layer: 'stock', quantity: 2 },
-    freeze
-  );
+/** 三種上限都凍結時，把一筆持股改成 change，會問哪幾條。 @param {any} from @param {any} change */
+const asked = (from, change) => {
+  const holding = { currency: 'USD', quantity: 2, country: '', ...from };
+  return holdingSubmission(holding, { ...holding, ...change }, { symbols: new Set(['AAPL', 'ZZZ', 'VWRA', 'GOOG', 'GOOGL']), regions: new Set(['英國', '丹麥']), equity: true }).freezeReasons;
+};
 
-  assert.deepEqual(changed.freezeReasons, ['單一個股上限']);
+test('投資表單｜同一檔沒有多買：只問這次才算進去的上限，原本就算在裡面的不重問', () => {
+  const uk = { symbol: 'ZZZ', layer: 'stock', country: '英國' };
+  assert.deepEqual(asked({ symbol: 'ZZZ', layer: 'satellite', country: '美國' }, { layer: 'stock' }), ['單一個股上限'], '股數不變、改進個股層：這次才算個股');
+  assert.deepEqual(asked({ symbol: 'ZZZ', layer: 'satellite', country: '美國' }, { layer: 'stock', quantity: 1 }), ['單一個股上限'], '順便賣掉一些，還是這次才算個股');
+  assert.deepEqual(asked({ symbol: 'AAPL', layer: 'core' }, { layer: 'stock' }), [], '名單上的公司放哪一層本來就都算');
+  assert.deepEqual(asked({ symbol: 'VWRA', layer: 'stock' }, { layer: 'satellite' }), [], 'ETF 改回正確的層');
+  assert.deepEqual(asked(uk, { country: '加拿大' }), [], '更正成沒凍結的國家');
+  assert.deepEqual(asked(uk, { country: '丹麥' }), ['丹麥上限'], '改成另一個凍結的國家：只問那一國');
+  assert.deepEqual(asked({ symbol: 'ZZZ', layer: 'bond' }, { layer: 'satellite' }), ['股票總曝險上限'], '這次才算股票');
+  assert.deepEqual(asked(uk, {}), [], '原封不動再存一次');
+  assert.deepEqual(asked(uk, { quantity: 3 }), ['單一個股上限', '英國上限', '股票總曝險上限'], '對照：多買就全部要問');
+  assert.deepEqual(asked({ symbol: 'ZZZ', layer: 'satellite', country: '美國' }, { layer: 'stock', quantity: 0 }), [], '賣光了，沒有部位可以算進去');
+});
+
+test('投資表單｜原本沒選國家：只補國家不問；同時還改了層，兩件事都要問', () => {
+  const blank = { symbol: 'ZZZ', layer: 'satellite' };
+  assert.deepEqual(asked(blank, { country: '英國' }), [], '只是補分類');
+  assert.deepEqual(asked(blank, { country: '英國', layer: 'stock' }), ['單一個股上限', '英國上限']);
+  assert.deepEqual(asked(blank, { country: '英國', layer: 'core' }), ['英國上限']);
+  assert.deepEqual(asked(blank, { country: '英國', quantity: 3 }), ['英國上限', '股票總曝險上限'], '多買');
+  assert.deepEqual(asked({ ...blank, symbol: 'YYY' }, { symbol: 'ZZZ', country: '英國' }), ['英國上限', '股票總曝險上限'], '換了代號');
+});
+
+test('投資表單｜換了代號就是另一檔：同一家公司的另一個代號、撞名的另一家，都全部要問', () => {
+  assert.deepEqual(asked({ symbol: 'GOOG', layer: 'stock' }, { symbol: 'GOOGL' }), ['單一個股上限', '股票總曝險上限']);
+  assert.deepEqual(asked({ symbol: 'AAPL', layer: 'core' }, { symbol: 'ZZZ', layer: 'satellite', country: '英國' }), ['英國上限', '股票總曝險上限']);
+  assert.deepEqual(asked({ symbol: 'COST', layer: 'stock' }, { currency: 'GBP', country: '英國' }), ['英國上限', '股票總曝險上限'], '只改幣別，變成倫敦的那一家');
+});
+
+test('投資表單｜剛好等於上限不問；多一分錢就問，改成已經超過的那一檔也問；第一次補國家不問', () => {
+  /** 淨資產 100 元：TSLA 7 元、英國 14 元、股票總曝險 55 元，各自剛好等於上限；extra＝每一種再多幾元。 @param {number} extra */
+  const freeze = (extra) => portfolioFreeze([{ symbol: 'TSLA', layer: 'stock', valueTwd: 7 + extra }], { 英國: 14 + extra }, 55 + extra, 100, portfolioCaps({ ibConcentrationPct: 7, countryCapPct: 14, equityCapPct: 55 }));
+  const reasons = (/** @type {number} */ extra, /** @type {any} */ holding, /** @type {any} */ change) => holdingSubmission(holding, { ...holding, ...change }, freeze(extra)).freezeReasons;
+  const tsla = { symbol: 'TSLA', layer: 'stock', currency: 'USD', quantity: 1 }, uk = { symbol: 'ZZZ', layer: 'core', currency: 'USD', quantity: 1, country: '英國' };
+  assert.deepEqual([reasons(0, tsla, { quantity: 2 }), reasons(0, uk, { quantity: 2 })], [[], []]);
+  assert.deepEqual([reasons(0.01, tsla, { quantity: 2 }), reasons(0.01, uk, { quantity: 2 })], [['單一個股上限', '股票總曝險上限'], ['英國上限', '股票總曝險上限']]);
+  assert.deepEqual([reasons(0, uk, { symbol: 'TSLA' }), reasons(0.01, uk, { symbol: 'TSLA' })], [[], ['單一個股上限', '股票總曝險上限']], '股數沒變、改成那一檔');
+  assert.deepEqual(reasons(0.01, { ...uk, country: '' }, { country: '英國' }), [], '第一次補國家');
 });
 
 test('投資表單｜願望清單、估值、CAPE 與休眠匯率表單保留原預設', () => {

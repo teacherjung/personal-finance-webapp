@@ -67,6 +67,56 @@ test('提醒｜單一個股超過上限（凍結加碼）', () => {
   assert.ok(buildSummary(db).reminders.some(r => /TSLA.*個股上限/.test(r.title)));
 });
 
+/**
+ * 一份台幣帳本的提醒：持股之外的錢都是現金，淨資產固定 worth 元；沒寫到的上限放到 100%。
+ * @param {[string, number, any?][]} held 代號、市值、其他欄位 @param {any} caps @param {number} [worth]
+ */
+const nearLimit = (held, caps, worth = 100) => buildSummary({
+  settings: { usdTwd: 31, ibConcentrationPct: 100, equityCapPct: 100, countryCapPct: 100, chinaCapPct: 100, ...caps }, transactions: [], subscriptions: [],
+  accounts: [{ id: 'c', type: 'cash', class: '現金', currency: 'TWD', balance: Number((worth - held.reduce((sum, [, value]) => sum + value, 0)).toFixed(6)) }],
+  holdings: held.map(([symbol, price, over], i) => ({ id: `h${i}`, symbol, price, quantity: 1, layer: 'stock', ...over })),
+}).reminders;
+/** 超過上限的那幾則的標題。 @param {Parameters<typeof nearLimit>} args */
+const overTitles = (...args) => nearLimit(...args).filter(r => r.key.startsWith('conc-')).map(r => r.title);
+
+test('提醒｜剛好等於投資上限不算超過：個股、股票總曝險、國家（含 ETF 裡的）、中國自己的上限都一樣，拆成幾筆也一樣', () => {
+  for (let cap = 1; cap <= 100; cap++) assert.deepEqual(overTitles([['TSLA', cap]], { ibConcentrationPct: cap }), [], `剛好 ${cap}%`);
+  assert.deepEqual(overTitles([['TSLA', 1.1], ['TSLA', 3.2], ['TSLA', 0.7]], { ibConcentrationPct: 5 }), []);
+  assert.deepEqual(overTitles([['CSPX', 20.9], ['VWRA', 33.3], ['SMH', 35.8]], { equityCapPct: 90 }), []);
+  assert.deepEqual(overTitles([['EIMI', 50], ['2330', 1.65]], { countryCapPct: 15 }), [], 'EIMI 裡的台灣 13.35 元，加直接持有的 1.65 元');
+  assert.deepEqual(overTitles([['EIMI', 10], ['BABA', 5.11]], { chinaCapPct: 7 }), [], 'EIMI 裡的中國 1.89 元，加直接持有的 5.11 元');
+  assert.deepEqual(overTitles([['TSLA', 500_000.06]], { ibConcentrationPct: 5.0000006 }, 10_000_000), [], '上限與實際都是 5.0000006%');
+});
+
+test('提醒｜只超過投資上限一點點、印出來是同一個數字時寫「剛超過」；印一位會比上限小就多印幾位；其他照舊', () => {
+  const tsla = (/** @type {number} */ value, /** @type {number} */ cap, worth = 100) => overTitles([['TSLA', value]], { ibConcentrationPct: cap }, worth).join();
+  assert.equal(tsla(5.04, 5), 'TSLA 5.0%（剛超過個股上限 5%，凍結加碼）');
+  assert.equal(tsla(5.04, 5.03), 'TSLA 5.04%（超過個股上限 5.03%，凍結加碼）', '不可以寫成 5.0% 超過 5.03%');
+  assert.equal(tsla(5.07, 5), 'TSLA 5.1%（超過個股上限 5%，凍結加碼）', '看得出差別的，照舊');
+  assert.equal(tsla(500_000.01, 5, 10_000_000), 'TSLA 5.0%（剛超過個股上限 5%，凍結加碼）', '一千萬裡多一分錢也是超過');
+  assert.equal(tsla(0.01, 0, 10_000_000), 'TSLA 0.0%（剛超過個股上限 0%，凍結加碼）', '上限 0：一分錢也算');
+  assert.deepEqual(overTitles([['CSPX', 90.04]], { equityCapPct: 90 }), ['股票總曝險 90.0%（剛超過上限 90%，凍結加碼）']);
+  assert.deepEqual(overTitles([['2330', 15.04]], { countryCapPct: 15 }), ['台灣 15.0%（剛超過國家上限 15%，凍結加碼）']);
+  assert.deepEqual(overTitles([['BABA', 7.04]], { chinaCapPct: 7.03 }), ['中國 7.04%（超過國家上限 7.03%，凍結加碼）']);
+});
+
+test('提醒｜超過投資上限的那幾則：都是警告、歸在投資，也說得出該怎麼做', () => {
+  const said = nearLimit([['TSLA', 20], ['2330', 20], ['CSPX', 55, { layer: 'core' }]], { ibConcentrationPct: 5, equityCapPct: 90, countryCapPct: 15 }).filter(r => r.key.startsWith('conc-'));
+  assert.deepEqual(said.map(r => [r.key, r.level, r.module]).sort(), ['conc-country-台灣', 'conc-equity-total', 'conc-stock-2330', 'conc-stock-TSLA'].map(key => [key, 'warn', '投資']));
+  for (const { key, detail } of said) assert.match(detail, /軟上限/, key);
+});
+
+test('提醒｜放空的比買進的多、持股總額是負的：單獨超過上限的那一家、還沒選國家的，照樣提醒', () => {
+  const held = /** @type {[string, number, any?][]} */ ([['TSLA', 20], ['ZZA', 3], ['QQQM', -30, { price: 30, quantity: -1 }]]);
+  assert.deepEqual(nearLimit(held, { ibConcentrationPct: 5 }).map(r => [r.key, r.title]).filter(([key]) => /^conc-|^holding-/.test(key)),
+    [['conc-stock-TSLA', 'TSLA 20.0%（超過個股上限 5%，凍結加碼）'], ['holding-no-country', '有 1 檔持股還沒選國家（佔淨資產 3.0%），沒算進國家上限']]);
+});
+
+test('提醒｜還沒選國家的持股：合計剛好等於國家與中國上限裡比較小的那個，是通知；多一分錢才是警告', () => {
+  const said = (/** @type {number} */ value) => { const r = nearLimit([['ZZA', value - 3], ['ZZB', 3]], { countryCapPct: 15, chinaCapPct: 7 }).find(({ key }) => key === 'holding-no-country'); return [r?.level, r?.module]; };
+  assert.deepEqual([said(7), said(7.01)], [['info', '投資'], ['warn', '投資']]);
+});
+
 test('提醒｜IB 融資槓桿超上限', () => {
   const db = { settings: { usdTwd: 1, ib: { lastEquity: { stock: 100, cash: -60 } }, levCapPct: 1.3, ibMaintenancePct: 25 }, accounts: [], holdings: [], transactions: [], subscriptions: [] };
   assert.ok(buildSummary(db).reminders.some(r => /融資槓桿.*超過上限/.test(r.title)));
@@ -88,6 +138,52 @@ test('提醒｜融資槓桿跟著自己訂的上限：超過就出聲，上限�
   assert.equal(row(10)?.level, 'info', '1.1 倍起列出來，但不是警告');
   assert.equal(row(1, 1)?.level, 'warn', '上限訂成 1 倍＝一塊錢都不想借');
   assert.equal(row(0, 1), undefined, '沒有借款就沒有這則');
+});
+
+test('提醒｜融資倍數、斷頭距離剛好在門檻上的，照那個分數判斷，帳戶放大縮小都一樣：剛好 1.1 倍要列、剛好等於上限不警告、剛好 40% 不是危險、剛好在強平線上的說已經低於', () => {
+  const USD = 31.17, KS = [3, 5, 6, 10, 11, 12, 20, 22, 44, 53], six = (/** @type {number} */ n) => Number(n.toFixed(6));
+  /** 股票、借款各幾美元 → 提醒的等級、倍數、斷頭距離、有沒有說已經低於強平線。 @param {number} stock @param {number} loan */
+  const at = (stock, loan) => {
+    const s = buildSummary({ settings: { usdTwd: USD, levCapPct: 1.3, ibMaintenancePct: 25, ib: { lastEquity: { stock, cash: -loan } } }, accounts: [], holdings: [], transactions: [], subscriptions: [] }), said = s.reminders.find(r => r.key === 'ib-leverage');
+    return { level: said?.level, lev: s.ib.leverage, far: s.ib.mcDist, below: /已經低於 IB 強平線/.test(said?.detail ?? '') };
+  };
+  const times = (/** @type {number} */ stock, /** @type {number} */ loan) => stock / six(stock - loan), far = (/** @type {number} */ stock, /** @type {number} */ loan) => Math.max(0, 1 - loan / (.75 * stock)) * 100;
+  for (const [why, a, b, cent, want, next, slips] of /** @type {[string, number, number, number, Record<string, any>, Record<string, any>, (stock: number, loan: number) => boolean][]} */ ([
+    ['1.1 倍', 11, 1, -.01, { level: 'info', lev: 1.1 }, { level: undefined }, (s, l) => times(s, l) < 1.1],
+    ['剛好等於上限', 13, 3, .01, { level: 'info', lev: 1.3 }, { level: 'warn' }, (s, l) => times(s, l) > 1.3],
+    ['40%', 20, 9, .01, { level: 'warn', far: 40 }, { level: 'danger' }, (s, l) => far(s, l) < 40],
+    ['在強平線上', 4, 3, -.01, { level: 'danger', far: 0, below: true }, { below: false }, (s, l) => far(s, l) > 0],
+  ])) {
+    assert.ok(KS.some(k => slips(six(a * k * USD), six(b * k * USD))), `前提：直接除，這幾組裡有說錯的（${why}）`);
+    const pick = (/** @type {ReturnType<typeof at>} */ got, /** @type {Record<string, any>} */ like) => Object.fromEntries(Object.keys(like).map(key => [key, /** @type {any} */ (got)[key]]));
+    for (const k of KS) {
+      assert.deepEqual(pick(at(a * k, b * k), want), want, `${why} × ${k}`);
+      assert.deepEqual(pick(at(a * k, b * k + cent), next), next, `${why} × ${k}，借款${cent > 0 ? '多' : '少'}一分`);
+    }
+  }
+});
+
+test('提醒｜融資槓桿只超過上限一點點、印出來是同一個數字時，寫「剛超過上限」', () => {
+  /** 淨值固定 100，所以借 30 元剛好是預設上限 1.3 倍。 @param {number} loan */
+  const title = (loan) => buildSummary({ settings: { usdTwd: 1, ib: { lastEquity: { stock: 100 + loan, cash: -loan } } }, accounts: [], holdings: [], transactions: [], subscriptions: [] })
+    .reminders.find(r => r.key === 'ib-leverage')?.title;
+  assert.equal(title(30.4), 'IB 融資槓桿 1.30x（剛超過上限 1.3x，停借新錢）', '實際 1.304 倍');
+  assert.equal(title(31), 'IB 融資槓桿 1.31x（超過上限 1.3x，停借新錢）', '兩個數字看得出差別的，照舊');
+  assert.equal(title(29.99), 'IB 融資槓桿 1.30x（借款 30 元）', '印出來一樣、實際沒超過：不可以寫成超過');
+});
+
+test('提醒｜斷頭距離不到 40%：借很少、也沒超過上限，照樣列成危險；剛好 40% 不算', () => {
+  /** @param {number} stock @param {number} loan @param {number} maint 維持率（%） */
+  const row = (stock, loan, maint) => buildSummary({ settings: { usdTwd: 1, ibMaintenancePct: maint, ib: { lastEquity: { stock, cash: -loan } } }, accounts: [], holdings: [], transactions: [], subscriptions: [] })
+    .reminders.find(r => r.key === 'ib-leverage');
+  const near = row(107, 7, 90);
+  assert.deepEqual([near?.level, near?.title], ['danger', 'IB 融資槓桿 1.07x（借款 7 元）']);
+  assert.match(near.detail, /斷頭距離約 35%/);
+  assert.equal(row(107, 7, 89), undefined, '40.53%：不算危險，又借得少，就不列');
+  assert.equal(row(100, 6, 90), undefined, '剛好 40%：一樣不列');
+  assert.equal(row(100, 12, 80)?.level, 'info', '1.1 倍以上、剛好 40%：列出來，但不是危險');
+  assert.equal(row(100, 12.1, 80)?.level, 'danger', '39.5%');
+  assert.deepEqual([row(100, 45, 25)?.level, row(100, 50, 25)?.level], ['warn', 'danger'], '超過上限：剛好 40% 是警告，33% 是危險');
 });
 
 test('提醒｜匯率進入分批區（高/低各一）', () => {
@@ -170,6 +266,14 @@ test('computeAssets｜沒填資產類別的照種類歸：存款與沒有種類�
   assert.deepEqual(sum({ class: '收藏' }).total, r.total, '類別怎麼寫，總資產、總負債、淨資產都一樣');
 });
 
+test('computeAssets｜給別處再分類的帳戶清單，只有算進資產、還有錢的：0 元、沒有餘額、負債、變成欠款、換不了匯率的都不在裡面；類別和種類照原本存的給', () => {
+  const left = [{ type: 'cash', class: '黃金存摺', balance: 0 }, { type: 'cash', class: '定存' }, { type: 'loan', class: '定存', balance: 500 }, { type: 'cash', class: '定存', balance: -5 }, { type: 'cash', class: '定存', currency: 'EUR', balance: 1000 }];
+  const counted = [{ type: 'cash', class: ' 定存 ', balance: 100 }, { balance: 20 }, { type: 'property', class: '', currency: 'USD', balance: 1 }];
+  const r = computeAssets({ settings: { usdTwd: 32 }, accounts: [...left, ...counted].map((each, i) => ({ id: `a${i}`, name: `第${i}個`, ...each })), holdings: [] });
+  assert.deepEqual(r.accounts, [{ class: ' 定存 ', type: 'cash', value: 100 }, { class: undefined, type: undefined, value: 20 }, { class: '', type: 'property', value: 32 }]);
+  assert.equal(r.assets, 152, '加起來就是總資產');
+});
+
 test('提醒｜銀行帳戶沒填資產類別：八萬現金再加兩萬，現金就是十萬、占 100%、裡面兩筆，不會多一類，也不會說偏離目標', () => {
   const book = (own) => buildSummary({ ...base, assetTargets: [{ class: '現金', targetPct: 100 }], accounts: [
     { id: 'a', name: '甲銀行', type: 'cash', class: '現金', currency: 'TWD', balance: 80_000 }, { id: 'b', name: '乙銀行', type: 'cash', currency: 'TWD', balance: 20_000, ...own }] });
@@ -179,7 +283,18 @@ test('提醒｜銀行帳戶沒填資產類別：八萬現金再加兩萬，現�
     assert.deepEqual(s.allocation.rows, [{ class: '現金', value: 100_000, actualPct: 100, targetPct: 100, diff: 0, inside: [['甲銀行', 80_000], ['乙銀行', 20_000]] }], said);
     assert.deepEqual([drift(s), s.assets, s.netWorth], [[], 100_000, 100_000], said);
   }
-  assert.deepEqual(drift(book({ class: 'cash' })), ['現金 偏離目標 -20.0%', 'cash 偏離目標 +20.0%'], '自己打 cash 的是另一類：照樣分開、照樣提醒');
+  for (const own of ['cash', '定存', '美元']) assert.deepEqual(drift(book({ class: own })), [], `自己打「${own}」的存款也是現金`);
+  assert.deepEqual(drift(book({ class: '黃金' })), ['現金 偏離目標 -20.0%', '黃金 偏離目標 +20.0%'], '打的是五類之一就照它：真的偏離，照樣提醒');
+});
+
+test('提醒｜一個配置目標都沒設、或還沒有資產，就沒有東西可以比，不說「偏離目標」；設了一類，每一類都照樣比', () => {
+  const cash = { id: 'a', name: '甲銀行', type: 'cash', class: '現金', currency: 'TWD', balance: 80_000 }, home = { id: 'b', name: '自住', type: 'property', class: '房產', currency: 'TWD', balance: 20_000 };
+  const drift = (assetTargets, accounts = [cash, home]) => buildSummary({ ...base, assetTargets, accounts })
+    .reminders.filter(r => r.key.startsWith('alloc-drift-')).map(r => r.title);
+  for (const none of [undefined, [], [{ class: '現金', targetPct: 0 }], [{ class: '現金', targetPct: null }, { class: '房產' }]]) assert.deepEqual(drift(none), [], String(JSON.stringify(none)));
+  assert.deepEqual(drift([{ class: '現金', targetPct: 70 }]), ['現金 偏離目標 +10.0%', '房產 偏離目標 +20.0%']);
+  for (const none of [[], [{ ...cash, balance: 0 }], [{ ...home, type: 'mortgage' }]]) assert.deepEqual(drift([{ class: '現金', targetPct: 70 }], none), [], '資產配置頁這時寫「還沒有資產可以比」');
+  assert.deepEqual(drift([{ class: '現金', targetPct: 70 }], [cash]), ['現金 偏離目標 +30.0%']);
 });
 
 test('提醒｜銀行帳戶改成房產、類別也跟著換之後：現金 100 萬、房產 400 萬，配置 20% 和 80%，總資產還是 500 萬，沒有偏離', () => {
@@ -190,7 +305,7 @@ test('提醒｜銀行帳戶改成房產、類別也跟著換之後：現金 100 
   assert.deepEqual(seen(book({ type: 'property', class: '房產' })), [[['房產', 4_000_000, 80], ['現金', 1_000_000, 20]], 5_000_000, 0]);
 });
 
-test('自己打的資產類別照原字，前後的空白也留著；同名的舊目標不合併、不刪，差多少照樣列出來；算的時候不改帳本', () => {
+test('自己打的類別有設目標、或是別的資產，資產配置頁照原字自成一類，前後的空白也留著；同名的舊目標不合併、不刪，差多少照樣列出來；算的時候不改帳本', () => {
   const db = { ...base, assetTargets: [{ class: 'cash', targetPct: 30 }, { class: ' 收藏 ', targetPct: 70 }], accounts: [
     { id: 'a', name: '自己打的', type: 'cash', class: 'cash', balance: 100 }, { id: 'b', name: '沒填的', type: 'cash', balance: 200 },
     { id: 'c', name: '花瓶', type: 'other', class: ' 收藏 ', balance: 300 }, { id: 'd', name: '畫', type: 'other', class: '收藏', balance: 400 }] };

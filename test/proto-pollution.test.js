@@ -181,14 +181,16 @@ test('r6#3｜listBatches：批次 id 是 __proto__ → 批次照常出現在清�
   assert.equal(inherited('amount'), undefined);
 });
 
-test('r6#3｜資產類別叫 toString：淨值聚合與配置目標都要算成數字，不可變函式字串', () => {
-  const db = { ...store.emptyDb(),
-    accounts: [{ id: 'a1', name: 'x', type: 'cash', class: 'toString', currency: 'TWD', balance: 100 }],
-    assetTargets: [{ id: 'g1', class: 'toString', targetPct: 50 }] };
-  const a = computeAssets(db);
-  assert.equal(a.byClass['toString'], 100, '裸物件的 || 0 會撈到原型函式、加總變字串');
-  const rows = buildSummary(db).allocation.rows;   // computeAllocation 是內部函式，經 buildSummary 驗
-  const row = rows.find(r => r.class === 'toString');
-  assert.equal(row?.targetPct, 50);
-  assert.equal(typeof row?.actualPct, 'number');
+test('r6#3｜資產類別叫 toString、__proto__：淨值聚合與配置目標都要算成數字，不可變函式字串、也不可不見', () => {
+  for (const name of ['toString', '__proto__']) {
+    const db = { ...store.emptyDb(),
+      accounts: [{ id: 'a1', name: 'x', type: 'cash', class: name, currency: 'TWD', balance: 100 }],
+      assetTargets: [{ id: 'g1', class: name, targetPct: 50 }] };
+    const a = computeAssets(db);
+    assert.equal(a.byClass[name], 100, '裸物件的 || 0 會撈到原型函式、加總變字串；__proto__ 則是寫不進去');
+    const rows = buildSummary(db).allocation.rows;   // computeAllocation 是內部函式，經 buildSummary 驗
+    const row = rows.find(r => r.class === name);
+    assert.deepEqual([row?.value, row?.targetPct], [100, 50], name);
+    assert.equal(typeof row?.actualPct, 'number');
+  }
 });
